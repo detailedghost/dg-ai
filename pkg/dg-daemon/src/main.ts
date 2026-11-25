@@ -72,14 +72,12 @@ export async function buildProgram(): Promise<Command> {
 		{ registerJobCommands },
 		{ registerOriginCommands },
 		{ registerSessionCommands },
-		{ registerServiceCommands },
 		{ registerCompletionCommand },
 	] = await Promise.all([
 		import("commander"),
 		import("./commands/jobs"),
 		import("./commands/origin"),
 		import("./commands/sessions"),
-		import("./commands/service"),
 		import("@dg/common/completion"),
 	]);
 	const program = new Command();
@@ -115,7 +113,7 @@ export async function buildProgram(): Promise<Command> {
 
 	program
 		.command("stop")
-		.description("stop the daemon and its services")
+		.description("stop the daemon and its jobs")
 		.option("--force", "kill the daemon and each service process tree at once")
 		.action(async (options: { force?: boolean }) => {
 			const { cmdStop } = await import("./commands/stop");
@@ -160,7 +158,6 @@ export async function buildProgram(): Promise<Command> {
 	registerJobCommands(program);
 	registerOriginCommands(program);
 	registerSessionCommands(program);
-	registerServiceCommands(program);
 	registerCompletionCommand(program);
 	return program;
 }

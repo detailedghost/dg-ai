@@ -1,13 +1,12 @@
 ---
 name: jobs
-description: List and control the dg daemon and channel-review daemon. Read-only unless the human names a target.
+description: List and control the dg daemon and its jobs. Read-only unless the human names a target.
 ---
 
 # Jobs
 
-This skill is a thin front end over two existing daemons. It adds no
-commands; it only calls what `dg job`, `dg service` and
-`dg channel-review` already expose.
+This skill is a thin front end over the dg daemon. It adds no
+commands; it only calls what `dg job` and `dg daemon` already expose.
 
 Commands use the compiled `dg` binary. Bootstrap it once if needed (the
 default installer, without `--cli-only`, pulls it with the extension):
@@ -23,64 +22,41 @@ default installer, without `--cli-only`, pulls it with the extension):
 
 Call `dg` in every later step. If `dg` alone does not answer, also after the bootstrap, call `${DG_HOME:-$HOME/.local}/bin/dg` instead. If the block prints "run dg upgrade", run `dg upgrade`, then run the step again.
 
-If a step fails, run dg doctor channel-review.
-
 ## Status (default, read-only)
 
-With no action, report status only. Run all that apply and show each
-command's own JSON unchanged:
+With no action, report status only. Run this and show its own JSON
+unchanged:
 
 ```sh
 dg job list
-dg service status
-dg channel-review status --env dev
-dg channel-review status --env prod
+dg job status
 ```
 
-`job list` works with no daemon running. `service status` needs a live daemon;
-with none it fails cleanly with
-`no live dg daemon — services run inside it, so start it with dg daemon start`
-Report that message as the service status. Never start the daemon to work
-around it.
-
-Skip an env the human does not use. `channel-review status`'s `credentials`
-field already holds only redacted source/expiry metadata, never a secret
-value, so it is safe to show as printed. Do not read or print
-`$DG_HOME/channel-review/config.json` to answer a status question; the CLI
-output above is enough.
+`job list` works with no daemon running. `job status` prints
+`daemon not running` as the state when none runs. Report that. Never start
+the daemon to work around it.
 
 ## Start, stop, restart (each needs a named target)
 
-None of these three run with no argument. The target is either a channel-review
-env, written `channel-review-dev` or `channel-review-prod`, or a service label
-from `dg service status` (for example `bot`). There is no default
-target and no "restart everything."
+None of these three run with no argument. The target is a job name from
+`dg job list` (for example `bot`). There is no default target and no
+"restart everything."
 
 For each job verb, see [Job verbs](#job-verbs).
 
-| Action | Channel-review target | Service target |
-| --- | --- | --- |
-| Start | `dg channel-review start --env <env>` | `dg service start <label>` |
-| Stop | `dg channel-review stop --env <env>` | `dg service stop <label>` |
+| Action | Job target |
+| --- | --- |
+| Start | `dg job start <name>` |
+| Stop | `dg job stop <name>` |
+| Restart | `dg job restart <name>` |
 
-A scheduled job (from `job list`) is not started or stopped here; use
-`dg job enable|disable|run <label>` or `dg job exec <label>`
-directly for those, outside this skill.
+With no live daemon, these three fail cleanly with
+`no live dg daemon — jobs run inside it, so start it with dg daemon start`
+instead of starting one. Report that message, and do not start the daemon
+yourself to work around it.
 
-### Add and remove a service
-
-Run these only on a request that names the label. A `service
-add` request also needs the argv and `--cwd` from the human; never invent them.
-
-```sh
-dg service add <label> --cwd <absolute-path> -- <command> [args...]
-dg service rm <label>
-```
-
-Pass an optional `service add` flag only when the human names it
-([flags](references/details.md#service)). `service rm` refuses a
-running service. This skill does not stop a running service to make
-`service rm` pass; tell the human to ask for the stop.
+The old forms: the `service` command group, `job run`, `job exec`, `job rm`, `--label`,
+`--cron` and `--pass-env` are gone. Use the job verbs.
 
 ### Start, stop or restart the dg daemon
 
@@ -99,15 +75,8 @@ and scope: [details](references/details.md#daemon).
 
 ### Restart
 
-A service restart is stop then start.
-A `channel-review-<env>` restart must not drop a review in progress:
-
-1. Run `dg channel-review status --env <env>` and read `current`.
-2. If `current` is `null`, stop then start that env and report done.
-3. Otherwise re-check every 15 seconds for up to 2 minutes, then stop then start
-   once it is `null`. After 2 minutes, tell the human which PR or MR
-   `current.url` names and how long it has run (`current.startedAt`). Ask
-   whether to restart or wait. Do not stop or start until they answer.
+A job restart is stop then start. Run `dg job restart <name>` on a request from
+the human that names the job.
 
 ## Job verbs
 
@@ -164,32 +133,5 @@ and do not run `autostart install` on your own.
 
 ## Autostart
 
-This skill never edits `~/.claude/settings.json` or any other file outside
-this repository. To autostart a channel-review env at the beginning of a
-Claude Code session, print the block below for the human to paste into their
-own `~/.claude/settings.json` themselves, with `<env>` replaced by `dev` or
-`prod`. When `DG_HOME` is set to a relative path, replace
-`${DG_HOME:-$HOME/.local}/bin/dg` with the absolute launcher path
-before you print the block, because each session starts in its own folder:
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${DG_HOME:-$HOME/.local}/bin/dg\" channel-review start --env <env> >/dev/null 2>&1"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-`channel-review start` already refuses a second start against a pid it finds
-running and exits nonzero, so this hook is safe on every session start; the
-redirect only silences that case. There is no autostart for the dg daemon itself until the human runs `dg autostart install`: `dg agent start` and
+There is no autostart for the dg daemon itself until the human runs `dg autostart install`: `dg agent start` and
 `dg daemon start` start it, and no other `dg` command does.

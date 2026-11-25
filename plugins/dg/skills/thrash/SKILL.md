@@ -103,8 +103,7 @@ Triage, verify, apply, consolidate and compile never get skipped. If no path wor
 Launch 16 agents at most in one message. Start the next wave when every agent of the wave has
 replied. A wave holds agents of one stage only, also in `--stacked` runs.
 
-**Headless rule.** With no user to ask (for example `claude -p` or the channel-review
-daemon), start every host agent of a wave in the foreground, all in one message. `--proxy` jobs
+**Headless rule.** With no user to ask (for example `claude -p`), start every host agent of a wave in the foreground, all in one message. `--proxy` jobs
 are background processes and stay outside this rule.
 
 ## Findings and summary
