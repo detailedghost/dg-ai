@@ -1,5 +1,11 @@
 # Changelog
 
+## v8.0.3 (2026-11-28)
+
+### Fixes
+
+- fix(doctor): find dg-core processes and report PSS and anon ([#263](https://github.com/detailedghost/dg-ai/pull/263))
+
 ## v8.0.2 (2026-11-28)
 
 ### Fixes
