@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { evictFromPageCache } from "@dg/common/node/page-cache";
+import { readSmapsRollup } from "@dg/common/node/proc-memory";
 import { type Budgets, budgetMismatch, type CaseBudget, gateExit, judge, MB, parseBudgets, type Sample, summarize } from "./ram-budget/judge";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -106,12 +107,13 @@ function fencedEnv(root: string, port: number): Record<string, string> {
 	};
 }
 
-function memory(pid: number): { hwm: number; rss: number; anon: number } | undefined {
+function memory(pid: number): { hwm: number; rss: number; anon: number; pss: number } | undefined {
 	try {
 		const kb = (text: string, name: string) => Number(text.match(new RegExp(`${name}:\\s+(\\d+)`))?.[1] ?? 0) * 1024;
 		const status = readFileSync(`/proc/${pid}/status`, "utf8");
-		const rollup = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8");
-		return { hwm: kb(status, "VmHWM"), rss: kb(status, "VmRSS"), anon: kb(rollup, "Anonymous") };
+		const rollup = readSmapsRollup(pid);
+		if (!rollup) return undefined;
+		return { hwm: kb(status, "VmHWM"), rss: kb(status, "VmRSS"), anon: rollup.anonKb * 1024, pss: rollup.pssKb * 1024 };
 	} catch {
 		return undefined;
 	}
@@ -122,7 +124,7 @@ async function idle(pid: number, label: string): Promise<void> {
 	for (let waited = 0; waited < IDLE_MS; waited += every) {
 		await sleep(every);
 		const now = memory(pid);
-		if (IDLE_MS > 30_000 && now) console.error(`  ${label} +${(waited + every) / 1000}s rss ${fmt(now.rss)} anon ${fmt(now.anon)} hwm ${fmt(now.hwm)}`);
+		if (IDLE_MS > 30_000 && now) console.error(`  ${label} +${(waited + every) / 1000}s rss ${fmt(now.rss)} anon ${fmt(now.anon)} pss ${fmt(now.pss)} hwm ${fmt(now.hwm)}`);
 	}
 }
 
@@ -184,7 +186,7 @@ async function serve(
 		await idle(pid, args.join(" "));
 		const end = memory(pid);
 		if (!end || exited()) throw new Error(`dg ${args.join(" ")} exited early with ${child.exitCode ?? child.signalCode}`);
-		return { peak: end.hwm, idle: end.rss, anon: end.anon, growth: end.rss - (before?.rss ?? end.rss), ms: performance.now() - started };
+		return { peak: end.hwm, idle: end.rss, anon: end.anon, pss: end.pss, growth: end.rss - (before?.rss ?? end.rss), ms: performance.now() - started };
 	} finally {
 		child.kill("SIGTERM");
 		await new Promise((done) => (exited() ? done(undefined) : child.once("exit", done)));
@@ -432,7 +434,7 @@ async function main(): Promise<number> {
 		}
 		const floorBytes = await floor(root);
 		console.log(`floor (compiled console.log): ${fmt(floorBytes)} MB`);
-		const header = ["case", "peak MB", "over floor", "idle MB", "anon MB", "ms p50", "ms p90", "ms p95", "growth MB", "budget MB", "budget ms", "budget growth MB"];
+		const header = ["case", "peak MB", "over floor", "idle MB", "anon MB", "pss MB", "ms p50", "ms p90", "ms p95", "growth MB", "budget MB", "budget ms", "budget growth MB"];
 		console.log(header.join("\t"));
 		const results: Record<string, Sample & { budget: number; msBudget?: number; growthBudget?: number }> = {};
 		let failed = 0;
@@ -462,6 +464,7 @@ async function main(): Promise<number> {
 					fmt(sample.peak - floorBytes),
 					sample.idle ? fmt(sample.idle) : "",
 					sample.anon ? fmt(sample.anon) : "",
+					sample.pss ? fmt(sample.pss) : "",
 					sample.ms.toFixed(0),
 					sample.p90 === undefined ? "" : sample.p90.toFixed(0),
 					sample.p95 === undefined ? "" : sample.p95.toFixed(0),
