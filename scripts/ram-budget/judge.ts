@@ -2,7 +2,7 @@ export const MB = 1024 * 1024;
 
 export type CaseBudget = { peakMB: number; msBudget?: number; growthMB?: number };
 export type Budgets = { version: 1; cases: Record<string, CaseBudget> };
-export type Sample = { peak: number; ms: number; idle?: number; anon?: number; growth?: number; p90?: number; p95?: number };
+export type Sample = { peak: number; ms: number; idle?: number; anon?: number; pss?: number; growth?: number; p90?: number; p95?: number };
 export type Verdict = { over: boolean; slow: boolean; leaking: boolean };
 
 const BUDGET_KEYS = ["peakMB", "msBudget", "growthMB"];

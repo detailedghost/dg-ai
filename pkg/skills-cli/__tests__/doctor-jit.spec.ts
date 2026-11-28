@@ -8,13 +8,21 @@ import type { DoctorContext } from "../src/doctor/types";
 const root = mkdtempSync(join(tmpdir(), "dg-doctor-jit-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-function fakeProcess(proc: string, pid: number, threads: string[], rssKb: number, argv = ["dg", "daemon", "serve"]): void {
+function fakeProcess(
+	proc: string,
+	pid: number,
+	threads: string[],
+	rssKb: number,
+	argv = ["dg", "daemon", "serve"],
+	rollup?: { pssKb: number; anonKb: number },
+): void {
 	for (const [index, name] of threads.entries()) {
 		mkdirSync(join(proc, String(pid), "task", String(pid + index)), { recursive: true });
 		writeFileSync(join(proc, String(pid), "task", String(pid + index), "comm"), `${name}\n`);
 	}
 	writeFileSync(join(proc, String(pid), "status"), `Name:\tdg\nVmRSS:\t${rssKb} kB\n`);
 	writeFileSync(join(proc, String(pid), "cmdline"), `${argv.join("\0")}\0`);
+	if (rollup) writeFileSync(join(proc, String(pid), "smaps_rollup"), `Rss: ${rssKb} kB\nPss: ${rollup.pssKb} kB\nAnonymous: ${rollup.anonKb} kB\n`);
 }
 
 function context(dir: string): DoctorContext {
@@ -51,7 +59,31 @@ describe("long-running JIT check", () => {
 		fakeProcess(proc, 400, ["dg", "HeapHelper"], 46_000, ["dg", "agent", "phone", "listen"]);
 		const result = await longRunningJitCheck(proc, "linux").run(context(dir));
 		expect(result.status).toBe("ok");
-		expect(result.detail).toBe("daemon pid 300: JIT off, 37.1 MB; phone listener pid 400: JIT off, 44.9 MB");
+		expect(result.detail).toBe("daemon pid 300: JIT off, 37.1 MB RSS; phone listener pid 400: JIT off, 44.9 MB RSS");
+	});
+
+	test("reports PSS and anonymous memory next to RSS when /proc has them", async () => {
+		const dir = join(root, "pss");
+		const proc = join(dir, "proc");
+		mkdirSync(join(dir, "phone"), { recursive: true });
+		writeFileSync(join(dir, "daemon.pid"), JSON.stringify({ pid: 310, port: 1, instanceId: "x", versions: { package: "1", protocol: 1 } }));
+		fakeProcess(proc, 310, ["dg", "HeapHelper"], 44_544, ["dg", "daemon", "serve"], { pssKb: 26_316, anonKb: 8_800 });
+		const result = await longRunningJitCheck(proc, "linux").run(context(dir));
+		expect(result.detail).toBe("daemon pid 310: JIT off, 43.5 MB RSS, 25.7 MB PSS, 8.6 MB anon");
+	});
+
+	test("finds the daemon and the listener when they run as dg-core", async () => {
+		const dir = join(root, "core");
+		const proc = join(dir, "proc");
+		mkdirSync(join(dir, "phone"), { recursive: true });
+		writeFileSync(join(dir, "daemon.pid"), JSON.stringify({ pid: 320, port: 1, instanceId: "x", versions: { package: "8.0.1", protocol: 1 } }));
+		writeFileSync(join(dir, "phone", "listener.pid"), JSON.stringify({ pid: 420, since: 0, hook: null }));
+		fakeProcess(proc, 320, ["dg-core", "HeapHelper"], 44_544, ["/home/u/.local/share/dg/bin/8.0.1/dg-core", "daemon", "serve"]);
+		fakeProcess(proc, 420, ["dg-core", "JITWorker"], 50_000, ["/home/u/.local/share/dg/bin/8.0.2/dg-core", "agent", "phone", "listen"]);
+		const result = await longRunningJitCheck(proc, "linux").run(context(dir));
+		expect(result.status).toBe("warn");
+		expect(result.detail).toBe("daemon pid 320: JIT off, 43.5 MB RSS; phone listener pid 420: JIT on, 48.8 MB RSS");
+		expect(result.fix).toBe("dg phone close && dg phone open");
 	});
 
 	test("warns when a long-running process still has the JIT on", async () => {
