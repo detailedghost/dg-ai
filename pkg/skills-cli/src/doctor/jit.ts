@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readPidFile } from "@dg/common/node/pidfile";
+import { readSmapsRollup } from "@dg/common/node/proc-memory";
 import { type CheckResult, type DoctorCheck, type DoctorContext, ok, warn } from "./types";
 
 export type JitState = "on" | "off" | "unknown";
@@ -18,13 +19,16 @@ export function jitState(pid: number, proc = "/proc"): JitState {
 	}
 }
 
-function rssMb(pid: number, proc: string): string {
+const mb = (kb: number): string => `${(kb / 1024).toFixed(1)} MB`;
+
+function memoryText(pid: number, proc: string): string {
+	let rss = "unknown RSS";
 	try {
 		const kb = Number(readFileSync(join(proc, String(pid), "status"), "utf8").match(/VmRSS:\s+(\d+)/)?.[1]);
-		return Number.isFinite(kb) ? `${(kb / 1024).toFixed(1)} MB` : "unknown RSS";
-	} catch {
-		return "unknown RSS";
-	}
+		if (Number.isFinite(kb)) rss = `${mb(kb)} RSS`;
+	} catch {}
+	const rollup = readSmapsRollup(pid, proc);
+	return rollup ? `${rss}, ${mb(rollup.pssKb)} PSS, ${mb(rollup.anonKb)} anon` : rss;
 }
 
 function listenerPid(ctx: DoctorContext): number | undefined {
@@ -36,13 +40,15 @@ function listenerPid(ctx: DoctorContext): number | undefined {
 	}
 }
 
+const DG_PROGRAMS = new Set(["dg", "dg-core"]);
+
 type Process = { label: string; pid: number; fix: string; argv: readonly string[] };
 
 function cmdlineHas(pid: number, proc: string, words: readonly string[]): boolean {
 	try {
 		const args = readFileSync(join(proc, String(pid), "cmdline"), "utf8").split("\0");
 		const program = basename(args[0] ?? "").replace(/\.exe$/i, "");
-		return program === "dg" && words.every((word) => args.includes(word));
+		return DG_PROGRAMS.has(program) && words.every((word) => args.includes(word));
 	} catch {
 		return false;
 	}
@@ -64,7 +70,7 @@ export function longRunningJitCheck(proc = "/proc", platform: NodeJS.Platform = 
 			];
 			const running = candidates
 				.filter((entry) => cmdlineHas(entry.pid, proc, entry.argv))
-				.map((entry) => ({ ...entry, state: jitState(entry.pid, proc), rss: rssMb(entry.pid, proc) }))
+				.map((entry) => ({ ...entry, state: jitState(entry.pid, proc), rss: memoryText(entry.pid, proc) }))
 				.filter((entry) => entry.state !== "unknown");
 			if (running.length === 0) return ok("no dg daemon or phone listener is running");
 			const detail = running.map((entry) => `${entry.label} pid ${entry.pid}: JIT ${entry.state}, ${entry.rss}`).join("; ");
