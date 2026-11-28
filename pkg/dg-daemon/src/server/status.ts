@@ -7,6 +7,7 @@ export const DG_DAEMON_PACKAGE_VERSION = "8.0.2";
 
 export type StatusReport = {
 	daemon: "dg-daemon";
+	version: string;
 	instanceId: string;
 	boundPort: number;
 	keySource: string;
@@ -33,6 +34,7 @@ export type StatusDeps = {
 export function renderStatus(deps: StatusDeps): StatusReport {
 	return {
 		daemon: "dg-daemon",
+		version: DG_DAEMON_PACKAGE_VERSION,
 		instanceId: deps.instanceId,
 		boundPort: deps.boundPort,
 		keySource: describeKeySource(),

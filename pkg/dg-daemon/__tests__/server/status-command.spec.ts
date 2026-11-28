@@ -57,6 +57,7 @@ describe("dg daemon status", () => {
 				: report.wslNetworkingMode === "n/a",
 		).toBe(true);
 		expect(typeof report.versions.package).toBe("string");
+		expect(report.version).toBe(report.versions.package);
 		expect(report.versions.protocol).toBe(CHAT_PROTOCOL_VERSION);
 		expect(report.versions.userVersion).toBe(CURRENT_SCHEMA_VERSION);
 		expect(report.versions.extension).toBeNull();
