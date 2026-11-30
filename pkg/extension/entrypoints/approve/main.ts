@@ -5,14 +5,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const id = new URLSearchParams(location.search).get("id") ?? "";
 
-async function answer(allow: boolean, permission?: string): Promise<void> {
+async function answer(allow: boolean): Promise<void> {
 	const remember = $<HTMLInputElement>("remember").checked;
-	let allowed = allow;
-	if (allow && permission !== undefined)
-		allowed = await (browser.permissions as unknown as { request(wanted: { permissions: string[] }): Promise<boolean> })
-			.request({ permissions: [permission] })
-			.catch(() => false);
-	await browser.runtime.sendMessage({ type: APPROVAL_MSG.answer, id, allow: allowed, remember });
+	await browser.runtime.sendMessage({ type: APPROVAL_MSG.answer, id, allow, remember });
 	window.close();
 }
 
@@ -37,7 +32,7 @@ async function show(): Promise<void> {
 		$("remember-row").hidden = false;
 	}
 	$("actions").hidden = false;
-	$<HTMLButtonElement>("allow").addEventListener("click", () => void answer(true, request.permission));
+	$<HTMLButtonElement>("allow").addEventListener("click", () => void answer(true));
 	$<HTMLButtonElement>("deny").addEventListener("click", () => void answer(false));
 }
 

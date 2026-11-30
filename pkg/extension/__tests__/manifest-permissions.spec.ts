@@ -74,9 +74,9 @@ describe("wxt build", () => {
 		expect(manifest.permissions).toContain("activeTab");
 	});
 
-	it("asks for the debugger only as an optional permission", () => {
-		expect(manifest.permissions).not.toContain("debugger");
-		expect([...(manifest.optional_permissions ?? [])].sort()).toEqual([...baseline.optional_permissions].sort());
+	it("declares the debugger as a required permission, because Chrome does not allow it as optional", () => {
+		expect(manifest.permissions).toContain("debugger");
+		expect(manifest.optional_permissions ?? []).toEqual([]);
 	});
 
 	it("declares userScripts for chrome and ships the third-party prelude", () => {

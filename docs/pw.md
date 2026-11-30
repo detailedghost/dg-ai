@@ -446,10 +446,11 @@ See [ADR 0035](adr/0035-pw-ext-real-browser.md),
 
 `--trusted` is opt in, per call. Without it nothing changes and the extension never touches the debugger.
 
-- The extension lists `debugger` as an optional permission only. The first trusted
-  call opens the approval window. Its Allow click asks the browser for the
-  permission, so a refusal there sends nothing. A browser without the debugger
-  (Firefox) fails the flag with a clear error.
+- The Chromium build lists `debugger` as a required permission, because Chrome does
+  not allow it as an optional one. Store users see its warning on install and
+  update. The guards are the per-call `--trusted` flag and the approval window
+  below. A browser without the debugger API (Firefox) fails the flag with a clear
+  error.
 - The window asks "Let the agent send real mouse and keyboard input on <origin>?"
   and names the agent, the session, the tab group, the origin and the debugging
   bar. You are asked once per site and session. A page and an iframe of one

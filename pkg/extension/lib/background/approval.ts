@@ -1,8 +1,8 @@
 import { describeError } from "@dg/common";
 import { isOwnPageSender } from "./popup-sender";
 
-/** remember is the label of an opt-in checkbox; with no label the page shows no checkbox. permission names an optional browser permission the page requests inside the Allow click. */
-export type ApprovalRequest = { title: string; origin: string; lines: string[]; remember?: string; permission?: string };
+/** remember is the label of an opt-in checkbox; with no label the page shows no checkbox. */
+export type ApprovalRequest = { title: string; origin: string; lines: string[]; remember?: string };
 /** deny is a Deny click; closed is the approval window closed with no answer; unopened is a window that could not open. */
 export type ApprovalAnswer = "allow" | "deny" | "closed" | "timeout" | "unopened";
 /** remember is true only for an Allow with the offered checkbox ticked. */

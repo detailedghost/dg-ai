@@ -150,9 +150,8 @@ type TabEvent<T> = {
 
 /** Promise-based Chromium MV3 surface the handler needs. */
 export type PwExtBrowserApi = AgentTabsBrowserApi & FramesApi & {
-	/** Present only after the person granted the optional debugger permission; read it at use time. */
+	/** Chromium only; Firefox has no debugger API. */
 	debugger?: DebuggerApi;
-	permissions?: { contains(wanted: { permissions: string[] }): Promise<boolean> };
 	windows: {
 		update(
 			windowId: number,
@@ -223,7 +222,7 @@ const TOP_UNMASK_FIRST =
 	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
 const EXTRA_SITE_FILL_MS = 120_000;
 const TRUSTED_GRANT_MS = 12 * 60 * 60_000;
-const NO_DEBUGGER = "pw --ext --trusted needs the browser's debugger permission, which this browser does not offer or the person did not grant.";
+const NO_DEBUGGER = "pw --ext --trusted needs the browser's debugger API, which this browser does not offer.";
 const TRUSTED_DENIED = "The person did not allow trusted input on this site; nothing was sent.";
 const EXTRA_SITE_DENIED = "The person did not allow this password fill; nothing was filled.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
@@ -1456,14 +1455,12 @@ export function createPwExtHandler({
 		if (!where.ok) return refuse(where.error);
 		const isFrame = where.frame !== undefined;
 		const origin = new URL(where.url).origin;
-		const permitted = async () => (await api.permissions?.contains({ permissions: ["debugger"] }).catch(() => false)) === true;
 		const approved = async () => (await grants.activeTrusted(context.sessionId, { url: where.url, groupId: tab.groupId, frame: isFrame })) !== undefined;
 
-		if (!(await approved()) || !(await permitted())) {
+		if (!(await approved())) {
 			const answer = await (approvals ?? browserApprovals()).request({
 				title: `Let the agent send real mouse and keyboard input on ${origin}?`,
 				origin,
-				permission: "debugger",
 				lines: [
 					`Agent: ${context.agentIdentity}`,
 					`Session: ${context.sessionId}`,
@@ -1486,11 +1483,11 @@ export function createPwExtHandler({
 			});
 		}
 		const debuggerApi = api.debugger;
-		if (!debuggerApi || !(await permitted())) return refuse(NO_DEBUGGER);
+		if (!debuggerApi) return refuse(NO_DEBUGGER);
 
 		const topInfo: FrameInfo = { frameId: 0, parentFrameId: -1, url: tab.url as string };
 		const holds = async (): Promise<boolean> => {
-			if (!(await approved()) || !(await permitted())) return false;
+			if (!(await approved())) return false;
 			if (where.ok && where.frame) {
 				const gated = await frameGate({ sessionId: context.sessionId, tabId: tab.id, frameId: where.frame.frameId, phiSites: context.phiSites });
 				return typeof gated !== "string" && gated.documentId === where.frame.documentId;

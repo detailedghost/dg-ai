@@ -17,13 +17,14 @@ const manifestFor = config.manifest as unknown as (environment: {
 	browser: "chrome" | "firefox";
 }) => RelevantManifest;
 
-it("offers the debugger as an optional permission on Chromium and not on Firefox", () => {
+it("requires the debugger on Chromium, with no optional permissions, and leaves it out of Firefox", () => {
 	const chromeManifest = manifestFor({ browser: "chrome" });
 	const firefoxManifest = manifestFor({ browser: "firefox" });
 
-	expect(chromeManifest.optional_permissions).toEqual(["debugger"]);
-	expect(chromeManifest.permissions).not.toContain("debugger");
-	expect(firefoxManifest.optional_permissions ?? []).not.toContain("debugger");
+	expect(chromeManifest.permissions).toContain("debugger");
+	expect(chromeManifest.optional_permissions ?? []).toEqual([]);
+	expect(firefoxManifest.permissions).not.toContain("debugger");
+	expect(firefoxManifest.optional_permissions ?? []).toEqual([]);
 });
 
 it("grants capture host access without dropping browser-specific permissions", () => {

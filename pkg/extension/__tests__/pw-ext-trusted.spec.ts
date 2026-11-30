@@ -51,7 +51,7 @@ function harness(
 			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault", documentId: "D0" },
 			{ frameId: PANEL, parentFrameId: TOP, url: "https://panel.example.test/add", documentId: "D5" },
 		];
-	const asked: { title: string; origin: string; lines: string[]; permission?: string }[] = [];
+	const asked: { title: string; origin: string; lines: string[] }[] = [];
 	const injected: { func: string; target: unknown; args: unknown[] }[] = [];
 	fake.state.script = (details) => {
 		const call = details as { func: { name: string }; target: unknown; args: unknown[] };
@@ -73,7 +73,7 @@ function harness(
 		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
 		isChromium: () => true,
 		approvals: {
-			request: async (request: { title: string; origin: string; lines: string[]; permission?: string }) => {
+			request: async (request: { title: string; origin: string; lines: string[] }) => {
 				asked.push(request);
 				options.onAsk?.();
 				return options.answer ?? "allow";
@@ -131,7 +131,6 @@ describe("pw --ext trusted input", () => {
 		expect(answer.ok).toBe(false);
 		expect(h.asked).toHaveLength(1);
 		expect(h.asked[0]?.title).toBe("Let the agent send real mouse and keyboard input on https://vault.example.test?");
-		expect(h.asked[0]?.permission).toBe("debugger");
 		expect(h.asked[0]?.lines.join("\n")).toContain("Session: session-1");
 		expect(h.asked[0]?.lines.join("\n")).toContain("Tab group:");
 		expect(h.asked[0]?.lines.join("\n")).toContain("debugger is attached");
@@ -351,17 +350,6 @@ describe("pw --ext trusted input", () => {
 		const answer = await h.run(CLICK);
 
 		expect(answer.ok).toBe(false);
-		expect(answer.ok === false && answer.error).toContain("debugger permission");
-	});
-
-	it("asks again when the optional permission is gone although an approval is stored", async () => {
-		const h = harness();
-		await h.run(CLICK);
-		h.fake.state.debuggerPermission = false;
-
-		const answer = await h.run(CLICK);
-
-		expect(h.asked).toHaveLength(2);
-		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("debugger API");
 	});
 });

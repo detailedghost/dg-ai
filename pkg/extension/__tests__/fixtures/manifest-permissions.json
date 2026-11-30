@@ -11,9 +11,9 @@
 		"alarms",
 		"userScripts",
 		"cookies",
-		"webNavigation"
+		"webNavigation",
+		"debugger"
 	],
-	"optional_permissions": ["debugger"],
 	"host_permissions": [
 		"<all_urls>",
 		"https://huggingface.co/*",

@@ -1,4 +1,4 @@
-# pw --ext sends trusted input through the debugger, as an opt-in optional permission
+# pw --ext sends trusted input through the debugger, behind a per-call flag and an approval
 
 Status: Accepted (implemented on branch `feature/pw_ext_iframes`)
 Date: 2026-11-30
@@ -14,15 +14,16 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 - The only way a Chromium extension can send events the page treats as real is `chrome.debugger` with
   `Input.dispatchMouseEvent`, `Input.dispatchKeyEvent` and `Input.insertText`.
 - `debugger` is a strong permission: with it an extension could evaluate script or read the network of any tab.
+- Chrome lists `debugger` among the permissions that cannot be optional, so `permissions.request` always fails for it.
 
 ## Decision
 
-- Add `debugger` to `optional_permissions` on Chromium, never to `permissions`. An install keeps today's prompt.
+- Add `debugger` to `permissions` on the Chromium build, and leave it out of Firefox. Chrome shows its warning on
+  install and, for store users, on the update that adds it. There are no optional permissions.
 - `--trusted` is a flag on `click`, `dblclick`, `hover`, `type` and `press`. Without it nothing changes. `fill`,
   `check`, `uncheck` and `drag` do not take it. `trusted --off` ends the approvals.
-- The first trusted action per site and session opens the approval window. Its Allow click calls
-  `permissions.request({ permissions: ["debugger"] })`, so the browser's own prompt comes from the person's gesture.
-  A refusal, a deny or a timeout sends nothing. The approval is stored per session and origin, with a page and an
+- The first trusted action per site and session opens the approval window. A deny or a timeout sends nothing. The
+  guards that remain are the `--trusted` flag on each call and this approval; the permission itself guards nothing. The approval is stored per session and origin, with a page and an
   iframe of one origin kept apart, as unmask grants are. It ends on `trusted --off`, `unmask --off` or when the tab
   group closes.
 - One action attaches the debugger, sends input commands and detaches in finally. The extension calls only `attach`,
@@ -43,10 +44,9 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 - `type` and `press` reach the focused element, which may be in an iframe, under the approval of the top page's origin.
 - Trusted input is still input: a page that the agent is allowed to drive can be clicked as a person would click it.
   The approval is the person's answer to that.
-- Making `debugger` a required permission, or letting the extension use any other debugger command, would need a new
-  record and the owner's decision.
+- Letting the extension use any other debugger command would need a new record and the owner's decision.
 
 ## Other options
 
-- Required `debugger` permission: every install would show a stronger prompt for a feature few calls use.
+- Optional `debugger` permission: Chrome does not allow it, so the request always fails.
 - Synthetic event sequences only: pages that check `isTrusted` stay out of reach.
