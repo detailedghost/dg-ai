@@ -33,6 +33,8 @@ function harness(tabs = [tabOf({ id: 7, windowId: WINDOW, groupId: GROUP, url: U
 }
 const harnessWithFake = harness;
 
+const GUARD_GET = 5;
+
 describe("createPointerHandler: the last check before the injection", () => {
 	it.each<PointerRequest>([
 		{ verb: "hover", target: "e1" },
@@ -46,10 +48,27 @@ describe("createPointerHandler: the last check before the injection", () => {
 		let calls = 0;
 		fake.raw.tabs.get.mockImplementation((async (id: number) => {
 			const tab = await real(id);
-			return ++calls >= 2 ? { ...(tab as object), groupId: -1 } : tab;
+			return ++calls >= GUARD_GET ? { ...(tab as object), groupId: -1 } : tab;
 		}) as never);
 
 		const result = await handle(request, { sessionId: SESSION });
+
+		expect(result.ok).toBe(false);
+		expect(runs).toEqual([]);
+	});
+});
+
+describe("createPointerHandler: the page URL at the last check", () => {
+	it("does not inject when the page URL changed between the gate and the injection", async () => {
+		const { handle, runs, fake } = harnessWithFake();
+		const real = fake.raw.tabs.get.getMockImplementation() as (id: number) => Promise<never>;
+		let calls = 0;
+		fake.raw.tabs.get.mockImplementation((async (id: number) => {
+			const tab = await real(id);
+			return ++calls >= GUARD_GET ? { ...(tab as object), url: "https://app.example.test/spa-route" } : tab;
+		}) as never);
+
+		const result = await handle({ verb: "hover", target: "e1" }, { sessionId: SESSION });
 
 		expect(result.ok).toBe(false);
 		expect(runs).toEqual([]);

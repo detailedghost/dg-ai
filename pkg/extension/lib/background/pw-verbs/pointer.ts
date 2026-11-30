@@ -229,7 +229,7 @@ export function createPointerHandler({
 		try {
 			injected = await guardedInject(
 				{ tabs: api.tabs, agentTabs },
-				{ tabId, sessionId, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), ...(context.signal ? { signal: context.signal } : {}) },
+				{ tabId, sessionId, url: tab.url, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), ...(context.signal ? { signal: context.signal } : {}) },
 				() =>
 					api.scripting.executeScript({
 						target: inFrame(tabId, gated),

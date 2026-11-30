@@ -48,6 +48,7 @@ const REQUESTS = [
 describe("input handler: the last check before the injection", () => {
 	it.each(REQUESTS)("does not inject $verb when the tab leaves the group between the gate and the injection", async (request) => {
 		const { handler, scripts } = harness({
+			selected: 7,
 			onGet: (call, tabs) => {
 				if (call === 2) (tabs.get(7) as Tab).groupId = -1;
 			},
@@ -59,8 +60,22 @@ describe("input handler: the last check before the injection", () => {
 		expect(scripts).toEqual([]);
 	});
 
+	it.each(REQUESTS)("does not inject $verb when the page URL changed between the gate and the injection", async (request) => {
+		const { handler, scripts } = harness({
+			selected: 7,
+			onGet: (call, tabs) => {
+				if (call === 2) (tabs.get(7) as Tab).url = "https://app.example.test/other";
+			},
+		});
+
+		const result = await handler(request, SESSION);
+
+		expect(result.ok).toBe(false);
+		expect(scripts).toEqual([]);
+	});
+
 	it("does not inject when the request was canceled", async () => {
-		const { handler, scripts } = harness();
+		const { handler, scripts } = harness({ selected: 7 });
 		const controller = new AbortController();
 		controller.abort();
 

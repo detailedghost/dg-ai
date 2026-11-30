@@ -47,6 +47,7 @@ function harness(
 		credentials?: Record<string, string>;
 		fillSites?: Record<string, string[]>;
 		tabUrl?: string;
+		countDetail?: string;
 		onRead?: () => Promise<void>;
 		onFetch?: () => void;
 		onProbe?: () => Promise<void>;
@@ -98,7 +99,7 @@ function harness(
 			return (args as unknown[])[2] ? { detail: "filled" } : { error: "needs unmask" };
 		}
 		if (action.kind === "fill" || action.kind === "click") return { detail: `${action.kind} ${action.target}` };
-		if (action.kind === "count") return { detail: `${action.target} matches 1 element` };
+		if (action.kind === "count") return { detail: options.countDetail ?? `${action.target} matches 1 element` };
 		return { error: "unexpected" };
 	};
 	const lock = createLock();
@@ -940,5 +941,30 @@ describe("pw --ext last check before the injection", () => {
 		expect(everything(h, answer)).not.toContain(SECRET);
 		const held = [...h.fake.session.entries()].filter(([key]) => key.startsWith("pwExtSecrets:"));
 		expect(JSON.stringify(held)).not.toContain(SECRET);
+	});
+});
+
+describe("pw --ext frame action replies keep the frame's masking", () => {
+	const countDetail = "f1e1 matches 1 element\n1. link ada@clinic.test";
+	const COUNT = { verb: "count", target: "f1e1" } as const;
+
+	it("shows an approved iframe's addresses while the top page stays masked", async () => {
+		const h = harness({ countDetail });
+		await h.run({ verb: "snapshot" });
+		await h.run(PASSWORD);
+
+		const text = textOf(await h.run(COUNT));
+
+		expect(text).toContain("ada@clinic.test");
+	});
+
+	it("masks an iframe's addresses when only the top page holds a grant", async () => {
+		const h = harness({ countDetail });
+		await h.run({ verb: "unmask", minutes: 15 });
+		await h.run({ verb: "snapshot" });
+
+		const text = textOf(await h.run(COUNT));
+
+		expect(text).not.toContain("ada@clinic.test");
 	});
 });

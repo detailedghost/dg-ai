@@ -408,6 +408,9 @@ export type PwExtContext = {
 
 /** A snapshot of several frames whose parts are masked already, each by its own frame's grant. */
 type Framed = { tree: string; text: string; cleaned: true };
+/** A frame action's reply whose detail must be masked with that frame's grant, not the page's. */
+type FrameDetail = { detail: string; frameUnmasked: boolean };
+const isFrameDetail = (value: unknown): value is FrameDetail => typeof value === "object" && value !== null && "frameUnmasked" in value;
 const isFramed = (value: unknown): value is Framed => typeof value === "object" && value !== null && "cleaned" in value;
 
 function pageResult(raw: unknown): PwExtPageResult {
@@ -1339,7 +1342,10 @@ export function createPwExtHandler({
 				sessionId: context.sessionId,
 				...(action.kind === "fill" && action.secret ? { grant: { frameUrl: where.url } } : {}),
 			});
-			return "error" in result ? { error: namedBy(result.error, where.target, action.target) } : result;
+			if ("error" in result) return { error: namedBy(result.error, where.target, action.target) };
+			if (!("detail" in result)) return result;
+			const stillGranted = await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId });
+			return { detail: result.detail, frameUnmasked: grant !== undefined && stillGranted !== undefined };
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
 			return { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
@@ -2088,6 +2094,14 @@ export function createPwExtHandler({
 					await release();
 					return failed(result.error);
 				}
+				if (isFrameDetail(result)) {
+					const text = [
+						clean(grant ? `${unmaskLine(grant)}\n### Result` : "### Result", { unmasked, secrets: hidden }),
+						clean(result.detail, { unmasked: result.frameUnmasked, secrets: hidden }),
+						clean(page().join("\n"), { unmasked, secrets: hidden }),
+					].join("\n");
+					return { ok: true, data: { text: cap(text) } };
+				}
 				if (isFramed(result)) {
 					const head = [...page(), ...dialogNotice(seen, { unmasked, secrets }), "### Snapshot"].join("\n");
 					return {
@@ -2112,7 +2126,7 @@ export function createPwExtHandler({
 							"### Snapshot",
 							result.tree,
 							"### Visible text",
-							result.text,
+							(result as { text: string }).text,
 						].join("\n"),
 					);
 				if ("detail" in result)
