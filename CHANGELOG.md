@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.0.0 (2026-11-30)
+
+### Breaking
+
+- feat(dg)!: remove channel review, the service group and the job alias forms ([#256](https://github.com/detailedghost/dg-ai/pull/256))
+
 ## v8.1.0 (2026-11-30)
 
 ### Features
