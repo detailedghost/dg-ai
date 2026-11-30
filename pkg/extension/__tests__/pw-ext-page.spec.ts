@@ -29,6 +29,36 @@ function el<T>(selector: string): T {
 	return window.document.querySelector(selector) as unknown as T;
 }
 
+describe("snapshot of iframes the walk would not reach", () => {
+	it("lists a visible iframe inside an element whose role keeps the walk out", () => {
+		page('<div role="tab"><iframe id="panel" title="Add password"></iframe></div><button>Top</button>');
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toContain('- iframe "Add password" [frame=0]');
+	});
+
+	it("lists a visible iframe after the node cap, ahead of the capped tree", () => {
+		page(`${"<button>b</button>".repeat(2100)}<iframe title="Late panel"></iframe>`);
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree.split("\n")[0]).toBe('- iframe "Late panel" [frame=0]');
+		expect(result.tree).toContain("[truncated");
+	});
+
+	it("reaches an iframe, and elements with refs, inside an open shadow root", () => {
+		page('<div id="host"></div><button>Top</button>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<input aria-label="Name"><button>Save</button><iframe title="Inside"></iframe>';
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toContain('- textbox "Name"');
+		expect(result.tree).toContain('- button "Save" [ref=');
+		expect(result.tree).toContain('- iframe "Inside" [frame=0]');
+		const save = /- button "Save" \[ref=(e\d+)\]/.exec(result.tree)?.[1] as string;
+		expect(pwExtPageAction({ kind: "click", target: save })).toEqual({ detail: 'clicked button "Save"' });
+	});
+});
+
 describe("snapshot of iframes", () => {
 	it("marks each visible iframe by its place among all frames and skips hidden ones", () => {
 		page(`

@@ -167,6 +167,10 @@ popup.
 
 Rules:
 
+- `snapshot` also reaches open shadow roots (refs work across them; closed ones
+  are out of scope) and lists every visible iframe, even one that the page nests
+  where the tree walk does not go. An iframe with no `src`, or one the page wrote
+  with script, is listed and paired like any other, and uses its parent's origin.
 - `snapshot` also lists the content of iframes, including cross-origin ones,
   under their `- iframe` line. A ref inside the Nth iframe is `f<N>e<M>`, the
   same form as plain `dg pw`. N counts frames from 1 in frame-tree order, parents before children.

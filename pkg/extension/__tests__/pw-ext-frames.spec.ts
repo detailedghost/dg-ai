@@ -82,7 +82,10 @@ function harness(
 	const calls: Call[] = [];
 	const seen: { frameId: number | undefined; unmasked: unknown; kind: string; until?: unknown; value?: unknown }[] = [];
 	fake.state.script = (details) => {
-		const { target, args, func } = details as { target: { frameIds?: number[] }; args: [Call["action"], unknown]; func: { name: string } };
+		const raw = details as { target: { frameIds?: number[]; documentIds?: string[] }; args: [Call["action"], unknown]; func: { name: string } };
+		const { args, func } = raw;
+		const byDocument = fake.state.frames?.find((entry) => entry.documentId !== undefined && entry.documentId === raw.target.documentIds?.[0]);
+		const target = { frameIds: raw.target.frameIds ?? (byDocument ? [byDocument.frameId] : undefined) };
 		if (func.name === "pwExtFrameProbe") {
 			probeCalls.push({ frameId: target.frameIds?.[0], args });
 			return Promise.resolve(options.onProbe?.()).then(() => options.probes?.[target.frameIds?.[0] ?? TOP]);
@@ -1133,5 +1136,48 @@ describe("pw --ext round 6", () => {
 		expect(h.probeCalls.length).toBeGreaterThan(0);
 		const top = h.probeCalls.find((call) => call.frameId === undefined);
 		expect(top?.args).toEqual(["https://vault.example.test/vault"]);
+	});
+});
+
+describe("pw --ext script-written and about:blank iframes", () => {
+	const BLANK_FRAMES = (childUrl: string) => [
+		{ frameId: TOP, parentFrameId: -1, url: "https://lastpass.com/vault/", documentId: "D0" },
+		{ frameId: PANEL, parentFrameId: TOP, url: childUrl, documentId: "D5" },
+	];
+	const blankTrees = { [TOP]: '- iframe [frame=0]', [PANEL]: '- textbox "Name" [ref=f1e1]' };
+	const blankProbes = {
+		[TOP]: { w: 1000, h: 800, iframes: [{ src: "", w: 380, h: 700 }] },
+		[PANEL]: { w: 380, h: 700, iframes: [] },
+	};
+
+	it.each(["about:blank", "https://lastpass.com/vault/"])("pairs a src-less iframe with a child frame whose URL is %s, and nests its content", async (childUrl) => {
+		const h = harness({ trees: blankTrees, probes: blankProbes, frameList: BLANK_FRAMES(childUrl) });
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain(["- iframe:", '  - textbox "Name" [ref=f1e1]'].join("\n"));
+	});
+
+	it("injects into a blank frame by document id and carries no blank URL as a guard", async () => {
+		const h = harness({ trees: blankTrees, probes: blankProbes, frameList: BLANK_FRAMES("about:blank") });
+		await h.run({ verb: "snapshot" });
+		h.calls.length = 0;
+
+		const answer = await h.run({ verb: "click", target: "f1e1" });
+
+		expect(answer.ok).toBe(true);
+		expect(h.calls).toEqual([{ frameId: PANEL, action: expect.objectContaining({ kind: "click", target: "e1" }), expectUrl: null }]);
+		const call = h.fake.raw.scripting.executeScript.mock.calls.at(-1)?.[0] as { target: unknown };
+		expect(call.target).toEqual({ tabId: TAB, documentIds: ["D5"] });
+	});
+
+	it("uses the parent origin for the grant of a blank frame", async () => {
+		const h = harness({ trees: blankTrees, probes: blankProbes, frameList: BLANK_FRAMES("about:blank"), credentials: { "pw/lastpass.com/login": SECRET } });
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "fill", target: "f1e1", credential: "pw/lastpass.com/login" });
+
+		expect(answer.ok).toBe(true);
+		expect(h.asked[0]?.origin).toBe("https://lastpass.com");
 	});
 });

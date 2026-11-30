@@ -87,7 +87,7 @@ export const inFrame = (tabId: number, frame: FrameBinding | undefined) =>
 
 export const bindFrame = (frame: FrameInfo): FrameBinding => ({
 	frameId: frame.frameId,
-	url: frame.url ?? "",
+	url: BLANK.has(frame.url ?? "") ? "" : (frame.url ?? ""),
 	...(frame.documentId === undefined ? {} : { documentId: frame.documentId }),
 });
 
@@ -99,14 +99,18 @@ export type FrameProbe = { w: number; h: number; iframes: { src: string; w: numb
 /** Self-contained; scripting.executeScript runs it in each frame to report that frame's size and its iframe elements in DOM order. Answers nothing when the document is no longer the validated one. */
 export function pwExtFrameProbe(expectUrl: string | null): FrameProbe | null {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
+	const deep = (root: ParentNode): Element[] =>
+		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
 	return {
 		w: window.innerWidth,
 		h: window.innerHeight,
-		iframes: Array.from(document.querySelectorAll("iframe,frame")).map((el) => ({
-			src: (el as HTMLIFrameElement).src ?? "",
-			w: (el as HTMLElement).clientWidth,
-			h: (el as HTMLElement).clientHeight,
-		})),
+		iframes: deep(document)
+			.filter((el) => el.matches("iframe,frame"))
+			.map((el) => ({
+				src: (el as HTMLIFrameElement).src ?? "",
+				w: (el as HTMLElement).clientWidth,
+				h: (el as HTMLElement).clientHeight,
+			})),
 	};
 }
 
@@ -124,9 +128,9 @@ export function isFrameProbe(value: unknown): value is FrameProbe {
 const SIZE_SLACK = 16;
 const BLANK = new Set(["", "about:blank", "about:srcdoc"]);
 
-const fullKey = (url: string | undefined): string => {
+const fullKey = (url: string | undefined, parentUrl?: string): string => {
 	const raw = url ?? "";
-	if (BLANK.has(raw)) return "";
+	if (BLANK.has(raw) || raw === parentUrl) return "";
 	try {
 		const parsed = new URL(raw);
 		parsed.hash = "";
@@ -136,9 +140,9 @@ const fullKey = (url: string | undefined): string => {
 	}
 };
 
-const urlKey = (url: string | undefined): string => {
+const urlKey = (url: string | undefined, parentUrl?: string): string => {
 	const raw = url ?? "";
-	if (BLANK.has(raw)) return "";
+	if (BLANK.has(raw) || raw === parentUrl) return "";
 	try {
 		const { origin, pathname } = new URL(raw);
 		return `${origin}${pathname}`;
@@ -158,6 +162,7 @@ export function matchIframes(
 	children: readonly FrameInfo[],
 	probes: ReadonlyMap<number, FrameProbe | undefined>,
 	iframes: FrameProbe["iframes"],
+	parentUrl?: string,
 ): { paired: Map<number, number>; tied: Set<number> } {
 	const ordered = [...children].sort((a, b) => a.frameId - b.frameId);
 	const paired = new Map<number, number>();
@@ -168,8 +173,8 @@ export function matchIframes(
 		const el = iframes[i];
 		return !probe || !el || (Math.abs(el.w - probe.w) <= SIZE_SLACK && Math.abs(el.h - probe.h) <= SIZE_SLACK);
 	};
-	const fullOk = (c: FrameInfo, i: number) => fullKey(iframes[i]?.src) === fullKey(c.url);
-	const urlOk = (c: FrameInfo, i: number) => urlKey(iframes[i]?.src) === urlKey(c.url);
+	const fullOk = (c: FrameInfo, i: number) => fullKey(iframes[i]?.src, parentUrl) === fullKey(c.url, parentUrl);
+	const urlOk = (c: FrameInfo, i: number) => urlKey(iframes[i]?.src, parentUrl) === urlKey(c.url, parentUrl);
 	const levels = [
 		(c: FrameInfo, i: number) => fullOk(c, i) && sizeOk(c, i),
 		fullOk,

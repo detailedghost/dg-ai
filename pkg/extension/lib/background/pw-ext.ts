@@ -1236,7 +1236,7 @@ export function createPwExtHandler({
 		const treeOf = (n: number): string => {
 			const children = frames.filter((frame, index) => index > 0 && frame.parentFrameId === frames[n]?.frameId);
 			const probe = probed.get((frames[n] as FrameInfo).frameId);
-			const matched = probe ? matchIframes(children, probed, probe.iframes) : undefined;
+			const matched = probe ? matchIframes(children, probed, probe.iframes, frames[n]?.url) : undefined;
 			const paired = matched?.paired;
 			for (const frameId of matched?.tied ?? []) guessed.add(frameId);
 			if (!matched && children.length > 1) for (const child of children) guessed.add(child.frameId);

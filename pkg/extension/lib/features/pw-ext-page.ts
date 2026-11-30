@@ -320,9 +320,16 @@ export function pwExtPageAction(
 		const refs = new Map<string, Element>();
 		win[REFS] = refs;
 		const lines: string[] = [];
-		const frameElements = Array.from(doc.querySelectorAll("iframe,frame"));
+		const deep = (root: ParentNode): Element[] =>
+			Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+		const frameElements = deep(doc).filter((el) => el.matches("iframe,frame"));
+		const listed = new Set<Element>();
+		const iframeLine = (el: Element, depth: number): string => {
+			const title = squash(el.getAttribute("title") ?? el.getAttribute("name") ?? "");
+			return `${"  ".repeat(depth)}- iframe${title ? ` "${title.replaceAll('"', '\\"')}"` : ""} [frame=${frameElements.indexOf(el)}]`;
+		};
 		let nodes = 0;
-		const walk = (parent: Element, depth: number): void => {
+		const walk = (parent: ParentNode & { children: HTMLCollection }, depth: number): void => {
 			for (const child of Array.from(parent.children)) {
 				if (nodes >= NODE_MAX) return;
 				if (["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"].includes(child.tagName))
@@ -330,15 +337,14 @@ export function pwExtPageAction(
 				if (hidden(child)) continue;
 				if (child.tagName === "IFRAME" || child.tagName === "FRAME") {
 					nodes++;
-					const title = squash(child.getAttribute("title") ?? child.getAttribute("name") ?? "");
-					lines.push(
-						`${"  ".repeat(depth)}- iframe${title ? ` "${title.replaceAll('"', '\\"')}"` : ""} [frame=${frameElements.indexOf(child)}]`,
-					);
+					listed.add(child);
+					lines.push(iframeLine(child, depth));
 					continue;
 				}
 				const r = role(child);
 				if (!r || depth >= DEPTH_MAX) {
 					walk(child, depth);
+					if (child.shadowRoot) walk(child.shadowRoot, depth);
 					continue;
 				}
 				nodes++;
@@ -373,6 +379,7 @@ export function pwExtPageAction(
 				lines.push(line);
 				if (!LEAF.has(r)) {
 					walk(child, depth + 1);
+					if (child.shadowRoot) walk(child.shadowRoot, depth + 1);
 					if (lines.length === before + 1) {
 						const text = squash(safeText(child), 120);
 						if (text) lines[before] += `: ${text}`;
@@ -381,6 +388,8 @@ export function pwExtPageAction(
 			}
 		};
 		walk(doc.body, 0);
+		const unreached = frameElements.filter((el) => !listed.has(el) && !hidden(el));
+		lines.unshift(...unreached.map((el) => iframeLine(el, 0)));
 		if (nodes >= NODE_MAX) lines.push(`[truncated: more than ${NODE_MAX} nodes]`);
 		const text = visibleText();
 		return {
