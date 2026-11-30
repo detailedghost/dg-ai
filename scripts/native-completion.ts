@@ -21,9 +21,9 @@ export const PARITY_WORDS: string[][] = [
 	["--he"],
 	["no-such-command", ""],
 	["stat", "--", "ch"],
-	["channel-review", "emojis", "capture", "--slot", ""],
-	["channel-review", "emojis", "capture", "--slot=ap"],
-	["channel-review", "emojis", "set", ""],
+	["demo", "--browser", ""],
+	["demo", "--browser=ch"],
+	["rerun", "--browser", "ms"],
 	["pw", "--ext", "--session=x", "--t"],
 ];
 

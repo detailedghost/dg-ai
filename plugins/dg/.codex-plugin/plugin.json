@@ -1,6 +1,6 @@
 {
 	"name": "dg",
-	"description": "Browser, live chat, prototypes, channel review, reviewed Proton Mail, Gmail, and Outlook cleanup, Google Messages cleanup, and planning and delivery skills: spec, sdlc, assign, worktree, monolith, polish, and more.",
+	"description": "Browser, live chat, prototypes, reviewed Proton Mail, Gmail, and Outlook cleanup, Google Messages cleanup, and planning and delivery skills: spec, sdlc, assign, worktree, monolith, polish, and more.",
 	"version": "8.1.0",
 	"author": {
 		"name": "detailedghost",
@@ -11,8 +11,8 @@
 	"skills": "./skills/",
 	"interface": {
 		"displayName": "DeeGee",
-		"shortDescription": "Browser, channel review, inbox cleanup, specs, and delivery skills",
-		"longDescription": "Browser, live chat, prototypes, channel review, reviewed Proton Mail, Gmail, and Outlook cleanup, Google Messages cleanup, and planning and delivery skills: spec, sdlc, assign, worktree, monolith, polish, and more.",
+		"shortDescription": "Browser, inbox cleanup, specs, and delivery skills",
+		"longDescription": "Browser, live chat, prototypes, reviewed Proton Mail, Gmail, and Outlook cleanup, Google Messages cleanup, and planning and delivery skills: spec, sdlc, assign, worktree, monolith, polish, and more.",
 		"developerName": "detailedghost",
 		"category": "Productivity",
 		"capabilities": [
@@ -23,8 +23,7 @@
 			"Open a browser batch",
 			"Run a live page prototype",
 			"Review and clean my inbox",
-			"Clean up Google Messages",
-			"Start the channel review daemon"
+			"Clean up Google Messages"
 		]
 	}
 }

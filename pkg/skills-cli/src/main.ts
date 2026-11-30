@@ -104,7 +104,7 @@ async function runProgram(argv: readonly string[]): Promise<number> {
 	const program = new Command()
 		.name("dg")
 		.description(
-			"Review inboxes, run channel reviews, group marked tabs, play guided tours, compare live-page prototypes, and review finished changes.",
+			"Review inboxes, group marked tabs, play guided tours, compare live-page prototypes, and review finished changes.",
 		)
 		.showHelpAfterError()
 		.version(VERSION)
