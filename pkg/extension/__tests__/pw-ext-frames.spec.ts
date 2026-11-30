@@ -44,6 +44,8 @@ function harness(
 		allowed?: (siteKey: string) => boolean;
 		controller?: AbortController;
 		onAsk?: () => void;
+		credentials?: Record<string, string>;
+		pageEcho?: boolean;
 		frameList?: { frameId: number; parentFrameId: number; url?: string; documentId?: string }[];
 	} = {},
 ) {
@@ -56,6 +58,7 @@ function harness(
 	});
 	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
 	const fetchedAssets: string[] = [];
+	const reads: string[] = [];
 	if (options.frameList) fake.state.frames = options.frameList;
 	else if (options.frames !== false)
 		fake.state.frames = [
@@ -64,7 +67,7 @@ function harness(
 			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
 		];
 	const calls: Call[] = [];
-	const seen: { frameId: number | undefined; unmasked: unknown; kind: string; until?: unknown }[] = [];
+	const seen: { frameId: number | undefined; unmasked: unknown; kind: string; until?: unknown; value?: unknown }[] = [];
 	fake.state.script = (details) => {
 		const { target, args, func } = details as { target: { frameIds?: number[] }; args: [Call["action"], unknown]; func: { name: string } };
 		if (func.name === "pwExtFrameProbe") return options.probes?.[target.frameIds?.[0] ?? TOP];
@@ -79,9 +82,10 @@ function harness(
 		const frameId = target.frameIds?.[0];
 		const [action, expectUrl] = args;
 		calls.push({ frameId, action, expectUrl });
-		seen.push({ frameId, unmasked: (args as unknown[])[2], kind: action.kind, until: (action as { until?: unknown }).until });
+		seen.push({ frameId, unmasked: (args as unknown[])[2], kind: action.kind, until: (action as { until?: unknown }).until, value: (action as { value?: unknown }).value });
 		if (action.kind === "snapshot") return { tree: (options.trees ?? TREES)[frameId ?? TOP], text: `text of ${frameId ?? TOP}` };
 		if (action.kind === "fill" && (action as { secret?: boolean }).secret) {
+			if (options.pageEcho) return { error: `page refused ${(action as { value?: string }).value}` };
 			return (args as unknown[])[2] ? { detail: "filled" } : { error: "needs unmask" };
 		}
 		if (action.kind === "fill" || action.kind === "click") return { detail: `${action.kind} ${action.target}` };
@@ -120,9 +124,15 @@ function harness(
 					return new Blob(["x"]);
 				},
 				deleteAsset: async () => undefined,
+				readCredential: async (name: string) => {
+					reads.push(name);
+					const value = options.credentials?.[name];
+					if (value === undefined) throw new Error(`No stored credential named ${name}.`);
+					return value;
+				},
 			},
 		} as never);
-	return { run, calls, fake, asked, seen, fetchedAssets };
+	return { run, calls, fake, asked, seen, fetchedAssets, reads };
 }
 
 const textOf = (answer: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => {
@@ -350,8 +360,8 @@ describe("pw --ext frame trust", () => {
 		expect(h.asked).toHaveLength(1);
 		const fills = h.seen.filter((entry) => entry.kind === "fill");
 		expect(fills).toEqual([
-			{ frameId: PANEL, unmasked: true, kind: "fill", until: expect.any(Number) },
-			{ frameId: PANEL, unmasked: true, kind: "fill", until: expect.any(Number) },
+			{ frameId: PANEL, unmasked: true, kind: "fill", until: expect.any(Number), value: "hunter2-secret" },
+			{ frameId: PANEL, unmasked: true, kind: "fill", until: expect.any(Number), value: "hunter2-secret" },
 		]);
 	});
 
@@ -521,5 +531,120 @@ describe("pw --ext upload into a frame", () => {
 
 		expect(answer).toEqual({ ok: false, error: "pw --ext uploads files only to https pages." });
 		expect(h.fetchedAssets).toEqual([]);
+	});
+});
+
+const SECRET = "correct-horse-battery";
+const CREDENTIAL = "pw/example.test/login";
+const BY_NAME = { [CREDENTIAL]: SECRET };
+const FILL_BY_NAME = { verb: "fill", target: "f1e1", credential: CREDENTIAL } as const;
+const everything = (h: ReturnType<typeof harness>, answer: unknown) => JSON.stringify([answer, h.asked]);
+
+describe("pw --ext fill from a stored credential", () => {
+	it("asks for the iframe origin, reads the value after the approval, and fills only from the page side", async () => {
+		const h = harness({ credentials: BY_NAME, frameList: undefined });
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+			{ frameId: PANEL, parentFrameId: TOP, url: "https://login.example.test/panel" },
+		];
+		await h.run({ verb: "snapshot" });
+		h.seen.length = 0;
+
+		const answer = await h.run(FILL_BY_NAME);
+
+		expect(answer.ok).toBe(true);
+		expect(h.asked).toHaveLength(1);
+		expect(h.asked[0]?.origin).toBe("https://login.example.test");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Top page: https://vault.example.test");
+		expect(h.reads).toEqual([CREDENTIAL]);
+		expect(h.seen.filter((entry) => entry.kind === "fill")).toEqual([
+			{ frameId: PANEL, unmasked: true, kind: "fill", until: expect.any(Number), value: SECRET },
+		]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+		expect(JSON.stringify(answer)).toContain("filled");
+	});
+
+	it("does not read the value when the person denies the iframe", async () => {
+		const h = harness({ credentials: BY_NAME, answer: "deny" });
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+			{ frameId: PANEL, parentFrameId: TOP, url: "https://login.example.test/panel" },
+		];
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run(FILL_BY_NAME);
+
+		expect(answer.ok).toBe(false);
+		expect(h.reads).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("refuses a credential bound to another site and names both, before any ask or read", async () => {
+		const h = harness({ credentials: { "pw/other.test/login": SECRET } });
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "fill", target: "f1e1", credential: "pw/other.test/login" });
+
+		expect(answer).toEqual({
+			ok: false,
+			error: expect.stringContaining("other.test"),
+		});
+		expect(answer.ok === false && answer.error).toContain("https://panel.example.test");
+		expect(h.asked).toEqual([]);
+		expect(h.reads).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("refuses a top-page fill without a grant and points at unmask, with no read", async () => {
+		const h = harness({ credentials: { "pw/example.test/login": SECRET } });
+		h.fake.state.frames = SAME_ORIGIN_FRAMES;
+		const answer = await h.run({ verb: "fill", target: "e1", credential: "pw/example.test/login" });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("pw --ext unmask");
+		expect(h.reads).toEqual([]);
+	});
+
+	it("fills the top page once the page grant holds", async () => {
+		const h = harness({ credentials: { "pw/example.test/login": SECRET } });
+		await h.run({ verb: "unmask", minutes: 15 });
+		h.seen.length = 0;
+
+		const answer = await h.run({ verb: "fill", target: "e1", credential: "pw/example.test/login" });
+
+		expect(answer.ok).toBe(true);
+		expect(h.reads).toEqual(["pw/example.test/login"]);
+		expect(h.seen.find((entry) => entry.kind === "fill")).toMatchObject({ frameId: undefined, unmasked: true, value: SECRET });
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("masks the value in a page error and in a read failure", async () => {
+		const echoing = harness({ credentials: BY_NAME, pageEcho: true });
+		await echoing.run({ verb: "snapshot" });
+		await echoing.run({ verb: "unmask", minutes: 15 });
+		const echoed = await echoing.run({ verb: "fill", target: "e1", credential: "pw/example.test/login" });
+		expect(echoed.ok).toBe(false);
+		expect(everything(echoing, echoed)).not.toContain(SECRET);
+
+		const missing = harness({ credentials: {} });
+		await missing.run({ verb: "unmask", minutes: 15 });
+		const refused = await missing.run({ verb: "fill", target: "e1", credential: "pw/example.test/login" });
+		expect(refused.ok).toBe(false);
+		expect(refused.ok === false && refused.error).toContain("No stored credential");
+	});
+
+	it("does not read the value after the request was canceled during the approval", async () => {
+		const controller = new AbortController();
+		const h = harness({ credentials: BY_NAME, controller, onAsk: () => controller.abort() });
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+			{ frameId: PANEL, parentFrameId: TOP, url: "https://login.example.test/panel" },
+		];
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run(FILL_BY_NAME);
+
+		expect(answer.ok).toBe(false);
+		expect(h.reads).toEqual([]);
 	});
 });

@@ -175,7 +175,7 @@ function pwExtContext({
 	bootstrap,
 }: {
 	bootstrap: SessionBootstrap;
-}): Omit<PwExtContext, "storeCredential"> {
+}): Omit<PwExtContext, "storeCredential" | "readCredential"> {
 	return {
 		sessionId: bootstrap.sessionId,
 		agentIdentity: bootstrap.agentIdentity,
@@ -295,6 +295,7 @@ export function registerDaemonLink(
 			"pw-ext": ({ bootstrap }) => ({
 				...pwExtContext({ bootstrap }),
 				storeCredential: (entry) => storeCredential(bootstrap, entry),
+				readCredential: (name) => readCredential(bootstrap, name),
 			}),
 		},
 	});
@@ -404,6 +405,43 @@ export function registerDaemonLink(
 				clearTimeout(timer);
 				credentialWaiters.delete(requestId);
 				reject(new Error("The save could not be sent to dg daemon; nothing was saved."));
+			}
+		});
+	}
+
+	const credentialReadWaiters = new Map<string, (reply: { ok: boolean; value?: string; error?: string }) => void>();
+
+	/** Asks the daemon for one stored pw/ value over the extension socket; the value goes back to the caller only. */
+	function readCredential(bootstrap: SessionBootstrap, name: string): Promise<string> {
+		const socket = currentSocket;
+		if (!socket) return Promise.reject(new Error("dg daemon is not connected; nothing was filled."));
+		const requestId = crypto.randomUUID();
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				credentialReadWaiters.delete(requestId);
+				reject(new Error("dg daemon did not answer the credential read in time; nothing was filled."));
+			}, CONFIG_ROUND_TRIP_TIMEOUT_MS);
+			credentialReadWaiters.set(requestId, (reply) => {
+				clearTimeout(timer);
+				credentialReadWaiters.delete(requestId);
+				if (reply.ok && reply.value !== undefined) resolve(reply.value);
+				else reject(new Error(reply.error ?? "dg daemon refused the credential read; nothing was filled."));
+			});
+			try {
+				socket.send(
+					JSON.stringify({
+						type: "pw-ext-credential-read",
+						sessionId: bootstrap.sessionId,
+						token: bootstrap.token,
+						protocolVersion: CHAT_PROTOCOL_VERSION,
+						requestId,
+						name,
+					}),
+				);
+			} catch {
+				clearTimeout(timer);
+				credentialReadWaiters.delete(requestId);
+				reject(new Error("The credential read could not be sent to dg daemon; nothing was filled."));
 			}
 		});
 	}
@@ -765,6 +803,14 @@ export function registerDaemonLink(
 
 	client.onFrame((frame) => {
 		if (dispatcher.dispatch(frame)) return;
+		if (frame.type === "pw-ext-credential-value") {
+			credentialReadWaiters.get(frame.requestId)?.({
+				ok: frame.ok,
+				...(frame.value === undefined ? {} : { value: frame.value }),
+				...(frame.error === undefined ? {} : { error: frame.error }),
+			});
+			return;
+		}
 		if (frame.type === "pw-ext-credential-stored") {
 			credentialWaiters.get(frame.requestId)?.({
 				ok: frame.ok,

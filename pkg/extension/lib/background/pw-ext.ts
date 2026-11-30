@@ -6,6 +6,7 @@ import {
 	formatStorage,
 	isDgToolName,
 	PW_EXT_CREDENTIAL_SITE,
+	parsePwExtCredentialRef,
 	isPhiSite,
 	isPwExtModuleVerb,
 	isPwExtWebUrl,
@@ -197,6 +198,8 @@ const UNMASK_REFUSED = {
 } satisfies Record<Exclude<ApprovalAnswer, "allow">, string>;
 const SECRET_TOO_SHORT = `pw --ext fills a secret of at least ${PW_EXT_MIN_SECRET_CHARS} characters only.`;
 const SECRETS_FULL = `This session already filled ${MAX_FILLED_SECRETS} secret values; start a new dg session to fill more.`;
+const TOP_UNMASK_FIRST =
+	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
 const UNMASK_ENDED = "The unmask ended before the fill ran; nothing was filled. Run pw --ext unmask again.";
 const SELECTED_GONE =
@@ -397,6 +400,8 @@ export type PwExtContext = {
 	deleteAsset(assetId: string): Promise<void>;
 	/** Sends a captured value to dg daemon's credential store and resolves to its store name; the value goes nowhere else. */
 	storeCredential(entry: { site: string; name: string; value: string; meta: Record<string, unknown> }): Promise<string>;
+	/** Asks dg daemon for one stored pw/ value, only to fill it into a page; it never goes into output. */
+	readCredential(name: string): Promise<string>;
 };
 
 /** A snapshot of several frames whose parts are masked already, each by its own frame's grant. */
@@ -1896,6 +1901,74 @@ export function createPwExtHandler({
 				return ok(pageLines(tab, false, secrets).join("\n"), fitted.dataUrl);
 			}
 			default: {
+				if (request.verb === "fill" && request.credential !== undefined) {
+					const ref = parsePwExtCredentialRef(request.credential);
+					const where = await destinationOf(tab, request.target as string, context);
+					if (!where.ok) return failed(where.error);
+					const origin = new URL(where.url).origin;
+					if (credentialSite(where.url) !== ref.site)
+						return failed(
+							`The credential ${request.credential} is bound to ${ref.site}, but ${request.target} is on ${origin}. Nothing was filled.`,
+						);
+					let held = where.frame === undefined ? grant : where.grant;
+					if (!held) {
+						if (where.frame === undefined) return failed(TOP_UNMASK_FIRST);
+						held = await askFrameUnmask(tab, where.frame, where.url, context);
+						if (!held) return failed(FRAME_UNMASK_DENIED);
+					}
+					if (signal?.aborted) return CANCELED;
+					if (await isStopped(context.sessionId)) return STOPPED;
+					let value: string;
+					try {
+						value = await context.readCredential(request.credential);
+					} catch (error) {
+						return failed(clip(error instanceof Error ? error.message : "dg daemon refused the read.", 300));
+					}
+					if (isPwExtSecretTooShort(value)) return failed(SECRET_TOO_SHORT);
+					const hold = holdFill(context.sessionId, value);
+					let kept = false;
+					try {
+						const reserved = await grants.reserve(context.sessionId, value);
+						if (reserved === "full") return failed(SECRETS_FULL);
+						const masks = [...hidden, value];
+						const bad = (text: string): PwExtResult => ({ ok: false, error: clean(text, { unmasked, secrets: masks }) });
+						const drop = async () => {
+							if (reserved === "added" && hold.alone()) await grants.release(context.sessionId, value);
+						};
+						if (signal?.aborted) {
+							await drop();
+							return CANCELED;
+						}
+						let result: PwExtPageResult;
+						try {
+							result = await runIn(
+								tab,
+								{ kind: "fill", target: where.target, value, secret: true, until: held.until },
+								where.frame,
+								true,
+								masks,
+							);
+						} catch (error) {
+							kept = true;
+							throw error;
+						}
+						if ("error" in result) {
+							await drop();
+							return bad(namedBy(result.error, where.target, request.target as string));
+						}
+						if (!("detail" in result)) {
+							kept = true;
+							return bad("The page returned an unexpected result.");
+						}
+						kept = true;
+						return {
+							ok: true,
+							data: { text: clean([`### Result`, result.detail, ...page()].join("\n"), { unmasked, secrets: masks }) },
+						};
+					} finally {
+						hold.done(kept);
+					}
+				}
 				const action: PwExtPageAction =
 					request.verb === "click" || request.verb === "count"
 						? { kind: request.verb, target: request.target as string }
