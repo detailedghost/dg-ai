@@ -23,6 +23,7 @@ import {
 	isPwExtCliResult,
 	isPwExtSecretTooShort,
 	normalizeKey,
+	parsePwExtCredentialRef,
 	PW_EXT_MIN_SECRET_CHARS,
 	redactLiterals,
 	redactSecrets,
@@ -231,6 +232,7 @@ const OPTIONS = {
 	off: { type: "boolean" },
 	"value-env": { type: "string" },
 	"value-stdin": { type: "boolean" },
+	credential: { type: "string" },
 	text: { type: "string" },
 	filter: { type: "string" },
 	limit: { type: "string" },
@@ -293,6 +295,9 @@ Write verbs (they change the page):
   fill <ref|selector> <text>  set one text, date or time field (YYYY-MM-DD, HH:MM), or pick a select option by value or label
   fill <ref|selector> --value-env NAME | --value-stdin
                           set a password or secret field during an unmask; the value never goes in argv or output
+  fill <ref|selector> --credential pw/<site>/<name>
+                          fill a password from a stored credential that is bound to the field's own site; the
+                          browser asks you first, and the agent never holds or sees the value
   press <key>             press a key on the focused element, such as Enter, Escape, Tab, ArrowDown, Backspace,
                           a or Shift+Tab; Enter in a form field submits the form when the page does not handle it
   upload <ref|selector> <file>  set one file on a file input (https pages only)
@@ -438,6 +443,18 @@ function parseRequest(
 		);
 	const secretFill =
 		parsed.values["value-env"] !== undefined || parsed.values["value-stdin"] === true;
+	const credential = parsed.values.credential;
+	if (credential !== undefined && verb !== "fill")
+		throw new ExtUsageError("--credential works only with pw --ext fill.");
+	if (credential !== undefined && secretFill)
+		throw new ExtUsageError("pw --ext fill takes --credential, --value-env or --value-stdin, not both.");
+	if (credential !== undefined) {
+		try {
+			parsePwExtCredentialRef(credential);
+		} catch {
+			throw new ExtUsageError("pw --ext fill --credential takes a stored name such as pw/example.org/login.");
+		}
+	}
 	if (secretFill && verb !== "fill")
 		throw new ExtUsageError("--value-env and --value-stdin work only with pw --ext fill.");
 	if ((parsed.values.minutes !== undefined || parsed.values.off) && verb !== "unmask")
@@ -463,6 +480,8 @@ function parseRequest(
 		throw new ExtUsageError("pw --ext dialog takes accept or dismiss.");
 	if (parsed.values.off && parsed.values.minutes !== undefined)
 		throw new ExtUsageError("pw --ext unmask takes --minutes or --off, not both.");
+	if (credential !== undefined && rest.length !== 1)
+		throw new ExtUsageError("pw --ext fill --credential takes a target only, never a value as an argument.");
 	if (secretFill && rest.length !== 1)
 		throw new ExtUsageError(
 			"pw --ext fill takes a secret only from --value-env or --value-stdin, never as an argument.",
@@ -476,7 +495,7 @@ function parseRequest(
 			request: moduleRequest(verb, rest, tab, parsed.values.submit === true),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
 		};
-	const names = secretFill ? ["target"] : POSITIONALS[verb as CliVerb];
+	const names = secretFill || credential !== undefined ? ["target"] : POSITIONALS[verb as CliVerb];
 	if (tab !== undefined && verb === "select")
 		throw new ExtUsageError("pw --ext select takes a tab id, not --tab.");
 	const required = names.filter((name) => !name.endsWith("?")).length;
@@ -549,6 +568,7 @@ function parseRequest(
 		secret = readSecret(parsed.values, source);
 		Object.assign(request, { value: secret, secret: true });
 	}
+	if (credential !== undefined) request.credential = credential;
 	if (verb === "unmask") {
 		if (parsed.values.off) request.off = true;
 		else {

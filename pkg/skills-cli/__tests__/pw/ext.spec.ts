@@ -792,6 +792,37 @@ describe("pw --ext unmask and secret fill", () => {
 		expect(d.sent[0]?.request).toMatchObject({ value: "from-stdin-123", secret: true });
 	});
 
+	test("sends only a credential name for fill --credential and never reads env or stdin", async () => {
+		const env = clientEnv();
+		let touched = false;
+		const d = deps(() => ({ ok: true, data: { text: '### Result\nfilled textbox "Password"' } }), {
+			env: new Proxy({}, { get: () => ((touched = true), "x") }) as Record<string, string>,
+			readStdin: () => ((touched = true), "x"),
+		});
+
+		expect(await runExt(["--ext", "fill", "f1e2", "--credential", "pw/example.org/login"], env, d.value)).toBe(0);
+
+		expect(d.sent[0]?.request).toEqual({ verb: "fill", target: "f1e2", credential: "pw/example.org/login" });
+		expect(touched).toBe(false);
+		expect(env.stdout.join("\n")).toContain("filled");
+	});
+
+	test.each([
+		[["fill", "e5", "text", "--credential", "pw/example.org/login"], "takes a target only"],
+		[["fill", "e5", "--credential", "pw/example.org/login", "--value-env", "X"], "not both"],
+		[["fill", "e5", "--credential", "pw/example.org/login", "--value-stdin"], "not both"],
+		[["fill", "e5", "--credential", "login"], "stored name"],
+		[["fill", "e5", "--credential", "extension/example.org/login"], "stored name"],
+		[["click", "e5", "--credential", "pw/example.org/login"], "only with pw --ext fill"],
+	])("refuses %o", async (args, message) => {
+		const env = clientEnv();
+		const d = deps(ok);
+
+		expect(await runExt(["--ext", ...args], env, d.value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain(message);
+		expect(d.sent).toHaveLength(0);
+	});
+
 	test("refuses a secret value in argv", async () => {
 		const env = clientEnv();
 		const d = deps(ok, { env: { PW_SECRET: "abc" } });
