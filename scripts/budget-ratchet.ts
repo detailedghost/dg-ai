@@ -26,8 +26,8 @@ const BUDGET_FILES = [
 ];
 const BUDGET_DIRS = ["native/budgets", "native/bench/Dg.Bench/budgets"];
 const INCREASE_LINE =
-	/^Budget-Increase:[ \t]+(\S+)[ \t]+(-?\d+(?:\.\d+)?)[ \t]+->[ \t]+(-?\d+(?:\.\d+)?)[ \t]+because[ \t]+(\S.*?)[ \t]*$/;
-const REMOVAL_LINE = /^Budget-Removal:[ \t]+(\S+)[ \t]+because[ \t]+\S.*$/;
+	/^Budget-Increase:[ \t]+(\S.*?)[ \t]+(-?\d+(?:\.\d+)?)[ \t]+->[ \t]+(-?\d+(?:\.\d+)?)[ \t]+because[ \t]+(\S.*?)[ \t]*$/;
+const REMOVAL_LINE = /^Budget-Removal:[ \t]+(\S.*?)[ \t]+because[ \t]+\S.*$/;
 
 export function flatten(prefix: string, value: unknown, path = ""): Flat {
 	if (typeof value === "number") return { [`${prefix}:${path}`]: value };
