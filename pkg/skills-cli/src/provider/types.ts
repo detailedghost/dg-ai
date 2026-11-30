@@ -480,3 +480,9 @@ export function isAiReviewBotAuthor(capabilities: ProviderCapabilities, author: 
 	if (needle === "") return false;
 	return capabilities.aiReviewBotNames.some((name) => name.toLowerCase() === needle);
 }
+
+export function accountName(user: unknown, key: "login" | "username"): string {
+	const name = (user as Record<string, unknown> | null)?.[key];
+	if (typeof name !== "string" || name === "") throw new Error(`api user returned no ${key}`);
+	return name;
+}

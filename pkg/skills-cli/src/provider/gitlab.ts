@@ -1,6 +1,7 @@
 import { ShellError, type ShellTag } from "../utils/git";
 import { makeBinPreflightTag } from "./preflight";
 import {
+	accountName,
 	type CiFailure,
 	COPILOT_BOT_NAME,
 	type CreateIssueInput,
@@ -721,6 +722,6 @@ export function createGitlabProvider(): Provider {
 		ensureLabel: (name, repo) => ensureLabel(tag, name, repo),
 		getFileAtRef: (ref, path, sha) => getFileAtRef(tag, ref, path, sha),
 		checkAuth: () => checkAuthStatus(tag),
-		currentUser: async () => JSON.parse((await tag`api user`).stdout.toString()).username,
+		currentUser: async () => accountName(JSON.parse((await tag`api user`).stdout.toString()), "username"),
 	};
 }

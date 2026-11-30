@@ -84,7 +84,7 @@ Reply-only items: the flag also returns a resolved thread when no comment starts
 For each reply-only item, find the fixing commit: `git log --reverse --after=<createdAt> --format=%h -- <path>`, using the comment's `createdAt`. The original line number may not exist at HEAD, so read the patches in order. The first one that changes the code the comment names is the candidate. A commit that merely touches the file is not a fix. The candidate must already be pushed: `git merge-base --is-ancestor <sha> @{u}` must succeed. Otherwise there is no fixing commit. A reply-only item has no fix to make.
 
 - Commit found: keep `mode="reply-only"` and set `fixSha`.
-- No fixing commit: set `mode="fix"`. It is now a normal fix item.
+- No fixing commit: set `mode="fix"`. It is now a normal fix item. Its thread is already resolved, so Phase 6 posts the reply and does not resolve it again.
 
 Reply-only items skip Phase 1.5, 1.6, and 2. Phase 1.5 already ignores them, because it takes only `mode=="fix"` items.
 
@@ -259,12 +259,12 @@ GATE: non-zero → stop.
 
 Skip for CI-only and local-only runs.
 
-Reply-only items (`mode=="reply-only"`): post one inline reply with `dg address reply <commentId> <threadId> "Fixed in <fixSha>."`. Never resolve a reply-only thread again. Do not put it in the batch-close payload. A reply failure is a GATE failure.
+Reply-only items (`mode=="reply-only"`): the helper prefixes the reply with the bot marker, so the next run no longer returns the thread. Post one inline reply with `dg address reply <commentId> <threadId> "Fixed in <fixSha>."`. Never resolve a reply-only thread again. Do not put it in the batch-close payload. A reply failure is a GATE failure.
 
 Filter `workList` to `source=="comment"` and `mode!="reply-only"`. Build batch-close payload from `fixResults` (blocked items → reply-only, leave open):
 
 ```
-for item in workList where source=="comment":
+for item in workList where source=="comment" and mode!="reply-only":
   match = fixResults[source=="comment", itemId==item.commentId]
   if match.status == "blocked": reply only, leave open
   else: emit {commentId, threadId, summary: match.summary}

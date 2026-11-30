@@ -64,9 +64,9 @@ The plugin ships its personas in `agents/` (Claude Code loads them as
 
 Phase 7 cleanup also runs in a subagent: `-l` still deletes each accomplished `.agents/code-review` file.
 
-**Review reply invariant:** reply inline to the gathered review comment, then resolve that same thread. A reply-only item gets the reply and no resolve. Never use a
-top-level PR/MR comment as the response. A reply must be confirmed published before resolution; if replying fails,
-leave the thread open.
+**Review reply invariant:** reply inline to the gathered review comment, then resolve that same thread. A reply-only item gets the reply and no resolve.
+Never use a top-level PR/MR comment as the response. A reply must be confirmed published before resolution; if
+replying fails, leave the thread open.
 
 ## Comment Flags
 

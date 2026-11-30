@@ -110,7 +110,8 @@ async function cmdGather(args: string[]): Promise<void> {
 async function currentUserOrNull(provider: Awaited<ReturnType<typeof getProvider>>): Promise<string | null> {
 	try {
 		return await provider.currentUser();
-	} catch {
+	} catch (err) {
+		process.stderr.write(`gather-unresolved: current user unreadable, resolved threads skipped: ${(err as Error).message}\n`);
 		return null;
 	}
 }
@@ -131,6 +132,7 @@ async function cmdGatherUnresolved(rawArgs: string[]): Promise<void> {
 			(t) =>
 				!t.resolved ||
 				(me !== null &&
+					t.resolvedBy !== undefined &&
 					!t.comments.some((c) => c.body.toLowerCase().includes("#explain")) &&
 					!t.comments.some((c) => hasBotPrefix(c.body)) &&
 					t.resolvedBy?.toLowerCase() !== me.toLowerCase()),

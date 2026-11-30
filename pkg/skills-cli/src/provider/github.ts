@@ -3,6 +3,7 @@ import { THRASH_REVIEW_MARKER } from "../thrash/constants";
 import type { ShellTag } from "../utils/git";
 import { makeBinPreflightTag } from "./preflight";
 import {
+	accountName,
 	type CiFailure,
 	COPILOT_BOT_NAME,
 	type CreateIssueInput,
@@ -806,6 +807,6 @@ export function createGithubProvider(): Provider {
 		ensureLabel: (name, repo) => ensureLabel(tag, name, repo),
 		getFileAtRef: (ref, path, sha) => getFileAtRef(tag, ref, path, sha),
 		checkAuth: () => checkAuthStatus(tag),
-		currentUser: async () => JSON.parse((await tag`api user`).stdout.toString()).login,
+		currentUser: async () => accountName(JSON.parse((await tag`api user`).stdout.toString()), "login"),
 	};
 }
