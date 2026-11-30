@@ -218,15 +218,11 @@ recommends `area`, so that no agent reads subjects and previews without one ask.
 
 ## Origins
 
-`outlook.cloud.microsoft` is a third origin. Slice 4 must add it in three places:
-
-1. `BUILT_IN_SCRIPTS[outlook].matches` in `pkg/common/src/webmcp-format.ts`. Today
-   `approvalClassOf` and `mailboxToolAllowed` give class `each` to, or refuse, every
-   `dg_outlook_` tool on the business tab, because `patternCoversOrigin` does not
-   cover this origin.
-2. `mailbox()` in `pkg/extension/lib/background/tab-guards.ts`, with
-   `outlook.office.com` and `outlook.live.com`.
-3. The slice 4 tests for `mailbox()` and for the content script matches.
+`outlook.cloud.microsoft` is a third origin. Status on 8.0.3: slice 4 shipped it.
+`BUILT_IN_SCRIPTS[outlook].matches` in `pkg/common/src/webmcp-format.ts` and
+`OUTLOOK_HOSTS` in `pkg/extension/lib/background/tab-guards.ts` both cover it, and
+the `area` approval class exists in `WebMcpApprovalClass`. The text above is the
+record of the spike as written on 2026-11-13.
 
 ## Risks
 
