@@ -68,6 +68,7 @@ export const PW_EXT_WRITE_VERBS = [
 	...PAGE_VERBS,
 	...STORAGE_VERBS,
 	"trusted",
+	"pick",
 ] as const;
 /** Verbs whose shape and checks live in pw-ext-verbs/<name>.ts. */
 export type PwExtModuleVerb =
@@ -232,6 +233,7 @@ const FIELDS: Record<Exclude<PwExtVerb, PwExtModuleVerb>, readonly string[]> = {
 	press: ["tabId", "key", "trusted"],
 	unmask: ["tabId", "minutes", "off"],
 	trusted: ["tabId", "off"],
+	pick: ["tabId", "target", "value"],
 	upload: [
 		"tabId",
 		"target",
@@ -412,7 +414,7 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 		if (bytes(JSON.stringify(value.args)) > PW_EXT_MAX_CALL_ARGS_BYTES)
 			fail(`${path}.args exceeds ${PW_EXT_MAX_CALL_ARGS_BYTES} bytes`);
 	}
-	if (verb === "click" || verb === "fill" || verb === "upload" || verb === "count") {
+	if (verb === "click" || verb === "fill" || verb === "upload" || verb === "count" || verb === "pick") {
 		requireString(value.target, `${path}.target`, { nonEmpty: true });
 		if (bytes(value.target) > PW_EXT_MAX_TARGET_BYTES)
 			fail(`${path}.target exceeds ${PW_EXT_MAX_TARGET_BYTES} bytes`);
@@ -465,6 +467,10 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 	if (verb === "press") {
 		requireString(value.key, `${path}.key`, { nonEmpty: true });
 		if (!parseKeyChord(value.key)) fail(`${path}.key must be a key such as Enter, Tab, a or Shift+Tab`);
+	}
+	if (verb === "pick") {
+		requireString(value.value, `${path}.value`, { nonEmpty: true });
+		if (bytes(value.value) > PW_EXT_MAX_VALUE_BYTES) fail(`${path}.value exceeds ${PW_EXT_MAX_VALUE_BYTES} bytes`);
 	}
 	if (verb === "fill" && value.credential !== undefined) {
 		if (value.value !== undefined || value.secret !== undefined)

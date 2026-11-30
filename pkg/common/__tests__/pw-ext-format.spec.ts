@@ -770,7 +770,7 @@ describe("pw-ext verb lists", () => {
 	});
 
 	it("grows the write verbs only by the verbs of the registered modules and trusted", () => {
-		expect<string[]>([...PW_EXT_WRITE_VERBS]).toEqual([...LEGACY_WRITE, ...MODULE_VERBS, "trusted"]);
+		expect<string[]>([...PW_EXT_WRITE_VERBS]).toEqual([...LEGACY_WRITE, ...MODULE_VERBS, "trusted", "pick"]);
 	});
 
 	it.each([
@@ -832,6 +832,24 @@ describe("pw --ext trusted input", () => {
 		[{ verb: "trusted" }, "off"],
 		[{ verb: "trusted", off: false }, "off"],
 		[{ verb: "trusted", off: true, trusted: true }, "unknown field"],
+	])("rejects %o", (request, message) => {
+		expect(() => validatePwExtRequest(request)).toThrow(message);
+	});
+});
+
+describe("pw --ext pick", () => {
+	it.each([
+		{ verb: "pick", target: "e4", value: "Work" },
+		{ verb: "pick", target: "f1e2", value: "Shared folder", tabId: 3 },
+	])("accepts %o", (request) => {
+		expect(validatePwExtRequest(request)).toEqual(request);
+	});
+
+	it.each([
+		[{ verb: "pick", target: "e4" }, "value"],
+		[{ verb: "pick", value: "Work" }, "target"],
+		[{ verb: "pick", target: "e4", value: "" }, "value"],
+		[{ verb: "pick", target: "e4", value: "Work", trusted: true }, "unknown field"],
 	])("rejects %o", (request, message) => {
 		expect(() => validatePwExtRequest(request)).toThrow(message);
 	});
