@@ -201,6 +201,8 @@ const SECRET_TOO_SHORT = `pw --ext fills a secret of at least ${PW_EXT_MIN_SECRE
 const SECRETS_FULL = `This session already filled ${MAX_FILLED_SECRETS} secret values; start a new dg session to fill more.`;
 const TOP_UNMASK_FIRST =
 	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
+const EXTRA_SITE_FILL_MS = 120_000;
+const EXTRA_SITE_DENIED = "The person did not allow this password fill; nothing was filled.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
 const UNMASK_ENDED = "The unmask ended before the fill ran; nothing was filled. Run pw --ext unmask again.";
 const SELECTED_GONE =
@@ -1319,14 +1321,12 @@ export function createPwExtHandler({
 		frame: FrameBinding,
 		url: string,
 		context: PhiScoped<PwExtContext>,
-		credential?: { site: string; into: string },
 	): Promise<UnmaskGrant | undefined> {
 		const origin = new URL(url).origin;
 		const answer = await (approvals ?? browserApprovals()).request({
-			title: credential ? `Fill the password for ${credential.site} into ${credential.into}?` : "Let the agent fill a password in an iframe?",
+			title: "Let the agent fill a password in an iframe?",
 			origin,
 			lines: [
-				...(credential ? [`Password for: ${credential.site}`, `Fill into: ${credential.into}`] : []),
 				`Iframe: ${origin}`,
 				`Top page: ${new URL(tab.url as string).origin}`,
 				`Agent: ${context.agentIdentity}`,
@@ -1338,21 +1338,56 @@ export function createPwExtHandler({
 		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (answer !== "allow") return undefined;
-		const live = await api.tabs.get(tab.id).catch(() => undefined);
-		const listed = await listFrames(api, tab.id);
-		const same = listed.find((entry) => entry.frameId === frame.frameId && entry.documentId === frame.documentId);
-		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
-		const stillThere =
-			live !== undefined &&
-			live.groupId === tab.groupId &&
-			live.url === tab.url &&
-			same !== undefined &&
-			new URL(effectiveFrameUrl(same, byId, live.url)).origin === origin;
-		if (!stillThere) throw new Refusal("The frame changed while the approval was open; nothing was filled. Retry.");
+		await assertTargetUnchanged(tab, frame, origin);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		const granted: UnmaskGrant = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000, frame: true };
 		await grants.grant(context.sessionId, granted);
 		return granted;
+	}
+
+	/** After an approval: the tab is still in its group on its page, and a frame is still the same document on the same origin. */
+	async function assertTargetUnchanged(tab: LiveTab, frame: FrameBinding | undefined, origin: string): Promise<void> {
+		const live = await api.tabs.get(tab.id).catch(() => undefined);
+		let stillThere = live !== undefined && live.groupId === tab.groupId && live.url === tab.url;
+		if (stillThere && frame !== undefined) {
+			const listed = await listFrames(api, tab.id);
+			const same = listed.find((entry) => entry.frameId === frame.frameId && entry.documentId === frame.documentId);
+			const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
+			stillThere = same !== undefined && new URL(effectiveFrameUrl(same, byId, live?.url)).origin === origin;
+		}
+		if (!stillThere) throw new Refusal("The page changed while the approval was open; nothing was filled. Retry.");
+	}
+
+	/**
+	 * Asks the person for one fill of a credential into a site that is not the credential's own, naming both sites,
+	 * on every fill. The answer stores no grant; it covers this one fill for two minutes at most.
+	 */
+	async function askExtraSite(
+		tab: LiveTab,
+		where: { frame: FrameBinding | undefined; url: string },
+		context: PhiScoped<PwExtContext>,
+		credential: { site: string; into: string },
+	): Promise<{ until: number } | undefined> {
+		const origin = new URL(where.url).origin;
+		const answer = await (approvals ?? browserApprovals()).request({
+			title: `Fill the password for ${credential.site} into ${credential.into}?`,
+			origin,
+			lines: [
+				`Password for: ${credential.site}`,
+				`Fill into: ${credential.into}`,
+				...(where.frame === undefined
+					? [`Page: ${origin}`]
+					: [`Iframe: ${origin}`, `Top page: ${new URL(tab.url as string).origin}`]),
+				`Agent: ${context.agentIdentity}`,
+				`Tab group: ${groupTitle(context)}`,
+				`The password for ${credential.site} goes to ${origin}, once, from a value the agent never sees. You are asked again for every fill.`,
+			],
+		});
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		if (answer !== "allow") return undefined;
+		await assertTargetUnchanged(tab, where.frame, origin);
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		return { until: now() + EXTRA_SITE_FILL_MS };
 	}
 
 	async function inPage(
@@ -2029,10 +2064,6 @@ export function createPwExtHandler({
 					const targetSite = credentialSite(where.url);
 					if (!targetSite) return failed(`${request.target} is on ${origin}, which has no site a credential can bind to. Nothing was filled.`);
 					const extra = targetSite !== ref.site;
-					if (extra && where.frame === undefined)
-						return failed(
-							`The credential ${request.credential} is for ${ref.site}, but ${request.target} is on ${origin}. Extra sites apply to iframes only. Nothing was filled.`,
-						);
 					if (extra)
 						try {
 							await context.readCredential({ name: request.credential, site: targetSite, check: true });
@@ -2040,11 +2071,17 @@ export function createPwExtHandler({
 							const reason = error instanceof Error ? error.message : "dg daemon refused the check.";
 							return failed(`${clip(reason, 300)} The target is ${origin}. Nothing was filled.`);
 						}
-					let held = where.frame === undefined ? grant : extra ? undefined : where.grant;
-					if (!held) {
-						if (where.frame === undefined) return failed(TOP_UNMASK_FIRST);
-						held = await askFrameUnmask(tab, where.frame, where.url, context, extra ? { site: ref.site, into: targetSite } : undefined);
-						if (!held) return failed(FRAME_UNMASK_DENIED);
+					let held: { until: number } | undefined;
+					if (extra) {
+						held = await askExtraSite(tab, where, context, { site: ref.site, into: targetSite });
+						if (!held) return failed(EXTRA_SITE_DENIED);
+					} else {
+						held = where.frame === undefined ? grant : where.grant;
+						if (!held) {
+							if (where.frame === undefined) return failed(TOP_UNMASK_FIRST);
+							held = await askFrameUnmask(tab, where.frame, where.url, context);
+							if (!held) return failed(FRAME_UNMASK_DENIED);
+						}
 					}
 					if (signal?.aborted) return CANCELED;
 					if (await isStopped(context.sessionId)) return STOPPED;
@@ -2057,8 +2094,11 @@ export function createPwExtHandler({
 					if (isPwExtSecretTooShort(value)) return failed(SECRET_TOO_SHORT);
 					const liveTab = await api.tabs.get(tab.id).catch(() => undefined);
 					if (!liveTab || !(await stillOwned(tab, context.sessionId))) return failed(TAB_CHANGED);
-					const stillHeld =
-						where.frame === undefined
+					const stillHeld = extra
+						? now() < held.until
+							? held
+							: undefined
+						: where.frame === undefined
 							? await grants.active(context.sessionId, liveTab)
 							: await grants.activeFrame(context.sessionId, { url: where.url, groupId: liveTab.groupId });
 					if (!stillHeld) return failed(UNMASK_ENDED);
@@ -2095,7 +2135,7 @@ export function createPwExtHandler({
 								where.frame,
 								true,
 								masks,
-								{ sessionId: context.sessionId, grant: where.frame === undefined ? {} : { frameUrl: where.url } },
+								{ sessionId: context.sessionId, ...(extra ? {} : { grant: where.frame === undefined ? {} : { frameUrl: where.url } }) },
 							);
 						} catch (error) {
 							kept = true;

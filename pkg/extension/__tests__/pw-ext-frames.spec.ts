@@ -822,21 +822,65 @@ describe("pw --ext fill into an extra site the person listed", () => {
 		expect(everything(h, answer)).not.toContain(SECRET);
 	});
 
-	it("leaves extra sites to iframes: a top-page fill on another site is refused", async () => {
-		const h = harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["example.test"] } });
-		h.fake.state.frames = LASTPASS_FRAMES;
-		h.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" }];
+	const TOP_URL = "https://vault.lastpass.com/vault";
+	const topPage = (extra: { harness?: Parameters<typeof harness>[0] } = {}) =>
+		harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["lastpass.com"] }, tabUrl: TOP_URL, ...extra.harness });
+	const intoTop = { verb: "fill", target: "e1", credential: VAULT } as const;
+
+	it("fills a top page on a listed extra site after an approval that names both sites, and asks every time", async () => {
+		const h = topPage();
+		h.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: TOP_URL }];
+		h.seen.length = 0;
+
+		const first = await h.run(intoTop);
+		const second = await h.run(intoTop);
+
+		expect(first.ok && second.ok).toBe(true);
+		expect(h.checks).toEqual([VAULT, VAULT]);
+		expect(h.reads).toEqual([VAULT, VAULT]);
+		expect(h.asked).toHaveLength(2);
+		expect(h.asked[0]?.title).toBe("Fill the password for example.test into lastpass.com?");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Password for: example.test");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Fill into: lastpass.com");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Page: https://vault.lastpass.com");
+		expect(h.seen.filter((entry) => entry.kind === "fill")[0]).toMatchObject({ frameId: undefined, unmasked: true, value: SECRET });
+		expect(everything(h, first)).not.toContain(SECRET);
+	});
+
+	it("asks even when the page unmask grant holds, and the approval stores no grant", async () => {
+		const h = topPage();
 		await h.run({ verb: "unmask", minutes: 15 });
+		h.asked.length = 0;
 
-		const bound = await h.run({ verb: "fill", target: "e1", credential: VAULT });
-		expect(bound.ok).toBe(true);
+		await h.run(intoTop);
 
-		const other = harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["lastpass.com"] }, tabUrl: "https://vault.lastpass.com/vault" });
-		other.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: "https://vault.lastpass.com/vault" }];
-		await other.run({ verb: "unmask", minutes: 15 });
-		const refused = await other.run({ verb: "fill", target: "e1", credential: VAULT });
-		expect(refused.ok).toBe(false);
-		expect(other.reads).toEqual([]);
+		expect(h.asked.map((entry) => entry.title)).toEqual(["Fill the password for example.test into lastpass.com?"]);
+		h.asked.length = 0;
+		const plain = await h.run({ verb: "fill", target: "e1", value: "hunter2-secret", secret: true });
+		expect(plain.ok).toBe(true);
+		expect(h.asked).toEqual([]);
+	});
+
+	it("reads nothing when the person denies a top-page fill on an extra site", async () => {
+		const h = topPage({ harness: { answer: "deny" } });
+		h.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: TOP_URL }];
+
+		const answer = await h.run(intoTop);
+
+		expect(answer.ok).toBe(false);
+		expect(h.reads).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("refuses a top page on an unlisted site with no ask and no value read", async () => {
+		const h = harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["other.org"] }, tabUrl: TOP_URL });
+		h.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: TOP_URL }];
+
+		const answer = await h.run(intoTop);
+
+		expect(answer.ok).toBe(false);
+		expect(h.asked).toEqual([]);
+		expect(h.reads).toEqual([]);
 	});
 });
 

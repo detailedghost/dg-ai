@@ -45,7 +45,8 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
   only `dg credentials set` takes; an intake request that carries it is refused. The read frame names the target site.
   The daemon sends a value only when that site is the bound site or listed, and a `check` read answers allowed or
   refused with no value. The extension checks first, then asks the person on every fill, naming the credential's site
-  and the target site, even while a frame grant holds. Extra sites apply to iframes only.
+  and the target site, even while a grant holds. It applies to a top page and to an iframe, and the answer stores no grant: it covers that one
+  fill for two minutes at most.
 - This changes ADR 0051: the extension peer can read a `pw/` value, but only the one named, only for a document
   that holds its own grant, and only into that page.
 

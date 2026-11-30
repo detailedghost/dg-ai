@@ -302,16 +302,18 @@ Rules:
 
   To let one credential fill an iframe on another site, for example a
   password for `example.com` into the LastPass "Add password" panel on
-  `lastpass.com`, you list that site when you store it:
+  `lastpass.com` (a top page or an iframe), you list that site when you store it:
   `dg credentials set pw/example.com/login --meta fillSites=lastpass.com`.
   Use up to eight comma-separated registrable domains. Only `credentials set`
   takes `fillSites`; an intake request that carries it is refused, so an agent
   cannot choose it for a value you type. The daemon checks the target site
   before it sends any value, and refuses a site that is neither the bound site
   nor listed. For a listed site the browser asks you on every fill: "Fill the
-  password for example.com into lastpass.com?", with the iframe origin and the
-  top page. A grant you gave earlier does not skip that question. Extra sites
-  apply to iframes only. Only then the extension asks dg daemon
+  password for example.com into lastpass.com?", with `Password for`, `Fill into`
+  and the page origin, or the iframe origin and the top page. A grant you gave
+  earlier does not skip that question, and the answer stores no grant: it covers
+  that one fill. A fill into the credential's own site keeps the usual rule: the
+  page needs `unmask`, and an iframe asks once. Only then the extension asks dg daemon
   for that one value over the pairing link. The value goes to the page and is
   masked everywhere else. The reply says only `filled <field>`. See
   [ADR 0062](adr/0062-pw-ext-iframes-and-fill-from-a-stored-credential.md).
