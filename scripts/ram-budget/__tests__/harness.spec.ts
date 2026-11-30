@@ -58,3 +58,32 @@ describe.skipIf(process.platform === "win32")("ram-budget latency cases", () => 
 		expect(run.stderr.toString()).toContain('case "version" has no budget in');
 	});
 });
+
+describe.skipIf(process.platform !== "linux")("ram-budget long-running cases", () => {
+	function longRun(): { stdout: string; results: Record<string, Record<string, number>>; code: number } {
+		const longDg = join(dir, "long-dg");
+		writeFileSync(longDg, '#!/bin/sh\n[ "$2" = status ] && exit 0\nexec sleep 30\n');
+		chmodSync(longDg, 0o755);
+		const budgets = join(dir, "budgets-long.json");
+		writeFileSync(budgets, JSON.stringify({ version: 1, cases: { "daemon idle": { peakMB: 64 } } }));
+		const out = join(dir, "out-long.json");
+		const run = Bun.spawnSync([process.execPath, SCRIPT, "--dg", longDg, "--budgets", budgets, "--only", "daemon idle", "--idle", "0", "--json", out], {
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const { results } = JSON.parse(readFileSync(out, "utf8")) as { results: Record<string, Record<string, number>> };
+		return { stdout: run.stdout.toString(), results, code: run.exitCode };
+	}
+
+	test("reports PSS next to RSS and anon in the table and the JSON", () => {
+		const run = longRun();
+		expect(run.code).toBe(0);
+		expect(run.stdout.split("\n").find((line) => line.startsWith("case"))).toContain("idle MB\tanon MB\tpss MB\t");
+		const sample = run.results["daemon idle"];
+		expect(sample?.pss).toBeGreaterThan(0);
+		expect(sample?.pss).toBeLessThanOrEqual(sample?.idle ?? 0);
+		expect(sample?.anon).toBeGreaterThan(0);
+		expect(sample?.budget).toBe(64);
+		expect(sample?.peak).toBeGreaterThan(0);
+	});
+});

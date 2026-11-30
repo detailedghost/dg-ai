@@ -3,10 +3,11 @@ import type { WslNetworkingMode } from "@dg/common/node";
 import type { SessionRegistry } from "../session/registry";
 import { describeKeySource, describeUserVersion } from "../utils/key-source";
 
-export const DG_DAEMON_PACKAGE_VERSION = "8.0.0";
+export const DG_DAEMON_PACKAGE_VERSION = "8.1.0";
 
 export type StatusReport = {
 	daemon: "dg-daemon";
+	version: string;
 	instanceId: string;
 	boundPort: number;
 	keySource: string;
@@ -33,6 +34,7 @@ export type StatusDeps = {
 export function renderStatus(deps: StatusDeps): StatusReport {
 	return {
 		daemon: "dg-daemon",
+		version: DG_DAEMON_PACKAGE_VERSION,
 		instanceId: deps.instanceId,
 		boundPort: deps.boundPort,
 		keySource: describeKeySource(),

@@ -416,3 +416,24 @@ describe("runLower", () => {
 		expect(readFileSync(loweredPath, "utf8")).toBe("");
 	});
 });
+
+describe("budget names with spaces", () => {
+	const name = "ram-budgets:cases/phone listener catch-up/peakMB";
+
+	test("a Budget-Increase line matches a budget whose name holds spaces", () => {
+		expect(parseIncreases(`Budget-Increase: ${name} 59.3 -> 61 because noise`)).toEqual([
+			{ budget: name, old: 59.3, next: 61, reason: "noise" },
+		]);
+		const r = ratchet({
+			budgets: { [name]: 61 },
+			baseBudgets: { [name]: 59.3 },
+			measured: { [name]: 59.6 },
+			prBody: `Budget-Increase: ${name} 59.3 -> 61 because noise`,
+		});
+		expect(r.failures).toEqual([]);
+	});
+
+	test("a Budget-Removal line matches a budget whose name holds spaces", () => {
+		expect(parseRemovals(`Budget-Removal: ${name} because gone`)).toEqual([name]);
+	});
+});
