@@ -79,14 +79,14 @@ De-duplicate: if `reviewDir == $PWD`, glob only once.
 - `verdictsPath` set: read `{commentId, threadId, verdict, reason, source?}[]`; fetch context via `gather-unresolved`; merge by `commentId`. Tag `source:"comment"`. Entries with `source:"copilot-overview"` are not comments: 1e handles them.
 - Otherwise: `dg address gather-unresolved --include-resolved-unreplied` → `{threadId, commentId, path, line, body, diffHunk, author, mode, resolvedBy?, isOutdated?, createdAt?}[]`. Same shape on GitHub and GitLab; `diffHunk` is always `""` on GitLab, whose discussions API exposes a note's position but no hunk text. `mode="explain"` if thread contains `#explain`, else `"fix"`. Tag `source:"comment"`. On GitHub, only a thread's first 50 comments are fetched, so an `#ignore`/`#explain` marker or a bot reply landing past comment 50 is not seen.
 
-Reply-only items: the flag also returns a resolved thread when no comment starts with a bot marker and `resolvedBy` is not the current user. Such an item has `mode="reply-only"`, plus `resolvedBy`, `isOutdated`, and `createdAt`. A thread the current user resolved with no reply is not returned. GitLab returns them the same way, from `resolved_by`. `isOutdated` is always `false` on GitLab.
+Reply-only items: the flag also returns a resolved thread when no comment starts with a bot marker and `resolvedBy` is not the current user. Such an item has `mode="reply-only"`, plus `resolvedBy`, `isOutdated`, and `createdAt`. GitLab works the same, with `isOutdated` always `false`.
 
-For each reply-only item, find the fixing commit: `git log --reverse --after=<createdAt> --format=%h -- <path>`, using the comment's `createdAt`. The original line number may not exist at HEAD, so read the patches in order. The first one that changes the code the comment names is the candidate. A commit that merely touches the file is not a fix. The candidate must already be pushed: `git merge-base --is-ancestor <sha> @{u}` must succeed. Otherwise there is no fixing commit. A reply-only item has no fix to make.
+For each reply-only item, find the fixing commit: `git log --reverse --after=<createdAt> --format=%h -- <path>`, using the comment's `createdAt`. Read the patches in order. The first that changes the code the comment names is the candidate; a commit that merely touches the file is not. The candidate must already be pushed: `git merge-base --is-ancestor <sha> @{u}` must succeed. Otherwise there is no fixing commit.
 
 - Commit found: keep `mode="reply-only"` and set `fixSha`.
-- No fixing commit: set `mode="fix"`. It is now a normal fix item. Its thread is already resolved, so Phase 6 posts the reply and does not resolve it again.
+- No fixing commit: set `mode="fix"`. It is now a fix item; Phase 6 replies and does not resolve it again.
 
-Reply-only items skip Phase 1.5, 1.6, and 2. Phase 1.5 already ignores them, because it takes only `mode=="fix"` items.
+Reply-only items skip Phases 1.5, 1.6, and 2.
 
 ### 1b. CI items (skip when `localOnly=true` or `includeCi=false`)
 
@@ -232,7 +232,7 @@ Skip unless `docs/**`, `*.md`, or public API signatures changed. Launch `dg:lore
 
 ## Phase 5 — Commit + Push
 
-Work tree clean and `git log @{u}..HEAD` empty, as in a run with only reply-only items: skip to Phase 6. Work tree clean but commits ahead of upstream: run `git push` and gate on success, then go to Phase 6.
+Work tree clean and `git log @{u}..HEAD` empty (only reply-only items): skip to Phase 6. Clean but ahead of upstream: `git push`, gate on success, then Phase 6.
 
 Commit subject:
 
@@ -259,7 +259,7 @@ GATE: non-zero → stop.
 
 Skip for CI-only and local-only runs.
 
-Reply-only items (`mode=="reply-only"`): the helper prefixes the reply with the bot marker, so the next run no longer returns the thread. Post one inline reply with `dg address reply <commentId> <threadId> "Fixed in <fixSha>."`. Never resolve a reply-only thread again. Do not put it in the batch-close payload. A reply failure is a GATE failure.
+Reply-only items (`mode=="reply-only"`): the bot-marked reply stops the next run returning the thread. Post one inline reply with `dg address reply <commentId> <threadId> "Fixed in <fixSha>."`. Never resolve a reply-only thread again. Do not put it in the batch-close payload. A reply failure is a GATE failure.
 
 Filter `workList` to `source=="comment"` and `mode!="reply-only"`. Build batch-close payload from `fixResults` (blocked items → reply-only, leave open):
 
