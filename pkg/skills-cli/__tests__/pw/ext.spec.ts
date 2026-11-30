@@ -383,7 +383,7 @@ describe("pw --ext tab verbs and --tab", () => {
 		await runExt(["--ext", "nope"], env, deps(() => ({})).value);
 		const verbs = [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS];
 
-		expect(verbs).toHaveLength(47);
+		expect(verbs).toHaveLength(48);
 		for (const verb of verbs) expect(env.stderr.join("\n")).toContain(verb);
 		expect(env.stderr.join("\n")).toContain(`Use one of: ${verbs.join(", ")}.`);
 	});
@@ -821,6 +821,46 @@ describe("pw --ext unmask and secret fill", () => {
 		expect(await runExt(["--ext", ...args], env, d.value)).toBe(2);
 		expect(env.stderr.join("\n")).toContain(message);
 		expect(d.sent).toHaveLength(0);
+	});
+
+	test.each([
+		[["click", "e5"], { verb: "click", target: "e5" }],
+		[["hover", "e5"], { verb: "hover", target: "e5" }],
+		[["dblclick", "#row"], { verb: "dblclick", target: "#row" }],
+		[["type", "hello"], { verb: "type", text: "hello" }],
+		[["press", "Enter"], { verb: "press", key: "Enter" }],
+	] as [string[], Record<string, unknown>][])("adds trusted to %o when --trusted is given, and not otherwise", async (args, expected) => {
+		const plain = deps(ok);
+		expect(await runExt(["--ext", ...args], clientEnv(), plain.value)).toBe(0);
+		expect(plain.sent[0]?.request).toEqual(expected as never);
+
+		const flagged = deps(ok);
+		expect(await runExt(["--ext", ...args, "--trusted"], clientEnv(), flagged.value)).toBe(0);
+		expect(flagged.sent[0]?.request).toEqual({ ...expected, trusted: true } as never);
+	});
+
+	test.each([
+		[["fill", "e5", "x", "--trusted"]],
+		[["check", "e5", "--trusted"]],
+		[["snapshot", "--trusted"]],
+		[["drag", "e1", "e2", "--trusted"]],
+	])("refuses --trusted on %o", async (args) => {
+		const env = clientEnv();
+		const d = deps(ok);
+
+		expect(await runExt(["--ext", ...args], env, d.value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("--trusted works only with");
+		expect(d.sent).toHaveLength(0);
+	});
+
+	test("sends trusted --off, and refuses trusted without --off", async () => {
+		const d = deps(ok);
+		expect(await runExt(["--ext", "trusted", "--off"], clientEnv(), d.value)).toBe(0);
+		expect(d.sent[0]?.request).toEqual({ verb: "trusted", off: true });
+
+		const env = clientEnv();
+		expect(await runExt(["--ext", "trusted"], env, deps(ok).value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("trusted takes --off");
 	});
 
 	test("refuses a secret value in argv", async () => {

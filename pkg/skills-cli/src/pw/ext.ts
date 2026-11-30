@@ -215,6 +215,7 @@ const POSITIONALS: Record<CliVerb, readonly string[]> = {
 	press: ["key"],
 	upload: ["target", "file"],
 	unmask: [],
+	trusted: [],
 	tools: [],
 	call: ["tool", "json-args"],
 	dialog: ["answer?"],
@@ -248,6 +249,7 @@ const OPTIONS = {
 	from: { type: "string" },
 	path: { type: "string" },
 	submit: { type: "boolean" },
+	trusted: { type: "boolean" },
 } as const;
 const STAGED_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 
@@ -308,6 +310,10 @@ ${POINTER_HELP}
   check <ref|selector>    check a checkbox or radio button
   uncheck <ref|selector>  uncheck a checkbox
   type <text> [--submit]  type text into the focused element; --submit presses Enter after it
+  click|dblclick|hover <ref|selector>, type <text>, press <key> --trusted
+                          send real mouse and keyboard input (isTrusted) through the browser's debugger; the
+                          browser asks you once per site and session and Chrome shows a debugging bar meanwhile
+  trusted --off           end the trusted-input approvals of this tab group
   keydown <key>           press and hold one key
   keyup <key>             release one key
 ${PAGE_USAGE}
@@ -331,6 +337,8 @@ ${STORAGE_USAGE}
                           inside a JSON value. Use it with dg credentials exec`;
 
 class ExtUsageError extends Error {}
+
+const TRUSTED_VERBS = ["click", "dblclick", "hover", "type", "press"];
 
 const MODULE_USAGE_ERRORS = [
 	NavigationUsageError,
@@ -457,8 +465,13 @@ function parseRequest(
 	}
 	if (secretFill && verb !== "fill")
 		throw new ExtUsageError("--value-env and --value-stdin work only with pw --ext fill.");
-	if ((parsed.values.minutes !== undefined || parsed.values.off) && verb !== "unmask")
-		throw new ExtUsageError("--minutes and --off work only with pw --ext unmask.");
+	if (parsed.values.minutes !== undefined && verb !== "unmask")
+		throw new ExtUsageError("--minutes works only with pw --ext unmask.");
+	if (parsed.values.off && verb !== "unmask" && verb !== "trusted")
+		throw new ExtUsageError("--off works only with pw --ext unmask or trusted.");
+	if (parsed.values.trusted && !TRUSTED_VERBS.includes(verb))
+		throw new ExtUsageError(`--trusted works only with pw --ext ${TRUSTED_VERBS.join(", ")}.`);
+	if (verb === "trusted" && !parsed.values.off) throw new ExtUsageError("pw --ext trusted takes --off.");
 	if (parsed.values.submit && verb !== "type")
 		throw new ExtUsageError("--submit works only with pw --ext type.");
 	if (parsed.values.text !== undefined && (verb !== "dialog" || rest[0] !== "accept"))
@@ -492,7 +505,10 @@ function parseRequest(
 			: tabIdOf(parsed.values.tab, "pw --ext --tab takes a tab id from pw --ext tabs.");
 	if (isPwExtModuleVerb(verb))
 		return {
-			request: moduleRequest(verb, rest, tab, parsed.values.submit === true),
+			request: validatePwExtRequest({
+				...moduleRequest(verb, rest, tab, parsed.values.submit === true),
+				...(parsed.values.trusted ? { trusted: true } : {}),
+			}),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
 		};
 	const names = secretFill || credential !== undefined ? ["target"] : POSITIONALS[verb as CliVerb];
@@ -583,6 +599,8 @@ function parseRequest(
 	}
 	if (parsed.values.text !== undefined) request.text = parsed.values.text;
 	if (verb === "network") Object.assign(request, networkOptions(parsed.values));
+	if (verb === "trusted") request.off = true;
+	if (parsed.values.trusted) request.trusted = true;
 	if (tab !== undefined) request.tabId = tab;
 	try {
 		return {

@@ -1470,6 +1470,9 @@
 							},
 							{
 								"name": "sessionstorage-clear"
+							},
+							{
+								"name": "trusted"
 							}
 						],
 						"options": [
