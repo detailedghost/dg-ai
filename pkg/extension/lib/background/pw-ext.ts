@@ -231,6 +231,7 @@ const GROUP_FULL = `This agent's tab group is full (${MAX_AGENT_TABS} tabs). Clo
 const PAGE_VERBS = [
 	"snapshot",
 	"click",
+	"pick",
 	"count",
 	"fill",
 	"press",
@@ -2344,6 +2345,8 @@ export function createPwExtHandler({
 				const action: PwExtPageAction =
 					request.verb === "click" || request.verb === "count"
 						? { kind: request.verb, target: request.target as string }
+						: request.verb === "pick"
+							? { kind: "pick", target: request.target as string, option: request.value as string }
 						: request.verb === "fill"
 							? {
 									kind: "fill",

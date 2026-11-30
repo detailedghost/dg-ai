@@ -109,7 +109,7 @@ function harness(
 			if (options.pageEcho) return { error: `page refused ${(action as { value?: string }).value}` };
 			return (args as unknown[])[2] ? { detail: "filled" } : { error: "needs unmask" };
 		}
-		if (action.kind === "fill" || action.kind === "click") return { detail: `${action.kind} ${action.target}` };
+		if (action.kind === "fill" || action.kind === "click" || action.kind === "pick") return { detail: `${action.kind} ${action.target}` };
 		if (action.kind === "count" && options.countError) {
 			options.countError.after?.();
 			return { error: options.countError.error };
@@ -1223,5 +1223,41 @@ describe("pw --ext script-written and about:blank iframes", () => {
 
 		expect(answer.ok).toBe(true);
 		expect(h.asked[0]?.origin).toBe("https://lastpass.com");
+	});
+});
+
+describe("pw --ext pick in a frame", () => {
+	it("sends the pick to the frame of its ref with the option text", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+		h.calls.length = 0;
+
+		const answer = await h.run({ verb: "pick", target: "f1e1", value: "Work" });
+
+		expect(answer.ok).toBe(true);
+		expect(h.calls).toEqual([{ frameId: PANEL, action: expect.objectContaining({ kind: "pick", target: "e1", option: "Work" }), expectUrl: "https://panel.example.test/" }]);
+	});
+
+	it("refuses a pick into frames that cannot be told apart", async () => {
+		const h = harness({
+			trees: { [TOP]: '- iframe "A" [frame=0]\n- iframe "B" [frame=1]', 6: '- combobox "F" [ref=f1e1]', 7: '- combobox "F" [ref=f2e1]' },
+			probes: {
+				[TOP]: { w: 1000, h: 800, iframes: [{ src: "https://forms.example.test/form", w: 400, h: 300 }, { src: "https://forms.example.test/form", w: 400, h: 300 }] },
+				6: { w: 400, h: 300, iframes: [] },
+				7: { w: 400, h: 300, iframes: [] },
+			},
+		});
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+			{ frameId: 6, parentFrameId: TOP, url: "https://forms.example.test/form" },
+			{ frameId: 7, parentFrameId: TOP, url: "https://forms.example.test/form" },
+		];
+		await h.run({ verb: "snapshot" });
+		h.calls.length = 0;
+
+		const answer = await h.run({ verb: "pick", target: "f1e1", value: "Work" });
+
+		expect(answer.ok).toBe(false);
+		expect(h.calls).toEqual([]);
 	});
 });

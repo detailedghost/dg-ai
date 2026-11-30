@@ -1252,3 +1252,124 @@ describe("press after review round 6", () => {
 		expect(press("Tab")).toEqual({ detail: 'pressed Tab on radio "Large"; focus moved to button "End"' });
 	});
 });
+
+describe("fill on a textarea with a slow input handler", () => {
+	it("answers promptly with the whole text, by finishing in one edit once typing is slow", async () => {
+		page('<textarea id="notes" aria-label="Notes"></textarea>');
+		const area = el<HTMLTextAreaElement>("#notes");
+		let inputs = 0;
+		area.addEventListener("input", () => {
+			inputs++;
+			const until = Date.now() + 40;
+			while (Date.now() < until);
+		});
+		const text = "a note about this login ".repeat(12).trim();
+		const started = Date.now();
+
+		const result = pwExtPageAction({ kind: "fill", target: "#notes", value: text });
+
+		expect(result).toEqual({ detail: 'filled textbox "Notes"' });
+		expect(Date.now() - started).toBeLessThan(4000);
+		expect(area.value).toBe(text);
+		expect(inputs).toBeLessThan(text.length);
+	});
+
+	it("still types a short text one character at a time", () => {
+		page('<textarea id="notes" aria-label="Notes"></textarea>');
+		const area = el<HTMLTextAreaElement>("#notes");
+		let inputs = 0;
+		area.addEventListener("input", () => inputs++);
+
+		expect(pwExtPageAction({ kind: "fill", target: "#notes", value: "hello" })).toEqual({ detail: 'filled textbox "Notes"' });
+
+		expect(area.value).toBe("hello");
+		expect(inputs).toBe(5);
+	});
+});
+
+describe("pick on an ARIA combobox", () => {
+	function combobox(options: string[]): { committed: () => string | undefined } {
+		page(`
+			<div id="wrap">
+				<input id="folder" role="combobox" aria-label="Folder" aria-controls="lb" aria-expanded="false">
+				<button id="toggle" aria-label="Toggle suggestions">v</button>
+				<ul id="lb" role="listbox" hidden></ul>
+			</div>
+		`);
+		let committed: string | undefined;
+		const lb = el<HTMLElement>("#lb");
+		const input = el<HTMLInputElement>("#folder");
+		el<HTMLElement>("#toggle").addEventListener("click", () => {
+			lb.innerHTML = options.map((name) => `<li role="option">${name}</li>`).join("");
+			lb.hidden = false;
+			input.setAttribute("aria-expanded", "true");
+			for (const option of Array.from(lb.querySelectorAll("li")))
+				(option as HTMLElement).addEventListener("click", () => {
+					committed = option.textContent ?? undefined;
+					lb.hidden = true;
+				});
+		});
+		return { committed: () => committed };
+	}
+
+	it("opens the list, finds the option by name and commits it with a click", async () => {
+		const state = combobox(["Personal", "Work", "Shared-Team"]);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Work" });
+
+		expect(result).toEqual({ detail: expect.stringContaining("picked") });
+		expect(state.committed()).toBe("Work");
+	});
+
+	it("fill alone sets the text and commits nothing", () => {
+		const state = combobox(["Personal", "Work"]);
+
+		pwExtPageAction({ kind: "fill", target: "#folder", value: "Work" });
+
+		expect(state.committed()).toBeUndefined();
+	});
+
+	it("falls back to a case-insensitive match", async () => {
+		const state = combobox(["Personal", "Work"]);
+
+		await pwExtPageAction({ kind: "pick", target: "#folder", option: "work" });
+
+		expect(state.committed()).toBe("Work");
+	});
+
+	it("names the options when none matches", async () => {
+		const state = combobox(["Personal", "Work", "Shared"]);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Missing" });
+
+		expect(result).toEqual({ error: "no option Missing; options: Personal, Work, Shared" });
+		expect(state.committed()).toBeUndefined();
+	});
+
+	it("still picks a native select by its label", async () => {
+		page('<select id="s" aria-label="Pick"><option value="a">Alpha</option><option value="b">Beta</option></select>');
+
+		expect(await pwExtPageAction({ kind: "pick", target: "#s", option: "Beta" })).toEqual({ detail: expect.stringContaining("Beta") });
+		expect(el<HTMLSelectElement>("#s").value).toBe("b");
+	});
+
+	it("works inside an open shadow root", async () => {
+		page('<div id="host"></div>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<input id="f" role="combobox" aria-label="Folder"><button aria-label="Toggle suggestions">v</button><ul role="listbox" hidden></ul>';
+		let committed = "";
+		const list = root.querySelector("ul") as HTMLElement;
+		(root.querySelector("button") as HTMLElement).addEventListener("click", () => {
+			list.innerHTML = '<li role="option">Work</li>';
+			list.hidden = false;
+			(list.firstElementChild as HTMLElement).addEventListener("click", () => (committed = "Work"));
+		});
+		const snap = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in snap)) throw new Error(JSON.stringify(snap));
+		const ref = /- combobox "Folder" \[ref=(e\d+)\]/.exec(snap.tree)?.[1] as string;
+
+		await pwExtPageAction({ kind: "pick", target: ref, option: "Work" });
+
+		expect(committed).toBe("Work");
+	});
+});

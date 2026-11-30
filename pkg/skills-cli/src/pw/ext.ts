@@ -216,6 +216,7 @@ const POSITIONALS: Record<CliVerb, readonly string[]> = {
 	upload: ["target", "file"],
 	unmask: [],
 	trusted: [],
+	pick: ["target", "value"],
 	tools: [],
 	call: ["tool", "json-args"],
 	dialog: ["answer?"],
@@ -314,6 +315,9 @@ ${POINTER_HELP}
                           send real mouse and keyboard input (isTrusted) through the browser's debugger; the
                           browser asks you once per site and session and Chrome shows a debugging bar meanwhile
   trusted --off           end the trusted-input approvals of this tab group
+  pick <ref|selector> <option text>
+                          choose an option of an ARIA combobox (types the text, opens the list, clicks the
+                          option; exact name first, then case-insensitive) or of a native select
   keydown <key>           press and hold one key
   keyup <key>             release one key
 ${PAGE_USAGE}

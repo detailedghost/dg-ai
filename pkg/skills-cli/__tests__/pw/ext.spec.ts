@@ -383,7 +383,7 @@ describe("pw --ext tab verbs and --tab", () => {
 		await runExt(["--ext", "nope"], env, deps(() => ({})).value);
 		const verbs = [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS];
 
-		expect(verbs).toHaveLength(48);
+		expect(verbs).toHaveLength(49);
 		for (const verb of verbs) expect(env.stderr.join("\n")).toContain(verb);
 		expect(env.stderr.join("\n")).toContain(`Use one of: ${verbs.join(", ")}.`);
 	});
@@ -851,6 +851,16 @@ describe("pw --ext unmask and secret fill", () => {
 		expect(await runExt(["--ext", ...args], env, d.value)).toBe(2);
 		expect(env.stderr.join("\n")).toContain("--trusted works only with");
 		expect(d.sent).toHaveLength(0);
+	});
+
+	test("sends pick with a target and the option text, and refuses a missing option", async () => {
+		const d = deps(ok);
+		expect(await runExt(["--ext", "pick", "e4", "Shared folder"], clientEnv(), d.value)).toBe(0);
+		expect(d.sent[0]?.request).toEqual({ verb: "pick", target: "e4", value: "Shared folder" });
+
+		const env = clientEnv();
+		expect(await runExt(["--ext", "pick", "e4"], env, deps(ok).value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("pick takes");
 	});
 
 	test("sends trusted --off, and refuses trusted without --off", async () => {

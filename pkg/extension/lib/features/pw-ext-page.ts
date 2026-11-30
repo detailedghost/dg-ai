@@ -11,6 +11,7 @@ export type PwExtPageAction =
 			fileName: string;
 			fileType: string;
 	  }
+	| { kind: "pick"; target: string; option: string }
 	| { kind: "selection" }
 	| { kind: "console" };
 
@@ -21,15 +22,30 @@ export type PwExtPageResult =
 	| { started: boolean; entries: string[] }
 	| { error: string };
 
-/** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
+/** Self-contained action that scripting.executeScript runs in the tab's isolated world. Only pick waits, so only pick returns a promise. */
+export function pwExtPageAction(
+	action: Exclude<PwExtPageAction, { kind: "pick" }>,
+	expectUrl?: string | null,
+	unmask?: boolean,
+	secrets?: string[],
+	until?: number,
+): PwExtPageResult;
+export function pwExtPageAction(
+	action: PwExtPageAction,
+	expectUrl?: string | null,
+	unmask?: boolean,
+	secrets?: string[],
+	until?: number,
+): PwExtPageResult | Promise<PwExtPageResult>;
 export function pwExtPageAction(
 	action: PwExtPageAction,
 	expectUrl?: string | null,
 	unmask = false,
 	secrets: string[] = [],
 	until?: number,
-): PwExtPageResult {
+): PwExtPageResult | Promise<PwExtPageResult> {
 	const TREE_MAX = 60_000;
+	const TYPE_BUDGET_MS = 1_000;
 	const TEXT_MAX = 30_000;
 	const SELECTION_MAX = 20_000;
 	const NODE_MAX = 2_000;
@@ -585,6 +601,61 @@ export function pwExtPageAction(
 		return { detail: `filled ${describe(el)}` };
 	};
 
+	const sleep = (ms: number): Promise<void> => new Promise((resolve) => win.setTimeout(resolve, ms));
+
+	const deepAll = (root: ParentNode): Element[] =>
+		Array.from(root.querySelectorAll("*")).flatMap((node) => [node, ...(node.shadowRoot ? deepAll(node.shadowRoot) : [])]);
+
+	const pickCombobox = async (target: string, wanted: string): Promise<PwExtPageResult> => {
+		const el = resolve(target);
+		if (typeof el === "string") return { error: el };
+		if (el.tagName === "SELECT") return pick(el as HTMLSelectElement, wanted);
+		const input = (el.matches("input,textarea,[contenteditable='true']")
+			? el
+			: el.querySelector("input,textarea,[contenteditable='true']")) as HTMLInputElement | null;
+		if (!input) return { error: `${describe(el)} is not a combobox with a text field.` };
+		if (input.disabled || input.readOnly) return { error: `${describe(el)} cannot be filled.` };
+		input.focus?.();
+		const scope = win as unknown as typeof globalThis;
+		if (input.getAttribute("contenteditable") !== "true") typeText(input, [...wanted.replace(/[\r\n]/g, "")]);
+		const root = input.getRootNode() as ParentNode & { getElementById?(id: string): Element | null };
+		const optionName = (option: Element): string =>
+			(option.getAttribute("aria-label") ?? safeText(option)).replace(/\s+/g, " ").trim();
+		const optionsNow = (): Element[] => {
+			const id = input.getAttribute("aria-controls") ?? input.getAttribute("aria-owns") ?? el.getAttribute("aria-controls") ?? el.getAttribute("aria-owns");
+			const list = id ? (root.querySelector?.(`[id="${id.replace(/["\\]/g, "\\$&")}"]`) ?? doc.getElementById(id)) : null;
+			const scoped = list ? deepAll(list as ParentNode).filter((node) => node.getAttribute("role") === "option") : [];
+			const found = scoped.length ? scoped : deepAll(doc).filter((node) => node.getAttribute("role") === "option");
+			return found.filter((node) => !hidden(node));
+		};
+		const waitForOptions = async (ms: number): Promise<Element[]> => {
+			for (let waited = 0; waited <= ms; waited += 50) {
+				const found = optionsNow();
+				if (found.length) return found;
+				await sleep(50);
+			}
+			return [];
+		};
+		let options = await waitForOptions(150);
+		if (!options.length) {
+			const toggle = ((el.parentElement ?? root) as ParentNode).querySelector(
+				"button[aria-label*='suggest' i],button[aria-haspopup='listbox'],button[aria-expanded]",
+			) as HTMLElement | null;
+			if (toggle && toggle !== input) pointerClick(toggle);
+			else input.dispatchEvent(new scope.KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true, cancelable: true, composed: true }));
+			options = await waitForOptions(1_000);
+		}
+		const names = options.map(optionName);
+		const index = [names.findIndex((name) => name === wanted), names.findIndex((name) => name.toLowerCase() === wanted.toLowerCase())].find((at) => at >= 0);
+		if (index === undefined) {
+			const shown = names.slice(0, 20).map((name) => squash(name, 40));
+			return { error: `no option ${squash(wanted, 60)}; options: ${shown.join(", ")}${names.length > 20 ? `, … ${names.length - 20} more` : ""}` };
+		}
+		const option = options[index] as Element;
+		pointerClick(option);
+		return { detail: `picked ${squash(names[index] as string, 60)} in ${describe(el)}` };
+	};
+
 	const upload = (
 		target: string,
 		base64: string,
@@ -704,7 +775,14 @@ export function pwExtPageAction(
 		if (chars.length === 0) return input.value === "" || edit(input, "", "deleteContentBackward") ? 0 : -1;
 		let typed = 0;
 		const open = (): boolean => input.isConnected && !input.disabled && !input.readOnly;
-		for (const char of chars) {
+		const started = Date.now();
+		for (const [at, char] of chars.entries()) {
+			if (typed > 0 && Date.now() - started > TYPE_BUDGET_MS) {
+				const rest = chars.slice(at).join("");
+				if (!open() || !edit(input, rest, "insertText")) break;
+				typed += chars.length - at;
+				break;
+			}
 			if (char === "\n") {
 				if (!open() || !edit(input, char, "insertLineBreak")) break;
 				typed++;
@@ -884,8 +962,10 @@ export function pwExtPageAction(
 		};
 	if (until !== undefined && Date.now() > until)
 		return { error: "The action reached the page too late, so it did not run. Check the page, then retry." };
-	const run = (): PwExtPageResult => {
+	const run = (): PwExtPageResult | Promise<PwExtPageResult> => {
 		switch (action.kind) {
+			case "pick":
+				return pickCombobox(action.target, action.option);
 			case "snapshot":
 				return snapshot(action.refPrefix);
 			case "click":
@@ -909,5 +989,6 @@ export function pwExtPageAction(
 				return consoleCapture();
 		}
 	};
-	return sanitize(run());
+	const outcome = run();
+	return outcome instanceof Promise ? outcome.then(sanitize) : sanitize(outcome);
 }
