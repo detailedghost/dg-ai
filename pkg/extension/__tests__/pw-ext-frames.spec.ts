@@ -48,6 +48,8 @@ function harness(
 		fillSites?: Record<string, string[]>;
 		tabUrl?: string;
 		countDetail?: string;
+		topSnapshotError?: { on: boolean };
+		afterFrameSnapshot?: () => void;
 		clock?: { now: number };
 		countError?: { error: string; after?: () => void };
 		onRead?: () => Promise<void>;
@@ -68,6 +70,7 @@ function harness(
 	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
 	const fetchedAssets: string[] = [];
 	const reads: string[] = [];
+	const probeCalls: { frameId: number | undefined; args: unknown[] }[] = [];
 	const checks: string[] = [];
 	if (options.frameList) fake.state.frames = options.frameList;
 	else if (options.frames !== false)
@@ -81,6 +84,7 @@ function harness(
 	fake.state.script = (details) => {
 		const { target, args, func } = details as { target: { frameIds?: number[] }; args: [Call["action"], unknown]; func: { name: string } };
 		if (func.name === "pwExtFrameProbe") {
+			probeCalls.push({ frameId: target.frameIds?.[0], args });
 			return Promise.resolve(options.onProbe?.()).then(() => options.probes?.[target.frameIds?.[0] ?? TOP]);
 		}
 		if (func.name !== "pwExtPageAction") {
@@ -95,6 +99,8 @@ function harness(
 		const [action, expectUrl] = args;
 		calls.push({ frameId, action, expectUrl });
 		seen.push({ frameId, unmasked: (args as unknown[])[2], kind: action.kind, until: (action as { until?: unknown }).until, value: (action as { value?: unknown }).value });
+		if (action.kind === "snapshot" && frameId === undefined && options.topSnapshotError?.on) return { error: "boom" };
+		if (action.kind === "snapshot" && frameId !== undefined) options.afterFrameSnapshot?.();
 		if (action.kind === "snapshot") return { tree: (options.trees ?? TREES)[frameId ?? TOP], text: `text of ${frameId ?? TOP}` };
 		if (action.kind === "fill" && (action as { secret?: boolean }).secret) {
 			if (options.pageEcho) return { error: `page refused ${(action as { value?: string }).value}` };
@@ -159,7 +165,7 @@ function harness(
 
 			},
 		} as never);
-	return { run, calls, fake, asked, seen, fetchedAssets, reads, checks };
+	return { run, calls, fake, asked, seen, fetchedAssets, reads, checks, probeCalls };
 }
 
 const textOf = (answer: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => {
@@ -1053,5 +1059,79 @@ describe("pw --ext round 5", () => {
 		}
 		expect((await h.run({ verb: "count", target: "f1e1" })).ok).toBe(true);
 		expect(h.calls.map((call) => call.action.kind)).toEqual(["count"]);
+	});
+});
+
+describe("pw --ext round 6", () => {
+	const TIED = [
+		{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+		{ frameId: 6, parentFrameId: TOP, url: "https://forms.example.test/form" },
+		{ frameId: 7, parentFrameId: TOP, url: "https://forms.example.test/form" },
+	];
+	const tiedTrees = { [TOP]: '- iframe "A" [frame=0]\n- iframe "B" [frame=1]', 6: '- textbox "Account" [ref=f1e1]', 7: '- textbox "Account" [ref=f2e1]' };
+	const probes = {
+		[TOP]: {
+			w: 1000,
+			h: 800,
+			iframes: [
+				{ src: "https://forms.example.test/form", w: 400, h: 300 },
+				{ src: "https://forms.example.test/form", w: 400, h: 300 },
+			],
+		},
+		6: { w: 400, h: 300, iframes: [] },
+		7: { w: 400, h: 300, iframes: [] },
+	};
+	const FILL = { verb: "fill", target: "f1e1", value: "x" } as const;
+
+	it("keeps refusing a write into tied frames while a snapshot refresh is probing", async () => {
+		const held: { during?: { ok: boolean } } = {};
+		const h = harness({
+			trees: tiedTrees,
+			probes,
+			onProbe: async () => {
+				held.during ??= await h.run(FILL);
+			},
+		});
+		h.fake.state.frames = TIED;
+		await h.run({ verb: "snapshot" });
+		delete held.during;
+		await h.run({ verb: "snapshot" });
+
+		expect((held as { during?: { ok: boolean } }).during?.ok).toBe(false);
+		expect(h.calls.filter((call) => call.action.kind === "fill")).toEqual([]);
+	});
+
+	it("keeps the protection after a snapshot that failed", async () => {
+		const failing = { on: false };
+		const h = harness({ trees: tiedTrees, probes, topSnapshotError: failing });
+		h.fake.state.frames = TIED;
+		await h.run({ verb: "snapshot" });
+		failing.on = true;
+		expect((await h.run({ verb: "snapshot" })).ok).toBe(false);
+
+		const answer = await h.run(FILL);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toMatch(/cannot be told apart|refreshed/);
+		expect(h.calls.filter((call) => call.action.kind === "fill")).toEqual([]);
+	});
+
+	it("does not probe frames after the tab left the agent's group", async () => {
+		const h = harness({
+			afterFrameSnapshot: () => void ((h.fake.tabs.get(TAB) as { groupId: number }).groupId = -1),
+		});
+
+		await h.run({ verb: "snapshot" });
+
+		expect(h.probeCalls).toEqual([]);
+	});
+
+	it("binds the probes to the validated page: the top probe carries the page URL", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+
+		expect(h.probeCalls.length).toBeGreaterThan(0);
+		const top = h.probeCalls.find((call) => call.frameId === undefined);
+		expect(top?.args).toEqual(["https://vault.example.test/vault"]);
 	});
 });

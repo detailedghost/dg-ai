@@ -16,11 +16,23 @@ export type FrameRegistry = {
 	remember(tabId: number, frameIds: readonly number[], ambiguous?: ReadonlySet<number>): void;
 	frameIdOf(tabId: number, frame: number): number | undefined;
 	isAmbiguous(tabId: number, frameId: number): boolean;
+	/** Marks a refresh of one tab as running; the old numbering and flags stay until remember publishes the new ones. */
+	beginRefresh(tabId: number): void;
+	endRefresh(tabId: number): void;
+	isRefreshing(tabId: number): boolean;
 };
 
 export function createFrameRegistry(): FrameRegistry {
 	const byTab = new Map<number, { frameIds: readonly number[]; ambiguous: ReadonlySet<number> }>();
+	const refreshing = new Map<number, number>();
 	return {
+		beginRefresh: (tabId) => void refreshing.set(tabId, (refreshing.get(tabId) ?? 0) + 1),
+		endRefresh(tabId) {
+			const left = (refreshing.get(tabId) ?? 1) - 1;
+			if (left > 0) refreshing.set(tabId, left);
+			else refreshing.delete(tabId);
+		},
+		isRefreshing: (tabId) => refreshing.has(tabId),
 		remember: (tabId, frameIds, ambiguous = new Set()) => void byTab.set(tabId, { frameIds, ambiguous }),
 		frameIdOf: (tabId, frame) => byTab.get(tabId)?.frameIds[frame],
 		isAmbiguous: (tabId, frameId) => byTab.get(tabId)?.ambiguous.has(frameId) ?? false,
@@ -56,6 +68,8 @@ export function frameTarget(registry: FrameRegistry | undefined, tabId: number, 
 	if (!match) return { ok: true, frameId: undefined, target };
 	const frameId = Number(match[1]) < 1 ? undefined : registry?.frameIdOf(tabId, Number(match[1]));
 	if (frameId === undefined) return { ok: false, error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
+	if (write && registry?.isRefreshing(tabId))
+		return { ok: false, error: `${target} is in a tab whose frames are being listed again, so pw --ext will not act in it now. Retry after the snapshot.` };
 	if (write && registry?.isAmbiguous(tabId, frameId))
 		return {
 			ok: false,
@@ -82,8 +96,9 @@ export const namedBy = (error: string, local: string, original: string): string 
 
 export type FrameProbe = { w: number; h: number; iframes: { src: string; w: number; h: number }[] };
 
-/** Self-contained; scripting.executeScript runs it in each frame to report that frame's size and its iframe elements in DOM order. */
-export function pwExtFrameProbe(): FrameProbe {
+/** Self-contained; scripting.executeScript runs it in each frame to report that frame's size and its iframe elements in DOM order. Answers nothing when the document is no longer the validated one. */
+export function pwExtFrameProbe(expectUrl: string | null): FrameProbe | null {
+	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
 	return {
 		w: window.innerWidth,
 		h: window.innerHeight,

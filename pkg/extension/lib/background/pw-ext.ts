@@ -1093,13 +1093,31 @@ export function createPwExtHandler({
 		return pageResult(injected.value[0]?.result);
 	}
 
-	async function probeFrame(tab: LiveTab, frame: FrameBinding | undefined): Promise<FrameProbe | undefined> {
-		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+	async function probeFrame(tab: LiveTab, frame: FrameBinding | undefined, sessionId: string): Promise<FrameProbe | undefined> {
 		try {
-			const [injected] = await beforeDeadline(
-				api.scripting.executeScript({ target: inFrame(tab.id, frame), func: pwExtFrameProbe, args: [] }),
+			const injected = await guardedInject(
+				{ tabs: api.tabs, agentTabs },
+				{
+					tabId: tab.id,
+					sessionId,
+					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+					...(tab.url === undefined ? {} : { url: tab.url }),
+					...(tab.signal ? { signal: tab.signal } : {}),
+				},
+				() =>
+					beforeDeadline(
+						api.scripting.executeScript({
+							target: inFrame(tab.id, frame),
+							func: pwExtFrameProbe,
+							args: [frame === undefined ? (tab.url ?? null) : frame.url || null],
+						}),
+					),
 			);
-			return isFrameProbe(injected?.result) ? injected.result : undefined;
+			if (!injected.ok) {
+				if (injected.canceled) throw new Refusal(STOPPED_WORK);
+				return undefined;
+			}
+			return isFrameProbe(injected.value[0]?.result) ? injected.value[0].result : undefined;
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
 			return undefined;
@@ -1136,7 +1154,22 @@ export function createPwExtHandler({
 		return (await frameBlock(sessionId, tab, frame, new Map(frames.map((entry) => [entry.frameId, entry])), phiSites ?? [])) ?? bindFrame(frame);
 	};
 
+	/** Builds the frame numbering and ambiguity flags off to the side and publishes them only when the snapshot succeeds; frame writes wait out the refresh. */
 	async function snapshotFrames(
+		tab: LiveTab,
+		unmasked: boolean,
+		secrets: string[],
+		context: PhiScoped<PwExtContext>,
+	): Promise<PwExtPageResult | Framed> {
+		frameRegistry.beginRefresh(tab.id);
+		try {
+			return await snapshotFramesRun(tab, unmasked, secrets, context);
+		} finally {
+			frameRegistry.endRefresh(tab.id);
+		}
+	}
+
+	async function snapshotFramesRun(
 		tab: LiveTab,
 		unmasked: boolean,
 		secrets: string[],
@@ -1145,10 +1178,6 @@ export function createPwExtHandler({
 		const listed = await listFrames(api, tab.id);
 		const frames: FrameInfo[] = listed.length > 0 ? listed : [{ frameId: 0, parentFrameId: -1 }];
 		const byId = new Map(frames.map((frame) => [frame.frameId, frame]));
-		frameRegistry.remember(
-			tab.id,
-			frames.map((frame) => frame.frameId),
-		);
 		const reasons: (string | undefined)[] = [];
 		for (const [n, frame] of frames.entries()) {
 			const parent = frames.findIndex((entry) => entry.frameId === frame.parentFrameId);
@@ -1187,7 +1216,7 @@ export function createPwExtHandler({
 			frames.length === 1
 				? []
 				: await Promise.all(
-				frames.map(async (frame, n) => [frame.frameId, reasons[n] ? undefined : await probeFrame(tab, bound(n))] as const),
+				frames.map(async (frame, n) => [frame.frameId, reasons[n] ? undefined : await probeFrame(tab, n === 0 ? (frames[0]?.documentId ? bindFrame(frames[0] as FrameInfo) : undefined) : bound(n), context.sessionId)] as const),
 			),
 		);
 		const fresh = await Promise.all(
