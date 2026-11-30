@@ -91,6 +91,7 @@ import {
 	namedBy,
 	pwExtFrameProbe,
 } from "./frames";
+import { guardedInject, TAB_CHANGED } from "./inject-guard";
 import { createInputHandler } from "./pw-verbs/input";
 import { createNavigationHandler } from "./pw-verbs/navigation";
 import { createPageVerbHandler } from "./pw-verbs/page";
@@ -122,7 +123,7 @@ import {
 	PW_EXT_PRIVATE_ERROR,
 } from "./tab-guards";
 
-type LiveTab = BrowserTab & { id: number; signal?: AbortSignal };
+type LiveTab = BrowserTab & { id: number; signal?: AbortSignal; sessionId?: string };
 const STOPPED_WORK = "The request was canceled before it ran.";
 
 type TabEvent<T> = {
@@ -198,7 +199,6 @@ const UNMASK_REFUSED = {
 } satisfies Record<Exclude<ApprovalAnswer, "allow">, string>;
 const SECRET_TOO_SHORT = `pw --ext fills a secret of at least ${PW_EXT_MIN_SECRET_CHARS} characters only.`;
 const SECRETS_FULL = `This session already filled ${MAX_FILLED_SECRETS} secret values; start a new dg session to fill more.`;
-const TAB_CHANGED = "The tab left the agent's group or changed while the request ran; nothing was done. Retry.";
 const TOP_UNMASK_FIRST =
 	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
@@ -1047,7 +1047,7 @@ export function createPwExtHandler({
 	/** What must still hold at the instant of an injection: the tab is the agent's, and optionally a grant for a page or one frame URL. */
 	type InjectGuard = { sessionId: string; grant?: { frameUrl?: string } };
 
-	/** The one place a page injection happens. Its checks are the last awaits before executeScript, so nothing can change between them and the call. */
+	/** The one place a page injection of the isolated-world page actions happens; see guardedInject for the ordering guarantee. */
 	async function runIn(
 		tab: LiveTab,
 		action: PwExtPageAction,
@@ -1056,26 +1056,38 @@ export function createPwExtHandler({
 		secrets: string[],
 		guard: InjectGuard,
 	): Promise<PwExtPageResult> {
-		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		const live = await api.tabs.get(tab.id).catch(() => undefined);
-		if (!live || live.groupId !== tab.groupId || live.url !== tab.url || !(await agentTabs.owns({ sessionId: guard.sessionId, tabId: tab.id })))
-			return { error: TAB_CHANGED };
-		if (guard.grant) {
-			const held =
-				guard.grant.frameUrl === undefined
-					? await grants.active(guard.sessionId, live)
-					: await grants.activeFrame(guard.sessionId, { url: guard.grant.frameUrl, groupId: live.groupId });
-			if (!held) return { error: UNMASK_ENDED };
-		}
-		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		const [injected] = await beforeDeadline(
-			api.scripting.executeScript({
-				target: inFrame(tab.id, frame),
-				func: pwExtPageAction,
-				args: [action, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs],
-			}),
+		const injected = await guardedInject(
+			{ tabs: api.tabs, agentTabs },
+			{
+				tabId: tab.id,
+				sessionId: guard.sessionId,
+				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+				...(tab.url === undefined ? {} : { url: tab.url }),
+				...(tab.signal ? { signal: tab.signal } : {}),
+				...(guard.grant
+					? {
+							holds: async () =>
+								(guard.grant?.frameUrl === undefined
+									? await grants.active(guard.sessionId, tab)
+									: await grants.activeFrame(guard.sessionId, { url: guard.grant.frameUrl, groupId: tab.groupId })) !== undefined,
+							heldError: UNMASK_ENDED,
+						}
+					: {}),
+			},
+			() =>
+				beforeDeadline(
+					api.scripting.executeScript({
+						target: inFrame(tab.id, frame),
+						func: pwExtPageAction,
+						args: [action, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs],
+					}),
+				),
 		);
-		return pageResult(injected?.result);
+		if (!injected.ok) {
+			if (injected.canceled) throw new Refusal(STOPPED_WORK);
+			return { error: injected.error };
+		}
+		return pageResult(injected.value[0]?.result);
 	}
 
 	async function probeFrame(tab: LiveTab, frame: FrameBinding | undefined): Promise<FrameProbe | undefined> {
@@ -1347,19 +1359,27 @@ export function createPwExtHandler({
 		return state;
 	}
 
+	/** A MAIN-world injection into an agent tab; a tab of the person's own, which carries no session, is checked for abort only. */
 	async function inMain(
 		tab: LiveTab,
 		func: (...args: never[]) => unknown,
 		args: unknown[],
 	): Promise<unknown> {
-		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		const [frame] = await api.scripting.executeScript({
-			target: { tabId: tab.id },
-			world: "MAIN",
-			func,
-			args,
-		});
-		return frame?.result;
+		const injected = await guardedInject(
+			{ tabs: api.tabs, agentTabs },
+			{
+				tabId: tab.id,
+				...(tab.sessionId === undefined ? {} : { sessionId: tab.sessionId }),
+				...(tab.sessionId === undefined || tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+				...(tab.signal ? { signal: tab.signal } : {}),
+			},
+			() => api.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func, args }),
+		);
+		if (!injected.ok) {
+			if (injected.canceled) throw new Refusal(STOPPED_WORK);
+			throw new Refusal(injected.error);
+		}
+		return injected.value[0]?.result;
 	}
 
 	function tabListing(rows: readonly AgentTab[], secrets: string[]): string {
@@ -2389,6 +2409,7 @@ export function createPwExtHandler({
 		}
 		if (PAGE_DATA_VERBS.has(request.verb)) await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 		tab.signal = signal;
+		tab.sessionId = context.sessionId;
 		if (signal.aborted) return CANCELED;
 		return run(request, tab, context, signal);
 	}

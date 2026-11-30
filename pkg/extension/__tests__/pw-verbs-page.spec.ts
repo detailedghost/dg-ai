@@ -15,6 +15,7 @@ function setup({
 	frame = { result: { ok: true, text: "42" } } as { result?: unknown },
 	incognitoWindow = false,
 	selectError,
+	onGet,
 }: {
 	tabs?: Tab[];
 	owned?: number[];
@@ -23,7 +24,9 @@ function setup({
 	frame?: { result?: unknown };
 	incognitoWindow?: boolean;
 	selectError?: string;
+	onGet?: (call: number) => void;
 } = {}) {
+	let gets = 0;
 	const executed: { args: unknown[]; world?: string; tabId: number }[] = [];
 	const resized: { windowId: number; props: unknown }[] = [];
 	const picked: { sessionId: string; tabId: number }[] = [];
@@ -31,6 +34,7 @@ function setup({
 		browserApi: {
 			tabs: {
 				get: async (id: number) => {
+					onGet?.(++gets);
 					const found = tabs.find((tab) => tab.id === id);
 					if (!found) throw new Error("No tab");
 					return found;
@@ -64,6 +68,28 @@ function setup({
 
 const run: PageRequest = { verb: "eval", expression: "6 * 7" };
 const size: PageRequest = { verb: "resize", width: 900, height: 700 };
+
+describe("page verb handler: eval, the last check before the injection", () => {
+	it("does not run when the tab leaves the agent's group between the gate and the injection", async () => {
+		const owned = [7];
+		const { handler, executed } = setup({ owned, onGet: (call) => call === 2 && owned.splice(0) });
+
+		const result = await handler(run, CONTEXT);
+
+		expect(result.ok).toBe(false);
+		expect(executed).toEqual([]);
+	});
+
+	it("does not run when the site stopped being allowed in between", async () => {
+		const sites = ["https://example.test"];
+		const { handler, executed } = setup({ sites, onGet: (call) => call === 2 && sites.splice(0) });
+
+		const result = await handler(run, CONTEXT);
+
+		expect(result.ok).toBe(false);
+		expect(executed).toEqual([]);
+	});
+});
 
 describe("page verb handler: eval", () => {
 	it("evaluates in the main world of the selected tab and returns the text", async () => {

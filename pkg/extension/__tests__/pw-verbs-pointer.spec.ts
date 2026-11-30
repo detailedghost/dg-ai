@@ -29,8 +29,32 @@ function harness(tabs = [tabOf({ id: 7, windowId: WINDOW, groupId: GROUP, url: U
 	};
 	const agentTabs = createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock: createLock() });
 	const handle = createPointerHandler({ browserApi: fake.api as never, agentTabs });
-	return { handle, runs };
+	return { handle, runs, fake };
 }
+const harnessWithFake = harness;
+
+describe("createPointerHandler: the last check before the injection", () => {
+	it.each<PointerRequest>([
+		{ verb: "hover", target: "e1" },
+		{ verb: "dblclick", target: "e1" },
+		{ verb: "drag", target: "e1", to: "e2" },
+		{ verb: "mousedown" },
+		{ verb: "mousewheel", dx: 0, dy: 10 },
+	])("does not inject $verb when the tab leaves the group between the gate and the injection", async (request) => {
+		const { handle, runs, fake } = harnessWithFake();
+		const real = fake.raw.tabs.get.getMockImplementation() as (id: number) => Promise<never>;
+		let calls = 0;
+		fake.raw.tabs.get.mockImplementation((async (id: number) => {
+			const tab = await real(id);
+			return ++calls >= 2 ? { ...(tab as object), groupId: -1 } : tab;
+		}) as never);
+
+		const result = await handle(request, { sessionId: SESSION });
+
+		expect(result.ok).toBe(false);
+		expect(runs).toEqual([]);
+	});
+});
 
 describe("createPointerHandler", () => {
 	it("runs on the selected tab and returns the page detail", async () => {

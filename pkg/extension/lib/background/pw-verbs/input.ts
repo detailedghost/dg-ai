@@ -1,6 +1,7 @@
 import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext-verbs/input";
 import type { BrowserTab } from "@/lib/background/agent-tabs";
 import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
+import { guardedInject } from "@/lib/background/inject-guard";
 import { guardedTab } from "@/lib/background/tab-guards";
 
 export type InputPageAction =
@@ -67,21 +68,25 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate }:
 		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
 		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
-		if (context.signal?.aborted) return { ok: false, error: "The request was canceled before it ran." };
-		if (gated !== undefined && !(await agentTabs.owns({ sessionId, tabId })))
-			return { ok: false, error: "The tab left the agent's group while the request ran; nothing was done. Retry." };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
-		let frame: { result?: unknown } | undefined;
+		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
-			[frame] = await browserApi.scripting.executeScript({
-				target: inFrame(tabId, gated),
-				func: pwExtInputAction,
-				args: [sent, gated === undefined ? tab.url : gated.url || null],
-			});
+			injected = await guardedInject(
+				{ tabs: browserApi.tabs, agentTabs },
+				{ tabId, sessionId, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), ...(context.signal ? { signal: context.signal } : {}) },
+				() =>
+					browserApi.scripting.executeScript({
+						target: inFrame(tabId, gated),
+						func: pwExtInputAction,
+						args: [sent, gated === undefined ? tab.url : gated.url || null],
+					}),
+			);
 		} catch (error) {
 			if (frameId === undefined) throw error;
 			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		}
+		if (!injected.ok) return { ok: false, error: injected.error };
+		const [frame] = injected.value;
 		const result = frame?.result;
 		if (!isPageResult(result)) return { ok: false, error: "The page returned an unexpected result." };
 		return "error" in result

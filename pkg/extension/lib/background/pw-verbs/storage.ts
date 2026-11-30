@@ -10,6 +10,7 @@ import {
 import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
+import { guardedInject } from "../inject-guard";
 import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
 
@@ -68,7 +69,7 @@ export function createStorageVerbHandler({
 }) {
 	const refuse = (error: string): StorageResult => ({ ok: false, error });
 
-	return async function handle(input: unknown, { sessionId }: { sessionId: string }): Promise<StorageResult> {
+	return async function handle(input: unknown, { sessionId, signal }: { sessionId: string; signal?: AbortSignal }): Promise<StorageResult> {
 		let request: StorageRequest;
 		try {
 			request = validate(input);
@@ -82,12 +83,27 @@ export function createStorageVerbHandler({
 		if (!(await control.allowed(sessionId, site.key)))
 			return refuse(`pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`);
 		const { origin } = new URL(tab.url);
-		const [frame] = await browserApi.scripting.executeScript({
-			target: { tabId },
-			world: "ISOLATED",
-			func: writeStorage as never,
-			args: [storageAreaOf(request.verb), storageActionOf(request.verb), request.key ?? null, request.value ?? null, origin],
-		});
+		const injected = await guardedInject(
+			{ tabs: browserApi.tabs, agentTabs },
+			{
+				tabId,
+				sessionId,
+				url: tab.url,
+				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+				...(signal ? { signal } : {}),
+				holds: () => control.allowed(sessionId, site.key),
+				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`,
+			},
+			() =>
+				browserApi.scripting.executeScript({
+					target: { tabId },
+					world: "ISOLATED",
+					func: writeStorage as never,
+					args: [storageAreaOf(request.verb), storageActionOf(request.verb), request.key ?? null, request.value ?? null, origin],
+				}),
+		);
+		if (!injected.ok) return refuse(injected.error);
+		const [frame] = injected.value;
 		const outcome = outcomeOf(frame?.result);
 		return outcome.ok
 			? { ok: true, data: { text: `### Result\n${describe(request, outcome, origin)}` } }

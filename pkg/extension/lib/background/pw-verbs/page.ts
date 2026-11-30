@@ -3,13 +3,14 @@ import { type PageRequest, type PageResult, validate } from "@dg/common/pw-ext-v
 import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
+import { guardedInject } from "../inject-guard";
 import { siteOf } from "../site-key";
 import { guardedTab, notInGroup, ownedTab, PW_EXT_PRIVATE_ERROR } from "../tab-guards";
 
 type EvalOutcome = { ok: true; text: string } | { ok: false; error: string };
 
 export type PageBrowserApi = Pick<PwExtBrowserApi, "scripting"> & {
-	tabs: { get(tabId: number): Promise<{ windowId?: number; url?: string; incognito?: boolean; discarded?: boolean }> };
+	tabs: { get(tabId: number): Promise<{ windowId?: number; url?: string; incognito?: boolean; discarded?: boolean; groupId?: number }> };
 	windows: {
 		get(windowId: number): Promise<{ incognito?: boolean }>;
 		update(windowId: number, props: { width: number; height: number; state: "normal" }): Promise<unknown>;
@@ -51,19 +52,34 @@ export function createPageVerbHandler({
 	agentTabs: Pick<AgentTabs, "owns" | "selected" | "select">;
 	control: Pick<SessionControl, "allowed">;
 }) {
-	async function run(request: Extract<PageRequest, { verb: "eval" }>, sessionId: string): Promise<PageResult> {
+	async function run(request: Extract<PageRequest, { verb: "eval" }>, sessionId: string, signal?: AbortSignal): Promise<PageResult> {
 		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return refuse(found.error);
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);
 		if (!(await control.allowed(sessionId, site.key)))
 			return refuse(`pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`);
-		const [frame] = await browserApi.scripting.executeScript({
-			target: { tabId },
-			world: "MAIN",
-			func: evaluate as never,
-			args: [request.expression, tab.url],
-		});
+		const injected = await guardedInject(
+			{ tabs: browserApi.tabs, agentTabs },
+			{
+				tabId,
+				sessionId,
+				url: tab.url,
+				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+				...(signal ? { signal } : {}),
+				holds: () => control.allowed(sessionId, site.key),
+				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`,
+			},
+			() =>
+				browserApi.scripting.executeScript({
+					target: { tabId },
+					world: "MAIN",
+					func: evaluate as never,
+					args: [request.expression, tab.url],
+				}),
+		);
+		if (!injected.ok) return refuse(injected.error);
+		const [frame] = injected.value;
 		const outcome = outcomeOf(frame?.result);
 		return outcome.ok ? { ok: true, data: { text: `### Result\n${clip(outcome.text)}` } } : refuse(outcome.error);
 	}
@@ -92,14 +108,14 @@ export function createPageVerbHandler({
 		return { ok: true, data: { text: `### Result\nResized the agent window to ${request.width}x${request.height}` } };
 	}
 
-	return async function handle(input: unknown, { sessionId }: { sessionId: string }): Promise<PageResult> {
+	return async function handle(input: unknown, { sessionId, signal }: { sessionId: string; signal?: AbortSignal }): Promise<PageResult> {
 		let request: PageRequest;
 		try {
 			request = validate(input);
 		} catch (error) {
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
-		if (request.verb === "eval") return run(request, sessionId);
+		if (request.verb === "eval") return run(request, sessionId, signal);
 		if (request.verb === "tab-select") return select(request.tabId, sessionId);
 		return resize(request, sessionId);
 	};
