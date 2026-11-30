@@ -10,7 +10,8 @@
 		"offscreen",
 		"alarms",
 		"userScripts",
-		"cookies"
+		"cookies",
+		"webNavigation"
 	],
 	"host_permissions": [
 		"<all_urls>",
