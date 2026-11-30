@@ -1,0 +1,149 @@
+import { parseKeyChord } from "@dg/common";
+
+/** The three chrome.debugger calls trusted input uses, and nothing else. */
+export type DebuggerApi = {
+	attach(target: { tabId: number }, version: string): Promise<void>;
+	sendCommand(target: { tabId: number }, method: string, params?: Record<string, unknown>): Promise<unknown>;
+	detach(target: { tabId: number }): Promise<void>;
+};
+
+export type Point = { x: number; y: number };
+export type Step = { method: "Input.dispatchMouseEvent" | "Input.dispatchKeyEvent" | "Input.insertText"; params: Record<string, unknown> };
+
+export type ProbeResult = ({ x: number; y: number; w: number; h: number; vw: number; vh: number; label: string } | { error: string });
+export type IframeRect = { left: number; top: number; vw: number; vh: number };
+
+/** Self-contained; runs in the page. Scrolls the target to the middle, then reports its center in that frame's viewport. */
+export function pwExtTrustedProbe(target: string, expectUrl: string | null): ProbeResult {
+	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	const win = window as unknown as Window & Record<symbol, unknown>;
+	const deep = (root: ParentNode): Element[] =>
+		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+	let found: Element | undefined;
+	if (/^e\d+$/.test(target)) {
+		found = (win[Symbol.for("dg.pwExt.refs")] as Map<string, Element> | undefined)?.get(target);
+		if (!found || !found.isConnected) return { error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
+	} else {
+		let matches: Element[];
+		try {
+			matches = Array.from(document.querySelectorAll(target));
+		} catch {
+			return { error: `${target} is not a valid CSS selector or ref.` };
+		}
+		if (matches.length === 0) matches = deep(document).filter((el) => {
+			try {
+				return el.matches(target);
+			} catch {
+				return false;
+			}
+		});
+		if (matches.length === 0) return { error: `No element matches ${target}.` };
+		if (matches.length > 1) return { error: `${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.` };
+		found = matches[0];
+	}
+	const el = found as Element;
+	if ((el as HTMLButtonElement).disabled) return { error: `<${el.tagName.toLowerCase()}> is disabled.` };
+	(el as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+	const box = el.getBoundingClientRect();
+	const vw = window.innerWidth;
+	const vh = window.innerHeight;
+	const x = box.left + box.width / 2;
+	const y = box.top + box.height / 2;
+	if (box.width <= 0 || box.height <= 0 || x < 0 || y < 0 || x >= vw || y >= vh)
+		return { error: `<${el.tagName.toLowerCase()}> is not visible in the viewport after scrolling; nothing was sent.` };
+	return { x, y, w: box.width, h: box.height, vw, vh, label: `<${el.tagName.toLowerCase()}>` };
+}
+
+/** Self-contained; runs in a parent frame. Where the content of its Nth iframe starts in that frame's viewport. */
+export function pwExtIframeRect(index: number, expectUrl: string | null): IframeRect | null {
+	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
+	const deep = (root: ParentNode): Element[] =>
+		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+	const frame = deep(document).filter((el) => el.matches("iframe,frame"))[index] as HTMLElement | undefined;
+	if (!frame) return null;
+	const box = frame.getBoundingClientRect();
+	return { left: box.left + frame.clientLeft, top: box.top + frame.clientTop, vw: window.innerWidth, vh: window.innerHeight };
+}
+
+export const topPoint = (point: Point, offsets: readonly { left: number; top: number }[]): Point => ({
+	x: point.x + offsets.reduce((sum, offset) => sum + offset.left, 0),
+	y: point.y + offsets.reduce((sum, offset) => sum + offset.top, 0),
+});
+
+export const withinViewport = (point: Point, view: { vw: number; vh: number }): boolean =>
+	point.x >= 0 && point.y >= 0 && point.x < view.vw && point.y < view.vh;
+
+const mouse = (params: Record<string, unknown>): Step => ({ method: "Input.dispatchMouseEvent", params: { pointerType: "mouse", ...params } });
+
+export function mouseSequence(kind: "click" | "dblclick" | "hover", at: Point): Step[] {
+	const base = { x: at.x, y: at.y };
+	const moved = mouse({ type: "mouseMoved", ...base, button: "none", buttons: 0 });
+	const press = (clickCount: number) => mouse({ type: "mousePressed", ...base, button: "left", buttons: 1, clickCount });
+	const release = (clickCount: number) => mouse({ type: "mouseReleased", ...base, button: "left", buttons: 0, clickCount });
+	if (kind === "hover") return [moved];
+	if (kind === "click") return [moved, press(1), release(1)];
+	return [moved, press(1), release(1), press(2), release(2)];
+}
+
+const MODIFIER_BITS = { Alt: 1, Control: 2, ControlOrMeta: 2, Meta: 4, Shift: 8 } as const;
+const MODIFIER_CODES: Record<string, { code: string; vk: number }> = {
+	Alt: { code: "AltLeft", vk: 18 },
+	Control: { code: "ControlLeft", vk: 17 },
+	ControlOrMeta: { code: "ControlLeft", vk: 17 },
+	Meta: { code: "MetaLeft", vk: 91 },
+	Shift: { code: "ShiftLeft", vk: 16 },
+};
+const NAMED_KEYS: Record<string, number> = {
+	Enter: 13,
+	Tab: 9,
+	Escape: 27,
+	Backspace: 8,
+	Delete: 46,
+	ArrowLeft: 37,
+	ArrowUp: 38,
+	ArrowRight: 39,
+	ArrowDown: 40,
+	Home: 36,
+	End: 35,
+	PageUp: 33,
+	PageDown: 34,
+	Space: 32,
+};
+
+function keyInfo(key: string): { key: string; code: string; vk: number; text?: string } {
+	if (key in NAMED_KEYS) {
+		const vk = NAMED_KEYS[key] as number;
+		return key === "Space" ? { key: " ", code: "Space", vk, text: " " } : { key, code: key, vk, ...(key === "Enter" ? { text: "\r" } : {}) };
+	}
+	if (/^[a-z]$/i.test(key)) return { key, code: `Key${key.toUpperCase()}`, vk: key.toUpperCase().charCodeAt(0), text: key };
+	if (/^\d$/.test(key)) return { key, code: `Digit${key}`, vk: key.charCodeAt(0), text: key };
+	if ([...key].length === 1) return { key, code: "", vk: 0, text: key };
+	throw new Error(`pw --ext does not know the key ${key} for trusted input.`);
+}
+
+export function keySequence(chord: string): Step[] {
+	const parsed = parseKeyChord(chord);
+	if (!parsed) throw new Error(`${chord} is not a key chord.`);
+	const info = keyInfo(parsed.key);
+	let bits = 0;
+	const steps: Step[] = [];
+	const event = (params: Record<string, unknown>): Step => ({ method: "Input.dispatchKeyEvent", params });
+	for (const modifier of parsed.modifiers) {
+		bits |= MODIFIER_BITS[modifier];
+		const { code, vk } = MODIFIER_CODES[modifier] as { code: string; vk: number };
+		steps.push(event({ type: "keyDown", key: modifier === "ControlOrMeta" ? "Control" : modifier, code, windowsVirtualKeyCode: vk, modifiers: bits }));
+	}
+	const typed = parsed.modifiers.every((modifier) => modifier === "Shift");
+	steps.push(
+		event({ type: "keyDown", key: info.key, code: info.code, windowsVirtualKeyCode: info.vk, modifiers: bits, ...(typed && info.text !== undefined ? { text: info.text } : {}) }),
+		event({ type: "keyUp", key: info.key, code: info.code, windowsVirtualKeyCode: info.vk, modifiers: bits }),
+	);
+	for (const modifier of [...parsed.modifiers].reverse()) {
+		const { code, vk } = MODIFIER_CODES[modifier] as { code: string; vk: number };
+		steps.push(event({ type: "keyUp", key: modifier === "ControlOrMeta" ? "Control" : modifier, code, windowsVirtualKeyCode: vk, modifiers: bits }));
+		bits &= ~MODIFIER_BITS[modifier];
+	}
+	return steps;
+}
+
+export const typeSequence = (text: string): Step[] => [{ method: "Input.insertText", params: { text } }];

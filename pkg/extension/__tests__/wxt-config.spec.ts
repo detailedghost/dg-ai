@@ -6,6 +6,7 @@ import config from "../wxt.config";
 type RelevantManifest = {
 	host_permissions?: string[];
 	permissions?: string[];
+	optional_permissions?: string[];
 	minimum_chrome_version?: string;
 	side_panel?: { default_path?: string };
 	action?: { default_title?: string };
@@ -15,6 +16,15 @@ type RelevantManifest = {
 const manifestFor = config.manifest as unknown as (environment: {
 	browser: "chrome" | "firefox";
 }) => RelevantManifest;
+
+it("offers the debugger as an optional permission on Chromium and not on Firefox", () => {
+	const chromeManifest = manifestFor({ browser: "chrome" });
+	const firefoxManifest = manifestFor({ browser: "firefox" });
+
+	expect(chromeManifest.optional_permissions).toEqual(["debugger"]);
+	expect(chromeManifest.permissions).not.toContain("debugger");
+	expect(firefoxManifest.optional_permissions ?? []).not.toContain("debugger");
+});
 
 it("grants capture host access without dropping browser-specific permissions", () => {
 	const chromeManifest = manifestFor({ browser: "chrome" });

@@ -136,6 +136,9 @@ export function createFakeBrowser(
 		capture: "data:image/jpeg;base64,AAAA",
 		pendingActivations: [] as Array<{ tabId: number; windowId: number }>,
 		duringCapture: undefined as (() => void) | undefined,
+		debuggerPermission: true,
+		debuggerLog: [] as { call: string; method?: string; params?: unknown }[],
+		onDebugger: undefined as ((entry: { call: string; method?: string }) => void | Promise<void>) | undefined,
 		frames: undefined as { frameId: number; parentFrameId: number; url?: string; documentId?: string }[] | undefined,
 		script: ((_details: unknown): unknown => undefined) as (
 			details: unknown,
@@ -335,6 +338,23 @@ export function createFakeBrowser(
 				const group = groups.get(id);
 				if (!group) throw new Error(`No group with id: ${id}`);
 				return { ...group };
+			}),
+		},
+		permissions: {
+			contains: mock(async (_wanted: { permissions: string[] }) => state.debuggerPermission),
+		},
+		debugger: {
+			attach: mock(async (_target: { tabId: number }, _version: string) => {
+				state.debuggerLog.push({ call: "attach" });
+				await state.onDebugger?.({ call: "attach" });
+			}),
+			sendCommand: mock(async (_target: { tabId: number }, method: string, params?: Record<string, unknown>) => {
+				state.debuggerLog.push({ call: "sendCommand", method, params });
+				await state.onDebugger?.({ call: "sendCommand", method });
+				return {};
+			}),
+			detach: mock(async (_target: { tabId: number }) => {
+				state.debuggerLog.push({ call: "detach" });
 			}),
 		},
 		webNavigation: {

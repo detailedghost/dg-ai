@@ -92,6 +92,19 @@ import {
 	pwExtFrameProbe,
 } from "./frames";
 import { guardedInject, TAB_CHANGED } from "./inject-guard";
+import {
+	type DebuggerApi,
+	type IframeRect,
+	keySequence,
+	mouseSequence,
+	type ProbeResult,
+	pwExtIframeRect,
+	pwExtTrustedProbe,
+	type Step,
+	topPoint,
+	typeSequence,
+	withinViewport,
+} from "./trusted-input";
 import { createInputHandler } from "./pw-verbs/input";
 import { createNavigationHandler } from "./pw-verbs/navigation";
 import { createPageVerbHandler } from "./pw-verbs/page";
@@ -133,6 +146,9 @@ type TabEvent<T> = {
 
 /** Promise-based Chromium MV3 surface the handler needs. */
 export type PwExtBrowserApi = AgentTabsBrowserApi & FramesApi & {
+	/** Present only after the person granted the optional debugger permission; read it at use time. */
+	debugger?: DebuggerApi;
+	permissions?: { contains(wanted: { permissions: string[] }): Promise<boolean> };
 	windows: {
 		update(
 			windowId: number,
@@ -202,6 +218,9 @@ const SECRETS_FULL = `This session already filled ${MAX_FILLED_SECRETS} secret v
 const TOP_UNMASK_FIRST =
 	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
 const EXTRA_SITE_FILL_MS = 120_000;
+const TRUSTED_GRANT_MS = 12 * 60 * 60_000;
+const NO_DEBUGGER = "pw --ext --trusted needs the browser's debugger permission, which this browser does not offer or the person did not grant.";
+const TRUSTED_DENIED = "The person did not allow trusted input on this site; nothing was sent.";
 const EXTRA_SITE_DENIED = "The person did not allow this password fill; nothing was filled.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
 const UNMASK_ENDED = "The unmask ended before the fill ran; nothing was filled. Run pw --ext unmask again.";
@@ -1235,11 +1254,13 @@ export function createPwExtHandler({
 		);
 		const texts: string[] = [];
 		const guessed = new Set<number>();
+		const placement = new Map<number, { parentFrameId: number; index: number }>();
 		const treeOf = (n: number): string => {
 			const children = frames.filter((frame, index) => index > 0 && frame.parentFrameId === frames[n]?.frameId);
 			const probe = probed.get((frames[n] as FrameInfo).frameId);
 			const matched = probe ? matchIframes(children, probed, probe.iframes, frames[n]?.url) : undefined;
 			const paired = matched?.paired;
+			for (const [index, frameId] of paired ?? []) placement.set(frameId, { parentFrameId: (frames[n] as FrameInfo).frameId, index });
 			for (const frameId of matched?.tied ?? []) guessed.add(frameId);
 			if (!matched && children.length > 1) for (const child of children) guessed.add(child.frameId);
 			return (snapshots[n]?.tree ?? "")
@@ -1270,6 +1291,7 @@ export function createPwExtHandler({
 			tab.id,
 			frames.map((frame) => frame.frameId),
 			ambiguous,
+			placement,
 		);
 		return {
 			tree: tree.slice(0, MAX_SNAPSHOT_TREE_CHARS),
@@ -1388,6 +1410,163 @@ export function createPwExtHandler({
 		await assertTargetUnchanged(tab, where.frame, origin);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		return { until: now() + EXTRA_SITE_FILL_MS };
+	}
+
+	type TrustedVerb = "click" | "dblclick" | "hover" | "type" | "press";
+
+	/**
+	 * Sends real input through chrome.debugger for one action. The debugger is attached only for this action, is used for
+	 * Input.dispatchMouseEvent, Input.dispatchKeyEvent and Input.insertText and for nothing else, and is detached in finally.
+	 * Every step reruns the tab, grant, frame and abort checks through guardedInject.
+	 */
+	async function trustedAction(
+		request: PwExtRequest,
+		tab: LiveTab,
+		context: PhiScoped<PwExtContext>,
+		signal: AbortSignal | undefined,
+	): Promise<PwExtResult> {
+		const refuse = async (error: string): Promise<PwExtResult> => ({
+			ok: false,
+			error: clean(error, { secrets: await grants.secrets(context.sessionId).catch(() => []) }),
+		});
+		const kind = request.verb as TrustedVerb;
+		const pointer = kind === "click" || kind === "dblclick" || kind === "hover";
+		let where: Destination = { ok: true, frame: undefined, target: "", url: tab.url as string };
+		if (pointer) where = await destinationOf(tab, request.target as string, context, true);
+		if (!where.ok) return refuse(where.error);
+		const isFrame = where.frame !== undefined;
+		const origin = new URL(where.url).origin;
+		const permitted = async () => (await api.permissions?.contains({ permissions: ["debugger"] }).catch(() => false)) === true;
+		const approved = async () => (await grants.activeTrusted(context.sessionId, { url: where.url, groupId: tab.groupId, frame: isFrame })) !== undefined;
+
+		if (!(await approved()) || !(await permitted())) {
+			const answer = await (approvals ?? browserApprovals()).request({
+				title: `Let the agent send real mouse and keyboard input on ${origin}?`,
+				origin,
+				permission: "debugger",
+				lines: [
+					`Agent: ${context.agentIdentity}`,
+					`Session: ${context.sessionId}`,
+					`Tab group: ${groupTitle(context)}`,
+					isFrame ? `Iframe: ${origin} (top page ${new URL(tab.url as string).origin})` : `Page: ${origin}`,
+					"Chrome will show a bar that says a debugger is attached, for the few moments each action takes.",
+					"It sends clicks, moves, keys and typed text as if you did it. It never reads page data.",
+					"Ends on pw --ext trusted --off, on unmask --off, or when the agent's tab group closes.",
+				],
+			});
+			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
+			if (answer !== "allow") return refuse(TRUSTED_DENIED);
+			await assertTargetUnchanged(tab, where.frame, origin);
+			await grants.grant(context.sessionId, {
+				origin,
+				groupId: tab.groupId ?? -1,
+				until: now() + TRUSTED_GRANT_MS,
+				trusted: true,
+				...(isFrame ? { frame: true as const } : {}),
+			});
+		}
+		const debuggerApi = api.debugger;
+		if (!debuggerApi || !(await permitted())) return refuse(NO_DEBUGGER);
+
+		const topInfo: FrameInfo = { frameId: 0, parentFrameId: -1, url: tab.url as string };
+		const holds = async (): Promise<boolean> => {
+			if (!(await approved()) || !(await permitted())) return false;
+			if (where.ok && where.frame) {
+				const gated = await frameGate({ sessionId: context.sessionId, tabId: tab.id, frameId: where.frame.frameId, phiSites: context.phiSites });
+				return typeof gated !== "string" && gated.documentId === where.frame.documentId;
+			}
+			return (await frameBlock(context.sessionId, tab, topInfo, new Map(), context.phiSites)) === undefined;
+		};
+		const check = {
+			tabId: tab.id,
+			sessionId: context.sessionId,
+			...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+			...(tab.url === undefined ? {} : { url: tab.url }),
+			...(signal ? { signal } : tab.signal ? { signal: tab.signal } : {}),
+			holds,
+			heldError: TRUSTED_DENIED,
+		};
+		const stepped = async <T>(inject: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> => {
+			const injected = await guardedInject({ tabs: api.tabs, agentTabs }, check, inject);
+			return injected.ok ? injected : { ok: false, error: injected.error };
+		};
+
+		let steps: Step[];
+		let label = "the focused element";
+		try {
+			if (kind === "type") steps = [...typeSequence(request.text as string), ...(request.submit ? keySequence("Enter") : [])];
+			else if (kind === "press") steps = keySequence(request.key as string);
+			else {
+				const found = await stepped(() =>
+					api.scripting.executeScript({
+						target: inFrame(tab.id, where.ok ? where.frame : undefined),
+						func: pwExtTrustedProbe as never,
+						args: [(where as { target: string }).target, isFrame ? ((where as { frame: FrameBinding }).frame.url || null) : (tab.url ?? null)],
+					}),
+				);
+				if (!found.ok) return refuse(found.error);
+				const probe = found.value[0]?.result as ProbeResult | undefined;
+				if (!probe || "error" in probe) return refuse(probe && "error" in probe ? probe.error : "The page returned an unexpected result.");
+				label = probe.label;
+				const offsets: { left: number; top: number }[] = [];
+				let view = { vw: probe.vw, vh: probe.vh };
+				if (isFrame) {
+					const listed = await listFrames(api, tab.id);
+					const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
+					const topId = listed[0]?.frameId ?? 0;
+					let at = (where as { frame: FrameBinding }).frame.frameId;
+					for (let hops = 0; at !== topId; hops++) {
+						const placed = frameRegistry.placementOf(tab.id, at);
+						const parent = placed ? byId.get(placed.parentFrameId) : undefined;
+						if (!placed || !parent || hops >= 16) return refuse(`Ref ${request.target} is not placed in its parent frame. Run dg pw --ext snapshot again.`);
+						const rect = await stepped(() =>
+							api.scripting.executeScript({
+								target: inFrame(tab.id, parent.frameId === topId ? undefined : bindFrame(parent)),
+								func: pwExtIframeRect as never,
+								args: [placed.index, parent.frameId === topId ? (tab.url ?? null) : parent.url ? bindFrame(parent).url || null : null],
+							}),
+						);
+						if (!rect.ok) return refuse(rect.error);
+						const got = rect.value[0]?.result as IframeRect | null | undefined;
+						if (!got) return refuse("The parent frame changed; nothing was sent. Run dg pw --ext snapshot again.");
+						offsets.push(got);
+						view = { vw: got.vw, vh: got.vh };
+						at = placed.parentFrameId;
+					}
+				}
+				const at = topPoint({ x: probe.x, y: probe.y }, offsets);
+				if (!withinViewport(at, view)) return refuse(`${label} is not visible in the top viewport; nothing was sent.`);
+				steps = mouseSequence(kind, at);
+			}
+		} catch (error) {
+			if (error instanceof Refusal) throw error;
+			return refuse(error instanceof Error ? error.message : "Trusted input failed before it sent anything.");
+		}
+
+		const target = { tabId: tab.id };
+		const attached = await stepped(() => debuggerApi.attach(target, "1.3"));
+		if (!attached.ok) return refuse(attached.error);
+		try {
+			for (const step of steps) {
+				const sent = await stepped(() => debuggerApi.sendCommand(target, step.method, step.params));
+				if (!sent.ok) return refuse(sent.error);
+			}
+		} catch (error) {
+			return refuse(error instanceof Error ? error.message : "The browser refused the input.");
+		} finally {
+			await debuggerApi.detach(target).catch(() => undefined);
+		}
+		const done: Record<TrustedVerb, () => string> = {
+			click: () => `clicked ${label}`,
+			dblclick: () => `double-clicked ${label}`,
+			hover: () => `hovered ${label}`,
+			type: () => {
+				const count = [...(request.text as string)].length;
+				return `typed ${count} character${count === 1 ? "" : "s"}`;
+			},
+			press: () => `pressed ${request.key}`,
+		};
+		return ok(`### Result\n${done[kind]()} with real input`);
 	}
 
 	async function inPage(
@@ -1658,6 +1837,10 @@ export function createPwExtHandler({
 				const until = now() + minutes * 60_000;
 				await grants.grant(context.sessionId, { origin, groupId: tab.groupId ?? -1, until });
 				return ok(`### Result\nUnmasked on ${origin} until ${clock(until)}, approved in the browser.`);
+			}
+			case "trusted": {
+				const ended = await grants.revokeTrusted(context.sessionId, tab.groupId ?? -1);
+				return ok(`### Result\n${ended ? "Ended the trusted-input approvals" : "No trusted-input approval was active"} of this tab group.`);
 			}
 			case "open": {
 				if (signal?.aborted) return CANCELED;
@@ -2466,6 +2649,12 @@ export function createPwExtHandler({
 			if (!live || live.groupId !== tab.groupId || !(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })))
 				throw new Refusal(SELECTED_GONE);
 			if (live.url !== tab.url) throw new Refusal("The page changed while the site question was open; nothing ran. Retry.");
+			if (request.trusted === true) {
+				tab.signal = signal;
+				tab.sessionId = context.sessionId;
+				if (signal.aborted) return CANCELED;
+				return trustedAction(request, tab, context, signal);
+			}
 		}
 		if (PAGE_DATA_VERBS.has(request.verb)) {
 			const tab = await resolveTab(request, context.sessionId);
@@ -2524,6 +2713,7 @@ export function createPwExtHandler({
 		tab.signal = signal;
 		tab.sessionId = context.sessionId;
 		if (signal.aborted) return CANCELED;
+		if (request.trusted === true) return trustedAction(request, tab, context, signal);
 		return run(request, tab, context, signal);
 	}
 

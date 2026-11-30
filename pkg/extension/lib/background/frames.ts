@@ -11,9 +11,18 @@ export type FramesApi = {
 	webNavigation?: { getAllFrames(details: { tabId: number }): Promise<FrameInfo[] | null | undefined> };
 };
 
+export type FramePlacement = { parentFrameId: number; index: number };
+
 export type FrameRegistry = {
 	/** Keeps the frame numbering of one snapshot, and which frames the snapshot could not tell apart from a sibling. */
-	remember(tabId: number, frameIds: readonly number[], ambiguous?: ReadonlySet<number>): void;
+	remember(
+		tabId: number,
+		frameIds: readonly number[],
+		ambiguous?: ReadonlySet<number>,
+		placement?: ReadonlyMap<number, FramePlacement>,
+	): void;
+	/** Which iframe element of which parent frame holds this frame, as the last snapshot paired them. */
+	placementOf(tabId: number, frameId: number): FramePlacement | undefined;
 	frameIdOf(tabId: number, frame: number): number | undefined;
 	isAmbiguous(tabId: number, frameId: number): boolean;
 	/** Marks a refresh of one tab as running; the old numbering and flags stay until remember publishes the new ones. */
@@ -23,7 +32,10 @@ export type FrameRegistry = {
 };
 
 export function createFrameRegistry(): FrameRegistry {
-	const byTab = new Map<number, { frameIds: readonly number[]; ambiguous: ReadonlySet<number> }>();
+	const byTab = new Map<
+		number,
+		{ frameIds: readonly number[]; ambiguous: ReadonlySet<number>; placement: ReadonlyMap<number, FramePlacement> }
+	>();
 	const refreshing = new Map<number, number>();
 	return {
 		beginRefresh: (tabId) => void refreshing.set(tabId, (refreshing.get(tabId) ?? 0) + 1),
@@ -33,7 +45,9 @@ export function createFrameRegistry(): FrameRegistry {
 			else refreshing.delete(tabId);
 		},
 		isRefreshing: (tabId) => refreshing.has(tabId),
-		remember: (tabId, frameIds, ambiguous = new Set()) => void byTab.set(tabId, { frameIds, ambiguous }),
+		remember: (tabId, frameIds, ambiguous = new Set(), placement = new Map()) =>
+			void byTab.set(tabId, { frameIds, ambiguous, placement }),
+		placementOf: (tabId, frameId) => byTab.get(tabId)?.placement.get(frameId),
 		frameIdOf: (tabId, frame) => byTab.get(tabId)?.frameIds[frame],
 		isAmbiguous: (tabId, frameId) => byTab.get(tabId)?.ambiguous.has(frameId) ?? false,
 	};

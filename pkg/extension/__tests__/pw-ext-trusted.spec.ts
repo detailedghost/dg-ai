@@ -1,0 +1,302 @@
+import { describe, expect, it } from "bun:test";
+import type { PwExtRequest } from "@dg/common";
+import { createAgentTabs } from "@/lib/background/agent-tabs";
+import { createPwExtHandler } from "@/lib/background/pw-ext";
+import type { SessionControl } from "@/lib/background/session-control";
+import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
+
+const SESSION = "session-1";
+const WINDOW = 3;
+const GROUP = 10;
+const TAB = 7;
+const TOP = 0;
+const PANEL = 5;
+
+const allowAllSites: SessionControl = {
+	allowed: async () => true,
+	allow: async () => undefined,
+	valuesAllowed: async () => false,
+	allowValues: async () => undefined,
+	stopped: async () => false,
+	stoppedIds: async () => [],
+	releaseGone: async () => undefined,
+	stop: async () => undefined,
+	forget: async () => undefined,
+};
+
+type Probe = { x: number; y: number; w: number; h: number; vw: number; vh: number; label: string } | { error: string };
+
+function harness(
+	options: {
+		answer?: "allow" | "deny";
+		probe?: Probe;
+		rect?: { left: number; top: number; vw: number; vh: number } | null;
+		withFrames?: boolean;
+		onAsk?: () => void;
+		controller?: AbortController;
+	} = {},
+) {
+	const fake = createFakeBrowser({
+		windows: [windowOf({ id: WINDOW })],
+		lastFocusedWindowId: WINDOW,
+		tabs: [tabOf({ id: TAB, windowId: WINDOW, groupId: GROUP, url: "https://vault.example.test/vault", active: true })],
+		groups: [{ id: GROUP, windowId: WINDOW, title: "agent · sess" }],
+	});
+	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
+	if (options.withFrames)
+		fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault", documentId: "D0" },
+			{ frameId: PANEL, parentFrameId: TOP, url: "https://panel.example.test/add", documentId: "D5" },
+		];
+	const asked: { title: string; origin: string; lines: string[]; permission?: string }[] = [];
+	const injected: { func: string; target: unknown; args: unknown[] }[] = [];
+	fake.state.script = (details) => {
+		const call = details as { func: { name: string }; target: unknown; args: unknown[] };
+		injected.push({ func: call.func.name, target: call.target, args: call.args });
+		if (call.func.name === "pwExtTrustedProbe") return options.probe ?? { x: 100, y: 50, w: 40, h: 20, vw: 800, vh: 600, label: "<button>" };
+		if (call.func.name === "pwExtIframeRect") return options.rect === undefined ? { left: 200, top: 120, vw: 800, vh: 600 } : options.rect;
+		if (call.func.name === "pwExtPageAction") {
+			const [action] = call.args as [{ kind: string }];
+			if (action.kind === "snapshot") return { tree: '- iframe "Panel" [frame=0]', text: "text" };
+			return { detail: `${action.kind}` };
+		}
+		return undefined;
+	};
+	const lock = createLock();
+	const handler = createPwExtHandler({
+		browserApi: fake.api,
+		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
+		isChromium: () => true,
+		approvals: {
+			request: async (request: { title: string; origin: string; lines: string[]; permission?: string }) => {
+				asked.push(request);
+				options.onAsk?.();
+				return options.answer ?? "allow";
+			},
+			ask: async () => ({ answer: "allow", remember: false }),
+		},
+		now: () => Date.UTC(2026, 10, 9, 15, 0),
+		runningThirdParty: async () => [],
+		lock,
+		control: allowAllSites,
+	});
+	const run = (request: PwExtRequest) =>
+		handler({
+			request,
+			timeoutMs: 60_000,
+			signal: (options.controller ?? new AbortController()).signal,
+			progress: () => undefined,
+			context: { sessionId: SESSION, agentIdentity: "claude" },
+		} as never);
+	if (options.withFrames)
+		fake.state.script = ((original) => (details: unknown) => {
+			const call = details as { func: { name: string } };
+			if (call.func.name === "pwExtFrameProbe") {
+				return (details as { target: { documentIds?: string[] } }).target.documentIds?.[0] === "D5"
+					? { w: 300, h: 400, iframes: [] }
+					: { w: 800, h: 600, iframes: [{ src: "https://panel.example.test/add", w: 300, h: 400 }] };
+			}
+			return original(details);
+		})(fake.state.script);
+	return { run, fake, asked, injected, log: () => fake.state.debuggerLog, methods: () => fake.state.debuggerLog.map((entry) => entry.method ?? entry.call) };
+}
+
+const textOf = (answer: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => {
+	if (!answer.ok) throw new Error(answer.error);
+	return answer.data.text as string;
+};
+
+const CLICK = { verb: "click", target: "e1", trusted: true } as const;
+
+describe("pw --ext trusted input", () => {
+	it("uses no debugger without the flag", async () => {
+		const h = harness();
+
+		expect((await h.run({ verb: "click", target: "e1" })).ok).toBe(true);
+
+		expect(h.log()).toEqual([]);
+		expect(h.asked).toEqual([]);
+	});
+
+	it("asks first, and a denial attaches nothing and sends nothing", async () => {
+		const h = harness({ answer: "deny" });
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(h.asked).toHaveLength(1);
+		expect(h.asked[0]?.title).toBe("Let the agent send real mouse and keyboard input on https://vault.example.test?");
+		expect(h.asked[0]?.permission).toBe("debugger");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Session: session-1");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Tab group:");
+		expect(h.asked[0]?.lines.join("\n")).toContain("debugger is attached");
+		expect(h.log()).toEqual([]);
+		expect(h.injected.some((entry) => entry.func === "pwExtTrustedProbe")).toBe(false);
+	});
+
+	it("after an allow, attaches, sends the exact click sequence at the element center, and detaches", async () => {
+		const h = harness();
+
+		const text = textOf(await h.run(CLICK));
+
+		expect(text).toContain("clicked <button> with real input");
+		expect(h.log().map((entry) => entry.call)).toEqual(["attach", "sendCommand", "sendCommand", "sendCommand", "detach"]);
+		expect(h.log().slice(1, 4).map((entry) => [entry.method, (entry.params as { type: string; x: number; y: number }).type, (entry.params as { x: number }).x, (entry.params as { y: number }).y])).toEqual([
+			["Input.dispatchMouseEvent", "mouseMoved", 100, 50],
+			["Input.dispatchMouseEvent", "mousePressed", 100, 50],
+			["Input.dispatchMouseEvent", "mouseReleased", 100, 50],
+		]);
+		expect((h.log()[2]?.params as { clickCount: number }).clickCount).toBe(1);
+	});
+
+	it("asks once per site and session, then not again; trusted --off makes it ask again", async () => {
+		const h = harness();
+
+		await h.run(CLICK);
+		await h.run(CLICK);
+		expect(h.asked).toHaveLength(1);
+
+		expect((await h.run({ verb: "trusted", off: true })).ok).toBe(true);
+		await h.run(CLICK);
+		expect(h.asked).toHaveLength(2);
+	});
+
+	it("unmask --off ends the trusted approvals of the group too", async () => {
+		const h = harness();
+		await h.run(CLICK);
+		await h.run({ verb: "unmask", off: true });
+
+		await h.run(CLICK);
+
+		expect(h.asked.filter((entry) => entry.title.startsWith("Let the agent send real"))).toHaveLength(2);
+	});
+
+	it("sends a double click, a hover, typed text and a key", async () => {
+		const h = harness();
+
+		await h.run({ verb: "dblclick", target: "e1", trusted: true });
+		expect(h.methods().filter((m) => m === "Input.dispatchMouseEvent")).toHaveLength(5);
+		h.fake.state.debuggerLog.length = 0;
+
+		await h.run({ verb: "hover", target: "e1", trusted: true });
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string }).type)).toEqual(["mouseMoved"]);
+		h.fake.state.debuggerLog.length = 0;
+
+		await h.run({ verb: "type", text: "hello", trusted: true });
+		expect(h.log().filter((entry) => entry.method)).toEqual([{ call: "sendCommand", method: "Input.insertText", params: { text: "hello" } }]);
+		h.fake.state.debuggerLog.length = 0;
+
+		await h.run({ verb: "press", key: "Enter", trusted: true });
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string }).type)).toEqual(["keyDown", "keyUp"]);
+	});
+
+	it("refuses an element that is not visible in the viewport and never attaches", async () => {
+		const h = harness({ probe: { error: "<button> is not visible in the viewport after scrolling; nothing was sent." } });
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(h.log()).toEqual([]);
+	});
+
+	it("refuses a point outside the top viewport even when the frame says it is visible", async () => {
+		const h = harness({ withFrames: true, rect: { left: 790, top: 0, vw: 800, vh: 600 } });
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "click", target: "f1e1", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(h.log().some((entry) => entry.call === "attach")).toBe(false);
+	});
+
+	it("adds the iframe's offset in the parent, border included, to the element's point", async () => {
+		const h = harness({ withFrames: true, probe: { x: 30, y: 40, w: 20, h: 20, vw: 300, vh: 400, label: "<input>" }, rect: { left: 202, top: 123, vw: 800, vh: 600 } });
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "click", target: "f1e1", trusted: true });
+
+		expect(answer.ok ? "" : answer.error).toBe("");
+		expect((h.log()[1]?.params as { x: number; y: number })).toMatchObject({ x: 232, y: 163 });
+		expect(h.asked.at(-1)?.title).toBe("Let the agent send real mouse and keyboard input on https://panel.example.test?");
+	});
+
+	it("keeps frame approvals apart from page approvals", async () => {
+		const h = harness({ withFrames: true });
+		await h.run({ verb: "snapshot" });
+
+		await h.run(CLICK);
+		await h.run({ verb: "click", target: "f1e1", trusted: true });
+
+		expect(h.asked.map((entry) => entry.origin)).toEqual(["https://vault.example.test", "https://panel.example.test"]);
+	});
+
+	it("refuses a frame on a protected site, with no attach", async () => {
+		const h = harness({ withFrames: true });
+		await h.run({ verb: "snapshot" });
+		h.asked.length = 0;
+
+		const answer = await h.run({ verb: "click", target: "f1e1", trusted: true, phiSites: ["https://panel.example.test"] } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("protected site");
+		expect(h.log()).toEqual([]);
+	});
+
+	it("stops, and detaches, when the tab leaves the group between the approval and a dispatch", async () => {
+		const h = harness();
+		h.fake.state.onDebugger = (entry) => {
+			if (entry.call === "attach") (h.fake.tabs.get(TAB) as { groupId: number }).groupId = -1;
+		};
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(h.log().map((entry) => entry.call)).toEqual(["attach", "detach"]);
+	});
+
+	it("does not dispatch after a cancel, and detaches", async () => {
+		const controller = new AbortController();
+		const h = harness({ controller });
+		h.fake.state.onDebugger = (entry) => {
+			if (entry.call === "attach") controller.abort();
+		};
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(h.log().map((entry) => entry.call)).toEqual(["attach", "detach"]);
+	});
+
+	it("detaches when the browser refuses a command", async () => {
+		const h = harness();
+		h.fake.raw.debugger.sendCommand.mockImplementationOnce(async () => {
+			throw new Error("Cannot access a chrome:// URL");
+		});
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(h.log().at(-1)?.call).toBe("detach");
+	});
+
+	it("says so plainly when the browser offers no debugger", async () => {
+		const h = harness();
+		delete (h.fake.raw as { debugger?: unknown }).debugger;
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("debugger permission");
+	});
+
+	it("asks again when the optional permission is gone although an approval is stored", async () => {
+		const h = harness();
+		await h.run(CLICK);
+		h.fake.state.debuggerPermission = false;
+
+		const answer = await h.run(CLICK);
+
+		expect(h.asked).toHaveLength(2);
+		expect(answer.ok).toBe(false);
+	});
+});

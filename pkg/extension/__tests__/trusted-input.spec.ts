@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { Window } from "happy-dom";
+import {
+	keySequence,
+	mouseSequence,
+	pwExtIframeRect,
+	pwExtTrustedProbe,
+	topPoint,
+	typeSequence,
+	withinViewport,
+} from "@/lib/background/trusted-input";
+
+describe("mouseSequence", () => {
+	const at = { x: 120.5, y: 80 };
+
+	it("moves, presses and releases once for a click", () => {
+		expect(mouseSequence("click", at)).toEqual([
+			{ method: "Input.dispatchMouseEvent", params: { type: "mouseMoved", x: 120.5, y: 80, button: "none", buttons: 0, pointerType: "mouse" } },
+			{ method: "Input.dispatchMouseEvent", params: { type: "mousePressed", x: 120.5, y: 80, button: "left", buttons: 1, clickCount: 1, pointerType: "mouse" } },
+			{ method: "Input.dispatchMouseEvent", params: { type: "mouseReleased", x: 120.5, y: 80, button: "left", buttons: 0, clickCount: 1, pointerType: "mouse" } },
+		]);
+	});
+
+	it("counts to two for a double click", () => {
+		const types = mouseSequence("dblclick", at).map((step) => [step.params.type, step.params.clickCount]);
+		expect(types).toEqual([
+			["mouseMoved", undefined],
+			["mousePressed", 1],
+			["mouseReleased", 1],
+			["mousePressed", 2],
+			["mouseReleased", 2],
+		]);
+	});
+
+	it("only moves for a hover", () => {
+		expect(mouseSequence("hover", at).map((step) => step.params.type)).toEqual(["mouseMoved"]);
+	});
+});
+
+describe("topPoint and withinViewport", () => {
+	it("adds every frame offset from the frame up to the top document", () => {
+		expect(topPoint({ x: 10, y: 20 }, [{ left: 100, top: 50 }, { left: 7, top: 3 }])).toEqual({ x: 117, y: 73 });
+	});
+
+	it("keeps a point inside the viewport and refuses one outside or empty", () => {
+		expect(withinViewport({ x: 10, y: 10 }, { vw: 100, vh: 100 })).toBe(true);
+		expect(withinViewport({ x: 100, y: 10 }, { vw: 100, vh: 100 })).toBe(false);
+		expect(withinViewport({ x: -1, y: 10 }, { vw: 100, vh: 100 })).toBe(false);
+		expect(withinViewport({ x: 10, y: 101 }, { vw: 100, vh: 100 })).toBe(false);
+	});
+});
+
+describe("keySequence and typeSequence", () => {
+	it("sends keyDown with text and keyUp for one character", () => {
+		expect(keySequence("a")).toEqual([
+			{ method: "Input.dispatchKeyEvent", params: { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 0, text: "a" } },
+			{ method: "Input.dispatchKeyEvent", params: { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 0 } },
+		]);
+	});
+
+	it("presses Enter with its carriage return text", () => {
+		const down = keySequence("Enter")[0]?.params;
+		expect(down).toMatchObject({ type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+	});
+
+	it("wraps a chord in its modifier keys and sets the modifier bits, with no text", () => {
+		const steps = keySequence("Control+Shift+a").map((step) => [step.params.type, step.params.key, step.params.modifiers]);
+		expect(steps).toEqual([
+			["keyDown", "Control", 2],
+			["keyDown", "Shift", 10],
+			["keyDown", "a", 10],
+			["keyUp", "a", 10],
+			["keyUp", "Shift", 10],
+			["keyUp", "Control", 2],
+		]);
+		expect(keySequence("Control+a")[1]?.params.text).toBeUndefined();
+	});
+
+	it("inserts text in one command", () => {
+		expect(typeSequence("héllo")).toEqual([{ method: "Input.insertText", params: { text: "héllo" } }]);
+	});
+
+	it("refuses a chord it does not know", () => {
+		expect(() => keySequence("Hyper+q")).toThrow();
+	});
+});
+
+describe("the page functions", () => {
+	let window: Window;
+	const originals = ["document", "window", "location"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+	beforeEach(() => {
+		window = new Window({ url: "https://app.example.test/home", width: 800, height: 600 });
+		for (const [name, value] of [["document", window.document], ["window", window], ["location", window.location]] as const)
+			Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	});
+
+	afterEach(async () => {
+		for (const [name, original] of originals) {
+			if (original) Object.defineProperty(globalThis, name, original);
+			else Reflect.deleteProperty(globalThis, name);
+		}
+		await window.happyDOM.close();
+	});
+
+	function box(selector: string, rect: { left: number; top: number; width: number; height: number }): void {
+		(window.document.querySelector(selector) as unknown as { getBoundingClientRect(): unknown }).getBoundingClientRect = () =>
+			({ ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top }) as DOMRect;
+	}
+
+	it("reports the center and viewport of a visible element", () => {
+		window.document.body.innerHTML = '<button id="go">Go</button>';
+		box("#go", { left: 100, top: 40, width: 60, height: 20 });
+
+		expect(pwExtTrustedProbe("#go", "https://app.example.test/home")).toMatchObject({ x: 130, y: 50, w: 60, h: 20, vw: 800, vh: 600, label: "<button>" });
+	});
+
+	it("refuses an element with no size, one outside the viewport, a disabled one and a wrong page", () => {
+		window.document.body.innerHTML = '<button id="a">A</button><button id="b">B</button><button id="c" disabled>C</button>';
+		box("#a", { left: 0, top: 0, width: 0, height: 0 });
+		box("#b", { left: 5000, top: 40, width: 60, height: 20 });
+		box("#c", { left: 10, top: 10, width: 60, height: 20 });
+
+		expect(pwExtTrustedProbe("#a", null)).toMatchObject({ error: expect.stringContaining("not visible") });
+		expect(pwExtTrustedProbe("#b", null)).toMatchObject({ error: expect.stringContaining("not visible") });
+		expect(pwExtTrustedProbe("#c", null)).toMatchObject({ error: expect.stringContaining("disabled") });
+		expect(pwExtTrustedProbe("#a", "https://other.test/")).toMatchObject({ error: expect.stringContaining("changed") });
+	});
+
+	it("finds an element behind a ref, in a shadow root too", () => {
+		window.document.body.innerHTML = '<div id="host"></div>';
+		const root = (window.document.querySelector("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<button id="in">Save</button>';
+		(root.querySelector("#in") as unknown as { getBoundingClientRect(): unknown }).getBoundingClientRect = () =>
+			({ left: 10, top: 10, width: 20, height: 20, right: 30, bottom: 30, x: 10, y: 10 }) as DOMRect;
+		const refs = new Map([["e1", root.querySelector("#in") as Element]]);
+		(window as unknown as Record<symbol, unknown>)[Symbol.for("dg.pwExt.refs")] = refs;
+
+		expect(pwExtTrustedProbe("e1", null)).toMatchObject({ x: 20, y: 20 });
+	});
+
+	it("gives the content origin of the Nth iframe, border included", () => {
+		window.document.body.innerHTML = '<iframe id="a"></iframe><iframe id="b"></iframe>';
+		const frame = window.document.querySelector("#b") as unknown as { getBoundingClientRect(): unknown; clientLeft: number; clientTop: number };
+		frame.getBoundingClientRect = () => ({ left: 200, top: 120, width: 300, height: 400 }) as DOMRect;
+		Object.defineProperty(frame, "clientLeft", { value: 2 });
+		Object.defineProperty(frame, "clientTop", { value: 3 });
+
+		expect(pwExtIframeRect(1, null)).toEqual({ left: 202, top: 123, vw: 800, vh: 600 });
+		expect(pwExtIframeRect(5, null)).toBeNull();
+	});
+});

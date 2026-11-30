@@ -49,6 +49,8 @@ export default defineConfig({
 				// <all_urls> does not satisfy it, so without this every record gesture throws.
 				...(firefox ? [] : ["activeTab", "tabCapture", "offscreen", "alarms", "userScripts", "cookies", "webNavigation"]),
 			],
+			// debugger is requested at runtime, from an approval click, only when the agent asks for trusted input.
+			...(firefox ? {} : { optional_permissions: ["debugger"] }),
 			// Kokoro fetches its model from Hugging Face; ONNX wasm ships locally.
 			// Keep jsDelivr fallback access and permit local wasm compilation.
 			...(firefox

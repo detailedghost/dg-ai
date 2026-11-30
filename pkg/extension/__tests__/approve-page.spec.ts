@@ -67,3 +67,43 @@ test("the approval page shows the remember checkbox unchecked only when offered 
 	expect(sent.at(-1)).toEqual({ type: "dg-approval:answer", id: "id2", allow: true, remember: true });
 	await window.happyDOM.close();
 });
+
+async function permissionPage(id: string, granted: boolean) {
+	const window = new Window({ url: `chrome-extension://dg/approve.html?id=${id}` });
+	const html = readFileSync(new URL("../entrypoints/approve/index.html", import.meta.url), "utf8");
+	window.document.body.innerHTML = html.slice(html.indexOf("<main>"), html.indexOf("</main>") + 7);
+	const order: string[] = [];
+	const sendMessage = mock(async (message: { type: string; allow?: boolean }) => {
+		order.push(message.type === "dg-approval:get" ? "get" : `answer:${message.allow}`);
+		return message.type === "dg-approval:get"
+			? { title: "T", origin: "https://a.test", lines: ["x"], permission: "debugger" }
+			: true;
+	});
+	const request = mock(async (_wanted: { permissions: string[] }) => {
+		order.push("permissions.request");
+		return granted;
+	});
+	setGlobal("document", window.document);
+	setGlobal("location", window.location);
+	setGlobal("window", Object.assign(window, { close: () => undefined }));
+	setGlobal("browser", { runtime: { sendMessage }, permissions: { request } });
+	await import(`@/entrypoints/approve/main?permission-${id}` as string);
+	for (let i = 0; i < 20; i++) await Promise.resolve();
+	(window.document.getElementById("allow") as unknown as HTMLButtonElement).click();
+	for (let i = 0; i < 20; i++) await Promise.resolve();
+	await window.happyDOM.close();
+	return { order, request };
+}
+
+test("Allow requests the optional permission first, inside the click, and answers allow when it is granted", async () => {
+	const { order, request } = await permissionPage("perm-yes", true);
+
+	expect(request).toHaveBeenCalledWith({ permissions: ["debugger"] });
+	expect(order).toEqual(["get", "permissions.request", "answer:true"]);
+});
+
+test("Allow answers deny when the person refuses the optional permission", async () => {
+	const { order } = await permissionPage("perm-no", false);
+
+	expect(order).toEqual(["get", "permissions.request", "answer:false"]);
+});
