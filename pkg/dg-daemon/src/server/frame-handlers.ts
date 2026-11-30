@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import {
 	type AnyRelayFeature,
 	authorizeFrame,
+	fillSitesOf,
+	parsePwExtCredentialRef,
 	pwExtCredentialName,
 	applyOverwatchLaneUpdate,
 	CHAT_MAX_MANIFEST_BYTES,
@@ -1060,20 +1062,26 @@ async function handlePwExtCredentialRead(
 	frame: Extract<ChatFrame, { type: "pw-ext-credential-read" }>,
 	deps: FrameHandlerDeps,
 ): Promise<void> {
-	const reply = (answer: { ok: true; value: string } | { ok: false; error: string }) =>
+	const reply = (answer: { ok: true; value: string } | { ok: true; checked: true } | { ok: false; error: string }) =>
 		sendFrame(ws, frame.sessionId, { type: "pw-ext-credential-value", requestId: frame.requestId, ...answer });
 	if (!isExtensionPeer(ws))
 		return reply({ ok: false, error: "pw-ext-credential-read is accepted only on the extension socket" });
 	if (deps.registry.get(frame.sessionId)?.state !== "active")
 		return reply({ ok: false, error: "The dg session is not active; nothing was read." });
-	let value: string | undefined;
+	let record: ReturnType<typeof deps.credentials.getCredential>;
 	try {
-		value = deps.credentials.getCredential(frame.name)?.value;
+		record = deps.credentials.getCredential(frame.name);
 	} catch {
 		return reply({ ok: false, error: "Credential storage failed; check daemon health and encryption key access." });
 	}
-	if (value === undefined) return reply({ ok: false, error: `No stored credential named ${frame.name}.` });
-	return reply({ ok: true, value });
+	if (record === undefined) return reply({ ok: false, error: `No stored credential named ${frame.name}.` });
+	const bound = parsePwExtCredentialRef(frame.name).site;
+	if (frame.site !== bound && !fillSitesOf(record.meta).includes(frame.site))
+		return reply({
+			ok: false,
+			error: `${frame.name} is for ${bound} and may not be filled into ${frame.site}. A person lists extra sites with credentials set --meta fillSites=<domains>.`,
+		});
+	return frame.check ? reply({ ok: true, checked: true }) : reply({ ok: true, value: record.value });
 }
 
 async function handleConfigFrame(

@@ -172,7 +172,7 @@ export function registerCredentials(
 		.argument("<name>", "credential name, for example consumer/provider")
 		.option(
 			"--meta <key=value>",
-			"non-secret metadata such as provider, site, scopes, expiresAt, createdBy or note",
+			"non-secret metadata such as provider, site, scopes, expiresAt, createdBy, note or fillSites (extra sites a pw/ credential may be filled into)",
 			(pair: string, pairs: string[]) => [...pairs, pair],
 			[] as string[],
 		)

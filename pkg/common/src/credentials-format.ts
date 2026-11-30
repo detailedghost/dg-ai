@@ -218,9 +218,10 @@ const FILL_SITE = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/;
 const FILL_SITES_MAX = 8;
 
 /** The registrable domains, besides its own, that a pw/ credential may be filled into. */
-export function fillSitesOf(meta: { fillSites?: unknown }): string[] {
-	return typeof meta.fillSites === "string"
-		? meta.fillSites.split(",").map((site) => site.trim()).filter(Boolean)
+export function fillSitesOf(meta: object): string[] {
+	const sites = (meta as { fillSites?: unknown }).fillSites;
+	return typeof sites === "string"
+		? sites.split(",").map((site) => site.trim()).filter(Boolean)
 		: [];
 }
 

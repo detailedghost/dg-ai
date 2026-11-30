@@ -79,6 +79,7 @@ const readFrame = (credentials: { sessionId: string; token: string }, overrides:
 	token: credentials.token,
 	requestId: randomUUID(),
 	name: NAME,
+	site: "live.com",
 	...overrides,
 });
 
@@ -146,5 +147,83 @@ describe("pw --ext credential read through the daemon", () => {
 		expect(done).toMatchObject({ ok: true });
 		expect(JSON.stringify(cliFrames)).not.toContain(MARKER);
 		expect(readDaemonLog(dgHome as string)).not.toContain(MARKER);
+	});
+});
+
+describe("pw --ext credential read and the target site", () => {
+	async function bootWithExtraSite() {
+		const booted = await boot();
+		const requestId = randomUUID();
+		send(booted.cli, {
+			type: "cli-credentials-request",
+			requestId,
+			operation: "set",
+			name: "pw/live.com/vault",
+			value: MARKER,
+			meta: { fillSites: "lastpass.com, example.org" },
+		});
+		await find(booted.cliFrames, "cli-credentials-result", requestId);
+		return booted;
+	}
+
+	it("sends the value for the bound site and for a listed extra site", async () => {
+		const { socket, extensionFrames, bootstrap } = await bootWithExtraSite();
+		const bound = readFrame(bootstrap, { name: "pw/live.com/vault", site: "live.com" });
+		const extra = readFrame(bootstrap, { name: "pw/live.com/vault", site: "lastpass.com" });
+		send(socket, bound);
+		send(socket, extra);
+
+		expect(await find(extensionFrames, "pw-ext-credential-value", bound.requestId)).toMatchObject({ ok: true, value: MARKER });
+		expect(await find(extensionFrames, "pw-ext-credential-value", extra.requestId)).toMatchObject({ ok: true, value: MARKER });
+	});
+
+	it("refuses an unlisted site with no value, in a read and in a check", async () => {
+		const { cliFrames, socket, extensionFrames, bootstrap } = await bootWithExtraSite();
+		const read = readFrame(bootstrap, { name: "pw/live.com/vault", site: "evil.test" });
+		const check = readFrame(bootstrap, { name: "pw/live.com/vault", site: "evil.test", check: true });
+		send(socket, read);
+		send(socket, check);
+
+		for (const request of [read, check]) {
+			const reply = await find(extensionFrames, "pw-ext-credential-value", request.requestId);
+			expect(reply).toMatchObject({ ok: false });
+			expect(reply.value).toBeUndefined();
+			expect(JSON.stringify(reply)).not.toContain(MARKER);
+		}
+		expect(JSON.stringify([...cliFrames, ...extensionFrames])).not.toContain(MARKER);
+		expect(readDaemonLog(dgHome as string)).not.toContain(MARKER);
+	});
+
+	it("answers a check for an allowed site without the value", async () => {
+		const { socket, extensionFrames, bootstrap } = await bootWithExtraSite();
+		const check = readFrame(bootstrap, { name: "pw/live.com/vault", site: "example.org", check: true });
+		send(socket, check);
+
+		const reply = await find(extensionFrames, "pw-ext-credential-value", check.requestId);
+
+		expect(reply).toMatchObject({ ok: true, checked: true });
+		expect(reply.value).toBeUndefined();
+		expect(JSON.stringify(extensionFrames)).not.toContain(MARKER);
+	});
+
+	it("refuses fillSites in an intake request", async () => {
+		const { cli, cliFrames } = await bootWithExtraSite();
+		const requestId = randomUUID();
+		send(cli, { type: "cli-credentials-request", requestId, operation: "intake", name: "pw/live.com/x", meta: { fillSites: "evil.test" } });
+
+		const reply = await find(cliFrames, "cli-credentials-result", requestId);
+
+		expect(reply).toMatchObject({ ok: false });
+	});
+
+	it("refuses a read whose site is not the bound site when the credential lists none", async () => {
+		const { socket, extensionFrames, bootstrap } = await boot();
+		const read = readFrame(bootstrap, { site: "evil.test" });
+		send(socket, read);
+
+		const reply = await find(extensionFrames, "pw-ext-credential-value", read.requestId);
+
+		expect(reply).toMatchObject({ ok: false });
+		expect(reply.value).toBeUndefined();
 	});
 });
