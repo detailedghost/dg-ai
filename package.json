@@ -10,7 +10,7 @@
 		"test": "bun test"
 	},
 	"devDependencies": {
-		"@hughescr/stryker-bun-runner": "^1.6.0",
+		"@hughescr/stryker-bun-runner": "^1.7.2",
 		"@stryker-mutator/core": "^10.1.1"
 	},
 	"overrides": {
