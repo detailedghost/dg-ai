@@ -11,7 +11,7 @@ export type PwExtPageAction =
 			fileName: string;
 			fileType: string;
 	  }
-	| { kind: "pick"; target: string; option: string }
+	| { kind: "pick"; target: string; option: string; cancel?: string }
 	| { kind: "selection" }
 	| { kind: "console" };
 
@@ -21,6 +21,13 @@ export type PwExtPageResult =
 	| { text: string }
 	| { started: boolean; entries: string[] }
 	| { error: string };
+
+/** Self-contained; marks one waiting pick as canceled, so it stops before it changes the page again. */
+export function pwExtCancelPick(nonce: string): void {
+	const flag = Symbol.for("dg.pwExt.canceled");
+	const scope = window as unknown as Record<symbol, Set<string> | undefined>;
+	(scope[flag] ??= new Set()).add(nonce);
+}
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. Only pick waits, so only pick returns a promise. */
 export function pwExtPageAction(
@@ -606,10 +613,16 @@ export function pwExtPageAction(
 	const deepAll = (root: ParentNode): Element[] =>
 		Array.from(root.querySelectorAll("*")).flatMap((node) => [node, ...(node.shadowRoot ? deepAll(node.shadowRoot) : [])]);
 
-	const pickCombobox = async (target: string, wanted: string): Promise<PwExtPageResult> => {
+	const pickCombobox = async (target: string, wanted: string, cancel?: string): Promise<PwExtPageResult> => {
+		const stopped = (): boolean =>
+			cancel !== undefined && ((win as unknown as Record<symbol, Set<string> | undefined>)[Symbol.for("dg.pwExt.canceled")]?.has(cancel) ?? false);
+		const CANCELED = { error: "The request was canceled; nothing more was changed." };
 		const el = resolve(target);
 		if (typeof el === "string") return { error: el };
-		if (el.tagName === "SELECT") return pick(el as HTMLSelectElement, wanted);
+		if (el.tagName === "SELECT") {
+			if ((el as HTMLSelectElement).disabled) return { error: `${describe(el)} cannot be filled.` };
+			return pick(el as HTMLSelectElement, wanted);
+		}
 		const input = (el.matches("input,textarea,[contenteditable='true']")
 			? el
 			: el.querySelector("input,textarea,[contenteditable='true']")) as HTMLInputElement | null;
@@ -624,8 +637,11 @@ export function pwExtPageAction(
 		const optionsNow = (): Element[] => {
 			const id = input.getAttribute("aria-controls") ?? input.getAttribute("aria-owns") ?? el.getAttribute("aria-controls") ?? el.getAttribute("aria-owns");
 			const list = id ? (root.querySelector?.(`[id="${id.replace(/["\\]/g, "\\$&")}"]`) ?? doc.getElementById(id)) : null;
-			const scoped = list ? deepAll(list as ParentNode).filter((node) => node.getAttribute("role") === "option") : [];
-			const found = scoped.length ? scoped : deepAll(doc).filter((node) => node.getAttribute("role") === "option");
+			const found = id
+				? list
+					? deepAll(list as ParentNode).filter((node) => node.getAttribute("role") === "option")
+					: []
+				: deepAll(doc).filter((node) => node.getAttribute("role") === "option");
 			return found.filter((node) => !hidden(node));
 		};
 		const waitForOptions = async (ms: number): Promise<Element[]> => {
@@ -633,10 +649,12 @@ export function pwExtPageAction(
 				const found = optionsNow();
 				if (found.length) return found;
 				await sleep(50);
+				if (stopped()) return [];
 			}
 			return [];
 		};
 		let options = await waitForOptions(150);
+		if (stopped()) return CANCELED;
 		if (!options.length) {
 			const toggle = ((el.parentElement ?? root) as ParentNode).querySelector(
 				"button[aria-label*='suggest' i],button[aria-haspopup='listbox'],button[aria-expanded]",
@@ -644,13 +662,15 @@ export function pwExtPageAction(
 			if (toggle && toggle !== input) pointerClick(toggle);
 			else input.dispatchEvent(new scope.KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true, cancelable: true, composed: true }));
 			options = await waitForOptions(1_000);
+			if (stopped()) return CANCELED;
 		}
 		const names = options.map(optionName);
 		const index = [names.findIndex((name) => name === wanted), names.findIndex((name) => name.toLowerCase() === wanted.toLowerCase())].find((at) => at >= 0);
 		if (index === undefined) {
 			const shown = names.slice(0, 20).map((name) => squash(name, 40));
-			return { error: `no option ${squash(wanted, 60)}; options: ${shown.join(", ")}${names.length > 20 ? `, … ${names.length - 20} more` : ""}` };
+			return { error: `no option ${squash(wanted, 60)}; options: ${shown.length ? shown.join(", ") : "(none)"}${names.length > 20 ? `, … ${names.length - 20} more` : ""}` };
 		}
+		if (stopped()) return CANCELED;
 		const option = options[index] as Element;
 		pointerClick(option);
 		return { detail: `picked ${squash(names[index] as string, 60)} in ${describe(el)}` };
@@ -965,7 +985,7 @@ export function pwExtPageAction(
 	const run = (): PwExtPageResult | Promise<PwExtPageResult> => {
 		switch (action.kind) {
 			case "pick":
-				return pickCombobox(action.target, action.option);
+				return pickCombobox(action.target, action.option, action.cancel);
 			case "snapshot":
 				return snapshot(action.refPrefix);
 			case "click":

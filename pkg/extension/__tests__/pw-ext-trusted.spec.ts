@@ -34,6 +34,7 @@ function harness(
 		withFrames?: boolean;
 		onAsk?: () => void;
 		hit?: () => { ok: true } | { error: string };
+		iframeHit?: () => { ok: true } | { error: string };
 		iframes?: { current: { src: string; w: number; h: number }[] };
 		controller?: AbortController;
 	} = {},
@@ -56,6 +57,7 @@ function harness(
 		const call = details as { func: { name: string }; target: unknown; args: unknown[] };
 		injected.push({ func: call.func.name, target: call.target, args: call.args });
 		if (call.func.name === "pwExtTrustedProbe") return options.probe ?? { x: 100, y: 50, w: 40, h: 20, vw: 800, vh: 600, label: "<button>" };
+		if (call.func.name === "pwExtHitTestIframe") return options.iframeHit ? options.iframeHit() : { ok: true };
 		if (call.func.name === "pwExtHitTest") return options.hit ? options.hit() : { ok: true };
 		if (call.func.name === "pwExtIframeRect") return options.rect === undefined ? { left: 200, top: 120, vw: 800, vh: 600 } : options.rect;
 		if (call.func.name === "pwExtPageAction") {
@@ -235,6 +237,21 @@ describe("pw --ext trusted input", () => {
 		expect(answer.ok).toBe(false);
 		expect(answer.ok === false && answer.error).toContain("moved");
 		expect(h.log().some((entry) => entry.call === "attach")).toBe(false);
+	});
+
+	it("refuses when something covers the iframe in its parent document, before the debugger attaches", async () => {
+		const h = harness({ withFrames: true, iframeHit: () => ({ error: "something covers the target; nothing was sent." }) });
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "click", target: "f1e1", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("something covers the target");
+		expect(h.log()).toEqual([]);
+		const call = h.injected.find((entry) => entry.func === "pwExtHitTestIframe");
+		expect(call?.args[0]).toBe(0);
+		expect(typeof call?.args[1]).toBe("number");
+		expect(typeof call?.args[2]).toBe("number");
 	});
 
 	it("refuses a transformed iframe and sends nothing", async () => {

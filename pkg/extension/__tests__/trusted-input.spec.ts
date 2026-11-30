@@ -4,6 +4,7 @@ import {
 	keySequence,
 	mouseSequence,
 	pwExtHitTest,
+	pwExtHitTestIframe,
 	pwExtIframeRect,
 	pwExtTrustedProbe,
 	topPoint,
@@ -75,6 +76,13 @@ describe("keySequence and typeSequence", () => {
 			["keyUp", "Control", 2],
 		]);
 		expect(keySequence("Control+a")[1]?.params.text).toBeUndefined();
+	});
+
+	it("resolves ControlOrMeta to Meta on a Mac and Control elsewhere", () => {
+		const keys = (mac: boolean) => keySequence("ControlOrMeta+a", mac).map((step) => [step.params.type, step.params.key, step.params.modifiers]);
+
+		expect(keys(true)).toEqual([["keyDown", "Meta", 4], ["keyDown", "a", 4], ["keyUp", "a", 4], ["keyUp", "Meta", 4]]);
+		expect(keys(false)).toEqual([["keyDown", "Control", 2], ["keyDown", "a", 2], ["keyUp", "a", 2], ["keyUp", "Control", 2]]);
 	});
 
 	it("inserts text in one command", () => {
@@ -219,5 +227,36 @@ describe("pwExtHitTest", () => {
 		expect(pwExtHitTest("e1", 5, 5, null)).toEqual({ ok: true });
 		(root as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => root.querySelector("#over");
 		expect(pwExtHitTest("e1", 5, 5, null)).toEqual({ error: expect.stringContaining("something covers the target") });
+	});
+});
+
+describe("pwExtHitTestIframe", () => {
+	let window: Window;
+	const originals = ["document", "window", "location"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+	beforeEach(() => {
+		window = new Window({ url: "https://app.example.test/home" });
+		for (const [name, value] of [["document", window.document], ["window", window], ["location", window.location]] as const)
+			Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	});
+
+	afterEach(async () => {
+		for (const [name, original] of originals) {
+			if (original) Object.defineProperty(globalThis, name, original);
+			else Reflect.deleteProperty(globalThis, name);
+		}
+		await window.happyDOM.close();
+	});
+
+	it("accepts the expected iframe at the point and refuses another element", () => {
+		window.document.body.innerHTML = '<iframe id="a"></iframe><iframe id="b"></iframe><div id="cover"></div>';
+		const at = (el: unknown) => {
+			(window.document as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => el as Element | null;
+		};
+		at(window.document.querySelector("#b"));
+		expect(pwExtHitTestIframe(1, 5, 5, null)).toEqual({ ok: true });
+		expect(pwExtHitTestIframe(0, 5, 5, null)).toEqual({ error: expect.stringContaining("something covers") });
+		at(window.document.querySelector("#cover"));
+		expect(pwExtHitTestIframe(1, 5, 5, null)).toEqual({ error: expect.stringContaining("something covers") });
 	});
 });

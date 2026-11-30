@@ -52,6 +52,7 @@ import {
 import {
 	type PwExtPageAction,
 	type PwExtPageResult,
+	pwExtCancelPick,
 	pwExtPageAction,
 } from "@/lib/features/pw-ext-page";
 import {
@@ -99,6 +100,7 @@ import {
 	mouseSequence,
 	type ProbeResult,
 	pwExtHitTest,
+	pwExtHitTestIframe,
 	pwExtIframeRect,
 	pwExtTrustedProbe,
 	type Point,
@@ -1101,14 +1103,29 @@ export function createPwExtHandler({
 						}
 					: {}),
 			},
-			() =>
-				beforeDeadline(
+			() => {
+				const nonce = action.kind === "pick" ? crypto.randomUUID() : undefined;
+				const sent = nonce === undefined ? action : { ...action, cancel: nonce };
+				const stop = () => {
+					if (nonce === undefined) return;
+					void api.scripting
+						.executeScript({ target: inFrame(tab.id, frame), func: pwExtCancelPick as never, args: [nonce] })
+						.catch(() => undefined);
+				};
+				tab.signal?.addEventListener("abort", stop, { once: true });
+				return beforeDeadline(
 					api.scripting.executeScript({
 						target: inFrame(tab.id, frame),
 						func: pwExtPageAction,
-						args: [action, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs],
+						args: [sent, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs],
 					}),
-				),
+				)
+					.catch((error: unknown) => {
+						stop();
+						throw error;
+					})
+					.finally(() => tab.signal?.removeEventListener("abort", stop));
+			},
 		);
 		if (!injected.ok) {
 			if (injected.canceled) throw new Refusal(STOPPED_WORK);
@@ -1497,9 +1514,22 @@ export function createPwExtHandler({
 		let steps: Step[];
 		let label = "the focused element";
 		let localPoint: Point | undefined;
+		const ancestors: { parent: FrameBinding | undefined; index: number; point: Point; url: string | null }[] = [];
 		const hitCheck = async (): Promise<string | undefined> => {
 			if (!localPoint) return undefined;
 			const point = localPoint;
+			for (const level of ancestors) {
+				const seen = await stepped(() =>
+					api.scripting.executeScript({
+						target: inFrame(tab.id, level.parent),
+						func: pwExtHitTestIframe as never,
+						args: [level.index, level.point.x, level.point.y, level.url],
+					}),
+				);
+				if (!seen.ok) return seen.error;
+				const answer = seen.value[0]?.result as { ok: true } | { error: string } | undefined;
+				if (!answer || !("ok" in answer)) return answer && "error" in answer ? answer.error : "The page returned an unexpected result.";
+			}
 			const tested = await stepped(() =>
 				api.scripting.executeScript({
 					target: inFrame(tab.id, where.ok ? where.frame : undefined),
@@ -1512,8 +1542,9 @@ export function createPwExtHandler({
 			return result && "ok" in result ? undefined : (result && "error" in result ? result.error : "The page returned an unexpected result.");
 		};
 		try {
-			if (kind === "type") steps = [...typeSequence(request.text as string), ...(request.submit ? keySequence("Enter") : [])];
-			else if (kind === "press") steps = keySequence(request.key as string);
+			const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+			if (kind === "type") steps = [...typeSequence(request.text as string), ...(request.submit ? keySequence("Enter", mac) : [])];
+			else if (kind === "press") steps = keySequence(request.key as string, mac);
 			else {
 				const found = await stepped(() =>
 					api.scripting.executeScript({
@@ -1557,6 +1588,12 @@ export function createPwExtHandler({
 						if (got && "error" in got) return refuse(got.error);
 						if (!got) return refuse("The parent frame changed; nothing was sent. Run dg pw --ext snapshot again.");
 						offsets.push(got);
+						ancestors.push({
+							parent: parent.frameId === topId ? undefined : bindFrame(parent),
+							index: placed.index,
+							point: topPoint({ x: probe.x, y: probe.y }, offsets),
+							url: parent.frameId === topId ? (tab.url ?? null) : bindFrame(parent).url || null,
+						});
 						view = { vw: got.vw, vh: got.vh };
 						at = placed.parentFrameId;
 					}

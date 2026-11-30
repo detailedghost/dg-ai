@@ -1289,3 +1289,31 @@ describe("pw --ext the grant lookup is not the last await", () => {
 		expect(everything(h, answer)).not.toContain(SECRET);
 	});
 });
+
+describe("pw --ext pick is canceled in the page when the request is", () => {
+	it("flips a cancel flag in the frame the pick runs in, with the pick's own nonce", async () => {
+		const controller = new AbortController();
+		const flips: { nonce: unknown; frameId?: number }[] = [];
+		const h = harness({ controller });
+		await h.run({ verb: "snapshot" });
+		const original = h.fake.state.script;
+		let nonce: unknown;
+		h.fake.state.script = ((details: { func: { name: string }; args: unknown[]; target: { frameIds?: number[] } }) => {
+			if (details.func.name === "pwExtCancelPick") {
+				flips.push({ nonce: details.args[0], frameId: details.target.frameIds?.[0] });
+				return undefined;
+			}
+			if (details.func.name === "pwExtPageAction" && (details.args[0] as { kind: string }).kind === "pick") {
+				nonce = (details.args[0] as { cancel?: string }).cancel;
+				controller.abort();
+				return new Promise((resolve) => setTimeout(() => resolve({ detail: "late" }), 30));
+			}
+			return original(details);
+		}) as never;
+
+		await h.run({ verb: "pick", target: "f1e1", value: "Work" });
+
+		expect(typeof nonce).toBe("string");
+		expect(flips).toEqual([{ nonce, frameId: PANEL }]);
+	});
+});

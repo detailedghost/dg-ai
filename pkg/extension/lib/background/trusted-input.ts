@@ -112,6 +112,24 @@ export function pwExtHitTest(target: string, x: number, y: number, expectUrl: st
 	return { error: "something covers the target; nothing was sent." };
 }
 
+/** Self-contained; runs in a parent frame. Whether the element at the point is its Nth iframe. */
+export function pwExtHitTestIframe(index: number, x: number, y: number, expectUrl: string | null): { ok: true } | { error: string } {
+	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	const deep = (root: ParentNode): Element[] =>
+		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+	const frame = deep(document).filter((el) => el.matches("iframe,frame"))[index];
+	if (!frame) return { error: "The iframe is gone; nothing was sent." };
+	let hit: Element | null = document.elementFromPoint(x, y);
+	for (let depth = 0; hit?.shadowRoot && depth < 16; depth++) {
+		const inner = hit.shadowRoot.elementFromPoint(x, y);
+		if (!inner || inner === hit) break;
+		hit = inner;
+	}
+	for (let node: Node | null = hit; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null)
+		if (node === frame) return { ok: true };
+	return { error: "something covers the target; nothing was sent." };
+}
+
 export const topPoint = (point: Point, offsets: readonly { left: number; top: number }[]): Point => ({
 	x: point.x + offsets.reduce((sum, offset) => sum + offset.left, 0),
 	y: point.y + offsets.reduce((sum, offset) => sum + offset.top, 0),
@@ -168,9 +186,10 @@ function keyInfo(key: string): { key: string; code: string; vk: number; text?: s
 	throw new Error(`pw --ext does not know the key ${key} for trusted input.`);
 }
 
-export function keySequence(chord: string): Step[] {
-	const parsed = parseKeyChord(chord);
-	if (!parsed) throw new Error(`${chord} is not a key chord.`);
+export function keySequence(chord: string, mac = false): Step[] {
+	const asked = parseKeyChord(chord);
+	if (!asked) throw new Error(`${chord} is not a key chord.`);
+	const parsed = { ...asked, modifiers: asked.modifiers.map((modifier) => (modifier === "ControlOrMeta" ? (mac ? "Meta" : "Control") : modifier)) };
 	const info = keyInfo(parsed.key);
 	let bits = 0;
 	const steps: Step[] = [];
@@ -178,7 +197,7 @@ export function keySequence(chord: string): Step[] {
 	for (const modifier of parsed.modifiers) {
 		bits |= MODIFIER_BITS[modifier];
 		const { code, vk } = MODIFIER_CODES[modifier] as { code: string; vk: number };
-		steps.push(event({ type: "keyDown", key: modifier === "ControlOrMeta" ? "Control" : modifier, code, windowsVirtualKeyCode: vk, modifiers: bits }));
+		steps.push(event({ type: "keyDown", key: modifier, code, windowsVirtualKeyCode: vk, modifiers: bits }));
 	}
 	const typed = parsed.modifiers.every((modifier) => modifier === "Shift");
 	steps.push(
@@ -187,7 +206,7 @@ export function keySequence(chord: string): Step[] {
 	);
 	for (const modifier of [...parsed.modifiers].reverse()) {
 		const { code, vk } = MODIFIER_CODES[modifier] as { code: string; vk: number };
-		steps.push(event({ type: "keyUp", key: modifier === "ControlOrMeta" ? "Control" : modifier, code, windowsVirtualKeyCode: vk, modifiers: bits }));
+		steps.push(event({ type: "keyUp", key: modifier, code, windowsVirtualKeyCode: vk, modifiers: bits }));
 		bits &= ~MODIFIER_BITS[modifier];
 	}
 	return steps;

@@ -1373,3 +1373,51 @@ describe("pick on an ARIA combobox", () => {
 		expect(committed).toBe("Work");
 	});
 });
+
+describe("pick: cancel, disabled select and a referenced empty list", () => {
+	it("stops when a cancel arrives while it waits for a delayed list, and clicks nothing", async () => {
+		page(`
+			<input id="folder" role="combobox" aria-label="Folder" aria-controls="lb">
+			<button id="toggle" aria-label="Toggle suggestions">v</button>
+			<ul id="lb" role="listbox"></ul>
+		`);
+		let clicked = false;
+		el<HTMLElement>("#toggle").addEventListener("click", () => {
+			window.setTimeout(() => {
+				el<HTMLElement>("#lb").innerHTML = '<li role="option" id="opt">Work</li>';
+				el<HTMLElement>("#opt").addEventListener("click", () => (clicked = true));
+			}, 300);
+		});
+		window.setTimeout(() => {
+			const flag = Symbol.for("dg.pwExt.canceled");
+			((window as unknown as Record<symbol, Set<string>>)[flag] ??= new Set()).add("n1");
+		}, 120);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Work", cancel: "n1" });
+		await new Promise((resolve) => window.setTimeout(resolve, 500));
+
+		expect(result).toEqual({ error: expect.stringContaining("canceled") });
+		expect(clicked).toBe(false);
+	});
+
+	it("refuses a disabled native select like fill", async () => {
+		page('<select id="s" aria-label="Pick" disabled><option value="a">Alpha</option></select>');
+
+		expect(await pwExtPageAction({ kind: "pick", target: "#s", option: "Alpha" })).toEqual({ error: expect.stringContaining("cannot be filled") });
+	});
+
+	it("does not fall back to other options in the document when the referenced list is empty", async () => {
+		page(`
+			<input id="folder" role="combobox" aria-label="Folder" aria-controls="mine">
+			<ul id="mine" role="listbox"></ul>
+			<ul id="other" role="listbox"><li role="option" id="stray">Work</li></ul>
+		`);
+		let clicked = false;
+		el<HTMLElement>("#stray").addEventListener("click", () => (clicked = true));
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Work" });
+
+		expect(result).toEqual({ error: "no option Work; options: (none)" });
+		expect(clicked).toBe(false);
+	});
+});
