@@ -769,8 +769,8 @@ describe("pw-ext verb lists", () => {
 		expect<string[]>([...PW_EXT_READ_VERBS]).toEqual(LEGACY_READ);
 	});
 
-	it("grows the write verbs only by the verbs of the registered modules", () => {
-		expect<string[]>([...PW_EXT_WRITE_VERBS]).toEqual([...LEGACY_WRITE, ...MODULE_VERBS]);
+	it("grows the write verbs only by the verbs of the registered modules and trusted", () => {
+		expect<string[]>([...PW_EXT_WRITE_VERBS]).toEqual([...LEGACY_WRITE, ...MODULE_VERBS, "trusted"]);
 	});
 
 	it.each([
@@ -812,5 +812,27 @@ describe("requireTabId", () => {
 
 	it.each([-1, 1.5, 2_147_483_648, "7", null, Number.NaN])("rejects %p with the field name", (tabId) => {
 		expect(() => requireTabId(tabId, "request")).toThrow("request.tabId must be a non-negative integer");
+	});
+});
+
+describe("pw --ext trusted input", () => {
+	it.each([
+		{ verb: "click", target: "e1", trusted: true },
+		{ verb: "press", key: "Enter", trusted: true },
+		{ verb: "trusted", off: true },
+		{ verb: "trusted", off: true, tabId: 3 },
+	])("accepts %o", (request) => {
+		expect(validatePwExtRequest(request)).toEqual(request);
+	});
+
+	it.each([
+		[{ verb: "click", target: "e1", trusted: false }, "trusted"],
+		[{ verb: "press", key: "Enter", trusted: "yes" }, "trusted"],
+		[{ verb: "fill", target: "e1", value: "x", trusted: true }, "unknown field"],
+		[{ verb: "trusted" }, "off"],
+		[{ verb: "trusted", off: false }, "off"],
+		[{ verb: "trusted", off: true, trusted: true }, "unknown field"],
+	])("rejects %o", (request, message) => {
+		expect(() => validatePwExtRequest(request)).toThrow(message);
 	});
 });

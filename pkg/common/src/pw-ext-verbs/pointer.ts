@@ -10,8 +10,9 @@ export type PointerButton = (typeof POINTER_BUTTONS)[number];
 export const POINTER_MAX_COORD = 100_000;
 
 type Base = { tabId?: number };
+type Trusted = { trusted?: true };
 export type PointerRequest =
-	| (Base & { verb: "hover" | "dblclick"; target: string })
+	| (Base & Trusted & { verb: "hover" | "dblclick"; target: string })
 	| (Base & { verb: "drag"; target: string; to: string })
 	| (Base & { verb: "mousemove"; x: number; y: number })
 	| (Base & { verb: "mousedown" | "mouseup"; button?: PointerButton })
@@ -20,8 +21,8 @@ export type PointerRequest =
 export type PointerResult = { detail: string } | { error: string };
 
 const KEYS: Record<PointerVerb, readonly string[]> = {
-	hover: ["verb", "tabId", "target"],
-	dblclick: ["verb", "tabId", "target"],
+	hover: ["verb", "tabId", "target", "trusted"],
+	dblclick: ["verb", "tabId", "target", "trusted"],
 	drag: ["verb", "tabId", "target", "to"],
 	mousemove: ["verb", "tabId", "x", "y"],
 	mousedown: ["verb", "tabId", "button"],
@@ -47,6 +48,7 @@ export function validate(request: unknown): PointerRequest {
 	const allowed = KEYS[verb as PointerVerb];
 	for (const key of Object.keys(request)) if (!allowed.includes(key)) fail(`request.${key} is not used by ${String(verb)}`);
 	if (request.tabId !== undefined) requireTabId(request.tabId, "request");
+	if (request.trusted !== undefined && request.trusted !== true) fail("request.trusted must be true when set");
 	switch (verb as PointerVerb) {
 		case "hover":
 		case "dblclick":

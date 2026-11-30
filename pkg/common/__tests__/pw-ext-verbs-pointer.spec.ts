@@ -38,3 +38,15 @@ describe("validate", () => {
 		expect(() => validate("hover")).toThrow("request must be an object");
 	});
 });
+
+describe("trusted hover and dblclick", () => {
+	it.each(["hover", "dblclick"])("accepts trusted on %s", (verb) => {
+		expect(validate({ verb, target: "e1", trusted: true })).toEqual({ verb, target: "e1", trusted: true } as never);
+	});
+
+	it.each([
+		[{ verb: "hover", target: "e1", trusted: false }, "request.trusted"],
+		[{ verb: "drag", target: "e1", to: "e2", trusted: true }, "request.trusted"],
+		[{ verb: "mousedown", trusted: true }, "request.trusted"],
+	])("rejects %j", (request, message) => expect(() => validate(request)).toThrow(message));
+});

@@ -67,6 +67,7 @@ export const PW_EXT_WRITE_VERBS = [
 	...INPUT_VERBS,
 	...PAGE_VERBS,
 	...STORAGE_VERBS,
+	"trusted",
 ] as const;
 /** Verbs whose shape and checks live in pw-ext-verbs/<name>.ts. */
 export type PwExtModuleVerb =
@@ -165,6 +166,8 @@ export type PwExtRequest = {
 	button?: "left" | "middle" | "right";
 	/** type only: press Enter after the text. */
 	submit?: true;
+	/** click, dblclick, hover, type and press: send real input (isTrusted) through the browser's debugger, after an approval. */
+	trusted?: true;
 	expression?: string;
 	width?: number;
 	height?: number;
@@ -223,11 +226,12 @@ const FIELDS: Record<Exclude<PwExtVerb, PwExtModuleVerb>, readonly string[]> = {
 	new: ["tabId", "url"],
 	select: ["tabId"],
 	close: ["tabId"],
-	click: ["tabId", "target"],
+	click: ["tabId", "target", "trusted"],
 	count: ["tabId", "target"],
 	fill: ["tabId", "target", "value", "secret", "credential"],
-	press: ["tabId", "key"],
+	press: ["tabId", "key", "trusted"],
 	unmask: ["tabId", "minutes", "off"],
+	trusted: ["tabId", "off"],
 	upload: [
 		"tabId",
 		"target",
@@ -413,6 +417,8 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 		if (bytes(value.target) > PW_EXT_MAX_TARGET_BYTES)
 			fail(`${path}.target exceeds ${PW_EXT_MAX_TARGET_BYTES} bytes`);
 	}
+	if (value.trusted !== undefined && value.trusted !== true) fail(`${path}.trusted must be true when set`);
+	if (verb === "trusted" && value.off !== true) fail(`${path}.off must be true for trusted`);
 	if (verb === "unmask") {
 		if (value.off !== undefined && value.off !== true) fail(`${path}.off must be true when set`);
 		if (value.off === true && value.minutes !== undefined)

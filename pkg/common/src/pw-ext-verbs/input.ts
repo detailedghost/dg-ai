@@ -8,7 +8,7 @@ export type InputVerb = (typeof VERBS)[number];
 type Tab = { tabId?: number };
 export type InputRequest =
 	| ({ verb: "check" | "uncheck"; target: string } & Tab)
-	| ({ verb: "type"; text: string; submit?: true } & Tab)
+	| ({ verb: "type"; text: string; submit?: true; trusted?: true } & Tab)
 	| ({ verb: "keydown" | "keyup"; key: string } & Tab);
 
 export type InputResult = { ok: true; data: { text: string } } | { ok: false; error: string };
@@ -16,7 +16,7 @@ export type InputResult = { ok: true; data: { text: string } } | { ok: false; er
 const FIELDS = {
 	check: ["tabId", "target"],
 	uncheck: ["tabId", "target"],
-	type: ["tabId", "text", "submit"],
+	type: ["tabId", "text", "submit", "trusted"],
 	keydown: ["tabId", "key"],
 	keyup: ["tabId", "key"],
 } as const satisfies Record<InputVerb, readonly string[]>;
@@ -41,6 +41,7 @@ export function validate(value: unknown): InputRequest {
 		if (encoder.encode(value.text).length > PW_EXT_MAX_VALUE_BYTES)
 			fail(`${path}.text exceeds ${PW_EXT_MAX_VALUE_BYTES} bytes`);
 		if (value.submit !== undefined && value.submit !== true) fail(`${path}.submit must be true when set`);
+		if (value.trusted !== undefined && value.trusted !== true) fail(`${path}.trusted must be true when set`);
 	}
 	if (verb === "keydown" || verb === "keyup") {
 		requireString(value.key, `${path}.key`, { nonEmpty: true });

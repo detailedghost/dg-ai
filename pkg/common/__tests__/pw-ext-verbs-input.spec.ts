@@ -41,3 +41,17 @@ describe("validate", () => {
 		expect(() => validate(request)).toThrow(message);
 	});
 });
+
+describe("trusted type", () => {
+	it("accepts trusted on type", () => {
+		expect(validate({ verb: "type", text: "hi", trusted: true })).toEqual({ verb: "type", text: "hi", trusted: true } as never);
+	});
+
+	it.each([
+		{ verb: "type", text: "hi", trusted: false },
+		{ verb: "check", target: "e1", trusted: true },
+		{ verb: "keydown", key: "a", trusted: true },
+	])("rejects %j", (request) => {
+		expect(() => validate(request)).toThrow("trusted");
+	});
+});
