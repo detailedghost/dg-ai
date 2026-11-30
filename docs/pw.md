@@ -145,6 +145,8 @@ popup.
 | `fill <ref or selector> --value-env NAME` | write | Sets a password or secret field in one step from the CLI environment variable `NAME`. Needs `unmask` |
 | `fill <ref or selector> --value-stdin` | write | Same, but reads the value from stdin. Needs `unmask` |
 | `fill <ref or selector> --credential pw/<site>/<name>` | write | Fills a password from a stored credential. The agent sends only the name and never holds the value. The credential's site must equal the field's own site, and the field's page or iframe needs an unmask grant, which the browser asks for |
+| `click`, `dblclick`, `hover <ref or selector>`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session; Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
+| `trusted --off` | write | Ends the trusted-input approvals of the tab group |
 | `unmask [--minutes N]` | write | Asks you for a time-boxed unmask of the selected tab's origin. `N` is 1 to 60, default 15. `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input |
 | `call <tool> <json-args>` | write | Web MCP bridge: runs one WebMCP tool of the page under Web MCP approvals |
@@ -439,6 +441,32 @@ Rules:
 See [ADR 0035](adr/0035-pw-ext-real-browser.md),
 [ADR 0041](adr/0041-pw-ext-unmask.md) and
 [ADR 0046](adr/0046-webmcp-approvals-apart-from-pw-ext.md).
+
+## Trusted input
+
+`--trusted` is opt in, per call. Without it nothing changes and the extension never touches the debugger.
+
+- The extension lists `debugger` as an optional permission only. The first trusted
+  call opens the approval window. Its Allow click asks the browser for the
+  permission, so a refusal there sends nothing. A browser without the debugger
+  (Firefox) fails the flag with a clear error.
+- The window asks "Let the agent send real mouse and keyboard input on <origin>?"
+  and names the agent, the session, the tab group, the origin and the debugging
+  bar. You are asked once per site and session. A page and an iframe of one
+  origin are asked separately. `trusted --off`, `unmask --off` and closing the tab
+  group end the approvals.
+- One action attaches the debugger, sends mouse events, key events or typed text,
+  and detaches. It uses nothing else of the debugger: no script evaluation, no
+  network, no page data.
+- A click is sent at the element's center in the top viewport. For an iframe the
+  extension adds the position of each iframe on the way up, borders included.
+  It refuses an element that is not visible in the viewport after scrolling.
+- Before the attach and before every command the extension checks again that the
+  tab is still the agent's, in its group and on its page, that the approval holds,
+  that the frame is still allowed (protected sites, allowed sites), and that the
+  request was not canceled.
+- Chrome shows its "is debugging this browser" bar while the debugger is
+  attached. That bar is Chrome's and cannot be hidden.
 
 ## Security
 
