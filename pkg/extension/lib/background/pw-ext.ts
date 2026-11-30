@@ -75,11 +75,18 @@ import { fitPreviewDataUrl } from "./proto";
 import type { RelayHandler } from "./relay-dispatch";
 import {
 	createFrameRegistry,
+	effectiveFrameUrl,
+	type FrameGate,
+	type FrameInfo,
+	type FrameProbe,
 	type FramesApi,
 	frameTarget,
 	inFrame,
+	isFrameProbe,
 	listFrames,
+	matchIframes,
 	namedBy,
+	pwExtFrameProbe,
 } from "./frames";
 import { createInputHandler } from "./pw-verbs/input";
 import { createNavigationHandler } from "./pw-verbs/navigation";
@@ -188,6 +195,7 @@ const UNMASK_REFUSED = {
 } satisfies Record<Exclude<ApprovalAnswer, "allow">, string>;
 const SECRET_TOO_SHORT = `pw --ext fills a secret of at least ${PW_EXT_MIN_SECRET_CHARS} characters only.`;
 const SECRETS_FULL = `This session already filled ${MAX_FILLED_SECRETS} secret values; start a new dg session to fill more.`;
+const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
 const UNMASK_ENDED = "The unmask ended before the fill ran; nothing was filled. Run pw --ext unmask again.";
 const SELECTED_GONE =
 	"This agent's selected tab was closed or moved out of its group. Run pw --ext tabs, then pw --ext select <id>.";
@@ -745,8 +753,8 @@ export function createPwExtHandler({
 }) {
 	const frameRegistry = createFrameRegistry();
 	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs });
-	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, frames: frameRegistry });
-	const input = createInputHandler({ browserApi: api as never, agentTabs, frames: frameRegistry });
+	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input) });
+	const input = createInputHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input) });
 	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control });
 	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control });
 	type Running = { controller: AbortController; stopped(): void };
@@ -1034,69 +1042,219 @@ export function createPwExtHandler({
 			api.scripting.executeScript({
 				target: inFrame(tab.id, frameId),
 				func: pwExtPageAction,
-				args: [action, frameId === undefined ? (tab.url as string) : undefined, unmasked, secrets, Date.now() + pageDeadlineMs],
+				args: [action, frameId === undefined ? (tab.url as string) : null, unmasked, secrets, Date.now() + pageDeadlineMs],
 			}),
 		);
 		return pageResult(frame?.result);
 	}
 
-	async function snapshotFrames(tab: LiveTab, unmasked: boolean, secrets: string[]): Promise<PwExtPageResult> {
+	async function probeFrame(tab: LiveTab, frameId: number | undefined): Promise<FrameProbe | undefined> {
+		try {
+			const [frame] = await beforeDeadline(
+				api.scripting.executeScript({ target: inFrame(tab.id, frameId), func: pwExtFrameProbe, args: [] }),
+			);
+			return isFrameProbe(frame?.result) ? frame.result : undefined;
+		} catch (error) {
+			if (error instanceof Refusal) throw error;
+			return undefined;
+		}
+	}
+
+	/** Why pw --ext must not read or act in this frame, or undefined when it may. Phi checks run only when phiSites is given. */
+	async function frameBlock(
+		sessionId: string,
+		tab: Pick<LiveTab, "url">,
+		frame: FrameInfo,
+		byId: ReadonlyMap<number, FrameInfo>,
+		phiSites?: readonly string[],
+	): Promise<string | undefined> {
+		const url = effectiveFrameUrl(frame, byId, tab.url);
+		if (!allowedPage(url) || mailbox(url)) return "not a page pw --ext may use";
+		if (phiSites && isPhiSite(url, phiSites)) return "protected site";
+		if (phiSites)
+			try {
+				await siteAllow?.assertCaptureAllowed(sessionId, url);
+			} catch (error) {
+				if (error instanceof PhiCaptureRefusedError) return "protected site";
+				throw error;
+			}
+		if (!(await control.allowed(sessionId, siteOf(url).key))) return "site not allowed for this session";
+		return undefined;
+	}
+
+	const frameGate: FrameGate = async ({ sessionId, tabId, frameId }) => {
+		const tab = await api.tabs.get(tabId).catch(() => undefined);
+		const frames = await listFrames(api, tabId);
+		const frame = frames.find((entry) => entry.frameId === frameId);
+		if (!tab || !frame) return "frame is gone";
+		return frameBlock(sessionId, tab, frame, new Map(frames.map((entry) => [entry.frameId, entry])));
+	};
+
+	async function snapshotFrames(
+		tab: LiveTab,
+		unmasked: boolean,
+		secrets: string[],
+		context: PhiScoped<PwExtContext>,
+	): Promise<PwExtPageResult> {
 		const listed = await listFrames(api, tab.id);
-		const frames = listed.length > 0 ? listed : [{ frameId: 0, parentFrameId: -1 }];
+		const frames: FrameInfo[] = listed.length > 0 ? listed : [{ frameId: 0, parentFrameId: -1 }];
+		const byId = new Map(frames.map((frame) => [frame.frameId, frame]));
 		frameRegistry.remember(
 			tab.id,
 			frames.map((frame) => frame.frameId),
+		);
+		const reasons: (string | undefined)[] = [];
+		for (const [n, frame] of frames.entries()) {
+			const parent = frames.findIndex((entry) => entry.frameId === frame.parentFrameId);
+			reasons[n] =
+				n === 0
+					? undefined
+					: reasons[parent]
+						? "inside a frame that was not read"
+						: await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
+		}
+		const frameGrants = await Promise.all(
+			frames.map((frame, n) =>
+				n === 0 || reasons[n]
+					? undefined
+					: grants.active(context.sessionId, { url: effectiveFrameUrl(frame, byId, tab.url), groupId: tab.groupId }),
+			),
 		);
 		const results = await Promise.all(
 			frames.map((frame, n) =>
 				n === 0
 					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets)
-					: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, frame.frameId, unmasked, secrets).catch((error: unknown) => {
-							if (error instanceof Refusal) throw error;
-							return undefined;
-						}),
+					: reasons[n]
+						? undefined
+						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, frame.frameId, frameGrants[n] !== undefined, secrets).catch(
+								(error: unknown) => {
+									if (error instanceof Refusal) throw error;
+									return undefined;
+								},
+							),
 			),
 		);
 		const top = results[0];
 		if (!top || !("tree" in top)) return top ?? { error: "The page returned an unexpected result." };
+		const probed = new Map<number, FrameProbe | undefined>(
+			frames.length === 1
+				? []
+				: await Promise.all(
+						frames.map(
+							async (frame, n) => [frame.frameId, reasons[n] ? undefined : await probeFrame(tab, n === 0 ? undefined : frame.frameId)] as const,
+						),
+					),
+		);
 		const snapshots = results.map((result) => (result && "tree" in result ? result : undefined));
-		const childrenOf = (n: number) =>
-			frames.flatMap((frame, index) => (index > 0 && frame.parentFrameId === frames[n]?.frameId ? [index] : []));
+		const texts: string[] = [];
 		const treeOf = (n: number): string => {
-			const children = childrenOf(n);
+			const children = frames.filter((frame, index) => index > 0 && frame.parentFrameId === frames[n]?.frameId);
+			const probe = probed.get((frames[n] as FrameInfo).frameId);
+			const paired = probe ? matchIframes(children, probed, probe.iframes) : undefined;
 			return (snapshots[n]?.tree ?? "")
 				.split("\n")
 				.flatMap((line) => {
 					const marked = /^(\s*- iframe.*?) \[frame=(\d+)\]$/.exec(line);
 					if (!marked) return [line];
-					const child = children[Number(marked[2])];
-					const inner = child === undefined ? "" : treeOf(child);
+					const at = Number(marked[2]);
+					const frameId = paired ? paired.get(at) : children[at]?.frameId;
+					const child = frames.findIndex((frame) => frame.frameId === frameId);
+					if (child < 1) return [marked[1] as string];
+					if (reasons[child]) return [`${marked[1]} [not read: ${reasons[child]}]`];
+					const shown = snapshots[child];
+					if (!shown) return [marked[1] as string];
+					if (shown.text) texts.push(`[frame f${child}]\n${shown.text}`);
+					const inner = treeOf(child);
 					if (!inner) return [marked[1] as string];
 					const pad = `${/^\s*/.exec(line)?.[0] ?? ""}  `;
 					return [`${marked[1]}:`, ...inner.split("\n").map((row) => pad + row)];
 				})
 				.join("\n");
 		};
-		const framed = snapshots.flatMap((snapshot, n) => (n > 0 && snapshot?.text ? [`[frame f${n}]\n${snapshot.text}`] : []));
+		const tree = treeOf(0);
 		return {
-			tree: treeOf(0).slice(0, MAX_SNAPSHOT_TREE_CHARS),
-			text: [top.text, ...framed].filter(Boolean).join("\n\n").slice(0, MAX_SNAPSHOT_TEXT_CHARS),
+			tree: tree.slice(0, MAX_SNAPSHOT_TREE_CHARS),
+			text: [top.text, ...texts].filter(Boolean).join("\n\n").slice(0, MAX_SNAPSHOT_TEXT_CHARS),
 		};
 	}
 
-	async function inPage(tab: LiveTab, action: PwExtPageAction, unmasked = false, secrets: string[] = []) {
+	/** Asks the person to let the agent fill a password in this frame; the grant is for the frame's own origin only. */
+	async function askFrameUnmask(
+		tab: LiveTab,
+		frame: FrameInfo,
+		frameUrl: string,
+		context: PhiScoped<PwExtContext>,
+	): Promise<UnmaskGrant | undefined> {
+		const origin = new URL(frameUrl).origin;
+		const answer = await (approvals ?? browserApprovals()).request({
+			title: "Let the agent fill a password in an iframe?",
+			origin,
+			lines: [
+				`Iframe: ${origin}`,
+				`Top page: ${new URL(tab.url as string).origin}`,
+				`Agent: ${context.agentIdentity}`,
+				`Tab group: ${groupTitle(context)}`,
+				`Lets the agent fill password fields inside this iframe, from a value it never echoes. The password goes to ${origin}.`,
+				"Shows email addresses in pw --ext output from this iframe's site. It does not reach the top page or other frames.",
+				`Ends in ${PW_EXT_UNMASK_DEFAULT_MINUTES} minutes or when the agent's tab group closes.`,
+			],
+		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets);
+		if (answer !== "allow") return undefined;
+		const live = await api.tabs.get(tab.id).catch(() => undefined);
+		const listedNow = await listFrames(api, tab.id);
+		const same = listedNow.find((entry) => entry.frameId === frame.frameId);
+		const stillThere =
+			live !== undefined &&
+			live.groupId === tab.groupId &&
+			live.url === tab.url &&
+			same !== undefined &&
+			new URL(effectiveFrameUrl(same, new Map(listedNow.map((entry) => [entry.frameId, entry])), live.url)).origin === origin;
+		if (!stillThere) throw new Refusal("The frame changed while the approval was open; nothing was filled. Retry.");
+		const granted = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000 };
+		await grants.grant(context.sessionId, granted);
+		return granted;
+	}
+
+	async function inPage(
+		tab: LiveTab,
+		action: PwExtPageAction,
+		unmasked: boolean,
+		secrets: string[],
+		context: PhiScoped<PwExtContext>,
+	) {
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets, context);
 		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets);
 		const located = frameTarget(frameRegistry, tab.id, action.target);
 		if (!located.ok) return { error: located.error };
 		if (located.frameId === undefined) return runIn(tab, action, undefined, unmasked, secrets);
+		const notFound = { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
+		const frames = await listFrames(api, tab.id);
+		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
+		const frame = byId.get(located.frameId);
+		if (!frame) return notFound;
+		const block = await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
+		if (block) return { error: `${action.target} is in a frame pw --ext may not use (${block}). Nothing ran.` };
+		const frameUrl = effectiveFrameUrl(frame, byId, tab.url);
+		let grant = await grants.active(context.sessionId, { url: frameUrl, groupId: tab.groupId });
+		if (action.kind === "fill" && action.secret && !grant) grant = await askFrameUnmask(tab, frame, frameUrl, context);
+		if (action.kind === "fill" && action.secret && !grant) return { error: FRAME_UNMASK_DENIED };
+		const sent: PwExtPageAction =
+			action.kind === "fill"
+				? {
+						kind: "fill",
+						target: located.target,
+						value: action.value,
+						...(action.secret ? { secret: true, ...(grant ? { until: grant.until } : {}) } : {}),
+					}
+				: { ...action, target: located.target };
 		try {
-			const result = await runIn(tab, { ...action, target: located.target }, located.frameId, unmasked, secrets);
+			const result = await runIn(tab, sent, located.frameId, grant !== undefined, secrets);
 			return "error" in result ? { error: namedBy(result.error, located.target, action.target) } : result;
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
-			return { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
+			return notFound;
 		}
 	}
 
@@ -1226,7 +1384,7 @@ export function createPwExtHandler({
 	async function run(
 		request: TabVerbRequest,
 		tab: LiveTab,
-		context: PwExtContext,
+		context: PhiScoped<PwExtContext>,
 		signal: AbortSignal | undefined,
 	): Promise<PwExtResult> {
 		const grant = await grants.active(context.sessionId, tab);
@@ -1263,7 +1421,7 @@ export function createPwExtHandler({
 	async function perform(
 		request: TabVerbRequest,
 		tab: LiveTab,
-		context: PwExtContext,
+		context: PhiScoped<PwExtContext>,
 		signal: AbortSignal | undefined,
 		grant: UnmaskGrant | undefined,
 		release: () => Promise<void>,
@@ -1364,7 +1522,7 @@ export function createPwExtHandler({
 					base64,
 					fileName: request.fileName as string,
 					fileType: request.fileType as string,
-				});
+				}, false, [], context);
 				if ("error" in result) return failed(result.error);
 				if (!("detail" in result))
 					return { ok: false, error: "The page returned an unexpected result." };
@@ -1739,7 +1897,7 @@ export function createPwExtHandler({
 								return undefined;
 							})
 						: undefined;
-				const result = await inPage(tab, action, unmasked, hidden);
+				const result = await inPage(tab, action, unmasked, hidden, context);
 				if ("error" in result) {
 					await release();
 					return failed(result.error);

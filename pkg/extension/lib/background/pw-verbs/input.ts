@@ -1,6 +1,6 @@
 import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext-verbs/input";
 import type { BrowserTab } from "@/lib/background/agent-tabs";
-import { type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
+import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
 import { guardedTab } from "@/lib/background/tab-guards";
 
 export type InputPageAction =
@@ -21,7 +21,7 @@ export type InputDeps = {
 			executeScript(injection: {
 				target: { tabId: number; frameIds?: number[] };
 				func: typeof pwExtInputAction;
-				args: [InputPageAction, string | undefined];
+				args: [InputPageAction, string | null];
 			}): Promise<{ result?: unknown }[]>;
 		};
 	};
@@ -47,7 +47,7 @@ function isPageResult(value: unknown): value is InputPageResult {
 }
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
-export function createInputHandler({ agentTabs, browserApi, frames }: InputDeps & { frames?: FrameRegistry }) {
+export function createInputHandler({ agentTabs, browserApi, frames, frameGate }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
 	return async function handleInput(raw: unknown, { sessionId }: { sessionId: string }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
@@ -63,13 +63,15 @@ export function createInputHandler({ agentTabs, browserApi, frames }: InputDeps 
 		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
+		const blocked = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId });
+		if (blocked) return { ok: false, error: `${ref} is in a frame pw --ext may not use (${blocked}). Nothing ran.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
 		let frame: { result?: unknown } | undefined;
 		try {
 			[frame] = await browserApi.scripting.executeScript({
 				target: inFrame(tabId, frameId),
 				func: pwExtInputAction,
-				args: [sent, frameId === undefined ? tab.url : undefined],
+				args: [sent, frameId === undefined ? tab.url : null],
 			});
 		} catch (error) {
 			if (frameId === undefined) throw error;
@@ -84,7 +86,7 @@ export function createInputHandler({ agentTabs, browserApi, frames }: InputDeps 
 }
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
-export function pwExtInputAction(action: InputPageAction, expectUrl?: string): InputPageResult {
+export function pwExtInputAction(action: InputPageAction, expectUrl?: string | null): InputPageResult {
 	const doc = document;
 	const win = doc.defaultView as unknown as typeof globalThis & Record<symbol, unknown>;
 	const REFS = Symbol.for("dg.pwExt.refs");
@@ -225,7 +227,7 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string): I
 		return { detail: down ? `pressed ${key} down on ${label}` : `released ${key} on ${label}` };
 	};
 
-	if (expectUrl !== undefined && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	if (typeof expectUrl === "string" && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	switch (action.kind) {
 		case "check":
 			return setChecked(action.target, true);

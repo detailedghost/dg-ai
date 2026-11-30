@@ -1,7 +1,7 @@
 import type { PwExtResponse } from "@dg/common";
 import type { PointerRequest, PointerResult } from "@dg/common/pw-ext-verbs/pointer";
 import type { AgentTabs } from "../agent-tabs";
-import { FRAME_REF, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
+import { FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
 import { guardedTab } from "../tab-guards";
 
 type Result = { ok: true; data: PwExtResponse } | { ok: false; error: string };
@@ -28,7 +28,7 @@ type PointerBrowserApi = {
 
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
-export function pwExtPointerAction(action: PointerAction, expectUrl?: string): PointerResult {
+export function pwExtPointerAction(action: PointerAction, expectUrl?: string | null): PointerResult {
 	const doc = document;
 	const win = doc.defaultView as unknown as Window & Record<symbol, unknown>;
 	const g = win as unknown as typeof globalThis;
@@ -98,7 +98,7 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string): P
 		return { el: doc.elementFromPoint(at.x, at.y) ?? doc.body, at };
 	};
 
-	if (expectUrl !== undefined && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	if (typeof expectUrl === "string" && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 
 	switch (action.kind) {
 		case "hover": {
@@ -201,10 +201,12 @@ export function createPointerHandler({
 	browserApi: api,
 	agentTabs,
 	frames,
+	frameGate,
 }: {
 	browserApi: PointerBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
 	frames?: FrameRegistry;
+	frameGate?: FrameGate;
 }) {
 	return async function handlePointer(request: PointerRequest, context: { sessionId: string }): Promise<Result> {
 		const { sessionId } = context;
@@ -218,13 +220,15 @@ export function createPointerHandler({
 		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
+		const blocked = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId });
+		if (blocked) return { ok: false, error: `${ref} is in a frame pw --ext may not use (${blocked}). Nothing ran.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
 		let frame: { result?: unknown } | undefined;
 		try {
 			[frame] = await api.scripting.executeScript({
 				target: inFrame(tabId, frameId),
 				func: pwExtPointerAction,
-				args: [sent, frameId === undefined ? tab.url : undefined],
+				args: [sent, frameId === undefined ? tab.url : null],
 			});
 		} catch (error) {
 			if (frameId === undefined) throw error;

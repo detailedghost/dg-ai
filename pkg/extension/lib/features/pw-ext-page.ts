@@ -24,7 +24,7 @@ export type PwExtPageResult =
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
 export function pwExtPageAction(
 	action: PwExtPageAction,
-	expectUrl?: string,
+	expectUrl?: string | null,
 	unmask = false,
 	secrets: string[] = [],
 	until?: number,
@@ -850,7 +850,7 @@ export function pwExtPageAction(
 		return { started: true, entries: [] };
 	};
 
-	if (expectUrl !== undefined && doc.URL !== expectUrl)
+	if (typeof expectUrl === "string" && doc.URL !== expectUrl)
 		return {
 			error: "The page changed; nothing was done. Retry.",
 		};

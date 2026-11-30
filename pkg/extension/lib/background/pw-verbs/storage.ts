@@ -22,8 +22,8 @@ const BAD_REPLY = "The page gave an unreadable reply; storage may not have chang
 export function writeStorage(
 	area: StorageArea,
 	action: StorageAction,
-	key: string | undefined,
-	value: string | undefined,
+	key: string | null | undefined,
+	value: string | null | undefined,
 	origin: string,
 ): PageOutcome {
 	if (location.origin !== origin) return { ok: false, error: MOVED };
@@ -86,7 +86,7 @@ export function createStorageVerbHandler({
 			target: { tabId },
 			world: "ISOLATED",
 			func: writeStorage as never,
-			args: [storageAreaOf(request.verb), storageActionOf(request.verb), request.key, request.value, origin],
+			args: [storageAreaOf(request.verb), storageActionOf(request.verb), request.key ?? null, request.value ?? null, origin],
 		});
 		const outcome = outcomeOf(frame?.result);
 		return outcome.ok

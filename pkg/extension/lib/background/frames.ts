@@ -58,3 +58,106 @@ export const inFrame = (tabId: number, frameId: number | undefined) =>
 
 export const namedBy = (error: string, local: string, original: string): string =>
 	local === original ? error : error.replaceAll(local, original);
+
+export type FrameProbe = { w: number; h: number; iframes: { src: string; w: number; h: number }[] };
+
+/** Self-contained; scripting.executeScript runs it in each frame to report that frame's size and its iframe elements in DOM order. */
+export function pwExtFrameProbe(): FrameProbe {
+	return {
+		w: window.innerWidth,
+		h: window.innerHeight,
+		iframes: Array.from(document.querySelectorAll("iframe,frame")).map((el) => ({
+			src: (el as HTMLIFrameElement).src ?? "",
+			w: (el as HTMLElement).clientWidth,
+			h: (el as HTMLElement).clientHeight,
+		})),
+	};
+}
+
+export function isFrameProbe(value: unknown): value is FrameProbe {
+	if (typeof value !== "object" || value === null) return false;
+	const { w, h, iframes } = value as Partial<FrameProbe>;
+	return (
+		typeof w === "number" &&
+		typeof h === "number" &&
+		Array.isArray(iframes) &&
+		iframes.every((i) => typeof i?.src === "string" && typeof i.w === "number" && typeof i.h === "number")
+	);
+}
+
+const SIZE_SLACK = 16;
+const BLANK = new Set(["", "about:blank", "about:srcdoc"]);
+
+const urlKey = (url: string | undefined): string => {
+	const raw = url ?? "";
+	if (BLANK.has(raw)) return "";
+	try {
+		const { origin, pathname } = new URL(raw);
+		return `${origin}${pathname}`;
+	} catch {
+		return raw;
+	}
+};
+
+/**
+ * Pairs the iframe elements of one parent frame with its child frames by identity: resolved src against frame URL
+ * (query and hash ignored) and rendered size against the child's viewport. Only children that stay tied after
+ * both keys are paired in DOM order against frame id order.
+ * Returns iframe element index to child frame id.
+ */
+export function matchIframes(
+	children: readonly FrameInfo[],
+	probes: ReadonlyMap<number, FrameProbe | undefined>,
+	iframes: FrameProbe["iframes"],
+): Map<number, number> {
+	const ordered = [...children].sort((a, b) => a.frameId - b.frameId);
+	const paired = new Map<number, number>();
+	const taken = new Set<number>();
+	const sizeOk = (c: FrameInfo, i: number) => {
+		const probe = probes.get(c.frameId);
+		const el = iframes[i];
+		return !probe || !el || (Math.abs(el.w - probe.w) <= SIZE_SLACK && Math.abs(el.h - probe.h) <= SIZE_SLACK);
+	};
+	const urlOk = (c: FrameInfo, i: number) => urlKey(iframes[i]?.src) === urlKey(c.url);
+	const levels = [
+		(c: FrameInfo, i: number) => urlOk(c, i) && sizeOk(c, i),
+		sizeOk,
+		() => true,
+	];
+	const free = (c: FrameInfo, level: (c: FrameInfo, i: number) => boolean) =>
+		iframes.flatMap((_, i) => (!paired.has(i) && !taken.has(c.frameId) && level(c, i) ? [i] : []));
+	const bind = (c: FrameInfo, i: number) => {
+		paired.set(i, c.frameId);
+		taken.add(c.frameId);
+	};
+	for (const level of levels.slice(0, 2))
+		for (let progress = true; progress; ) {
+			progress = false;
+			for (const c of ordered) {
+				const options = free(c, level);
+				const only = options[0];
+				if (options.length !== 1 || only === undefined) continue;
+				if (ordered.filter((other) => free(other, level).includes(only)).length !== 1) continue;
+				bind(c, only);
+				progress = true;
+			}
+		}
+	for (const level of levels)
+		for (const c of ordered) {
+			const first = free(c, level)[0];
+			if (first !== undefined) bind(c, first);
+		}
+	return paired;
+}
+
+export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number }) => Promise<string | undefined>;
+
+/** The URL whose site governs a frame; a blank or srcdoc frame takes its parent's. */
+export function effectiveFrameUrl(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>, topUrl: string | undefined): string {
+	let at: FrameInfo | undefined = frame;
+	for (let hops = 0; at && hops < MAX_FRAMES; hops++) {
+		if (!BLANK.has(at.url ?? "")) return at.url as string;
+		at = byId.get(at.parentFrameId);
+	}
+	return topUrl ?? "";
+}
