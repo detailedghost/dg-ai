@@ -48,6 +48,7 @@ function harness(
 		fillSites?: Record<string, string[]>;
 		tabUrl?: string;
 		onRead?: () => Promise<void>;
+		onFetch?: () => void;
 		onProbe?: () => Promise<void>;
 		phiMarked?: (url: string) => boolean;
 		pageEcho?: boolean;
@@ -129,6 +130,7 @@ function harness(
 				agentIdentity: "claude",
 				fetchAsset: async (id: string) => {
 					fetchedAssets.push(id);
+					options.onFetch?.();
 					return new Blob(["x"]);
 				},
 				deleteAsset: async () => undefined,
@@ -819,5 +821,95 @@ describe("pw --ext fill into an extra site the person listed", () => {
 		const refused = await other.run({ verb: "fill", target: "e1", credential: VAULT });
 		expect(refused.ok).toBe(false);
 		expect(other.reads).toEqual([]);
+	});
+});
+
+describe("pw --ext round 4", () => {
+	const FRAMES = [
+		{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+		{ frameId: PANEL, parentFrameId: TOP, url: "https://login.example.test/panel" },
+	];
+
+	it("does not fill an iframe after the tab left the agent's group during the credential read", async () => {
+		const h = harness({
+			credentials: BY_NAME,
+			onRead: async () => {
+				(h.fake.tabs.get(TAB) as { groupId: number }).groupId = -1;
+			},
+		});
+		h.fake.state.frames = FRAMES;
+		await h.run({ verb: "snapshot" });
+		h.seen.length = 0;
+
+		const answer = await h.run(FILL_BY_NAME);
+
+		expect(answer.ok).toBe(false);
+		expect(h.seen.filter((entry) => entry.kind === "fill")).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("uploads into the document that was validated, not a replacement that loaded during the file fetch", async () => {
+		const h = harness({
+			onFetch: () => {
+				h.fake.state.frames = [
+					FRAMES[0] as never,
+					{ frameId: PANEL, parentFrameId: TOP, url: "http://plain.example.test/", documentId: "D6" },
+				];
+			},
+		});
+		h.fake.state.frames = [
+			FRAMES[0] as never,
+			{ frameId: PANEL, parentFrameId: TOP, url: "https://panel.example.test/", documentId: "D5" },
+		];
+		await h.run({ verb: "snapshot" });
+		h.fake.raw.scripting.executeScript.mockClear();
+
+		await h.run({
+			verb: "upload",
+			target: "f1e1",
+			assetId: "123e4567-e89b-42d3-a456-426614174000",
+			fileName: "a.txt",
+			fileSize: 1,
+			fileType: "text/plain",
+			filePath: "~/a.txt",
+		} as PwExtRequest);
+
+		const calls = h.fake.raw.scripting.executeScript.mock.calls.map(([details]) => details as { target: { documentIds?: string[] }; args: unknown[] });
+		expect(calls.some((call) => call.target.documentIds?.includes("D6"))).toBe(false);
+		for (const call of calls.filter((entry) => entry.target.documentIds)) {
+			expect(call.target.documentIds).toEqual(["D5"]);
+			expect(call.args[1]).toBe("https://panel.example.test/");
+		}
+	});
+
+	it("pairs reordered siblings by url when a resize pushed their sizes past the tolerance", async () => {
+		const h = harness({
+			trees: {
+				[TOP]: '- iframe "A" [frame=0]\n- iframe "B" [frame=1]',
+				6: '- button "In b" [ref=f1e1]',
+				7: '- button "In a" [ref=f2e1]',
+			},
+			probes: {
+				[TOP]: {
+					w: 1000,
+					h: 800,
+					iframes: [
+						{ src: "https://a.example.test/x", w: 300, h: 200 },
+						{ src: "https://b.example.test/y", w: 400, h: 100 },
+					],
+				},
+				6: { w: 900, h: 700, iframes: [] },
+				7: { w: 880, h: 690, iframes: [] },
+			},
+		});
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+			{ frameId: 6, parentFrameId: TOP, url: "https://b.example.test/y" },
+			{ frameId: 7, parentFrameId: TOP, url: "https://a.example.test/x" },
+		];
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain(['- iframe "A":', '  - button "In a" [ref=f2e1]', '- iframe "B":', '  - button "In b" [ref=f1e1]'].join("\n"));
 	});
 });

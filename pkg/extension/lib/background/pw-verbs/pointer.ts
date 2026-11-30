@@ -224,6 +224,8 @@ export function createPointerHandler({
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
 		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		if (context.signal?.aborted) return { ok: false, error: "The request was canceled before it ran." };
+		if (gated !== undefined && !(await agentTabs.owns({ sessionId, tabId })))
+			return { ok: false, error: "The tab left the agent's group while the request ran; nothing was done. Retry." };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
 		let frame: { result?: unknown } | undefined;
 		try {

@@ -136,7 +136,7 @@ export function createFakeBrowser(
 		capture: "data:image/jpeg;base64,AAAA",
 		pendingActivations: [] as Array<{ tabId: number; windowId: number }>,
 		duringCapture: undefined as (() => void) | undefined,
-		frames: undefined as { frameId: number; parentFrameId: number; url?: string }[] | undefined,
+		frames: undefined as { frameId: number; parentFrameId: number; url?: string; documentId?: string }[] | undefined,
 		script: ((_details: unknown): unknown => undefined) as (
 			details: unknown,
 		) => unknown,

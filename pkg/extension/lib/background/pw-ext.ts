@@ -198,6 +198,7 @@ const UNMASK_REFUSED = {
 } satisfies Record<Exclude<ApprovalAnswer, "allow">, string>;
 const SECRET_TOO_SHORT = `pw --ext fills a secret of at least ${PW_EXT_MIN_SECRET_CHARS} characters only.`;
 const SECRETS_FULL = `This session already filled ${MAX_FILLED_SECRETS} secret values; start a new dg session to fill more.`;
+const TAB_CHANGED = "The tab left the agent's group or changed while the request ran; nothing was done. Retry.";
 const TOP_UNMASK_FIRST =
 	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
@@ -1134,6 +1135,7 @@ export function createPwExtHandler({
 					: grants.activeFrame(context.sessionId, { url: effectiveFrameUrl(frame, byId, tab.url), groupId: tab.groupId }),
 			),
 		);
+		if (!(await stillOwned(tab, context.sessionId))) throw new Refusal(TAB_CHANGED);
 		const bound = (n: number) => (n === 0 ? undefined : bindFrame(frames[n] as FrameInfo));
 		const results = await Promise.all(
 			frames.map((_, n) =>
@@ -1224,6 +1226,17 @@ export function createPwExtHandler({
 		return { ok: true, frame: bindFrame(frame), target: located.target, url, ...(grant ? { grant } : {}) };
 	}
 
+	/** True while the tab is still the agent's, in the same group and on the same page, as when it was validated. */
+	async function stillOwned(tab: LiveTab, sessionId: string): Promise<boolean> {
+		const live = await api.tabs.get(tab.id).catch(() => undefined);
+		return (
+			live !== undefined &&
+			live.groupId === tab.groupId &&
+			live.url === tab.url &&
+			(await agentTabs.owns({ sessionId, tabId: tab.id }))
+		);
+	}
+
 	/** Asks the person to let the agent fill a password in this frame; the grant covers the frame's own origin only. */
 	async function askFrameUnmask(
 		tab: LiveTab,
@@ -1272,11 +1285,12 @@ export function createPwExtHandler({
 		unmasked: boolean,
 		secrets: string[],
 		context: PhiScoped<PwExtContext>,
+		validated?: Destination,
 	) {
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets, context);
 		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets);
-		const where = await destinationOf(tab, action.target, context);
+		const where = validated ?? (await destinationOf(tab, action.target, context));
 		if (!where.ok) return { error: where.error };
 		if (where.frame === undefined) return runIn(tab, action, undefined, unmasked, secrets);
 		let grant = where.grant;
@@ -1284,6 +1298,7 @@ export function createPwExtHandler({
 			grant = await askFrameUnmask(tab, where.frame, where.url, context);
 			if (!grant) return { error: FRAME_UNMASK_DENIED };
 		}
+		if (!(await stillOwned(tab, context.sessionId))) return { error: TAB_CHANGED };
 		const sent: PwExtPageAction =
 			action.kind === "fill"
 				? {
@@ -1562,13 +1577,14 @@ export function createPwExtHandler({
 					};
 				const base64 = base64Of(new Uint8Array(await blob.arrayBuffer()));
 				if (signal?.aborted) return CANCELED;
+				if (!(await stillOwned(tab, context.sessionId))) return failed(TAB_CHANGED);
 				const result = await inPage(tab, {
 					kind: "upload",
 					target: request.target as string,
 					base64,
 					fileName: request.fileName as string,
 					fileType: request.fileType as string,
-				}, false, [], context);
+				}, false, [], context, destination);
 				if ("error" in result) return failed(result.error);
 				if (!("detail" in result))
 					return { ok: false, error: "The page returned an unexpected result." };
@@ -1951,12 +1967,11 @@ export function createPwExtHandler({
 					}
 					if (isPwExtSecretTooShort(value)) return failed(SECRET_TOO_SHORT);
 					const liveTab = await api.tabs.get(tab.id).catch(() => undefined);
+					if (!liveTab || !(await stillOwned(tab, context.sessionId))) return failed(TAB_CHANGED);
 					const stillHeld =
-						liveTab === undefined
-							? undefined
-							: where.frame === undefined
-								? await grants.active(context.sessionId, liveTab)
-								: await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId });
+						where.frame === undefined
+							? await grants.active(context.sessionId, liveTab)
+							: await grants.activeFrame(context.sessionId, { url: where.url, groupId: liveTab.groupId });
 					if (!stillHeld) return failed(UNMASK_ENDED);
 					held = stillHeld;
 					if (signal?.aborted) return CANCELED;

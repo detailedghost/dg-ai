@@ -26,8 +26,10 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
   marks, and the session site allow list. A frame that fails is not read and shows `[not read: <reason>]`. An
   injection binds to the document id that was checked, and to its URL, so a frame that navigates after the check is
   refused.
-- Iframe elements are paired with frames by identity: resolved `src` against frame URL and rendered size against the
-  child viewport. Frame order is the last fallback for frames that both keys cannot tell apart.
+- Iframe elements are paired with frames by identity, in this order: `src` against frame URL plus size, then URL alone,
+  then size alone. Frame order is the last fallback, only for frames those keys cannot tell apart.
+- Every wait between a check and an injection revalidates the tab (still in the agent's group, same page), the grant
+  and the abort signal, or carries the validated document binding into the injection.
 - Grants. A password fill into a frame needs a frame grant for that frame's own origin, asked of the person with a
   prompt that names the iframe origin and the top page. Frame grants are stored apart from page grants, so neither
   covers the other. `unmask --off` ends every grant of the tab group.

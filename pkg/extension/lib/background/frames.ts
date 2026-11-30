@@ -134,6 +134,7 @@ export function matchIframes(
 	const urlOk = (c: FrameInfo, i: number) => urlKey(iframes[i]?.src) === urlKey(c.url);
 	const levels = [
 		(c: FrameInfo, i: number) => urlOk(c, i) && sizeOk(c, i),
+		urlOk,
 		sizeOk,
 		() => true,
 	];
@@ -143,7 +144,7 @@ export function matchIframes(
 		paired.set(i, c.frameId);
 		taken.add(c.frameId);
 	};
-	for (const level of levels.slice(0, 2))
+	for (const level of levels.slice(0, 3))
 		for (let progress = true; progress; ) {
 			progress = false;
 			for (const c of ordered) {
