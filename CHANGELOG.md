@@ -1,5 +1,11 @@
 # Changelog
 
+## v8.1.0 (2026-11-30)
+
+### Features
+
+- feat(address): reply to threads that others resolved without a reply ([#226](https://github.com/detailedghost/dg-ai/pull/226))
+
 ## v8.0.4 (2026-11-30)
 
 ### Fixes
