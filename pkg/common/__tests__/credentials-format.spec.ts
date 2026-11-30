@@ -85,6 +85,29 @@ describe("validateCredentialMeta", () => {
 	});
 });
 
+describe("fillSites meta", () => {
+	it.each(["lastpass.com", "lastpass.com,example.org", "lastpass.com, example.org"])("accepts %p", (fillSites) => {
+		expect(validateCredentialMeta({ fillSites })).toEqual({ fillSites });
+	});
+
+	it.each(["", "https://lastpass.com", "a/b", "lastpass.com,", "UPPER.com", Array.from({ length: 9 }, (_, i) => `s${i}.com`).join(",")])(
+		"rejects %p",
+		(fillSites) => {
+			expect(() => validateCredentialMeta({ fillSites })).toThrow("fillSites");
+		},
+	);
+
+	it("is allowed in a set request and refused in an intake request, where an agent chooses the meta and a person types the value", () => {
+		const base = { type: "cli-credentials-request", requestId: "r-1" };
+		expect(() =>
+			validateCredentialsCliRequest({ ...base, operation: "set", name: "pw/x.com/login", value: "v", meta: { fillSites: "lastpass.com" } }),
+		).not.toThrow();
+		expect(() =>
+			validateCredentialsCliRequest({ ...base, operation: "intake", name: "pw/x.com/login", meta: { fillSites: "lastpass.com" } }),
+		).toThrow("fillSites");
+	});
+});
+
 describe("validateCredentialMeta non-objects", () => {
 	it("rejects null and arrays", () => {
 		expect(() => validateCredentialMeta(null)).toThrow();

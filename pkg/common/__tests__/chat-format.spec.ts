@@ -419,6 +419,7 @@ function buildPwExtCredentialReadFrame(overrides: Record<string, unknown> = {}) 
 		protocolVersion: CHAT_PROTOCOL_VERSION,
 		requestId: "read-1",
 		name: "pw/example.test/login",
+		site: "example.test",
 		...overrides,
 	};
 }
@@ -926,6 +927,9 @@ describe("pw-ext-credential-read and -value frames", () => {
 		["a name with too few parts", { name: "pw/login" }],
 		["a name with a traversal part", { name: "pw/example.test/../x" }],
 		["an empty name", { name: "" }],
+		["no site", { site: undefined }],
+		["a site that is a URL", { site: "https://example.test" }],
+		["a check flag that is not true", { check: false }],
 		["no token", { token: "" }],
 	])("refuses a read with %s", (_label, overrides) => {
 		expect(() => validateChatFrame(buildPwExtCredentialReadFrame(overrides))).toThrow();
@@ -933,6 +937,12 @@ describe("pw-ext-credential-read and -value frames", () => {
 
 	it("accepts a read of a pw/ name", () => {
 		expect(() => validateChatFrame(buildPwExtCredentialReadFrame())).not.toThrow();
+	});
+
+	it("accepts a check read and a checked reply that holds no value", () => {
+		expect(() => validateChatFrame(buildPwExtCredentialReadFrame({ check: true }))).not.toThrow();
+		expect(() => validateChatFrame(buildPwExtCredentialValueFrame({ value: undefined, checked: true }))).not.toThrow();
+		expect(() => validateChatFrame(buildPwExtCredentialValueFrame({ checked: true }))).toThrow();
 	});
 
 	it("accepts a value reply and an error reply, and refuses a reply with both or neither", () => {

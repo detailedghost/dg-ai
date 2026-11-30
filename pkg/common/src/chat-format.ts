@@ -319,12 +319,15 @@ export type ChatFrame =
 			token: string;
 			requestId: string;
 			name: string;
+			site: string;
+			check?: true;
 	  })
 	| (Envelope & {
 			type: "pw-ext-credential-value";
 			requestId: string;
 			ok: boolean;
 			value?: string;
+			checked?: true;
 			error?: string;
 	  })
 	| (Envelope & {
