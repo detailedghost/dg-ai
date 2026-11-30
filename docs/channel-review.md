@@ -4,8 +4,8 @@ The major release removes channel review from dg. The review bot now runs as a
 [job](jobs-and-services.md) from the review bot repository. This page tells you
 how to move your state before you upgrade.
 
-Do these steps in this order. Do them on the last release before the major
-(8.0.x), because `dg channel-review export` exists only there.
+Do these steps in this order. Do them on a 7.x or 8.x release, because
+`dg channel-review export` exists only there.
 
 1. Add the review bot as a job: `dg job add <bot repository URL>`. The command
    prints `next: dg job enable <name>` for each job that the repository
