@@ -1054,6 +1054,28 @@ async function handlePwExtCredentialStore(
 	return reply({ ok: true, name });
 }
 
+/** Reads one stored pw/ value for the extension that is about to fill it; only the extension socket gets it, and nothing logs it. */
+async function handlePwExtCredentialRead(
+	ws: ServerWebSocket<SocketState>,
+	frame: Extract<ChatFrame, { type: "pw-ext-credential-read" }>,
+	deps: FrameHandlerDeps,
+): Promise<void> {
+	const reply = (answer: { ok: true; value: string } | { ok: false; error: string }) =>
+		sendFrame(ws, frame.sessionId, { type: "pw-ext-credential-value", requestId: frame.requestId, ...answer });
+	if (!isExtensionPeer(ws))
+		return reply({ ok: false, error: "pw-ext-credential-read is accepted only on the extension socket" });
+	if (deps.registry.get(frame.sessionId)?.state !== "active")
+		return reply({ ok: false, error: "The dg session is not active; nothing was read." });
+	let value: string | undefined;
+	try {
+		value = deps.credentials.getCredential(frame.name)?.value;
+	} catch {
+		return reply({ ok: false, error: "Credential storage failed; check daemon health and encryption key access." });
+	}
+	if (value === undefined) return reply({ ok: false, error: `No stored credential named ${frame.name}.` });
+	return reply({ ok: true, value });
+}
+
 async function handleConfigFrame(
 	ws: ServerWebSocket<SocketState>,
 	frame: Extract<ChatFrame, { type: "config-get" | "config-set" }>,
@@ -1196,6 +1218,8 @@ async function dispatchFrame(
 			return handleConfigFrame(ws, frame, deps);
 		case "pw-ext-credential-store":
 			return handlePwExtCredentialStore(ws, frame, deps);
+		case "pw-ext-credential-read":
+			return handlePwExtCredentialRead(ws, frame, deps);
 		case "pw-ext-stop":
 			if (isExtensionPeer(ws)) revokePwExt(deps, frame.sessionId);
 			return;
