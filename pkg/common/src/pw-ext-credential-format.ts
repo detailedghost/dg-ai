@@ -40,3 +40,38 @@ export function validatePwExtCredentialStored(value: Record<string, unknown>, pa
 	if (value.name !== undefined) requireString(value.name, `${path}.name`);
 	if (value.error !== undefined) requireString(value.error, `${path}.error`, { nonEmpty: true });
 }
+
+/** Splits a stored name pw/<site>/<name> into its parts; throws when it is not one. */
+export function parsePwExtCredentialRef(ref: string): { site: string; name: string } {
+	const [prefix, site, name, ...rest] = ref.split("/");
+	if (prefix !== PW_EXT_CREDENTIAL_PREFIX || site === undefined || name === undefined || rest.length > 0)
+		fail("credential must be a stored name such as pw/example.org/login");
+	pwExtCredentialName(site, name);
+	return { site, name };
+}
+
+/** Checks the extension's request to read one stored pw/ credential. */
+export function validatePwExtCredentialRead(value: Record<string, unknown>, path: string): void {
+	requireString(value.token, `${path}.token`, { nonEmpty: true });
+	requireString(value.requestId, `${path}.requestId`, { nonEmpty: true });
+	if ((value.requestId as string).length > 128) fail(`${path}.requestId is too long`);
+	requireString(value.name, `${path}.name`, { nonEmpty: true });
+	parsePwExtCredentialRef(value.name as string);
+}
+
+/** Checks the daemon's reply to a read frame: exactly one of a value or an error, and no failure message echoes the value. */
+export function validatePwExtCredentialValue(value: Record<string, unknown>, path: string): void {
+	requireString(value.requestId, `${path}.requestId`, { nonEmpty: true });
+	if (typeof value.ok !== "boolean") fail(`${path}.ok must be a boolean`);
+	if (value.ok) {
+		if ((value.value === undefined) || value.error !== undefined) fail(`${path} must hold a value and no error when ok`);
+		try {
+			validateCredentialValue(value.value);
+		} catch {
+			fail(`${path}.value must be a non-empty string within the credential size limit`);
+		}
+		return;
+	}
+	if (value.value !== undefined) fail(`${path} must not hold a value when not ok`);
+	requireString(value.error, `${path}.error`, { nonEmpty: true });
+}

@@ -616,6 +616,27 @@ describe("pw --ext unmask and secret fill", () => {
 	});
 });
 
+describe("pw --ext fill from a stored credential", () => {
+	it.each([
+		{ verb: "fill", target: "f1e2", credential: "pw/example.org/login" },
+		{ verb: "fill", target: "#pw", credential: "pw/example.org/login", tabId: 3 },
+	])("accepts %o", (request) => {
+		expect(validatePwExtRequest(request)).toEqual(request);
+	});
+
+	it.each([
+		[{ verb: "fill", target: "e1", credential: "pw/example.org/login", value: "x" }, "credential"],
+		[{ verb: "fill", target: "e1", credential: "pw/example.org/login", secret: true }, "credential"],
+		[{ verb: "fill", target: "e1", credential: "extension/example.org/login" }, "credential"],
+		[{ verb: "fill", target: "e1", credential: "pw/example.org" }, "credential"],
+		[{ verb: "fill", target: "e1", credential: "pw/example.org/../x" }, "credential"],
+		[{ verb: "fill", target: "e1", credential: "" }, "credential"],
+		[{ verb: "click", target: "e1", credential: "pw/example.org/login" }, "unknown field"],
+	])("rejects %o", (request, message) => {
+		expect(() => validatePwExtRequest(request)).toThrow(message);
+	});
+});
+
 describe("pw --ext dialog", () => {
 	it.each([
 		{ verb: "dialog" },

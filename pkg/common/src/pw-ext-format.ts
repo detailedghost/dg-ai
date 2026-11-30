@@ -17,7 +17,12 @@ import {
 	type PwExtTool,
 	requireTabId,
 } from "./pw-ext-limits";
-import { PW_EXT_CREDENTIAL_NAME, PW_EXT_CREDENTIAL_SOURCES, type PwExtCredentialSource } from "./pw-ext-credential-format";
+import {
+	parsePwExtCredentialRef,
+	PW_EXT_CREDENTIAL_NAME,
+	PW_EXT_CREDENTIAL_SOURCES,
+	type PwExtCredentialSource,
+} from "./pw-ext-credential-format";
 import type { RelayWire } from "./relay-format";
 import { isDgToolName } from "./webmcp-format";
 
@@ -119,6 +124,8 @@ export type PwExtRequest = {
 	args?: Record<string, unknown>;
 	/** fill only: the value is a secret from the CLI's env or stdin; never echoed. */
 	secret?: boolean;
+	/** fill only: a stored name pw/<site>/<name>; the extension reads the value from the daemon, so the request holds no value. */
+	credential?: string;
 	minutes?: number;
 	off?: boolean;
 	/** dialog only: how the page's next alert, confirm or prompt is answered. */
@@ -218,7 +225,7 @@ const FIELDS: Record<Exclude<PwExtVerb, PwExtModuleVerb>, readonly string[]> = {
 	close: ["tabId"],
 	click: ["tabId", "target"],
 	count: ["tabId", "target"],
-	fill: ["tabId", "target", "value", "secret"],
+	fill: ["tabId", "target", "value", "secret", "credential"],
 	press: ["tabId", "key"],
 	unmask: ["tabId", "minutes", "off"],
 	upload: [
@@ -453,7 +460,16 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 		requireString(value.key, `${path}.key`, { nonEmpty: true });
 		if (!parseKeyChord(value.key)) fail(`${path}.key must be a key such as Enter, Tab, a or Shift+Tab`);
 	}
-	if (verb === "fill") {
+	if (verb === "fill" && value.credential !== undefined) {
+		if (value.value !== undefined || value.secret !== undefined)
+			fail(`${path}.credential takes no value and no secret flag`);
+		requireString(value.credential, `${path}.credential`, { nonEmpty: true });
+		try {
+			parsePwExtCredentialRef(value.credential);
+		} catch {
+			fail(`${path}.credential must be a stored name such as pw/example.org/login`);
+		}
+	} else if (verb === "fill") {
 		if (value.secret !== undefined && value.secret !== true) fail(`${path}.secret must be true when set`);
 		requireString(value.value, `${path}.value`);
 		if (bytes(value.value) > PW_EXT_MAX_VALUE_BYTES)

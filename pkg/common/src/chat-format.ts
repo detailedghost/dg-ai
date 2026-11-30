@@ -8,7 +8,12 @@ import {
 import { DgCliError, EXIT_GENERAL_FAILURE } from "./errors";
 import { INBOX_WIRE } from "./inbox-format";
 import { PROTO_WIRE, validateProtoIdentifier } from "./proto-format";
-import { validatePwExtCredentialStore, validatePwExtCredentialStored } from "./pw-ext-credential-format";
+import {
+	validatePwExtCredentialRead,
+	validatePwExtCredentialStore,
+	validatePwExtCredentialStored,
+	validatePwExtCredentialValue,
+} from "./pw-ext-credential-format";
 import type { RELAY_FEATURES } from "./relay-features";
 import {
 	type RelayChatFrame,
@@ -310,6 +315,19 @@ export type ChatFrame =
 			meta: Record<string, unknown>;
 	  })
 	| (Envelope & {
+			type: "pw-ext-credential-read";
+			token: string;
+			requestId: string;
+			name: string;
+	  })
+	| (Envelope & {
+			type: "pw-ext-credential-value";
+			requestId: string;
+			ok: boolean;
+			value?: string;
+			error?: string;
+	  })
+	| (Envelope & {
 			type: "pw-ext-stop";
 			token: string;
 	  })
@@ -355,6 +373,8 @@ const HAND_FRAME_TYPES = [
 	"overwatch-open-result",
 	"pw-ext-credential-store",
 	"pw-ext-credential-stored",
+	"pw-ext-credential-read",
+	"pw-ext-credential-value",
 	"pw-ext-stop",
 ] as const;
 
@@ -370,6 +390,7 @@ const HAND_INBOUND_TYPES = [
 	"config-set",
 	"overwatch-open-result",
 	"pw-ext-credential-store",
+	"pw-ext-credential-read",
 	"pw-ext-stop",
 ] as const;
 
@@ -786,6 +807,12 @@ function validateFrameBody(
 			return;
 		case "pw-ext-credential-stored":
 			validatePwExtCredentialStored(value, path);
+			return;
+		case "pw-ext-credential-read":
+			validatePwExtCredentialRead(value, path);
+			return;
+		case "pw-ext-credential-value":
+			validatePwExtCredentialValue(value, path);
 			return;
 		case "pw-ext-stop":
 			requireString(value.token, `${path}.token`, { nonEmpty: true });

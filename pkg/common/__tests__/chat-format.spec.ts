@@ -411,6 +411,30 @@ function buildPwExtCredentialStoredFrame(overrides: Record<string, unknown> = {}
 	};
 }
 
+function buildPwExtCredentialReadFrame(overrides: Record<string, unknown> = {}) {
+	return {
+		type: "pw-ext-credential-read" as const,
+		sessionId: "session-a",
+		token: "token-a",
+		protocolVersion: CHAT_PROTOCOL_VERSION,
+		requestId: "read-1",
+		name: "pw/example.test/login",
+		...overrides,
+	};
+}
+
+function buildPwExtCredentialValueFrame(overrides: Record<string, unknown> = {}) {
+	return {
+		type: "pw-ext-credential-value" as const,
+		sessionId: "session-a",
+		protocolVersion: CHAT_PROTOCOL_VERSION,
+		requestId: "read-1",
+		ok: true,
+		value: "fake-marker-value-for-tests",
+		...overrides,
+	};
+}
+
 function buildPwExtStopFrame(overrides: Record<string, unknown> = {}) {
 	return {
 		type: "pw-ext-stop" as const,
@@ -476,6 +500,8 @@ const FRAME_FIXTURES: ReadonlyArray<[string, () => Record<string, unknown>]> = [
 	["overwatch-open-result", buildOverwatchOpenResultFrame],
 	["pw-ext-credential-store", buildPwExtCredentialStoreFrame],
 	["pw-ext-credential-stored", buildPwExtCredentialStoredFrame],
+	["pw-ext-credential-read", buildPwExtCredentialReadFrame],
+	["pw-ext-credential-value", buildPwExtCredentialValueFrame],
 	["pw-ext-stop", buildPwExtStopFrame],
 ];
 
@@ -869,6 +895,8 @@ const MASTER_CHAT_FRAME_TYPES = [
 	"overwatch-open-result",
 	"pw-ext-credential-store",
 	"pw-ext-credential-stored",
+	"pw-ext-credential-read",
+	"pw-ext-credential-value",
 	"pw-ext-stop",
 ];
 
@@ -888,8 +916,42 @@ const MASTER_INBOUND_FRAME_TYPES = [
 	"config-set",
 	"overwatch-open-result",
 	"pw-ext-credential-store",
+	"pw-ext-credential-read",
 	"pw-ext-stop",
 ];
+
+describe("pw-ext-credential-read and -value frames", () => {
+	it.each([
+		["a name outside pw/", { name: "extension/example.test/login" }],
+		["a name with too few parts", { name: "pw/login" }],
+		["a name with a traversal part", { name: "pw/example.test/../x" }],
+		["an empty name", { name: "" }],
+		["no token", { token: "" }],
+	])("refuses a read with %s", (_label, overrides) => {
+		expect(() => validateChatFrame(buildPwExtCredentialReadFrame(overrides))).toThrow();
+	});
+
+	it("accepts a read of a pw/ name", () => {
+		expect(() => validateChatFrame(buildPwExtCredentialReadFrame())).not.toThrow();
+	});
+
+	it("accepts a value reply and an error reply, and refuses a reply with both or neither", () => {
+		expect(() => validateChatFrame(buildPwExtCredentialValueFrame())).not.toThrow();
+		expect(() => validateChatFrame(buildPwExtCredentialValueFrame({ ok: false, value: undefined, error: "No such credential." }))).not.toThrow();
+		expect(() => validateChatFrame(buildPwExtCredentialValueFrame({ error: "x" }))).toThrow();
+		expect(() => validateChatFrame(buildPwExtCredentialValueFrame({ value: undefined }))).toThrow();
+	});
+
+	it("never repeats the value in a validation message", () => {
+		let message = "";
+		try {
+			validateChatFrame(buildPwExtCredentialValueFrame({ requestId: "" }));
+		} catch (error) {
+			message = String(error);
+		}
+		expect(message).not.toContain("fake-marker-value-for-tests");
+	});
+});
 
 describe("pw-ext-credential-store frame", () => {
 	it.each([
