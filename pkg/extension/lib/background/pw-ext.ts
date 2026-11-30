@@ -1095,12 +1095,12 @@ export function createPwExtHandler({
 		return undefined;
 	}
 
-	const frameGate: FrameGate = async ({ sessionId, tabId, frameId }) => {
+	const frameGate: FrameGate = async ({ sessionId, tabId, frameId, phiSites }) => {
 		const tab = await api.tabs.get(tabId).catch(() => undefined);
 		const frames = await listFrames(api, tabId);
 		const frame = frames.find((entry) => entry.frameId === frameId);
 		if (!tab || !frame) return "frame is gone";
-		return (await frameBlock(sessionId, tab, frame, new Map(frames.map((entry) => [entry.frameId, entry])))) ?? bindFrame(frame);
+		return (await frameBlock(sessionId, tab, frame, new Map(frames.map((entry) => [entry.frameId, entry])), phiSites ?? [])) ?? bindFrame(frame);
 	};
 
 	async function snapshotFrames(
@@ -1157,8 +1157,15 @@ export function createPwExtHandler({
 				frames.map(async (frame, n) => [frame.frameId, reasons[n] ? undefined : await probeFrame(tab, bound(n))] as const),
 			),
 		);
+		const fresh = await Promise.all(
+			frames.map((frame, n) =>
+				n === 0 || reasons[n]
+					? undefined
+					: grants.activeFrame(context.sessionId, { url: effectiveFrameUrl(frame, byId, tab.url), groupId: tab.groupId }),
+			),
+		);
 		const clean1 = (text: string, n: number) =>
-			clean(text, { unmasked: n === 0 ? unmasked : frameGrants[n] !== undefined, secrets });
+			clean(text, { unmasked: n === 0 ? unmasked : fresh[n] !== undefined && frameGrants[n] !== undefined, secrets });
 		const snapshots = results.map((result, n) =>
 			result && "tree" in result ? { tree: clean1(result.tree, n), text: clean1(result.text, n) } : undefined,
 		);
@@ -1925,6 +1932,16 @@ export function createPwExtHandler({
 						return failed(clip(error instanceof Error ? error.message : "dg daemon refused the read.", 300));
 					}
 					if (isPwExtSecretTooShort(value)) return failed(SECRET_TOO_SHORT);
+					const liveTab = await api.tabs.get(tab.id).catch(() => undefined);
+					const stillHeld =
+						liveTab === undefined
+							? undefined
+							: where.frame === undefined
+								? await grants.active(context.sessionId, liveTab)
+								: await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId });
+					if (!stillHeld) return failed(UNMASK_ENDED);
+					held = stillHeld;
+					if (signal?.aborted) return CANCELED;
 					const hold = holdFill(context.sessionId, value);
 					let kept = false;
 					try {
@@ -2229,8 +2246,13 @@ export function createPwExtHandler({
 		});
 	}
 
-	async function runModule(request: ModuleRequest, sessionId: string, signal?: AbortSignal): Promise<PwExtResult> {
-		const at = { sessionId, ...(signal ? { signal } : {}) };
+	async function runModule(
+		request: ModuleRequest,
+		sessionId: string,
+		signal?: AbortSignal,
+		phiSites?: readonly string[],
+	): Promise<PwExtResult> {
+		const at = { sessionId, ...(signal ? { signal } : {}), ...(phiSites ? { phiSites } : {}) };
 		if ((NAVIGATION_VERBS as readonly string[]).includes(request.verb)) return navigation(request as never, at);
 		if ((POINTER_VERBS as readonly string[]).includes(request.verb)) return pointer(request as never, at);
 		if ((INPUT_VERBS as readonly string[]).includes(request.verb)) return input(request, at);
@@ -2267,7 +2289,7 @@ export function createPwExtHandler({
 			if (tab?.url) await assertPageDataAllowed(context.sessionId, tab.url, context.phiSites);
 		}
 		if (signal.aborted) return CANCELED;
-		const result = await runModule(request, context.sessionId, signal);
+		const result = await runModule(request, context.sessionId, signal, context.phiSites);
 		const options = { secrets: await grants.secrets(context.sessionId).catch(() => []) };
 		return result.ok
 			? { ok: true, data: { ...result.data, text: clean(result.data.text, options) } }

@@ -48,7 +48,7 @@ function isPageResult(value: unknown): value is InputPageResult {
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
 export function createInputHandler({ agentTabs, browserApi, frames, frameGate }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
-	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal }): Promise<InputResult> {
+	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
 			request = validate(raw);
@@ -64,7 +64,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate }:
 		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
-		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId });
+		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
 		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		if (context.signal?.aborted) return { ok: false, error: "The request was canceled before it ran." };

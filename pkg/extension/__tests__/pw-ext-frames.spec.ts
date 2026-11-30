@@ -45,6 +45,9 @@ function harness(
 		controller?: AbortController;
 		onAsk?: () => void;
 		credentials?: Record<string, string>;
+		onRead?: () => Promise<void>;
+		onProbe?: () => Promise<void>;
+		phiMarked?: (url: string) => boolean;
 		pageEcho?: boolean;
 		frameList?: { frameId: number; parentFrameId: number; url?: string; documentId?: string }[];
 	} = {},
@@ -70,7 +73,9 @@ function harness(
 	const seen: { frameId: number | undefined; unmasked: unknown; kind: string; until?: unknown; value?: unknown }[] = [];
 	fake.state.script = (details) => {
 		const { target, args, func } = details as { target: { frameIds?: number[] }; args: [Call["action"], unknown]; func: { name: string } };
-		if (func.name === "pwExtFrameProbe") return options.probes?.[target.frameIds?.[0] ?? TOP];
+		if (func.name === "pwExtFrameProbe") {
+			return Promise.resolve(options.onProbe?.()).then(() => options.probes?.[target.frameIds?.[0] ?? TOP]);
+		}
 		if (func.name !== "pwExtPageAction") {
 			if (func.name === "pwExtPointerAction" || func.name === "pwExtInputAction") {
 				const [{ target: ref }] = args as unknown as [{ target?: string }];
@@ -126,6 +131,7 @@ function harness(
 				deleteAsset: async () => undefined,
 				readCredential: async (name: string) => {
 					reads.push(name);
+					await options.onRead?.();
 					const value = options.credentials?.[name];
 					if (value === undefined) throw new Error(`No stored credential named ${name}.`);
 					return value;
@@ -646,5 +652,73 @@ describe("pw --ext fill from a stored credential", () => {
 
 		expect(answer.ok).toBe(false);
 		expect(h.reads).toEqual([]);
+	});
+});
+
+describe("pw --ext round 3", () => {
+	const FRAMES = [
+		{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+		{ frameId: PANEL, parentFrameId: TOP, url: "https://login.example.test/panel" },
+	];
+
+	it.each(["hover", "dblclick", "check", "uncheck"] as const)("refuses %s in a frame on a phiSites site", async (verb) => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+		h.calls.length = 0;
+
+		const answer = await h.run({ verb, target: "f1e1", phiSites: ["https://panel.example.test"] } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("protected site");
+		expect(h.calls).toEqual([]);
+	});
+
+	it("does not fill after the grant ended while the credential was being read", async () => {
+		const h = harness({ credentials: BY_NAME });
+		h.fake.state.frames = FRAMES;
+		await h.run({ verb: "snapshot" });
+		const withRevoke = harness({
+			credentials: BY_NAME,
+			onRead: async () => void (await withRevoke.run({ verb: "unmask", off: true })),
+		});
+		withRevoke.fake.state.frames = FRAMES;
+		await withRevoke.run({ verb: "snapshot" });
+		withRevoke.seen.length = 0;
+
+		const answer = await withRevoke.run(FILL_BY_NAME);
+
+		expect(answer.ok).toBe(false);
+		expect(withRevoke.seen.filter((entry) => entry.kind === "fill")).toEqual([]);
+		expect(everything(withRevoke, answer)).not.toContain(SECRET);
+	});
+
+	it("does not fill the top page after its grant ended while the credential was being read", async () => {
+		const h = harness({
+			credentials: { "pw/example.test/login": SECRET },
+			onRead: async () => void (await h.run({ verb: "unmask", off: true })),
+		});
+		await h.run({ verb: "unmask", minutes: 15 });
+		h.seen.length = 0;
+
+		const answer = await h.run({ verb: "fill", target: "e1", credential: "pw/example.test/login" });
+
+		expect(answer.ok).toBe(false);
+		expect(h.seen.filter((entry) => entry.kind === "fill")).toEqual([]);
+	});
+
+	it("masks an iframe's addresses when its grant ended while the snapshot was pending", async () => {
+		const mail = { ...TREES, [PANEL]: '- link "ada@clinic.test" [ref=f1e1]' };
+		const h = harness({
+			trees: mail,
+			onProbe: async () => void (await h.run({ verb: "unmask", off: true })),
+		});
+		await h.run({ verb: "snapshot" });
+		await h.run(PASSWORD);
+		h.calls.length = 0;
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain('- iframe "Panel":');
+		expect(text).not.toContain("ada@clinic.test");
 	});
 });

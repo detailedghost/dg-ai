@@ -164,7 +164,7 @@ export function matchIframes(
 }
 
 /** A string is the reason the frame may not be used; a binding is the validated document to inject into. */
-export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number }) => Promise<string | FrameBinding>;
+export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number; phiSites?: readonly string[] }) => Promise<string | FrameBinding>;
 
 /** The URL whose site governs a frame; a blank or srcdoc frame takes its parent's. */
 export function effectiveFrameUrl(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>, topUrl: string | undefined): string {
