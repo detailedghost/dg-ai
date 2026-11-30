@@ -29,6 +29,27 @@ function el<T>(selector: string): T {
 	return window.document.querySelector(selector) as unknown as T;
 }
 
+describe("snapshot of iframes", () => {
+	it("marks each visible iframe by its place among all frames and skips hidden ones", () => {
+		page(`
+			<iframe title="Ads" hidden></iframe>
+			<iframe title="Add password" src="https://panel.example.test/"></iframe>
+			<button>Top</button>
+		`);
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toBe('- iframe "Add password" [frame=1]\n- button "Top" [ref=e1]');
+	});
+
+	it("prefixes refs for a frame and keeps the stored key local", () => {
+		page("<button>Save</button>");
+		const result = pwExtPageAction({ kind: "snapshot", refPrefix: "f2" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toBe('- button "Save" [ref=f2e1]');
+		expect(pwExtPageAction({ kind: "click", target: "e1" })).toEqual({ detail: 'clicked button "Save"' });
+	});
+});
+
 describe("snapshot", () => {
 	it("lists roles, names and refs, and redacts secret field values", () => {
 		page(`

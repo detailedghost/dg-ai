@@ -73,6 +73,14 @@ import { forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim } from "./dia
 import { createSessionControl, stopExpired, type SessionControl } from "./session-control";
 import { fitPreviewDataUrl } from "./proto";
 import type { RelayHandler } from "./relay-dispatch";
+import {
+	createFrameRegistry,
+	type FramesApi,
+	frameTarget,
+	inFrame,
+	listFrames,
+	namedBy,
+} from "./frames";
 import { createInputHandler } from "./pw-verbs/input";
 import { createNavigationHandler } from "./pw-verbs/navigation";
 import { createPageVerbHandler } from "./pw-verbs/page";
@@ -113,7 +121,7 @@ type TabEvent<T> = {
 };
 
 /** Promise-based Chromium MV3 surface the handler needs. */
-export type PwExtBrowserApi = AgentTabsBrowserApi & {
+export type PwExtBrowserApi = AgentTabsBrowserApi & FramesApi & {
 	windows: {
 		update(
 			windowId: number,
@@ -131,7 +139,7 @@ export type PwExtBrowserApi = AgentTabsBrowserApi & {
 	};
 	scripting: {
 		executeScript(details: {
-			target: { tabId: number };
+			target: { tabId: number; frameIds?: number[] };
 			world?: "MAIN" | "ISOLATED";
 			injectImmediately?: boolean;
 			func: (...args: never[]) => unknown;
@@ -304,6 +312,8 @@ class Refusal extends Error {}
 class PageError extends Error {}
 
 const MAX_PAGE_RESULT_CHARS = 150_000;
+const MAX_SNAPSHOT_TREE_CHARS = 100_000;
+const MAX_SNAPSHOT_TEXT_CHARS = 40_000;
 const PAGE_RESULT_KEYS = [
 	["tree", "text"],
 	["detail"],
@@ -733,9 +743,10 @@ export function createPwExtHandler({
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "openSite">>;
 	agentWindows?: Pick<AgentWindows, "openAgentWindow">;
 }) {
+	const frameRegistry = createFrameRegistry();
 	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs });
-	const pointer = createPointerHandler({ browserApi: api as never, agentTabs });
-	const input = createInputHandler({ browserApi: api as never, agentTabs });
+	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, frames: frameRegistry });
+	const input = createInputHandler({ browserApi: api as never, agentTabs, frames: frameRegistry });
 	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control });
 	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control });
 	type Running = { controller: AbortController; stopped(): void };
@@ -1012,16 +1023,81 @@ export function createPwExtHandler({
 		};
 	}
 
-	async function inPage(tab: LiveTab, action: PwExtPageAction, unmasked = false, secrets: string[] = []) {
-		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+	async function runIn(
+		tab: LiveTab,
+		action: PwExtPageAction,
+		frameId: number | undefined,
+		unmasked: boolean,
+		secrets: string[],
+	): Promise<PwExtPageResult> {
 		const [frame] = await beforeDeadline(
 			api.scripting.executeScript({
-				target: { tabId: tab.id },
+				target: inFrame(tab.id, frameId),
 				func: pwExtPageAction,
-				args: [action, tab.url as string, unmasked, secrets, Date.now() + pageDeadlineMs],
+				args: [action, frameId === undefined ? (tab.url as string) : undefined, unmasked, secrets, Date.now() + pageDeadlineMs],
 			}),
 		);
 		return pageResult(frame?.result);
+	}
+
+	async function snapshotFrames(tab: LiveTab, unmasked: boolean, secrets: string[]): Promise<PwExtPageResult> {
+		const listed = await listFrames(api, tab.id);
+		const frames = listed.length > 0 ? listed : [{ frameId: 0, parentFrameId: -1 }];
+		frameRegistry.remember(
+			tab.id,
+			frames.map((frame) => frame.frameId),
+		);
+		const results = await Promise.all(
+			frames.map((frame, n) =>
+				n === 0
+					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets)
+					: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, frame.frameId, unmasked, secrets).catch((error: unknown) => {
+							if (error instanceof Refusal) throw error;
+							return undefined;
+						}),
+			),
+		);
+		const top = results[0];
+		if (!top || !("tree" in top)) return top ?? { error: "The page returned an unexpected result." };
+		const snapshots = results.map((result) => (result && "tree" in result ? result : undefined));
+		const childrenOf = (n: number) =>
+			frames.flatMap((frame, index) => (index > 0 && frame.parentFrameId === frames[n]?.frameId ? [index] : []));
+		const treeOf = (n: number): string => {
+			const children = childrenOf(n);
+			return (snapshots[n]?.tree ?? "")
+				.split("\n")
+				.flatMap((line) => {
+					const marked = /^(\s*- iframe.*?) \[frame=(\d+)\]$/.exec(line);
+					if (!marked) return [line];
+					const child = children[Number(marked[2])];
+					const inner = child === undefined ? "" : treeOf(child);
+					if (!inner) return [marked[1] as string];
+					const pad = `${/^\s*/.exec(line)?.[0] ?? ""}  `;
+					return [`${marked[1]}:`, ...inner.split("\n").map((row) => pad + row)];
+				})
+				.join("\n");
+		};
+		const framed = snapshots.flatMap((snapshot, n) => (n > 0 && snapshot?.text ? [`[frame f${n}]\n${snapshot.text}`] : []));
+		return {
+			tree: treeOf(0).slice(0, MAX_SNAPSHOT_TREE_CHARS),
+			text: [top.text, ...framed].filter(Boolean).join("\n\n").slice(0, MAX_SNAPSHOT_TEXT_CHARS),
+		};
+	}
+
+	async function inPage(tab: LiveTab, action: PwExtPageAction, unmasked = false, secrets: string[] = []) {
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets);
+		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets);
+		const located = frameTarget(frameRegistry, tab.id, action.target);
+		if (!located.ok) return { error: located.error };
+		if (located.frameId === undefined) return runIn(tab, action, undefined, unmasked, secrets);
+		try {
+			const result = await runIn(tab, { ...action, target: located.target }, located.frameId, unmasked, secrets);
+			return "error" in result ? { error: namedBy(result.error, located.target, action.target) } : result;
+		} catch (error) {
+			if (error instanceof Refusal) throw error;
+			return { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
+		}
 	}
 
 	async function dialogs(

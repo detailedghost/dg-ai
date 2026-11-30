@@ -1,6 +1,7 @@
 import type { PwExtResponse } from "@dg/common";
 import type { PointerRequest, PointerResult } from "@dg/common/pw-ext-verbs/pointer";
 import type { AgentTabs } from "../agent-tabs";
+import { FRAME_REF, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
 import { guardedTab } from "../tab-guards";
 
 type Result = { ok: true; data: PwExtResponse } | { ok: false; error: string };
@@ -18,7 +19,7 @@ type PointerBrowserApi = {
 	};
 	scripting: {
 		executeScript(details: {
-			target: { tabId: number };
+			target: { tabId: number; frameIds?: number[] };
 			func: (...args: never[]) => unknown;
 			args: unknown[];
 		}): Promise<Array<{ result?: unknown }>>;
@@ -27,7 +28,7 @@ type PointerBrowserApi = {
 
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
-export function pwExtPointerAction(action: PointerAction, expectUrl: string): PointerResult {
+export function pwExtPointerAction(action: PointerAction, expectUrl?: string): PointerResult {
 	const doc = document;
 	const win = doc.defaultView as unknown as Window & Record<symbol, unknown>;
 	const g = win as unknown as typeof globalThis;
@@ -97,7 +98,7 @@ export function pwExtPointerAction(action: PointerAction, expectUrl: string): Po
 		return { el: doc.elementFromPoint(at.x, at.y) ?? doc.body, at };
 	};
 
-	if (doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	if (expectUrl !== undefined && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 
 	switch (action.kind) {
 		case "hover": {
@@ -199,23 +200,40 @@ function actionOf(request: PointerRequest): PointerAction {
 export function createPointerHandler({
 	browserApi: api,
 	agentTabs,
+	frames,
 }: {
 	browserApi: PointerBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
+	frames?: FrameRegistry;
 }) {
 	return async function handlePointer(request: PointerRequest, context: { sessionId: string }): Promise<Result> {
 		const { sessionId } = context;
 		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
-		const [frame] = await api.scripting.executeScript({
-			target: { tabId },
-			func: pwExtPointerAction,
-			args: [actionOf(request), tab.url],
-		});
+		const action = actionOf(request);
+		if (action.kind === "drag" && (FRAME_REF.test(action.target) || FRAME_REF.test(action.to)))
+			return { ok: false, error: "pw --ext drag does not take refs inside an iframe." };
+		const ref = "target" in action ? action.target : undefined;
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
+		if (located && !located.ok) return { ok: false, error: located.error };
+		const frameId = located?.frameId;
+		const sent = located && "target" in action ? { ...action, target: located.target } : action;
+		let frame: { result?: unknown } | undefined;
+		try {
+			[frame] = await api.scripting.executeScript({
+				target: inFrame(tabId, frameId),
+				func: pwExtPointerAction,
+				args: [sent, frameId === undefined ? tab.url : undefined],
+			});
+		} catch (error) {
+			if (frameId === undefined) throw error;
+			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+		}
 		const result = frame?.result as PointerResult | undefined;
 		if (!result) return { ok: false, error: "The page returned an unexpected result." };
-		if ("error" in result) return { ok: false, error: result.error };
+		if ("error" in result)
+			return { ok: false, error: located?.ok && ref !== undefined ? namedBy(result.error, located.target, ref) : result.error };
 		return { ok: true, data: { text: ["### Result", result.detail].join("\n") } };
 	};
 }

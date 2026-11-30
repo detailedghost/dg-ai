@@ -1,5 +1,5 @@
 export type PwExtPageAction =
-	| { kind: "snapshot" }
+	| { kind: "snapshot"; refPrefix?: string }
 	| { kind: "click"; target: string }
 	| { kind: "count"; target: string }
 	| { kind: "fill"; target: string; value: string; secret?: boolean; until?: number }
@@ -316,10 +316,11 @@ export function pwExtPageAction(
 		return false;
 	};
 
-	const snapshot = (): PwExtPageResult => {
+	const snapshot = (refPrefix = ""): PwExtPageResult => {
 		const refs = new Map<string, Element>();
 		win[REFS] = refs;
 		const lines: string[] = [];
+		const frameElements = Array.from(doc.querySelectorAll("iframe,frame"));
 		let nodes = 0;
 		const walk = (parent: Element, depth: number): void => {
 			for (const child of Array.from(parent.children)) {
@@ -327,6 +328,14 @@ export function pwExtPageAction(
 				if (["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"].includes(child.tagName))
 					continue;
 				if (hidden(child)) continue;
+				if (child.tagName === "IFRAME" || child.tagName === "FRAME") {
+					nodes++;
+					const title = squash(child.getAttribute("title") ?? child.getAttribute("name") ?? "");
+					lines.push(
+						`${"  ".repeat(depth)}- iframe${title ? ` "${title.replaceAll('"', '\\"')}"` : ""} [frame=${frameElements.indexOf(child)}]`,
+					);
+					continue;
+				}
 				const r = role(child);
 				if (!r || depth >= DEPTH_MAX) {
 					walk(child, depth);
@@ -344,7 +353,7 @@ export function pwExtPageAction(
 				if (INTERACTIVE.has(r)) {
 					const ref = `e${refs.size + 1}`;
 					refs.set(ref, child);
-					line += ` [ref=${ref}]`;
+					line += ` [ref=${refPrefix}${ref}]`;
 				}
 				if (
 					(r === "textbox" || r === "searchbox" || r === "combobox") &&
@@ -850,7 +859,7 @@ export function pwExtPageAction(
 	const run = (): PwExtPageResult => {
 		switch (action.kind) {
 			case "snapshot":
-				return snapshot();
+				return snapshot(action.refPrefix);
 			case "click":
 				return click(action.target);
 			case "count":

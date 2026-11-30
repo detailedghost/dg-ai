@@ -124,6 +124,7 @@ export function createFakeBrowser(
 		capture: "data:image/jpeg;base64,AAAA",
 		pendingActivations: [] as Array<{ tabId: number; windowId: number }>,
 		duringCapture: undefined as (() => void) | undefined,
+		frames: undefined as { frameId: number; parentFrameId: number; url?: string }[] | undefined,
 		script: ((_details: unknown): unknown => undefined) as (
 			details: unknown,
 		) => unknown,
@@ -324,9 +325,15 @@ export function createFakeBrowser(
 				return { ...group };
 			}),
 		},
+		webNavigation: {
+			getAllFrames: mock(async (_details: { tabId: number }) => state.frames),
+		},
 		scripting: {
 			executeScript: mock(async (details: unknown) => [
-				{ frameId: 0, result: await state.script(details) },
+				{
+					frameId: (details as { target?: { frameIds?: number[] } }).target?.frameIds?.[0] ?? 0,
+					result: await state.script(details),
+				},
 			]),
 		},
 		storage: {

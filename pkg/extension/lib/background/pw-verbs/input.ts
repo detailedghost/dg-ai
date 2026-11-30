@@ -1,5 +1,6 @@
 import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext-verbs/input";
 import type { BrowserTab } from "@/lib/background/agent-tabs";
+import { type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
 import { guardedTab } from "@/lib/background/tab-guards";
 
 export type InputPageAction =
@@ -18,9 +19,9 @@ export type InputDeps = {
 		tabs: { get(tabId: number): Promise<BrowserTab> };
 		scripting: {
 			executeScript(injection: {
-				target: { tabId: number };
+				target: { tabId: number; frameIds?: number[] };
 				func: typeof pwExtInputAction;
-				args: [InputPageAction, string];
+				args: [InputPageAction, string | undefined];
 			}): Promise<{ result?: unknown }[]>;
 		};
 	};
@@ -46,7 +47,7 @@ function isPageResult(value: unknown): value is InputPageResult {
 }
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
-export function createInputHandler({ agentTabs, browserApi }: InputDeps) {
+export function createInputHandler({ agentTabs, browserApi, frames }: InputDeps & { frames?: FrameRegistry }) {
 	return async function handleInput(raw: unknown, { sessionId }: { sessionId: string }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
@@ -57,21 +58,33 @@ export function createInputHandler({ agentTabs, browserApi }: InputDeps) {
 		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
-		const [frame] = await browserApi.scripting.executeScript({
-			target: { tabId },
-			func: pwExtInputAction,
-			args: [pageAction(request), tab.url],
-		});
+		const action = pageAction(request);
+		const ref = "target" in action ? action.target : undefined;
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
+		if (located && !located.ok) return { ok: false, error: located.error };
+		const frameId = located?.frameId;
+		const sent = located && "target" in action ? { ...action, target: located.target } : action;
+		let frame: { result?: unknown } | undefined;
+		try {
+			[frame] = await browserApi.scripting.executeScript({
+				target: inFrame(tabId, frameId),
+				func: pwExtInputAction,
+				args: [sent, frameId === undefined ? tab.url : undefined],
+			});
+		} catch (error) {
+			if (frameId === undefined) throw error;
+			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+		}
 		const result = frame?.result;
 		if (!isPageResult(result)) return { ok: false, error: "The page returned an unexpected result." };
 		return "error" in result
-			? { ok: false, error: result.error }
+			? { ok: false, error: located?.ok && ref !== undefined ? namedBy(result.error, located.target, ref) : result.error }
 			: { ok: true, data: { text: `### Result\n${result.detail}` } };
 	};
 }
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
-export function pwExtInputAction(action: InputPageAction, expectUrl: string): InputPageResult {
+export function pwExtInputAction(action: InputPageAction, expectUrl?: string): InputPageResult {
 	const doc = document;
 	const win = doc.defaultView as unknown as typeof globalThis & Record<symbol, unknown>;
 	const REFS = Symbol.for("dg.pwExt.refs");
@@ -212,7 +225,7 @@ export function pwExtInputAction(action: InputPageAction, expectUrl: string): In
 		return { detail: down ? `pressed ${key} down on ${label}` : `released ${key} on ${label}` };
 	};
 
-	if (doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	if (expectUrl !== undefined && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	switch (action.kind) {
 		case "check":
 			return setChecked(action.target, true);
