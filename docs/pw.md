@@ -144,6 +144,7 @@ popup.
 | `press <key>` | write | Presses a key on the focused element, or on the page when nothing has focus: `Enter`, `Escape`, `Tab`, `ArrowDown`, `Backspace`, a plain character such as `a`, or a chord such as `Shift+Tab` or `Control+a`. Enter in a form field submits the form when the page does not handle the key |
 | `fill <ref or selector> --value-env NAME` | write | Sets a password or secret field in one step from the CLI environment variable `NAME`. Needs `unmask` |
 | `fill <ref or selector> --value-stdin` | write | Same, but reads the value from stdin. Needs `unmask` |
+| `fill <ref or selector> --credential pw/<site>/<name>` | write | Fills a password from a stored credential. The agent sends only the name and never holds the value. The credential's site must equal the field's own site, and the field's page or iframe needs an unmask grant, which the browser asks for |
 | `unmask [--minutes N]` | write | Asks you for a time-boxed unmask of the selected tab's origin. `N` is 1 to 60, default 15. `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input |
 | `call <tool> <json-args>` | write | Web MCP bridge: runs one WebMCP tool of the page under Web MCP approvals |
@@ -284,6 +285,16 @@ Rules:
   not the top page or other origins, and a grant on the top page never covers
   an iframe. Each frame is also checked for protected sites and allowed sites on
   its own URL. A frame that fails is not read and shows `[not read: <reason>]`.
+- `fill <ref> --credential pw/<site>/<name>` is the path where the agent never
+  holds the password. You store it yourself with a hidden prompt, for example
+  `dg credentials set pw/<site>/<name>`. The CLI sends only the name: no env
+  variable, no stdin, no value argument. The extension refuses unless the name's
+  `<site>` is the registrable domain of the page or iframe that holds the field,
+  and the error names both sites. It then needs the unmask grant of that
+  document, asked of you as for an iframe. Only then the extension asks dg daemon
+  for that one value over the pairing link. The value goes to the page and is
+  masked everywhere else. The reply says only `filled <field>`. See
+  [ADR 0062](adr/0062-pw-ext-iframes-and-fill-from-a-stored-credential.md).
 - A secret value never goes in argv. Use `fill <target> --value-env NAME` or
   `--value-stdin`. The value must have at least 4 characters. It is removed from
   all output, and the result says only `filled <field>`. Without a grant, the

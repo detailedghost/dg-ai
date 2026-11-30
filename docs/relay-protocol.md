@@ -134,6 +134,10 @@ Requires dg-ai-extension 8.0.0 or newer, the first release that understands `phi
 
 `cli-pw-ext-result`: `sessionId`, `requestId`, and `ok: true` with `data`, or `ok: false` with `error`.
 
+`pw-ext-credential-read`: inbound, from the extension only. It has the envelope fields and `token`, `requestId` and `name`. The `name` must be `pw/<site>/<name>`; any other name is rejected by the validator. The daemon answers only on the extension socket of an active session. The extension sends it just before it fills a password from `fill --credential`, after it has checked the site binding and the grant of the target document.
+
+`pw-ext-credential-value`: outbound, the reply to a read. It has `requestId`, `ok`, and exactly one of `value` (when `ok`) or `error`. It goes to the asking extension socket only. The daemon never sends it to a CLI socket, never logs it, and never puts the value in an error. A `fill` request that names a credential has a `credential` field and no `value` and no `secret`, so the relayed request holds no secret.
+
 `pw-ext-stop`: inbound, from the extension only. It has the envelope fields (`sessionId`, `token`, `protocolVersion`) and no others. The extension sends it when the person clicks Stop for a session, and again on each new socket for every Stop younger than 24 hours. The daemon then refuses each later `cli-pw-ext-request` for that session with `ok: false` and an error that starts `The person clicked Stop in the browser`. A frame from a socket that is not the extension, or with a wrong token, changes nothing. The daemon holds the revoked ids in memory and drops one when its session closes. Session ids come from `randomUUID`, so a dropped id never returns. The extension keeps its own record of a Stop for 24 hours, so expiry there only frees memory. A hand-written frame has no fixture, like `connect`.
 
 ## Fixtures
