@@ -271,7 +271,8 @@ Rules:
 - While a grant holds, on that origin only and in that session's agent tab group
   only, email addresses show unmasked and `fill` may set a password or
   secret field. Tokens, API keys, JWTs and `password=` values stay masked.
-- The grant ends at its time, on `unmask --off`, or when the tab group changes
+- The grant ends at its time, on `unmask --off` (which ends the page grant and
+  every iframe grant of the tab group), or when the tab group changes
   or closes. It never covers a mailbox origin or a browser-internal page. An
   extension that does not list `unmask` in its `pwExtVerbs` handshake refuses the
   verb at once.

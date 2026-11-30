@@ -19,7 +19,7 @@ type PointerBrowserApi = {
 	};
 	scripting: {
 		executeScript(details: {
-			target: { tabId: number; frameIds?: number[] };
+			target: { tabId: number; frameIds?: number[]; documentIds?: string[] };
 			func: (...args: never[]) => unknown;
 			args: unknown[];
 		}): Promise<Array<{ result?: unknown }>>;
@@ -208,7 +208,7 @@ export function createPointerHandler({
 	frames?: FrameRegistry;
 	frameGate?: FrameGate;
 }) {
-	return async function handlePointer(request: PointerRequest, context: { sessionId: string }): Promise<Result> {
+	return async function handlePointer(request: PointerRequest, context: { sessionId: string; signal?: AbortSignal }): Promise<Result> {
 		const { sessionId } = context;
 		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return { ok: false, error: found.error };
@@ -220,15 +220,17 @@ export function createPointerHandler({
 		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
-		const blocked = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId });
-		if (blocked) return { ok: false, error: `${ref} is in a frame pw --ext may not use (${blocked}). Nothing ran.` };
+		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId });
+		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
+		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+		if (context.signal?.aborted) return { ok: false, error: "The request was canceled before it ran." };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
 		let frame: { result?: unknown } | undefined;
 		try {
 			[frame] = await api.scripting.executeScript({
-				target: inFrame(tabId, frameId),
+				target: inFrame(tabId, gated),
 				func: pwExtPointerAction,
-				args: [sent, frameId === undefined ? tab.url : null],
+				args: [sent, gated === undefined ? tab.url : gated.url || null],
 			});
 		} catch (error) {
 			if (frameId === undefined) throw error;

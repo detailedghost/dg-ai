@@ -74,8 +74,10 @@ import { createSessionControl, stopExpired, type SessionControl } from "./sessio
 import { fitPreviewDataUrl } from "./proto";
 import type { RelayHandler } from "./relay-dispatch";
 import {
+	bindFrame,
 	createFrameRegistry,
 	effectiveFrameUrl,
+	type FrameBinding,
 	type FrameGate,
 	type FrameInfo,
 	type FrameProbe,
@@ -146,7 +148,7 @@ export type PwExtBrowserApi = AgentTabsBrowserApi & FramesApi & {
 	};
 	scripting: {
 		executeScript(details: {
-			target: { tabId: number; frameIds?: number[] };
+			target: { tabId: number; frameIds?: number[]; documentIds?: string[] };
 			world?: "MAIN" | "ISOLATED";
 			injectImmediately?: boolean;
 			func: (...args: never[]) => unknown;
@@ -396,6 +398,10 @@ export type PwExtContext = {
 	/** Sends a captured value to dg daemon's credential store and resolves to its store name; the value goes nowhere else. */
 	storeCredential(entry: { site: string; name: string; value: string; meta: Record<string, unknown> }): Promise<string>;
 };
+
+/** A snapshot of several frames whose parts are masked already, each by its own frame's grant. */
+type Framed = { tree: string; text: string; cleaned: true };
+const isFramed = (value: unknown): value is Framed => typeof value === "object" && value !== null && "cleaned" in value;
 
 function pageResult(raw: unknown): PwExtPageResult {
 	const fail = () => {
@@ -1034,26 +1040,28 @@ export function createPwExtHandler({
 	async function runIn(
 		tab: LiveTab,
 		action: PwExtPageAction,
-		frameId: number | undefined,
+		frame: FrameBinding | undefined,
 		unmasked: boolean,
 		secrets: string[],
 	): Promise<PwExtPageResult> {
-		const [frame] = await beforeDeadline(
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		const [injected] = await beforeDeadline(
 			api.scripting.executeScript({
-				target: inFrame(tab.id, frameId),
+				target: inFrame(tab.id, frame),
 				func: pwExtPageAction,
-				args: [action, frameId === undefined ? (tab.url as string) : null, unmasked, secrets, Date.now() + pageDeadlineMs],
+				args: [action, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs],
 			}),
 		);
-		return pageResult(frame?.result);
+		return pageResult(injected?.result);
 	}
 
-	async function probeFrame(tab: LiveTab, frameId: number | undefined): Promise<FrameProbe | undefined> {
+	async function probeFrame(tab: LiveTab, frame: FrameBinding | undefined): Promise<FrameProbe | undefined> {
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		try {
-			const [frame] = await beforeDeadline(
-				api.scripting.executeScript({ target: inFrame(tab.id, frameId), func: pwExtFrameProbe, args: [] }),
+			const [injected] = await beforeDeadline(
+				api.scripting.executeScript({ target: inFrame(tab.id, frame), func: pwExtFrameProbe, args: [] }),
 			);
-			return isFrameProbe(frame?.result) ? frame.result : undefined;
+			return isFrameProbe(injected?.result) ? injected.result : undefined;
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
 			return undefined;
@@ -1087,7 +1095,7 @@ export function createPwExtHandler({
 		const frames = await listFrames(api, tabId);
 		const frame = frames.find((entry) => entry.frameId === frameId);
 		if (!tab || !frame) return "frame is gone";
-		return frameBlock(sessionId, tab, frame, new Map(frames.map((entry) => [entry.frameId, entry])));
+		return (await frameBlock(sessionId, tab, frame, new Map(frames.map((entry) => [entry.frameId, entry])))) ?? bindFrame(frame);
 	};
 
 	async function snapshotFrames(
@@ -1095,7 +1103,7 @@ export function createPwExtHandler({
 		unmasked: boolean,
 		secrets: string[],
 		context: PhiScoped<PwExtContext>,
-	): Promise<PwExtPageResult> {
+	): Promise<PwExtPageResult | Framed> {
 		const listed = await listFrames(api, tab.id);
 		const frames: FrameInfo[] = listed.length > 0 ? listed : [{ frameId: 0, parentFrameId: -1 }];
 		const byId = new Map(frames.map((frame) => [frame.frameId, frame]));
@@ -1117,16 +1125,17 @@ export function createPwExtHandler({
 			frames.map((frame, n) =>
 				n === 0 || reasons[n]
 					? undefined
-					: grants.active(context.sessionId, { url: effectiveFrameUrl(frame, byId, tab.url), groupId: tab.groupId }),
+					: grants.activeFrame(context.sessionId, { url: effectiveFrameUrl(frame, byId, tab.url), groupId: tab.groupId }),
 			),
 		);
+		const bound = (n: number) => (n === 0 ? undefined : bindFrame(frames[n] as FrameInfo));
 		const results = await Promise.all(
-			frames.map((frame, n) =>
+			frames.map((_, n) =>
 				n === 0
 					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets)
 					: reasons[n]
 						? undefined
-						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, frame.frameId, frameGrants[n] !== undefined, secrets).catch(
+						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, bound(n), frameGrants[n] !== undefined, secrets).catch(
 								(error: unknown) => {
 									if (error instanceof Refusal) throw error;
 									return undefined;
@@ -1140,12 +1149,14 @@ export function createPwExtHandler({
 			frames.length === 1
 				? []
 				: await Promise.all(
-						frames.map(
-							async (frame, n) => [frame.frameId, reasons[n] ? undefined : await probeFrame(tab, n === 0 ? undefined : frame.frameId)] as const,
-						),
-					),
+				frames.map(async (frame, n) => [frame.frameId, reasons[n] ? undefined : await probeFrame(tab, bound(n))] as const),
+			),
 		);
-		const snapshots = results.map((result) => (result && "tree" in result ? result : undefined));
+		const clean1 = (text: string, n: number) =>
+			clean(text, { unmasked: n === 0 ? unmasked : frameGrants[n] !== undefined, secrets });
+		const snapshots = results.map((result, n) =>
+			result && "tree" in result ? { tree: clean1(result.tree, n), text: clean1(result.text, n) } : undefined,
+		);
 		const texts: string[] = [];
 		const treeOf = (n: number): string => {
 			const children = frames.filter((frame, index) => index > 0 && frame.parentFrameId === frames[n]?.frameId);
@@ -1174,18 +1185,35 @@ export function createPwExtHandler({
 		const tree = treeOf(0);
 		return {
 			tree: tree.slice(0, MAX_SNAPSHOT_TREE_CHARS),
-			text: [top.text, ...texts].filter(Boolean).join("\n\n").slice(0, MAX_SNAPSHOT_TEXT_CHARS),
+			text: [snapshots[0]?.text ?? "", ...texts].filter(Boolean).join("\n\n").slice(0, MAX_SNAPSHOT_TEXT_CHARS),
+			cleaned: true,
 		};
 	}
 
-	/** Asks the person to let the agent fill a password in this frame; the grant is for the frame's own origin only. */
-	async function askFrameUnmask(
-		tab: LiveTab,
-		frame: FrameInfo,
-		frameUrl: string,
-		context: PhiScoped<PwExtContext>,
-	): Promise<UnmaskGrant | undefined> {
-		const origin = new URL(frameUrl).origin;
+	type Destination =
+		| { ok: true; frame: FrameBinding | undefined; target: string; url: string; grant?: UnmaskGrant }
+		| { ok: false; error: string };
+
+	/** Resolves a target to the document it lives in, after the frame checks; a frame grant is found, not asked for. */
+	async function destinationOf(tab: LiveTab, target: string, context: PhiScoped<PwExtContext>): Promise<Destination> {
+		const located = frameTarget(frameRegistry, tab.id, target);
+		if (!located.ok) return { ok: false, error: located.error };
+		if (located.frameId === undefined) return { ok: true, frame: undefined, target, url: tab.url as string };
+		const notFound = { ok: false as const, error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
+		const frames = await listFrames(api, tab.id);
+		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
+		const frame = byId.get(located.frameId);
+		if (!frame) return notFound;
+		const block = await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
+		if (block) return { ok: false, error: `${target} is in a frame pw --ext may not use (${block}). Nothing ran.` };
+		const url = effectiveFrameUrl(frame, byId, tab.url);
+		const grant = await grants.activeFrame(context.sessionId, { url, groupId: tab.groupId });
+		return { ok: true, frame: bindFrame(frame), target: located.target, url, ...(grant ? { grant } : {}) };
+	}
+
+	/** Asks the person to let the agent fill a password in this frame; the grant covers the frame's own origin only. */
+	async function askFrameUnmask(tab: LiveTab, frame: FrameBinding, url: string, context: PhiScoped<PwExtContext>): Promise<UnmaskGrant | undefined> {
+		const origin = new URL(url).origin;
 		const answer = await (approvals ?? browserApprovals()).request({
 			title: "Let the agent fill a password in an iframe?",
 			origin,
@@ -1196,22 +1224,24 @@ export function createPwExtHandler({
 				`Tab group: ${groupTitle(context)}`,
 				`Lets the agent fill password fields inside this iframe, from a value it never echoes. The password goes to ${origin}.`,
 				"Shows email addresses in pw --ext output from this iframe's site. It does not reach the top page or other frames.",
-				`Ends in ${PW_EXT_UNMASK_DEFAULT_MINUTES} minutes or when the agent's tab group closes.`,
+				`Ends in ${PW_EXT_UNMASK_DEFAULT_MINUTES} minutes, on pw --ext unmask --off, or when the agent's tab group closes.`,
 			],
 		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (answer !== "allow") return undefined;
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
-		const listedNow = await listFrames(api, tab.id);
-		const same = listedNow.find((entry) => entry.frameId === frame.frameId);
+		const listed = await listFrames(api, tab.id);
+		const same = listed.find((entry) => entry.frameId === frame.frameId && entry.documentId === frame.documentId);
+		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
 		const stillThere =
 			live !== undefined &&
 			live.groupId === tab.groupId &&
 			live.url === tab.url &&
 			same !== undefined &&
-			new URL(effectiveFrameUrl(same, new Map(listedNow.map((entry) => [entry.frameId, entry])), live.url)).origin === origin;
+			new URL(effectiveFrameUrl(same, byId, live.url)).origin === origin;
 		if (!stillThere) throw new Refusal("The frame changed while the approval was open; nothing was filled. Retry.");
-		const granted = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000 };
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		const granted: UnmaskGrant = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000, frame: true };
 		await grants.grant(context.sessionId, granted);
 		return granted;
 	}
@@ -1226,35 +1256,29 @@ export function createPwExtHandler({
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets, context);
 		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets);
-		const located = frameTarget(frameRegistry, tab.id, action.target);
-		if (!located.ok) return { error: located.error };
-		if (located.frameId === undefined) return runIn(tab, action, undefined, unmasked, secrets);
-		const notFound = { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
-		const frames = await listFrames(api, tab.id);
-		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
-		const frame = byId.get(located.frameId);
-		if (!frame) return notFound;
-		const block = await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
-		if (block) return { error: `${action.target} is in a frame pw --ext may not use (${block}). Nothing ran.` };
-		const frameUrl = effectiveFrameUrl(frame, byId, tab.url);
-		let grant = await grants.active(context.sessionId, { url: frameUrl, groupId: tab.groupId });
-		if (action.kind === "fill" && action.secret && !grant) grant = await askFrameUnmask(tab, frame, frameUrl, context);
-		if (action.kind === "fill" && action.secret && !grant) return { error: FRAME_UNMASK_DENIED };
+		const where = await destinationOf(tab, action.target, context);
+		if (!where.ok) return { error: where.error };
+		if (where.frame === undefined) return runIn(tab, action, undefined, unmasked, secrets);
+		let grant = where.grant;
+		if (action.kind === "fill" && action.secret && !grant) {
+			grant = await askFrameUnmask(tab, where.frame, where.url, context);
+			if (!grant) return { error: FRAME_UNMASK_DENIED };
+		}
 		const sent: PwExtPageAction =
 			action.kind === "fill"
 				? {
 						kind: "fill",
-						target: located.target,
+						target: where.target,
 						value: action.value,
 						...(action.secret ? { secret: true, ...(grant ? { until: grant.until } : {}) } : {}),
 					}
-				: { ...action, target: located.target };
+				: { ...action, target: where.target };
 		try {
-			const result = await runIn(tab, sent, located.frameId, grant !== undefined, secrets);
-			return "error" in result ? { error: namedBy(result.error, located.target, action.target) } : result;
+			const result = await runIn(tab, sent, where.frame, grant !== undefined, secrets);
+			return "error" in result ? { error: namedBy(result.error, where.target, action.target) } : result;
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
-			return notFound;
+			return { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
 		}
 	}
 
@@ -1454,8 +1478,8 @@ export function createPwExtHandler({
 			case "unmask": {
 				const origin = new URL(tab.url as string).origin;
 				if (request.off) {
-					const ended = await grants.revoke(context.sessionId, origin);
-					return ok(`### Result\n${ended ? "Ended the unmask" : "No unmask was active"} on ${origin}.`);
+					const ended = await grants.revokeGroup(context.sessionId, tab.groupId ?? -1);
+					return ok(`### Result\n${ended ? "Ended the unmask" : "No unmask was active"} on ${origin}, including any iframe grants of this tab group.`);
 				}
 				const minutes = request.minutes ?? PW_EXT_UNMASK_DEFAULT_MINUTES;
 				const answer = await (approvals ?? browserApprovals()).request({
@@ -1500,7 +1524,9 @@ export function createPwExtHandler({
 				);
 			}
 			case "upload": {
-				if (new URL(tab.url as string).protocol !== "https:")
+				const destination = await destinationOf(tab, request.target as string, context);
+				if (!destination.ok) return { ok: false, error: destination.error };
+				if (new URL(destination.url).protocol !== "https:")
 					return { ok: false, error: "pw --ext uploads files only to https pages." };
 				let blob: Blob;
 				try {
@@ -1902,6 +1928,22 @@ export function createPwExtHandler({
 					await release();
 					return failed(result.error);
 				}
+				if (isFramed(result)) {
+					const head = [...page(), ...dialogNotice(seen, { unmasked, secrets }), "### Snapshot"].join("\n");
+					return {
+						ok: true,
+						data: {
+							text: cap(
+								[
+									clean(grant ? `${unmaskLine(grant)}\n${head}` : head, { unmasked, secrets: hidden }),
+									result.tree,
+									"### Visible text",
+									result.text,
+								].join("\n"),
+							),
+						},
+					};
+				}
 				if ("tree" in result)
 					return shown(
 						[
@@ -2114,8 +2156,8 @@ export function createPwExtHandler({
 		});
 	}
 
-	async function runModule(request: ModuleRequest, sessionId: string): Promise<PwExtResult> {
-		const at = { sessionId };
+	async function runModule(request: ModuleRequest, sessionId: string, signal?: AbortSignal): Promise<PwExtResult> {
+		const at = { sessionId, ...(signal ? { signal } : {}) };
 		if ((NAVIGATION_VERBS as readonly string[]).includes(request.verb)) return navigation(request as never, at);
 		if ((POINTER_VERBS as readonly string[]).includes(request.verb)) return pointer(request as never, at);
 		if ((INPUT_VERBS as readonly string[]).includes(request.verb)) return input(request, at);
@@ -2152,7 +2194,7 @@ export function createPwExtHandler({
 			if (tab?.url) await assertPageDataAllowed(context.sessionId, tab.url, context.phiSites);
 		}
 		if (signal.aborted) return CANCELED;
-		const result = await runModule(request, context.sessionId);
+		const result = await runModule(request, context.sessionId, signal);
 		const options = { secrets: await grants.secrets(context.sessionId).catch(() => []) };
 		return result.ok
 			? { ok: true, data: { ...result.data, text: clean(result.data.text, options) } }

@@ -1,7 +1,7 @@
 import type { AgentTabsStorage } from "./agent-tabs";
 
 /** A user-approved unmask for one site in one agent tab group, until a time. */
-export type UnmaskGrant = { origin: string; groupId: number; until: number };
+export type UnmaskGrant = { origin: string; groupId: number; until: number; frame?: true };
 
 const keyOf = (sessionId: string) => `pwExtUnmask:${sessionId}`;
 const secretsKey = (sessionId: string) => `pwExtSecrets:${sessionId}`;
@@ -49,13 +49,25 @@ export function createUnmaskGrants({
 			if (!tab.url) return undefined;
 			const origin = new URL(tab.url).origin;
 			return (await read(sessionId)).find(
-				(grant) => grant.origin === origin && grant.groupId === tab.groupId,
+				(grant) => grant.origin === origin && grant.groupId === tab.groupId && !grant.frame,
+			);
+		},
+
+		/** A grant for a password fill inside a frame; it never satisfies a top-page lookup. */
+		async activeFrame(
+			sessionId: string,
+			frame: { url?: string; groupId?: number },
+		): Promise<UnmaskGrant | undefined> {
+			if (!frame.url) return undefined;
+			const origin = new URL(frame.url).origin;
+			return (await read(sessionId)).find(
+				(grant) => grant.origin === origin && grant.groupId === frame.groupId && grant.frame === true,
 			);
 		},
 
 		grant(sessionId: string, grant: UnmaskGrant): Promise<void> {
 			return serial(async () => {
-				const others = (await read(sessionId)).filter((held) => held.origin !== grant.origin);
+				const others = (await read(sessionId)).filter((held) => held.origin !== grant.origin || held.frame !== grant.frame);
 				await write(sessionId, [...others, grant]);
 			});
 		},
@@ -87,6 +99,16 @@ export function createUnmaskGrants({
 			return serial(async () => {
 				await storage.session.remove(keyOf(sessionId));
 				await storage.session.remove(secretsKey(sessionId));
+			});
+		},
+
+		/** Ends every grant of one tab group: the top page and all frames. */
+		revokeGroup(sessionId: string, groupId: number): Promise<boolean> {
+			return serial(async () => {
+				const held = await read(sessionId);
+				const kept = held.filter((grant) => grant.groupId !== groupId);
+				await write(sessionId, kept);
+				return kept.length !== held.length;
 			});
 		},
 

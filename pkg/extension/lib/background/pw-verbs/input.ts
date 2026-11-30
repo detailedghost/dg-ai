@@ -19,7 +19,7 @@ export type InputDeps = {
 		tabs: { get(tabId: number): Promise<BrowserTab> };
 		scripting: {
 			executeScript(injection: {
-				target: { tabId: number; frameIds?: number[] };
+				target: { tabId: number; frameIds?: number[]; documentIds?: string[] };
 				func: typeof pwExtInputAction;
 				args: [InputPageAction, string | null];
 			}): Promise<{ result?: unknown }[]>;
@@ -48,13 +48,14 @@ function isPageResult(value: unknown): value is InputPageResult {
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
 export function createInputHandler({ agentTabs, browserApi, frames, frameGate }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
-	return async function handleInput(raw: unknown, { sessionId }: { sessionId: string }): Promise<InputResult> {
+	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
 			request = validate(raw);
 		} catch {
 			return { ok: false, error: "Unsupported pw --ext request." };
 		}
+		const { sessionId } = context;
 		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
@@ -63,15 +64,17 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate }:
 		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
-		const blocked = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId });
-		if (blocked) return { ok: false, error: `${ref} is in a frame pw --ext may not use (${blocked}). Nothing ran.` };
+		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId });
+		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
+		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+		if (context.signal?.aborted) return { ok: false, error: "The request was canceled before it ran." };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
 		let frame: { result?: unknown } | undefined;
 		try {
 			[frame] = await browserApi.scripting.executeScript({
-				target: inFrame(tabId, frameId),
+				target: inFrame(tabId, gated),
 				func: pwExtInputAction,
-				args: [sent, frameId === undefined ? tab.url : null],
+				args: [sent, gated === undefined ? tab.url : gated.url || null],
 			});
 		} catch (error) {
 			if (frameId === undefined) throw error;

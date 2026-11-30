@@ -2,7 +2,10 @@ export const FRAME_REF = /^f(\d+)e(\d+)$/;
 
 export const MAX_FRAMES = 16;
 
-export type FrameInfo = { frameId: number; parentFrameId: number; url?: string };
+export type FrameInfo = { frameId: number; parentFrameId: number; url?: string; documentId?: string };
+
+/** A frame as validated at one moment; injections bind to this document, not to the frame id alone. */
+export type FrameBinding = { frameId: number; documentId?: string; url: string };
 
 export type FramesApi = {
 	webNavigation?: { getAllFrames(details: { tabId: number }): Promise<FrameInfo[] | null | undefined> };
@@ -53,8 +56,18 @@ export function frameTarget(registry: FrameRegistry | undefined, tabId: number, 
 	return { ok: true, frameId, target: `e${match[2]}` };
 }
 
-export const inFrame = (tabId: number, frameId: number | undefined) =>
-	frameId === undefined ? { tabId } : { tabId, frameIds: [frameId] };
+export const inFrame = (tabId: number, frame: FrameBinding | undefined) =>
+	frame === undefined
+		? { tabId }
+		: frame.documentId === undefined
+			? { tabId, frameIds: [frame.frameId] }
+			: { tabId, documentIds: [frame.documentId] };
+
+export const bindFrame = (frame: FrameInfo): FrameBinding => ({
+	frameId: frame.frameId,
+	url: frame.url ?? "",
+	...(frame.documentId === undefined ? {} : { documentId: frame.documentId }),
+});
 
 export const namedBy = (error: string, local: string, original: string): string =>
 	local === original ? error : error.replaceAll(local, original);
@@ -150,7 +163,8 @@ export function matchIframes(
 	return paired;
 }
 
-export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number }) => Promise<string | undefined>;
+/** A string is the reason the frame may not be used; a binding is the validated document to inject into. */
+export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number }) => Promise<string | FrameBinding>;
 
 /** The URL whose site governs a frame; a blank or srcdoc frame takes its parent's. */
 export function effectiveFrameUrl(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>, topUrl: string | undefined): string {

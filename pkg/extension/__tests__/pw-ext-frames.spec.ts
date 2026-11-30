@@ -42,6 +42,9 @@ function harness(
 		trees?: Record<number, string>;
 		probes?: Probes;
 		allowed?: (siteKey: string) => boolean;
+		controller?: AbortController;
+		onAsk?: () => void;
+		frameList?: { frameId: number; parentFrameId: number; url?: string; documentId?: string }[];
 	} = {},
 ) {
 	const asked: { title: string; origin: string; lines: string[] }[] = [];
@@ -52,7 +55,9 @@ function harness(
 		groups: [{ id: GROUP, windowId: WINDOW, title: "agent · sess" }],
 	});
 	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
-	if (options.frames !== false)
+	const fetchedAssets: string[] = [];
+	if (options.frameList) fake.state.frames = options.frameList;
+	else if (options.frames !== false)
 		fake.state.frames = [
 			{ frameId: NESTED, parentFrameId: PANEL, url: "https://nested.other.test/" },
 			{ frameId: PANEL, parentFrameId: TOP, url: "https://panel.example.test/" },
@@ -91,6 +96,7 @@ function harness(
 		approvals: {
 			request: async (request: { title: string; origin: string; lines: string[] }) => {
 				asked.push(request);
+				options.onAsk?.();
 				return options.answer ?? "allow";
 			},
 			ask: async () => ({ answer: "allow", remember: false }),
@@ -104,11 +110,19 @@ function harness(
 		handler({
 			request,
 			timeoutMs: 60_000,
-			signal: new AbortController().signal,
+			signal: (options.controller ?? new AbortController()).signal,
 			progress: () => undefined,
-			context: { sessionId: SESSION, agentIdentity: "claude" },
+			context: {
+				sessionId: SESSION,
+				agentIdentity: "claude",
+				fetchAsset: async (id: string) => {
+					fetchedAssets.push(id);
+					return new Blob(["x"]);
+				},
+				deleteAsset: async () => undefined,
+			},
 		} as never);
-	return { run, calls, fake, asked, seen };
+	return { run, calls, fake, asked, seen, fetchedAssets };
 }
 
 const textOf = (answer: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => {
@@ -146,7 +160,7 @@ describe("pw --ext iframes", () => {
 		const answer = await h.run({ verb: "fill", target: "f1e1", value: "Mail" });
 
 		expect(answer.ok).toBe(true);
-		expect(h.calls).toEqual([{ frameId: PANEL, action: expect.objectContaining({ kind: "fill", target: "e1" }), expectUrl: null }]);
+		expect(h.calls).toEqual([{ frameId: PANEL, action: expect.objectContaining({ kind: "fill", target: "e1" }), expectUrl: "https://panel.example.test/" }]);
 	});
 
 	it("clicks and counts in a nested iframe through its frame ref", async () => {
@@ -215,7 +229,7 @@ describe("pw --ext pointer and input verbs in an iframe", () => {
 		const answer = await h.run({ verb, target: "f1e1" });
 
 		expect(answer.ok).toBe(true);
-		expect(h.calls).toEqual([{ frameId: PANEL, action: expect.objectContaining({ target: "e1" }), expectUrl: null }]);
+		expect(h.calls).toEqual([{ frameId: PANEL, action: expect.objectContaining({ target: "e1" }), expectUrl: "https://panel.example.test/" }]);
 	});
 
 	it("refuses a frame ref no snapshot produced", async () => {
@@ -368,5 +382,144 @@ describe("fake scripting API", () => {
 		await expect(run([undefined])).rejects.toThrow("unserializable");
 		await expect(run([() => 1])).rejects.toThrow("unserializable");
 		await expect(run([null, "x", 1, [null]])).resolves.toBeDefined();
+	});
+});
+
+const SAME_ORIGIN_FRAMES = [
+	{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+	{ frameId: PANEL, parentFrameId: TOP, url: "https://vault.example.test/panel" },
+];
+
+describe("pw --ext frame document binding and cancellation", () => {
+	it("injects into the validated document and guards on its URL", async () => {
+		const h = harness({
+			frameList: [
+				{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault", documentId: "D0" },
+				{ frameId: PANEL, parentFrameId: TOP, url: "https://panel.example.test/", documentId: "D5" },
+			],
+		});
+		await h.run({ verb: "snapshot" });
+		await h.run({ verb: "click", target: "f1e1" });
+		await h.run({ verb: "hover", target: "f1e1" });
+
+		const targets = h.fake.raw.scripting.executeScript.mock.calls.map(([details]) => details as { target: unknown; args: unknown[]; func: { name: string } });
+		const frameCalls = targets.filter((call) => JSON.stringify(call.target).includes("D5"));
+		expect(frameCalls.length).toBeGreaterThanOrEqual(3);
+		for (const call of frameCalls) {
+			expect(call.target).toEqual({ tabId: TAB, documentIds: ["D5"] });
+			if (call.func.name !== "pwExtFrameProbe") expect(call.args[1]).toBe("https://panel.example.test/");
+		}
+	});
+
+	it("does not inject a snapshot after the request was canceled while frames were listed", async () => {
+		const controller = new AbortController();
+		const h = harness({ controller });
+		h.fake.raw.webNavigation.getAllFrames.mockImplementationOnce(async () => {
+			controller.abort();
+			return h.fake.state.frames;
+		});
+
+		await h.run({ verb: "snapshot" });
+
+		expect(h.calls).toEqual([]);
+	});
+
+	it("does not fill after the request was canceled during the approval prompt", async () => {
+		const controller = new AbortController();
+		const h = harness({ controller, onAsk: () => controller.abort() });
+		await h.run({ verb: "snapshot" });
+		h.calls.length = 0;
+
+		const answer = await h.run(PASSWORD);
+
+		expect(answer.ok).toBe(false);
+		expect(h.calls.filter((call) => call.action.kind === "fill")).toEqual([]);
+	});
+});
+
+describe("pw --ext frame grants stay apart from the top page", () => {
+	it("asks for a same-origin iframe even when the top page holds a grant", async () => {
+		const h = harness({ frameList: SAME_ORIGIN_FRAMES });
+		await h.run({ verb: "unmask", minutes: 15 });
+		await h.run({ verb: "snapshot" });
+
+		await h.run(PASSWORD);
+
+		expect(h.asked.map((entry) => entry.title)).toEqual(["Let the agent see personal data?", "Let the agent fill a password in an iframe?"]);
+	});
+
+	it("keeps a same-origin iframe approval from unmasking the top page", async () => {
+		const h = harness({ frameList: SAME_ORIGIN_FRAMES });
+		await h.run({ verb: "snapshot" });
+		await h.run(PASSWORD);
+		h.seen.length = 0;
+
+		await h.run({ verb: "fill", target: "e1", value: "hunter2-secret", secret: true });
+
+		expect(h.seen.find((entry) => entry.kind === "fill")).toMatchObject({ frameId: undefined, unmasked: false });
+	});
+
+	it("ends the page grant and every iframe grant on unmask --off", async () => {
+		const h = harness();
+		await h.run({ verb: "unmask", minutes: 15 });
+		await h.run({ verb: "snapshot" });
+		await h.run(PASSWORD);
+		expect(h.asked).toHaveLength(2);
+
+		const off = await h.run({ verb: "unmask", off: true });
+		expect(off.ok).toBe(true);
+		await h.run(PASSWORD);
+
+		expect(h.asked).toHaveLength(3);
+	});
+});
+
+describe("pw --ext snapshot masking per frame", () => {
+	const mail = { ...TREES, [TOP]: '- link "bob@top.test" [ref=e1]\n- iframe "Panel" [frame=0]', [PANEL]: '- link "ada@clinic.test" [ref=f1e1]' };
+
+	it("keeps an approved iframe's addresses visible while the top page stays masked", async () => {
+		const h = harness({ trees: mail });
+		await h.run({ verb: "snapshot" });
+		await h.run(PASSWORD);
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain("ada@clinic.test");
+		expect(text).not.toContain("bob@top.test");
+	});
+
+	it("masks an iframe's addresses when only the top page holds a grant", async () => {
+		const h = harness({ trees: mail });
+		await h.run({ verb: "unmask", minutes: 15 });
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain("bob@top.test");
+		expect(text).not.toContain("ada@clinic.test");
+	});
+});
+
+describe("pw --ext upload into a frame", () => {
+	it("refuses an http iframe before it reads the file", async () => {
+		const h = harness({
+			frameList: [
+				{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+				{ frameId: PANEL, parentFrameId: TOP, url: "http://plain.example.test/" },
+			],
+		});
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({
+			verb: "upload",
+			target: "f1e1",
+			assetId: "123e4567-e89b-42d3-a456-426614174000",
+			fileName: "a.txt",
+			fileSize: 1,
+			fileType: "text/plain",
+			filePath: "~/a.txt",
+		} as PwExtRequest);
+
+		expect(answer).toEqual({ ok: false, error: "pw --ext uploads files only to https pages." });
+		expect(h.fetchedAssets).toEqual([]);
 	});
 });
