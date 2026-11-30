@@ -3,6 +3,7 @@
 Status: Accepted
 Date: 2026-11-21
 Topic: Platform
+Amended 2026-11-30: the `service` command group is removed, so `dg-daemon` adds only `job` and `autostart` as flat commands; see [ADR 0049](0049-jobs.md).
 
 This record supersedes [ADR 0020](0020-one-dg-command.md) and its 2026-11-18 amendment where they disagree. It
 supersedes in part [ADR 0025](0025-per-os-layout.md), [ADR 0032](0032-shared-runtime-bundle.md) and
