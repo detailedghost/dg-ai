@@ -226,7 +226,9 @@ describe("job add --continuous config writes", () => {
 		const existing = setup();
 		const file = configPathOf(existing.dgHome);
 		chmodSync(file, 0o640);
-		await add(existing.dgHome, "bot", ["--cwd", existing.cwd]);
+		const result = await add(existing.dgHome, "bot", ["--cwd", existing.cwd]);
+		expect(result.code).toBe(0);
+		expect(JSON.parse(readFileSync(file, "utf8")).jobs.bot).toBeDefined();
 		expect(statSync(file).mode & 0o777).toBe(0o640);
 	});
 

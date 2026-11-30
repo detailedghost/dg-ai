@@ -35,13 +35,11 @@ const objectOr = (value: unknown): JsonObject => (isObject(value) ? value : {});
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function importFileOf(state: JsonObject): JsonObject {
-	const handled = Object.entries(objectOr(state.handled) as Record<string, HandledEntry>)
-		.map(([messageId, { status, at, chatId }]) => ({
-			messageId,
-			status,
-			at,
-			...(chatId === undefined ? {} : { chatId }),
-		}))
+	const handled = Object.entries(objectOr(state.handled))
+		.map(([messageId, entry]) => {
+			const { status, at, chatId } = objectOr(entry) as HandledEntry;
+			return { messageId, status, at, ...(chatId === undefined ? {} : { chatId }) };
+		})
 		.sort((x, y) => byText(String(x.at), String(y.at)) || byText(x.messageId, y.messageId));
 	return {
 		version: 1,

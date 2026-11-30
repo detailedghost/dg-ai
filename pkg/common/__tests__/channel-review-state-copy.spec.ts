@@ -147,6 +147,16 @@ describe("channel-review state copy at the drop step", () => {
 		expect(JSON.stringify(copy)).not.toContain("running");
 	});
 
+	test("copies a handled entry that is not an object as a bare message id", () => {
+		const paths = freshPaths();
+		const old = oldDatabase(paths, CURRENT_SCHEMA_VERSION - 1);
+		insertState(old, "dev", { handled: { "m-1": null, "m-2": "done" } }, 1, "2026-11-03T00:00:00.000Z");
+		old.close(true);
+		openDaemonDatabase(paths).close(true);
+
+		expect((readCopy(paths, "dev") as { handled: unknown }).handled).toEqual([{ messageId: "m-1" }, { messageId: "m-2" }]);
+	});
+
 	test("moves a database at version 13 through 14 to the current version with a copy", () => {
 		const paths = freshPaths();
 		const old = oldDatabase(paths, 13);

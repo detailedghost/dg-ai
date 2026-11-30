@@ -115,10 +115,10 @@ describe.each(MODES)("dg against the mounted programs (%s)", (mode) => {
 		expect(viaDg.exitCode).toBe(direct.exitCode);
 	});
 
-	test("dg daemon job rm matches dg-daemon job rm on stderr and exit code", () => {
+	test("dg daemon job remove matches dg-daemon job remove on stderr and exit code", () => {
 		const home = freshHome();
-		const viaDg = invoke(mode, "dg", ["daemon", "job", "rm", "x"], home);
-		const direct = invoke(mode, "dg-daemon", ["job", "rm", "x"], home);
+		const viaDg = invoke(mode, "dg", ["daemon", "job", "remove", "x"], home);
+		const direct = invoke(mode, "dg-daemon", ["job", "remove", "x"], home);
 		expect(viaDg.stderr).toBe(direct.stderr);
 		expect(viaDg.exitCode).toBe(direct.exitCode);
 	});
