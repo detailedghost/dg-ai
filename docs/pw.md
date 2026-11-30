@@ -291,7 +291,20 @@ Rules:
   variable, no stdin, no value argument. The extension refuses unless the name's
   `<site>` is the registrable domain of the page or iframe that holds the field,
   and the error names both sites. It then needs the unmask grant of that
-  document, asked of you as for an iframe. Only then the extension asks dg daemon
+  document, asked of you as for an iframe.
+
+  To let one credential fill an iframe on another site, for example a
+  password for `example.com` into the LastPass "Add password" panel on
+  `lastpass.com`, you list that site when you store it:
+  `dg credentials set pw/example.com/login --meta fillSites=lastpass.com`.
+  Use up to eight comma-separated registrable domains. Only `credentials set`
+  takes `fillSites`; an intake request that carries it is refused, so an agent
+  cannot choose it for a value you type. The daemon checks the target site
+  before it sends any value, and refuses a site that is neither the bound site
+  nor listed. For a listed site the browser asks you on every fill: "Fill the
+  password for example.com into lastpass.com?", with the iframe origin and the
+  top page. A grant you gave earlier does not skip that question. Extra sites
+  apply to iframes only. Only then the extension asks dg daemon
   for that one value over the pairing link. The value goes to the page and is
   masked everywhere else. The reply says only `filled <field>`. See
   [ADR 0062](adr/0062-pw-ext-iframes-and-fill-from-a-stored-credential.md).

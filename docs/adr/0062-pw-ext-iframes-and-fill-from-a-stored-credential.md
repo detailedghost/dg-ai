@@ -37,6 +37,11 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
   daemon, which answers with `pw-ext-credential-value` on that extension socket of an active session, only for
   names under `pw/` that the frame validator accepts. The value is held for masking, filled from the page side, and
   never sent to the CLI. The reply says only what was filled.
+- Extra sites. A `pw/` credential may list more sites in `meta.fillSites` (up to eight registrable domains), which
+  only `dg credentials set` takes; an intake request that carries it is refused. The read frame names the target site.
+  The daemon sends a value only when that site is the bound site or listed, and a `check` read answers allowed or
+  refused with no value. The extension checks first, then asks the person on every fill, naming the credential's site
+  and the target site, even while a frame grant holds. Extra sites apply to iframes only.
 - This changes ADR 0051: the extension peer can read a `pw/` value, but only the one named, only for a document
   that holds its own grant, and only into that page.
 
@@ -48,6 +53,8 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
   the CLI, its argv, env, stdin, logs and every reply never hold it.
 - The extension needs `webNavigation`. It shows no new warning beyond `tabs` on Chromium.
 - Binding uses the registrable domain in the stored name. Two origins of one registrable domain share a binding.
+- An agent can still run `credentials set` with a value of its own and a `fillSites` it chooses. That stores a value the
+  agent already knows, so it exposes nothing, and a fill still needs the person's answer.
 
 ## Other options
 

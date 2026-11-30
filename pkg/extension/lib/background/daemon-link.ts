@@ -295,7 +295,7 @@ export function registerDaemonLink(
 			"pw-ext": ({ bootstrap }) => ({
 				...pwExtContext({ bootstrap }),
 				storeCredential: (entry) => storeCredential(bootstrap, entry),
-				readCredential: (name) => readCredential(bootstrap, name),
+				readCredential: ((request: { name: string; site: string; check?: true }) => readCredential(bootstrap, request)) as PwExtContext["readCredential"],
 			}),
 		},
 	});
@@ -409,10 +409,13 @@ export function registerDaemonLink(
 		});
 	}
 
-	const credentialReadWaiters = new Map<string, (reply: { ok: boolean; value?: string; error?: string }) => void>();
+	const credentialReadWaiters = new Map<string, (reply: { ok: boolean; value?: string; checked?: true; error?: string }) => void>();
 
 	/** Asks the daemon for one stored pw/ value over the extension socket; the value goes back to the caller only. */
-	function readCredential(bootstrap: SessionBootstrap, name: string): Promise<string> {
+	function readCredential(
+		bootstrap: SessionBootstrap,
+		request: { name: string; site: string; check?: true },
+	): Promise<string | undefined> {
 		const socket = currentSocket;
 		if (!socket) return Promise.reject(new Error("dg daemon is not connected; nothing was filled."));
 		const requestId = crypto.randomUUID();
@@ -424,7 +427,8 @@ export function registerDaemonLink(
 			credentialReadWaiters.set(requestId, (reply) => {
 				clearTimeout(timer);
 				credentialReadWaiters.delete(requestId);
-				if (reply.ok && reply.value !== undefined) resolve(reply.value);
+				if (reply.ok && request.check && reply.checked) resolve(undefined);
+				else if (reply.ok && reply.value !== undefined) resolve(reply.value);
 				else reject(new Error(reply.error ?? "dg daemon refused the credential read; nothing was filled."));
 			});
 			try {
@@ -435,7 +439,9 @@ export function registerDaemonLink(
 						token: bootstrap.token,
 						protocolVersion: CHAT_PROTOCOL_VERSION,
 						requestId,
-						name,
+						name: request.name,
+						site: request.site,
+						...(request.check ? { check: true } : {}),
 					}),
 				);
 			} catch {
@@ -807,6 +813,7 @@ export function registerDaemonLink(
 			credentialReadWaiters.get(frame.requestId)?.({
 				ok: frame.ok,
 				...(frame.value === undefined ? {} : { value: frame.value }),
+				...(frame.checked ? { checked: true as const } : {}),
 				...(frame.error === undefined ? {} : { error: frame.error }),
 			});
 			return;

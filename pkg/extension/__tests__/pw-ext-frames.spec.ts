@@ -45,6 +45,8 @@ function harness(
 		controller?: AbortController;
 		onAsk?: () => void;
 		credentials?: Record<string, string>;
+		fillSites?: Record<string, string[]>;
+		tabUrl?: string;
 		onRead?: () => Promise<void>;
 		onProbe?: () => Promise<void>;
 		phiMarked?: (url: string) => boolean;
@@ -56,12 +58,13 @@ function harness(
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
-		tabs: [tabOf({ id: TAB, windowId: WINDOW, groupId: GROUP, url: "https://vault.example.test/vault", active: true })],
+		tabs: [tabOf({ id: TAB, windowId: WINDOW, groupId: GROUP, url: options.tabUrl ?? "https://vault.example.test/vault", active: true })],
 		groups: [{ id: GROUP, windowId: WINDOW, title: "agent · sess" }],
 	});
 	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
 	const fetchedAssets: string[] = [];
 	const reads: string[] = [];
+	const checks: string[] = [];
 	if (options.frameList) fake.state.frames = options.frameList;
 	else if (options.frames !== false)
 		fake.state.frames = [
@@ -129,16 +132,25 @@ function harness(
 					return new Blob(["x"]);
 				},
 				deleteAsset: async () => undefined,
-				readCredential: async (name: string) => {
-					reads.push(name);
-					await options.onRead?.();
+				readCredential: async (request: { name: string; site: string; check?: true }) => {
+					const { name, site } = request;
 					const value = options.credentials?.[name];
 					if (value === undefined) throw new Error(`No stored credential named ${name}.`);
+					const bound = name.split("/")[1] as string;
+					if (site !== bound && !(options.fillSites?.[name] ?? []).includes(site))
+						throw new Error(`${name} is for ${bound} and may not be filled into ${site}.`);
+					if (request.check) {
+						checks.push(name);
+						return undefined;
+					}
+					reads.push(name);
+					await options.onRead?.();
 					return value;
 				},
+
 			},
 		} as never);
-	return { run, calls, fake, asked, seen, fetchedAssets, reads };
+	return { run, calls, fake, asked, seen, fetchedAssets, reads, checks };
 }
 
 const textOf = (answer: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => {
@@ -596,6 +608,7 @@ describe("pw --ext fill from a stored credential", () => {
 			error: expect.stringContaining("other.test"),
 		});
 		expect(answer.ok === false && answer.error).toContain("https://panel.example.test");
+		expect(h.checks).toEqual([]);
 		expect(h.asked).toEqual([]);
 		expect(h.reads).toEqual([]);
 		expect(everything(h, answer)).not.toContain(SECRET);
@@ -720,5 +733,91 @@ describe("pw --ext round 3", () => {
 
 		expect(text).toContain('- iframe "Panel":');
 		expect(text).not.toContain("ada@clinic.test");
+	});
+});
+
+describe("pw --ext fill into an extra site the person listed", () => {
+	const VAULT = "pw/example.test/vault";
+	const LASTPASS_FRAMES = [
+		{ frameId: TOP, parentFrameId: -1, url: "https://vault.lastpass.com/vault" },
+		{ frameId: PANEL, parentFrameId: TOP, url: "https://panel.lastpass.com/add" },
+	];
+	const into = { verb: "fill", target: "f1e1", credential: VAULT } as const;
+	const listed = () => harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["lastpass.com"] } });
+
+	it("checks the site, asks naming both sites, then reads and fills", async () => {
+		const h = listed();
+		h.fake.state.frames = LASTPASS_FRAMES;
+		await h.run({ verb: "snapshot" });
+		h.seen.length = 0;
+
+		const answer = await h.run(into);
+
+		expect(answer.ok).toBe(true);
+		expect(h.checks).toEqual([VAULT]);
+		expect(h.reads).toEqual([VAULT]);
+		expect(h.asked).toHaveLength(1);
+		expect(h.asked[0]?.title).toBe("Fill the password for example.test into lastpass.com?");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Password for: example.test");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Fill into: lastpass.com");
+		expect(h.asked[0]?.lines.join("\n")).toContain("Iframe: https://panel.lastpass.com");
+		expect(h.seen.filter((entry) => entry.kind === "fill")).toEqual([
+			{ frameId: PANEL, unmasked: true, kind: "fill", until: expect.any(Number), value: SECRET },
+		]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("asks again for each fill even while a frame grant holds", async () => {
+		const h = listed();
+		h.fake.state.frames = LASTPASS_FRAMES;
+		await h.run({ verb: "snapshot" });
+
+		await h.run(into);
+		await h.run(into);
+
+		expect(h.asked).toHaveLength(2);
+	});
+
+	it("does not fill when the person denies", async () => {
+		const h = harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["lastpass.com"] }, answer: "deny" });
+		h.fake.state.frames = LASTPASS_FRAMES;
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run(into);
+
+		expect(answer.ok).toBe(false);
+		expect(h.reads).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("refuses a site that is not listed before any ask or value read", async () => {
+		const h = harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["other.org"] } });
+		h.fake.state.frames = LASTPASS_FRAMES;
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run(into);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("lastpass.com");
+		expect(h.asked).toEqual([]);
+		expect(h.reads).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("leaves extra sites to iframes: a top-page fill on another site is refused", async () => {
+		const h = harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["example.test"] } });
+		h.fake.state.frames = LASTPASS_FRAMES;
+		h.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" }];
+		await h.run({ verb: "unmask", minutes: 15 });
+
+		const bound = await h.run({ verb: "fill", target: "e1", credential: VAULT });
+		expect(bound.ok).toBe(true);
+
+		const other = harness({ credentials: { [VAULT]: SECRET }, fillSites: { [VAULT]: ["lastpass.com"] }, tabUrl: "https://vault.lastpass.com/vault" });
+		other.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: "https://vault.lastpass.com/vault" }];
+		await other.run({ verb: "unmask", minutes: 15 });
+		const refused = await other.run({ verb: "fill", target: "e1", credential: VAULT });
+		expect(refused.ok).toBe(false);
+		expect(other.reads).toEqual([]);
 	});
 });

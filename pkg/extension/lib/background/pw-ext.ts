@@ -400,8 +400,9 @@ export type PwExtContext = {
 	deleteAsset(assetId: string): Promise<void>;
 	/** Sends a captured value to dg daemon's credential store and resolves to its store name; the value goes nowhere else. */
 	storeCredential(entry: { site: string; name: string; value: string; meta: Record<string, unknown> }): Promise<string>;
-	/** Asks dg daemon for one stored pw/ value, only to fill it into a page; it never goes into output. */
-	readCredential(name: string): Promise<string>;
+	/** Asks dg daemon about one stored pw/ credential for a target site. A check answers nothing or throws; a read gives the value, only to fill it into a page. */
+	readCredential(request: { name: string; site: string; check: true }): Promise<undefined>;
+	readCredential(request: { name: string; site: string }): Promise<string>;
 };
 
 /** A snapshot of several frames whose parts are masked already, each by its own frame's grant. */
@@ -1224,12 +1225,19 @@ export function createPwExtHandler({
 	}
 
 	/** Asks the person to let the agent fill a password in this frame; the grant covers the frame's own origin only. */
-	async function askFrameUnmask(tab: LiveTab, frame: FrameBinding, url: string, context: PhiScoped<PwExtContext>): Promise<UnmaskGrant | undefined> {
+	async function askFrameUnmask(
+		tab: LiveTab,
+		frame: FrameBinding,
+		url: string,
+		context: PhiScoped<PwExtContext>,
+		credential?: { site: string; into: string },
+	): Promise<UnmaskGrant | undefined> {
 		const origin = new URL(url).origin;
 		const answer = await (approvals ?? browserApprovals()).request({
-			title: "Let the agent fill a password in an iframe?",
+			title: credential ? `Fill the password for ${credential.site} into ${credential.into}?` : "Let the agent fill a password in an iframe?",
 			origin,
 			lines: [
+				...(credential ? [`Password for: ${credential.site}`, `Fill into: ${credential.into}`] : []),
 				`Iframe: ${origin}`,
 				`Top page: ${new URL(tab.url as string).origin}`,
 				`Agent: ${context.agentIdentity}`,
@@ -1913,21 +1921,31 @@ export function createPwExtHandler({
 					const where = await destinationOf(tab, request.target as string, context);
 					if (!where.ok) return failed(where.error);
 					const origin = new URL(where.url).origin;
-					if (credentialSite(where.url) !== ref.site)
+					const targetSite = credentialSite(where.url);
+					if (!targetSite) return failed(`${request.target} is on ${origin}, which has no site a credential can bind to. Nothing was filled.`);
+					const extra = targetSite !== ref.site;
+					if (extra && where.frame === undefined)
 						return failed(
-							`The credential ${request.credential} is bound to ${ref.site}, but ${request.target} is on ${origin}. Nothing was filled.`,
+							`The credential ${request.credential} is for ${ref.site}, but ${request.target} is on ${origin}. Extra sites apply to iframes only. Nothing was filled.`,
 						);
-					let held = where.frame === undefined ? grant : where.grant;
+					if (extra)
+						try {
+							await context.readCredential({ name: request.credential, site: targetSite, check: true });
+						} catch (error) {
+							const reason = error instanceof Error ? error.message : "dg daemon refused the check.";
+							return failed(`${clip(reason, 300)} The target is ${origin}. Nothing was filled.`);
+						}
+					let held = where.frame === undefined ? grant : extra ? undefined : where.grant;
 					if (!held) {
 						if (where.frame === undefined) return failed(TOP_UNMASK_FIRST);
-						held = await askFrameUnmask(tab, where.frame, where.url, context);
+						held = await askFrameUnmask(tab, where.frame, where.url, context, extra ? { site: ref.site, into: targetSite } : undefined);
 						if (!held) return failed(FRAME_UNMASK_DENIED);
 					}
 					if (signal?.aborted) return CANCELED;
 					if (await isStopped(context.sessionId)) return STOPPED;
 					let value: string;
 					try {
-						value = await context.readCredential(request.credential);
+						value = await context.readCredential({ name: request.credential, site: targetSite });
 					} catch (error) {
 						return failed(clip(error instanceof Error ? error.message : "dg daemon refused the read.", 300));
 					}
