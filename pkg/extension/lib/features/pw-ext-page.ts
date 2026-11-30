@@ -459,21 +459,40 @@ export function pwExtPageAction(
 		};
 	};
 
+	const pointerClick = (el: Element): void => {
+		(el as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+		const box = el.getBoundingClientRect();
+		const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+		const g = win as unknown as typeof globalThis;
+		const send = (type: string, init: Record<string, unknown> = {}): boolean => {
+			const base = { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y, view: win as unknown as Window, button: 0, buttons: 0, detail: 0, ...init };
+			const Ctor = type.startsWith("pointer") && g.PointerEvent ? g.PointerEvent : g.MouseEvent;
+			return el.dispatchEvent(new Ctor(type, Ctor === g.MouseEvent ? base : { pointerType: "mouse", isPrimary: true, ...base }));
+		};
+		const quiet = { bubbles: false, cancelable: false };
+		send("pointerover");
+		send("pointerenter", quiet);
+		send("mouseover");
+		send("mouseenter", quiet);
+		send("pointermove");
+		send("mousemove");
+		send("pointerdown", { buttons: 1, detail: 1 });
+		const notPrevented = send("mousedown", { buttons: 1, detail: 1 });
+		if (notPrevented) {
+			const focusable = el.closest("a[href],button,input,select,textarea,summary,[tabindex],[contenteditable='true']") as HTMLElement | null;
+			focusable?.focus?.({ preventScroll: true });
+		}
+		send("pointerup", { detail: 1 });
+		send("mouseup", { detail: 1 });
+		send("click", { detail: 1 });
+	};
+
 	const click = (target: string): PwExtPageResult => {
 		const el = resolve(target);
 		if (typeof el === "string") return { error: el };
 		if ((el as HTMLButtonElement).disabled)
 			return { error: `${describe(el)} is disabled.` };
-		(el as HTMLElement).scrollIntoView?.({ block: "center" });
-		if (typeof (el as HTMLElement).click === "function")
-			(el as HTMLElement).click();
-		else
-			el.dispatchEvent(
-				new (win as unknown as typeof globalThis).MouseEvent("click", {
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
+		pointerClick(el);
 		return { detail: `clicked ${describe(el)}` };
 	};
 

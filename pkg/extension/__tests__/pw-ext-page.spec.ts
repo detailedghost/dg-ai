@@ -119,6 +119,71 @@ describe("snapshot", () => {
 	});
 });
 
+describe("click dispatches a full pointer sequence", () => {
+	const TYPES = ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointermove", "mousemove", "pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+
+	function record(target: Element): string[] {
+		const seen: string[] = [];
+		for (const type of TYPES) target.addEventListener(type, () => seen.push(type));
+		return seen;
+	}
+
+	it("fires pointer and mouse events in the order a browser does, then click", () => {
+		page('<button id="go">Go</button>');
+		const seen = record(el("#go"));
+
+		expect(pwExtPageAction({ kind: "click", target: "#go" })).toEqual({ detail: 'clicked button "Go"' });
+
+		expect(seen).toEqual(TYPES);
+	});
+
+	it("gives the events the element's center, button and buttons", () => {
+		page('<button id="go">Go</button>');
+		const seen: { type: string; button: number; buttons: number; x: number; y: number }[] = [];
+		for (const type of ["mousedown", "mouseup", "click"])
+			el<HTMLElement>("#go").addEventListener(type, (event) => {
+				const e = event as MouseEvent;
+				seen.push({ type, button: e.button, buttons: e.buttons, x: e.clientX, y: e.clientY });
+			});
+
+		pwExtPageAction({ kind: "click", target: "#go" });
+
+		expect(seen.map((entry) => [entry.type, entry.button, entry.buttons])).toEqual([
+			["mousedown", 0, 1],
+			["mouseup", 0, 0],
+			["click", 0, 0],
+		]);
+		expect(new Set(seen.map((entry) => `${entry.x},${entry.y}`)).size).toBe(1);
+	});
+
+	it("focuses a focusable target on mousedown unless the page prevents it", () => {
+		page('<input id="a"><input id="b">');
+		el<HTMLElement>("#b").addEventListener("mousedown", (event) => event.preventDefault());
+
+		pwExtPageAction({ kind: "click", target: "#a" });
+		expect(window.document.activeElement?.id).toBe("a");
+
+		pwExtPageAction({ kind: "click", target: "#b" });
+		expect(window.document.activeElement?.id).toBe("a");
+	});
+
+	it("reaches a button inside an open shadow root", () => {
+		page('<div id="host"></div>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<button id="in">Save</button>';
+		const inner = root.querySelector("#in") as HTMLElement;
+		const seen = record(inner);
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		const ref = /- button "Save" \[ref=(e\d+)\]/.exec(result.tree)?.[1] as string;
+
+		pwExtPageAction({ kind: "click", target: ref });
+
+		expect(seen).toContain("mousedown");
+		expect(seen.at(-1)).toBe("click");
+	});
+});
+
 describe("click", () => {
 	it("clicks a snapshot ref", () => {
 		page(`<button id="go">Go</button>`);

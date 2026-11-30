@@ -202,6 +202,18 @@ describe("check and uncheck in the page", () => {
 		expect(events).toEqual(["change"]);
 	});
 
+	it("clicks with the full pointer sequence before the box changes", () => {
+		page(`<input type="checkbox" id="a" aria-label="Agree">`);
+		const events: string[] = [];
+		for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "change"])
+			el<HTMLInputElement>("#a").addEventListener(type, () => events.push(type));
+
+		pwExtInputAction({ kind: "check", target: "#a" }, URL_OK);
+
+		expect(events).toEqual(["pointerdown", "mousedown", "pointerup", "mouseup", "click", "change"]);
+		expect(el<HTMLInputElement>("#a").checked).toBe(true);
+	});
+
 	it("leaves a checked checkbox alone on check", () => {
 		page(`<input type="checkbox" id="a" aria-label="Agree" checked>`);
 		const events: string[] = [];
