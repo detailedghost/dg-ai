@@ -98,8 +98,10 @@ import {
 	keySequence,
 	mouseSequence,
 	type ProbeResult,
+	pwExtHitTest,
 	pwExtIframeRect,
 	pwExtTrustedProbe,
+	type Point,
 	type Step,
 	topPoint,
 	typeSequence,
@@ -1494,6 +1496,21 @@ export function createPwExtHandler({
 
 		let steps: Step[];
 		let label = "the focused element";
+		let localPoint: Point | undefined;
+		const hitCheck = async (): Promise<string | undefined> => {
+			if (!localPoint) return undefined;
+			const point = localPoint;
+			const tested = await stepped(() =>
+				api.scripting.executeScript({
+					target: inFrame(tab.id, where.ok ? where.frame : undefined),
+					func: pwExtHitTest as never,
+					args: [(where as { target: string }).target, point.x, point.y, isFrame ? ((where as { frame: FrameBinding }).frame.url || null) : (tab.url ?? null)],
+				}),
+			);
+			if (!tested.ok) return tested.error;
+			const result = tested.value[0]?.result as { ok: true } | { error: string } | undefined;
+			return result && "ok" in result ? undefined : (result && "error" in result ? result.error : "The page returned an unexpected result.");
+		};
 		try {
 			if (kind === "type") steps = [...typeSequence(request.text as string), ...(request.submit ? keySequence("Enter") : [])];
 			else if (kind === "press") steps = keySequence(request.key as string);
@@ -1509,6 +1526,7 @@ export function createPwExtHandler({
 				const probe = found.value[0]?.result as ProbeResult | undefined;
 				if (!probe || "error" in probe) return refuse(probe && "error" in probe ? probe.error : "The page returned an unexpected result.");
 				label = probe.label;
+				localPoint = { x: probe.x, y: probe.y };
 				const offsets: { left: number; top: number }[] = [];
 				let view = { vw: probe.vw, vh: probe.vh };
 				if (isFrame) {
@@ -1520,6 +1538,13 @@ export function createPwExtHandler({
 						const placed = frameRegistry.placementOf(tab.id, at);
 						const parent = placed ? byId.get(placed.parentFrameId) : undefined;
 						if (!placed || !parent || hops >= 16) return refuse(`Ref ${request.target} is not placed in its parent frame. Run dg pw --ext snapshot again.`);
+						const siblings = listed.filter((entry) => entry.parentFrameId === parent.frameId);
+						const probes = new Map<number, Awaited<ReturnType<typeof probeFrame>>>();
+						for (const sibling of siblings) probes.set(sibling.frameId, await probeFrame(tab, bindFrame(sibling), context.sessionId));
+						const parentProbe = await probeFrame(tab, parent.frameId === topId ? undefined : bindFrame(parent), context.sessionId);
+						const again = parentProbe ? matchIframes(siblings, probes, parentProbe.iframes, parent.url) : undefined;
+						if (!again || again.paired.get(placed.index) !== at || again.tied.has(at))
+							return refuse(`The iframe of ${request.target} moved or can no longer be told apart since the snapshot; nothing was sent. Run dg pw --ext snapshot again.`);
 						const rect = await stepped(() =>
 							api.scripting.executeScript({
 								target: inFrame(tab.id, parent.frameId === topId ? undefined : bindFrame(parent)),
@@ -1528,7 +1553,8 @@ export function createPwExtHandler({
 							}),
 						);
 						if (!rect.ok) return refuse(rect.error);
-						const got = rect.value[0]?.result as IframeRect | null | undefined;
+						const got = rect.value[0]?.result as IframeRect | { error: string } | null | undefined;
+						if (got && "error" in got) return refuse(got.error);
 						if (!got) return refuse("The parent frame changed; nothing was sent. Run dg pw --ext snapshot again.");
 						offsets.push(got);
 						view = { vw: got.vw, vh: got.vh };
@@ -1544,11 +1570,19 @@ export function createPwExtHandler({
 			return refuse(error instanceof Error ? error.message : "Trusted input failed before it sent anything.");
 		}
 
+		const covered = await hitCheck();
+		if (covered) return refuse(covered);
 		const target = { tabId: tab.id };
 		const attached = await stepped(() => debuggerApi.attach(target, "1.3"));
 		if (!attached.ok) return refuse(attached.error);
 		try {
+			let pressed = false;
 			for (const step of steps) {
+				if (!pressed && step.params.type === "mousePressed") {
+					pressed = true;
+					const nowCovered = await hitCheck();
+					if (nowCovered) return refuse(nowCovered);
+				}
 				const sent = await stepped(() => debuggerApi.sendCommand(target, step.method, step.params));
 				if (!sent.ok) return refuse(sent.error);
 			}

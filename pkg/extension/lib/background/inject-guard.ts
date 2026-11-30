@@ -23,23 +23,28 @@ export type InjectCheck = {
 export type Injected<T> = { ok: true; value: T } | { ok: false; error: string; canceled?: true };
 
 /**
- * Runs inject only after the abort signal, the live tab (still in its group, on its page, owned by the
- * session) and the optional last check pass. inject is called right after the final await, so no
+ * Runs inject only after the abort signal, the live tab (still in its group, on its page, owned by the session),
+ * the optional last check and then the live tab once more pass. inject is called right after the final await, so no
  * state can change between the check and the call to executeScript inside it.
  */
 export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inject: () => Promise<T>): Promise<Injected<T>> {
 	const canceled = { ok: false, error: CANCELED_BEFORE_RUN, canceled: true } as const;
-	if (check.signal?.aborted) return canceled;
 	const needsLive = check.sessionId !== undefined || check.groupId !== undefined || check.url !== undefined;
-	const live = needsLive ? await deps.tabs.get(check.tabId).catch(() => undefined) : undefined;
-	if (
-		(needsLive && !live) ||
-		(check.groupId !== undefined && live?.groupId !== check.groupId) ||
-		(check.url !== undefined && live?.url !== check.url) ||
-		(check.sessionId !== undefined && !(await deps.agentTabs.owns({ sessionId: check.sessionId, tabId: check.tabId })))
-	)
-		return { ok: false, error: TAB_CHANGED };
-	if (check.holds && !(await check.holds())) return { ok: false, error: check.heldError ?? TAB_CHANGED };
+	const stillTheTab = async (): Promise<boolean> => {
+		const live = needsLive ? await deps.tabs.get(check.tabId).catch(() => undefined) : undefined;
+		return !(
+			(needsLive && !live) ||
+			(check.groupId !== undefined && live?.groupId !== check.groupId) ||
+			(check.url !== undefined && live?.url !== check.url) ||
+			(check.sessionId !== undefined && !(await deps.agentTabs.owns({ sessionId: check.sessionId, tabId: check.tabId })))
+		);
+	};
+	if (check.signal?.aborted) return canceled;
+	if (check.holds) {
+		if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
+		if (!(await check.holds())) return { ok: false, error: check.heldError ?? TAB_CHANGED };
+	}
+	if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
 	if (check.signal?.aborted) return canceled;
 	return { ok: true, value: await inject() };
 }

@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import {
 	keySequence,
 	mouseSequence,
+	pwExtHitTest,
 	pwExtIframeRect,
 	pwExtTrustedProbe,
 	topPoint,
@@ -148,5 +149,75 @@ describe("the page functions", () => {
 
 		expect(pwExtIframeRect(1, null)).toEqual({ left: 202, top: 123, vw: 800, vh: 600 });
 		expect(pwExtIframeRect(5, null)).toBeNull();
+	});
+
+	it("refuses a frame that is scaled or rotated, itself or through an ancestor, and accepts a plain translation", () => {
+		window.document.body.innerHTML = '<div id="wrap"><iframe id="a"></iframe></div>';
+		const frame = window.document.querySelector("#a") as unknown as { getBoundingClientRect(): unknown };
+		frame.getBoundingClientRect = () => ({ left: 10, top: 10, width: 100, height: 100 }) as DOMRect;
+		const wrap = window.document.querySelector("#wrap") as unknown as { style: { transform: string } };
+
+		for (const transform of ["scale(0.5)", "rotate(10deg)", "matrix(0.5, 0, 0, 0.5, 0, 0)"]) {
+			wrap.style.transform = transform;
+			expect(pwExtIframeRect(0, null)).toEqual({ error: expect.stringContaining("transform") });
+		}
+		wrap.style.transform = "translate(20px, 30px)";
+		expect(pwExtIframeRect(0, null)).toMatchObject({ left: 10, top: 10 });
+		wrap.style.transform = "";
+		(window.document.querySelector("#a") as unknown as { style: { transform: string } }).style.transform = "scale(2)";
+		expect(pwExtIframeRect(0, null)).toEqual({ error: expect.stringContaining("transform") });
+	});
+});
+
+describe("pwExtHitTest", () => {
+	let window: Window;
+	const originals = ["document", "window", "location"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+	beforeEach(() => {
+		window = new Window({ url: "https://app.example.test/home" });
+		for (const [name, value] of [["document", window.document], ["window", window], ["location", window.location]] as const)
+			Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	});
+
+	afterEach(async () => {
+		for (const [name, original] of originals) {
+			if (original) Object.defineProperty(globalThis, name, original);
+			else Reflect.deleteProperty(globalThis, name);
+		}
+		await window.happyDOM.close();
+	});
+
+	const hitAt = (hit: unknown) => {
+		(window.document as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => hit as Element | null;
+	};
+
+	it("accepts the target itself and a descendant of it", () => {
+		window.document.body.innerHTML = '<button id="go"><span id="label">Go</span></button><div id="cover"></div>';
+		hitAt(window.document.querySelector("#go"));
+		expect(pwExtHitTest("#go", 5, 5, null)).toEqual({ ok: true });
+		hitAt(window.document.querySelector("#label"));
+		expect(pwExtHitTest("#go", 5, 5, null)).toEqual({ ok: true });
+	});
+
+	it("refuses when something else is at the point", () => {
+		window.document.body.innerHTML = '<button id="go">Go</button><div id="cover"></div>';
+		hitAt(window.document.querySelector("#cover"));
+
+		expect(pwExtHitTest("#go", 5, 5, null)).toEqual({ error: expect.stringContaining("something covers the target") });
+	});
+
+	it("looks through an open shadow root to the element under the point", () => {
+		window.document.body.innerHTML = '<div id="host"></div>';
+		const host = window.document.querySelector("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot };
+		const root = host.attachShadow({ mode: "open" });
+		root.innerHTML = '<button id="in">Save</button><div id="over"></div>';
+		const refs = new Map([["e1", root.querySelector("#in") as Element]]);
+		(window as unknown as Record<symbol, unknown>)[Symbol.for("dg.pwExt.refs")] = refs;
+		hitAt(window.document.querySelector("#host"));
+		(root as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => root.querySelector("#in");
+
+		expect(pwExtHitTest("e1", 5, 5, null)).toEqual({ ok: true });
+		(root as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => root.querySelector("#over");
+		expect(pwExtHitTest("e1", 5, 5, null)).toEqual({ error: expect.stringContaining("something covers the target") });
 	});
 });

@@ -460,7 +460,12 @@ See [ADR 0035](adr/0035-pw-ext-real-browser.md),
   network, no page data.
 - A click is sent at the element's center in the top viewport. For an iframe the
   extension adds the position of each iframe on the way up, borders included.
-  It refuses an element that is not visible in the viewport after scrolling.
+  It refuses an element that is not visible in the viewport after scrolling, an
+  iframe that is scaled, rotated or skewed by CSS, and an iframe whose element
+  moved or can no longer be told apart since the snapshot. Right before the
+  mouse press it tests which element sits at the point, through open shadow
+  roots, and sends nothing when it is not the target or inside it (`something
+  covers the target`).
 - Before the attach and before every command the extension checks again that the
   tab is still the agent's, in its group and on its page, that the approval holds,
   that the frame is still allowed (protected sites, allowed sites), and that the

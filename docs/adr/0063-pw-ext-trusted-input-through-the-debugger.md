@@ -30,7 +30,10 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
   any command that reads page data.
 - Coordinates are the element's center in the top viewport. For an iframe the extension adds the position of each
   iframe up to the top document, borders included, using the frame placement of the last snapshot. It refuses an
-  element that is not visible in the viewport after scrolling.
+  element that is not visible in the viewport after scrolling, and a frame under a CSS scale, rotation or skew.
+  Before it uses the placement it pairs the frame with its iframe element again and refuses if that changed. Before the
+  attach and right before the first mouse press it hit-tests the point in the target's document, through open shadow
+  roots, and refuses when the hit element is neither the target nor inside it.
 - Before the attach and before every command the extension reruns the tab, group, URL, approval, frame gate (protected
   sites, allowed sites, document binding) and abort checks through `guardedInject`.
 

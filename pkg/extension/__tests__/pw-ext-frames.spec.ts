@@ -1261,3 +1261,31 @@ describe("pw --ext pick in a frame", () => {
 		expect(h.calls).toEqual([]);
 	});
 });
+
+describe("pw --ext the grant lookup is not the last await", () => {
+	it("does not fill when the tab leaves the group during the grant lookup right before the injection", async () => {
+		const state = { armed: false };
+		const h = harness({
+			credentials: { "pw/example.test/login": SECRET },
+			onRead: async () => void (state.armed = true),
+		});
+		await h.run({ verb: "unmask", minutes: 15 });
+		h.seen.length = 0;
+		const storage = h.fake.raw.storage.session;
+		const get = storage.get.getMockImplementation() as (keys?: string | string[] | null) => Promise<Record<string, unknown>>;
+		storage.get.mockImplementation(async (keys?: string | string[] | null) => {
+			const answer = await get(keys);
+			if (state.armed && typeof keys === "string" && keys.startsWith("pwExtUnmask:")) {
+				state.armed = false;
+				(h.fake.tabs.get(TAB) as { groupId: number }).groupId = -1;
+			}
+			return answer;
+		});
+
+		const answer = await h.run({ verb: "fill", target: "e1", credential: "pw/example.test/login" });
+
+		expect(answer.ok).toBe(false);
+		expect(h.seen.filter((entry) => entry.kind === "fill")).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+});

@@ -54,15 +54,62 @@ export function pwExtTrustedProbe(target: string, expectUrl: string | null): Pro
 	return { x, y, w: box.width, h: box.height, vw, vh, label: `<${el.tagName.toLowerCase()}>` };
 }
 
-/** Self-contained; runs in a parent frame. Where the content of its Nth iframe starts in that frame's viewport. */
-export function pwExtIframeRect(index: number, expectUrl: string | null): IframeRect | null {
+/**
+ * Self-contained; runs in a parent frame. Where the content of its Nth iframe starts in that frame's viewport.
+ * Refuses an iframe that is scaled or rotated, itself or through an ancestor, because the lift assumes plain offsets.
+ */
+export function pwExtIframeRect(index: number, expectUrl: string | null): IframeRect | { error: string } | null {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
 	const deep = (root: ParentNode): Element[] =>
 		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
 	const frame = deep(document).filter((el) => el.matches("iframe,frame"))[index] as HTMLElement | undefined;
 	if (!frame) return null;
+	const plain = (value: string): boolean => {
+		if (value === "" || value === "none" || /^(translate(?:3d|X|Y|Z)?\([^)]*\)\s*)+$/.test(value)) return true;
+		const numbers = /^matrix3d?\(([^)]*)\)$/.exec(value)?.[1]?.split(",").map(Number);
+		if (!numbers) return false;
+		const [a, b, c, d] = value.startsWith("matrix3d") ? [numbers[0], numbers[1], numbers[4], numbers[5]] : numbers;
+		return a === 1 && b === 0 && c === 0 && d === 1;
+	};
+	for (let node: Element | null = frame; node; ) {
+		const style = window.getComputedStyle(node);
+		const own = (node as HTMLElement).style;
+		const transform = style.transform || own?.transform || "";
+		const single = [style.scale, style.rotate, own?.scale, own?.rotate].some((value) => value && value !== "none" && value !== "1" && value !== "0deg");
+		if (!plain(transform) || single || /scale|rotate|skew|matrix|perspective/.test(own?.transform ?? ""))
+			return { error: "The iframe or one of its ancestors has a CSS scale, rotation or skew transform, so pw --ext will not aim real input at it." };
+		node = node.parentElement ?? ((node.getRootNode() as ShadowRoot).host ?? null);
+	}
 	const box = frame.getBoundingClientRect();
 	return { left: box.left + frame.clientLeft, top: box.top + frame.clientTop, vw: window.innerWidth, vh: window.innerHeight };
+}
+
+/** Self-contained; runs in the target's frame. Whether the element under the point is the target or inside it. */
+export function pwExtHitTest(target: string, x: number, y: number, expectUrl: string | null): { ok: true } | { error: string } {
+	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	const win = window as unknown as Window & Record<symbol, unknown>;
+	const deep = (root: ParentNode): Element[] =>
+		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+	let el: Element | undefined;
+	if (/^e\d+$/.test(target)) el = (win[Symbol.for("dg.pwExt.refs")] as Map<string, Element> | undefined)?.get(target);
+	else {
+		try {
+			const found = Array.from(document.querySelectorAll(target));
+			el = (found.length ? found : deep(document).filter((node) => node.matches(target)))[0];
+		} catch {
+			el = undefined;
+		}
+	}
+	if (!el || !el.isConnected) return { error: `${target} is gone; nothing was sent.` };
+	let hit: Element | null = document.elementFromPoint(x, y);
+	for (let depth = 0; hit?.shadowRoot && depth < 16; depth++) {
+		const inner = hit.shadowRoot.elementFromPoint(x, y);
+		if (!inner || inner === hit) break;
+		hit = inner;
+	}
+	for (let node: Node | null = hit; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null)
+		if (node === el) return { ok: true };
+	return { error: "something covers the target; nothing was sent." };
 }
 
 export const topPoint = (point: Point, offsets: readonly { left: number; top: number }[]): Point => ({

@@ -30,9 +30,11 @@ function harness(
 	options: {
 		answer?: "allow" | "deny";
 		probe?: Probe;
-		rect?: { left: number; top: number; vw: number; vh: number } | null;
+		rect?: { left: number; top: number; vw: number; vh: number } | { error: string } | null;
 		withFrames?: boolean;
 		onAsk?: () => void;
+		hit?: () => { ok: true } | { error: string };
+		iframes?: { current: { src: string; w: number; h: number }[] };
 		controller?: AbortController;
 	} = {},
 ) {
@@ -54,6 +56,7 @@ function harness(
 		const call = details as { func: { name: string }; target: unknown; args: unknown[] };
 		injected.push({ func: call.func.name, target: call.target, args: call.args });
 		if (call.func.name === "pwExtTrustedProbe") return options.probe ?? { x: 100, y: 50, w: 40, h: 20, vw: 800, vh: 600, label: "<button>" };
+		if (call.func.name === "pwExtHitTest") return options.hit ? options.hit() : { ok: true };
 		if (call.func.name === "pwExtIframeRect") return options.rect === undefined ? { left: 200, top: 120, vw: 800, vh: 600 } : options.rect;
 		if (call.func.name === "pwExtPageAction") {
 			const [action] = call.args as [{ kind: string }];
@@ -94,7 +97,7 @@ function harness(
 			if (call.func.name === "pwExtFrameProbe") {
 				return (details as { target: { documentIds?: string[] } }).target.documentIds?.[0] === "D5"
 					? { w: 300, h: 400, iframes: [] }
-					: { w: 800, h: 600, iframes: [{ src: "https://panel.example.test/add", w: 300, h: 400 }] };
+					: { w: 800, h: 600, iframes: options.iframes?.current ?? [{ src: "https://panel.example.test/add", w: 300, h: 400 }] };
 			}
 			return original(details);
 		})(fake.state.script);
@@ -218,6 +221,51 @@ describe("pw --ext trusted input", () => {
 		expect(answer.ok ? "" : answer.error).toBe("");
 		expect((h.log()[1]?.params as { x: number; y: number })).toMatchObject({ x: 232, y: 163 });
 		expect(h.asked.at(-1)?.title).toBe("Let the agent send real mouse and keyboard input on https://panel.example.test?");
+	});
+
+	it("refuses when the iframe was re-paired to another element since the snapshot", async () => {
+		const iframes = { current: [{ src: "https://panel.example.test/add", w: 300, h: 400 }] };
+		const h = harness({ withFrames: true, iframes });
+		await h.run({ verb: "snapshot" });
+		iframes.current = [{ src: "https://ads.example.test/", w: 300, h: 250 }, { src: "https://panel.example.test/add", w: 300, h: 400 }];
+		h.asked.length = 0;
+
+		const answer = await h.run({ verb: "click", target: "f1e1", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("moved");
+		expect(h.log().some((entry) => entry.call === "attach")).toBe(false);
+	});
+
+	it("refuses a transformed iframe and sends nothing", async () => {
+		const h = harness({ withFrames: true, rect: { error: "The iframe is scaled by a CSS transform." } });
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "click", target: "f1e1", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(h.log()).toEqual([]);
+	});
+
+	it("sends nothing when something covers the target, before the debugger attaches", async () => {
+		const h = harness({ hit: () => ({ error: "something covers the target; nothing was sent." }) });
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("something covers the target");
+		expect(h.log()).toEqual([]);
+	});
+
+	it("does not press when a cover appears after the move, and detaches", async () => {
+		let tests = 0;
+		const h = harness({ hit: () => (++tests === 1 ? { ok: true } : { error: "something covers the target; nothing was sent." }) });
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(h.methods()).toEqual(["attach", "Input.dispatchMouseEvent", "detach"]);
+		expect((h.log()[1]?.params as { type: string }).type).toBe("mouseMoved");
 	});
 
 	it("keeps frame approvals apart from page approvals", async () => {
