@@ -913,3 +913,32 @@ describe("pw --ext round 4", () => {
 		expect(text).toContain(['- iframe "A":', '  - button "In a" [ref=f2e1]', '- iframe "B":', '  - button "In b" [ref=f1e1]'].join("\n"));
 	});
 });
+
+describe("pw --ext last check before the injection", () => {
+	const FRAMES = [
+		{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+		{ frameId: PANEL, parentFrameId: TOP, url: "https://login.example.test/panel" },
+	];
+
+	it("does not fill when the tab leaves the group while the secret is being reserved, and drops the reservation", async () => {
+		const h = harness({ credentials: BY_NAME });
+		h.fake.state.frames = FRAMES;
+		await h.run({ verb: "snapshot" });
+		h.seen.length = 0;
+		const storage = h.fake.raw.storage.session;
+		const set = storage.set.getMockImplementation() as (items: Record<string, unknown>) => Promise<void>;
+		storage.set.mockImplementation(async (items: Record<string, unknown>) => {
+			await set(items);
+			if (Object.keys(items).some((key) => key.startsWith("pwExtSecrets:")))
+				(h.fake.tabs.get(TAB) as { groupId: number }).groupId = -1;
+		});
+
+		const answer = await h.run(FILL_BY_NAME);
+
+		expect(answer.ok).toBe(false);
+		expect(h.seen.filter((entry) => entry.kind === "fill")).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+		const held = [...h.fake.session.entries()].filter(([key]) => key.startsWith("pwExtSecrets:"));
+		expect(JSON.stringify(held)).not.toContain(SECRET);
+	});
+});

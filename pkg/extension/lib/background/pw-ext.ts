@@ -1044,13 +1044,29 @@ export function createPwExtHandler({
 		};
 	}
 
+	/** What must still hold at the instant of an injection: the tab is the agent's, and optionally a grant for a page or one frame URL. */
+	type InjectGuard = { sessionId: string; grant?: { frameUrl?: string } };
+
+	/** The one place a page injection happens. Its checks are the last awaits before executeScript, so nothing can change between them and the call. */
 	async function runIn(
 		tab: LiveTab,
 		action: PwExtPageAction,
 		frame: FrameBinding | undefined,
 		unmasked: boolean,
 		secrets: string[],
+		guard: InjectGuard,
 	): Promise<PwExtPageResult> {
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		const live = await api.tabs.get(tab.id).catch(() => undefined);
+		if (!live || live.groupId !== tab.groupId || live.url !== tab.url || !(await agentTabs.owns({ sessionId: guard.sessionId, tabId: tab.id })))
+			return { error: TAB_CHANGED };
+		if (guard.grant) {
+			const held =
+				guard.grant.frameUrl === undefined
+					? await grants.active(guard.sessionId, live)
+					: await grants.activeFrame(guard.sessionId, { url: guard.grant.frameUrl, groupId: live.groupId });
+			if (!held) return { error: UNMASK_ENDED };
+		}
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		const [injected] = await beforeDeadline(
 			api.scripting.executeScript({
@@ -1135,15 +1151,14 @@ export function createPwExtHandler({
 					: grants.activeFrame(context.sessionId, { url: effectiveFrameUrl(frame, byId, tab.url), groupId: tab.groupId }),
 			),
 		);
-		if (!(await stillOwned(tab, context.sessionId))) throw new Refusal(TAB_CHANGED);
 		const bound = (n: number) => (n === 0 ? undefined : bindFrame(frames[n] as FrameInfo));
 		const results = await Promise.all(
 			frames.map((_, n) =>
 				n === 0
-					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets)
+					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets, { sessionId: context.sessionId })
 					: reasons[n]
 						? undefined
-						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, bound(n), frameGrants[n] !== undefined, secrets).catch(
+						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, bound(n), frameGrants[n] !== undefined, secrets, { sessionId: context.sessionId }).catch(
 								(error: unknown) => {
 									if (error instanceof Refusal) throw error;
 									return undefined;
@@ -1289,16 +1304,15 @@ export function createPwExtHandler({
 	) {
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets, context);
-		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets);
+		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId });
 		const where = validated ?? (await destinationOf(tab, action.target, context));
 		if (!where.ok) return { error: where.error };
-		if (where.frame === undefined) return runIn(tab, action, undefined, unmasked, secrets);
+		if (where.frame === undefined) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId });
 		let grant = where.grant;
 		if (action.kind === "fill" && action.secret && !grant) {
 			grant = await askFrameUnmask(tab, where.frame, where.url, context);
 			if (!grant) return { error: FRAME_UNMASK_DENIED };
 		}
-		if (!(await stillOwned(tab, context.sessionId))) return { error: TAB_CHANGED };
 		const sent: PwExtPageAction =
 			action.kind === "fill"
 				? {
@@ -1309,7 +1323,10 @@ export function createPwExtHandler({
 					}
 				: { ...action, target: where.target };
 		try {
-			const result = await runIn(tab, sent, where.frame, grant !== undefined, secrets);
+			const result = await runIn(tab, sent, where.frame, grant !== undefined, secrets, {
+				sessionId: context.sessionId,
+				...(action.kind === "fill" && action.secret ? { grant: { frameUrl: where.url } } : {}),
+			});
 			return "error" in result ? { error: namedBy(result.error, where.target, action.target) } : result;
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
@@ -1577,7 +1594,6 @@ export function createPwExtHandler({
 					};
 				const base64 = base64Of(new Uint8Array(await blob.arrayBuffer()));
 				if (signal?.aborted) return CANCELED;
-				if (!(await stillOwned(tab, context.sessionId))) return failed(TAB_CHANGED);
 				const result = await inPage(tab, {
 					kind: "upload",
 					target: request.target as string,
@@ -1997,6 +2013,7 @@ export function createPwExtHandler({
 								where.frame,
 								true,
 								masks,
+								{ sessionId: context.sessionId, grant: where.frame === undefined ? {} : { frameUrl: where.url } },
 							);
 						} catch (error) {
 							kept = true;
