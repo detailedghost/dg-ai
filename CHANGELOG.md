@@ -1,5 +1,11 @@
 # Changelog
 
+## v8.0.4 (2026-11-30)
+
+### Fixes
+
+- fix(budgets): raise the phone listener catch-up budget and match spaced names ([#264](https://github.com/detailedghost/dg-ai/pull/264))
+
 ## v8.0.3 (2026-11-28)
 
 ### Fixes
