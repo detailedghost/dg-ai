@@ -277,14 +277,21 @@ Rules:
   verb at once.
 - Each page reply under a grant starts with `### Unmask`, then
   `unmasked on <origin> until HH:MM (approved in the browser)`.
+- A password fill into an iframe has its own grant. When the ref is `f<N>e<M>`
+  and no grant holds for that iframe's origin, the browser asks you. The prompt
+  names the iframe origin and the top page. Approving covers that origin only,
+  not the top page or other origins, and a grant on the top page never covers
+  an iframe. Each frame is also checked for protected sites and allowed sites on
+  its own URL. A frame that fails is not read and shows `[not read: <reason>]`.
 - A secret value never goes in argv. Use `fill <target> --value-env NAME` or
   `--value-stdin`. The value must have at least 4 characters. It is removed from
   all output, and the result says only `filled <field>`. Without a grant, the
   refusal names `pw --ext unmask`.
 - If the dg session closes, or the CLI stops (Ctrl-C, SIGTERM or a closed
   socket), the request is canceled and nothing more runs.
-- There is no code execution of agent code: no `eval`, no `run-code`, and no
-  pw flags besides `--tab`. `call` runs the site's own WebMCP tool code, so it
+- The only way to run agent JavaScript is `eval`, which needs a site you have
+  already allowed. There is no `run-code`, and there are no pw flags besides
+  `--tab`. `call` runs the site's own WebMCP tool code, so it
   is a write verb. See [Web MCP](webmcp.md) for its approvals.
 - A page dialog never blocks a verb. When an agent tab starts to load, the
   extension puts a small shim over `alert`, `confirm` and `prompt` in that page.
