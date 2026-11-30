@@ -48,6 +48,8 @@ function harness(
 		fillSites?: Record<string, string[]>;
 		tabUrl?: string;
 		countDetail?: string;
+		clock?: { now: number };
+		countError?: { error: string; after?: () => void };
 		onRead?: () => Promise<void>;
 		onFetch?: () => void;
 		onProbe?: () => Promise<void>;
@@ -99,6 +101,10 @@ function harness(
 			return (args as unknown[])[2] ? { detail: "filled" } : { error: "needs unmask" };
 		}
 		if (action.kind === "fill" || action.kind === "click") return { detail: `${action.kind} ${action.target}` };
+		if (action.kind === "count" && options.countError) {
+			options.countError.after?.();
+			return { error: options.countError.error };
+		}
 		if (action.kind === "count") return { detail: options.countDetail ?? `${action.target} matches 1 element` };
 		return { error: "unexpected" };
 	};
@@ -115,7 +121,7 @@ function harness(
 			},
 			ask: async () => ({ answer: "allow", remember: false }),
 		},
-		now: () => Date.UTC(2026, 10, 9, 15, 0),
+		now: () => options.clock?.now ?? Date.UTC(2026, 10, 9, 15, 0),
 		runningThirdParty: async () => [],
 		lock,
 		control: { ...allowAllSites, allowed: async (_id: string, key: string) => options.allowed?.(key) ?? true },
@@ -966,5 +972,86 @@ describe("pw --ext frame action replies keep the frame's masking", () => {
 		const text = textOf(await h.run(COUNT));
 
 		expect(text).not.toContain("ada@clinic.test");
+	});
+});
+
+describe("pw --ext round 5", () => {
+	it("masks an iframe error reply when the frame grant ended during the action while the page grant holds", async () => {
+		const clock = { now: Date.UTC(2026, 10, 9, 15, 0) };
+		const h = harness({
+			clock,
+			countError: { error: "no link for ada@clinic.test", after: () => void (clock.now += 20 * 60_000) },
+		});
+		await h.run({ verb: "unmask", minutes: 60 });
+		await h.run({ verb: "snapshot" });
+		await h.run(PASSWORD);
+
+		const answer = await h.run({ verb: "count", target: "f1e1" });
+
+		expect(answer.ok).toBe(false);
+		expect(JSON.stringify(answer)).not.toContain("ada@clinic.test");
+	});
+
+	const FORM_TREES = {
+		[TOP]: '- iframe "A" [frame=0]\n- iframe "B" [frame=1]',
+		6: '- textbox "Account" [ref=f1e1]',
+		7: '- textbox "Account" [ref=f2e1]',
+	};
+	const SAME_SIZE = { w: 400, h: 300, iframes: [] };
+	const formHarness = (second: { url: string }) => {
+		const h = harness({
+			trees: FORM_TREES,
+			probes: {
+				[TOP]: {
+					w: 1000,
+					h: 800,
+					iframes: [
+						{ src: "https://forms.example.test/form?account=A", w: 400, h: 300 },
+						{ src: "https://forms.example.test/form?account=B", w: 400, h: 300 },
+					],
+				},
+				6: SAME_SIZE,
+				7: SAME_SIZE,
+			},
+		});
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+			{ frameId: 6, parentFrameId: TOP, url: "https://forms.example.test/form?account=B" },
+			{ frameId: 7, parentFrameId: TOP, url: second.url },
+		];
+		return h;
+	};
+
+	it("pairs same-size siblings that differ only in the query by their full URL", async () => {
+		const h = formHarness({ url: "https://forms.example.test/form?account=A" });
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain(['- iframe "A":', '  - textbox "Account" [ref=f2e1]', '- iframe "B":', '  - textbox "Account" [ref=f1e1]'].join("\n"));
+	});
+
+	it("will not write into frames it cannot tell apart, but reads them", async () => {
+		const h = formHarness({ url: "https://forms.example.test/form?account=B" });
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+			{ frameId: 6, parentFrameId: TOP, url: "https://forms.example.test/form" },
+			{ frameId: 7, parentFrameId: TOP, url: "https://forms.example.test/form" },
+		];
+		const text = textOf(await h.run({ verb: "snapshot" }));
+		expect(text).toContain("[ambiguous frame: read only]");
+		h.calls.length = 0;
+
+		for (const request of [
+			{ verb: "click", target: "f1e1" },
+			{ verb: "fill", target: "f1e1", value: "x" },
+			{ verb: "fill", target: "f2e1", credential: "pw/example.test/login" },
+			{ verb: "hover", target: "f1e1" },
+		] as PwExtRequest[]) {
+			const answer = await h.run(request);
+			expect(answer.ok).toBe(false);
+			expect(answer.ok === false && answer.error).toContain("cannot be told apart");
+		}
+		expect((await h.run({ verb: "count", target: "f1e1" })).ok).toBe(true);
+		expect(h.calls.map((call) => call.action.kind)).toEqual(["count"]);
 	});
 });

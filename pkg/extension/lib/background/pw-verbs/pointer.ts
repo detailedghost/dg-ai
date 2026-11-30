@@ -218,7 +218,7 @@ export function createPointerHandler({
 		if (action.kind === "drag" && (FRAME_REF.test(action.target) || FRAME_REF.test(action.to)))
 			return { ok: false, error: "pw --ext drag does not take refs inside an iframe." };
 		const ref = "target" in action ? action.target : undefined;
-		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true });
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
 		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });

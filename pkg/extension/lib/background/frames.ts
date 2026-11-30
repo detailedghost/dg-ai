@@ -12,15 +12,18 @@ export type FramesApi = {
 };
 
 export type FrameRegistry = {
-	remember(tabId: number, frameIds: readonly number[]): void;
+	/** Keeps the frame numbering of one snapshot, and which frames the snapshot could not tell apart from a sibling. */
+	remember(tabId: number, frameIds: readonly number[], ambiguous?: ReadonlySet<number>): void;
 	frameIdOf(tabId: number, frame: number): number | undefined;
+	isAmbiguous(tabId: number, frameId: number): boolean;
 };
 
 export function createFrameRegistry(): FrameRegistry {
-	const byTab = new Map<number, readonly number[]>();
+	const byTab = new Map<number, { frameIds: readonly number[]; ambiguous: ReadonlySet<number> }>();
 	return {
-		remember: (tabId, frameIds) => void byTab.set(tabId, frameIds),
-		frameIdOf: (tabId, frame) => byTab.get(tabId)?.[frame],
+		remember: (tabId, frameIds, ambiguous = new Set()) => void byTab.set(tabId, { frameIds, ambiguous }),
+		frameIdOf: (tabId, frame) => byTab.get(tabId)?.frameIds[frame],
+		isAmbiguous: (tabId, frameId) => byTab.get(tabId)?.ambiguous.has(frameId) ?? false,
 	};
 }
 
@@ -48,11 +51,16 @@ export async function listFrames(api: FramesApi, tabId: number): Promise<FrameIn
 export type FrameTarget = { ok: true; frameId: number | undefined; target: string } | { ok: false; error: string };
 
 /** Splits an `f<N>e<M>` ref into the frame it lives in and the `e<M>` ref that frame knows. */
-export function frameTarget(registry: FrameRegistry | undefined, tabId: number, target: string): FrameTarget {
+export function frameTarget(registry: FrameRegistry | undefined, tabId: number, target: string, { write = false }: { write?: boolean } = {}): FrameTarget {
 	const match = FRAME_REF.exec(target);
 	if (!match) return { ok: true, frameId: undefined, target };
 	const frameId = Number(match[1]) < 1 ? undefined : registry?.frameIdOf(tabId, Number(match[1]));
 	if (frameId === undefined) return { ok: false, error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
+	if (write && registry?.isAmbiguous(tabId, frameId))
+		return {
+			ok: false,
+			error: `${target} is in a frame that cannot be told apart from a sibling with the same address and size, so pw --ext will not act in it. Snapshot again once the frames differ, or read it with count.`,
+		};
 	return { ok: true, frameId, target: `e${match[2]}` };
 }
 
@@ -101,6 +109,18 @@ export function isFrameProbe(value: unknown): value is FrameProbe {
 const SIZE_SLACK = 16;
 const BLANK = new Set(["", "about:blank", "about:srcdoc"]);
 
+const fullKey = (url: string | undefined): string => {
+	const raw = url ?? "";
+	if (BLANK.has(raw)) return "";
+	try {
+		const parsed = new URL(raw);
+		parsed.hash = "";
+		return parsed.href;
+	} catch {
+		return raw;
+	}
+};
+
 const urlKey = (url: string | undefined): string => {
 	const raw = url ?? "";
 	if (BLANK.has(raw)) return "";
@@ -113,26 +133,31 @@ const urlKey = (url: string | undefined): string => {
 };
 
 /**
- * Pairs the iframe elements of one parent frame with its child frames by identity: resolved src against frame URL
- * (query and hash ignored) and rendered size against the child's viewport. Only children that stay tied after
- * both keys are paired in DOM order against frame id order.
- * Returns iframe element index to child frame id.
+ * Pairs the iframe elements of one parent frame with its child frames by identity, in this order: the complete src
+ * against the frame URL (fragment ignored) with the rendered size against the child's viewport, then the complete
+ * URL, then the URL without its query, then size alone. Children that stay tied after every key are paired in DOM
+ * order against frame id order, and returned as tied, because that pairing is a guess.
+ * Returns iframe element index to child frame id, and the child frame ids that were guessed.
  */
 export function matchIframes(
 	children: readonly FrameInfo[],
 	probes: ReadonlyMap<number, FrameProbe | undefined>,
 	iframes: FrameProbe["iframes"],
-): Map<number, number> {
+): { paired: Map<number, number>; tied: Set<number> } {
 	const ordered = [...children].sort((a, b) => a.frameId - b.frameId);
 	const paired = new Map<number, number>();
+	const tied = new Set<number>();
 	const taken = new Set<number>();
 	const sizeOk = (c: FrameInfo, i: number) => {
 		const probe = probes.get(c.frameId);
 		const el = iframes[i];
 		return !probe || !el || (Math.abs(el.w - probe.w) <= SIZE_SLACK && Math.abs(el.h - probe.h) <= SIZE_SLACK);
 	};
+	const fullOk = (c: FrameInfo, i: number) => fullKey(iframes[i]?.src) === fullKey(c.url);
 	const urlOk = (c: FrameInfo, i: number) => urlKey(iframes[i]?.src) === urlKey(c.url);
 	const levels = [
+		(c: FrameInfo, i: number) => fullOk(c, i) && sizeOk(c, i),
+		fullOk,
 		(c: FrameInfo, i: number) => urlOk(c, i) && sizeOk(c, i),
 		urlOk,
 		sizeOk,
@@ -144,7 +169,7 @@ export function matchIframes(
 		paired.set(i, c.frameId);
 		taken.add(c.frameId);
 	};
-	for (const level of levels.slice(0, 3))
+	for (const level of levels.slice(0, 5))
 		for (let progress = true; progress; ) {
 			progress = false;
 			for (const c of ordered) {
@@ -156,12 +181,18 @@ export function matchIframes(
 				progress = true;
 			}
 		}
+	let guessing = false;
 	for (const level of levels)
 		for (const c of ordered) {
-			const first = free(c, level)[0];
-			if (first !== undefined) bind(c, first);
+			const options = free(c, level);
+			const first = options[0];
+			if (first === undefined) continue;
+			const contested = ordered.some((other) => other !== c && !taken.has(other.frameId) && free(other, level).includes(first));
+			if (options.length > 1 || contested) guessing = true;
+			if (guessing) tied.add(c.frameId);
+			bind(c, first);
 		}
-	return paired;
+	return { paired, tied };
 }
 
 /** A string is the reason the frame may not be used; a binding is the validated document to inject into. */

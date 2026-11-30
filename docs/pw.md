@@ -173,7 +173,10 @@ Rules:
   `click`, `count`, `fill`, `upload`, `hover`, `dblclick`, `check` and
   `uncheck` take these refs. `drag` does not. A ref comes from the last
   snapshot of that tab. After a reload, or if the iframe is gone, take a new
-  snapshot. A CSS selector reaches the top document only.
+  snapshot. A CSS selector reaches the top document only. Frames that share an
+  address and a size, and so cannot be told apart, show
+  `[ambiguous frame: read only]`. Write verbs refuse refs inside them and `count`
+  still works.
 - Passing `--ext` gives the CLI the agent's tab group. The first verb on a new
   site in a session, `open` and `new` too, opens a small extension popup that
   asks you to allow that site for the session. Reads and writes both need it.

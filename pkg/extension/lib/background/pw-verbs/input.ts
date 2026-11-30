@@ -62,7 +62,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate }:
 		const { tabId, tab } = found;
 		const action = pageAction(request);
 		const ref = "target" in action ? action.target : undefined;
-		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref);
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true });
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
 		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });

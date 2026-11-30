@@ -1203,10 +1203,14 @@ export function createPwExtHandler({
 			result && "tree" in result ? { tree: clean1(result.tree, n), text: clean1(result.text, n) } : undefined,
 		);
 		const texts: string[] = [];
+		const guessed = new Set<number>();
 		const treeOf = (n: number): string => {
 			const children = frames.filter((frame, index) => index > 0 && frame.parentFrameId === frames[n]?.frameId);
 			const probe = probed.get((frames[n] as FrameInfo).frameId);
-			const paired = probe ? matchIframes(children, probed, probe.iframes) : undefined;
+			const matched = probe ? matchIframes(children, probed, probe.iframes) : undefined;
+			const paired = matched?.paired;
+			for (const frameId of matched?.tied ?? []) guessed.add(frameId);
+			if (!matched && children.length > 1) for (const child of children) guessed.add(child.frameId);
 			return (snapshots[n]?.tree ?? "")
 				.split("\n")
 				.flatMap((line) => {
@@ -1221,13 +1225,21 @@ export function createPwExtHandler({
 					if (!shown) return [marked[1] as string];
 					if (shown.text) texts.push(`[frame f${child}]\n${shown.text}`);
 					const inner = treeOf(child);
-					if (!inner) return [marked[1] as string];
+					const label = guessed.has((frames[child] as FrameInfo).frameId) ? `${marked[1]} [ambiguous frame: read only]` : (marked[1] as string);
+					if (!inner) return [label];
 					const pad = `${/^\s*/.exec(line)?.[0] ?? ""}  `;
-					return [`${marked[1]}:`, ...inner.split("\n").map((row) => pad + row)];
+					return [`${label}:`, ...inner.split("\n").map((row) => pad + row)];
 				})
 				.join("\n");
 		};
 		const tree = treeOf(0);
+		const ambiguous = new Set(guessed);
+		for (const frame of frames) if (ambiguous.has(frame.parentFrameId)) ambiguous.add(frame.frameId);
+		frameRegistry.remember(
+			tab.id,
+			frames.map((frame) => frame.frameId),
+			ambiguous,
+		);
 		return {
 			tree: tree.slice(0, MAX_SNAPSHOT_TREE_CHARS),
 			text: [snapshots[0]?.text ?? "", ...texts].filter(Boolean).join("\n\n").slice(0, MAX_SNAPSHOT_TEXT_CHARS),
@@ -1240,8 +1252,13 @@ export function createPwExtHandler({
 		| { ok: false; error: string };
 
 	/** Resolves a target to the document it lives in, after the frame checks; a frame grant is found, not asked for. */
-	async function destinationOf(tab: LiveTab, target: string, context: PhiScoped<PwExtContext>): Promise<Destination> {
-		const located = frameTarget(frameRegistry, tab.id, target);
+	async function destinationOf(
+		tab: LiveTab,
+		target: string,
+		context: PhiScoped<PwExtContext>,
+		write = true,
+	): Promise<Destination> {
+		const located = frameTarget(frameRegistry, tab.id, target, { write });
 		if (!located.ok) return { ok: false, error: located.error };
 		if (located.frameId === undefined) return { ok: true, frame: undefined, target, url: tab.url as string };
 		const notFound = { ok: false as const, error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
@@ -1320,7 +1337,7 @@ export function createPwExtHandler({
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets, context);
 		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId });
-		const where = validated ?? (await destinationOf(tab, action.target, context));
+		const where = validated ?? (await destinationOf(tab, action.target, context, action.kind !== "count"));
 		if (!where.ok) return { error: where.error };
 		if (where.frame === undefined) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId });
 		let grant = where.grant;
@@ -1342,10 +1359,11 @@ export function createPwExtHandler({
 				sessionId: context.sessionId,
 				...(action.kind === "fill" && action.secret ? { grant: { frameUrl: where.url } } : {}),
 			});
-			if ("error" in result) return { error: namedBy(result.error, where.target, action.target) };
-			if (!("detail" in result)) return result;
 			const stillGranted = await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId });
-			return { detail: result.detail, frameUnmasked: grant !== undefined && stillGranted !== undefined };
+			const frameUnmasked = grant !== undefined && stillGranted !== undefined;
+			if ("error" in result) return { error: namedBy(result.error, where.target, action.target), frameUnmasked };
+			if (!("detail" in result)) return result;
+			return { detail: result.detail, frameUnmasked };
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
 			return { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
@@ -1627,7 +1645,7 @@ export function createPwExtHandler({
 					fileName: request.fileName as string,
 					fileType: request.fileType as string,
 				}, false, [], context, destination);
-				if ("error" in result) return failed(result.error);
+				if ("error" in result) return failed((result as { error: string }).error);
 				if (!("detail" in result))
 					return { ok: false, error: "The page returned an unexpected result." };
 				return shown([`### Result`, result.detail, ...page()].join("\n"));
@@ -2023,7 +2041,16 @@ export function createPwExtHandler({
 						const reserved = await grants.reserve(context.sessionId, value);
 						if (reserved === "full") return failed(SECRETS_FULL);
 						const masks = [...hidden, value];
-						const bad = (text: string): PwExtResult => ({ ok: false, error: clean(text, { unmasked, secrets: masks }) });
+						const bad = async (text: string): Promise<PwExtResult> => ({
+							ok: false,
+							error: clean(text, {
+								unmasked:
+									where.frame === undefined
+										? unmasked
+										: (await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId })) !== undefined,
+								secrets: masks,
+							}),
+						});
 						const drop = async () => {
 							if (reserved === "added" && hold.alone()) await grants.release(context.sessionId, value);
 						};
@@ -2047,11 +2074,11 @@ export function createPwExtHandler({
 						}
 						if ("error" in result) {
 							await drop();
-							return bad(namedBy(result.error, where.target, request.target as string));
+							return await bad(namedBy(result.error, where.target, request.target as string));
 						}
 						if (!("detail" in result)) {
 							kept = true;
-							return bad("The page returned an unexpected result.");
+							return await bad("The page returned an unexpected result.");
 						}
 						kept = true;
 						return {
@@ -2092,7 +2119,10 @@ export function createPwExtHandler({
 				const result = await inPage(tab, action, unmasked, hidden, context);
 				if ("error" in result) {
 					await release();
-					return failed(result.error);
+					const failure = result as { error: string; frameUnmasked?: boolean };
+					return failure.frameUnmasked === undefined
+						? failed(failure.error)
+						: { ok: false, error: clean(failure.error, { unmasked: failure.frameUnmasked, secrets: hidden }) };
 				}
 				if (isFrameDetail(result)) {
 					const text = [
