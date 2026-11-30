@@ -251,6 +251,7 @@ const OPTIONS = {
 	path: { type: "string" },
 	submit: { type: "boolean" },
 	trusted: { type: "boolean" },
+	on: { type: "string" },
 } as const;
 const STAGED_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 
@@ -311,9 +312,10 @@ ${POINTER_HELP}
   check <ref|selector>    check a checkbox or radio button
   uncheck <ref|selector>  uncheck a checkbox
   type <text> [--submit]  type text into the focused element; --submit presses Enter after it
-  click|dblclick|hover <ref|selector>, type <text>, press <key> --trusted
+  click|dblclick|hover <ref|selector>, mousewheel <dx> <dy> [--on <ref|selector>], type <text>, press <key> --trusted
                           send real mouse and keyboard input (isTrusted) through the browser's debugger; the
-                          browser asks you once per site and session and Chrome shows a debugging bar meanwhile
+                          browser asks you once for mouse and once for keyboard input per site and session, and Chrome shows a
+                          debugging bar meanwhile; mousewheel aims at the viewport center unless --on names an element
   trusted --off           end the trusted-input approvals of this tab group
   pick <ref|selector> <option text>
                           choose an option of an ARIA combobox (types the text, opens the list, clicks the
@@ -342,7 +344,7 @@ ${STORAGE_USAGE}
 
 class ExtUsageError extends Error {}
 
-const TRUSTED_VERBS = ["click", "dblclick", "hover", "type", "press"];
+const TRUSTED_VERBS = ["click", "dblclick", "hover", "mousewheel", "type", "press"];
 
 const MODULE_USAGE_ERRORS = [
 	NavigationUsageError,
@@ -475,6 +477,8 @@ function parseRequest(
 		throw new ExtUsageError("--off works only with pw --ext unmask or trusted.");
 	if (parsed.values.trusted && !TRUSTED_VERBS.includes(verb))
 		throw new ExtUsageError(`--trusted works only with pw --ext ${TRUSTED_VERBS.join(", ")}.`);
+	if (parsed.values.on !== undefined && verb !== "mousewheel")
+		throw new ExtUsageError("--on works only with pw --ext mousewheel.");
 	if (verb === "trusted" && !parsed.values.off) throw new ExtUsageError("pw --ext trusted takes --off.");
 	if (parsed.values.submit && verb !== "type")
 		throw new ExtUsageError("--submit works only with pw --ext type.");
@@ -512,6 +516,7 @@ function parseRequest(
 			request: validatePwExtRequest({
 				...moduleRequest(verb, rest, tab, parsed.values.submit === true),
 				...(parsed.values.trusted ? { trusted: true } : {}),
+				...(parsed.values.on === undefined ? {} : { target: parsed.values.on }),
 			}),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
 		};

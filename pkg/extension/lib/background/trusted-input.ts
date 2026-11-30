@@ -150,6 +150,13 @@ export function mouseSequence(kind: "click" | "dblclick" | "hover", at: Point): 
 	return [moved, press(1), release(1), press(2), release(2)];
 }
 
+export function wheelSequence(at: Point, dx: number, dy: number): Step[] {
+	return [
+		mouse({ type: "mouseMoved", x: at.x, y: at.y, button: "none", buttons: 0 }),
+		mouse({ type: "mouseWheel", x: at.x, y: at.y, button: "none", buttons: 0, deltaX: dx, deltaY: dy }),
+	];
+}
+
 const MODIFIER_BITS = { Alt: 1, Control: 2, ControlOrMeta: 2, Meta: 4, Shift: 8 } as const;
 const MODIFIER_CODES: Record<string, { code: string; vk: number }> = {
 	Alt: { code: "AltLeft", vk: 18 },

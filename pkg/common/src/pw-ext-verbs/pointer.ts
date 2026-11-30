@@ -16,7 +16,7 @@ export type PointerRequest =
 	| (Base & { verb: "drag"; target: string; to: string })
 	| (Base & { verb: "mousemove"; x: number; y: number })
 	| (Base & { verb: "mousedown" | "mouseup"; button?: PointerButton })
-	| (Base & { verb: "mousewheel"; dx: number; dy: number });
+	| (Base & Trusted & { verb: "mousewheel"; dx: number; dy: number; target?: string });
 
 export type PointerResult = { detail: string } | { error: string };
 
@@ -27,7 +27,7 @@ const KEYS: Record<PointerVerb, readonly string[]> = {
 	mousemove: ["verb", "tabId", "x", "y"],
 	mousedown: ["verb", "tabId", "button"],
 	mouseup: ["verb", "tabId", "button"],
-	mousewheel: ["verb", "tabId", "dx", "dy"],
+	mousewheel: ["verb", "tabId", "dx", "dy", "target", "trusted"],
 };
 
 function requireTarget(value: unknown, path: string): void {
@@ -70,6 +70,7 @@ export function validate(request: unknown): PointerRequest {
 		case "mousewheel":
 			requireCoord(request.dx, "request.dx", -POINTER_MAX_COORD);
 			requireCoord(request.dy, "request.dy", -POINTER_MAX_COORD);
+			if (request.target !== undefined) requireTarget(request.target, "request.target");
 			break;
 	}
 	return request as PointerRequest;

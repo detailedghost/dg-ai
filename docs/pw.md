@@ -145,7 +145,7 @@ popup.
 | `fill <ref or selector> --value-env NAME` | write | Sets a password or secret field in one step from the CLI environment variable `NAME`. Needs `unmask` |
 | `fill <ref or selector> --value-stdin` | write | Same, but reads the value from stdin. Needs `unmask` |
 | `fill <ref or selector> --credential pw/<site>/<name>` | write | Fills a password from a stored credential. The agent sends only the name and never holds the value. The credential's site must equal the field's own site, and the field's page or iframe needs an unmask grant, which the browser asks for |
-| `click`, `dblclick`, `hover <ref or selector>`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session; Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
+| `click`, `dblclick`, `hover <ref or selector>`, `mousewheel <dx> <dy> [--on <ref or selector>]`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session for real mouse input (click, dblclick, hover, wheel) and once for real keyboard input (type, press); Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
 | `trusted --off` | write | Ends the trusted-input approvals of the tab group |
 | `unmask [--minutes N]` | write | Asks you for a time-boxed unmask of the selected tab's origin. `N` is 1 to 60, default 15. `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input |
@@ -451,10 +451,13 @@ See [ADR 0035](adr/0035-pw-ext-real-browser.md),
   update. The guards are the per-call `--trusted` flag and the approval window
   below. A browser without the debugger API (Firefox) fails the flag with a clear
   error.
-- The window asks "Let the agent send real mouse and keyboard input on <origin>?"
-  and names the agent, the session, the tab group, the origin and the debugging
-  bar. You are asked once per site and session. A page and an iframe of one
-  origin are asked separately. `trusted --off`, `unmask --off` and closing the tab
+- The window asks "Allow real MOUSE input on <origin>?" or "Allow real KEYBOARD
+  input on <origin>?" and names the agent, the session, the tab group, the origin
+  and the debugging bar. One Allow covers every verb of that kind: mouse covers
+  click, dblclick, hover and the wheel; keyboard covers type and press. You are
+  asked once per kind, site and session. A page and an iframe of one origin are
+  asked separately. A deny answers that real mouse (or keyboard) input on the
+  origin was not allowed and that nothing was sent. `trusted --off`, `unmask --off` and closing the tab
   group end the approvals.
 - One action attaches the debugger, sends mouse events, key events or typed text,
   and detaches. It uses nothing else of the debugger: no script evaluation, no

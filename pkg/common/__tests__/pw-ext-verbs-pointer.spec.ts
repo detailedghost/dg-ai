@@ -50,3 +50,17 @@ describe("trusted hover and dblclick", () => {
 		[{ verb: "mousedown", trusted: true }, "request.trusted"],
 	])("rejects %j", (request, message) => expect(() => validate(request)).toThrow(message));
 });
+
+describe("trusted mousewheel", () => {
+	it.each([
+		{ verb: "mousewheel", dx: 0, dy: 120, trusted: true },
+		{ verb: "mousewheel", dx: 0, dy: -120, trusted: true, target: "e4" },
+		{ verb: "mousewheel", dx: 5, dy: 0, target: ".rows" },
+	])("accepts %j", (request) => expect(validate(request)).toEqual(request as never));
+
+	it.each([
+		[{ verb: "mousewheel", dx: 0, dy: 1, target: "" }, "request.target"],
+		[{ verb: "mousewheel", dx: 0, dy: 1, trusted: false }, "request.trusted"],
+		[{ verb: "mouseup", target: "e1" }, "request.target"],
+	])("rejects %j", (request, message) => expect(() => validate(request)).toThrow(message));
+});

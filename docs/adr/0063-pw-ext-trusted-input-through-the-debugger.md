@@ -20,9 +20,11 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 
 - Add `debugger` to `permissions` on the Chromium build, and leave it out of Firefox. Chrome shows its warning on
   install and, for store users, on the update that adds it. There are no optional permissions.
-- `--trusted` is a flag on `click`, `dblclick`, `hover`, `type` and `press`. Without it nothing changes. `fill`,
+- `--trusted` is a flag on `click`, `dblclick`, `hover`, `mousewheel` (optionally `--on <target>`, else the viewport
+  center), `type` and `press`. Without it nothing changes. `fill`,
   `check`, `uncheck` and `drag` do not take it. `trusted --off` ends the approvals.
-- The first trusted action per site and session opens the approval window. A deny or a timeout sends nothing. The
+- Approvals are per input kind, site and session: one MOUSE approval covers click, dblclick, hover and the wheel, and one
+  KEYBOARD approval covers type and press. The first trusted action of a kind per site and session opens the approval window. A deny or a timeout sends nothing. The
   guards that remain are the `--trusted` flag on each call and this approval; the permission itself guards nothing. The approval is stored per session and origin, with a page and an
   iframe of one origin kept apart, as unmask grants are. It ends on `trusted --off`, `unmask --off` or when the tab
   group closes.

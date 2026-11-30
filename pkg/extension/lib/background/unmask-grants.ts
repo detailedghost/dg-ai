@@ -1,7 +1,7 @@
 import type { AgentTabsStorage } from "./agent-tabs";
 
 /** A user-approved unmask for one site in one agent tab group, until a time. */
-export type UnmaskGrant = { origin: string; groupId: number; until: number; frame?: true; trusted?: true };
+export type UnmaskGrant = { origin: string; groupId: number; until: number; frame?: true; trusted?: "mouse" | "keyboard" };
 
 const keyOf = (sessionId: string) => `pwExtUnmask:${sessionId}`;
 const secretsKey = (sessionId: string) => `pwExtSecrets:${sessionId}`;
@@ -104,16 +104,16 @@ export function createUnmaskGrants({
 			});
 		},
 
-		/** The approval to send trusted input on one origin; a page and a frame of one origin hold separate ones. */
+		/** The approval to send one kind of trusted input on one origin; a page and a frame of one origin hold separate ones. */
 		async activeTrusted(
 			sessionId: string,
-			target: { url?: string; groupId?: number; frame: boolean },
+			target: { url?: string; groupId?: number; frame: boolean; kind: "mouse" | "keyboard" },
 		): Promise<UnmaskGrant | undefined> {
 			if (!target.url) return undefined;
 			const origin = new URL(target.url).origin;
 			return (await read(sessionId)).find(
 				(grant) =>
-					grant.trusted === true &&
+					grant.trusted === target.kind &&
 					grant.origin === origin &&
 					grant.groupId === target.groupId &&
 					(grant.frame === true) === target.frame,
@@ -124,7 +124,7 @@ export function createUnmaskGrants({
 		revokeTrusted(sessionId: string, groupId: number): Promise<boolean> {
 			return serial(async () => {
 				const held = await read(sessionId);
-				const kept = held.filter((grant) => !(grant.trusted === true && grant.groupId === groupId));
+				const kept = held.filter((grant) => !(grant.trusted !== undefined && grant.groupId === groupId));
 				await write(sessionId, kept);
 				return kept.length !== held.length;
 			});

@@ -853,6 +853,20 @@ describe("pw --ext unmask and secret fill", () => {
 		expect(d.sent).toHaveLength(0);
 	});
 
+	test("sends a trusted mousewheel with an optional element to aim at", async () => {
+		const plain = deps(ok);
+		expect(await runExt(["--ext", "mousewheel", "0", "120", "--trusted"], clientEnv(), plain.value)).toBe(0);
+		expect(plain.sent[0]?.request).toEqual({ verb: "mousewheel", dx: 0, dy: 120, trusted: true });
+
+		const aimed = deps(ok);
+		expect(await runExt(["--ext", "mousewheel", "0", "-120", "--trusted", "--on", "e4"], clientEnv(), aimed.value)).toBe(0);
+		expect(aimed.sent[0]?.request).toEqual({ verb: "mousewheel", dx: 0, dy: -120, trusted: true, target: "e4" });
+
+		const env = clientEnv();
+		expect(await runExt(["--ext", "click", "e1", "--on", "e4"], env, deps(ok).value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("--on works only with pw --ext mousewheel");
+	});
+
 	test("sends pick with a target and the option text, and refuses a missing option", async () => {
 		const d = deps(ok);
 		expect(await runExt(["--ext", "pick", "e4", "Shared folder"], clientEnv(), d.value)).toBe(0);

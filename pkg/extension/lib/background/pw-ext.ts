@@ -107,6 +107,7 @@ import {
 	type Step,
 	topPoint,
 	typeSequence,
+	wheelSequence,
 	withinViewport,
 } from "./trusted-input";
 import { createInputHandler } from "./pw-verbs/input";
@@ -1431,7 +1432,7 @@ export function createPwExtHandler({
 		return { until: now() + EXTRA_SITE_FILL_MS };
 	}
 
-	type TrustedVerb = "click" | "dblclick" | "hover" | "type" | "press";
+	type TrustedVerb = "click" | "dblclick" | "hover" | "mousewheel" | "type" | "press";
 
 	/**
 	 * Sends real input through chrome.debugger for one action. The debugger is attached only for this action, is used for
@@ -1449,17 +1450,19 @@ export function createPwExtHandler({
 			error: clean(error, { secrets: await grants.secrets(context.sessionId).catch(() => []) }),
 		});
 		const kind = request.verb as TrustedVerb;
-		const pointer = kind === "click" || kind === "dblclick" || kind === "hover";
+		const inputKind = kind === "type" || kind === "press" ? "keyboard" : "mouse";
+		const pointer = request.target !== undefined && inputKind === "mouse";
 		let where: Destination = { ok: true, frame: undefined, target: "", url: tab.url as string };
 		if (pointer) where = await destinationOf(tab, request.target as string, context, true);
 		if (!where.ok) return refuse(where.error);
 		const isFrame = where.frame !== undefined;
 		const origin = new URL(where.url).origin;
-		const approved = async () => (await grants.activeTrusted(context.sessionId, { url: where.url, groupId: tab.groupId, frame: isFrame })) !== undefined;
+		const approved = async () =>
+			(await grants.activeTrusted(context.sessionId, { url: where.url, groupId: tab.groupId, frame: isFrame, kind: inputKind })) !== undefined;
 
 		if (!(await approved())) {
 			const answer = await (approvals ?? browserApprovals()).request({
-				title: `Let the agent send real mouse and keyboard input on ${origin}?`,
+				title: `Allow real ${inputKind.toUpperCase()} input on ${origin}?`,
 				origin,
 				lines: [
 					`Agent: ${context.agentIdentity}`,
@@ -1467,18 +1470,21 @@ export function createPwExtHandler({
 					`Tab group: ${groupTitle(context)}`,
 					isFrame ? `Iframe: ${origin} (top page ${new URL(tab.url as string).origin})` : `Page: ${origin}`,
 					"Chrome will show a bar that says a debugger is attached, for the few moments each action takes.",
-					"It sends clicks, moves, keys and typed text as if you did it. It never reads page data.",
+					inputKind === "mouse"
+						? "Covers clicks, double clicks, hover and the wheel, sent as if you did them. It never reads page data."
+						: "Covers typed text and key presses, sent as if you did them. It never reads page data.",
 					"Ends on pw --ext trusted --off, on unmask --off, or when the agent's tab group closes.",
 				],
 			});
 			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
-			if (answer !== "allow") return refuse(TRUSTED_DENIED);
+			if (answer !== "allow")
+				return refuse(`Real ${inputKind} input on ${origin} was not allowed; nothing was sent. Ask the person, then run the command again.`);
 			await assertTargetUnchanged(tab, where.frame, origin);
 			await grants.grant(context.sessionId, {
 				origin,
 				groupId: tab.groupId ?? -1,
 				until: now() + TRUSTED_GRANT_MS,
-				trusted: true,
+				trusted: inputKind,
 				...(isFrame ? { frame: true as const } : {}),
 			});
 		}
@@ -1542,6 +1548,11 @@ export function createPwExtHandler({
 			const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 			if (kind === "type") steps = [...typeSequence(request.text as string), ...(request.submit ? keySequence("Enter", mac) : [])];
 			else if (kind === "press") steps = keySequence(request.key as string, mac);
+			else if (kind === "mousewheel" && request.target === undefined) {
+				const top = await probeFrame(tab, undefined, context.sessionId);
+				if (!top) return refuse("The page did not report its size; nothing was sent. Retry.");
+				steps = wheelSequence({ x: top.w / 2, y: top.h / 2 }, request.dx as number, request.dy as number);
+			}
 			else {
 				const found = await stepped(() =>
 					api.scripting.executeScript({
@@ -1597,7 +1608,7 @@ export function createPwExtHandler({
 				}
 				const at = topPoint({ x: probe.x, y: probe.y }, offsets);
 				if (!withinViewport(at, view)) return refuse(`${label} is not visible in the top viewport; nothing was sent.`);
-				steps = mouseSequence(kind, at);
+				steps = kind === "mousewheel" ? wheelSequence(at, request.dx as number, request.dy as number) : mouseSequence(kind as "click" | "dblclick" | "hover", at);
 			}
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
@@ -1629,6 +1640,7 @@ export function createPwExtHandler({
 			click: () => `clicked ${label}`,
 			dblclick: () => `double-clicked ${label}`,
 			hover: () => `hovered ${label}`,
+			mousewheel: () => `scrolled the wheel by ${request.dx}, ${request.dy}`,
 			type: () => {
 				const count = [...(request.text as string)].length;
 				return `typed ${count} character${count === 1 ? "" : "s"}`;

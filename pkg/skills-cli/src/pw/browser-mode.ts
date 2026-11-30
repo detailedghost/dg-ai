@@ -62,7 +62,7 @@ const EXT_CALLS: Readonly<Record<string, ExtCall>> = {
 	mousedown: { ext: "mousedown", args: [0, 1] },
 	mouseup: { ext: "mouseup", args: [0, 1] },
 	mousemove: { ext: "mousemove", args: [2, 2] },
-	mousewheel: { ext: "mousewheel", args: [2, 2] },
+	mousewheel: { ext: "mousewheel", args: [2, 2], flags: ["--trusted", "--on"] },
 	check: { ext: "check", args: [1, 1] },
 	uncheck: { ext: "uncheck", args: [1, 1] },
 	type: { ext: "type", args: [1, 1], flags: ["--submit", "--trusted"] },

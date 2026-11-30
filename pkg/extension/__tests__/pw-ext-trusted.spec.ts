@@ -57,6 +57,7 @@ function harness(
 		const call = details as { func: { name: string }; target: unknown; args: unknown[] };
 		injected.push({ func: call.func.name, target: call.target, args: call.args });
 		if (call.func.name === "pwExtTrustedProbe") return options.probe ?? { x: 100, y: 50, w: 40, h: 20, vw: 800, vh: 600, label: "<button>" };
+		if (call.func.name === "pwExtFrameProbe") return { w: 800, h: 600, iframes: [] };
 		if (call.func.name === "pwExtHitTestIframe") return options.iframeHit ? options.iframeHit() : { ok: true };
 		if (call.func.name === "pwExtHitTest") return options.hit ? options.hit() : { ok: true };
 		if (call.func.name === "pwExtIframeRect") return options.rect === undefined ? { left: 200, top: 120, vw: 800, vh: 600 } : options.rect;
@@ -129,8 +130,11 @@ describe("pw --ext trusted input", () => {
 		const answer = await h.run(CLICK);
 
 		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toBe(
+			"Real mouse input on https://vault.example.test was not allowed; nothing was sent. Ask the person, then run the command again.",
+		);
 		expect(h.asked).toHaveLength(1);
-		expect(h.asked[0]?.title).toBe("Let the agent send real mouse and keyboard input on https://vault.example.test?");
+		expect(h.asked[0]?.title).toBe("Allow real MOUSE input on https://vault.example.test?");
 		expect(h.asked[0]?.lines.join("\n")).toContain("Session: session-1");
 		expect(h.asked[0]?.lines.join("\n")).toContain("Tab group:");
 		expect(h.asked[0]?.lines.join("\n")).toContain("debugger is attached");
@@ -172,7 +176,85 @@ describe("pw --ext trusted input", () => {
 
 		await h.run(CLICK);
 
-		expect(h.asked.filter((entry) => entry.title.startsWith("Let the agent send real"))).toHaveLength(2);
+		expect(h.asked.filter((entry) => entry.title.startsWith("Allow real MOUSE"))).toHaveLength(2);
+	});
+
+	it("one mouse approval covers click, double click, hover and wheel", async () => {
+		const h = harness();
+
+		await h.run(CLICK);
+		await h.run({ verb: "dblclick", target: "e1", trusted: true });
+		await h.run({ verb: "hover", target: "e1", trusted: true });
+		await h.run({ verb: "mousewheel", dx: 0, dy: 120, trusted: true });
+
+		expect(h.asked).toHaveLength(1);
+		expect(h.asked[0]?.title).toBe("Allow real MOUSE input on https://vault.example.test?");
+	});
+
+	it("keyboard input asks separately, once for type and press together", async () => {
+		const h = harness();
+
+		await h.run(CLICK);
+		await h.run({ verb: "type", text: "hi", trusted: true });
+		await h.run({ verb: "press", key: "Enter", trusted: true });
+		await h.run({ verb: "type", text: "again", trusted: true });
+
+		expect(h.asked.map((entry) => entry.title)).toEqual([
+			"Allow real MOUSE input on https://vault.example.test?",
+			"Allow real KEYBOARD input on https://vault.example.test?",
+		]);
+	});
+
+	it("names the keyboard when a keyboard approval is denied", async () => {
+		const h = harness({ answer: "deny" });
+
+		const answer = await h.run({ verb: "press", key: "Enter", trusted: true });
+
+		expect(answer.ok === false && answer.error).toBe(
+			"Real keyboard input on https://vault.example.test was not allowed; nothing was sent. Ask the person, then run the command again.",
+		);
+		expect(h.log()).toEqual([]);
+	});
+
+	it("trusted --off ends both kinds", async () => {
+		const h = harness();
+		await h.run(CLICK);
+		await h.run({ verb: "press", key: "Enter", trusted: true });
+		expect(h.asked).toHaveLength(2);
+
+		await h.run({ verb: "trusted", off: true });
+		await h.run(CLICK);
+		await h.run({ verb: "press", key: "Enter", trusted: true });
+
+		expect(h.asked).toHaveLength(4);
+	});
+
+	it("sends a real wheel at the viewport center, or at the element it is aimed at", async () => {
+		const h = harness();
+
+		await h.run({ verb: "mousewheel", dx: 0, dy: 240, trusted: true });
+		const centered = h.log().filter((entry) => entry.method).map((entry) => entry.params as Record<string, unknown>);
+		expect(centered).toMatchObject([
+			{ type: "mouseMoved", x: 400, y: 300 },
+			{ type: "mouseWheel", x: 400, y: 300, deltaX: 0, deltaY: 240 },
+		]);
+		h.fake.state.debuggerLog.length = 0;
+
+		await h.run({ verb: "mousewheel", dx: 10, dy: -60, target: "e1", trusted: true });
+		const aimed = h.log().filter((entry) => entry.method).map((entry) => entry.params as Record<string, unknown>);
+		expect(aimed).toMatchObject([
+			{ type: "mouseMoved", x: 100, y: 50 },
+			{ type: "mouseWheel", x: 100, y: 50, deltaX: 10, deltaY: -60 },
+		]);
+	});
+
+	it("refuses a wheel aimed at an element that something covers", async () => {
+		const h = harness({ hit: () => ({ error: "something covers the target; nothing was sent." }) });
+
+		const answer = await h.run({ verb: "mousewheel", dx: 0, dy: 1, target: "e1", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(h.log()).toEqual([]);
 	});
 
 	it("sends a double click, a hover, typed text and a key", async () => {
@@ -221,7 +303,7 @@ describe("pw --ext trusted input", () => {
 
 		expect(answer.ok ? "" : answer.error).toBe("");
 		expect((h.log()[1]?.params as { x: number; y: number })).toMatchObject({ x: 232, y: 163 });
-		expect(h.asked.at(-1)?.title).toBe("Let the agent send real mouse and keyboard input on https://panel.example.test?");
+		expect(h.asked.at(-1)?.title).toBe("Allow real MOUSE input on https://panel.example.test?");
 	});
 
 	it("refuses when the iframe was re-paired to another element since the snapshot", async () => {
