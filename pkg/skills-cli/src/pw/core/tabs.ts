@@ -2,6 +2,9 @@ import type { BrowserContext, Page } from "playwright-core";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
 
+/** The daemon's error when every tab of a running browser was closed. */
+export const NO_OPEN_TABS_ERROR = "No open tabs. Run: pw goto <url>";
+
 export async function listTabs(ctx: Ctx): Promise<string> {
 	const pages = ctx.context.pages();
 	if (pages.length === 0)
@@ -46,12 +49,17 @@ export async function keepOneTab(
 	const kept =
 		pages.findLast((page) => page.url() === "about:blank") ?? pages[0];
 	if (!kept) return undefined;
+	// Best effort, but logged: the tab URL is left out because it can name a mailbox.
+	const logFailure = (action: string) => (error: unknown) =>
+		console.error(
+			`keepOneTab: could not ${action}: ${error instanceof Error ? error.message : String(error)}`,
+		);
 	await Promise.all(
 		pages
 			.filter((page) => page !== kept)
-			.map((page) => page.close().catch(() => undefined)),
+			.map((page) => page.close().catch(logFailure("close a restored tab"))),
 	);
-	await kept.bringToFront().catch(() => undefined);
+	await kept.bringToFront().catch(logFailure("bring the kept tab to the front"));
 	return kept;
 }
 

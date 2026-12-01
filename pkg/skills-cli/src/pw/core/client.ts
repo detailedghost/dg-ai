@@ -4,7 +4,9 @@ import type { ClientEnv, ParsedArgs } from "./spec";
 
 export const VERSION = "0.1.0";
 
-const NOT_OPEN_HINT = "Run: pw open";
+/** What every pw verb prints when the session's browser is not running. */
+export const notOpenMessage = (session: string): string =>
+	`Browser '${session}' is not open. Run: pw open`;
 
 export function defaultEnv(): ClientEnv {
 	const line = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
@@ -33,7 +35,7 @@ export async function forward(
 ): Promise<number> {
 	const record = resolve(parsed.session);
 	if (!record) {
-		env.err(`Browser '${parsed.session}' is not open. ${NOT_OPEN_HINT}`);
+		env.err(notOpenMessage(parsed.session));
 		return 1;
 	}
 	let response: Awaited<ReturnType<typeof call>>;
@@ -51,7 +53,7 @@ export async function forward(
 	} catch (error) {
 		if (!isConnectionFailure(error)) throw error;
 		remove(record.key);
-		env.err(`Browser '${parsed.session}' is not open. ${NOT_OPEN_HINT}`);
+		env.err(notOpenMessage(parsed.session));
 		return 1;
 	}
 	if ("error" in response) {

@@ -14,6 +14,8 @@ import {
 	assertProtonSignedIn,
 	isProtonSignedIn,
 	openProtonSession,
+	PW_BROWSER_GONE,
+	PW_NO_OPEN_TABS,
 	ProtonSignedOutError,
 	type PwRunner,
 	protonLockPath,
@@ -25,6 +27,8 @@ import {
 } from "../src/inbox/proton-pw";
 import { inboxCliHarness } from "./inbox-cli-harness";
 import { ProtonRefreshPendingError } from "../src/inbox/proton-request-log";
+import { notOpenMessage } from "../src/pw/core/client";
+import { NO_OPEN_TABS_ERROR } from "../src/pw/core/tabs";
 
 const SIGN_IN_COMMAND = "dg inbox proton sign-in";
 
@@ -920,6 +924,7 @@ describe("proton-pw runProtonSignIn", () => {
 		const deps = {
 			openSession: async ({ headless }: { headless: boolean }) => {
 				opened.push(headless);
+				// Opens run check, window, check: a second headless open is the hand-back check.
 				const verify = headless && opened.length > 1;
 				const signedIn = verify ? options.verifySignedIn === true : !headless;
 				return {
@@ -1061,6 +1066,88 @@ describe("proton-pw runProtonSignIn", () => {
 			await runProtonSignIn(data.dir, deps as never);
 			expect(seam.opened).toEqual([true, false, true]);
 			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(true);
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("the hand-back patterns match the messages pw prints", () => {
+		expect(PW_NO_OPEN_TABS.test(NO_OPEN_TABS_ERROR)).toBe(true);
+		expect(PW_BROWSER_GONE.test(notOpenMessage("inbox-proton"))).toBe(true);
+		expect(PW_BROWSER_GONE.test(NO_OPEN_TABS_ERROR)).toBe(false);
+		expect(PW_NO_OPEN_TABS.test(notOpenMessage("inbox-proton"))).toBe(false);
+	});
+
+	test("a cancel during the sign-in window closes that window, writes no marker and frees the lock", async () => {
+		const data = tempDataDir();
+		try {
+			let cancel: (() => Promise<void>) | undefined;
+			const closedHeadless: boolean[] = [];
+			const deps = {
+				openSession: async ({ headless }: { headless: boolean }) => ({
+					page: {
+						url: () => "https://account.proton.me/login",
+						clearObservedHeaders: async () => {},
+						observedHeaders: () => undefined,
+						evaluate: async () => ({}),
+					},
+					close: async () => {
+						closedHeadless.push(headless);
+						expect(existsSync(protonLockPath(data.dir))).toBe(true);
+					},
+				}),
+				sleep: async (ms: number) => {
+					// The headless check sleeps 500 ms; the window polls every 2 s.
+					if (ms === 2_000) await cancel?.();
+				},
+				log: () => {},
+				trapSignals: (onCancel: () => Promise<void>) => {
+					cancel = onCancel;
+					return () => {
+						cancel = undefined;
+					};
+				},
+			};
+			await expect(runProtonSignIn(data.dir, deps as never)).rejects.toThrow(
+				/canceled/,
+			);
+			expect(closedHeadless).toEqual([true, false]);
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(false);
+			expect(existsSync(protonLockPath(data.dir))).toBe(false);
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("a failed close of the sign-in window writes no marker and frees the lock", async () => {
+		const data = tempDataDir();
+		try {
+			const lines: string[] = [];
+			await expect(
+				runProtonSignIn(data.dir, {
+					openSession: async ({ headless }: { headless: boolean }) => ({
+						page: {
+							url: () =>
+								headless
+									? "https://account.proton.me/login"
+									: "https://mail.proton.me/u/0/inbox",
+							clearObservedHeaders: async () => {},
+							observedHeaders: () =>
+								headless ? undefined : { uid: "fixture-uid" },
+							evaluate: async () => ({}),
+						},
+						close: async () => {
+							if (!headless)
+								throw new Error("Could not close the Proton pw session.");
+						},
+					}),
+					sleep: async () => {},
+					log: (line: string) => void lines.push(line),
+				} as never),
+			).rejects.toThrow("Could not close the Proton pw session.");
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(false);
+			expect(existsSync(protonLockPath(data.dir))).toBe(false);
+			expect(lines.join("\n")).not.toContain("profile is saved");
 		} finally {
 			data.cleanup();
 		}

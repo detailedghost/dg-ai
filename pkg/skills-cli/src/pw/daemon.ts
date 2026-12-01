@@ -12,7 +12,7 @@ import {
 import { chromiumExecutable, type LaunchSpec, start } from "./core/browser";
 import { type DispatchState, describeError, dispatch } from "./core/dispatch";
 import { attach } from "./core/events";
-import { startupPage } from "./core/tabs";
+import { NO_OPEN_TABS_ERROR, startupPage } from "./core/tabs";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -52,7 +52,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		if (current && !current.isClosed()) return current;
 		const open = handle.context.pages();
 		current = open[open.length - 1];
-		if (!current) throw new Error("No open tabs. Run: pw goto <url>");
+		if (!current) throw new Error(NO_OPEN_TABS_ERROR);
 		return current;
 	};
 	const ctx: Ctx = {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { Page } from "playwright-core";
 import { keepOneTab, startupPage } from "../../../src/pw/core/tabs";
 
@@ -60,13 +60,25 @@ describe("pw keepOneTab", () => {
 		expect(await keepOneTab(contextOf([]))).toBeUndefined();
 	});
 
-	test("a tab that fails to close does not stop the others", async () => {
-		const stuck = tab("https://mail.proton.me/", { closeFails: true });
-		const other = tab("https://mail.proton.me/u/0/inbox");
-		const startup = tab("about:blank");
-		const kept = await keepOneTab(contextOf([stuck, other, startup]));
-		expect(kept).toBe(startup.page);
-		expect(other.closed()).toBe(true);
+	test("a tab that fails to close does not stop the others and is logged without its URL", async () => {
+		const errors = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const stuck = tab("https://mail.proton.me/u/7/secret-folder", {
+				closeFails: true,
+			});
+			const other = tab("https://mail.proton.me/u/0/inbox");
+			const startup = tab("about:blank");
+			const kept = await keepOneTab(contextOf([stuck, other, startup]));
+			expect(kept).toBe(startup.page);
+			expect(other.closed()).toBe(true);
+			const logged = errors.mock.calls.map((call) => String(call[0]));
+			expect(logged).toEqual([
+				"keepOneTab: could not close a restored tab: Target closed",
+			]);
+			expect(logged.join("\n")).not.toContain("secret-folder");
+		} finally {
+			errors.mockRestore();
+		}
 	});
 });
 

@@ -12,6 +12,8 @@ import type { InboxBrowserRequest, InboxBrowserResponse } from "@dg/common";
 import { isAlive, isWSL, resolveDgPaths } from "@dg/common/node";
 import {
 	createPwBrowserRequest,
+	HEADER_WAIT_ATTEMPTS,
+	HEADER_WAIT_MS,
 	isProtonMailOrigin,
 	PROTON_MAIL_URL,
 	PROTON_SESSION_NAME,
@@ -33,13 +35,10 @@ export { PROTON_SIGN_IN_COMMAND, ProtonSignedOutError, protonProfilePaths };
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 const OPEN_REFUSED = /is open from|Could not close the browser for session/;
 const SIGN_IN_POLL_MS = 2_000;
-/** 40 checks 500ms apart: about 20s for a saved session to resume, as in pw-client. */
-const SAVED_CHECK_ATTEMPTS = 40;
-const SAVED_CHECK_POLL_MS = 500;
-/** The user closed every tab, but the browser is still running. */
-const NO_OPEN_TABS = /No open tabs/;
-/** The browser itself is gone: the user closed its last window. */
-const BROWSER_GONE = /is not open\. Run: pw open/;
+/** pw's error when the user closed every tab and the browser still runs (`NO_OPEN_TABS_ERROR`). */
+export const PW_NO_OPEN_TABS = /No open tabs/;
+/** pw's error when the browser itself is gone, for example after its last window closed (`notOpenMessage`). */
+export const PW_BROWSER_GONE = /is not open\. Run: pw open/;
 const REOPEN_LIMIT = 3;
 const CONTEXT_DESTROYED =
 	/Execution context was destroyed|most likely because of a navigation/;
@@ -375,15 +374,15 @@ export async function runProtonSignIn(
 			}
 		}
 	};
-	const savedSession = (session: ProtonPwSession) =>
-		(async () => {
-			for (let attempt = 1; ; attempt++) {
-				assertLive();
-				if (await sessionReady(session.page)) return true;
-				if (attempt >= SAVED_CHECK_ATTEMPTS) return false;
-				await deps.sleep(SAVED_CHECK_POLL_MS);
-			}
-		})();
+	/** The same 40 × 500 ms budget as the headless session wait in pw-client. */
+	const savedSession = async (session: ProtonPwSession) => {
+		for (let attempt = 1; ; attempt++) {
+			assertLive();
+			if (await sessionReady(session.page)) return true;
+			if (attempt >= HEADER_WAIT_ATTEMPTS) return false;
+			await deps.sleep(HEADER_WAIT_MS);
+		}
+	};
 	const watchSignIn = async (session: ProtonPwSession): Promise<Watch> => {
 		const deadline = Date.now() + (deps.timeoutMs ?? SIGN_IN_TIMEOUT_MS);
 		let reopened = 0;
@@ -393,9 +392,9 @@ export async function runProtonSignIn(
 				if (await sessionReady(session.page)) return "signed-in";
 			} catch (error) {
 				const text = errorText(error);
-				if (BROWSER_GONE.test(text)) return "browser-gone";
+				if (PW_BROWSER_GONE.test(text)) return "browser-gone";
 				if (
-					!NO_OPEN_TABS.test(text) ||
+					!PW_NO_OPEN_TABS.test(text) ||
 					!session.page.reopen ||
 					reopened >= REOPEN_LIMIT
 				)
@@ -408,7 +407,7 @@ export async function runProtonSignIn(
 					await session.page.reopen();
 				} catch (reopenError) {
 					// The last tab closing can take the browser down with it.
-					if (BROWSER_GONE.test(errorText(reopenError))) return "browser-gone";
+					if (PW_BROWSER_GONE.test(errorText(reopenError))) return "browser-gone";
 					throw reopenError;
 				}
 				continue;

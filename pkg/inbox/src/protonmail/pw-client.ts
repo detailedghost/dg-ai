@@ -17,8 +17,8 @@ export const PROTON_SESSION_NAME = "inbox-proton";
 
 const PAGE_SCRIPT: string = buildProtonPageScript();
 /** 40 reads 500ms apart: about 20s for Proton to resume and refresh the session. */
-const HEADER_WAIT_ATTEMPTS = 40;
-const HEADER_WAIT_MS = 500;
+export const HEADER_WAIT_ATTEMPTS = 40;
+export const HEADER_WAIT_MS = 500;
 
 export class ProtonSignedOutError extends Error {
 	readonly exitCode = 4;
