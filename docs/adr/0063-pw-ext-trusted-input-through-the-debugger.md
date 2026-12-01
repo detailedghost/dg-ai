@@ -32,16 +32,17 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
   `sendCommand` with the three `Input.*` methods, and `detach`. It never calls `Runtime.evaluate`, a network method or
   any command that reads page data.
 - Coordinates are the element's center in the top viewport. For an iframe the extension adds the position of each
-  iframe up to the top document, borders included, using the frame placement of the last snapshot. It refuses an
-  element that is not visible in the viewport after scrolling, and a frame under a CSS scale, rotation or skew.
+  iframe up to the top document, borders and padding included, using the frame placement of the last snapshot. It refuses an
+  element that is not visible in the viewport after scrolling, and a frame under a CSS scale, rotation, skew or zoom, or one that a redirect could swap with an equal-sized sibling.
   Before it uses the placement it pairs the frame with its iframe element again and refuses if that changed. Before the
-  attach and right before the first mouse press it hit-tests the point in the target's document, through open shadow
-  roots, and refuses when the hit element is neither the target nor inside it.
+  attach and right before every later command it hit-tests the point in the target's document, through open shadow
+  roots, and refuses when the hit element is neither the target nor inside it, or is an iframe, frame, object or embed.
+  A selector must match one element across the page and open shadow roots.
 - Before the attach and before every command the extension reruns the tab, group, URL, approval, frame gate (protected
   sites, allowed sites, document binding) and abort checks through `guardedInject`.
 
 - `--at <x>,<y>` aims trusted click, dblclick, hover and wheel at a point of the top viewport, for pages whose drawn control
-  has no addressable element. It excludes a ref, is refused outside the viewport or over an iframe, shares the MOUSE
+  has no addressable element. It excludes a ref, is refused outside the viewport or over an iframe, frame, object or embed (as is the untargeted wheel), is tested again before every command, shares the MOUSE
   approval of the top page's origin, and reports what is at the point from a read of tag, id, role and label only.
   `screenshot` states the scale from image pixels to those CSS pixels.
 - `pick --trusted` opens the list with page events and hands the option to a trusted click.
@@ -51,7 +52,9 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 - Chrome shows its debugging bar for the moment each action takes. It cannot be hidden, and the approval text says so.
 - While a frame of another extension (a `chrome-extension://` URL) is on the page, Chrome refuses the debugger attach. The
   extension answers with a plain refusal that nothing was sent, detaches, and leaves no state.
-- `type` and `press` reach the focused element, which may be in an iframe, under the approval of the top page's origin.
+- `type` and `press` reach the focused element. The extension follows the focus through iframes, runs the site, grant and
+  protected-site checks of the frame that holds it, asks for the KEYBOARD approval on that frame's origin, checks the focus
+  again before every command, and refuses when it cannot tell which frame holds it.
 - Trusted input is still input: a page that the agent is allowed to drive can be clicked as a person would click it.
   The approval is the person's answer to that.
 - Letting the extension use any other debugger command would need a new record and the owner's decision.

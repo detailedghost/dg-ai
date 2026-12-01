@@ -26,17 +26,10 @@ export function pwExtTrustedProbe(target: string, expectUrl: string | null): Pro
 	} else {
 		let matches: Element[];
 		try {
-			matches = Array.from(document.querySelectorAll(target));
+			matches = deep(document).filter((el) => el.matches(target));
 		} catch {
 			return { error: `${target} is not a valid CSS selector or ref.` };
 		}
-		if (matches.length === 0) matches = deep(document).filter((el) => {
-			try {
-				return el.matches(target);
-			} catch {
-				return false;
-			}
-		});
 		if (matches.length === 0) return { error: `No element matches ${target}.` };
 		if (matches.length > 1) return { error: `${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.` };
 		found = matches[0];
@@ -55,8 +48,8 @@ export function pwExtTrustedProbe(target: string, expectUrl: string | null): Pro
 }
 
 /**
- * Self-contained; runs in a parent frame. Where the content of its Nth iframe starts in that frame's viewport.
- * Refuses an iframe that is scaled or rotated, itself or through an ancestor, because the lift assumes plain offsets.
+ * Self-contained; runs in a parent frame. Where the content of its Nth iframe starts in that frame's viewport, border and padding included.
+ * Refuses an iframe that is scaled, rotated or zoomed, itself or through an ancestor, because the lift assumes plain offsets.
  */
 export function pwExtIframeRect(index: number, expectUrl: string | null): IframeRect | { error: string } | null {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
@@ -71,9 +64,16 @@ export function pwExtIframeRect(index: number, expectUrl: string | null): Iframe
 		const [a, b, c, d] = value.startsWith("matrix3d") ? [numbers[0], numbers[1], numbers[4], numbers[5]] : numbers;
 		return a === 1 && b === 0 && c === 0 && d === 1;
 	};
+	const zoomed = (value: string | undefined): boolean => {
+		if (!value || value === "normal") return false;
+		const number = parseFloat(value);
+		return Number.isNaN(number) || number !== (value.endsWith("%") ? 100 : 1);
+	};
 	for (let node: Element | null = frame; node; ) {
 		const style = window.getComputedStyle(node);
 		const own = (node as HTMLElement).style;
+		if (zoomed(style.zoom) || zoomed(own?.zoom))
+			return { error: "The iframe or one of its ancestors has a CSS zoom, so pw --ext will not aim real input at it." };
 		const transform = style.transform || own?.transform || "";
 		const single = [style.scale, style.rotate, own?.scale, own?.rotate].some((value) => value && value !== "none" && value !== "1" && value !== "0deg");
 		if (!plain(transform) || single || /scale|rotate|skew|matrix|perspective/.test(own?.transform ?? ""))
@@ -81,7 +81,13 @@ export function pwExtIframeRect(index: number, expectUrl: string | null): Iframe
 		node = node.parentElement ?? ((node.getRootNode() as ShadowRoot).host ?? null);
 	}
 	const box = frame.getBoundingClientRect();
-	return { left: box.left + frame.clientLeft, top: box.top + frame.clientTop, vw: window.innerWidth, vh: window.innerHeight };
+	const padding = window.getComputedStyle(frame);
+	return {
+		left: box.left + frame.clientLeft + (parseFloat(padding.paddingLeft) || 0),
+		top: box.top + frame.clientTop + (parseFloat(padding.paddingTop) || 0),
+		vw: window.innerWidth,
+		vh: window.innerHeight,
+	};
 }
 
 /** Self-contained; runs in the target's frame. Whether the element under the point is the target or inside it. */
@@ -94,8 +100,9 @@ export function pwExtHitTest(target: string, x: number, y: number, expectUrl: st
 	if (/^e\d+$/.test(target)) el = (win[Symbol.for("dg.pwExt.refs")] as Map<string, Element> | undefined)?.get(target);
 	else {
 		try {
-			const found = Array.from(document.querySelectorAll(target));
-			el = (found.length ? found : deep(document).filter((node) => node.matches(target)))[0];
+			const found = deep(document).filter((node) => node.matches(target));
+			if (found.length > 1) return { error: `${target} matches ${found.length} elements; nothing was sent.` };
+			el = found[0];
 		} catch {
 			el = undefined;
 		}
@@ -107,6 +114,8 @@ export function pwExtHitTest(target: string, x: number, y: number, expectUrl: st
 		if (!inner || inner === hit) break;
 		hit = inner;
 	}
+	if (hit?.matches("iframe,frame,object,embed"))
+		return { error: "The point is over an embedded document, which would get the input; pw --ext will not aim at it. Use a ref inside it; nothing was sent." };
 	for (let node: Node | null = hit; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null)
 		if (node === el) return { ok: true };
 	return { error: "something covers the target; nothing was sent." };
@@ -132,7 +141,7 @@ export function pwExtHitTestIframe(index: number, x: number, y: number, expectUr
 
 /**
  * Self-contained; runs in the top frame. Reads only the tag, id, role and label of the element at a point, through
- * open shadow roots, and whether that element is an iframe.
+ * open shadow roots, and whether that element is an iframe, frame, object or embed.
  */
 export function pwExtPointInfo(
 	x: number,
@@ -152,7 +161,24 @@ export function pwExtPointInfo(
 	const role = hit.getAttribute("role");
 	const label = (hit.getAttribute("aria-label") ?? hit.getAttribute("title") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
 	const desc = `${tag}${hit.id ? `#${hit.id}` : ""}${role ? `[role=${role}]` : ""}${label ? ` "${label}"` : ""}`;
-	return { ...base, desc, overFrame: tag === "iframe" || tag === "frame" };
+	return { ...base, desc, overFrame: hit.matches("iframe,frame,object,embed") };
+}
+
+/**
+ * Self-contained; runs in a frame. Whether this frame holds the focus itself (`inner` null), or the Nth iframe element of
+ * this frame does. Refuses when focus sits in an object or embed, whose document cannot be told apart.
+ */
+export function pwExtFocusedFrame(expectUrl: string | null): { inner: number | null } | { error: string } {
+	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	let active: Element | null = document.activeElement;
+	for (let depth = 0; active?.shadowRoot?.activeElement && depth < 16; depth++) active = active.shadowRoot.activeElement;
+	if (!active) return { inner: null };
+	if (active.matches("object,embed")) return { error: "The focus is in an object or embed element, so pw --ext cannot tell which page gets the keys; nothing was sent." };
+	if (!active.matches("iframe,frame")) return { inner: null };
+	const deep = (root: ParentNode): Element[] =>
+		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+	const index = deep(document).filter((el) => el.matches("iframe,frame")).indexOf(active);
+	return index < 0 ? { error: "The focused iframe could not be found; nothing was sent." } : { inner: index };
 }
 
 export const topPoint = (point: Point, offsets: readonly { left: number; top: number }[]): Point => ({

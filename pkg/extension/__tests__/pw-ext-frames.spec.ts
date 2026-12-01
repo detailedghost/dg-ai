@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { PwExtRequest } from "@dg/common";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
+import { matchIframes } from "@/lib/background/frames";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import type { SessionControl } from "@/lib/background/session-control";
 import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
@@ -653,6 +654,31 @@ describe("pw --ext fill from a stored credential", () => {
 		expect(h.reads).toEqual(["pw/example.test/login"]);
 		expect(h.seen.find((entry) => entry.kind === "fill")).toMatchObject({ frameId: undefined, unmasked: true, value: SECRET });
 		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it("refuses to fill a stored credential into a plain http page, with no ask and no read", async () => {
+		const h = harness({ credentials: { "pw/example.test/login": SECRET }, tabUrl: "http://example.test/login", frames: false });
+		await h.run({ verb: "unmask", minutes: 15 });
+		h.asked.length = 0;
+
+		const answer = await h.run({ verb: "fill", target: "e1", credential: "pw/example.test/login" });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("https");
+		expect(h.reads).toEqual([]);
+		expect(h.checks).toEqual([]);
+		expect(everything(h, answer)).not.toContain(SECRET);
+	});
+
+	it.each(["http://localhost:3000/login", "http://127.0.0.1:3000/login"])("still fills a stored credential into the loopback page %s", async (tabUrl) => {
+		const name = `pw/${new URL(tabUrl).hostname}/login`;
+		const h = harness({ credentials: { [name]: SECRET }, tabUrl, frames: false });
+		await h.run({ verb: "unmask", minutes: 15 });
+
+		const answer = await h.run({ verb: "fill", target: "e1", credential: name });
+
+		expect(answer.ok ? "" : answer.error).toBe("");
+		expect(h.reads).toEqual([name]);
 	});
 
 	it("masks the value in a page error and in a read failure", async () => {
@@ -1315,5 +1341,35 @@ describe("pw --ext pick is canceled in the page when the request is", () => {
 
 		expect(typeof nonce).toBe("string");
 		expect(flips).toEqual([{ nonce, frameId: PANEL }]);
+	});
+});
+
+describe("matchIframes redirect-dependent pairing", () => {
+	const frame = (frameId: number, url: string) => ({ frameId, parentFrameId: 0, url });
+	const probe = (w: number, h: number) => ({ w, h, iframes: [] });
+
+	it("marks two equal-sized frames whose sources redirect to each other as swappable", () => {
+		const children = [frame(5, "https://b.example.test/"), frame(6, "https://a.example.test/")];
+		const probes = new Map([[5, probe(300, 250)], [6, probe(300, 250)]]);
+		const iframes = [
+			{ src: "https://a.example.test/", w: 300, h: 250 },
+			{ src: "https://b.example.test/", w: 300, h: 250 },
+		];
+
+		const { redirectable } = matchIframes(children, probes, iframes, "https://top.example.test/");
+
+		expect([...redirectable].sort()).toEqual([5, 6]);
+	});
+
+	it("keeps frames that differ in size, or that sit alone, unambiguous", () => {
+		const children = [frame(5, "https://b.example.test/"), frame(6, "https://a.example.test/")];
+		const iframes = [
+			{ src: "https://a.example.test/", w: 300, h: 250 },
+			{ src: "https://b.example.test/", w: 600, h: 100 },
+		];
+		const sized = new Map([[5, probe(600, 100)], [6, probe(300, 250)]]);
+
+		expect(matchIframes(children, sized, iframes, "https://top.example.test/").redirectable.size).toBe(0);
+		expect(matchIframes([children[0] as ReturnType<typeof frame>], new Map([[5, probe(600, 100)]]), [iframes[1] as (typeof iframes)[number]]).redirectable.size).toBe(0);
 	});
 });

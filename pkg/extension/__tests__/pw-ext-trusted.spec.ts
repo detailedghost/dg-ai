@@ -34,7 +34,8 @@ function harness(
 		withFrames?: boolean;
 		onAsk?: () => void;
 		hit?: () => { ok: true } | { error: string };
-		point?: { vw: number; vh: number; desc: string; overFrame: boolean };
+		point?: { vw: number; vh: number; desc: string; overFrame: boolean } | ((n: number) => { vw: number; vh: number; desc: string; overFrame: boolean });
+		focus?: (documentId: string | undefined, n: number) => { inner: number | null } | { error: string };
 		iframeHit?: () => { ok: true } | { error: string };
 		iframes?: { current: { src: string; w: number; h: number }[] };
 		controller?: AbortController;
@@ -59,7 +60,16 @@ function harness(
 		injected.push({ func: call.func.name, target: call.target, args: call.args });
 		if (call.func.name === "pwExtTrustedProbe") return options.probe ?? { x: 100, y: 50, w: 40, h: 20, vw: 800, vh: 600, label: "<button>" };
 		if (call.func.name === "pwExtFrameProbe") return { w: 800, h: 600, iframes: [] };
-		if (call.func.name === "pwExtPointInfo") return options.point ?? { vw: 800, vh: 600, desc: "div#addMenuButtonCustom", overFrame: false };
+		if (call.func.name === "pwExtPointInfo") {
+			const n = injected.filter((entry) => entry.func === "pwExtPointInfo").length;
+			const point = typeof options.point === "function" ? options.point(n) : options.point;
+			return point ?? { vw: 800, vh: 600, desc: "div#addMenuButtonCustom", overFrame: false };
+		}
+		if (call.func.name === "pwExtFocusedFrame") {
+			const documentId = (call.target as { documentIds?: string[] }).documentIds?.[0];
+			const n = injected.filter((entry) => entry.func === "pwExtFocusedFrame" && JSON.stringify(entry.target) === JSON.stringify(call.target)).length;
+			return options.focus ? options.focus(documentId, n) : { inner: null };
+		}
 		if (call.func.name === "pwExtHitTestIframe") return options.iframeHit ? options.iframeHit() : { ok: true };
 		if (call.func.name === "pwExtHitTest") return options.hit ? options.hit() : { ok: true };
 		if (call.func.name === "pwExtIframeRect") return options.rect === undefined ? { left: 200, top: 120, vw: 800, vh: 600 } : options.rect;
@@ -547,5 +557,108 @@ describe("pw --ext trusted input", () => {
 
 		expect(answer.ok).toBe(false);
 		expect(answer.ok === false && answer.error).toContain("debugger API");
+	});
+});
+
+describe("pw --ext trusted keys follow the focus", () => {
+	const intoPanel = (documentId: string | undefined) => (documentId === "D5" ? { inner: null } : { inner: 0 });
+
+	it("asks for the iframe that holds the focus, not the top page, before typing", async () => {
+		const h = harness({ withFrames: true, focus: intoPanel });
+
+		const answer = await h.run({ verb: "type", text: "hi", trusted: true });
+
+		expect(answer.ok ? "" : answer.error).toBe("");
+		expect(h.asked.map((entry) => entry.title)).toEqual(["Allow real KEYBOARD input on https://panel.example.test?"]);
+		expect(h.methods()).toEqual(["attach", "Input.insertText", "detach"]);
+	});
+
+	it("refuses to press a key when the focused iframe is on a protected site", async () => {
+		const h = harness({ withFrames: true, focus: intoPanel });
+
+		const answer = await h.run({ verb: "press", key: "Enter", trusted: true, phiSites: ["https://panel.example.test"] } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("protected site");
+		expect(h.log()).toEqual([]);
+		expect(h.asked).toEqual([]);
+	});
+
+	it("refuses when the focused frame cannot be resolved", async () => {
+		const h = harness({ withFrames: true, focus: () => ({ error: "The focus is in an object or embed element, so pw --ext cannot tell which page gets the keys; nothing was sent." }) });
+
+		const answer = await h.run({ verb: "type", text: "hi", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("object or embed");
+		expect(h.log()).toEqual([]);
+	});
+
+	it("stops the second key step when the focus moves into an iframe after the first", async () => {
+		const h = harness({ withFrames: true, focus: (documentId, n) => (documentId === undefined && n >= 3 ? { inner: 0 } : { inner: null }) });
+
+		const answer = await h.run({ verb: "type", text: "hi", submit: true, trusted: true } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(h.methods()).toEqual(["attach", "Input.insertText", "detach"]);
+	});
+});
+
+describe("pw --ext trusted pointer input and embedded documents", () => {
+	it("refuses an untargeted wheel whose point is over an iframe", async () => {
+		const h = harness({ point: { vw: 800, vh: 600, desc: "iframe#f", overFrame: true } });
+
+		const answer = await h.run({ verb: "mousewheel", dx: 0, dy: 100, trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("over an iframe");
+		expect(h.log()).toEqual([]);
+	});
+
+	it("stops --at hover when an iframe appears under the point after the first check", async () => {
+		const h = harness({ point: (n) => ({ vw: 800, vh: 600, desc: n > 2 ? "iframe#late" : "div#menu", overFrame: n > 2 }) });
+
+		const answer = await h.run({ verb: "mousewheel", dx: 0, dy: 50, at: [10, 10], trusted: true } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(h.methods()).toEqual(["attach", "Input.dispatchMouseEvent", "detach"]);
+	});
+
+	it("does not send the second press of a double click when a cover appears after the first", async () => {
+		let tests = 0;
+		const h = harness({ hit: () => (++tests <= 3 ? { ok: true } : { error: "something covers the target; nothing was sent." }) });
+
+		const answer = await h.run({ verb: "dblclick", target: "e1", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string; clickCount?: number }).type)).toEqual(["mouseMoved", "mousePressed", "mouseReleased"]);
+		expect(h.log().at(-1)?.call).toBe("detach");
+	});
+});
+
+describe("pw --ext trusted input into frames that redirected", () => {
+	it("refuses a frame whose pairing a redirect could swap with an equal-sized sibling", async () => {
+		const h = harness({ withFrames: true });
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault", documentId: "D0" },
+			{ frameId: 5, parentFrameId: TOP, url: "https://b.example.test/", documentId: "D5" },
+			{ frameId: 6, parentFrameId: TOP, url: "https://a.example.test/", documentId: "D6" },
+		];
+		const inner = h.fake.state.script;
+		h.fake.state.script = (details: unknown) => {
+			const call = details as { func: { name: string } };
+			if (call.func.name !== "pwExtFrameProbe") return inner(details);
+			const documentId = (details as { target: { documentIds?: string[] } }).target.documentIds?.[0];
+			return documentId === undefined || documentId === "D0"
+				? { w: 800, h: 600, iframes: [{ src: "https://a.example.test/", w: 300, h: 250 }, { src: "https://b.example.test/", w: 300, h: 250 }] }
+				: { w: 300, h: 250, iframes: [] };
+		};
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "click", target: "f1e1", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("cannot be told apart");
+		expect(h.log().some((entry) => entry.call === "attach")).toBe(false);
 	});
 });

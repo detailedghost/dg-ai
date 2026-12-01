@@ -29,15 +29,15 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 - Iframe elements are paired with frames by identity, in this order: the complete `src` against the frame URL plus size,
   the complete URL, the URL without its query plus size, that URL, then size. Frame order is the last fallback, only
   for frames those keys cannot tell apart. Such a guessed pairing is shown as `[ambiguous frame: read only]`; `click`,
-  `fill`, `upload`, `credential fill`, pointer and input verbs refuse refs inside it, and `count` still reads it.
+  `fill`, `upload`, `credential fill`, pointer and input verbs refuse refs inside it, and `count` still reads it. Trusted input also treats an iframe that a redirect could swap with an equal-sized sibling as ambiguous.
 - Every wait between a check and an injection revalidates the tab (still in the agent's group, same page), the grant
   and the abort signal, or carries the validated document binding into the injection.
 - Grants. A password fill into a frame needs a frame grant for that frame's own origin, asked of the person with a
   prompt that names the iframe origin and the top page. Frame grants are stored apart from page grants, so neither
   covers the other. `unmask --off` ends every grant of the tab group.
 - Stored credentials. `fill <ref> --credential pw/<site>/<name>` sends only the name. The extension resolves the
-  target document, requires the credential's site to equal the target frame's own site, and requires that
-  document's grant. Only then, with the abort signal rechecked, it sends one `pw-ext-credential-read` frame to the
+  target document, requires it to be `https` (or `http` on `localhost`, `127.0.0.1`, `[::1]`), requires the credential's
+  site to equal the target frame's own site, and requires that document's grant. Only then, with the abort signal rechecked, it sends one `pw-ext-credential-read` frame to the
   daemon, which answers with `pw-ext-credential-value` on that extension socket of an active session, only for
   names under `pw/` that the frame validator accepts. The value is held for masking, filled from the page side, and
   never sent to the CLI. The reply says only what was filled.

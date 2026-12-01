@@ -170,14 +170,15 @@ const urlKey = (url: string | undefined, parentUrl?: string): string => {
  * against the frame URL (fragment ignored) with the rendered size against the child's viewport, then the complete
  * URL, then the URL without its query, then size alone. Children that stay tied after every key are paired in DOM
  * order against frame id order, and returned as tied, because that pairing is a guess.
- * Returns iframe element index to child frame id, and the child frame ids that were guessed.
+ * Returns iframe element index to child frame id, the child frame ids that were guessed, and the child frame ids whose
+ * pairing could be swapped with another child of compatible size, which a redirect would make look identical.
  */
 export function matchIframes(
 	children: readonly FrameInfo[],
 	probes: ReadonlyMap<number, FrameProbe | undefined>,
 	iframes: FrameProbe["iframes"],
 	parentUrl?: string,
-): { paired: Map<number, number>; tied: Set<number> } {
+): { paired: Map<number, number>; tied: Set<number>; redirectable: Set<number> } {
 	const ordered = [...children].sort((a, b) => a.frameId - b.frameId);
 	const paired = new Map<number, number>();
 	const tied = new Set<number>();
@@ -226,7 +227,18 @@ export function matchIframes(
 			if (guessing) tied.add(c.frameId);
 			bind(c, first);
 		}
-	return { paired, tied };
+	const redirectable = new Set<number>();
+	const byFrame = new Map(children.map((c) => [c.frameId, c]));
+	for (const [i, frameId] of paired)
+		for (const [other, otherId] of paired) {
+			const a = byFrame.get(frameId);
+			const b = byFrame.get(otherId);
+			if (i < other && a && b && sizeOk(a, other) && sizeOk(b, i)) {
+				redirectable.add(frameId);
+				redirectable.add(otherId);
+			}
+		}
+	return { paired, tied, redirectable };
 }
 
 /** A string is the reason the frame may not be used; a binding is the validated document to inject into. */

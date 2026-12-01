@@ -1728,6 +1728,25 @@ describe("pw --ext unmask", () => {
 		expect(h.executed()).toHaveLength(before);
 	});
 
+	it("does not fill a secret when unmask --off lands after the grant check and before the injection", async () => {
+		const h = harness({ approval: "allow", pageResult: { detail: "filled" } });
+		await h.run({ verb: "unmask", minutes: 15 });
+		const storage = h.fake.raw.storage.session;
+		const get = storage.get.getMockImplementation() as (keys?: string | string[] | null) => Promise<Record<string, unknown>>;
+		let reads = 0;
+		storage.get.mockImplementation(async (keys?: string | string[] | null) => {
+			const answer = await get(keys);
+			if (typeof keys === "string" && keys.startsWith("pwExtUnmask:") && ++reads === 2) await storage.remove(keys);
+			return answer;
+		});
+		const before = h.executed().length;
+
+		const answer = await h.run({ verb: "fill", target: "#pw", value: "orchid-maple", secret: true });
+
+		expect(answer.ok).toBe(false);
+		expect(h.executed()).toHaveLength(before);
+	});
+
 	it("holds no secret when the page refuses the fill", async () => {
 		const options = {
 			approval: "allow" as const,

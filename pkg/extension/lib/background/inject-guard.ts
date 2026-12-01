@@ -23,7 +23,7 @@ export type InjectCheck = {
 export type Injected<T> = { ok: true; value: T } | { ok: false; error: string; canceled?: true };
 
 /**
- * Runs inject only after the abort signal, the live tab (still in its group, on its page, owned by the session),
+ * Runs inject only after the abort signal, the session's ownership and then the live tab (still in its group, on its page),
  * the optional last check and then the live tab once more pass. inject is called right after the final await, so no
  * state can change between the check and the call to executeScript inside it.
  */
@@ -31,12 +31,13 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 	const canceled = { ok: false, error: CANCELED_BEFORE_RUN, canceled: true } as const;
 	const needsLive = check.sessionId !== undefined || check.groupId !== undefined || check.url !== undefined;
 	const stillTheTab = async (): Promise<boolean> => {
+		const owned = check.sessionId === undefined || (await deps.agentTabs.owns({ sessionId: check.sessionId, tabId: check.tabId }));
 		const live = needsLive ? await deps.tabs.get(check.tabId).catch(() => undefined) : undefined;
 		return !(
+			!owned ||
 			(needsLive && !live) ||
 			(check.groupId !== undefined && live?.groupId !== check.groupId) ||
-			(check.url !== undefined && live?.url !== check.url) ||
-			(check.sessionId !== undefined && !(await deps.agentTabs.owns({ sessionId: check.sessionId, tabId: check.tabId })))
+			(check.url !== undefined && live?.url !== check.url)
 		);
 	};
 	if (check.signal?.aborted) return canceled;

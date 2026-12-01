@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import {
 	keySequence,
 	mouseSequence,
+	pwExtFocusedFrame,
 	pwExtHitTest,
 	pwExtHitTestIframe,
 	pwExtIframeRect,
@@ -149,14 +150,29 @@ describe("the page functions", () => {
 		expect(pwExtTrustedProbe("e1", null)).toMatchObject({ x: 20, y: 20 });
 	});
 
-	it("gives the content origin of the Nth iframe, border included", () => {
+	it("refuses a selector that matches one element in the light DOM and one in an open shadow root", () => {
+		window.document.body.innerHTML = '<button class="go">A</button><div id="host"></div>';
+		const root = (window.document.querySelector("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<button class="go">B</button>';
+
+		expect(pwExtTrustedProbe(".go", null)).toEqual({ error: expect.stringContaining("matches 2 elements") });
+	});
+
+	it("gives the content origin of the Nth iframe, border and padding included", () => {
 		window.document.body.innerHTML = '<iframe id="a"></iframe><iframe id="b"></iframe>';
-		const frame = window.document.querySelector("#b") as unknown as { getBoundingClientRect(): unknown; clientLeft: number; clientTop: number };
+		const frame = window.document.querySelector("#b") as unknown as {
+			getBoundingClientRect(): unknown;
+			clientLeft: number;
+			clientTop: number;
+			style: { paddingLeft: string; paddingTop: string };
+		};
 		frame.getBoundingClientRect = () => ({ left: 200, top: 120, width: 300, height: 400 }) as DOMRect;
 		Object.defineProperty(frame, "clientLeft", { value: 2 });
 		Object.defineProperty(frame, "clientTop", { value: 3 });
+		frame.style.paddingLeft = "10px";
+		frame.style.paddingTop = "6px";
 
-		expect(pwExtIframeRect(1, null)).toEqual({ left: 202, top: 123, vw: 800, vh: 600 });
+		expect(pwExtIframeRect(1, null)).toEqual({ left: 212, top: 129, vw: 800, vh: 600 });
 		expect(pwExtIframeRect(5, null)).toBeNull();
 	});
 
@@ -175,6 +191,41 @@ describe("the page functions", () => {
 		wrap.style.transform = "";
 		(window.document.querySelector("#a") as unknown as { style: { transform: string } }).style.transform = "scale(2)";
 		expect(pwExtIframeRect(0, null)).toEqual({ error: expect.stringContaining("transform") });
+	});
+});
+
+describe("pwExtIframeRect zoom", () => {
+	let window: Window;
+	const originals = ["document", "window", "location"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+	beforeEach(() => {
+		window = new Window({ url: "https://app.example.test/home", width: 800, height: 600 });
+		for (const [name, value] of [["document", window.document], ["window", window], ["location", window.location]] as const)
+			Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	});
+
+	afterEach(async () => {
+		for (const [name, original] of originals) {
+			if (original) Object.defineProperty(globalThis, name, original);
+			else Reflect.deleteProperty(globalThis, name);
+		}
+		await window.happyDOM.close();
+	});
+
+	it("refuses a frame with CSS zoom, itself or through an ancestor, and accepts zoom 1", () => {
+		window.document.body.innerHTML = '<div id="wrap"><iframe id="a"></iframe></div>';
+		(window.document.querySelector("#a") as unknown as { getBoundingClientRect(): unknown }).getBoundingClientRect = () =>
+			({ left: 10, top: 10, width: 100, height: 100 }) as DOMRect;
+		const wrap = window.document.querySelector("#wrap") as unknown as { style: { zoom: string } };
+		const frame = window.document.querySelector("#a") as unknown as { style: { zoom: string } };
+
+		wrap.style.zoom = "1";
+		expect(pwExtIframeRect(0, null)).toMatchObject({ left: 10, top: 10 });
+		wrap.style.zoom = "1.5";
+		expect(pwExtIframeRect(0, null)).toEqual({ error: expect.stringContaining("zoom") });
+		wrap.style.zoom = "";
+		frame.style.zoom = "50%";
+		expect(pwExtIframeRect(0, null)).toEqual({ error: expect.stringContaining("zoom") });
 	});
 });
 
@@ -213,6 +264,14 @@ describe("pwExtHitTest", () => {
 		hitAt(window.document.querySelector("#cover"));
 
 		expect(pwExtHitTest("#go", 5, 5, null)).toEqual({ error: expect.stringContaining("something covers the target") });
+	});
+
+	it.each(["iframe", "frame", "object", "embed"])("refuses a point that lands on a %s, even when it is the target", (tag) => {
+		window.document.body.innerHTML = `<div id="wrap"><${tag} id="in"></${tag}></div>`;
+		hitAt(window.document.querySelector("#in"));
+
+		expect(pwExtHitTest("#in", 5, 5, null)).toEqual({ error: expect.stringContaining("embedded document") });
+		expect(pwExtHitTest("#wrap", 5, 5, null)).toEqual({ error: expect.stringContaining("embedded document") });
 	});
 
 	it("looks through an open shadow root to the element under the point", () => {
@@ -306,7 +365,59 @@ describe("pwExtPointInfo", () => {
 		expect(pwExtPointInfo(1, 1, null)).toMatchObject({ desc: "button#in", overFrame: false });
 	});
 
+	it.each(["object", "embed", "frame"])("flags a %s at the point as a frame", (tag) => {
+		window.document.body.innerHTML = `<${tag} id="f"></${tag}>`;
+		hitAt(window.document.querySelector("#f"));
+
+		expect(pwExtPointInfo(1, 1, null)).toMatchObject({ overFrame: true });
+	});
+
 	it("refuses a changed page", () => {
 		expect(pwExtPointInfo(1, 1, "https://other.test/")).toEqual({ error: expect.stringContaining("changed") });
+	});
+});
+
+describe("pwExtFocusedFrame", () => {
+	let window: Window;
+	const originals = ["document", "window", "location"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+	beforeEach(() => {
+		window = new Window({ url: "https://app.example.test/home" });
+		for (const [name, value] of [["document", window.document], ["window", window], ["location", window.location]] as const)
+			Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	});
+
+	afterEach(async () => {
+		for (const [name, original] of originals) {
+			if (original) Object.defineProperty(globalThis, name, original);
+			else Reflect.deleteProperty(globalThis, name);
+		}
+		await window.happyDOM.close();
+	});
+
+	const focused = (el: unknown) => {
+		Object.defineProperty(window.document, "activeElement", { configurable: true, value: el });
+	};
+
+	it("says the frame itself holds focus when a plain element is focused", () => {
+		window.document.body.innerHTML = '<input id="a"><iframe></iframe>';
+		focused(window.document.querySelector("#a"));
+
+		expect(pwExtFocusedFrame(null)).toEqual({ inner: null });
+	});
+
+	it("names the Nth iframe element when an iframe holds focus", () => {
+		window.document.body.innerHTML = '<iframe id="a"></iframe><iframe id="b"></iframe>';
+		focused(window.document.querySelector("#b"));
+
+		expect(pwExtFocusedFrame(null)).toEqual({ inner: 1 });
+	});
+
+	it("refuses when focus is in an object or embed, or the page changed", () => {
+		window.document.body.innerHTML = '<object id="o"></object>';
+		focused(window.document.querySelector("#o"));
+
+		expect(pwExtFocusedFrame(null)).toEqual({ error: expect.stringContaining("object or embed") });
+		expect(pwExtFocusedFrame("https://other.test/")).toEqual({ error: expect.stringContaining("changed") });
 	});
 });

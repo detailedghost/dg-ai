@@ -89,6 +89,7 @@ import {
 	inFrame,
 	isFrameProbe,
 	listFrames,
+	MAX_FRAMES,
 	matchIframes,
 	namedBy,
 	pwExtFrameProbe,
@@ -100,6 +101,7 @@ import {
 	keySequence,
 	mouseSequence,
 	type ProbeResult,
+	pwExtFocusedFrame,
 	pwExtHitTest,
 	pwExtHitTestIframe,
 	pwExtIframeRect,
@@ -394,6 +396,13 @@ function credentialSite(url: string): string | undefined {
 	const site = siteOf(url);
 	const host = site.grouped ? site.key.replace(/^[a-z]+:\/\//, "").replace(/:\d+$/, "") : new URL(url).hostname;
 	return PW_EXT_CREDENTIAL_SITE.test(host) ? host : undefined;
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function httpsOrLoopback(url: string): boolean {
+	const { protocol, hostname } = new URL(url);
+	return protocol === "https:" || (protocol === "http:" && LOOPBACK_HOSTS.has(hostname));
 }
 
 function jsonPath(raw: string, path: string): string | undefined {
@@ -1139,17 +1148,19 @@ export function createPwExtHandler({
 		return pageResult(injected.value[0]?.result);
 	}
 
+	const liveCheck = (tab: LiveTab, sessionId: string) => ({
+		tabId: tab.id,
+		sessionId,
+		...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+		...(tab.url === undefined ? {} : { url: tab.url }),
+		...(tab.signal ? { signal: tab.signal } : {}),
+	});
+
 	async function probeFrame(tab: LiveTab, frame: FrameBinding | undefined, sessionId: string): Promise<FrameProbe | undefined> {
 		try {
 			const injected = await guardedInject(
 				{ tabs: api.tabs, agentTabs },
-				{
-					tabId: tab.id,
-					sessionId,
-					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
-					...(tab.url === undefined ? {} : { url: tab.url }),
-					...(tab.signal ? { signal: tab.signal } : {}),
-				},
+				liveCheck(tab, sessionId),
 				() =>
 					beforeDeadline(
 						api.scripting.executeScript({
@@ -1168,6 +1179,15 @@ export function createPwExtHandler({
 			if (error instanceof Refusal) throw error;
 			return undefined;
 		}
+	}
+
+	/** Pairs the iframe elements of one frame with its child frames; undefined when the frame did not report its elements. */
+	async function pairedChildren(tab: LiveTab, listed: readonly FrameInfo[], parent: FrameInfo, sessionId: string) {
+		const siblings = listed.filter((entry) => entry.parentFrameId === parent.frameId);
+		const probes = new Map<number, FrameProbe | undefined>();
+		for (const sibling of siblings) probes.set(sibling.frameId, await probeFrame(tab, bindFrame(sibling), sessionId));
+		const parentProbe = await probeFrame(tab, parent.frameId === listed[0]?.frameId ? undefined : bindFrame(parent), sessionId);
+		return parentProbe ? matchIframes(siblings, probes, parentProbe.iframes, parent.url) : undefined;
 	}
 
 	/** Why pw --ext must not read or act in this frame, or undefined when it may. Phi checks run only when phiSites is given. */
@@ -1437,6 +1457,48 @@ export function createPwExtHandler({
 		return { until: now() + EXTRA_SITE_FILL_MS };
 	}
 
+	/** The frame that holds the focus, followed through iframes, after the same frame checks a pointer target gets. */
+	async function focusedDestination(tab: LiveTab, context: PhiScoped<PwExtContext>): Promise<Destination> {
+		const uncertain = (why: string): Destination => ({ ok: false, error: `${why} The keys go to the focused element, so nothing was sent.` });
+		let frame: FrameBinding | undefined;
+		for (let hops = 0; hops <= MAX_FRAMES; hops++) {
+			const injected = await guardedInject(
+				{ tabs: api.tabs, agentTabs },
+				liveCheck(tab, context.sessionId),
+				() =>
+					api.scripting.executeScript({
+						target: inFrame(tab.id, frame),
+						func: pwExtFocusedFrame as never,
+						args: [frame === undefined ? (tab.url ?? null) : frame.url || null],
+					}),
+			);
+			if (!injected.ok) {
+				if (injected.canceled) throw new Refusal(STOPPED_WORK);
+				return { ok: false, error: injected.error };
+			}
+			const seen = injected.value[0]?.result as { inner: number | null } | { error: string } | undefined;
+			if (!seen || !("inner" in seen)) return { ok: false, error: seen && "error" in seen ? seen.error : "The page returned an unexpected result." };
+			const listed = await listFrames(api, tab.id);
+			const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
+			if (seen.inner === null) {
+				if (frame === undefined) return { ok: true, frame: undefined, target: "", url: tab.url as string };
+				const info = byId.get(frame.frameId);
+				if (!info) return uncertain("The focused frame is gone.");
+				const block = await frameBlock(context.sessionId, tab, info, byId, context.phiSites);
+				if (block) return { ok: false, error: `The focus is in a frame pw --ext may not use (${block}). Nothing was sent.` };
+				return { ok: true, frame, target: "", url: effectiveFrameUrl(info, byId, tab.url) };
+			}
+			const parent = frame === undefined ? listed[0] : byId.get(frame.frameId);
+			const matched = parent ? await pairedChildren(tab, listed, parent, context.sessionId) : undefined;
+			const child = matched?.paired.get(seen.inner);
+			const info = child === undefined ? undefined : byId.get(child);
+			if (!matched || !info || matched.tied.has(info.frameId) || matched.redirectable.has(info.frameId))
+				return uncertain("pw --ext cannot tell which iframe holds the focus.");
+			frame = bindFrame(info);
+		}
+		return uncertain("The focus is nested too deep.");
+	}
+
 	type TrustedVerb = "click" | "dblclick" | "hover" | "mousewheel" | "type" | "press";
 
 	/**
@@ -1459,6 +1521,7 @@ export function createPwExtHandler({
 		const pointer = request.target !== undefined && inputKind === "mouse";
 		let where: Destination = { ok: true, frame: undefined, target: "", url: tab.url as string };
 		if (pointer) where = await destinationOf(tab, request.target as string, context, true);
+		else if (inputKind === "keyboard") where = await focusedDestination(tab, context);
 		if (!where.ok) return refuse(where.error);
 		const isFrame = where.frame !== undefined;
 		const origin = new URL(where.url).origin;
@@ -1549,28 +1612,46 @@ export function createPwExtHandler({
 			const result = tested.value[0]?.result as { ok: true } | { error: string } | undefined;
 			return result && "ok" in result ? undefined : (result && "error" in result ? result.error : "The page returned an unexpected result.");
 		};
+		const pointInfo = async (x: number, y: number): Promise<{ desc: string } | { error: string }> => {
+			const seen = await stepped(() =>
+				api.scripting.executeScript({ target: inFrame(tab.id, undefined), func: pwExtPointInfo as never, args: [x, y, tab.url ?? null] }),
+			);
+			if (!seen.ok) return { error: seen.error };
+			const info = seen.value[0]?.result as { vw: number; vh: number; desc: string; overFrame: boolean } | { error: string } | undefined;
+			if (!info || "error" in info) return { error: info && "error" in info ? info.error : "The page returned an unexpected result." };
+			if (!withinViewport({ x, y }, info)) return { error: `The point ${x},${y} is outside the top viewport (${info.vw}x${info.vh} CSS pixels); nothing was sent.` };
+			if (info.overFrame)
+				return { error: `The point ${x},${y} is over an iframe (${info.desc}); pw --ext does not aim real input into iframes by position. Use a ref inside it; nothing was sent.` };
+			return { desc: info.desc };
+		};
+		let aim: () => Promise<string | undefined> = async () => undefined;
+		if (inputKind === "keyboard")
+			aim = async () => {
+				const again = await focusedDestination(tab, context);
+				if (!again.ok) return again.error;
+				return again.frame?.frameId === (where.ok ? where.frame?.frameId : undefined) && again.frame?.documentId === (where.ok ? where.frame?.documentId : undefined)
+					? undefined
+					: "The focus moved to another frame; nothing was sent.";
+			};
 		try {
 			const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 			if (kind === "type") steps = [...typeSequence(request.text as string), ...(request.submit ? keySequence("Enter", mac) : [])];
 			else if (kind === "press") steps = keySequence(request.key as string, mac);
 			else if (request.at !== undefined) {
 				const [ax, ay] = request.at;
-				const seen = await stepped(() =>
-					api.scripting.executeScript({ target: inFrame(tab.id, undefined), func: pwExtPointInfo as never, args: [ax, ay, tab.url ?? null] }),
-				);
-				if (!seen.ok) return refuse(seen.error);
-				const info = seen.value[0]?.result as { vw: number; vh: number; desc: string; overFrame: boolean } | { error: string } | undefined;
-				if (!info || "error" in info) return refuse(info && "error" in info ? info.error : "The page returned an unexpected result.");
-				if (!withinViewport({ x: ax, y: ay }, info))
-					return refuse(`The point ${ax},${ay} is outside the top viewport (${info.vw}x${info.vh} CSS pixels); nothing was sent.`);
-				if (info.overFrame)
-					return refuse(`The point ${ax},${ay} is over an iframe (${info.desc}); --at does not aim into iframes. Use a ref inside it; nothing was sent.`);
-				label = `at ${ax},${ay} (${info.desc} in the top page)`;
+				const placed = await pointInfo(ax, ay);
+				if ("error" in placed) return refuse(placed.error);
+				label = `at ${ax},${ay} (${placed.desc} in the top page)`;
+				aim = async () => (await pointInfo(ax, ay) as { error?: string }).error;
 				steps = kind === "mousewheel" ? wheelSequence({ x: ax, y: ay }, request.dx as number, request.dy as number) : mouseSequence(kind as "click" | "dblclick" | "hover", { x: ax, y: ay });
 			} else if (kind === "mousewheel" && request.target === undefined) {
 				const top = await probeFrame(tab, undefined, context.sessionId);
 				if (!top) return refuse("The page did not report its size; nothing was sent. Retry.");
-				steps = wheelSequence({ x: top.w / 2, y: top.h / 2 }, request.dx as number, request.dy as number);
+				const center = { x: top.w / 2, y: top.h / 2 };
+				const placed = await pointInfo(center.x, center.y);
+				if ("error" in placed) return refuse(placed.error);
+				aim = async () => (await pointInfo(center.x, center.y) as { error?: string }).error;
+				steps = wheelSequence(center, request.dx as number, request.dy as number);
 			}
 			else {
 				const found = await stepped(() =>
@@ -1596,11 +1677,11 @@ export function createPwExtHandler({
 						const placed = frameRegistry.placementOf(tab.id, at);
 						const parent = placed ? byId.get(placed.parentFrameId) : undefined;
 						if (!placed || !parent || hops >= 16) return refuse(`Ref ${request.target} is not placed in its parent frame. Run dg pw --ext snapshot again.`);
-						const siblings = listed.filter((entry) => entry.parentFrameId === parent.frameId);
-						const probes = new Map<number, Awaited<ReturnType<typeof probeFrame>>>();
-						for (const sibling of siblings) probes.set(sibling.frameId, await probeFrame(tab, bindFrame(sibling), context.sessionId));
-						const parentProbe = await probeFrame(tab, parent.frameId === topId ? undefined : bindFrame(parent), context.sessionId);
-						const again = parentProbe ? matchIframes(siblings, probes, parentProbe.iframes, parent.url) : undefined;
+						const again = await pairedChildren(tab, listed, parent, context.sessionId);
+						if (again?.redirectable.has(at))
+							return refuse(
+								`The iframe of ${request.target} cannot be told apart from an equal-sized sibling that a redirect could swap with it, so pw --ext will not aim real input at it; nothing was sent.`,
+							);
 						if (!again || again.paired.get(placed.index) !== at || again.tied.has(at))
 							return refuse(`The iframe of ${request.target} moved or can no longer be told apart since the snapshot; nothing was sent. Run dg pw --ext snapshot again.`);
 						const rect = await stepped(() =>
@@ -1625,6 +1706,7 @@ export function createPwExtHandler({
 						at = placed.parentFrameId;
 					}
 				}
+				aim = hitCheck;
 				const at = topPoint({ x: probe.x, y: probe.y }, offsets);
 				if (!withinViewport(at, view)) return refuse(`${label} is not visible in the top viewport; nothing was sent.`);
 				steps = kind === "mousewheel" ? wheelSequence(at, request.dx as number, request.dy as number) : mouseSequence(kind as "click" | "dblclick" | "hover", at);
@@ -1634,7 +1716,7 @@ export function createPwExtHandler({
 			return refuse(error instanceof Error ? error.message : "Trusted input failed before it sent anything.");
 		}
 
-		const covered = await hitCheck();
+		const covered = await aim();
 		if (covered) return refuse(covered);
 		const target = { tabId: tab.id };
 		const blocked = (error: unknown): string | undefined =>
@@ -1648,12 +1730,10 @@ export function createPwExtHandler({
 		}
 		if (!attached.ok) return refuse(attached.error);
 		try {
-			let pressed = false;
-			for (const step of steps) {
-				if (!pressed && step.params.type === "mousePressed") {
-					pressed = true;
-					const nowCovered = await hitCheck();
-					if (nowCovered) return refuse(nowCovered);
+			for (const [index, step] of steps.entries()) {
+				if (index > 0) {
+					const changed = await aim();
+					if (changed) return refuse(changed);
 				}
 				const sent = await stepped(() => debuggerApi.sendCommand(target, step.method, step.params));
 				if (!sent.ok) return refuse(sent.error);
@@ -1690,7 +1770,11 @@ export function createPwExtHandler({
 		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId });
 		const where = validated ?? (await destinationOf(tab, action.target, context, action.kind !== "count"));
 		if (!where.ok) return { error: where.error };
-		if (where.frame === undefined) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId });
+		if (where.frame === undefined)
+			return runIn(tab, action, undefined, unmasked, secrets, {
+				sessionId: context.sessionId,
+				...(action.kind === "fill" && action.secret && unmasked ? { grant: {} } : {}),
+			});
 		let grant = where.grant;
 		if (action.kind === "fill" && action.secret && !grant) {
 			grant = await askFrameUnmask(tab, where.frame, where.url, context);
@@ -2372,6 +2456,8 @@ export function createPwExtHandler({
 					const where = await destinationOf(tab, request.target as string, context);
 					if (!where.ok) return failed(where.error);
 					const origin = new URL(where.url).origin;
+					if (!httpsOrLoopback(where.url))
+						return failed(`${request.target} is on ${origin}, which is not https. pw --ext fills a stored credential only into https pages, or http on localhost. Nothing was filled.`);
 					const targetSite = credentialSite(where.url);
 					if (!targetSite) return failed(`${request.target} is on ${origin}, which has no site a credential can bind to. Nothing was filled.`);
 					const extra = targetSite !== ref.site;

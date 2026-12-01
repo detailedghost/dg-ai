@@ -146,7 +146,7 @@ popup.
 | `fill <ref or selector> --value-stdin` | write | Same, but reads the value from stdin. Needs `unmask` |
 | `fill <ref or selector> --credential pw/<site>/<name>` | write | Fills a password from a stored credential. The agent sends only the name and never holds the value. The credential's site must equal the field's own site, and the field's page or iframe needs an unmask grant, which the browser asks for |
 | `click`, `dblclick`, `hover <ref or selector>`, `mousewheel <dx> <dy> [--on <ref or selector>]`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session for real mouse input (click, dblclick, hover, wheel) and once for real keyboard input (type, press); Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
-| `click`, `dblclick`, `hover` with `--trusted --at <x>,<y>`; `mousewheel <dx> <dy> --trusted --at <x>,<y>` | write | Aims real input at a point instead of an element, in CSS pixels of the top viewport, for a control the page draws with no addressable element. `--at` needs `--trusted` and takes no ref or selector. The reply names what is at the point (tag, id, role and label only). A point outside the viewport, or over an iframe, is refused. `screenshot` prints the scale between its image pixels and these CSS pixels |
+| `click`, `dblclick`, `hover` with `--trusted --at <x>,<y>`; `mousewheel <dx> <dy> --trusted --at <x>,<y>` | write | Aims real input at a point instead of an element, in CSS pixels of the top viewport, for a control the page draws with no addressable element. `--at` needs `--trusted` and takes no ref or selector. The reply names what is at the point (tag, id, role and label only). A point outside the viewport, or over an iframe, frame, object or embed, is refused, and so is the untargeted wheel when its point is over one. The point is tested again before every command. `screenshot` prints the scale between its image pixels and these CSS pixels |
 | `trusted --off` | write | Ends the trusted-input approvals of the tab group |
 | `unmask [--minutes N]` | write | Asks you for a time-boxed unmask of the selected tab's origin. `N` is 1 to 60, default 15. `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input |
@@ -300,7 +300,9 @@ Rules:
   `dg credentials set pw/<site>/<name>`. The CLI sends only the name: no env
   variable, no stdin, no value argument. The extension refuses unless the name's
   `<site>` is the registrable domain of the page or iframe that holds the field,
-  and the error names both sites. It then needs the unmask grant of that
+  and the error names both sites. The field's page or iframe must be `https`, or
+  `http` on `localhost`, `127.0.0.1` or `[::1]`; any other `http` page is refused
+  before any ask or read. It then needs the unmask grant of that
   document, asked of you as for an iframe.
 
   To let one credential fill an iframe on another site, for example a
@@ -464,13 +466,21 @@ See [ADR 0035](adr/0035-pw-ext-real-browser.md),
   and detaches. It uses nothing else of the debugger: no script evaluation, no
   network, no page data.
 - A click is sent at the element's center in the top viewport. For an iframe the
-  extension adds the position of each iframe on the way up, borders included.
-  It refuses an element that is not visible in the viewport after scrolling, an
-  iframe that is scaled, rotated or skewed by CSS, and an iframe whose element
-  moved or can no longer be told apart since the snapshot. Right before the
-  mouse press it tests which element sits at the point, through open shadow
-  roots, and sends nothing when it is not the target or inside it (`something
-  covers the target`).
+  extension adds the position of each iframe on the way up, borders and padding
+  included. It refuses an element that is not visible in the viewport after
+  scrolling, an iframe that is scaled, rotated, skewed or zoomed by CSS, an
+  iframe whose element moved or can no longer be told apart since the snapshot,
+  and an iframe that a redirect could swap with an equal-sized sibling. A
+  selector must match one element, in the page or in open shadow roots together.
+  Right before every mouse command it tests which element sits at the point,
+  through open shadow roots, and sends nothing when it is not the target or
+  inside it (`something covers the target`), or when it is an iframe, frame,
+  object or embed, which would take the input.
+- `type` and `press` go to the focused element. The extension follows the focus
+  through iframes to the frame that holds it, runs that frame's site and
+  protected-site checks, asks for keyboard input on that frame's origin, and
+  checks the focus again before every command. It sends nothing when it cannot
+  tell which frame holds the focus.
 - Before the attach and before every command the extension checks again that the
   tab is still the agent's, in its group and on its page, that the approval holds,
   that the frame is still allowed (protected sites, allowed sites), and that the

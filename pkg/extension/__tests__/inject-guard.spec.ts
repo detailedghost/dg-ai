@@ -71,4 +71,27 @@ describe("guardedInject", () => {
 		expect(result.ok).toBe(false);
 		expect(injected).toBe(0);
 	});
+
+	it("does not inject when the page moves while the ownership check awaits", async () => {
+		const state = { groupId: 10, url: "https://a.test/", owned: true };
+		let injected = 0;
+
+		const result = await guardedInject(
+			{
+				tabs: { get: async () => ({ groupId: state.groupId, url: state.url }) },
+				agentTabs: {
+					owns: async () => {
+						await Promise.resolve();
+						state.url = "https://b.test/";
+						return true;
+					},
+				},
+			},
+			BASE,
+			async () => ++injected,
+		);
+
+		expect(result).toEqual({ ok: false, error: TAB_CHANGED });
+		expect(injected).toBe(0);
+	});
 });
