@@ -6,7 +6,8 @@ import { siteOf } from "./site-key";
 import { allowedPage } from "./tab-guards";
 
 export type SiteAllowRequest = { sessionId: string; siteKey: string };
-export type SiteAllowAnswer = "allow" | "deny";
+/** deny is a Deny click; closed, timeout and unopened say why no click came. */
+export type SiteAllowAnswer = "allow" | "deny" | "closed" | "timeout" | "unopened";
 
 export const SITE_ALLOW_TIMEOUT_MS = 60_000;
 export const SITE_ALLOW_PAGE = "/site-allow.html";
@@ -64,13 +65,13 @@ export function createSiteAllow({
 	const asking = new Map<string, Promise<SiteAllowAnswer>>();
 
 	windows.onRemoved((windowId) => {
-		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve("deny", false);
+		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve("closed", false);
 	});
 
 	function prompt(request: SiteAllowRequest): Promise<{ answer: SiteAllowAnswer; phi: boolean }> {
 		const id = newId();
 		return new Promise((resolve) => {
-			const timer = setTimeout(() => entry.resolve("deny", false), timeoutMs);
+			const timer = setTimeout(() => entry.resolve("timeout", false), timeoutMs);
 			const entry: Pending = {
 				request,
 				resolve(answer, phi) {
@@ -85,20 +86,20 @@ export function createSiteAllow({
 			windows
 				.open(pageUrl(`${SITE_ALLOW_PAGE}?id=${encodeURIComponent(id)}`))
 				.then((windowId) => {
-					if (windowId === undefined) entry.resolve("deny", false);
+					if (windowId === undefined) entry.resolve("unopened", false);
 					else if (pending.get(id) === entry) entry.windowId = windowId;
 					else void windows.close(windowId).catch(() => undefined);
 				})
 				.catch((error: unknown) => {
 					console.warn("[dg-ai-extension] site allow window failed", describeError(error));
-					entry.resolve("deny", false);
+					entry.resolve("unopened", false);
 				});
 		});
 	}
 
 	async function ask({ sessionId, siteKey }: SiteAllowRequest): Promise<SiteAllowAnswer> {
 		const { answer, phi } = await prompt({ sessionId, siteKey });
-		if (answer !== "allow") return "deny";
+		if (answer !== "allow") return answer;
 		if (phi) await storage.session.set({ [phiKey(sessionId, siteKey)]: true });
 		let allowed = false;
 		try {

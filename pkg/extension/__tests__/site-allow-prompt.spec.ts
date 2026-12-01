@@ -85,22 +85,28 @@ describe("requestSiteAllow", () => {
 		expect(await control.allowed("s1", "https://example.com")).toBe(false);
 	});
 
-	it("resolves deny on timeout", async () => {
+	it("resolves timeout when nobody answers", async () => {
 		const s = setup({ timeoutMs: 1 });
-		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("deny");
+		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("timeout");
 	});
 
-	it("resolves deny when the prompt window closes", async () => {
+	it("resolves closed when the prompt window closes", async () => {
 		const s = setup();
 		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
 		s.removed[0]?.(501);
-		expect(await pending).toBe("deny");
+		expect(await pending).toBe("closed");
 	});
 
-	it("resolves deny when the window cannot open", async () => {
+	it("resolves unopened when the window cannot open, and when opening throws", async () => {
 		const { allow } = setup({ open: async () => undefined });
-		expect(await allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("deny");
+		expect(await allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("unopened");
+		const thrown = setup({
+			open: async () => {
+				throw new Error("no window");
+			},
+		});
+		expect(await thrown.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("unopened");
 	});
 
 	it("does not prompt again for a site already allowed in the session", async () => {

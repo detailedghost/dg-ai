@@ -824,8 +824,8 @@ export function createPwExtHandler({
 			const answer = await siteAllow.requestSiteAllow({ sessionId: context.sessionId, siteKey: site.key });
 			if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
 			if (answer !== "allow") {
-				deniedThrough.set(key, verbs);
-				throw new Refusal(`${SITE_REFUSED.deny}; the agent may not use ${named}. Nothing ran.`);
+				if (answer === "deny") deniedThrough.set(key, verbs);
+				throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.`);
 			}
 			await control.allow(context.sessionId, site.key);
 			return;
@@ -1781,8 +1781,8 @@ export function createPwExtHandler({
 		if (!siteAllow?.openSite || !agentWindows) throw new Error("The agent window is not wired.");
 		if (mailbox(url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
 		if (signal.aborted) throw new Refusal(STOPPED_WORK);
-		if ((await siteAllow.openSite({ sessionId, url })) !== "allow")
-			throw new Refusal(`${SITE_REFUSED.deny}; the agent may not use ${siteOf(url).name}. Nothing ran.`);
+		const answer = await siteAllow.openSite({ sessionId, url });
+		if (answer !== "allow") throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${siteOf(url).name}. Nothing ran.`);
 		const windowId = await agentWindows.openAgentWindow(sessionId);
 		const [first] = await api.tabs.query({ windowId });
 		const tabId = first?.id;
