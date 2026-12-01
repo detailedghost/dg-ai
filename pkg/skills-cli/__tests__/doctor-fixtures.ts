@@ -24,6 +24,12 @@ export const INSTALLED_VERSION: string = JSON.parse(
 	readFileSync(join(import.meta.dir, "../package.json"), "utf8"),
 ).version;
 export const NEWER_PLUGIN_VERSION = "99.0.0";
+
+/** True when the text holds the version as a whole token, so "99.0.0" does not count as "9.0.0". */
+export function mentionsVersion(text: string, version: string): boolean {
+	const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	return new RegExp(`(?<![0-9.])${escaped}(?![0-9.]*[0-9])`).test(text);
+}
 export const OLD_TOOL_VERSION = "0.1.0";
 export const CURRENT_TOOL_VERSION = "99.0.0";
 

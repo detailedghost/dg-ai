@@ -12,6 +12,7 @@ import {
 	INSTALLED_VERSION,
 	mentions,
 	NEWER_PLUGIN_VERSION,
+	mentionsVersion,
 	OLD_TOOL_VERSION,
 	snapshotTree,
 } from "./doctor-fixtures";
@@ -193,7 +194,7 @@ describe("dg doctor check outcomes", () => {
 		expect(run.exitCode).toBe(1);
 		const failed = checksOf(report, "worktree").filter(
 			(check) =>
-				check.status === "fail" && check.detail.includes(OLD_TOOL_VERSION),
+				check.status === "fail" && mentionsVersion(check.detail, OLD_TOOL_VERSION),
 		);
 		expect(failed.length).toBeGreaterThan(0);
 		expect(failed.every((check) => (check.fix ?? "").length > 0)).toBe(true);
@@ -207,7 +208,7 @@ describe("dg doctor check outcomes", () => {
 		).toBe(false);
 		expect(
 			checksOf(report, "worktree").some((check) =>
-				check.detail.includes(CURRENT_TOOL_VERSION),
+				mentionsVersion(check.detail, CURRENT_TOOL_VERSION),
 			),
 		).toBe(true);
 	});
@@ -248,8 +249,8 @@ describe("dg doctor shared checks", () => {
 		expect(run.exitCode).toBe(1);
 		const stale = allChecks(report).filter(
 			(check) =>
-				check.detail.includes(NEWER_PLUGIN_VERSION) &&
-				check.detail.includes(INSTALLED_VERSION),
+				mentionsVersion(check.detail, NEWER_PLUGIN_VERSION) &&
+				mentionsVersion(check.detail, INSTALLED_VERSION),
 		);
 		expect(stale).toHaveLength(1);
 		expect(stale[0]?.status).toBe("fail");
@@ -263,7 +264,7 @@ describe("dg doctor shared checks", () => {
 		expect(run.exitCode).toBe(1);
 		expect(
 			allChecks(report).filter((check) =>
-				check.detail.includes(NEWER_PLUGIN_VERSION),
+				mentionsVersion(check.detail, NEWER_PLUGIN_VERSION),
 			),
 		).toHaveLength(1);
 	});
@@ -273,7 +274,7 @@ describe("dg doctor shared checks", () => {
 		const { report } = await world.report(["jot"]);
 		expect(
 			allChecks(report).some((check) =>
-				check.detail.includes(NEWER_PLUGIN_VERSION),
+				mentionsVersion(check.detail, NEWER_PLUGIN_VERSION),
 			),
 		).toBe(false);
 		expect(allChecks(report).some((check) => check.status === "fail")).toBe(
@@ -536,7 +537,7 @@ describe("dg doctor edge cases", () => {
 		expect(run.exitCode).toBe(1);
 		expect(
 			allChecks(report).filter(
-				(check) => check.status === "fail" && check.detail.includes(NEWER_PLUGIN_VERSION),
+				(check) => check.status === "fail" && mentionsVersion(check.detail, NEWER_PLUGIN_VERSION),
 			),
 		).toHaveLength(1);
 	});
