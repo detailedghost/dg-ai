@@ -347,7 +347,10 @@ export function usesFixture(args: string[]): boolean {
 }
 
 const protonHelp = `inbox proton sign-in
-Opens the Proton Mail pw profile once so you can sign in, then closes it.
+Checks the saved Proton Mail session headless first and finishes without a
+window when it is still signed in. Otherwise opens the pw profile on Proton
+Mail so you can sign in, then closes it. A closed tab is opened again, and a
+closed window is followed by a headless check, so a finished sign-in is kept.
 Other inbox commands run that profile headless. Pass --ext to use the extension.`;
 
 function helpRequested(args: string[]): boolean {

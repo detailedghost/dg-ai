@@ -61,6 +61,8 @@ export type ProtonPwPage = {
 		| undefined
 		| Promise<ProtonSessionHeaders | undefined>;
 	evaluate(script: string, call: ProtonPageCall): Promise<unknown>;
+	/** Opens the Proton mail URL again, in a new tab when every tab was closed. */
+	reopen?(): Promise<void>;
 };
 
 export type ProtonPwSession = {

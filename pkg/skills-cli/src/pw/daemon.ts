@@ -12,6 +12,7 @@ import {
 import { chromiumExecutable, type LaunchSpec, start } from "./core/browser";
 import { type DispatchState, describeError, dispatch } from "./core/dispatch";
 import { attach } from "./core/events";
+import { startupPage } from "./core/tabs";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -43,7 +44,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 	const events = attach(handle.context, spec.outputDir);
 	const state: DispatchState = {};
 
-	let current: Page | undefined = handle.context.pages()[0];
+	let current: Page | undefined = await startupPage(spec, handle.context);
 	handle.context.on("page", (page) => {
 		current = page;
 	});

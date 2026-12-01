@@ -29,10 +29,11 @@ under DG_HOME/inbox and remains stable when the working directory changes.
 
 Gmail and Outlook run locally. Proton runs locally through a pw-managed profile
 under DG_HOME/inbox. Before the first Proton command, ask the human whether to
-sign in, then run `dg inbox proton sign-in`. It opens the profile
-once for the human to sign in (on WSL it uses the Windows browser through pw) and
-closes it. Later commands run the profile headless. A signed-out profile exits 4
-and names the sign-in command. `dg doctor inbox` reports the transport and
+sign in, then run `dg inbox proton sign-in`. It first checks the saved session
+headless and finishes with no window when the profile is still signed in.
+Otherwise it opens the profile on Proton Mail for the human to sign in (on WSL it
+uses the Windows browser through pw) and closes it. Later commands run the
+profile headless. A signed-out profile exits 4 and names the sign-in command. `dg doctor inbox` reports the transport and
 whether the profile is signed in. Pass `--ext` to `dg inbox` to use the
 extension instead. Never run pw commands on the `inbox-proton` session
 and never read `DG_HOME/inbox/proton-profile`: they hold the signed-in session.
