@@ -1101,12 +1101,34 @@ describe("pw --ext round 5", () => {
 		return h;
 	};
 
-	it("pairs same-size siblings that differ only in the query by their full URL", async () => {
+	it("pairs same-size siblings that differ only in the query by their full URL, and keeps them read only", async () => {
 		const h = formHarness({ url: "https://forms.example.test/form?account=A" });
 
 		const text = textOf(await h.run({ verb: "snapshot" }));
 
-		expect(text).toContain(['- iframe "A":', '  - textbox "Account" [ref=f2e1]', '- iframe "B":', '  - textbox "Account" [ref=f1e1]'].join("\n"));
+		expect(text).toContain(['- iframe "A" [ambiguous frame: read only]:', '  - textbox "Account" [ref=f2e1]', '- iframe "B" [ambiguous frame: read only]:', '  - textbox "Account" [ref=f1e1]'].join("\n"));
+	});
+
+	it("refuses an ordinary click in equal-sized frames whose sources redirect to each other", async () => {
+		const h = harness({
+			frameList: [
+				{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+				{ frameId: 5, parentFrameId: TOP, url: "https://b.example.test/" },
+				{ frameId: 6, parentFrameId: TOP, url: "https://a.example.test/" },
+			],
+			trees: { [TOP]: '- iframe "A" [frame=0]\n- iframe "B" [frame=1]', 5: '- button "Go" [ref=f1e1]', 6: '- button "Go" [ref=f2e1]' },
+			probes: {
+				[TOP]: { w: 800, h: 600, iframes: [{ src: "https://a.example.test/", w: 300, h: 250 }, { src: "https://b.example.test/", w: 300, h: 250 }] },
+				5: { w: 300, h: 250, iframes: [] },
+				6: { w: 300, h: 250, iframes: [] },
+			},
+		});
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "click", target: "f1e1" });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("cannot be told apart");
 	});
 
 	it("will not write into frames it cannot tell apart, but reads them", async () => {

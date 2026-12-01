@@ -53,11 +53,18 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 - While a frame of another extension (a `chrome-extension://` URL) is on the page, Chrome refuses the debugger attach. The
   extension answers with a plain refusal that nothing was sent, detaches, and leaves no state.
 - `type` and `press` reach the focused element. The extension follows the focus through iframes, runs the site, grant and
-  protected-site checks of the frame that holds it, asks for the KEYBOARD approval on that frame's origin, checks the focus
-  again before every command, and refuses when it cannot tell which frame holds it.
+  protected-site checks of the frame that holds it, asks for the KEYBOARD approval on that frame's origin, checks every frame
+  before probing it, reads closed shadow roots through `chrome.dom.openOrClosedShadowRoot`, and checks the focus again
+  after the attach and right before each command that is not a release. It refuses when it cannot tell which frame
+  holds the focus, when the frame list is capped or shorter than the iframe elements the parent reports, or when a
+  shadow host cannot be read.
 - Trusted input is still input: a page that the agent is allowed to drive can be clicked as a person would click it.
   The approval is the person's answer to that.
 - Letting the extension use any other debugger command would need a new record and the owner's decision.
+
+- The recheck and the dispatch are two calls, so a page script can still move focus or cover the target in that gap.
+  The extension keeps the gap to one page round trip. A press that was sent always gets its release, even when a later
+  step is refused, and the reply then says part of the input was sent.
 
 ## Other options
 

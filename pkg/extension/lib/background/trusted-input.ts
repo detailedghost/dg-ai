@@ -17,8 +17,14 @@ export type IframeRect = { left: number; top: number; vw: number; vh: number };
 export function pwExtTrustedProbe(target: string, expectUrl: string | null): ProbeResult {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	const win = window as unknown as Window & Record<symbol, unknown>;
+	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
+	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
-		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+		Array.from(root.querySelectorAll("*")).flatMap((el) => {
+			const inner = shadowOf(el);
+			return inner ? [el, ...deep(inner)] : [el];
+		});
 	let found: Element | undefined;
 	if (/^e\d+$/.test(target)) {
 		found = (win[Symbol.for("dg.pwExt.refs")] as Map<string, Element> | undefined)?.get(target);
@@ -53,8 +59,14 @@ export function pwExtTrustedProbe(target: string, expectUrl: string | null): Pro
  */
 export function pwExtIframeRect(index: number, expectUrl: string | null): IframeRect | { error: string } | null {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
+	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
+	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
-		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+		Array.from(root.querySelectorAll("*")).flatMap((el) => {
+			const inner = shadowOf(el);
+			return inner ? [el, ...deep(inner)] : [el];
+		});
 	const frame = deep(document).filter((el) => el.matches("iframe,frame"))[index] as HTMLElement | undefined;
 	if (!frame) return null;
 	const plain = (value: string): boolean => {
@@ -94,8 +106,14 @@ export function pwExtIframeRect(index: number, expectUrl: string | null): Iframe
 export function pwExtHitTest(target: string, x: number, y: number, expectUrl: string | null): { ok: true } | { error: string } {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	const win = window as unknown as Window & Record<symbol, unknown>;
+	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
+	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
-		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+		Array.from(root.querySelectorAll("*")).flatMap((el) => {
+			const inner = shadowOf(el);
+			return inner ? [el, ...deep(inner)] : [el];
+		});
 	let el: Element | undefined;
 	if (/^e\d+$/.test(target)) el = (win[Symbol.for("dg.pwExt.refs")] as Map<string, Element> | undefined)?.get(target);
 	else {
@@ -109,11 +127,13 @@ export function pwExtHitTest(target: string, x: number, y: number, expectUrl: st
 	}
 	if (!el || !el.isConnected) return { error: `${target} is gone; nothing was sent.` };
 	let hit: Element | null = document.elementFromPoint(x, y);
-	for (let depth = 0; hit?.shadowRoot && depth < 16; depth++) {
-		const inner = hit.shadowRoot.elementFromPoint(x, y);
+	for (let depth = 0; hit && depth < 16; depth++) {
+		const root = shadowOf(hit);
+		const inner = root?.elementFromPoint(x, y);
 		if (!inner || inner === hit) break;
 		hit = inner;
 	}
+	if (hit && unreadable(hit)) return { error: "The element at the point hides its content, so pw --ext cannot tell what gets the input; nothing was sent." };
 	if (hit?.matches("iframe,frame,object,embed"))
 		return { error: "The point is over an embedded document, which would get the input; pw --ext will not aim at it. Use a ref inside it; nothing was sent." };
 	for (let node: Node | null = hit; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null)
@@ -124,16 +144,24 @@ export function pwExtHitTest(target: string, x: number, y: number, expectUrl: st
 /** Self-contained; runs in a parent frame. Whether the element at the point is its Nth iframe. */
 export function pwExtHitTestIframe(index: number, x: number, y: number, expectUrl: string | null): { ok: true } | { error: string } {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
+	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
-		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+		Array.from(root.querySelectorAll("*")).flatMap((el) => {
+			const inner = shadowOf(el);
+			return inner ? [el, ...deep(inner)] : [el];
+		});
 	const frame = deep(document).filter((el) => el.matches("iframe,frame"))[index];
 	if (!frame) return { error: "The iframe is gone; nothing was sent." };
 	let hit: Element | null = document.elementFromPoint(x, y);
-	for (let depth = 0; hit?.shadowRoot && depth < 16; depth++) {
-		const inner = hit.shadowRoot.elementFromPoint(x, y);
+	for (let depth = 0; hit && depth < 16; depth++) {
+		const root = shadowOf(hit);
+		const inner = root?.elementFromPoint(x, y);
 		if (!inner || inner === hit) break;
 		hit = inner;
 	}
+	if (hit && unreadable(hit)) return { error: "The element at the point hides its content, so pw --ext cannot tell what gets the input; nothing was sent." };
 	for (let node: Node | null = hit; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null)
 		if (node === frame) return { ok: true };
 	return { error: "something covers the target; nothing was sent." };
@@ -149,12 +177,17 @@ export function pwExtPointInfo(
 	expectUrl: string | null,
 ): { vw: number; vh: number; desc: string; overFrame: boolean } | { error: string } {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
+	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	let hit: Element | null = document.elementFromPoint(x, y);
-	for (let depth = 0; hit?.shadowRoot && depth < 16; depth++) {
-		const inner = hit.shadowRoot.elementFromPoint(x, y);
+	for (let depth = 0; hit && depth < 16; depth++) {
+		const root = shadowOf(hit);
+		const inner = root?.elementFromPoint(x, y);
 		if (!inner || inner === hit) break;
 		hit = inner;
 	}
+	if (hit && unreadable(hit)) return { error: "The element at the point hides its content, so pw --ext cannot tell what gets the input; nothing was sent." };
 	const base = { vw: window.innerWidth, vh: window.innerHeight };
 	if (!hit) return { ...base, desc: "nothing", overFrame: false };
 	const tag = hit.tagName.toLowerCase();
@@ -170,13 +203,24 @@ export function pwExtPointInfo(
  */
 export function pwExtFocusedFrame(expectUrl: string | null): { inner: number | null } | { error: string } {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
+	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
 	let active: Element | null = document.activeElement;
-	for (let depth = 0; active?.shadowRoot?.activeElement && depth < 16; depth++) active = active.shadowRoot.activeElement;
+	for (let depth = 0; active && depth < 16; depth++) {
+		const inner = shadowOf(active)?.activeElement;
+		if (!inner) break;
+		active = inner;
+	}
 	if (!active) return { inner: null };
+	if (!dom?.openOrClosedShadowRoot && active.tagName.includes("-") && !active.shadowRoot)
+		return { error: "The focused element hides its content, so pw --ext cannot tell which page gets the keys; nothing was sent." };
 	if (active.matches("object,embed")) return { error: "The focus is in an object or embed element, so pw --ext cannot tell which page gets the keys; nothing was sent." };
 	if (!active.matches("iframe,frame")) return { inner: null };
 	const deep = (root: ParentNode): Element[] =>
-		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+		Array.from(root.querySelectorAll("*")).flatMap((el) => {
+			const inner = shadowOf(el);
+			return inner ? [el, ...deep(inner)] : [el];
+		});
 	const index = deep(document).filter((el) => el.matches("iframe,frame")).indexOf(active);
 	return index < 0 ? { error: "The focused iframe could not be found; nothing was sent." } : { inner: index };
 }
@@ -269,5 +313,14 @@ export function keySequence(chord: string, mac = false): Step[] {
 	}
 	return steps;
 }
+
+export function releaseOf(steps: readonly Step[], index: number): Step | undefined {
+	const press = steps[index]?.params;
+	const type = press?.type === "mousePressed" ? "mouseReleased" : press?.type === "keyDown" ? "keyUp" : undefined;
+	if (!press || !type) return undefined;
+	return steps.slice(index + 1).find((step) => step.params.type === type && step.params.key === press.key && step.params.clickCount === press.clickCount);
+}
+
+export const isRelease = (step: Step): boolean => step.params.type === "mouseReleased" || step.params.type === "keyUp";
 
 export const typeSequence = (text: string): Step[] => [{ method: "Input.insertText", params: { text } }];

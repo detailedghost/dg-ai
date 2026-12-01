@@ -462,7 +462,7 @@ describe("pw --ext trusted input", () => {
 
 	it("does not press when a cover appears after the move, and detaches", async () => {
 		let tests = 0;
-		const h = harness({ hit: () => (++tests === 1 ? { ok: true } : { error: "something covers the target; nothing was sent." }) });
+		const h = harness({ hit: () => (++tests <= 2 ? { ok: true } : { error: "something covers the target; nothing was sent." }) });
 
 		const answer = await h.run(CLICK);
 
@@ -595,7 +595,7 @@ describe("pw --ext trusted keys follow the focus", () => {
 	});
 
 	it("stops the second key step when the focus moves into an iframe after the first", async () => {
-		const h = harness({ withFrames: true, focus: (documentId, n) => (documentId === undefined && n >= 3 ? { inner: 0 } : { inner: null }) });
+		const h = harness({ withFrames: true, focus: (documentId, n) => (documentId === undefined && n >= 4 ? { inner: 0 } : { inner: null }) });
 
 		const answer = await h.run({ verb: "type", text: "hi", submit: true, trusted: true } as PwExtRequest);
 
@@ -616,7 +616,7 @@ describe("pw --ext trusted pointer input and embedded documents", () => {
 	});
 
 	it("stops --at hover when an iframe appears under the point after the first check", async () => {
-		const h = harness({ point: (n) => ({ vw: 800, vh: 600, desc: n > 2 ? "iframe#late" : "div#menu", overFrame: n > 2 }) });
+		const h = harness({ point: (n) => ({ vw: 800, vh: 600, desc: n > 3 ? "iframe#late" : "div#menu", overFrame: n > 3 }) });
 
 		const answer = await h.run({ verb: "mousewheel", dx: 0, dy: 50, at: [10, 10], trusted: true } as PwExtRequest);
 
@@ -660,5 +660,95 @@ describe("pw --ext trusted input into frames that redirected", () => {
 		expect(answer.ok).toBe(false);
 		expect(answer.ok === false && answer.error).toContain("cannot be told apart");
 		expect(h.log().some((entry) => entry.call === "attach")).toBe(false);
+	});
+});
+
+describe("pw --ext trusted input checks late and never leaves a press open", () => {
+	const intoPanel = (documentId: string | undefined) => (documentId === "D5" ? { inner: null } : { inner: 0 });
+
+	it("checks the focus after the debugger attached and before the first command", async () => {
+		let order: (string | undefined)[] = [];
+		const logged: { current: () => (string | undefined)[] } = { current: () => [] };
+		const h = harness({
+			focus: (documentId) => {
+				if (documentId === undefined) order = logged.current();
+				return { inner: null };
+			},
+		});
+		logged.current = () => h.log().map((entry) => entry.call);
+
+		await h.run({ verb: "type", text: "hi", trusted: true });
+
+		expect(order).toEqual(["attach"]);
+	});
+
+	it("releases a pressed button when the tab leaves the group after the press, and says part was sent", async () => {
+		const h = harness();
+		h.fake.state.onDebugger = () => {
+			if ((h.log().at(-1)?.params as { type?: string } | undefined)?.type === "mousePressed") (h.fake.tabs.get(TAB) as { groupId: number }).groupId = -1;
+		};
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).not.toContain("nothing was sent");
+		expect(answer.ok === false && answer.error).toContain("released");
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string }).type)).toEqual(["mouseMoved", "mousePressed", "mouseReleased"]);
+		expect(h.log().at(-1)?.call).toBe("detach");
+	});
+
+	it("does not stop between a press and its release when a cover appears", async () => {
+		let tests = 0;
+		const h = harness({ hit: () => (++tests <= 2 ? { ok: true } : { error: "something covers the target; nothing was sent." }) });
+
+		await h.run(CLICK);
+
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string }).type)).toEqual(["mouseMoved"]);
+	});
+
+	it("releases a held modifier when the focus moves before the key", async () => {
+		const h = harness({ withFrames: true, focus: (documentId, n) => (documentId === undefined && n >= 4 ? { inner: 0 } : { inner: null }) });
+
+		const answer = await h.run({ verb: "press", key: "Control+a", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).not.toContain("nothing was sent");
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string; key: string }).type + ":" + (entry.params as { key: string }).key)).toEqual([
+			"keyDown:Control",
+			"keyUp:Control",
+		]);
+	});
+
+	it("refuses keys when the frame list is shorter than the iframe elements the parent reports", async () => {
+		const iframes = { current: [{ src: "https://panel.example.test/add", w: 300, h: 400 }, { src: "https://hidden.example.test/", w: 300, h: 400 }] };
+		const h = harness({ withFrames: true, iframes, focus: intoPanel });
+
+		const answer = await h.run({ verb: "type", text: "hi", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("incomplete");
+		expect(h.log()).toEqual([]);
+	});
+
+	it("does not inject into a protected ancestor while following the focus", async () => {
+		const h = harness({ withFrames: true, focus: (documentId) => (documentId === "D9" ? { inner: null } : { inner: 0 }) });
+		h.fake.state.frames = [
+			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault", documentId: "D0" },
+			{ frameId: PANEL, parentFrameId: TOP, url: "https://panel.example.test/add", documentId: "D5" },
+			{ frameId: 9, parentFrameId: PANEL, url: "https://nested.other.test/", documentId: "D9" },
+		];
+		const inner = h.fake.state.script;
+		h.fake.state.script = (details: unknown) => {
+			const call = details as { func: { name: string }; target: { documentIds?: string[] } };
+			if (call.func.name === "pwExtFrameProbe" && call.target.documentIds?.[0] === "D5") return { w: 300, h: 400, iframes: [{ src: "https://nested.other.test/", w: 100, h: 100 }] };
+			if (call.func.name === "pwExtFrameProbe" && call.target.documentIds?.[0] === "D9") return { w: 100, h: 100, iframes: [] };
+			return inner(details);
+		};
+
+		const answer = await h.run({ verb: "type", text: "hi", trusted: true, phiSites: ["https://panel.example.test"] } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(h.log()).toEqual([]);
+		expect(h.injected.filter((entry) => (entry.target as { documentIds?: string[] }).documentIds?.[0] === "D5")).toEqual([]);
 	});
 });

@@ -8,6 +8,7 @@ import {
 	pwExtHitTestIframe,
 	pwExtIframeRect,
 	pwExtPointInfo,
+	releaseOf,
 	pwExtTrustedProbe,
 	topPoint,
 	typeSequence,
@@ -419,5 +420,69 @@ describe("pwExtFocusedFrame", () => {
 
 		expect(pwExtFocusedFrame(null)).toEqual({ error: expect.stringContaining("object or embed") });
 		expect(pwExtFocusedFrame("https://other.test/")).toEqual({ error: expect.stringContaining("changed") });
+	});
+});
+
+describe("closed shadow roots", () => {
+	let window: Window;
+	const originals = ["document", "window", "location", "chrome"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+	beforeEach(() => {
+		window = new Window({ url: "https://app.example.test/home" });
+		for (const [name, value] of [["document", window.document], ["window", window], ["location", window.location]] as const)
+			Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	});
+
+	afterEach(async () => {
+		for (const [name, original] of originals) {
+			if (original) Object.defineProperty(globalThis, name, original);
+			else Reflect.deleteProperty(globalThis, name);
+		}
+		await window.happyDOM.close();
+	});
+
+	function closedHost(inner: string): { host: Element; root: ShadowRoot } {
+		window.document.body.innerHTML = '<x-host id="host"></x-host>';
+		const host = window.document.querySelector("#host") as unknown as Element & { attachShadow(init: { mode: "closed" }): ShadowRoot };
+		const root = host.attachShadow({ mode: "closed" });
+		root.innerHTML = inner;
+		return { host, root };
+	}
+
+	const withDom = (host: Element, root: ShadowRoot) => {
+		Object.defineProperty(globalThis, "chrome", { configurable: true, writable: true, value: { dom: { openOrClosedShadowRoot: (el: Element) => (el === host ? root : null) } } });
+	};
+
+	it("finds a focused iframe inside a closed root when the browser opens it, and refuses when it cannot", () => {
+		const { host, root } = closedHost("<iframe id='f'></iframe>");
+		Object.defineProperty(window.document, "activeElement", { configurable: true, value: host });
+		Object.defineProperty(root, "activeElement", { configurable: true, value: root.querySelector("#f") });
+
+		expect(pwExtFocusedFrame(null)).toEqual({ error: expect.stringContaining("hides its content") });
+		withDom(host, root);
+		expect(pwExtFocusedFrame(null)).toEqual({ inner: 0 });
+	});
+
+	it("sees an iframe under the point inside a closed root, and refuses a host it cannot read", () => {
+		const { host, root } = closedHost("<iframe id='f'></iframe>");
+		(window.document as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => host;
+		(root as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => root.querySelector("#f");
+
+		expect(pwExtPointInfo(1, 1, null)).toEqual({ error: expect.stringContaining("hides its content") });
+		expect(pwExtHitTest(".nothing", 1, 1, null)).toEqual({ error: expect.stringContaining("gone") });
+		withDom(host, root);
+		expect(pwExtPointInfo(1, 1, null)).toMatchObject({ overFrame: true });
+	});
+});
+
+describe("releaseOf", () => {
+	it("pairs a mouse press with its release by click count, and a key down with its key up", () => {
+		const dbl = mouseSequence("dblclick", { x: 1, y: 2 });
+		expect(releaseOf(dbl, 1)).toBe(dbl[2]);
+		expect(releaseOf(dbl, 3)).toBe(dbl[4]);
+		expect(releaseOf(dbl, 0)).toBeUndefined();
+		const keys = keySequence("Control+a");
+		expect(releaseOf(keys, 0)).toBe(keys[3]);
+		expect(releaseOf(keys, 1)).toBe(keys[2]);
 	});
 });

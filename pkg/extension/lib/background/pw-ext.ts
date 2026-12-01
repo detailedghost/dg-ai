@@ -98,8 +98,10 @@ import { guardedInject, TAB_CHANGED } from "./inject-guard";
 import {
 	type DebuggerApi,
 	type IframeRect,
+	isRelease,
 	keySequence,
 	mouseSequence,
+	releaseOf,
 	type ProbeResult,
 	pwExtFocusedFrame,
 	pwExtHitTest,
@@ -1181,13 +1183,14 @@ export function createPwExtHandler({
 		}
 	}
 
-	/** Pairs the iframe elements of one frame with its child frames; undefined when the frame did not report its elements. */
-	async function pairedChildren(tab: LiveTab, listed: readonly FrameInfo[], parent: FrameInfo, sessionId: string) {
+	/** Pairs the iframe elements of one frame with its child frames; undefined when the pairing cannot account for every element. */
+	async function pairedChildren(tab: LiveTab, listed: readonly FrameInfo[], parent: FrameInfo, sessionId: string, skip: ReadonlySet<number> = new Set()) {
 		const siblings = listed.filter((entry) => entry.parentFrameId === parent.frameId);
 		const probes = new Map<number, FrameProbe | undefined>();
-		for (const sibling of siblings) probes.set(sibling.frameId, await probeFrame(tab, bindFrame(sibling), sessionId));
+		for (const sibling of siblings) probes.set(sibling.frameId, skip.has(sibling.frameId) ? undefined : await probeFrame(tab, bindFrame(sibling), sessionId));
 		const parentProbe = await probeFrame(tab, parent.frameId === listed[0]?.frameId ? undefined : bindFrame(parent), sessionId);
-		return parentProbe ? matchIframes(siblings, probes, parentProbe.iframes, parent.url) : undefined;
+		if (!parentProbe || listed.length >= MAX_FRAMES || parentProbe.iframes.length !== siblings.length) return undefined;
+		return matchIframes(siblings, probes, parentProbe.iframes, parent.url);
 	}
 
 	/** Why pw --ext must not read or act in this frame, or undefined when it may. Phi checks run only when phiSites is given. */
@@ -1307,6 +1310,7 @@ export function createPwExtHandler({
 			const paired = matched?.paired;
 			for (const [index, frameId] of paired ?? []) placement.set(frameId, { parentFrameId: (frames[n] as FrameInfo).frameId, index });
 			for (const frameId of matched?.tied ?? []) guessed.add(frameId);
+			for (const frameId of matched?.redirectable ?? []) guessed.add(frameId);
 			if (!matched && children.length > 1) for (const child of children) guessed.add(child.frameId);
 			return (snapshots[n]?.tree ?? "")
 				.split("\n")
@@ -1462,6 +1466,12 @@ export function createPwExtHandler({
 		const uncertain = (why: string): Destination => ({ ok: false, error: `${why} The keys go to the focused element, so nothing was sent.` });
 		let frame: FrameBinding | undefined;
 		for (let hops = 0; hops <= MAX_FRAMES; hops++) {
+			const listed = await listFrames(api, tab.id);
+			const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
+			const here = frame === undefined ? (listed[0] ?? { frameId: 0, parentFrameId: -1, url: tab.url }) : byId.get(frame.frameId);
+			if (!here) return uncertain("The focused frame is gone.");
+			const block = await frameBlock(context.sessionId, tab, here, byId, context.phiSites);
+			if (block) return { ok: false, error: `The focus is in a frame pw --ext may not use (${block}). Nothing was sent.` };
 			const injected = await guardedInject(
 				{ tabs: api.tabs, agentTabs },
 				liveCheck(tab, context.sessionId),
@@ -1478,22 +1488,18 @@ export function createPwExtHandler({
 			}
 			const seen = injected.value[0]?.result as { inner: number | null } | { error: string } | undefined;
 			if (!seen || !("inner" in seen)) return { ok: false, error: seen && "error" in seen ? seen.error : "The page returned an unexpected result." };
-			const listed = await listFrames(api, tab.id);
-			const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
-			if (seen.inner === null) {
-				if (frame === undefined) return { ok: true, frame: undefined, target: "", url: tab.url as string };
-				const info = byId.get(frame.frameId);
-				if (!info) return uncertain("The focused frame is gone.");
-				const block = await frameBlock(context.sessionId, tab, info, byId, context.phiSites);
-				if (block) return { ok: false, error: `The focus is in a frame pw --ext may not use (${block}). Nothing was sent.` };
-				return { ok: true, frame, target: "", url: effectiveFrameUrl(info, byId, tab.url) };
-			}
-			const parent = frame === undefined ? listed[0] : byId.get(frame.frameId);
-			const matched = parent ? await pairedChildren(tab, listed, parent, context.sessionId) : undefined;
+			if (seen.inner === null)
+				return frame === undefined
+					? { ok: true, frame: undefined, target: "", url: tab.url as string }
+					: { ok: true, frame, target: "", url: effectiveFrameUrl(here, byId, tab.url) };
+			const skip = new Set<number>();
+			for (const sibling of listed.filter((entry) => entry.parentFrameId === here.frameId))
+				if (await frameBlock(context.sessionId, tab, sibling, byId, context.phiSites)) skip.add(sibling.frameId);
+			const matched = await pairedChildren(tab, listed, here, context.sessionId, skip);
 			const child = matched?.paired.get(seen.inner);
 			const info = child === undefined ? undefined : byId.get(child);
 			if (!matched || !info || matched.tied.has(info.frameId) || matched.redirectable.has(info.frameId))
-				return uncertain("pw --ext cannot tell which iframe holds the focus.");
+				return uncertain("pw --ext cannot tell which iframe holds the focus, or the frame list is incomplete.");
 			frame = bindFrame(info);
 		}
 		return uncertain("The focus is nested too deep.");
@@ -1683,7 +1689,7 @@ export function createPwExtHandler({
 								`The iframe of ${request.target} cannot be told apart from an equal-sized sibling that a redirect could swap with it, so pw --ext will not aim real input at it; nothing was sent.`,
 							);
 						if (!again || again.paired.get(placed.index) !== at || again.tied.has(at))
-							return refuse(`The iframe of ${request.target} moved or can no longer be told apart since the snapshot; nothing was sent. Run dg pw --ext snapshot again.`);
+							return refuse(`The iframe of ${request.target} moved, can no longer be told apart, or has an incomplete frame list since the snapshot; nothing was sent. Run dg pw --ext snapshot again.`);
 						const rect = await stepped(() =>
 							api.scripting.executeScript({
 								target: inFrame(tab.id, parent.frameId === topId ? undefined : bindFrame(parent)),
@@ -1729,18 +1735,33 @@ export function createPwExtHandler({
 			return refuse(blocked(error) ?? (error instanceof Error ? error.message : "The browser would not attach the debugger."));
 		}
 		if (!attached.ok) return refuse(attached.error);
+		const held: Step[] = [];
+		let sentAny = false;
+		const stop = (error: string): Promise<PwExtResult> =>
+			refuse(
+				sentAny
+					? `${error.replace(/[;,]? ?nothing was sent\.?/gi, "").trim()} Part of the input was already sent; every key or button it held was released.`
+					: error,
+			);
 		try {
 			for (const [index, step] of steps.entries()) {
-				if (index > 0) {
-					const changed = await aim();
-					if (changed) return refuse(changed);
-				}
-				const sent = await stepped(() => debuggerApi.sendCommand(target, step.method, step.params));
-				if (!sent.ok) return refuse(sent.error);
+				const sent = await stepped(async () => {
+					const changed = isRelease(step) ? undefined : await aim();
+					if (changed) return changed;
+					const release = releaseOf(steps, index);
+					if (release) held.push(release);
+					sentAny = true;
+					await debuggerApi.sendCommand(target, step.method, step.params);
+					if (isRelease(step)) held.splice(0, held.length, ...held.filter((entry) => entry !== step));
+					return undefined;
+				});
+				if (!sent.ok) return await stop(sent.error);
+				if (sent.value) return await stop(sent.value);
 			}
 		} catch (error) {
-			return refuse(blocked(error) ?? (error instanceof Error ? error.message : "The browser refused the input."));
+			return await stop(blocked(error) ?? (error instanceof Error ? error.message : "The browser refused the input."));
 		} finally {
+			for (const release of held.reverse()) await debuggerApi.sendCommand(target, release.method, release.params).catch(() => undefined);
 			await debuggerApi.detach(target).catch(() => undefined);
 		}
 		const done: Record<TrustedVerb, () => string> = {

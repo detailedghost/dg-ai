@@ -113,8 +113,14 @@ export type FrameProbe = { w: number; h: number; iframes: { src: string; w: numb
 /** Self-contained; scripting.executeScript runs it in each frame to report that frame's size and its iframe elements in DOM order. Answers nothing when the document is no longer the validated one. */
 export function pwExtFrameProbe(expectUrl: string | null): FrameProbe | null {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
+	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
+	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
-		Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+		Array.from(root.querySelectorAll("*")).flatMap((el) => {
+			const inner = shadowOf(el);
+			return inner ? [el, ...deep(inner)] : [el];
+		});
 	return {
 		w: window.innerWidth,
 		h: window.innerHeight,

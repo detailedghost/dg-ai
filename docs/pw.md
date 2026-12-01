@@ -470,7 +470,8 @@ See [ADR 0035](adr/0035-pw-ext-real-browser.md),
   included. It refuses an element that is not visible in the viewport after
   scrolling, an iframe that is scaled, rotated, skewed or zoomed by CSS, an
   iframe whose element moved or can no longer be told apart since the snapshot,
-  and an iframe that a redirect could swap with an equal-sized sibling. A
+  and an iframe that a redirect could swap with an equal-sized sibling (such
+  siblings are also read only for ordinary refs in `snapshot`). A
   selector must match one element, in the page or in open shadow roots together.
   Right before every mouse command it tests which element sits at the point,
   through open shadow roots, and sends nothing when it is not the target or
@@ -479,8 +480,14 @@ See [ADR 0035](adr/0035-pw-ext-real-browser.md),
 - `type` and `press` go to the focused element. The extension follows the focus
   through iframes to the frame that holds it, runs that frame's site and
   protected-site checks, asks for keyboard input on that frame's origin, and
-  checks the focus again before every command. It sends nothing when it cannot
-  tell which frame holds the focus.
+  checks the focus again, after the debugger attached and right before each
+  command. It checks every frame on the way down before it probes it, reads
+  closed shadow roots where the browser allows, and sends nothing when it cannot
+  tell which frame holds the focus, when the frame list is incomplete, or when a
+  shadow host hides its content. The recheck runs only before a press (mouse
+  button, key down, typed text), never between a press and its release; if a
+  later step is refused, the extension still sends the release and the reply
+  says part of the input was sent.
 - Before the attach and before every command the extension checks again that the
   tab is still the agent's, in its group and on its page, that the approval holds,
   that the frame is still allowed (protected sites, allowed sites), and that the
