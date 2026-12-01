@@ -1754,11 +1754,13 @@ export function createPwExtHandler({
 			const bitmap = await (globalThis as { createImageBitmap?: (blob: Blob) => Promise<{ width: number; height: number; close?: () => void }> }).createImageBitmap?.(
 				await (await fetch(dataUrl)).blob(),
 			);
-			if (!bitmap || !live.width || !live.height) return [];
+			if (!bitmap) return [];
+			const [imageWidth, imageHeight] = [bitmap.width, bitmap.height];
 			bitmap.close?.();
-			const scale = bitmap.width / live.width;
+			if (!imageWidth || !imageHeight || !live.width || !live.height) return [];
+			const scale = Number((imageWidth / live.width).toFixed(3));
 			return [
-				`- Screenshot scale: the image is ${bitmap.width}x${bitmap.height} pixels and the viewport ${live.width}x${live.height} CSS pixels; divide image coordinates by ${Number(scale.toFixed(3))} for --at`,
+				`- Screenshot scale: the image is ${imageWidth}x${imageHeight} pixels and the viewport ${live.width}x${live.height} CSS pixels; divide image coordinates by ${scale} for --at`,
 			];
 		} catch {
 			return [];

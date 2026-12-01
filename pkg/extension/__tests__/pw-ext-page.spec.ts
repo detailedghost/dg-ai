@@ -1502,3 +1502,36 @@ describe("count and selectors pierce open shadow roots", () => {
 		expect(pwExtPageAction({ kind: "count", target: "[role=listbox] li" })).toEqual({ detail: expect.stringContaining("matches 3 elements") });
 	});
 });
+
+describe("pick miss on a filtering combobox", () => {
+	function filtering(items: string[]) {
+		page('<input id="folder" role="combobox" aria-label="Folder" value="Inbox"><ul id="lb" role="listbox"></ul>');
+		const input = el<HTMLInputElement>("#folder");
+		const list = el<HTMLElement>("#lb");
+		const render = () => {
+			const typed = input.value.toLowerCase();
+			list.innerHTML = items.filter((name) => name.toLowerCase().includes(typed)).map((name) => `<li role="option">${name}</li>`).join("");
+		};
+		input.addEventListener("input", render);
+		input.addEventListener("click", render);
+		return input;
+	}
+
+	it("clears what it typed, restores the old value and lists the unfiltered options", async () => {
+		const input = filtering(["Shared-Dev-IT", "Shared-Dev-IT-Certs", "Personal"]);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "zz-no-such-folder" });
+
+		expect(result).toEqual({ error: "no option zz-no-such-folder; options: Shared-Dev-IT, Shared-Dev-IT-Certs, Personal" });
+		expect(input.value).toBe("Inbox");
+	});
+
+	it("caps a long list at 20 names and says how many more", async () => {
+		const names = Array.from({ length: 25 }, (_, i) => `Folder ${i + 1}`);
+		filtering(names);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "zz" });
+
+		expect(result).toEqual({ error: expect.stringContaining("Folder 20, and 5 more") });
+	});
+});

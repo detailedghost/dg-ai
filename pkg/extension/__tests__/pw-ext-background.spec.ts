@@ -987,6 +987,40 @@ describe("pw --ext screenshot", () => {
 		}
 	});
 
+	it("reads the image size before the bitmap is closed, and prints no scale for an unknown size", async () => {
+		const original = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
+		const frames = (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame;
+		(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (callback: (time: number) => void) => {
+			callback(0);
+			return 1;
+		};
+		const run = async (bitmap: () => { width: number; height: number; close(): void }) => {
+			(globalThis as { createImageBitmap?: unknown }).createImageBitmap = async () => bitmap();
+			const h = harness({ tabs: [{ ...WEB_TAB, width: 800, height: 600 } as FakeTab] });
+			h.fake.state.script = (details) => {
+				const call = details as { func: (...args: unknown[]) => unknown; args: unknown[] };
+				return call.func(...call.args);
+			};
+			const answer = await h.run({ verb: "screenshot" });
+			return answer.ok ? answer.data.text : "";
+		};
+		try {
+			const closing = await run(() => {
+				const bitmap = { width: 1600, height: 1200, close: () => void ((bitmap.width = 0), (bitmap.height = 0)) };
+				return bitmap;
+			});
+			expect(closing).toContain("the image is 1600x1200 pixels");
+			expect(closing).toContain("divide image coordinates by 2 for --at");
+
+			const empty = await run(() => ({ width: 0, height: 0, close: () => undefined }));
+			expect(empty).not.toContain("Screenshot scale");
+			expect(empty).not.toContain("by 0");
+		} finally {
+			(globalThis as { createImageBitmap?: unknown }).createImageBitmap = original;
+			(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = frames;
+		}
+	});
+
 	it("brings a background tab to the front, waits one frame, captures and leaves it in front", async () => {
 		let frames = 0;
 		(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (

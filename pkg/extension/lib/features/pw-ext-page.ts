@@ -641,7 +641,9 @@ export function pwExtPageAction(
 		if (input.disabled || input.readOnly) return { error: `${describe(el)} cannot be filled.` };
 		input.focus?.();
 		const scope = win as unknown as typeof globalThis;
-		if (input.getAttribute("contenteditable") !== "true") typeText(input, [...wanted.replace(/[\r\n]/g, "")]);
+		const editable = input.getAttribute("contenteditable") === "true";
+		const before = editable ? (input.textContent ?? "") : input.value;
+		if (!editable) typeText(input, [...wanted.replace(/[\r\n]/g, "")]);
 		const root = input.getRootNode() as ParentNode & { getElementById?(id: string): Element | null };
 		const optionName = (option: Element): string =>
 			(option.getAttribute("aria-label") ?? safeText(option)).replace(/\s+/g, " ").trim();
@@ -702,8 +704,17 @@ export function pwExtPageAction(
 		const index = [names.findIndex((name) => name === wanted), names.findIndex((name) => name.toLowerCase() === wanted.toLowerCase())].find((at) => at >= 0);
 		if (index === undefined) {
 			if (!options.length && Date.now() >= budgetEnd) return { error: `The list of ${describe(el)} did not open within ${PICK_BUDGET_MS / 1000} seconds; nothing was picked.` };
-			const shown = names.slice(0, 20).map((name) => squash(name, 40));
-			return { error: `no option ${squash(wanted, 60)}; options: ${shown.length ? shown.join(", ") : "(none)"}${names.length > 20 ? `, … ${names.length - 20} more` : ""}` };
+			const put = (value: string) => {
+				if (editable) input.textContent = value;
+				else setValue(input, value);
+				input.dispatchEvent(new scope.InputEvent("input", { bubbles: true, composed: true, inputType: "insertReplacementText", data: value }));
+			};
+			put("");
+			const unfiltered = await waitForOptions(400);
+			const all = (unfiltered.length ? unfiltered : options).map(optionName);
+			put(before);
+			const shown = all.slice(0, 20).map((name) => squash(name, 40));
+			return { error: `no option ${squash(wanted, 60)}; options: ${shown.length ? shown.join(", ") : "(none)"}${all.length > 20 ? `, and ${all.length - 20} more` : ""}` };
 		}
 		if (stopped()) return CANCELED;
 		const option = options[index] as Element;
