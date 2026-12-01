@@ -71,7 +71,12 @@ export function createSiteAllow({
 	function prompt(request: SiteAllowRequest): Promise<{ answer: SiteAllowAnswer; phi: boolean }> {
 		const id = newId();
 		return new Promise((resolve) => {
-			const timer = setTimeout(() => entry.resolve("timeout", false), timeoutMs);
+			const timer = setTimeout(() => {
+				console.warn(
+					`[dg-ai-extension] site allow prompt timed out after ${timeoutMs} ms; window ${entry.windowId ?? "never opened"}`,
+				);
+				entry.resolve("timeout", false);
+			}, timeoutMs);
 			const entry: Pending = {
 				request,
 				resolve(answer, phi) {
