@@ -345,8 +345,12 @@ export function pwExtPageAction(
 		const refs = new Map<string, Element>();
 		win[REFS] = refs;
 		const lines: string[] = [];
+		const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
 		const deep = (root: ParentNode): Element[] =>
-			Array.from(root.querySelectorAll("*")).flatMap((el) => [el, ...(el.shadowRoot ? deep(el.shadowRoot) : [])]);
+			Array.from(root.querySelectorAll("*")).flatMap((el) => {
+				const inner = dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+				return inner ? [el, ...deep(inner)] : [el];
+			});
 		const frameElements = deep(doc).filter((el) => el.matches("iframe,frame"));
 		const listed = new Set<Element>();
 		const iframeLine = (el: Element, depth: number): string => {

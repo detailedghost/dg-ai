@@ -1583,9 +1583,22 @@ export function createPwExtHandler({
 			holds,
 			heldError: TRUSTED_DENIED,
 		};
-		const stepped = async <T>(inject: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> => {
-			const injected = await guardedInject({ tabs: api.tabs, agentTabs }, check, inject);
-			return injected.ok ? injected : { ok: false, error: injected.error };
+		const stepped = async <T>(
+			inject: () => Promise<T>,
+			before?: () => Promise<string | undefined>,
+		): Promise<{ ok: true; value: T } | { ok: false; error: string }> => {
+			let refused: string | undefined;
+			const last = before
+				? {
+						...check,
+						holds: async () => {
+							refused = await before();
+							return refused === undefined && (await holds());
+						},
+					}
+				: check;
+			const injected = await guardedInject({ tabs: api.tabs, agentTabs }, last, inject);
+			return injected.ok ? injected : { ok: false, error: refused ?? injected.error };
 		};
 
 		let steps: Step[];
@@ -1746,17 +1759,13 @@ export function createPwExtHandler({
 		try {
 			for (const [index, step] of steps.entries()) {
 				const sent = await stepped(async () => {
-					const changed = isRelease(step) ? undefined : await aim();
-					if (changed) return changed;
 					const release = releaseOf(steps, index);
 					if (release) held.push(release);
 					sentAny = true;
 					await debuggerApi.sendCommand(target, step.method, step.params);
 					if (isRelease(step)) held.splice(0, held.length, ...held.filter((entry) => entry !== step));
-					return undefined;
-				});
+				}, isRelease(step) ? undefined : aim);
 				if (!sent.ok) return await stop(sent.error);
-				if (sent.value) return await stop(sent.value);
 			}
 		} catch (error) {
 			return await stop(blocked(error) ?? (error instanceof Error ? error.message : "The browser refused the input."));

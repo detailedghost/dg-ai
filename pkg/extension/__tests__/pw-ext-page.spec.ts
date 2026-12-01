@@ -59,6 +59,27 @@ describe("snapshot of iframes the walk would not reach", () => {
 	});
 });
 
+describe("snapshot frame numbers with closed shadow roots", () => {
+	it("counts an iframe in a closed root, so a later visible iframe keeps the number the frame probe gives it", () => {
+		page('<div id="host"></div><iframe title="Visible"></iframe>');
+		const host = el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "closed" }): ShadowRoot };
+		const root = host.attachShadow({ mode: "closed" });
+		root.innerHTML = '<iframe title="Hidden away"></iframe>';
+		Object.defineProperty(globalThis, "chrome", {
+			configurable: true,
+			writable: true,
+			value: { dom: { openOrClosedShadowRoot: (node: Element) => (node === (host as unknown as Element) ? root : null) } },
+		});
+		try {
+			const result = pwExtPageAction({ kind: "snapshot" });
+			if (!("tree" in result)) throw new Error(JSON.stringify(result));
+			expect(result.tree).toContain('- iframe "Visible" [frame=1]');
+		} finally {
+			Reflect.deleteProperty(globalThis, "chrome");
+		}
+	});
+});
+
 describe("snapshot of iframes", () => {
 	it("marks each visible iframe by its place among all frames and skips hidden ones", () => {
 		page(`

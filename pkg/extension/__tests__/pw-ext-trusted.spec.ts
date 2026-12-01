@@ -751,4 +751,18 @@ describe("pw --ext trusted input checks late and never leaves a press open", () 
 		expect(h.log()).toEqual([]);
 		expect(h.injected.filter((entry) => (entry.target as { documentIds?: string[] }).documentIds?.[0] === "D5")).toEqual([]);
 	});
+
+	it("sends nothing when the tab leaves the group while the last focus check runs", async () => {
+		const h = harness({
+			focus: (documentId, n) => {
+				if (documentId === undefined && n >= 3) (h.fake.tabs.get(TAB) as { groupId: number }).groupId = -1;
+				return { inner: null };
+			},
+		});
+
+		const answer = await h.run({ verb: "type", text: "hi", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(h.methods()).toEqual(["attach", "detach"]);
+	});
 });
