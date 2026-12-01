@@ -49,6 +49,8 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 ## Consequences
 
 - Chrome shows its debugging bar for the moment each action takes. It cannot be hidden, and the approval text says so.
+- While a frame of another extension (a `chrome-extension://` URL) is on the page, Chrome refuses the debugger attach. The
+  extension answers with a plain refusal that nothing was sent, detaches, and leaves no state.
 - `type` and `press` reach the focused element, which may be in an iframe, under the approval of the top page's origin.
 - Trusted input is still input: a page that the agent is allowed to drive can be clicked as a person would click it.
   The approval is the person's answer to that.

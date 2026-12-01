@@ -226,6 +226,8 @@ const TOP_UNMASK_FIRST =
 const EXTRA_SITE_FILL_MS = 120_000;
 const TRUSTED_GRANT_MS = 12 * 60 * 60_000;
 const NO_DEBUGGER = "pw --ext --trusted needs the browser's debugger API, which this browser does not offer.";
+const OTHER_EXTENSION_FRAME =
+	"Another extension shows a frame on this page (for example a password manager's save prompt). Chrome blocks real input while it is open. Close it in the browser, then run the command again. Nothing was sent.";
 const TRUSTED_DENIED = "The person did not allow trusted input on this site; nothing was sent.";
 const EXTRA_SITE_DENIED = "The person did not allow this password fill; nothing was filled.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
@@ -1635,7 +1637,15 @@ export function createPwExtHandler({
 		const covered = await hitCheck();
 		if (covered) return refuse(covered);
 		const target = { tabId: tab.id };
-		const attached = await stepped(() => debuggerApi.attach(target, "1.3"));
+		const blocked = (error: unknown): string | undefined =>
+			error instanceof Error && /chrome-extension:\/\/|different extension/i.test(error.message) ? OTHER_EXTENSION_FRAME : undefined;
+		let attached: Awaited<ReturnType<typeof stepped<void>>>;
+		try {
+			attached = await stepped(() => debuggerApi.attach(target, "1.3"));
+		} catch (error) {
+			await debuggerApi.detach(target).catch(() => undefined);
+			return refuse(blocked(error) ?? (error instanceof Error ? error.message : "The browser would not attach the debugger."));
+		}
 		if (!attached.ok) return refuse(attached.error);
 		try {
 			let pressed = false;
@@ -1649,7 +1659,7 @@ export function createPwExtHandler({
 				if (!sent.ok) return refuse(sent.error);
 			}
 		} catch (error) {
-			return refuse(error instanceof Error ? error.message : "The browser refused the input.");
+			return refuse(blocked(error) ?? (error instanceof Error ? error.message : "The browser refused the input."));
 		} finally {
 			await debuggerApi.detach(target).catch(() => undefined);
 		}

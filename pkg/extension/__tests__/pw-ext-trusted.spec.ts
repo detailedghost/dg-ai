@@ -520,6 +520,25 @@ describe("pw --ext trusted input", () => {
 		expect(h.log().at(-1)?.call).toBe("detach");
 	});
 
+	it.each([
+		"Cannot access a chrome-extension:// URL of different extension",
+		"Cannot attach to this target: different extension",
+	])("explains plainly that another extension's frame blocks the attach (%s), and leaves no state", async (message) => {
+		const h = harness();
+		h.fake.raw.debugger.attach.mockImplementationOnce(async () => {
+			throw new Error(message);
+		});
+
+		const answer = await h.run(CLICK);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toBe(
+			"Another extension shows a frame on this page (for example a password manager's save prompt). Chrome blocks real input while it is open. Close it in the browser, then run the command again. Nothing was sent.",
+		);
+		expect(h.log().filter((entry) => entry.method)).toEqual([]);
+		expect(h.log().at(-1)?.call).toBe("detach");
+	});
+
 	it("says so plainly when the browser offers no debugger", async () => {
 		const h = harness();
 		delete (h.fake.raw as { debugger?: unknown }).debugger;

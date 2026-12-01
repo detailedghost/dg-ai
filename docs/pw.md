@@ -475,6 +475,9 @@ See [ADR 0035](adr/0035-pw-ext-real-browser.md),
   tab is still the agent's, in its group and on its page, that the approval holds,
   that the frame is still allowed (protected sites, allowed sites), and that the
   request was not canceled.
+- While another extension shows a frame on the page, for example a password
+  manager's save prompt, Chrome refuses the debugger and `--trusted` answers that
+  it sent nothing. Close that frame and run the command again.
 - Chrome shows its "is debugging this browser" bar while the debugger is
   attached. That bar is Chrome's and cannot be hidden.
 
