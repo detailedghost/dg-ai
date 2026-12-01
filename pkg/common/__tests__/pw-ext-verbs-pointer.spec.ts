@@ -64,3 +64,22 @@ describe("trusted mousewheel", () => {
 		[{ verb: "mouseup", target: "e1" }, "request.target"],
 	])("rejects %j", (request, message) => expect(() => validate(request)).toThrow(message));
 });
+
+describe("pointer verbs aimed at a position", () => {
+	it.each([
+		{ verb: "hover", at: [120, 80], trusted: true },
+		{ verb: "dblclick", at: [0, 0], trusted: true },
+		{ verb: "mousewheel", dx: 0, dy: 120, at: [300.5, 200], trusted: true },
+	])("accepts %j", (request) => expect(validate(request)).toEqual(request as never));
+
+	it.each([
+		[{ verb: "hover", at: [1, 2] }, "trusted"],
+		[{ verb: "hover", at: [1, 2], trusted: true, target: "e1" }, "target"],
+		[{ verb: "mousewheel", dx: 0, dy: 1, at: [1, 2], trusted: true, target: "e1" }, "target"],
+		[{ verb: "hover", at: [1], trusted: true }, "request.at"],
+		[{ verb: "hover", at: [-1, 2], trusted: true }, "request.at"],
+		[{ verb: "hover", at: [1, Number.NaN], trusted: true }, "request.at"],
+		[{ verb: "hover", at: "1,2", trusted: true }, "request.at"],
+		[{ verb: "drag", target: "e1", to: "e2", at: [1, 2], trusted: true }, "request.at"],
+	])("rejects %j", (request, message) => expect(() => validate(request)).toThrow(message));
+});

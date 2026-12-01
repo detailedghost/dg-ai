@@ -34,6 +34,7 @@ function harness(
 		withFrames?: boolean;
 		onAsk?: () => void;
 		hit?: () => { ok: true } | { error: string };
+		point?: { vw: number; vh: number; desc: string; overFrame: boolean };
 		iframeHit?: () => { ok: true } | { error: string };
 		iframes?: { current: { src: string; w: number; h: number }[] };
 		controller?: AbortController;
@@ -58,12 +59,14 @@ function harness(
 		injected.push({ func: call.func.name, target: call.target, args: call.args });
 		if (call.func.name === "pwExtTrustedProbe") return options.probe ?? { x: 100, y: 50, w: 40, h: 20, vw: 800, vh: 600, label: "<button>" };
 		if (call.func.name === "pwExtFrameProbe") return { w: 800, h: 600, iframes: [] };
+		if (call.func.name === "pwExtPointInfo") return options.point ?? { vw: 800, vh: 600, desc: "div#addMenuButtonCustom", overFrame: false };
 		if (call.func.name === "pwExtHitTestIframe") return options.iframeHit ? options.iframeHit() : { ok: true };
 		if (call.func.name === "pwExtHitTest") return options.hit ? options.hit() : { ok: true };
 		if (call.func.name === "pwExtIframeRect") return options.rect === undefined ? { left: 200, top: 120, vw: 800, vh: 600 } : options.rect;
 		if (call.func.name === "pwExtPageAction") {
 			const [action] = call.args as [{ kind: string }];
 			if (action.kind === "snapshot") return { tree: '- iframe "Panel" [frame=0]', text: "text" };
+			if (action.kind === "pick" && (action as { handOff?: boolean }).handOff) return { pickRef: "e57" };
 			return { detail: `${action.kind}` };
 		}
 		return undefined;
@@ -113,6 +116,98 @@ const textOf = (answer: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) 
 };
 
 const CLICK = { verb: "click", target: "e1", trusted: true } as const;
+
+describe("pw --ext trusted input at a position", () => {
+	it("sends the exact click sequence at the point and names what is there", async () => {
+		const h = harness();
+
+		const text = textOf(await h.run({ verb: "click", at: [371, 122], trusted: true } as PwExtRequest));
+
+		expect(text).toContain("clicked at 371,122 (div#addMenuButtonCustom in the top page) with real input");
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string; x: number; y: number }))).toMatchObject([
+			{ type: "mouseMoved", x: 371, y: 122 },
+			{ type: "mousePressed", x: 371, y: 122 },
+			{ type: "mouseReleased", x: 371, y: 122 },
+		]);
+		expect(h.asked.map((entry) => entry.title)).toEqual(["Allow real MOUSE input on https://vault.example.test?"]);
+	});
+
+	it("covers hover, double click and the wheel at a point under the same mouse approval", async () => {
+		const h = harness();
+
+		await h.run({ verb: "hover", at: [10, 20], trusted: true } as PwExtRequest);
+		await h.run({ verb: "dblclick", at: [10, 20], trusted: true } as PwExtRequest);
+		await h.run({ verb: "mousewheel", dx: 0, dy: 90, at: [10, 20], trusted: true } as PwExtRequest);
+
+		expect(h.asked).toHaveLength(1);
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string }).type)).toContain("mouseWheel");
+	});
+
+	it.each([[[900, 10]], [[10, 700]], [[800, 600]]])("refuses a point outside the top viewport %j and sends nothing", async (at) => {
+		const h = harness();
+
+		const answer = await h.run({ verb: "click", at, trusted: true } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("outside the top viewport");
+		expect(h.log()).toEqual([]);
+	});
+
+	it("refuses a point over an iframe", async () => {
+		const h = harness({ point: { vw: 800, vh: 600, desc: "iframe#f", overFrame: true } });
+
+		const answer = await h.run({ verb: "click", at: [10, 10], trusted: true } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(answer.ok === false && answer.error).toContain("over an iframe");
+		expect(h.log()).toEqual([]);
+	});
+
+	it("stops when the tab leaves the group, as every trusted action does", async () => {
+		const h = harness();
+		h.fake.state.onDebugger = (entry) => {
+			if (entry.call === "attach") (h.fake.tabs.get(TAB) as { groupId: number }).groupId = -1;
+		};
+
+		const answer = await h.run({ verb: "click", at: [10, 10], trusted: true } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(h.log().map((entry) => entry.call)).toEqual(["attach", "detach"]);
+	});
+});
+
+describe("pw --ext pick with real input", () => {
+	it("opens the list with the page, then clicks the option with real input after the mouse approval", async () => {
+		const h = harness();
+
+		const answer = await h.run({ verb: "pick", target: "e4", value: "Shared-Dev-IT", trusted: true });
+
+		expect(answer.ok ? "" : answer.error).toBe("");
+		expect(h.asked.map((entry) => entry.title)).toEqual(["Allow real MOUSE input on https://vault.example.test?"]);
+		expect(h.log().filter((entry) => entry.method).map((entry) => (entry.params as { type: string }).type)).toEqual(["mouseMoved", "mousePressed", "mouseReleased"]);
+		expect(h.injected.find((entry) => entry.func === "pwExtTrustedProbe")?.args[0]).toBe("e57");
+	});
+
+	it("aims the real click at the option in the same iframe", async () => {
+		const h = harness({ withFrames: true });
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run({ verb: "pick", target: "f1e4", value: "Shared-Dev-IT", trusted: true });
+
+		expect(answer.ok).toBe(true);
+		expect(h.injected.find((entry) => entry.func === "pwExtTrustedProbe")?.args[0]).toBe("e57");
+		expect(h.asked.at(-1)?.title).toBe("Allow real MOUSE input on https://panel.example.test?");
+	});
+
+	it("sends nothing when the person denies", async () => {
+		const h = harness({ answer: "deny" });
+
+		const answer = await h.run({ verb: "pick", target: "e4", value: "Work", trusted: true });
+
+		expect(answer.ok).toBe(false);
+		expect(h.log()).toEqual([]);
+	});
+});
 
 describe("pw --ext trusted input", () => {
 	it("uses no debugger without the flag", async () => {

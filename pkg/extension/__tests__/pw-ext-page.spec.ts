@@ -1421,3 +1421,84 @@ describe("pick: cancel, disabled select and a referenced empty list", () => {
 		expect(clicked).toBe(false);
 	});
 });
+
+describe("pick on a shadow-root combobox with plain list items", () => {
+	function lastPassFolder(items: string[], opens: "input" | "toggle" = "input"): { committed: () => string | undefined; root: ShadowRoot } {
+		page('<div id="host"></div>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<div id="field"><input id="folder" role="combobox" aria-label="Folder"><ul id="menu" role="listbox" hidden></ul></div>';
+		const input = root.querySelector("#folder") as HTMLElement;
+		const menu = root.querySelector("#menu") as HTMLElement;
+		let committed: string | undefined;
+		const open = () => {
+			menu.innerHTML = items.map((name) => `<li>${name}</li>`).join("");
+			menu.hidden = false;
+			for (const item of Array.from(menu.querySelectorAll("li")))
+				(item as HTMLElement).addEventListener("click", () => {
+					committed = item.textContent ?? undefined;
+					menu.hidden = true;
+				});
+		};
+		if (opens === "input") input.addEventListener("click", open);
+		return { committed: () => committed, root };
+	}
+
+	it("opens the list by clicking the input and picks a plain li by its text", async () => {
+		const state = lastPassFolder(["Shared-Dev-IT", "Shared-Dev-IT-Certs", "Personal"]);
+		const snap = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in snap)) throw new Error(JSON.stringify(snap));
+		const ref = /- combobox "Folder" \[ref=(e\d+)\]/.exec(snap.tree)?.[1] as string;
+
+		const result = await pwExtPageAction({ kind: "pick", target: ref, option: "Shared-Dev-IT" });
+
+		expect(result).toEqual({ detail: expect.stringContaining("picked") });
+		expect(state.committed()).toBe("Shared-Dev-IT");
+	});
+
+	it("matches case-insensitively and names the items on a miss", async () => {
+		const state = lastPassFolder(["Shared-Dev-IT", "Personal"]);
+		const snap = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in snap)) throw new Error(JSON.stringify(snap));
+		const ref = /- combobox "Folder" \[ref=(e\d+)\]/.exec(snap.tree)?.[1] as string;
+
+		const miss = await pwExtPageAction({ kind: "pick", target: ref, option: "zz-no-such-folder" });
+		expect(miss).toEqual({ error: "no option zz-no-such-folder; options: Shared-Dev-IT, Personal" });
+
+		await pwExtPageAction({ kind: "pick", target: ref, option: "personal" });
+		expect(state.committed()).toBe("Personal");
+	});
+
+	it("answers well inside the page deadline when the list never opens", async () => {
+		page('<input id="folder" role="combobox" aria-label="Folder"><ul role="listbox"></ul>');
+		const started = Date.now();
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Work" });
+
+		expect(result).toEqual({ error: expect.stringMatching(/no option Work|did not open/) });
+		expect(Date.now() - started).toBeLessThan(9000);
+	}, 12_000);
+
+	it("returns a ref for the option instead of clicking it when asked to hand the click to trusted input", async () => {
+		const state = lastPassFolder(["Shared-Dev-IT", "Personal"]);
+		const snap = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in snap)) throw new Error(JSON.stringify(snap));
+		const ref = /- combobox "Folder" \[ref=(e\d+)\]/.exec(snap.tree)?.[1] as string;
+
+		const result = await pwExtPageAction({ kind: "pick", target: ref, option: "Personal", handOff: true });
+
+		expect(result).toEqual({ pickRef: expect.stringMatching(/^e\d+$/) });
+		expect(state.committed()).toBeUndefined();
+		const handed = (result as { pickRef: string }).pickRef;
+		expect(pwExtPageAction({ kind: "count", target: handed })).toEqual({ detail: expect.stringContaining("matches 1 element") });
+	});
+});
+
+describe("count and selectors pierce open shadow roots", () => {
+	it("finds elements inside a shadow root by a plain selector", () => {
+		page('<div id="host"></div><ul role="listbox"><li>light</li></ul>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<ul role="listbox"><li>one</li><li>two</li></ul>';
+
+		expect(pwExtPageAction({ kind: "count", target: "[role=listbox] li" })).toEqual({ detail: expect.stringContaining("matches 3 elements") });
+	});
+});

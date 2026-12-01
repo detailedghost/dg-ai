@@ -6,7 +6,7 @@ import { PW_EXT_NETWORK_MAX_FILTER_CHARS, PW_EXT_NETWORK_MAX_LIMIT } from "./pw-
 import { validate as validateInput, VERBS as INPUT_VERBS } from "./pw-ext-verbs/input";
 import { validate as validateNavigation, VERBS as NAVIGATION_VERBS } from "./pw-ext-verbs/navigation";
 import { validate as validatePage, VERBS as PAGE_VERBS } from "./pw-ext-verbs/page";
-import { validate as validatePointer, VERBS as POINTER_VERBS } from "./pw-ext-verbs/pointer";
+import { requireAt, validate as validatePointer, VERBS as POINTER_VERBS } from "./pw-ext-verbs/pointer";
 import { validate as validateStorage, VERBS as STORAGE_VERBS } from "./pw-ext-verbs/storage";
 import {
 	PW_EXT_MAX_TAB_ID,
@@ -167,6 +167,8 @@ export type PwExtRequest = {
 	button?: "left" | "middle" | "right";
 	/** type only: press Enter after the text. */
 	submit?: true;
+	/** click, dblclick, hover and mousewheel with trusted: a position in CSS pixels of the top viewport, instead of a target. */
+	at?: [number, number];
 	/** click, dblclick, hover, type and press: send real input (isTrusted) through the browser's debugger, after an approval. */
 	trusted?: true;
 	expression?: string;
@@ -227,13 +229,13 @@ const FIELDS: Record<Exclude<PwExtVerb, PwExtModuleVerb>, readonly string[]> = {
 	new: ["tabId", "url"],
 	select: ["tabId"],
 	close: ["tabId"],
-	click: ["tabId", "target", "trusted"],
+	click: ["tabId", "target", "trusted", "at"],
 	count: ["tabId", "target"],
 	fill: ["tabId", "target", "value", "secret", "credential"],
 	press: ["tabId", "key", "trusted"],
 	unmask: ["tabId", "minutes", "off"],
 	trusted: ["tabId", "off"],
-	pick: ["tabId", "target", "value"],
+	pick: ["tabId", "target", "value", "trusted"],
 	upload: [
 		"tabId",
 		"target",
@@ -414,7 +416,8 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 		if (bytes(JSON.stringify(value.args)) > PW_EXT_MAX_CALL_ARGS_BYTES)
 			fail(`${path}.args exceeds ${PW_EXT_MAX_CALL_ARGS_BYTES} bytes`);
 	}
-	if (verb === "click" || verb === "fill" || verb === "upload" || verb === "count" || verb === "pick") {
+	if (verb === "click") requireAt(value, path);
+	if ((verb === "click" && value.at === undefined) || verb === "fill" || verb === "upload" || verb === "count" || verb === "pick") {
 		requireString(value.target, `${path}.target`, { nonEmpty: true });
 		if (bytes(value.target) > PW_EXT_MAX_TARGET_BYTES)
 			fail(`${path}.target exceeds ${PW_EXT_MAX_TARGET_BYTES} bytes`);

@@ -11,12 +11,13 @@ export type PwExtPageAction =
 			fileName: string;
 			fileType: string;
 	  }
-	| { kind: "pick"; target: string; option: string; cancel?: string }
+	| { kind: "pick"; target: string; option: string; cancel?: string; handOff?: boolean }
 	| { kind: "selection" }
 	| { kind: "console" };
 
 export type PwExtPageResult =
 	| { tree: string; text: string }
+	| { pickRef: string }
 	| { detail: string }
 	| { text: string }
 	| { started: boolean; entries: string[] }
@@ -53,6 +54,7 @@ export function pwExtPageAction(
 ): PwExtPageResult | Promise<PwExtPageResult> {
 	const TREE_MAX = 60_000;
 	const TYPE_BUDGET_MS = 1_000;
+	const PICK_BUDGET_MS = 8_000;
 	const TEXT_MAX = 30_000;
 	const SELECTION_MAX = 20_000;
 	const NODE_MAX = 2_000;
@@ -421,6 +423,12 @@ export function pwExtPageAction(
 		};
 	};
 
+	/** Every element that lives in an open shadow root, in tree order, nested roots included. */
+	const shadowElements = (root: ParentNode): Element[] =>
+		Array.from(root.querySelectorAll("*")).flatMap((node) =>
+			node.shadowRoot ? [...Array.from(node.shadowRoot.querySelectorAll("*")), ...shadowElements(node.shadowRoot)] : [],
+		);
+
 	const candidates = (target: string): Element[] | string => {
 		if (/^e\d+$/.test(target)) {
 			const found = (win[REFS] as Map<string, Element> | undefined)?.get(target);
@@ -429,7 +437,9 @@ export function pwExtPageAction(
 			return [found];
 		}
 		try {
-			return Array.from(doc.querySelectorAll(target));
+			const light = Array.from(doc.querySelectorAll(target));
+			const shadow = shadowElements(doc).filter((el) => el.matches(target));
+			return [...light, ...shadow];
 		} catch {
 			return `${target} is not a valid CSS selector or ref.`;
 		}
@@ -613,7 +623,8 @@ export function pwExtPageAction(
 	const deepAll = (root: ParentNode): Element[] =>
 		Array.from(root.querySelectorAll("*")).flatMap((node) => [node, ...(node.shadowRoot ? deepAll(node.shadowRoot) : [])]);
 
-	const pickCombobox = async (target: string, wanted: string, cancel?: string): Promise<PwExtPageResult> => {
+	const pickCombobox = async (target: string, wanted: string, cancel?: string, handOff = false): Promise<PwExtPageResult> => {
+		const budgetEnd = Date.now() + PICK_BUDGET_MS;
 		const stopped = (): boolean =>
 			cancel !== undefined && ((win as unknown as Record<symbol, Set<string> | undefined>)[Symbol.for("dg.pwExt.canceled")]?.has(cancel) ?? false);
 		const CANCELED = { error: "The request was canceled; nothing more was changed." };
@@ -634,44 +645,76 @@ export function pwExtPageAction(
 		const root = input.getRootNode() as ParentNode & { getElementById?(id: string): Element | null };
 		const optionName = (option: Element): string =>
 			(option.getAttribute("aria-label") ?? safeText(option)).replace(/\s+/g, " ").trim();
-		const optionsNow = (): Element[] => {
+		const listboxes = (): Element[] => {
 			const id = input.getAttribute("aria-controls") ?? input.getAttribute("aria-owns") ?? el.getAttribute("aria-controls") ?? el.getAttribute("aria-owns");
-			const list = id ? (root.querySelector?.(`[id="${id.replace(/["\\]/g, "\\$&")}"]`) ?? doc.getElementById(id)) : null;
-			const found = id
-				? list
-					? deepAll(list as ParentNode).filter((node) => node.getAttribute("role") === "option")
-					: []
-				: deepAll(doc).filter((node) => node.getAttribute("role") === "option");
+			if (id) {
+				const referenced = root.querySelector?.(`[id="${id.replace(/["\\]/g, "\\$&")}"]`) ?? doc.getElementById(id);
+				return referenced ? [referenced] : [];
+			}
+			const near = el.parentElement?.parentElement ?? el.parentElement ?? (root as unknown as Element);
+			const scoped = Array.from(near.querySelectorAll?.("[role='listbox']") ?? []).filter((node) => !hidden(node));
+			return scoped.length ? scoped : deepAll(doc).filter((node) => node.getAttribute("role") === "listbox" && !hidden(node));
+		};
+		const itemsOf = (list: Element): Element[] => {
+			const explicit = deepAll(list).filter((node) => node.getAttribute("role") === "option");
+			if (explicit.length) return explicit;
+			const rows = Array.from(list.querySelectorAll("li"));
+			if (rows.length) return rows;
+			const direct = Array.from(list.children);
+			const holder = direct.length === 1 && direct[0] && direct[0].children.length > 1 ? Array.from((direct[0] as Element).children) : direct;
+			return holder.filter((node) => optionName(node) !== "");
+		};
+		const optionsNow = (): Element[] => {
+			const lists = listboxes();
+			const found = lists.length
+				? lists.flatMap(itemsOf)
+				: input.getAttribute("aria-controls") || input.getAttribute("aria-owns")
+					? []
+					: deepAll(doc).filter((node) => node.getAttribute("role") === "option");
 			return found.filter((node) => !hidden(node));
 		};
 		const waitForOptions = async (ms: number): Promise<Element[]> => {
-			for (let waited = 0; waited <= ms; waited += 50) {
+			const until = Math.min(Date.now() + ms, budgetEnd);
+			for (;;) {
 				const found = optionsNow();
 				if (found.length) return found;
+				if (stopped() || Date.now() >= until) return [];
 				await sleep(50);
-				if (stopped()) return [];
 			}
-			return [];
 		};
 		let options = await waitForOptions(150);
 		if (stopped()) return CANCELED;
-		if (!options.length) {
-			const toggle = ((el.parentElement ?? root) as ParentNode).querySelector(
-				"button[aria-label*='suggest' i],button[aria-haspopup='listbox'],button[aria-expanded]",
-			) as HTMLElement | null;
-			if (toggle && toggle !== input) pointerClick(toggle);
-			else input.dispatchEvent(new scope.KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true, cancelable: true, composed: true }));
-			options = await waitForOptions(1_000);
+		const toggle = ((el.parentElement ?? root) as ParentNode).querySelector(
+			"button[aria-label*='suggest' i],button[aria-haspopup='listbox'],button[aria-expanded]",
+		) as HTMLElement | null;
+		const openers: (() => void)[] = [
+			...(toggle && toggle !== input ? [() => pointerClick(toggle)] : []),
+			() => input.dispatchEvent(new scope.KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true, cancelable: true, composed: true })),
+			() => pointerClick(input),
+		];
+		for (const open of openers) {
+			if (options.length || Date.now() >= budgetEnd) break;
+			open();
+			options = await waitForOptions(700);
 			if (stopped()) return CANCELED;
 		}
 		const names = options.map(optionName);
 		const index = [names.findIndex((name) => name === wanted), names.findIndex((name) => name.toLowerCase() === wanted.toLowerCase())].find((at) => at >= 0);
 		if (index === undefined) {
+			if (!options.length && Date.now() >= budgetEnd) return { error: `The list of ${describe(el)} did not open within ${PICK_BUDGET_MS / 1000} seconds; nothing was picked.` };
 			const shown = names.slice(0, 20).map((name) => squash(name, 40));
 			return { error: `no option ${squash(wanted, 60)}; options: ${shown.length ? shown.join(", ") : "(none)"}${names.length > 20 ? `, … ${names.length - 20} more` : ""}` };
 		}
 		if (stopped()) return CANCELED;
 		const option = options[index] as Element;
+		if (handOff) {
+			(option as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+			const refs = (win[REFS] as Map<string, Element> | undefined) ?? new Map<string, Element>();
+			win[REFS] = refs;
+			const ref = `e${refs.size + 1}`;
+			refs.set(ref, option);
+			return { pickRef: ref };
+		}
 		pointerClick(option);
 		return { detail: `picked ${squash(names[index] as string, 60)} in ${describe(el)}` };
 	};
@@ -985,7 +1028,7 @@ export function pwExtPageAction(
 	const run = (): PwExtPageResult | Promise<PwExtPageResult> => {
 		switch (action.kind) {
 			case "pick":
-				return pickCombobox(action.target, action.option, action.cancel);
+				return pickCombobox(action.target, action.option, action.cancel, action.handOff === true);
 			case "snapshot":
 				return snapshot(action.refPrefix);
 			case "click":

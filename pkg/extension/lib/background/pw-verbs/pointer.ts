@@ -184,7 +184,7 @@ function actionOf(request: PointerRequest): PointerAction {
 	switch (request.verb) {
 		case "hover":
 		case "dblclick":
-			return { kind: request.verb, target: request.target };
+			return { kind: request.verb, target: request.target as string };
 		case "drag":
 			return { kind: "drag", target: request.target, to: request.to };
 		case "mousemove":

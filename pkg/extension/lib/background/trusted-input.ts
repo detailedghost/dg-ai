@@ -130,6 +130,31 @@ export function pwExtHitTestIframe(index: number, x: number, y: number, expectUr
 	return { error: "something covers the target; nothing was sent." };
 }
 
+/**
+ * Self-contained; runs in the top frame. Reads only the tag, id, role and label of the element at a point, through
+ * open shadow roots, and whether that element is an iframe.
+ */
+export function pwExtPointInfo(
+	x: number,
+	y: number,
+	expectUrl: string | null,
+): { vw: number; vh: number; desc: string; overFrame: boolean } | { error: string } {
+	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	let hit: Element | null = document.elementFromPoint(x, y);
+	for (let depth = 0; hit?.shadowRoot && depth < 16; depth++) {
+		const inner = hit.shadowRoot.elementFromPoint(x, y);
+		if (!inner || inner === hit) break;
+		hit = inner;
+	}
+	const base = { vw: window.innerWidth, vh: window.innerHeight };
+	if (!hit) return { ...base, desc: "nothing", overFrame: false };
+	const tag = hit.tagName.toLowerCase();
+	const role = hit.getAttribute("role");
+	const label = (hit.getAttribute("aria-label") ?? hit.getAttribute("title") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+	const desc = `${tag}${hit.id ? `#${hit.id}` : ""}${role ? `[role=${role}]` : ""}${label ? ` "${label}"` : ""}`;
+	return { ...base, desc, overFrame: tag === "iframe" || tag === "frame" };
+}
+
 export const topPoint = (point: Point, offsets: readonly { left: number; top: number }[]): Point => ({
 	x: point.x + offsets.reduce((sum, offset) => sum + offset.left, 0),
 	y: point.y + offsets.reduce((sum, offset) => sum + offset.top, 0),

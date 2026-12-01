@@ -40,6 +40,12 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 - Before the attach and before every command the extension reruns the tab, group, URL, approval, frame gate (protected
   sites, allowed sites, document binding) and abort checks through `guardedInject`.
 
+- `--at <x>,<y>` aims trusted click, dblclick, hover and wheel at a point of the top viewport, for pages whose drawn control
+  has no addressable element. It excludes a ref, is refused outside the viewport or over an iframe, shares the MOUSE
+  approval of the top page's origin, and reports what is at the point from a read of tag, id, role and label only.
+  `screenshot` states the scale from image pixels to those CSS pixels.
+- `pick --trusted` opens the list with page events and hands the option to a trusted click.
+
 ## Consequences
 
 - Chrome shows its debugging bar for the moment each action takes. It cannot be hidden, and the approval text says so.

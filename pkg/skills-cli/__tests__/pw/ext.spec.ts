@@ -867,6 +867,40 @@ describe("pw --ext unmask and secret fill", () => {
 		expect(env.stderr.join("\n")).toContain("--on works only with pw --ext mousewheel");
 	});
 
+	test.each([
+		[["click", "--trusted", "--at", "1371,622"], { verb: "click", at: [1371, 622], trusted: true }],
+		[["hover", "--trusted", "--at", "10.5,20"], { verb: "hover", at: [10.5, 20], trusted: true }],
+		[["dblclick", "--trusted", "--at", "5,6"], { verb: "dblclick", at: [5, 6], trusted: true }],
+		[["mousewheel", "0", "120", "--trusted", "--at", "300,200"], { verb: "mousewheel", dx: 0, dy: 120, at: [300, 200], trusted: true }],
+	] as [string[], Record<string, unknown>][])("aims %o at a position", async (args, expected) => {
+		const d = deps(ok);
+
+		expect(await runExt(["--ext", ...args], clientEnv(), d.value)).toBe(0);
+
+		expect(d.sent[0]?.request).toEqual(expected as never);
+	});
+
+	test.each([
+		[["click", "--at", "1,2"], "--at works only with --trusted"],
+		[["click", "e1", "--trusted", "--at", "1,2"], "--at takes no ref or selector"],
+		[["mousewheel", "0", "1", "--trusted", "--at", "1,2", "--on", "e1"], "--at takes no ref or selector"],
+		[["click", "--trusted", "--at", "nope"], "--at takes x,y"],
+		[["type", "x", "--trusted", "--at", "1,2"], "--at works only with"],
+	])("refuses %o", async (args, message) => {
+		const env = clientEnv();
+		const d = deps(ok);
+
+		expect(await runExt(["--ext", ...args], env, d.value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain(message);
+		expect(d.sent).toHaveLength(0);
+	});
+
+	test("sends pick with trusted when asked", async () => {
+		const d = deps(ok);
+		expect(await runExt(["--ext", "pick", "e4", "Shared folder", "--trusted"], clientEnv(), d.value)).toBe(0);
+		expect(d.sent[0]?.request).toEqual({ verb: "pick", target: "e4", value: "Shared folder", trusted: true });
+	});
+
 	test("sends pick with a target and the option text, and refuses a missing option", async () => {
 		const d = deps(ok);
 		expect(await runExt(["--ext", "pick", "e4", "Shared folder"], clientEnv(), d.value)).toBe(0);

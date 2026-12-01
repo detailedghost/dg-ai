@@ -79,6 +79,7 @@ import {
 	bindFrame,
 	createFrameRegistry,
 	effectiveFrameUrl,
+	FRAME_REF,
 	type FrameBinding,
 	type FrameGate,
 	type FrameInfo,
@@ -102,6 +103,7 @@ import {
 	pwExtHitTest,
 	pwExtHitTestIframe,
 	pwExtIframeRect,
+	pwExtPointInfo,
 	pwExtTrustedProbe,
 	type Point,
 	type Step,
@@ -356,6 +358,7 @@ const MAX_SNAPSHOT_TREE_CHARS = 100_000;
 const MAX_SNAPSHOT_TEXT_CHARS = 40_000;
 const PAGE_RESULT_KEYS = [
 	["tree", "text"],
+	["pickRef"],
 	["detail"],
 	["text"],
 	["started", "entries"],
@@ -1548,7 +1551,21 @@ export function createPwExtHandler({
 			const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 			if (kind === "type") steps = [...typeSequence(request.text as string), ...(request.submit ? keySequence("Enter", mac) : [])];
 			else if (kind === "press") steps = keySequence(request.key as string, mac);
-			else if (kind === "mousewheel" && request.target === undefined) {
+			else if (request.at !== undefined) {
+				const [ax, ay] = request.at;
+				const seen = await stepped(() =>
+					api.scripting.executeScript({ target: inFrame(tab.id, undefined), func: pwExtPointInfo as never, args: [ax, ay, tab.url ?? null] }),
+				);
+				if (!seen.ok) return refuse(seen.error);
+				const info = seen.value[0]?.result as { vw: number; vh: number; desc: string; overFrame: boolean } | { error: string } | undefined;
+				if (!info || "error" in info) return refuse(info && "error" in info ? info.error : "The page returned an unexpected result.");
+				if (!withinViewport({ x: ax, y: ay }, info))
+					return refuse(`The point ${ax},${ay} is outside the top viewport (${info.vw}x${info.vh} CSS pixels); nothing was sent.`);
+				if (info.overFrame)
+					return refuse(`The point ${ax},${ay} is over an iframe (${info.desc}); --at does not aim into iframes. Use a ref inside it; nothing was sent.`);
+				label = `at ${ax},${ay} (${info.desc} in the top page)`;
+				steps = kind === "mousewheel" ? wheelSequence({ x: ax, y: ay }, request.dx as number, request.dy as number) : mouseSequence(kind as "click" | "dblclick" | "hover", { x: ax, y: ay });
+			} else if (kind === "mousewheel" && request.target === undefined) {
 				const top = await probeFrame(tab, undefined, context.sessionId);
 				if (!top) return refuse("The page did not report its size; nothing was sent. Retry.");
 				steps = wheelSequence({ x: top.w / 2, y: top.h / 2 }, request.dx as number, request.dy as number);
@@ -1640,7 +1657,7 @@ export function createPwExtHandler({
 			click: () => `clicked ${label}`,
 			dblclick: () => `double-clicked ${label}`,
 			hover: () => `hovered ${label}`,
-			mousewheel: () => `scrolled the wheel by ${request.dx}, ${request.dy}`,
+			mousewheel: () => `scrolled the wheel by ${request.dx}, ${request.dy}${request.at !== undefined ? ` ${label}` : ""}`,
 			type: () => {
 				const count = [...(request.text as string)].length;
 				return `typed ${count} character${count === 1 ? "" : "s"}`;
@@ -1728,6 +1745,24 @@ export function createPwExtHandler({
 			throw new Refusal(injected.error);
 		}
 		return injected.value[0]?.result;
+	}
+
+	/** One line that turns screenshot pixels into the CSS pixels of the top viewport, which --at takes; empty when either size is unknown. */
+	async function screenshotScale(tabId: number, dataUrl: string): Promise<string[]> {
+		try {
+			const live = (await api.tabs.get(tabId)) as BrowserTab;
+			const bitmap = await (globalThis as { createImageBitmap?: (blob: Blob) => Promise<{ width: number; height: number; close?: () => void }> }).createImageBitmap?.(
+				await (await fetch(dataUrl)).blob(),
+			);
+			if (!bitmap || !live.width || !live.height) return [];
+			bitmap.close?.();
+			const scale = bitmap.width / live.width;
+			return [
+				`- Screenshot scale: the image is ${bitmap.width}x${bitmap.height} pixels and the viewport ${live.width}x${live.height} CSS pixels; divide image coordinates by ${Number(scale.toFixed(3))} for --at`,
+			];
+		} catch {
+			return [];
+		}
 	}
 
 	function tabListing(rows: readonly AgentTab[], secrets: string[]): string {
@@ -2317,7 +2352,7 @@ export function createPwExtHandler({
 				const fitted = await fitPreviewDataUrl(captured);
 				if (!fitted.dataUrl)
 					return { ok: false, error: `Screenshot failed: ${fitted.reason}.` };
-				return ok(pageLines(tab, false, secrets).join("\n"), fitted.dataUrl);
+				return ok([...pageLines(tab, false, secrets), ...(await screenshotScale(tab.id, fitted.dataUrl))].join("\n"), fitted.dataUrl);
 			}
 			default: {
 				if (request.verb === "fill" && request.credential !== undefined) {
@@ -2426,7 +2461,7 @@ export function createPwExtHandler({
 					request.verb === "click" || request.verb === "count"
 						? { kind: request.verb, target: request.target as string }
 						: request.verb === "pick"
-							? { kind: "pick", target: request.target as string, option: request.value as string }
+							? { kind: "pick", target: request.target as string, option: request.value as string, ...(request.trusted ? { handOff: true } : {}) }
 						: request.verb === "fill"
 							? {
 									kind: "fill",
@@ -2452,6 +2487,11 @@ export function createPwExtHandler({
 							})
 						: undefined;
 				const result = await inPage(tab, action, unmasked, hidden, context);
+				if ("pickRef" in result) {
+					const framed = FRAME_REF.exec(request.target as string);
+					const optionTarget = framed ? `f${framed[1]}${result.pickRef}` : result.pickRef;
+					return trustedAction({ verb: "click", target: optionTarget, trusted: true } as PwExtRequest, tab, context, signal);
+				}
 				if ("error" in result) {
 					await release();
 					const failure = result as { error: string; frameUnmasked?: boolean };
@@ -2796,7 +2836,7 @@ export function createPwExtHandler({
 		tab.signal = signal;
 		tab.sessionId = context.sessionId;
 		if (signal.aborted) return CANCELED;
-		if (request.trusted === true) return trustedAction(request, tab, context, signal);
+		if (request.trusted === true && request.verb !== "pick") return trustedAction(request, tab, context, signal);
 		return run(request, tab, context, signal);
 	}
 

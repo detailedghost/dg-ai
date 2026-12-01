@@ -6,6 +6,7 @@ import {
 	pwExtHitTest,
 	pwExtHitTestIframe,
 	pwExtIframeRect,
+	pwExtPointInfo,
 	pwExtTrustedProbe,
 	topPoint,
 	typeSequence,
@@ -258,5 +259,54 @@ describe("pwExtHitTestIframe", () => {
 		expect(pwExtHitTestIframe(0, 5, 5, null)).toEqual({ error: expect.stringContaining("something covers") });
 		at(window.document.querySelector("#cover"));
 		expect(pwExtHitTestIframe(1, 5, 5, null)).toEqual({ error: expect.stringContaining("something covers") });
+	});
+});
+
+describe("pwExtPointInfo", () => {
+	let window: Window;
+	const originals = ["document", "window", "location"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+	beforeEach(() => {
+		window = new Window({ url: "https://app.example.test/home", width: 800, height: 600 });
+		for (const [name, value] of [["document", window.document], ["window", window], ["location", window.location]] as const)
+			Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	});
+
+	afterEach(async () => {
+		for (const [name, original] of originals) {
+			if (original) Object.defineProperty(globalThis, name, original);
+			else Reflect.deleteProperty(globalThis, name);
+		}
+		await window.happyDOM.close();
+	});
+
+	const hitAt = (hit: unknown) => {
+		(window.document as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => hit as Element | null;
+	};
+
+	it("names the element at the point by tag, id, role and label, never its text", () => {
+		window.document.body.innerHTML = '<div id="addMenuButtonCustom" role="button" aria-label="Add">secret text</div>';
+		hitAt(window.document.querySelector("#addMenuButtonCustom"));
+
+		const info = pwExtPointInfo(10, 20, null);
+
+		expect(info).toEqual({ vw: 800, vh: 600, desc: 'div#addMenuButtonCustom[role=button] "Add"', overFrame: false });
+		expect(JSON.stringify(info)).not.toContain("secret text");
+	});
+
+	it("flags an iframe at the point, and sees through an open shadow root", () => {
+		window.document.body.innerHTML = '<iframe id="f"></iframe><div id="host"></div>';
+		hitAt(window.document.querySelector("#f"));
+		expect(pwExtPointInfo(1, 1, null)).toMatchObject({ overFrame: true });
+
+		const root = (window.document.querySelector("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<button id="in">Go</button>';
+		hitAt(window.document.querySelector("#host"));
+		(root as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => root.querySelector("#in");
+		expect(pwExtPointInfo(1, 1, null)).toMatchObject({ desc: "button#in", overFrame: false });
+	});
+
+	it("refuses a changed page", () => {
+		expect(pwExtPointInfo(1, 1, "https://other.test/")).toEqual({ error: expect.stringContaining("changed") });
 	});
 });

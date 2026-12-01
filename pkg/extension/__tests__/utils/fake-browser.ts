@@ -20,6 +20,8 @@ export type FakeTab = {
 	discarded?: boolean;
 	autoDiscardable?: boolean;
 	lastAccessed?: number;
+	width?: number;
+	height?: number;
 };
 
 export type FakeGroup = {

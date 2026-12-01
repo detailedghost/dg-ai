@@ -963,6 +963,30 @@ describe("pw --ext screenshot", () => {
 			originalFrame;
 	});
 
+	it("tells how to turn image pixels into the CSS pixels --at takes", async () => {
+		const original = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
+		(globalThis as { createImageBitmap?: unknown }).createImageBitmap = async () => ({ width: 1600, height: 1200, close: () => undefined });
+		(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (callback: (time: number) => void) => {
+			callback(0);
+			return 1;
+		};
+		try {
+			const h = harness({ tabs: [{ ...WEB_TAB, width: 800, height: 600 } as FakeTab] });
+			h.fake.state.script = (details) => {
+				const call = details as { func: (...args: unknown[]) => unknown; args: unknown[] };
+				return call.func(...call.args);
+			};
+
+			const answer = await h.run({ verb: "screenshot" });
+
+			expect(answer.ok && answer.data.text).toContain(
+				"Screenshot scale: the image is 1600x1200 pixels and the viewport 800x600 CSS pixels; divide image coordinates by 2 for --at",
+			);
+		} finally {
+			(globalThis as { createImageBitmap?: unknown }).createImageBitmap = original;
+		}
+	});
+
 	it("brings a background tab to the front, waits one frame, captures and leaves it in front", async () => {
 		let frames = 0;
 		(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (

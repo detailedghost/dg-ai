@@ -841,6 +841,7 @@ describe("pw --ext pick", () => {
 	it.each([
 		{ verb: "pick", target: "e4", value: "Work" },
 		{ verb: "pick", target: "f1e2", value: "Shared folder", tabId: 3 },
+		{ verb: "pick", target: "e4", value: "Work", trusted: true },
 	])("accepts %o", (request) => {
 		expect(validatePwExtRequest(request)).toEqual(request);
 	});
@@ -849,7 +850,25 @@ describe("pw --ext pick", () => {
 		[{ verb: "pick", target: "e4" }, "value"],
 		[{ verb: "pick", value: "Work" }, "target"],
 		[{ verb: "pick", target: "e4", value: "" }, "value"],
-		[{ verb: "pick", target: "e4", value: "Work", trusted: true }, "unknown field"],
+		[{ verb: "pick", target: "e4", value: "Work", trusted: false }, "trusted"],
+		[{ verb: "pick", target: "e4", value: "Work", at: [1, 2], trusted: true }, "unknown field"],
+	])("rejects %o", (request, message) => {
+		expect(() => validatePwExtRequest(request)).toThrow(message);
+	});
+});
+
+describe("pw --ext click at a position", () => {
+	it("accepts a trusted click at a point with no target", () => {
+		const request = { verb: "click", at: [1371, 622], trusted: true } as unknown as PwExtRequest;
+		expect(validatePwExtRequest(request)).toEqual(request);
+	});
+
+	it.each([
+		[{ verb: "click", at: [1, 2] }, "trusted"],
+		[{ verb: "click", at: [1, 2], trusted: true, target: "e1" }, "target"],
+		[{ verb: "click", at: [1, -2], trusted: true }, "at"],
+		[{ verb: "click", trusted: true }, "target"],
+		[{ verb: "press", key: "Enter", at: [1, 2], trusted: true }, "unknown field"],
 	])("rejects %o", (request, message) => {
 		expect(() => validatePwExtRequest(request)).toThrow(message);
 	});

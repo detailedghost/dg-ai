@@ -9,3 +9,4 @@ covers: ["pkg/extension/lib/background/trusted-input.ts","pkg/extension/lib/back
 - Ask once per input kind (mouse: click, dblclick, hover, wheel; keyboard: type, press), site and session; keep page and iframe approvals apart; end them on `trusted --off`, `unmask --off` or tab group close.
 - One action attaches, sends Input.* commands and detaches in finally; rerun every guard before the attach and before each command.
 - Compute the point in the top viewport and refuse an element that is not visible.
+- Allow `--at x,y` only with `--trusted`, never with a target; refuse points outside the top viewport or over an iframe; read only tag, id, role and label at the point.
