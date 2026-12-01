@@ -61,6 +61,22 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
 - An agent can still run `credentials set` with a value of its own and a `fillSites` it chooses. That stores a value the
   agent already knows, so it exposes nothing, and a fill still needs the person's answer.
 
+## Diagram
+
+```mermaid
+sequenceDiagram
+    participant C as dg-skills pw --ext
+    participant D as daemon
+    participant X as extension
+    participant F as target frame
+    C->>X: fill ref --credential pw/site/name (name only)
+    X->>X: https, site match, grant checks
+    X->>D: pw-ext-credential-read
+    D-->>X: pw-ext-credential-value
+    X->>F: fill the value from the page side
+    X-->>C: reply says only what was filled
+```
+
 ## Other options
 
 - Push the value inside the relayed request: it sends the value even when the extension then refuses on a mismatch.

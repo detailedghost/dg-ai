@@ -66,6 +66,24 @@ Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0041](0041-pw-ext-unmask.
   The extension keeps the gap to one page round trip. A press that was sent always gets its release, even when a later
   step is refused, and the reply then says part of the input was sent.
 
+## Diagram
+
+```mermaid
+sequenceDiagram
+    participant C as dg-skills pw --ext
+    participant X as extension
+    participant T as tab
+    C->>X: verb --trusted
+    X->>X: per-kind approval (MOUSE or KEYBOARD)
+    X->>X: frame and aim checks
+    X->>T: chrome.debugger attach
+    X->>X: recheck aim, grant, tab
+    X->>T: Input.dispatch*
+    X->>T: release held presses
+    X->>T: detach
+    X-->>C: reply
+```
+
 ## Other options
 
 - Optional `debugger` permission: Chrome does not allow it, so the request always fails.
