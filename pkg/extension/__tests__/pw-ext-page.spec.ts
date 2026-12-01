@@ -29,6 +29,78 @@ function el<T>(selector: string): T {
 	return window.document.querySelector(selector) as unknown as T;
 }
 
+describe("snapshot of iframes the walk would not reach", () => {
+	it("lists a visible iframe inside an element whose role keeps the walk out", () => {
+		page('<div role="tab"><iframe id="panel" title="Add password"></iframe></div><button>Top</button>');
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toContain('- iframe "Add password" [frame=0]');
+	});
+
+	it("lists a visible iframe after the node cap, ahead of the capped tree", () => {
+		page(`${"<button>b</button>".repeat(2100)}<iframe title="Late panel"></iframe>`);
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree.split("\n")[0]).toBe('- iframe "Late panel" [frame=0]');
+		expect(result.tree).toContain("[truncated");
+	});
+
+	it("reaches an iframe, and elements with refs, inside an open shadow root", () => {
+		page('<div id="host"></div><button>Top</button>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<input aria-label="Name"><button>Save</button><iframe title="Inside"></iframe>';
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toContain('- textbox "Name"');
+		expect(result.tree).toContain('- button "Save" [ref=');
+		expect(result.tree).toContain('- iframe "Inside" [frame=0]');
+		const save = /- button "Save" \[ref=(e\d+)\]/.exec(result.tree)?.[1] as string;
+		expect(pwExtPageAction({ kind: "click", target: save })).toEqual({ detail: 'clicked button "Save"' });
+	});
+});
+
+describe("snapshot frame numbers with closed shadow roots", () => {
+	it("counts an iframe in a closed root, so a later visible iframe keeps the number the frame probe gives it", () => {
+		page('<div id="host"></div><iframe title="Visible"></iframe>');
+		const host = el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "closed" }): ShadowRoot };
+		const root = host.attachShadow({ mode: "closed" });
+		root.innerHTML = '<iframe title="Hidden away"></iframe>';
+		Object.defineProperty(globalThis, "chrome", {
+			configurable: true,
+			writable: true,
+			value: { dom: { openOrClosedShadowRoot: (node: Element) => (node === (host as unknown as Element) ? root : null) } },
+		});
+		try {
+			const result = pwExtPageAction({ kind: "snapshot" });
+			if (!("tree" in result)) throw new Error(JSON.stringify(result));
+			expect(result.tree).toContain('- iframe "Visible" [frame=1]');
+		} finally {
+			Reflect.deleteProperty(globalThis, "chrome");
+		}
+	});
+});
+
+describe("snapshot of iframes", () => {
+	it("marks each visible iframe by its place among all frames and skips hidden ones", () => {
+		page(`
+			<iframe title="Ads" hidden></iframe>
+			<iframe title="Add password" src="https://panel.example.test/"></iframe>
+			<button>Top</button>
+		`);
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toBe('- iframe "Add password" [frame=1]\n- button "Top" [ref=e1]');
+	});
+
+	it("prefixes refs for a frame and keeps the stored key local", () => {
+		page("<button>Save</button>");
+		const result = pwExtPageAction({ kind: "snapshot", refPrefix: "f2" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toBe('- button "Save" [ref=f2e1]');
+		expect(pwExtPageAction({ kind: "click", target: "e1" })).toEqual({ detail: 'clicked button "Save"' });
+	});
+});
+
 describe("snapshot", () => {
 	it("lists roles, names and refs, and redacts secret field values", () => {
 		page(`
@@ -65,6 +137,71 @@ describe("snapshot", () => {
 		if (!("tree" in result)) throw new Error("no tree");
 		expect(result.tree).toContain("[truncated");
 		expect(result.tree.length).toBeLessThan(70_000);
+	});
+});
+
+describe("click dispatches a full pointer sequence", () => {
+	const TYPES = ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointermove", "mousemove", "pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+
+	function record(target: Element): string[] {
+		const seen: string[] = [];
+		for (const type of TYPES) target.addEventListener(type, () => seen.push(type));
+		return seen;
+	}
+
+	it("fires pointer and mouse events in the order a browser does, then click", () => {
+		page('<button id="go">Go</button>');
+		const seen = record(el("#go"));
+
+		expect(pwExtPageAction({ kind: "click", target: "#go" })).toEqual({ detail: 'clicked button "Go"' });
+
+		expect(seen).toEqual(TYPES);
+	});
+
+	it("gives the events the element's center, button and buttons", () => {
+		page('<button id="go">Go</button>');
+		const seen: { type: string; button: number; buttons: number; x: number; y: number }[] = [];
+		for (const type of ["mousedown", "mouseup", "click"])
+			el<HTMLElement>("#go").addEventListener(type, (event) => {
+				const e = event as MouseEvent;
+				seen.push({ type, button: e.button, buttons: e.buttons, x: e.clientX, y: e.clientY });
+			});
+
+		pwExtPageAction({ kind: "click", target: "#go" });
+
+		expect(seen.map((entry) => [entry.type, entry.button, entry.buttons])).toEqual([
+			["mousedown", 0, 1],
+			["mouseup", 0, 0],
+			["click", 0, 0],
+		]);
+		expect(new Set(seen.map((entry) => `${entry.x},${entry.y}`)).size).toBe(1);
+	});
+
+	it("focuses a focusable target on mousedown unless the page prevents it", () => {
+		page('<input id="a"><input id="b">');
+		el<HTMLElement>("#b").addEventListener("mousedown", (event) => event.preventDefault());
+
+		pwExtPageAction({ kind: "click", target: "#a" });
+		expect(window.document.activeElement?.id).toBe("a");
+
+		pwExtPageAction({ kind: "click", target: "#b" });
+		expect(window.document.activeElement?.id).toBe("a");
+	});
+
+	it("reaches a button inside an open shadow root", () => {
+		page('<div id="host"></div>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<button id="in">Save</button>';
+		const inner = root.querySelector("#in") as HTMLElement;
+		const seen = record(inner);
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		const ref = /- button "Save" \[ref=(e\d+)\]/.exec(result.tree)?.[1] as string;
+
+		pwExtPageAction({ kind: "click", target: ref });
+
+		expect(seen).toContain("mousedown");
+		expect(seen.at(-1)).toBe("click");
 	});
 });
 
@@ -1134,5 +1271,288 @@ describe("press after review round 6", () => {
 		el<HTMLElement>("#s").focus();
 		expect(press("Tab")).toEqual({ detail: 'pressed Tab on button "Start"; focus moved to radio "Large"' });
 		expect(press("Tab")).toEqual({ detail: 'pressed Tab on radio "Large"; focus moved to button "End"' });
+	});
+});
+
+describe("fill on a textarea with a slow input handler", () => {
+	it("answers promptly with the whole text, by finishing in one edit once typing is slow", async () => {
+		page('<textarea id="notes" aria-label="Notes"></textarea>');
+		const area = el<HTMLTextAreaElement>("#notes");
+		let inputs = 0;
+		area.addEventListener("input", () => {
+			inputs++;
+			const until = Date.now() + 40;
+			while (Date.now() < until);
+		});
+		const text = "a note about this login ".repeat(12).trim();
+		const started = Date.now();
+
+		const result = pwExtPageAction({ kind: "fill", target: "#notes", value: text });
+
+		expect(result).toEqual({ detail: 'filled textbox "Notes"' });
+		expect(Date.now() - started).toBeLessThan(4000);
+		expect(area.value).toBe(text);
+		expect(inputs).toBeLessThan(text.length);
+	});
+
+	it("still types a short text one character at a time", () => {
+		page('<textarea id="notes" aria-label="Notes"></textarea>');
+		const area = el<HTMLTextAreaElement>("#notes");
+		let inputs = 0;
+		area.addEventListener("input", () => inputs++);
+
+		expect(pwExtPageAction({ kind: "fill", target: "#notes", value: "hello" })).toEqual({ detail: 'filled textbox "Notes"' });
+
+		expect(area.value).toBe("hello");
+		expect(inputs).toBe(5);
+	});
+});
+
+describe("pick on an ARIA combobox", () => {
+	function combobox(options: string[]): { committed: () => string | undefined } {
+		page(`
+			<div id="wrap">
+				<input id="folder" role="combobox" aria-label="Folder" aria-controls="lb" aria-expanded="false">
+				<button id="toggle" aria-label="Toggle suggestions">v</button>
+				<ul id="lb" role="listbox" hidden></ul>
+			</div>
+		`);
+		let committed: string | undefined;
+		const lb = el<HTMLElement>("#lb");
+		const input = el<HTMLInputElement>("#folder");
+		el<HTMLElement>("#toggle").addEventListener("click", () => {
+			lb.innerHTML = options.map((name) => `<li role="option">${name}</li>`).join("");
+			lb.hidden = false;
+			input.setAttribute("aria-expanded", "true");
+			for (const option of Array.from(lb.querySelectorAll("li")))
+				(option as HTMLElement).addEventListener("click", () => {
+					committed = option.textContent ?? undefined;
+					lb.hidden = true;
+				});
+		});
+		return { committed: () => committed };
+	}
+
+	it("opens the list, finds the option by name and commits it with a click", async () => {
+		const state = combobox(["Personal", "Work", "Shared-Team"]);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Work" });
+
+		expect(result).toEqual({ detail: expect.stringContaining("picked") });
+		expect(state.committed()).toBe("Work");
+	});
+
+	it("fill alone sets the text and commits nothing", () => {
+		const state = combobox(["Personal", "Work"]);
+
+		pwExtPageAction({ kind: "fill", target: "#folder", value: "Work" });
+
+		expect(state.committed()).toBeUndefined();
+	});
+
+	it("falls back to a case-insensitive match", async () => {
+		const state = combobox(["Personal", "Work"]);
+
+		await pwExtPageAction({ kind: "pick", target: "#folder", option: "work" });
+
+		expect(state.committed()).toBe("Work");
+	});
+
+	it("names the options when none matches", async () => {
+		const state = combobox(["Personal", "Work", "Shared"]);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Missing" });
+
+		expect(result).toEqual({ error: "no option Missing; options: Personal, Work, Shared" });
+		expect(state.committed()).toBeUndefined();
+	});
+
+	it("still picks a native select by its label", async () => {
+		page('<select id="s" aria-label="Pick"><option value="a">Alpha</option><option value="b">Beta</option></select>');
+
+		expect(await pwExtPageAction({ kind: "pick", target: "#s", option: "Beta" })).toEqual({ detail: expect.stringContaining("Beta") });
+		expect(el<HTMLSelectElement>("#s").value).toBe("b");
+	});
+
+	it("works inside an open shadow root", async () => {
+		page('<div id="host"></div>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<input id="f" role="combobox" aria-label="Folder"><button aria-label="Toggle suggestions">v</button><ul role="listbox" hidden></ul>';
+		let committed = "";
+		const list = root.querySelector("ul") as HTMLElement;
+		(root.querySelector("button") as HTMLElement).addEventListener("click", () => {
+			list.innerHTML = '<li role="option">Work</li>';
+			list.hidden = false;
+			(list.firstElementChild as HTMLElement).addEventListener("click", () => (committed = "Work"));
+		});
+		const snap = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in snap)) throw new Error(JSON.stringify(snap));
+		const ref = /- combobox "Folder" \[ref=(e\d+)\]/.exec(snap.tree)?.[1] as string;
+
+		await pwExtPageAction({ kind: "pick", target: ref, option: "Work" });
+
+		expect(committed).toBe("Work");
+	});
+});
+
+describe("pick: cancel, disabled select and a referenced empty list", () => {
+	it("stops when a cancel arrives while it waits for a delayed list, and clicks nothing", async () => {
+		page(`
+			<input id="folder" role="combobox" aria-label="Folder" aria-controls="lb">
+			<button id="toggle" aria-label="Toggle suggestions">v</button>
+			<ul id="lb" role="listbox"></ul>
+		`);
+		let clicked = false;
+		el<HTMLElement>("#toggle").addEventListener("click", () => {
+			window.setTimeout(() => {
+				el<HTMLElement>("#lb").innerHTML = '<li role="option" id="opt">Work</li>';
+				el<HTMLElement>("#opt").addEventListener("click", () => (clicked = true));
+			}, 300);
+		});
+		window.setTimeout(() => {
+			const flag = Symbol.for("dg.pwExt.canceled");
+			((window as unknown as Record<symbol, Set<string>>)[flag] ??= new Set()).add("n1");
+		}, 120);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Work", cancel: "n1" });
+		await new Promise((resolve) => window.setTimeout(resolve, 500));
+
+		expect(result).toEqual({ error: expect.stringContaining("canceled") });
+		expect(clicked).toBe(false);
+	});
+
+	it("refuses a disabled native select like fill", async () => {
+		page('<select id="s" aria-label="Pick" disabled><option value="a">Alpha</option></select>');
+
+		expect(await pwExtPageAction({ kind: "pick", target: "#s", option: "Alpha" })).toEqual({ error: expect.stringContaining("cannot be filled") });
+	});
+
+	it("does not fall back to other options in the document when the referenced list is empty", async () => {
+		page(`
+			<input id="folder" role="combobox" aria-label="Folder" aria-controls="mine">
+			<ul id="mine" role="listbox"></ul>
+			<ul id="other" role="listbox"><li role="option" id="stray">Work</li></ul>
+		`);
+		let clicked = false;
+		el<HTMLElement>("#stray").addEventListener("click", () => (clicked = true));
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Work" });
+
+		expect(result).toEqual({ error: "no option Work; options: (none)" });
+		expect(clicked).toBe(false);
+	});
+});
+
+describe("pick on a shadow-root combobox with plain list items", () => {
+	function lastPassFolder(items: string[], opens: "input" | "toggle" = "input"): { committed: () => string | undefined; root: ShadowRoot } {
+		page('<div id="host"></div>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<div id="field"><input id="folder" role="combobox" aria-label="Folder"><ul id="menu" role="listbox" hidden></ul></div>';
+		const input = root.querySelector("#folder") as HTMLElement;
+		const menu = root.querySelector("#menu") as HTMLElement;
+		let committed: string | undefined;
+		const open = () => {
+			menu.innerHTML = items.map((name) => `<li>${name}</li>`).join("");
+			menu.hidden = false;
+			for (const item of Array.from(menu.querySelectorAll("li")))
+				(item as HTMLElement).addEventListener("click", () => {
+					committed = item.textContent ?? undefined;
+					menu.hidden = true;
+				});
+		};
+		if (opens === "input") input.addEventListener("click", open);
+		return { committed: () => committed, root };
+	}
+
+	it("opens the list by clicking the input and picks a plain li by its text", async () => {
+		const state = lastPassFolder(["Shared-Dev-IT", "Shared-Dev-IT-Certs", "Personal"]);
+		const snap = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in snap)) throw new Error(JSON.stringify(snap));
+		const ref = /- combobox "Folder" \[ref=(e\d+)\]/.exec(snap.tree)?.[1] as string;
+
+		const result = await pwExtPageAction({ kind: "pick", target: ref, option: "Shared-Dev-IT" });
+
+		expect(result).toEqual({ detail: expect.stringContaining("picked") });
+		expect(state.committed()).toBe("Shared-Dev-IT");
+	});
+
+	it("matches case-insensitively and names the items on a miss", async () => {
+		const state = lastPassFolder(["Shared-Dev-IT", "Personal"]);
+		const snap = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in snap)) throw new Error(JSON.stringify(snap));
+		const ref = /- combobox "Folder" \[ref=(e\d+)\]/.exec(snap.tree)?.[1] as string;
+
+		const miss = await pwExtPageAction({ kind: "pick", target: ref, option: "zz-no-such-folder" });
+		expect(miss).toEqual({ error: "no option zz-no-such-folder; options: Shared-Dev-IT, Personal" });
+
+		await pwExtPageAction({ kind: "pick", target: ref, option: "personal" });
+		expect(state.committed()).toBe("Personal");
+	});
+
+	it("answers well inside the page deadline when the list never opens", async () => {
+		page('<input id="folder" role="combobox" aria-label="Folder"><ul role="listbox"></ul>');
+		const started = Date.now();
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "Work" });
+
+		expect(result).toEqual({ error: expect.stringMatching(/no option Work|did not open/) });
+		expect(Date.now() - started).toBeLessThan(9000);
+	}, 12_000);
+
+	it("returns a ref for the option instead of clicking it when asked to hand the click to trusted input", async () => {
+		const state = lastPassFolder(["Shared-Dev-IT", "Personal"]);
+		const snap = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in snap)) throw new Error(JSON.stringify(snap));
+		const ref = /- combobox "Folder" \[ref=(e\d+)\]/.exec(snap.tree)?.[1] as string;
+
+		const result = await pwExtPageAction({ kind: "pick", target: ref, option: "Personal", handOff: true });
+
+		expect(result).toEqual({ pickRef: expect.stringMatching(/^e\d+$/) });
+		expect(state.committed()).toBeUndefined();
+		const handed = (result as { pickRef: string }).pickRef;
+		expect(pwExtPageAction({ kind: "count", target: handed })).toEqual({ detail: expect.stringContaining("matches 1 element") });
+	});
+});
+
+describe("count and selectors pierce open shadow roots", () => {
+	it("finds elements inside a shadow root by a plain selector", () => {
+		page('<div id="host"></div><ul role="listbox"><li>light</li></ul>');
+		const root = (el<HTMLElement>("#host") as unknown as { attachShadow(init: { mode: "open" }): ShadowRoot }).attachShadow({ mode: "open" });
+		root.innerHTML = '<ul role="listbox"><li>one</li><li>two</li></ul>';
+
+		expect(pwExtPageAction({ kind: "count", target: "[role=listbox] li" })).toEqual({ detail: expect.stringContaining("matches 3 elements") });
+	});
+});
+
+describe("pick miss on a filtering combobox", () => {
+	function filtering(items: string[]) {
+		page('<input id="folder" role="combobox" aria-label="Folder" value="Inbox"><ul id="lb" role="listbox"></ul>');
+		const input = el<HTMLInputElement>("#folder");
+		const list = el<HTMLElement>("#lb");
+		const render = () => {
+			const typed = input.value.toLowerCase();
+			list.innerHTML = items.filter((name) => name.toLowerCase().includes(typed)).map((name) => `<li role="option">${name}</li>`).join("");
+		};
+		input.addEventListener("input", render);
+		input.addEventListener("click", render);
+		return input;
+	}
+
+	it("clears what it typed, restores the old value and lists the unfiltered options", async () => {
+		const input = filtering(["Shared-Dev-IT", "Shared-Dev-IT-Certs", "Personal"]);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "zz-no-such-folder" });
+
+		expect(result).toEqual({ error: "no option zz-no-such-folder; options: Shared-Dev-IT, Shared-Dev-IT-Certs, Personal" });
+		expect(input.value).toBe("Inbox");
+	});
+
+	it("caps a long list at 20 names and says how many more", async () => {
+		const names = Array.from({ length: 25 }, (_, i) => `Folder ${i + 1}`);
+		filtering(names);
+
+		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "zz" });
+
+		expect(result).toEqual({ error: expect.stringContaining("Folder 20, and 5 more") });
 	});
 });

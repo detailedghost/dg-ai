@@ -963,6 +963,64 @@ describe("pw --ext screenshot", () => {
 			originalFrame;
 	});
 
+	it("tells how to turn image pixels into the CSS pixels --at takes", async () => {
+		const original = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
+		(globalThis as { createImageBitmap?: unknown }).createImageBitmap = async () => ({ width: 1600, height: 1200, close: () => undefined });
+		(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (callback: (time: number) => void) => {
+			callback(0);
+			return 1;
+		};
+		try {
+			const h = harness({ tabs: [{ ...WEB_TAB, width: 800, height: 600 } as FakeTab] });
+			h.fake.state.script = (details) => {
+				const call = details as { func: (...args: unknown[]) => unknown; args: unknown[] };
+				return call.func(...call.args);
+			};
+
+			const answer = await h.run({ verb: "screenshot" });
+
+			expect(answer.ok && answer.data.text).toContain(
+				"Screenshot scale: the image is 1600x1200 pixels and the viewport 800x600 CSS pixels; divide image coordinates by 2 for --at",
+			);
+		} finally {
+			(globalThis as { createImageBitmap?: unknown }).createImageBitmap = original;
+		}
+	});
+
+	it("reads the image size before the bitmap is closed, and prints no scale for an unknown size", async () => {
+		const original = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
+		const frames = (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame;
+		(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (callback: (time: number) => void) => {
+			callback(0);
+			return 1;
+		};
+		const run = async (bitmap: () => { width: number; height: number; close(): void }) => {
+			(globalThis as { createImageBitmap?: unknown }).createImageBitmap = async () => bitmap();
+			const h = harness({ tabs: [{ ...WEB_TAB, width: 800, height: 600 } as FakeTab] });
+			h.fake.state.script = (details) => {
+				const call = details as { func: (...args: unknown[]) => unknown; args: unknown[] };
+				return call.func(...call.args);
+			};
+			const answer = await h.run({ verb: "screenshot" });
+			return answer.ok ? answer.data.text : "";
+		};
+		try {
+			const closing = await run(() => {
+				const bitmap = { width: 1600, height: 1200, close: () => void ((bitmap.width = 0), (bitmap.height = 0)) };
+				return bitmap;
+			});
+			expect(closing).toContain("the image is 1600x1200 pixels");
+			expect(closing).toContain("divide image coordinates by 2 for --at");
+
+			const empty = await run(() => ({ width: 0, height: 0, close: () => undefined }));
+			expect(empty).not.toContain("Screenshot scale");
+			expect(empty).not.toContain("by 0");
+		} finally {
+			(globalThis as { createImageBitmap?: unknown }).createImageBitmap = original;
+			(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = frames;
+		}
+	});
+
 	it("brings a background tab to the front, waits one frame, captures and leaves it in front", async () => {
 		let frames = 0;
 		(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (
@@ -1667,6 +1725,25 @@ describe("pw --ext unmask", () => {
 			ok: false,
 			error: expect.stringContaining("canceled"),
 		});
+		expect(h.executed()).toHaveLength(before);
+	});
+
+	it("does not fill a secret when unmask --off lands after the grant check and before the injection", async () => {
+		const h = harness({ approval: "allow", pageResult: { detail: "filled" } });
+		await h.run({ verb: "unmask", minutes: 15 });
+		const storage = h.fake.raw.storage.session;
+		const get = storage.get.getMockImplementation() as (keys?: string | string[] | null) => Promise<Record<string, unknown>>;
+		let reads = 0;
+		storage.get.mockImplementation(async (keys?: string | string[] | null) => {
+			const answer = await get(keys);
+			if (typeof keys === "string" && keys.startsWith("pwExtUnmask:") && ++reads === 2) await storage.remove(keys);
+			return answer;
+		});
+		const before = h.executed().length;
+
+		const answer = await h.run({ verb: "fill", target: "#pw", value: "orchid-maple", secret: true });
+
+		expect(answer.ok).toBe(false);
 		expect(h.executed()).toHaveLength(before);
 	});
 

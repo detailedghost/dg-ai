@@ -6,7 +6,7 @@ import { PW_EXT_NETWORK_MAX_FILTER_CHARS, PW_EXT_NETWORK_MAX_LIMIT } from "./pw-
 import { validate as validateInput, VERBS as INPUT_VERBS } from "./pw-ext-verbs/input";
 import { validate as validateNavigation, VERBS as NAVIGATION_VERBS } from "./pw-ext-verbs/navigation";
 import { validate as validatePage, VERBS as PAGE_VERBS } from "./pw-ext-verbs/page";
-import { validate as validatePointer, VERBS as POINTER_VERBS } from "./pw-ext-verbs/pointer";
+import { requireAt, validate as validatePointer, VERBS as POINTER_VERBS } from "./pw-ext-verbs/pointer";
 import { validate as validateStorage, VERBS as STORAGE_VERBS } from "./pw-ext-verbs/storage";
 import {
 	PW_EXT_MAX_TAB_ID,
@@ -17,7 +17,12 @@ import {
 	type PwExtTool,
 	requireTabId,
 } from "./pw-ext-limits";
-import { PW_EXT_CREDENTIAL_NAME, PW_EXT_CREDENTIAL_SOURCES, type PwExtCredentialSource } from "./pw-ext-credential-format";
+import {
+	parsePwExtCredentialRef,
+	PW_EXT_CREDENTIAL_NAME,
+	PW_EXT_CREDENTIAL_SOURCES,
+	type PwExtCredentialSource,
+} from "./pw-ext-credential-format";
 import type { RelayWire } from "./relay-format";
 import { isDgToolName } from "./webmcp-format";
 
@@ -62,6 +67,8 @@ export const PW_EXT_WRITE_VERBS = [
 	...INPUT_VERBS,
 	...PAGE_VERBS,
 	...STORAGE_VERBS,
+	"trusted",
+	"pick",
 ] as const;
 /** Verbs whose shape and checks live in pw-ext-verbs/<name>.ts. */
 export type PwExtModuleVerb =
@@ -119,6 +126,8 @@ export type PwExtRequest = {
 	args?: Record<string, unknown>;
 	/** fill only: the value is a secret from the CLI's env or stdin; never echoed. */
 	secret?: boolean;
+	/** fill only: a stored name pw/<site>/<name>; the extension reads the value from the daemon, so the request holds no value. */
+	credential?: string;
 	minutes?: number;
 	off?: boolean;
 	/** dialog only: how the page's next alert, confirm or prompt is answered. */
@@ -158,6 +167,10 @@ export type PwExtRequest = {
 	button?: "left" | "middle" | "right";
 	/** type only: press Enter after the text. */
 	submit?: true;
+	/** click, dblclick, hover and mousewheel with trusted: a position in CSS pixels of the top viewport, instead of a target. */
+	at?: [number, number];
+	/** click, dblclick, hover, type and press: send real input (isTrusted) through the browser's debugger, after an approval. */
+	trusted?: true;
 	expression?: string;
 	width?: number;
 	height?: number;
@@ -216,11 +229,13 @@ const FIELDS: Record<Exclude<PwExtVerb, PwExtModuleVerb>, readonly string[]> = {
 	new: ["tabId", "url"],
 	select: ["tabId"],
 	close: ["tabId"],
-	click: ["tabId", "target"],
+	click: ["tabId", "target", "trusted", "at"],
 	count: ["tabId", "target"],
-	fill: ["tabId", "target", "value", "secret"],
-	press: ["tabId", "key"],
+	fill: ["tabId", "target", "value", "secret", "credential"],
+	press: ["tabId", "key", "trusted"],
 	unmask: ["tabId", "minutes", "off"],
+	trusted: ["tabId", "off"],
+	pick: ["tabId", "target", "value", "trusted"],
 	upload: [
 		"tabId",
 		"target",
@@ -401,11 +416,14 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 		if (bytes(JSON.stringify(value.args)) > PW_EXT_MAX_CALL_ARGS_BYTES)
 			fail(`${path}.args exceeds ${PW_EXT_MAX_CALL_ARGS_BYTES} bytes`);
 	}
-	if (verb === "click" || verb === "fill" || verb === "upload" || verb === "count") {
+	if (verb === "click") requireAt(value, path);
+	if ((verb === "click" && value.at === undefined) || verb === "fill" || verb === "upload" || verb === "count" || verb === "pick") {
 		requireString(value.target, `${path}.target`, { nonEmpty: true });
 		if (bytes(value.target) > PW_EXT_MAX_TARGET_BYTES)
 			fail(`${path}.target exceeds ${PW_EXT_MAX_TARGET_BYTES} bytes`);
 	}
+	if (value.trusted !== undefined && value.trusted !== true) fail(`${path}.trusted must be true when set`);
+	if (verb === "trusted" && value.off !== true) fail(`${path}.off must be true for trusted`);
 	if (verb === "unmask") {
 		if (value.off !== undefined && value.off !== true) fail(`${path}.off must be true when set`);
 		if (value.off === true && value.minutes !== undefined)
@@ -453,7 +471,20 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 		requireString(value.key, `${path}.key`, { nonEmpty: true });
 		if (!parseKeyChord(value.key)) fail(`${path}.key must be a key such as Enter, Tab, a or Shift+Tab`);
 	}
-	if (verb === "fill") {
+	if (verb === "pick") {
+		requireString(value.value, `${path}.value`, { nonEmpty: true });
+		if (bytes(value.value) > PW_EXT_MAX_VALUE_BYTES) fail(`${path}.value exceeds ${PW_EXT_MAX_VALUE_BYTES} bytes`);
+	}
+	if (verb === "fill" && value.credential !== undefined) {
+		if (value.value !== undefined || value.secret !== undefined)
+			fail(`${path}.credential takes no value and no secret flag`);
+		requireString(value.credential, `${path}.credential`, { nonEmpty: true });
+		try {
+			parsePwExtCredentialRef(value.credential);
+		} catch {
+			fail(`${path}.credential must be a stored name such as pw/example.org/login`);
+		}
+	} else if (verb === "fill") {
 		if (value.secret !== undefined && value.secret !== true) fail(`${path}.secret must be true when set`);
 		requireString(value.value, `${path}.value`);
 		if (bytes(value.value) > PW_EXT_MAX_VALUE_BYTES)

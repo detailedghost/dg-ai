@@ -214,6 +214,24 @@ function rejectSecretKeys(value: unknown, path: string): void {
 	}
 }
 
+const FILL_SITE = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/;
+const FILL_SITES_MAX = 8;
+
+/** The registrable domains, besides its own, that a pw/ credential may be filled into. */
+export function fillSitesOf(meta: object): string[] {
+	const sites = (meta as { fillSites?: unknown }).fillSites;
+	return typeof sites === "string"
+		? sites.split(",").map((site) => site.trim()).filter(Boolean)
+		: [];
+}
+
+function validateFillSites(value: unknown): void {
+	requireString(value, "credential meta.fillSites", { nonEmpty: true });
+	const sites = value.split(",").map((site) => site.trim());
+	if (sites.length > FILL_SITES_MAX || sites.some((site) => !FILL_SITE.test(site)))
+		fail(`credential meta.fillSites must list at most ${FILL_SITES_MAX} lower-case registrable domains separated by commas`);
+}
+
 /** Validates non-secret metadata and rejects keys named like value, secret, token or password. */
 export function validateCredentialMeta(value: unknown): CredentialMeta {
 	requireRecord(value, "credential meta");
@@ -223,6 +241,7 @@ export function validateCredentialMeta(value: unknown): CredentialMeta {
 			requireString(value[key], `credential meta.${key}`);
 	if (value.scopes !== undefined)
 		requireStringArray(value.scopes, "credential meta.scopes");
+	if (value.fillSites !== undefined) validateFillSites(value.fillSites);
 	if (value.expiresAt !== undefined) {
 		requireString(value.expiresAt, "credential meta.expiresAt");
 		if (Number.isNaN(Date.parse(value.expiresAt)))
@@ -297,7 +316,11 @@ export function validateCredentialsCliRequest(
 		validateCredentialValue(value.value);
 		validateCredentialMeta(value.meta);
 	}
-	if (value.operation === "intake") validateCredentialMeta(value.meta);
+	if (value.operation === "intake") {
+		validateCredentialMeta(value.meta);
+		if ((value.meta as Record<string, unknown>).fillSites !== undefined)
+			fail(`${"credentials CLI request"}.meta.fillSites is set only with credentials set, by the person who stores the value`);
+	}
 	if (value.operation === "exec") validateExecSpec(value.exec);
 	if (value.operation === "approval-sign" || value.operation === "approval-verify") validateApprovalInput(value);
 	return value as CredentialsCliRequest;

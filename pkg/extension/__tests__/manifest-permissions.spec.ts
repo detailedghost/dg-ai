@@ -11,6 +11,7 @@ const OUT = resolve(EXT, ".output", "chrome-mv3");
 type Manifest = {
 	key?: string;
 	permissions: string[];
+	optional_permissions?: string[];
 	host_permissions: string[];
 	action?: { default_popup?: string; default_title?: string };
 };
@@ -71,6 +72,11 @@ describe("wxt build", () => {
 			[...baseline.host_permissions].sort(),
 		);
 		expect(manifest.permissions).toContain("activeTab");
+	});
+
+	it("declares the debugger as a required permission, because Chrome does not allow it as optional", () => {
+		expect(manifest.permissions).toContain("debugger");
+		expect(manifest.optional_permissions ?? []).toEqual([]);
 	});
 
 	it("declares userScripts for chrome and ships the third-party prelude", () => {

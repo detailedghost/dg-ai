@@ -48,14 +48,17 @@ const originalDocument = globalThis.document;
 afterEach(() => {
 	Object.defineProperty(globalThis, "location", {
 		configurable: true,
+		writable: true,
 		value: originalLocation,
 	});
 	Object.defineProperty(globalThis, "history", {
 		configurable: true,
+		writable: true,
 		value: originalHistory,
 	});
 	Object.defineProperty(globalThis, "document", {
 		configurable: true,
+		writable: true,
 		value: originalDocument,
 	});
 	resetTabIdForTests();

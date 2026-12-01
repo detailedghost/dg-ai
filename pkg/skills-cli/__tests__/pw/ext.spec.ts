@@ -383,7 +383,7 @@ describe("pw --ext tab verbs and --tab", () => {
 		await runExt(["--ext", "nope"], env, deps(() => ({})).value);
 		const verbs = [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS];
 
-		expect(verbs).toHaveLength(47);
+		expect(verbs).toHaveLength(49);
 		for (const verb of verbs) expect(env.stderr.join("\n")).toContain(verb);
 		expect(env.stderr.join("\n")).toContain(`Use one of: ${verbs.join(", ")}.`);
 	});
@@ -790,6 +790,135 @@ describe("pw --ext unmask and secret fill", () => {
 		const d = deps(ok, { readStdin: () => "from-stdin-123\n" });
 		expect(await runExt(["--ext", "fill", "e5", "--value-stdin"], clientEnv(), d.value)).toBe(0);
 		expect(d.sent[0]?.request).toMatchObject({ value: "from-stdin-123", secret: true });
+	});
+
+	test("sends only a credential name for fill --credential and never reads env or stdin", async () => {
+		const env = clientEnv();
+		let touched = false;
+		const d = deps(() => ({ ok: true, data: { text: '### Result\nfilled textbox "Password"' } }), {
+			env: new Proxy({}, { get: () => ((touched = true), "x") }) as Record<string, string>,
+			readStdin: () => ((touched = true), "x"),
+		});
+
+		expect(await runExt(["--ext", "fill", "f1e2", "--credential", "pw/example.org/login"], env, d.value)).toBe(0);
+
+		expect(d.sent[0]?.request).toEqual({ verb: "fill", target: "f1e2", credential: "pw/example.org/login" });
+		expect(touched).toBe(false);
+		expect(env.stdout.join("\n")).toContain("filled");
+	});
+
+	test.each([
+		[["fill", "e5", "text", "--credential", "pw/example.org/login"], "takes a target only"],
+		[["fill", "e5", "--credential", "pw/example.org/login", "--value-env", "X"], "not both"],
+		[["fill", "e5", "--credential", "pw/example.org/login", "--value-stdin"], "not both"],
+		[["fill", "e5", "--credential", "login"], "stored name"],
+		[["fill", "e5", "--credential", "extension/example.org/login"], "stored name"],
+		[["click", "e5", "--credential", "pw/example.org/login"], "only with pw --ext fill"],
+	])("refuses %o", async (args, message) => {
+		const env = clientEnv();
+		const d = deps(ok);
+
+		expect(await runExt(["--ext", ...args], env, d.value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain(message);
+		expect(d.sent).toHaveLength(0);
+	});
+
+	test.each([
+		[["click", "e5"], { verb: "click", target: "e5" }],
+		[["hover", "e5"], { verb: "hover", target: "e5" }],
+		[["dblclick", "#row"], { verb: "dblclick", target: "#row" }],
+		[["type", "hello"], { verb: "type", text: "hello" }],
+		[["press", "Enter"], { verb: "press", key: "Enter" }],
+	] as [string[], Record<string, unknown>][])("adds trusted to %o when --trusted is given, and not otherwise", async (args, expected) => {
+		const plain = deps(ok);
+		expect(await runExt(["--ext", ...args], clientEnv(), plain.value)).toBe(0);
+		expect(plain.sent[0]?.request).toEqual(expected as never);
+
+		const flagged = deps(ok);
+		expect(await runExt(["--ext", ...args, "--trusted"], clientEnv(), flagged.value)).toBe(0);
+		expect(flagged.sent[0]?.request).toEqual({ ...expected, trusted: true } as never);
+	});
+
+	test.each([
+		[["fill", "e5", "x", "--trusted"]],
+		[["check", "e5", "--trusted"]],
+		[["snapshot", "--trusted"]],
+		[["drag", "e1", "e2", "--trusted"]],
+	])("refuses --trusted on %o", async (args) => {
+		const env = clientEnv();
+		const d = deps(ok);
+
+		expect(await runExt(["--ext", ...args], env, d.value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("--trusted works only with");
+		expect(d.sent).toHaveLength(0);
+	});
+
+	test("sends a trusted mousewheel with an optional element to aim at", async () => {
+		const plain = deps(ok);
+		expect(await runExt(["--ext", "mousewheel", "0", "120", "--trusted"], clientEnv(), plain.value)).toBe(0);
+		expect(plain.sent[0]?.request).toEqual({ verb: "mousewheel", dx: 0, dy: 120, trusted: true });
+
+		const aimed = deps(ok);
+		expect(await runExt(["--ext", "mousewheel", "0", "-120", "--trusted", "--on", "e4"], clientEnv(), aimed.value)).toBe(0);
+		expect(aimed.sent[0]?.request).toEqual({ verb: "mousewheel", dx: 0, dy: -120, trusted: true, target: "e4" });
+
+		const env = clientEnv();
+		expect(await runExt(["--ext", "click", "e1", "--on", "e4"], env, deps(ok).value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("--on works only with pw --ext mousewheel");
+	});
+
+	test.each([
+		[["click", "--trusted", "--at", "1371,622"], { verb: "click", at: [1371, 622], trusted: true }],
+		[["hover", "--trusted", "--at", "10.5,20"], { verb: "hover", at: [10.5, 20], trusted: true }],
+		[["dblclick", "--trusted", "--at", "5,6"], { verb: "dblclick", at: [5, 6], trusted: true }],
+		[["mousewheel", "0", "120", "--trusted", "--at", "300,200"], { verb: "mousewheel", dx: 0, dy: 120, at: [300, 200], trusted: true }],
+	] as [string[], Record<string, unknown>][])("aims %o at a position", async (args, expected) => {
+		const d = deps(ok);
+
+		expect(await runExt(["--ext", ...args], clientEnv(), d.value)).toBe(0);
+
+		expect(d.sent[0]?.request).toEqual(expected as never);
+	});
+
+	test.each([
+		[["click", "--at", "1,2"], "--at works only with --trusted"],
+		[["click", "e1", "--trusted", "--at", "1,2"], "--at takes no ref or selector"],
+		[["mousewheel", "0", "1", "--trusted", "--at", "1,2", "--on", "e1"], "--at takes no ref or selector"],
+		[["click", "--trusted", "--at", "nope"], "--at takes x,y"],
+		[["type", "x", "--trusted", "--at", "1,2"], "--at works only with"],
+	])("refuses %o", async (args, message) => {
+		const env = clientEnv();
+		const d = deps(ok);
+
+		expect(await runExt(["--ext", ...args], env, d.value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain(message);
+		expect(d.sent).toHaveLength(0);
+	});
+
+	test("sends pick with trusted when asked", async () => {
+		const d = deps(ok);
+		expect(await runExt(["--ext", "pick", "e4", "Shared folder", "--trusted"], clientEnv(), d.value)).toBe(0);
+		expect(d.sent[0]?.request).toEqual({ verb: "pick", target: "e4", value: "Shared folder", trusted: true });
+	});
+
+	test("sends pick with a target and the option text, and refuses a missing option", async () => {
+		const d = deps(ok);
+		expect(await runExt(["--ext", "pick", "e4", "Shared folder"], clientEnv(), d.value)).toBe(0);
+		expect(d.sent[0]?.request).toEqual({ verb: "pick", target: "e4", value: "Shared folder" });
+
+		const env = clientEnv();
+		expect(await runExt(["--ext", "pick", "e4"], env, deps(ok).value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("pick takes");
+	});
+
+	test("sends trusted --off, and refuses trusted without --off", async () => {
+		const d = deps(ok);
+		expect(await runExt(["--ext", "trusted", "--off"], clientEnv(), d.value)).toBe(0);
+		expect(d.sent[0]?.request).toEqual({ verb: "trusted", off: true });
+
+		const env = clientEnv();
+		expect(await runExt(["--ext", "trusted"], env, deps(ok).value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("trusted takes --off");
 	});
 
 	test("refuses a secret value in argv", async () => {

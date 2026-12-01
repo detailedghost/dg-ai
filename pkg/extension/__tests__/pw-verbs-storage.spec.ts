@@ -17,18 +17,22 @@ function setup({
 	selected = 7,
 	sites = ["https://example.test"],
 	frame = { result: { ok: true, removed: 0 } },
+	onGet,
 }: {
 	tabs?: Tab[];
 	owned?: number[];
 	selected?: number | null;
 	sites?: string[];
 	frame?: Frame;
+	onGet?: (call: number) => void;
 } = {}) {
+	let gets = 0;
 	const executed: { args: unknown[]; world?: string; tabId: number }[] = [];
 	const handler = createStorageVerbHandler({
 		browserApi: {
 			tabs: {
 				get: async (id: number) => {
+					onGet?.(++gets);
 					const found = tabs.find((tab) => tab.id === id);
 					if (!found) throw new Error("No tab");
 					return found;
@@ -147,6 +151,28 @@ describe("storage verb handler", () => {
 		});
 		const garbled = setup({ frame: { result: "boom" } });
 		expect((await garbled.handler(set, CONTEXT)).ok).toBe(false);
+	});
+});
+
+describe("storage verbs: the last check before the injection", () => {
+	it("does not write when the tab leaves the agent's group between the gate and the injection", async () => {
+		const owned = [7];
+		const { handler, executed } = setup({ owned, onGet: (call) => call === 2 && owned.splice(0) });
+
+		const result = await handler(set, CONTEXT);
+
+		expect(result.ok).toBe(false);
+		expect(executed).toEqual([]);
+	});
+
+	it("does not write when the site stopped being allowed in between", async () => {
+		const sites = ["https://example.test"];
+		const { handler, executed } = setup({ sites, onGet: (call) => call === 2 && sites.splice(0) });
+
+		const result = await handler(set, CONTEXT);
+
+		expect(result.ok).toBe(false);
+		expect(executed).toEqual([]);
 	});
 });
 

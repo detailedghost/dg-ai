@@ -29,7 +29,7 @@
 							"flags": [
 								"--meta"
 							],
-							"description": "non-secret metadata such as provider, site, scopes, expiresAt, createdBy or note",
+							"description": "non-secret metadata such as provider, site, scopes, expiresAt, createdBy, note or fillSites (extra sites a pw/ credential may be filled into)",
 							"value": "any"
 						}
 					]
@@ -1470,6 +1470,12 @@
 							},
 							{
 								"name": "sessionstorage-clear"
+							},
+							{
+								"name": "trusted"
+							},
+							{
+								"name": "pick"
 							}
 						],
 						"options": [

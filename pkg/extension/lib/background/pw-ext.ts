@@ -6,6 +6,7 @@ import {
 	formatStorage,
 	isDgToolName,
 	PW_EXT_CREDENTIAL_SITE,
+	parsePwExtCredentialRef,
 	isPhiSite,
 	isPwExtModuleVerb,
 	isPwExtWebUrl,
@@ -51,6 +52,7 @@ import {
 import {
 	type PwExtPageAction,
 	type PwExtPageResult,
+	pwExtCancelPick,
 	pwExtPageAction,
 } from "@/lib/features/pw-ext-page";
 import {
@@ -73,6 +75,47 @@ import { forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim } from "./dia
 import { createSessionControl, stopExpired, type SessionControl } from "./session-control";
 import { fitPreviewDataUrl } from "./proto";
 import type { RelayHandler } from "./relay-dispatch";
+import {
+	bindFrame,
+	createFrameRegistry,
+	effectiveFrameUrl,
+	FRAME_REF,
+	type FrameBinding,
+	type FrameGate,
+	type FrameInfo,
+	type FrameProbe,
+	type FramesApi,
+	frameTarget,
+	inFrame,
+	isFrameProbe,
+	listFrames,
+	MAX_FRAMES,
+	matchIframes,
+	namedBy,
+	pwExtFrameProbe,
+} from "./frames";
+import { guardedInject, TAB_CHANGED } from "./inject-guard";
+import {
+	type DebuggerApi,
+	type IframeRect,
+	isRelease,
+	keySequence,
+	mouseSequence,
+	releaseOf,
+	type ProbeResult,
+	pwExtFocusedFrame,
+	pwExtHitTest,
+	pwExtHitTestIframe,
+	pwExtIframeRect,
+	pwExtPointInfo,
+	pwExtTrustedProbe,
+	type Point,
+	type Step,
+	topPoint,
+	typeSequence,
+	wheelSequence,
+	withinViewport,
+} from "./trusted-input";
 import { createInputHandler } from "./pw-verbs/input";
 import { createNavigationHandler } from "./pw-verbs/navigation";
 import { createPageVerbHandler } from "./pw-verbs/page";
@@ -104,7 +147,7 @@ import {
 	PW_EXT_PRIVATE_ERROR,
 } from "./tab-guards";
 
-type LiveTab = BrowserTab & { id: number; signal?: AbortSignal };
+type LiveTab = BrowserTab & { id: number; signal?: AbortSignal; sessionId?: string };
 const STOPPED_WORK = "The request was canceled before it ran.";
 
 type TabEvent<T> = {
@@ -113,7 +156,9 @@ type TabEvent<T> = {
 };
 
 /** Promise-based Chromium MV3 surface the handler needs. */
-export type PwExtBrowserApi = AgentTabsBrowserApi & {
+export type PwExtBrowserApi = AgentTabsBrowserApi & FramesApi & {
+	/** Chromium only; Firefox has no debugger API. */
+	debugger?: DebuggerApi;
 	windows: {
 		update(
 			windowId: number,
@@ -131,7 +176,7 @@ export type PwExtBrowserApi = AgentTabsBrowserApi & {
 	};
 	scripting: {
 		executeScript(details: {
-			target: { tabId: number };
+			target: { tabId: number; frameIds?: number[]; documentIds?: string[] };
 			world?: "MAIN" | "ISOLATED";
 			injectImmediately?: boolean;
 			func: (...args: never[]) => unknown;
@@ -180,6 +225,16 @@ const UNMASK_REFUSED = {
 } satisfies Record<Exclude<ApprovalAnswer, "allow">, string>;
 const SECRET_TOO_SHORT = `pw --ext fills a secret of at least ${PW_EXT_MIN_SECRET_CHARS} characters only.`;
 const SECRETS_FULL = `This session already filled ${MAX_FILLED_SECRETS} secret values; start a new dg session to fill more.`;
+const TOP_UNMASK_FIRST =
+	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
+const EXTRA_SITE_FILL_MS = 120_000;
+const TRUSTED_GRANT_MS = 12 * 60 * 60_000;
+const NO_DEBUGGER = "pw --ext --trusted needs the browser's debugger API, which this browser does not offer.";
+const OTHER_EXTENSION_FRAME =
+	"Another extension shows a frame on this page (for example a password manager's save prompt). Chrome blocks real input while it is open. Close it in the browser, then run the command again. Nothing was sent.";
+const TRUSTED_DENIED = "The person did not allow trusted input on this site; nothing was sent.";
+const EXTRA_SITE_DENIED = "The person did not allow this password fill; nothing was filled.";
+const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
 const UNMASK_ENDED = "The unmask ended before the fill ran; nothing was filled. Run pw --ext unmask again.";
 const SELECTED_GONE =
 	"This agent's selected tab was closed or moved out of its group. Run pw --ext tabs, then pw --ext select <id>.";
@@ -188,6 +243,7 @@ const GROUP_FULL = `This agent's tab group is full (${MAX_AGENT_TABS} tabs). Clo
 const PAGE_VERBS = [
 	"snapshot",
 	"click",
+	"pick",
 	"count",
 	"fill",
 	"press",
@@ -304,8 +360,11 @@ class Refusal extends Error {}
 class PageError extends Error {}
 
 const MAX_PAGE_RESULT_CHARS = 150_000;
+const MAX_SNAPSHOT_TREE_CHARS = 100_000;
+const MAX_SNAPSHOT_TEXT_CHARS = 40_000;
 const PAGE_RESULT_KEYS = [
 	["tree", "text"],
+	["pickRef"],
 	["detail"],
 	["text"],
 	["started", "entries"],
@@ -339,6 +398,13 @@ function credentialSite(url: string): string | undefined {
 	const site = siteOf(url);
 	const host = site.grouped ? site.key.replace(/^[a-z]+:\/\//, "").replace(/:\d+$/, "") : new URL(url).hostname;
 	return PW_EXT_CREDENTIAL_SITE.test(host) ? host : undefined;
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function httpsOrLoopback(url: string): boolean {
+	const { protocol, hostname } = new URL(url);
+	return protocol === "https:" || (protocol === "http:" && LOOPBACK_HOSTS.has(hostname));
 }
 
 function jsonPath(raw: string, path: string): string | undefined {
@@ -377,7 +443,17 @@ export type PwExtContext = {
 	deleteAsset(assetId: string): Promise<void>;
 	/** Sends a captured value to dg daemon's credential store and resolves to its store name; the value goes nowhere else. */
 	storeCredential(entry: { site: string; name: string; value: string; meta: Record<string, unknown> }): Promise<string>;
+	/** Asks dg daemon about one stored pw/ credential for a target site. A check answers nothing or throws; a read gives the value, only to fill it into a page. */
+	readCredential(request: { name: string; site: string; check: true }): Promise<undefined>;
+	readCredential(request: { name: string; site: string }): Promise<string>;
 };
+
+/** A snapshot of several frames whose parts are masked already, each by its own frame's grant. */
+type Framed = { tree: string; text: string; cleaned: true };
+/** A frame action's reply whose detail must be masked with that frame's grant, not the page's. */
+type FrameDetail = { detail: string; frameUnmasked: boolean };
+const isFrameDetail = (value: unknown): value is FrameDetail => typeof value === "object" && value !== null && "frameUnmasked" in value;
+const isFramed = (value: unknown): value is Framed => typeof value === "object" && value !== null && "cleaned" in value;
 
 function pageResult(raw: unknown): PwExtPageResult {
 	const fail = () => {
@@ -733,9 +809,10 @@ export function createPwExtHandler({
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "openSite">>;
 	agentWindows?: Pick<AgentWindows, "openAgentWindow">;
 }) {
+	const frameRegistry = createFrameRegistry();
 	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs });
-	const pointer = createPointerHandler({ browserApi: api as never, agentTabs });
-	const input = createInputHandler({ browserApi: api as never, agentTabs });
+	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input) });
+	const input = createInputHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input) });
 	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control });
 	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control });
 	type Running = { controller: AbortController; stopped(): void };
@@ -763,8 +840,8 @@ export function createPwExtHandler({
 			const answer = await siteAllow.requestSiteAllow({ sessionId: context.sessionId, siteKey: site.key });
 			if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
 			if (answer !== "allow") {
-				deniedThrough.set(key, verbs);
-				throw new Refusal(`${SITE_REFUSED.deny}; the agent may not use ${named}. Nothing ran.`);
+				if (answer === "deny") deniedThrough.set(key, verbs);
+				throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.`);
 			}
 			await control.allow(context.sessionId, site.key);
 			return;
@@ -1012,16 +1089,750 @@ export function createPwExtHandler({
 		};
 	}
 
-	async function inPage(tab: LiveTab, action: PwExtPageAction, unmasked = false, secrets: string[] = []) {
-		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		const [frame] = await beforeDeadline(
-			api.scripting.executeScript({
-				target: { tabId: tab.id },
-				func: pwExtPageAction,
-				args: [action, tab.url as string, unmasked, secrets, Date.now() + pageDeadlineMs],
-			}),
+	/** What must still hold at the instant of an injection: the tab is the agent's, and optionally a grant for a page or one frame URL. */
+	type InjectGuard = { sessionId: string; grant?: { frameUrl?: string } };
+
+	/** The one place a page injection of the isolated-world page actions happens; see guardedInject for the ordering guarantee. */
+	async function runIn(
+		tab: LiveTab,
+		action: PwExtPageAction,
+		frame: FrameBinding | undefined,
+		unmasked: boolean,
+		secrets: string[],
+		guard: InjectGuard,
+	): Promise<PwExtPageResult> {
+		const injected = await guardedInject(
+			{ tabs: api.tabs, agentTabs },
+			{
+				tabId: tab.id,
+				sessionId: guard.sessionId,
+				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+				...(tab.url === undefined ? {} : { url: tab.url }),
+				...(tab.signal ? { signal: tab.signal } : {}),
+				...(guard.grant
+					? {
+							holds: async () =>
+								(guard.grant?.frameUrl === undefined
+									? await grants.active(guard.sessionId, tab)
+									: await grants.activeFrame(guard.sessionId, { url: guard.grant.frameUrl, groupId: tab.groupId })) !== undefined,
+							heldError: UNMASK_ENDED,
+						}
+					: {}),
+			},
+			() => {
+				const nonce = action.kind === "pick" ? crypto.randomUUID() : undefined;
+				const sent = nonce === undefined ? action : { ...action, cancel: nonce };
+				const stop = () => {
+					if (nonce === undefined) return;
+					void api.scripting
+						.executeScript({ target: inFrame(tab.id, frame), func: pwExtCancelPick as never, args: [nonce] })
+						.catch(() => undefined);
+				};
+				tab.signal?.addEventListener("abort", stop, { once: true });
+				return beforeDeadline(
+					api.scripting.executeScript({
+						target: inFrame(tab.id, frame),
+						func: pwExtPageAction,
+						args: [sent, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs],
+					}),
+				)
+					.catch((error: unknown) => {
+						stop();
+						throw error;
+					})
+					.finally(() => tab.signal?.removeEventListener("abort", stop));
+			},
 		);
-		return pageResult(frame?.result);
+		if (!injected.ok) {
+			if (injected.canceled) throw new Refusal(STOPPED_WORK);
+			return { error: injected.error };
+		}
+		return pageResult(injected.value[0]?.result);
+	}
+
+	const liveCheck = (tab: LiveTab, sessionId: string) => ({
+		tabId: tab.id,
+		sessionId,
+		...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+		...(tab.url === undefined ? {} : { url: tab.url }),
+		...(tab.signal ? { signal: tab.signal } : {}),
+	});
+
+	async function probeFrame(tab: LiveTab, frame: FrameBinding | undefined, sessionId: string): Promise<FrameProbe | undefined> {
+		try {
+			const injected = await guardedInject(
+				{ tabs: api.tabs, agentTabs },
+				liveCheck(tab, sessionId),
+				() =>
+					beforeDeadline(
+						api.scripting.executeScript({
+							target: inFrame(tab.id, frame),
+							func: pwExtFrameProbe,
+							args: [frame === undefined ? (tab.url ?? null) : frame.url || null],
+						}),
+					),
+			);
+			if (!injected.ok) {
+				if (injected.canceled) throw new Refusal(STOPPED_WORK);
+				return undefined;
+			}
+			return isFrameProbe(injected.value[0]?.result) ? injected.value[0].result : undefined;
+		} catch (error) {
+			if (error instanceof Refusal) throw error;
+			return undefined;
+		}
+	}
+
+	/** Pairs the iframe elements of one frame with its child frames; undefined when the pairing cannot account for every element. */
+	async function pairedChildren(tab: LiveTab, listed: readonly FrameInfo[], parent: FrameInfo, sessionId: string, skip: ReadonlySet<number> = new Set()) {
+		const siblings = listed.filter((entry) => entry.parentFrameId === parent.frameId);
+		const probes = new Map<number, FrameProbe | undefined>();
+		for (const sibling of siblings) probes.set(sibling.frameId, skip.has(sibling.frameId) ? undefined : await probeFrame(tab, bindFrame(sibling), sessionId));
+		const parentProbe = await probeFrame(tab, parent.frameId === listed[0]?.frameId ? undefined : bindFrame(parent), sessionId);
+		if (!parentProbe || listed.length >= MAX_FRAMES || parentProbe.iframes.length !== siblings.length) return undefined;
+		return matchIframes(siblings, probes, parentProbe.iframes, parent.url);
+	}
+
+	/** Why pw --ext must not read or act in this frame, or undefined when it may. Phi checks run only when phiSites is given. */
+	async function frameBlock(
+		sessionId: string,
+		tab: Pick<LiveTab, "url">,
+		frame: FrameInfo,
+		byId: ReadonlyMap<number, FrameInfo>,
+		phiSites?: readonly string[],
+	): Promise<string | undefined> {
+		const url = effectiveFrameUrl(frame, byId, tab.url);
+		if (!allowedPage(url) || mailbox(url)) return "not a page pw --ext may use";
+		if (phiSites && isPhiSite(url, phiSites)) return "protected site";
+		if (phiSites)
+			try {
+				await siteAllow?.assertCaptureAllowed(sessionId, url);
+			} catch (error) {
+				if (error instanceof PhiCaptureRefusedError) return "protected site";
+				throw error;
+			}
+		if (!(await control.allowed(sessionId, siteOf(url).key))) return "site not allowed for this session";
+		return undefined;
+	}
+
+	const frameGate: FrameGate = async ({ sessionId, tabId, frameId, phiSites }) => {
+		const tab = await api.tabs.get(tabId).catch(() => undefined);
+		const frames = await listFrames(api, tabId);
+		const frame = frames.find((entry) => entry.frameId === frameId);
+		if (!tab || !frame) return "frame is gone";
+		return (await frameBlock(sessionId, tab, frame, new Map(frames.map((entry) => [entry.frameId, entry])), phiSites ?? [])) ?? bindFrame(frame);
+	};
+
+	/** Builds the frame numbering and ambiguity flags off to the side and publishes them only when the snapshot succeeds; frame writes wait out the refresh. */
+	async function snapshotFrames(
+		tab: LiveTab,
+		unmasked: boolean,
+		secrets: string[],
+		context: PhiScoped<PwExtContext>,
+	): Promise<PwExtPageResult | Framed> {
+		frameRegistry.beginRefresh(tab.id);
+		try {
+			return await snapshotFramesRun(tab, unmasked, secrets, context);
+		} finally {
+			frameRegistry.endRefresh(tab.id);
+		}
+	}
+
+	async function snapshotFramesRun(
+		tab: LiveTab,
+		unmasked: boolean,
+		secrets: string[],
+		context: PhiScoped<PwExtContext>,
+	): Promise<PwExtPageResult | Framed> {
+		const listed = await listFrames(api, tab.id);
+		const frames: FrameInfo[] = listed.length > 0 ? listed : [{ frameId: 0, parentFrameId: -1 }];
+		const byId = new Map(frames.map((frame) => [frame.frameId, frame]));
+		const reasons: (string | undefined)[] = [];
+		for (const [n, frame] of frames.entries()) {
+			const parent = frames.findIndex((entry) => entry.frameId === frame.parentFrameId);
+			reasons[n] =
+				n === 0
+					? undefined
+					: reasons[parent]
+						? "inside a frame that was not read"
+						: await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
+		}
+		const frameGrants = await Promise.all(
+			frames.map((frame, n) =>
+				n === 0 || reasons[n]
+					? undefined
+					: grants.activeFrame(context.sessionId, { url: effectiveFrameUrl(frame, byId, tab.url), groupId: tab.groupId }),
+			),
+		);
+		const bound = (n: number) => (n === 0 ? undefined : bindFrame(frames[n] as FrameInfo));
+		const results = await Promise.all(
+			frames.map((_, n) =>
+				n === 0
+					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets, { sessionId: context.sessionId })
+					: reasons[n]
+						? undefined
+						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, bound(n), frameGrants[n] !== undefined, secrets, { sessionId: context.sessionId }).catch(
+								(error: unknown) => {
+									if (error instanceof Refusal) throw error;
+									return undefined;
+								},
+							),
+			),
+		);
+		const top = results[0];
+		if (!top || !("tree" in top)) return top ?? { error: "The page returned an unexpected result." };
+		const probed = new Map<number, FrameProbe | undefined>(
+			frames.length === 1
+				? []
+				: await Promise.all(
+				frames.map(async (frame, n) => [frame.frameId, reasons[n] ? undefined : await probeFrame(tab, n === 0 ? (frames[0]?.documentId ? bindFrame(frames[0] as FrameInfo) : undefined) : bound(n), context.sessionId)] as const),
+			),
+		);
+		const fresh = await Promise.all(
+			frames.map((frame, n) =>
+				n === 0 || reasons[n]
+					? undefined
+					: grants.activeFrame(context.sessionId, { url: effectiveFrameUrl(frame, byId, tab.url), groupId: tab.groupId }),
+			),
+		);
+		const clean1 = (text: string, n: number) =>
+			clean(text, { unmasked: n === 0 ? unmasked : fresh[n] !== undefined && frameGrants[n] !== undefined, secrets });
+		const snapshots = results.map((result, n) =>
+			result && "tree" in result ? { tree: clean1(result.tree, n), text: clean1(result.text, n) } : undefined,
+		);
+		const texts: string[] = [];
+		const guessed = new Set<number>();
+		const placement = new Map<number, { parentFrameId: number; index: number }>();
+		const treeOf = (n: number): string => {
+			const children = frames.filter((frame, index) => index > 0 && frame.parentFrameId === frames[n]?.frameId);
+			const probe = probed.get((frames[n] as FrameInfo).frameId);
+			const matched = probe ? matchIframes(children, probed, probe.iframes, frames[n]?.url) : undefined;
+			const paired = matched?.paired;
+			for (const [index, frameId] of paired ?? []) placement.set(frameId, { parentFrameId: (frames[n] as FrameInfo).frameId, index });
+			for (const frameId of matched?.tied ?? []) guessed.add(frameId);
+			for (const frameId of matched?.redirectable ?? []) guessed.add(frameId);
+			if (!matched && children.length > 1) for (const child of children) guessed.add(child.frameId);
+			return (snapshots[n]?.tree ?? "")
+				.split("\n")
+				.flatMap((line) => {
+					const marked = /^(\s*- iframe.*?) \[frame=(\d+)\]$/.exec(line);
+					if (!marked) return [line];
+					const at = Number(marked[2]);
+					const frameId = paired ? paired.get(at) : children[at]?.frameId;
+					const child = frames.findIndex((frame) => frame.frameId === frameId);
+					if (child < 1) return [marked[1] as string];
+					if (reasons[child]) return [`${marked[1]} [not read: ${reasons[child]}]`];
+					const shown = snapshots[child];
+					if (!shown) return [marked[1] as string];
+					if (shown.text) texts.push(`[frame f${child}]\n${shown.text}`);
+					const inner = treeOf(child);
+					const label = guessed.has((frames[child] as FrameInfo).frameId) ? `${marked[1]} [ambiguous frame: read only]` : (marked[1] as string);
+					if (!inner) return [label];
+					const pad = `${/^\s*/.exec(line)?.[0] ?? ""}  `;
+					return [`${label}:`, ...inner.split("\n").map((row) => pad + row)];
+				})
+				.join("\n");
+		};
+		const tree = treeOf(0);
+		const ambiguous = new Set(guessed);
+		for (const frame of frames) if (ambiguous.has(frame.parentFrameId)) ambiguous.add(frame.frameId);
+		frameRegistry.remember(
+			tab.id,
+			frames.map((frame) => frame.frameId),
+			ambiguous,
+			placement,
+		);
+		return {
+			tree: tree.slice(0, MAX_SNAPSHOT_TREE_CHARS),
+			text: [snapshots[0]?.text ?? "", ...texts].filter(Boolean).join("\n\n").slice(0, MAX_SNAPSHOT_TEXT_CHARS),
+			cleaned: true,
+		};
+	}
+
+	type Destination =
+		| { ok: true; frame: FrameBinding | undefined; target: string; url: string; grant?: UnmaskGrant }
+		| { ok: false; error: string };
+
+	/** Resolves a target to the document it lives in, after the frame checks; a frame grant is found, not asked for. */
+	async function destinationOf(
+		tab: LiveTab,
+		target: string,
+		context: PhiScoped<PwExtContext>,
+		write = true,
+	): Promise<Destination> {
+		const located = frameTarget(frameRegistry, tab.id, target, { write });
+		if (!located.ok) return { ok: false, error: located.error };
+		if (located.frameId === undefined) return { ok: true, frame: undefined, target, url: tab.url as string };
+		const notFound = { ok: false as const, error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
+		const frames = await listFrames(api, tab.id);
+		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
+		const frame = byId.get(located.frameId);
+		if (!frame) return notFound;
+		const block = await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
+		if (block) return { ok: false, error: `${target} is in a frame pw --ext may not use (${block}). Nothing ran.` };
+		const url = effectiveFrameUrl(frame, byId, tab.url);
+		const grant = await grants.activeFrame(context.sessionId, { url, groupId: tab.groupId });
+		return { ok: true, frame: bindFrame(frame), target: located.target, url, ...(grant ? { grant } : {}) };
+	}
+
+	/** True while the tab is still the agent's, in the same group and on the same page, as when it was validated. */
+	async function stillOwned(tab: LiveTab, sessionId: string): Promise<boolean> {
+		const live = await api.tabs.get(tab.id).catch(() => undefined);
+		return (
+			live !== undefined &&
+			live.groupId === tab.groupId &&
+			live.url === tab.url &&
+			(await agentTabs.owns({ sessionId, tabId: tab.id }))
+		);
+	}
+
+	/** Asks the person to let the agent fill a password in this frame; the grant covers the frame's own origin only. */
+	async function askFrameUnmask(
+		tab: LiveTab,
+		frame: FrameBinding,
+		url: string,
+		context: PhiScoped<PwExtContext>,
+	): Promise<UnmaskGrant | undefined> {
+		const origin = new URL(url).origin;
+		const answer = await (approvals ?? browserApprovals()).request({
+			title: "Let the agent fill a password in an iframe?",
+			origin,
+			lines: [
+				`Iframe: ${origin}`,
+				`Top page: ${new URL(tab.url as string).origin}`,
+				`Agent: ${context.agentIdentity}`,
+				`Tab group: ${groupTitle(context)}`,
+				`Lets the agent fill password fields inside this iframe, from a value it never echoes. The password goes to ${origin}.`,
+				"Shows email addresses in pw --ext output from this iframe's site. It does not reach the top page or other frames.",
+				`Ends in ${PW_EXT_UNMASK_DEFAULT_MINUTES} minutes, on pw --ext unmask --off, or when the agent's tab group closes.`,
+			],
+		});
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		if (answer !== "allow") return undefined;
+		await assertTargetUnchanged(tab, frame, origin);
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		const granted: UnmaskGrant = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000, frame: true };
+		await grants.grant(context.sessionId, granted);
+		return granted;
+	}
+
+	/** After an approval: the tab is still in its group on its page, and a frame is still the same document on the same origin. */
+	async function assertTargetUnchanged(tab: LiveTab, frame: FrameBinding | undefined, origin: string): Promise<void> {
+		const live = await api.tabs.get(tab.id).catch(() => undefined);
+		let stillThere = live !== undefined && live.groupId === tab.groupId && live.url === tab.url;
+		if (stillThere && frame !== undefined) {
+			const listed = await listFrames(api, tab.id);
+			const same = listed.find((entry) => entry.frameId === frame.frameId && entry.documentId === frame.documentId);
+			const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
+			stillThere = same !== undefined && new URL(effectiveFrameUrl(same, byId, live?.url)).origin === origin;
+		}
+		if (!stillThere) throw new Refusal("The page changed while the approval was open; nothing was filled. Retry.");
+	}
+
+	/**
+	 * Asks the person for one fill of a credential into a site that is not the credential's own, naming both sites,
+	 * on every fill. The answer stores no grant; it covers this one fill for two minutes at most.
+	 */
+	async function askExtraSite(
+		tab: LiveTab,
+		where: { frame: FrameBinding | undefined; url: string },
+		context: PhiScoped<PwExtContext>,
+		credential: { site: string; into: string },
+	): Promise<{ until: number } | undefined> {
+		const origin = new URL(where.url).origin;
+		const answer = await (approvals ?? browserApprovals()).request({
+			title: `Fill the password for ${credential.site} into ${credential.into}?`,
+			origin,
+			lines: [
+				`Password for: ${credential.site}`,
+				`Fill into: ${credential.into}`,
+				...(where.frame === undefined
+					? [`Page: ${origin}`]
+					: [`Iframe: ${origin}`, `Top page: ${new URL(tab.url as string).origin}`]),
+				`Agent: ${context.agentIdentity}`,
+				`Tab group: ${groupTitle(context)}`,
+				`The password for ${credential.site} goes to ${origin}, once, from a value the agent never sees. You are asked again for every fill.`,
+			],
+		});
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		if (answer !== "allow") return undefined;
+		await assertTargetUnchanged(tab, where.frame, origin);
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		return { until: now() + EXTRA_SITE_FILL_MS };
+	}
+
+	/** The frame that holds the focus, followed through iframes, after the same frame checks a pointer target gets. */
+	async function focusedDestination(tab: LiveTab, context: PhiScoped<PwExtContext>): Promise<Destination> {
+		const uncertain = (why: string): Destination => ({ ok: false, error: `${why} The keys go to the focused element, so nothing was sent.` });
+		let frame: FrameBinding | undefined;
+		for (let hops = 0; hops <= MAX_FRAMES; hops++) {
+			const listed = await listFrames(api, tab.id);
+			const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
+			const here = frame === undefined ? (listed[0] ?? { frameId: 0, parentFrameId: -1, url: tab.url }) : byId.get(frame.frameId);
+			if (!here) return uncertain("The focused frame is gone.");
+			const block = await frameBlock(context.sessionId, tab, here, byId, context.phiSites);
+			if (block) return { ok: false, error: `The focus is in a frame pw --ext may not use (${block}). Nothing was sent.` };
+			const injected = await guardedInject(
+				{ tabs: api.tabs, agentTabs },
+				liveCheck(tab, context.sessionId),
+				() =>
+					api.scripting.executeScript({
+						target: inFrame(tab.id, frame),
+						func: pwExtFocusedFrame as never,
+						args: [frame === undefined ? (tab.url ?? null) : frame.url || null],
+					}),
+			);
+			if (!injected.ok) {
+				if (injected.canceled) throw new Refusal(STOPPED_WORK);
+				return { ok: false, error: injected.error };
+			}
+			const seen = injected.value[0]?.result as { inner: number | null } | { error: string } | undefined;
+			if (!seen || !("inner" in seen)) return { ok: false, error: seen && "error" in seen ? seen.error : "The page returned an unexpected result." };
+			if (seen.inner === null)
+				return frame === undefined
+					? { ok: true, frame: undefined, target: "", url: tab.url as string }
+					: { ok: true, frame, target: "", url: effectiveFrameUrl(here, byId, tab.url) };
+			const skip = new Set<number>();
+			for (const sibling of listed.filter((entry) => entry.parentFrameId === here.frameId))
+				if (await frameBlock(context.sessionId, tab, sibling, byId, context.phiSites)) skip.add(sibling.frameId);
+			const matched = await pairedChildren(tab, listed, here, context.sessionId, skip);
+			const child = matched?.paired.get(seen.inner);
+			const info = child === undefined ? undefined : byId.get(child);
+			if (!matched || !info || matched.tied.has(info.frameId) || matched.redirectable.has(info.frameId))
+				return uncertain("pw --ext cannot tell which iframe holds the focus, or the frame list is incomplete.");
+			frame = bindFrame(info);
+		}
+		return uncertain("The focus is nested too deep.");
+	}
+
+	type TrustedVerb = "click" | "dblclick" | "hover" | "mousewheel" | "type" | "press";
+
+	/**
+	 * Sends real input through chrome.debugger for one action. The debugger is attached only for this action, is used for
+	 * Input.dispatchMouseEvent, Input.dispatchKeyEvent and Input.insertText and for nothing else, and is detached in finally.
+	 * Every step reruns the tab, grant, frame and abort checks through guardedInject.
+	 */
+	async function trustedAction(
+		request: PwExtRequest,
+		tab: LiveTab,
+		context: PhiScoped<PwExtContext>,
+		signal: AbortSignal | undefined,
+	): Promise<PwExtResult> {
+		const refuse = async (error: string): Promise<PwExtResult> => ({
+			ok: false,
+			error: clean(error, { secrets: await grants.secrets(context.sessionId).catch(() => []) }),
+		});
+		const kind = request.verb as TrustedVerb;
+		const inputKind = kind === "type" || kind === "press" ? "keyboard" : "mouse";
+		const pointer = request.target !== undefined && inputKind === "mouse";
+		let where: Destination = { ok: true, frame: undefined, target: "", url: tab.url as string };
+		if (pointer) where = await destinationOf(tab, request.target as string, context, true);
+		else if (inputKind === "keyboard") where = await focusedDestination(tab, context);
+		if (!where.ok) return refuse(where.error);
+		const isFrame = where.frame !== undefined;
+		const origin = new URL(where.url).origin;
+		const approved = async () =>
+			(await grants.activeTrusted(context.sessionId, { url: where.url, groupId: tab.groupId, frame: isFrame, kind: inputKind })) !== undefined;
+
+		if (!(await approved())) {
+			const answer = await (approvals ?? browserApprovals()).request({
+				title: `Allow real ${inputKind.toUpperCase()} input on ${origin}?`,
+				origin,
+				lines: [
+					`Agent: ${context.agentIdentity}`,
+					`Session: ${context.sessionId}`,
+					`Tab group: ${groupTitle(context)}`,
+					isFrame ? `Iframe: ${origin} (top page ${new URL(tab.url as string).origin})` : `Page: ${origin}`,
+					"Chrome will show a bar that says a debugger is attached, for the few moments each action takes.",
+					inputKind === "mouse"
+						? "Covers clicks, double clicks, hover and the wheel, sent as if you did them. It never reads page data."
+						: "Covers typed text and key presses, sent as if you did them. It never reads page data.",
+					"Ends on pw --ext trusted --off, on unmask --off, or when the agent's tab group closes.",
+				],
+			});
+			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
+			if (answer !== "allow")
+				return refuse(`Real ${inputKind} input on ${origin} was not allowed; nothing was sent. Ask the person, then run the command again.`);
+			await assertTargetUnchanged(tab, where.frame, origin);
+			await grants.grant(context.sessionId, {
+				origin,
+				groupId: tab.groupId ?? -1,
+				until: now() + TRUSTED_GRANT_MS,
+				trusted: inputKind,
+				...(isFrame ? { frame: true as const } : {}),
+			});
+		}
+		const debuggerApi = api.debugger;
+		if (!debuggerApi) return refuse(NO_DEBUGGER);
+
+		const topInfo: FrameInfo = { frameId: 0, parentFrameId: -1, url: tab.url as string };
+		const holds = async (): Promise<boolean> => {
+			if (!(await approved())) return false;
+			if (where.ok && where.frame) {
+				const gated = await frameGate({ sessionId: context.sessionId, tabId: tab.id, frameId: where.frame.frameId, phiSites: context.phiSites });
+				return typeof gated !== "string" && gated.documentId === where.frame.documentId;
+			}
+			return (await frameBlock(context.sessionId, tab, topInfo, new Map(), context.phiSites)) === undefined;
+		};
+		const check = {
+			tabId: tab.id,
+			sessionId: context.sessionId,
+			...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+			...(tab.url === undefined ? {} : { url: tab.url }),
+			...(signal ? { signal } : tab.signal ? { signal: tab.signal } : {}),
+			holds,
+			heldError: TRUSTED_DENIED,
+		};
+		const stepped = async <T>(
+			inject: () => Promise<T>,
+			before?: () => Promise<string | undefined>,
+		): Promise<{ ok: true; value: T } | { ok: false; error: string }> => {
+			let refused: string | undefined;
+			const last = before
+				? {
+						...check,
+						holds: async () => {
+							refused = await before();
+							return refused === undefined && (await holds());
+						},
+					}
+				: check;
+			const injected = await guardedInject({ tabs: api.tabs, agentTabs }, last, inject);
+			return injected.ok ? injected : { ok: false, error: refused ?? injected.error };
+		};
+
+		let steps: Step[];
+		let label = "the focused element";
+		let localPoint: Point | undefined;
+		const ancestors: { parent: FrameBinding | undefined; index: number; point: Point; url: string | null }[] = [];
+		const hitCheck = async (): Promise<string | undefined> => {
+			if (!localPoint) return undefined;
+			const point = localPoint;
+			for (const level of ancestors) {
+				const seen = await stepped(() =>
+					api.scripting.executeScript({
+						target: inFrame(tab.id, level.parent),
+						func: pwExtHitTestIframe as never,
+						args: [level.index, level.point.x, level.point.y, level.url],
+					}),
+				);
+				if (!seen.ok) return seen.error;
+				const answer = seen.value[0]?.result as { ok: true } | { error: string } | undefined;
+				if (!answer || !("ok" in answer)) return answer && "error" in answer ? answer.error : "The page returned an unexpected result.";
+			}
+			const tested = await stepped(() =>
+				api.scripting.executeScript({
+					target: inFrame(tab.id, where.ok ? where.frame : undefined),
+					func: pwExtHitTest as never,
+					args: [(where as { target: string }).target, point.x, point.y, isFrame ? ((where as { frame: FrameBinding }).frame.url || null) : (tab.url ?? null)],
+				}),
+			);
+			if (!tested.ok) return tested.error;
+			const result = tested.value[0]?.result as { ok: true } | { error: string } | undefined;
+			return result && "ok" in result ? undefined : (result && "error" in result ? result.error : "The page returned an unexpected result.");
+		};
+		const pointInfo = async (x: number, y: number): Promise<{ desc: string } | { error: string }> => {
+			const seen = await stepped(() =>
+				api.scripting.executeScript({ target: inFrame(tab.id, undefined), func: pwExtPointInfo as never, args: [x, y, tab.url ?? null] }),
+			);
+			if (!seen.ok) return { error: seen.error };
+			const info = seen.value[0]?.result as { vw: number; vh: number; desc: string; overFrame: boolean } | { error: string } | undefined;
+			if (!info || "error" in info) return { error: info && "error" in info ? info.error : "The page returned an unexpected result." };
+			if (!withinViewport({ x, y }, info)) return { error: `The point ${x},${y} is outside the top viewport (${info.vw}x${info.vh} CSS pixels); nothing was sent.` };
+			if (info.overFrame)
+				return { error: `The point ${x},${y} is over an iframe (${info.desc}); pw --ext does not aim real input into iframes by position. Use a ref inside it; nothing was sent.` };
+			return { desc: info.desc };
+		};
+		let aim: () => Promise<string | undefined> = async () => undefined;
+		if (inputKind === "keyboard")
+			aim = async () => {
+				const again = await focusedDestination(tab, context);
+				if (!again.ok) return again.error;
+				return again.frame?.frameId === (where.ok ? where.frame?.frameId : undefined) && again.frame?.documentId === (where.ok ? where.frame?.documentId : undefined)
+					? undefined
+					: "The focus moved to another frame; nothing was sent.";
+			};
+		try {
+			const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+			if (kind === "type") steps = [...typeSequence(request.text as string), ...(request.submit ? keySequence("Enter", mac) : [])];
+			else if (kind === "press") steps = keySequence(request.key as string, mac);
+			else if (request.at !== undefined) {
+				const [ax, ay] = request.at;
+				const placed = await pointInfo(ax, ay);
+				if ("error" in placed) return refuse(placed.error);
+				label = `at ${ax},${ay} (${placed.desc} in the top page)`;
+				aim = async () => (await pointInfo(ax, ay) as { error?: string }).error;
+				steps = kind === "mousewheel" ? wheelSequence({ x: ax, y: ay }, request.dx as number, request.dy as number) : mouseSequence(kind as "click" | "dblclick" | "hover", { x: ax, y: ay });
+			} else if (kind === "mousewheel" && request.target === undefined) {
+				const top = await probeFrame(tab, undefined, context.sessionId);
+				if (!top) return refuse("The page did not report its size; nothing was sent. Retry.");
+				const center = { x: top.w / 2, y: top.h / 2 };
+				const placed = await pointInfo(center.x, center.y);
+				if ("error" in placed) return refuse(placed.error);
+				aim = async () => (await pointInfo(center.x, center.y) as { error?: string }).error;
+				steps = wheelSequence(center, request.dx as number, request.dy as number);
+			}
+			else {
+				const found = await stepped(() =>
+					api.scripting.executeScript({
+						target: inFrame(tab.id, where.ok ? where.frame : undefined),
+						func: pwExtTrustedProbe as never,
+						args: [(where as { target: string }).target, isFrame ? ((where as { frame: FrameBinding }).frame.url || null) : (tab.url ?? null)],
+					}),
+				);
+				if (!found.ok) return refuse(found.error);
+				const probe = found.value[0]?.result as ProbeResult | undefined;
+				if (!probe || "error" in probe) return refuse(probe && "error" in probe ? probe.error : "The page returned an unexpected result.");
+				label = probe.label;
+				localPoint = { x: probe.x, y: probe.y };
+				const offsets: { left: number; top: number }[] = [];
+				let view = { vw: probe.vw, vh: probe.vh };
+				if (isFrame) {
+					const listed = await listFrames(api, tab.id);
+					const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
+					const topId = listed[0]?.frameId ?? 0;
+					let at = (where as { frame: FrameBinding }).frame.frameId;
+					for (let hops = 0; at !== topId; hops++) {
+						const placed = frameRegistry.placementOf(tab.id, at);
+						const parent = placed ? byId.get(placed.parentFrameId) : undefined;
+						if (!placed || !parent || hops >= 16) return refuse(`Ref ${request.target} is not placed in its parent frame. Run dg pw --ext snapshot again.`);
+						const again = await pairedChildren(tab, listed, parent, context.sessionId);
+						if (again?.redirectable.has(at))
+							return refuse(
+								`The iframe of ${request.target} cannot be told apart from an equal-sized sibling that a redirect could swap with it, so pw --ext will not aim real input at it; nothing was sent.`,
+							);
+						if (!again || again.paired.get(placed.index) !== at || again.tied.has(at))
+							return refuse(`The iframe of ${request.target} moved, can no longer be told apart, or has an incomplete frame list since the snapshot; nothing was sent. Run dg pw --ext snapshot again.`);
+						const rect = await stepped(() =>
+							api.scripting.executeScript({
+								target: inFrame(tab.id, parent.frameId === topId ? undefined : bindFrame(parent)),
+								func: pwExtIframeRect as never,
+								args: [placed.index, parent.frameId === topId ? (tab.url ?? null) : parent.url ? bindFrame(parent).url || null : null],
+							}),
+						);
+						if (!rect.ok) return refuse(rect.error);
+						const got = rect.value[0]?.result as IframeRect | { error: string } | null | undefined;
+						if (got && "error" in got) return refuse(got.error);
+						if (!got) return refuse("The parent frame changed; nothing was sent. Run dg pw --ext snapshot again.");
+						offsets.push(got);
+						ancestors.push({
+							parent: parent.frameId === topId ? undefined : bindFrame(parent),
+							index: placed.index,
+							point: topPoint({ x: probe.x, y: probe.y }, offsets),
+							url: parent.frameId === topId ? (tab.url ?? null) : bindFrame(parent).url || null,
+						});
+						view = { vw: got.vw, vh: got.vh };
+						at = placed.parentFrameId;
+					}
+				}
+				aim = hitCheck;
+				const at = topPoint({ x: probe.x, y: probe.y }, offsets);
+				if (!withinViewport(at, view)) return refuse(`${label} is not visible in the top viewport; nothing was sent.`);
+				steps = kind === "mousewheel" ? wheelSequence(at, request.dx as number, request.dy as number) : mouseSequence(kind as "click" | "dblclick" | "hover", at);
+			}
+		} catch (error) {
+			if (error instanceof Refusal) throw error;
+			return refuse(error instanceof Error ? error.message : "Trusted input failed before it sent anything.");
+		}
+
+		const covered = await aim();
+		if (covered) return refuse(covered);
+		const target = { tabId: tab.id };
+		const blocked = (error: unknown): string | undefined =>
+			error instanceof Error && /chrome-extension:\/\/|different extension/i.test(error.message) ? OTHER_EXTENSION_FRAME : undefined;
+		let attached: Awaited<ReturnType<typeof stepped<void>>>;
+		try {
+			attached = await stepped(() => debuggerApi.attach(target, "1.3"));
+		} catch (error) {
+			await debuggerApi.detach(target).catch(() => undefined);
+			return refuse(blocked(error) ?? (error instanceof Error ? error.message : "The browser would not attach the debugger."));
+		}
+		if (!attached.ok) return refuse(attached.error);
+		const held: Step[] = [];
+		let sentAny = false;
+		const stop = (error: string): Promise<PwExtResult> =>
+			refuse(
+				sentAny
+					? `${error.replace(/[;,]? ?nothing was sent\.?/gi, "").trim()} Part of the input was already sent; every key or button it held was released.`
+					: error,
+			);
+		try {
+			for (const [index, step] of steps.entries()) {
+				const sent = await stepped(async () => {
+					const release = releaseOf(steps, index);
+					if (release) held.push(release);
+					sentAny = true;
+					await debuggerApi.sendCommand(target, step.method, step.params);
+					if (isRelease(step)) held.splice(0, held.length, ...held.filter((entry) => entry !== step));
+				}, isRelease(step) ? undefined : aim);
+				if (!sent.ok) return await stop(sent.error);
+			}
+		} catch (error) {
+			return await stop(blocked(error) ?? (error instanceof Error ? error.message : "The browser refused the input."));
+		} finally {
+			for (const release of held.reverse()) await debuggerApi.sendCommand(target, release.method, release.params).catch(() => undefined);
+			await debuggerApi.detach(target).catch(() => undefined);
+		}
+		const done: Record<TrustedVerb, () => string> = {
+			click: () => `clicked ${label}`,
+			dblclick: () => `double-clicked ${label}`,
+			hover: () => `hovered ${label}`,
+			mousewheel: () => `scrolled the wheel by ${request.dx}, ${request.dy}${request.at !== undefined ? ` ${label}` : ""}`,
+			type: () => {
+				const count = [...(request.text as string)].length;
+				return `typed ${count} character${count === 1 ? "" : "s"}`;
+			},
+			press: () => `pressed ${request.key}`,
+		};
+		return ok(`### Result\n${done[kind]()} with real input`);
+	}
+
+	async function inPage(
+		tab: LiveTab,
+		action: PwExtPageAction,
+		unmasked: boolean,
+		secrets: string[],
+		context: PhiScoped<PwExtContext>,
+		validated?: Destination,
+	) {
+		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets, context);
+		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId });
+		const where = validated ?? (await destinationOf(tab, action.target, context, action.kind !== "count"));
+		if (!where.ok) return { error: where.error };
+		if (where.frame === undefined)
+			return runIn(tab, action, undefined, unmasked, secrets, {
+				sessionId: context.sessionId,
+				...(action.kind === "fill" && action.secret && unmasked ? { grant: {} } : {}),
+			});
+		let grant = where.grant;
+		if (action.kind === "fill" && action.secret && !grant) {
+			grant = await askFrameUnmask(tab, where.frame, where.url, context);
+			if (!grant) return { error: FRAME_UNMASK_DENIED };
+		}
+		const sent: PwExtPageAction =
+			action.kind === "fill"
+				? {
+						kind: "fill",
+						target: where.target,
+						value: action.value,
+						...(action.secret ? { secret: true, ...(grant ? { until: grant.until } : {}) } : {}),
+					}
+				: { ...action, target: where.target };
+		try {
+			const result = await runIn(tab, sent, where.frame, grant !== undefined, secrets, {
+				sessionId: context.sessionId,
+				...(action.kind === "fill" && action.secret ? { grant: { frameUrl: where.url } } : {}),
+			});
+			const stillGranted = await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId });
+			const frameUnmasked = grant !== undefined && stillGranted !== undefined;
+			if ("error" in result) return { error: namedBy(result.error, where.target, action.target), frameUnmasked };
+			if (!("detail" in result)) return result;
+			return { detail: result.detail, frameUnmasked };
+		} catch (error) {
+			if (error instanceof Refusal) throw error;
+			return { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
+		}
 	}
 
 	async function dialogs(
@@ -1037,19 +1848,47 @@ export function createPwExtHandler({
 		return state;
 	}
 
+	/** A MAIN-world injection into an agent tab; a tab of the person's own, which carries no session, is checked for abort only. */
 	async function inMain(
 		tab: LiveTab,
 		func: (...args: never[]) => unknown,
 		args: unknown[],
 	): Promise<unknown> {
-		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		const [frame] = await api.scripting.executeScript({
-			target: { tabId: tab.id },
-			world: "MAIN",
-			func,
-			args,
-		});
-		return frame?.result;
+		const injected = await guardedInject(
+			{ tabs: api.tabs, agentTabs },
+			{
+				tabId: tab.id,
+				...(tab.sessionId === undefined ? {} : { sessionId: tab.sessionId }),
+				...(tab.sessionId === undefined || tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+				...(tab.signal ? { signal: tab.signal } : {}),
+			},
+			() => api.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func, args }),
+		);
+		if (!injected.ok) {
+			if (injected.canceled) throw new Refusal(STOPPED_WORK);
+			throw new Refusal(injected.error);
+		}
+		return injected.value[0]?.result;
+	}
+
+	/** One line that turns screenshot pixels into the CSS pixels of the top viewport, which --at takes; empty when either size is unknown. */
+	async function screenshotScale(tabId: number, dataUrl: string): Promise<string[]> {
+		try {
+			const live = (await api.tabs.get(tabId)) as BrowserTab;
+			const bitmap = await (globalThis as { createImageBitmap?: (blob: Blob) => Promise<{ width: number; height: number; close?: () => void }> }).createImageBitmap?.(
+				await (await fetch(dataUrl)).blob(),
+			);
+			if (!bitmap) return [];
+			const [imageWidth, imageHeight] = [bitmap.width, bitmap.height];
+			bitmap.close?.();
+			if (!imageWidth || !imageHeight || !live.width || !live.height) return [];
+			const scale = Number((imageWidth / live.width).toFixed(3));
+			return [
+				`- Screenshot scale: the image is ${imageWidth}x${imageHeight} pixels and the viewport ${live.width}x${live.height} CSS pixels; divide image coordinates by ${scale} for --at`,
+			];
+		} catch {
+			return [];
+		}
 	}
 
 	function tabListing(rows: readonly AgentTab[], secrets: string[]): string {
@@ -1103,8 +1942,8 @@ export function createPwExtHandler({
 		if (!siteAllow?.openSite || !agentWindows) throw new Error("The agent window is not wired.");
 		if (mailbox(url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
 		if (signal.aborted) throw new Refusal(STOPPED_WORK);
-		if ((await siteAllow.openSite({ sessionId, url })) !== "allow")
-			throw new Refusal(`${SITE_REFUSED.deny}; the agent may not use ${siteOf(url).name}. Nothing ran.`);
+		const answer = await siteAllow.openSite({ sessionId, url });
+		if (answer !== "allow") throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${siteOf(url).name}. Nothing ran.`);
 		const windowId = await agentWindows.openAgentWindow(sessionId);
 		const [first] = await api.tabs.query({ windowId });
 		const tabId = first?.id;
@@ -1150,7 +1989,7 @@ export function createPwExtHandler({
 	async function run(
 		request: TabVerbRequest,
 		tab: LiveTab,
-		context: PwExtContext,
+		context: PhiScoped<PwExtContext>,
 		signal: AbortSignal | undefined,
 	): Promise<PwExtResult> {
 		const grant = await grants.active(context.sessionId, tab);
@@ -1187,7 +2026,7 @@ export function createPwExtHandler({
 	async function perform(
 		request: TabVerbRequest,
 		tab: LiveTab,
-		context: PwExtContext,
+		context: PhiScoped<PwExtContext>,
 		signal: AbortSignal | undefined,
 		grant: UnmaskGrant | undefined,
 		release: () => Promise<void>,
@@ -1220,8 +2059,8 @@ export function createPwExtHandler({
 			case "unmask": {
 				const origin = new URL(tab.url as string).origin;
 				if (request.off) {
-					const ended = await grants.revoke(context.sessionId, origin);
-					return ok(`### Result\n${ended ? "Ended the unmask" : "No unmask was active"} on ${origin}.`);
+					const ended = await grants.revokeGroup(context.sessionId, tab.groupId ?? -1);
+					return ok(`### Result\n${ended ? "Ended the unmask" : "No unmask was active"} on ${origin}, including any iframe grants of this tab group.`);
 				}
 				const minutes = request.minutes ?? PW_EXT_UNMASK_DEFAULT_MINUTES;
 				const answer = await (approvals ?? browserApprovals()).request({
@@ -1240,6 +2079,10 @@ export function createPwExtHandler({
 				const until = now() + minutes * 60_000;
 				await grants.grant(context.sessionId, { origin, groupId: tab.groupId ?? -1, until });
 				return ok(`### Result\nUnmasked on ${origin} until ${clock(until)}, approved in the browser.`);
+			}
+			case "trusted": {
+				const ended = await grants.revokeTrusted(context.sessionId, tab.groupId ?? -1);
+				return ok(`### Result\n${ended ? "Ended the trusted-input approvals" : "No trusted-input approval was active"} of this tab group.`);
 			}
 			case "open": {
 				if (signal?.aborted) return CANCELED;
@@ -1266,7 +2109,9 @@ export function createPwExtHandler({
 				);
 			}
 			case "upload": {
-				if (new URL(tab.url as string).protocol !== "https:")
+				const destination = await destinationOf(tab, request.target as string, context);
+				if (!destination.ok) return { ok: false, error: destination.error };
+				if (new URL(destination.url).protocol !== "https:")
 					return { ok: false, error: "pw --ext uploads files only to https pages." };
 				let blob: Blob;
 				try {
@@ -1288,8 +2133,8 @@ export function createPwExtHandler({
 					base64,
 					fileName: request.fileName as string,
 					fileType: request.fileType as string,
-				});
-				if ("error" in result) return failed(result.error);
+				}, false, [], context, destination);
+				if ("error" in result) return failed((result as { error: string }).error);
 				if (!("detail" in result))
 					return { ok: false, error: "The page returned an unexpected result." };
 				return shown([`### Result`, result.detail, ...page()].join("\n"));
@@ -1633,12 +2478,118 @@ export function createPwExtHandler({
 				const fitted = await fitPreviewDataUrl(captured);
 				if (!fitted.dataUrl)
 					return { ok: false, error: `Screenshot failed: ${fitted.reason}.` };
-				return ok(pageLines(tab, false, secrets).join("\n"), fitted.dataUrl);
+				return ok([...pageLines(tab, false, secrets), ...(await screenshotScale(tab.id, fitted.dataUrl))].join("\n"), fitted.dataUrl);
 			}
 			default: {
+				if (request.verb === "fill" && request.credential !== undefined) {
+					const ref = parsePwExtCredentialRef(request.credential);
+					const where = await destinationOf(tab, request.target as string, context);
+					if (!where.ok) return failed(where.error);
+					const origin = new URL(where.url).origin;
+					if (!httpsOrLoopback(where.url))
+						return failed(`${request.target} is on ${origin}, which is not https. pw --ext fills a stored credential only into https pages, or http on localhost. Nothing was filled.`);
+					const targetSite = credentialSite(where.url);
+					if (!targetSite) return failed(`${request.target} is on ${origin}, which has no site a credential can bind to. Nothing was filled.`);
+					const extra = targetSite !== ref.site;
+					if (extra)
+						try {
+							await context.readCredential({ name: request.credential, site: targetSite, check: true });
+						} catch (error) {
+							const reason = error instanceof Error ? error.message : "dg daemon refused the check.";
+							return failed(`${clip(reason, 300)} The target is ${origin}. Nothing was filled.`);
+						}
+					let held: { until: number } | undefined;
+					if (extra) {
+						held = await askExtraSite(tab, where, context, { site: ref.site, into: targetSite });
+						if (!held) return failed(EXTRA_SITE_DENIED);
+					} else {
+						held = where.frame === undefined ? grant : where.grant;
+						if (!held) {
+							if (where.frame === undefined) return failed(TOP_UNMASK_FIRST);
+							held = await askFrameUnmask(tab, where.frame, where.url, context);
+							if (!held) return failed(FRAME_UNMASK_DENIED);
+						}
+					}
+					if (signal?.aborted) return CANCELED;
+					if (await isStopped(context.sessionId)) return STOPPED;
+					let value: string;
+					try {
+						value = await context.readCredential({ name: request.credential, site: targetSite });
+					} catch (error) {
+						return failed(clip(error instanceof Error ? error.message : "dg daemon refused the read.", 300));
+					}
+					if (isPwExtSecretTooShort(value)) return failed(SECRET_TOO_SHORT);
+					const liveTab = await api.tabs.get(tab.id).catch(() => undefined);
+					if (!liveTab || !(await stillOwned(tab, context.sessionId))) return failed(TAB_CHANGED);
+					const stillHeld = extra
+						? now() < held.until
+							? held
+							: undefined
+						: where.frame === undefined
+							? await grants.active(context.sessionId, liveTab)
+							: await grants.activeFrame(context.sessionId, { url: where.url, groupId: liveTab.groupId });
+					if (!stillHeld) return failed(UNMASK_ENDED);
+					held = stillHeld;
+					if (signal?.aborted) return CANCELED;
+					const hold = holdFill(context.sessionId, value);
+					let kept = false;
+					try {
+						const reserved = await grants.reserve(context.sessionId, value);
+						if (reserved === "full") return failed(SECRETS_FULL);
+						const masks = [...hidden, value];
+						const bad = async (text: string): Promise<PwExtResult> => ({
+							ok: false,
+							error: clean(text, {
+								unmasked:
+									where.frame === undefined
+										? unmasked
+										: (await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId })) !== undefined,
+								secrets: masks,
+							}),
+						});
+						const drop = async () => {
+							if (reserved === "added" && hold.alone()) await grants.release(context.sessionId, value);
+						};
+						if (signal?.aborted) {
+							await drop();
+							return CANCELED;
+						}
+						let result: PwExtPageResult;
+						try {
+							result = await runIn(
+								tab,
+								{ kind: "fill", target: where.target, value, secret: true, until: held.until },
+								where.frame,
+								true,
+								masks,
+								{ sessionId: context.sessionId, ...(extra ? {} : { grant: where.frame === undefined ? {} : { frameUrl: where.url } }) },
+							);
+						} catch (error) {
+							kept = true;
+							throw error;
+						}
+						if ("error" in result) {
+							await drop();
+							return await bad(namedBy(result.error, where.target, request.target as string));
+						}
+						if (!("detail" in result)) {
+							kept = true;
+							return await bad("The page returned an unexpected result.");
+						}
+						kept = true;
+						return {
+							ok: true,
+							data: { text: clean([`### Result`, result.detail, ...page()].join("\n"), { unmasked, secrets: masks }) },
+						};
+					} finally {
+						hold.done(kept);
+					}
+				}
 				const action: PwExtPageAction =
 					request.verb === "click" || request.verb === "count"
 						? { kind: request.verb, target: request.target as string }
+						: request.verb === "pick"
+							? { kind: "pick", target: request.target as string, option: request.value as string, ...(request.trusted ? { handOff: true } : {}) }
 						: request.verb === "fill"
 							? {
 									kind: "fill",
@@ -1663,10 +2614,42 @@ export function createPwExtHandler({
 								return undefined;
 							})
 						: undefined;
-				const result = await inPage(tab, action, unmasked, hidden);
+				const result = await inPage(tab, action, unmasked, hidden, context);
+				if ("pickRef" in result) {
+					const framed = FRAME_REF.exec(request.target as string);
+					const optionTarget = framed ? `f${framed[1]}${result.pickRef}` : result.pickRef;
+					return trustedAction({ verb: "click", target: optionTarget, trusted: true } as PwExtRequest, tab, context, signal);
+				}
 				if ("error" in result) {
 					await release();
-					return failed(result.error);
+					const failure = result as { error: string; frameUnmasked?: boolean };
+					return failure.frameUnmasked === undefined
+						? failed(failure.error)
+						: { ok: false, error: clean(failure.error, { unmasked: failure.frameUnmasked, secrets: hidden }) };
+				}
+				if (isFrameDetail(result)) {
+					const text = [
+						clean(grant ? `${unmaskLine(grant)}\n### Result` : "### Result", { unmasked, secrets: hidden }),
+						clean(result.detail, { unmasked: result.frameUnmasked, secrets: hidden }),
+						clean(page().join("\n"), { unmasked, secrets: hidden }),
+					].join("\n");
+					return { ok: true, data: { text: cap(text) } };
+				}
+				if (isFramed(result)) {
+					const head = [...page(), ...dialogNotice(seen, { unmasked, secrets }), "### Snapshot"].join("\n");
+					return {
+						ok: true,
+						data: {
+							text: cap(
+								[
+									clean(grant ? `${unmaskLine(grant)}\n${head}` : head, { unmasked, secrets: hidden }),
+									result.tree,
+									"### Visible text",
+									result.text,
+								].join("\n"),
+							),
+						},
+					};
 				}
 				if ("tree" in result)
 					return shown(
@@ -1676,7 +2659,7 @@ export function createPwExtHandler({
 							"### Snapshot",
 							result.tree,
 							"### Visible text",
-							result.text,
+							(result as { text: string }).text,
 						].join("\n"),
 					);
 				if ("detail" in result)
@@ -1880,8 +2863,13 @@ export function createPwExtHandler({
 		});
 	}
 
-	async function runModule(request: ModuleRequest, sessionId: string): Promise<PwExtResult> {
-		const at = { sessionId };
+	async function runModule(
+		request: ModuleRequest,
+		sessionId: string,
+		signal?: AbortSignal,
+		phiSites?: readonly string[],
+	): Promise<PwExtResult> {
+		const at = { sessionId, ...(signal ? { signal } : {}), ...(phiSites ? { phiSites } : {}) };
 		if ((NAVIGATION_VERBS as readonly string[]).includes(request.verb)) return navigation(request as never, at);
 		if ((POINTER_VERBS as readonly string[]).includes(request.verb)) return pointer(request as never, at);
 		if ((INPUT_VERBS as readonly string[]).includes(request.verb)) return input(request, at);
@@ -1912,13 +2900,19 @@ export function createPwExtHandler({
 			if (!live || live.groupId !== tab.groupId || !(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })))
 				throw new Refusal(SELECTED_GONE);
 			if (live.url !== tab.url) throw new Refusal("The page changed while the site question was open; nothing ran. Retry.");
+			if (request.trusted === true) {
+				tab.signal = signal;
+				tab.sessionId = context.sessionId;
+				if (signal.aborted) return CANCELED;
+				return trustedAction(request, tab, context, signal);
+			}
 		}
 		if (PAGE_DATA_VERBS.has(request.verb)) {
 			const tab = await resolveTab(request, context.sessionId);
 			if (tab?.url) await assertPageDataAllowed(context.sessionId, tab.url, context.phiSites);
 		}
 		if (signal.aborted) return CANCELED;
-		const result = await runModule(request, context.sessionId);
+		const result = await runModule(request, context.sessionId, signal, context.phiSites);
 		const options = { secrets: await grants.secrets(context.sessionId).catch(() => []) };
 		return result.ok
 			? { ok: true, data: { ...result.data, text: clean(result.data.text, options) } }
@@ -1968,7 +2962,9 @@ export function createPwExtHandler({
 		}
 		if (PAGE_DATA_VERBS.has(request.verb)) await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 		tab.signal = signal;
+		tab.sessionId = context.sessionId;
 		if (signal.aborted) return CANCELED;
+		if (request.trusted === true && request.verb !== "pick") return trustedAction(request, tab, context, signal);
 		return run(request, tab, context, signal);
 	}
 

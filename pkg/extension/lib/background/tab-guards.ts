@@ -47,7 +47,7 @@ export const notInGroup = (tabId: number) =>
 export const discardedTab = (tabId: number) =>
 	`This agent's tab was discarded by the browser. Run pw --ext select ${tabId} again after it reloads.`;
 
-type TabState = { url?: string; incognito?: boolean; discarded?: boolean };
+type TabState = { url?: string; incognito?: boolean; discarded?: boolean; groupId?: number };
 type TabLookup<T extends TabState> = {
 	agentTabs: {
 		owns(agent: { sessionId: string; tabId: number }): Promise<boolean>;

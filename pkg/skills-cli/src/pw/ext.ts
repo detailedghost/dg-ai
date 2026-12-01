@@ -23,6 +23,7 @@ import {
 	isPwExtCliResult,
 	isPwExtSecretTooShort,
 	normalizeKey,
+	parsePwExtCredentialRef,
 	PW_EXT_MIN_SECRET_CHARS,
 	redactLiterals,
 	redactSecrets,
@@ -214,6 +215,8 @@ const POSITIONALS: Record<CliVerb, readonly string[]> = {
 	press: ["key"],
 	upload: ["target", "file"],
 	unmask: [],
+	trusted: [],
+	pick: ["target", "value"],
 	tools: [],
 	call: ["tool", "json-args"],
 	dialog: ["answer?"],
@@ -231,6 +234,7 @@ const OPTIONS = {
 	off: { type: "boolean" },
 	"value-env": { type: "string" },
 	"value-stdin": { type: "boolean" },
+	credential: { type: "string" },
 	text: { type: "string" },
 	filter: { type: "string" },
 	limit: { type: "string" },
@@ -246,6 +250,9 @@ const OPTIONS = {
 	from: { type: "string" },
 	path: { type: "string" },
 	submit: { type: "boolean" },
+	trusted: { type: "boolean" },
+	on: { type: "string" },
+	at: { type: "string" },
 } as const;
 const STAGED_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 
@@ -293,6 +300,9 @@ Write verbs (they change the page):
   fill <ref|selector> <text>  set one text, date or time field (YYYY-MM-DD, HH:MM), or pick a select option by value or label
   fill <ref|selector> --value-env NAME | --value-stdin
                           set a password or secret field during an unmask; the value never goes in argv or output
+  fill <ref|selector> --credential pw/<site>/<name>
+                          fill a password from a stored credential that is bound to the field's own site; the
+                          browser asks you first, and the agent never holds or sees the value
   press <key>             press a key on the focused element, such as Enter, Escape, Tab, ArrowDown, Backspace,
                           a or Shift+Tab; Enter in a form field submits the form when the page does not handle it
   upload <ref|selector> <file>  set one file on a file input (https pages only)
@@ -303,6 +313,16 @@ ${POINTER_HELP}
   check <ref|selector>    check a checkbox or radio button
   uncheck <ref|selector>  uncheck a checkbox
   type <text> [--submit]  type text into the focused element; --submit presses Enter after it
+  click|dblclick|hover <ref|selector>, mousewheel <dx> <dy> [--on <ref|selector>], type <text>, press <key> --trusted
+  click|dblclick|hover --trusted --at <x>,<y>, mousewheel <dx> <dy> --trusted --at <x>,<y>
+                          aim real input at a point instead of an element, in CSS pixels of the top viewport
+                          send real mouse and keyboard input (isTrusted) through the browser's debugger; the
+                          browser asks you once for mouse and once for keyboard input per site and session, and Chrome shows a
+                          debugging bar meanwhile; mousewheel aims at the viewport center unless --on names an element
+  trusted --off           end the trusted-input approvals of this tab group
+  pick <ref|selector> <option text> [--trusted]
+                          choose an option of an ARIA combobox (types the text, opens the list, clicks the
+                          option; exact name first, then case-insensitive) or of a native select
   keydown <key>           press and hold one key
   keyup <key>             release one key
 ${PAGE_USAGE}
@@ -326,6 +346,9 @@ ${STORAGE_USAGE}
                           inside a JSON value. Use it with dg credentials exec`;
 
 class ExtUsageError extends Error {}
+
+const AT_VERBS = ["click", "dblclick", "hover", "mousewheel"];
+const TRUSTED_VERBS = ["click", "dblclick", "hover", "mousewheel", "type", "press", "pick"];
 
 const MODULE_USAGE_ERRORS = [
 	NavigationUsageError,
@@ -438,10 +461,49 @@ function parseRequest(
 		);
 	const secretFill =
 		parsed.values["value-env"] !== undefined || parsed.values["value-stdin"] === true;
+	const credential = parsed.values.credential;
+	if (credential !== undefined && verb !== "fill")
+		throw new ExtUsageError("--credential works only with pw --ext fill.");
+	if (credential !== undefined && secretFill)
+		throw new ExtUsageError("pw --ext fill takes --credential, --value-env or --value-stdin, not both.");
+	if (credential !== undefined) {
+		try {
+			parsePwExtCredentialRef(credential);
+		} catch {
+			throw new ExtUsageError("pw --ext fill --credential takes a stored name such as pw/example.org/login.");
+		}
+	}
 	if (secretFill && verb !== "fill")
 		throw new ExtUsageError("--value-env and --value-stdin work only with pw --ext fill.");
-	if ((parsed.values.minutes !== undefined || parsed.values.off) && verb !== "unmask")
-		throw new ExtUsageError("--minutes and --off work only with pw --ext unmask.");
+	if (parsed.values.minutes !== undefined && verb !== "unmask")
+		throw new ExtUsageError("--minutes works only with pw --ext unmask.");
+	if (parsed.values.off && verb !== "unmask" && verb !== "trusted")
+		throw new ExtUsageError("--off works only with pw --ext unmask or trusted.");
+	if (parsed.values.trusted && !TRUSTED_VERBS.includes(verb))
+		throw new ExtUsageError(`--trusted works only with pw --ext ${TRUSTED_VERBS.join(", ")}.`);
+	const at = parsed.values.at;
+	if (at !== undefined) {
+		if (!AT_VERBS.includes(verb)) throw new ExtUsageError(`--at works only with pw --ext ${AT_VERBS.join(", ")}.`);
+		if (!parsed.values.trusted) throw new ExtUsageError("--at works only with --trusted.");
+		if (parsed.values.on !== undefined || (verb !== "mousewheel" && rest.length > 0) || (verb === "mousewheel" && rest.length > 2))
+			throw new ExtUsageError("--at takes no ref or selector.");
+		const point = /^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(at);
+		if (!point) throw new ExtUsageError("--at takes x,y in CSS pixels of the top viewport, such as --at 1371,622.");
+		const aimed: Record<string, unknown> = { verb, at: [Number(point[1]), Number(point[2])], trusted: true };
+		if (verb === "mousewheel") Object.assign(aimed, { dx: Number(rest[0]), dy: Number(rest[1]) });
+		if (parsed.values.tab !== undefined) aimed.tabId = tabIdOf(parsed.values.tab, "pw --ext --tab takes a tab id from pw --ext tabs.");
+		try {
+			return {
+				request: validatePwExtRequest(aimed),
+				...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
+			};
+		} catch (error) {
+			throw new ExtUsageError(error instanceof Error ? error.message : String(error));
+		}
+	}
+	if (parsed.values.on !== undefined && verb !== "mousewheel")
+		throw new ExtUsageError("--on works only with pw --ext mousewheel.");
+	if (verb === "trusted" && !parsed.values.off) throw new ExtUsageError("pw --ext trusted takes --off.");
 	if (parsed.values.submit && verb !== "type")
 		throw new ExtUsageError("--submit works only with pw --ext type.");
 	if (parsed.values.text !== undefined && (verb !== "dialog" || rest[0] !== "accept"))
@@ -463,6 +525,8 @@ function parseRequest(
 		throw new ExtUsageError("pw --ext dialog takes accept or dismiss.");
 	if (parsed.values.off && parsed.values.minutes !== undefined)
 		throw new ExtUsageError("pw --ext unmask takes --minutes or --off, not both.");
+	if (credential !== undefined && rest.length !== 1)
+		throw new ExtUsageError("pw --ext fill --credential takes a target only, never a value as an argument.");
 	if (secretFill && rest.length !== 1)
 		throw new ExtUsageError(
 			"pw --ext fill takes a secret only from --value-env or --value-stdin, never as an argument.",
@@ -473,10 +537,14 @@ function parseRequest(
 			: tabIdOf(parsed.values.tab, "pw --ext --tab takes a tab id from pw --ext tabs.");
 	if (isPwExtModuleVerb(verb))
 		return {
-			request: moduleRequest(verb, rest, tab, parsed.values.submit === true),
+			request: validatePwExtRequest({
+				...moduleRequest(verb, rest, tab, parsed.values.submit === true),
+				...(parsed.values.trusted ? { trusted: true } : {}),
+				...(parsed.values.on === undefined ? {} : { target: parsed.values.on }),
+			}),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
 		};
-	const names = secretFill ? ["target"] : POSITIONALS[verb as CliVerb];
+	const names = secretFill || credential !== undefined ? ["target"] : POSITIONALS[verb as CliVerb];
 	if (tab !== undefined && verb === "select")
 		throw new ExtUsageError("pw --ext select takes a tab id, not --tab.");
 	const required = names.filter((name) => !name.endsWith("?")).length;
@@ -549,6 +617,7 @@ function parseRequest(
 		secret = readSecret(parsed.values, source);
 		Object.assign(request, { value: secret, secret: true });
 	}
+	if (credential !== undefined) request.credential = credential;
 	if (verb === "unmask") {
 		if (parsed.values.off) request.off = true;
 		else {
@@ -563,6 +632,8 @@ function parseRequest(
 	}
 	if (parsed.values.text !== undefined) request.text = parsed.values.text;
 	if (verb === "network") Object.assign(request, networkOptions(parsed.values));
+	if (verb === "trusted") request.off = true;
+	if (parsed.values.trusted) request.trusted = true;
 	if (tab !== undefined) request.tabId = tab;
 	try {
 		return {

@@ -139,11 +139,15 @@ popup.
 | `new [url]` | write | Opens a new tab in the agent's group and selects it; with no URL it opens a blank tab |
 | `select <tabId>` | write | Makes a tab of the group the selected tab |
 | `close [tabId]` | write | Closes a tab of the group; the selected tab by default |
-| `click <ref or selector>` | write | Clicks one element |
+| `click <ref or selector>` | write | Clicks one element with the sequence a mouse sends: pointer and mouse over, enter and move, pointer and mouse down, focus unless the page cancels mousedown, up, then click, at the element's center. The events are synthetic, so a page that requires a trusted event does not react |
 | `fill <ref or selector> <text>` | write | Types into one text field key by key, so pages built on React and similar frameworks see each change. It replaces the old value and stops at `maxlength`. It sets a number, email or URL field in one step, or a date or time field (`date` as `YYYY-MM-DD`, `time` as `HH:MM`, plus `datetime-local`, `month` and `week`), or picks one `<select>` option by value, then label, then case-insensitive label. A multi-select is refused |
 | `press <key>` | write | Presses a key on the focused element, or on the page when nothing has focus: `Enter`, `Escape`, `Tab`, `ArrowDown`, `Backspace`, a plain character such as `a`, or a chord such as `Shift+Tab` or `Control+a`. Enter in a form field submits the form when the page does not handle the key |
 | `fill <ref or selector> --value-env NAME` | write | Sets a password or secret field in one step from the CLI environment variable `NAME`. Needs `unmask` |
 | `fill <ref or selector> --value-stdin` | write | Same, but reads the value from stdin. Needs `unmask` |
+| `fill <ref or selector> --credential pw/<site>/<name>` | write | Fills a password from a stored credential. The agent sends only the name and never holds the value. The credential's site must equal the field's own site, and the field's page or iframe needs an unmask grant, which the browser asks for |
+| `click`, `dblclick`, `hover <ref or selector>`, `mousewheel <dx> <dy> [--on <ref or selector>]`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session for real mouse input (click, dblclick, hover, wheel) and once for real keyboard input (type, press); Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
+| `click`, `dblclick`, `hover` with `--trusted --at <x>,<y>`; `mousewheel <dx> <dy> --trusted --at <x>,<y>` | write | Aims real input at a point instead of an element, in CSS pixels of the top viewport, for a control the page draws with no addressable element. `--at` needs `--trusted` and takes no ref or selector. The reply names what is at the point (tag, id, role and label only). A point outside the viewport, or over an iframe, frame, object or embed, is refused, and so is the untargeted wheel when its point is over one. The point is tested again before every command. `screenshot` prints the scale between its image pixels and these CSS pixels |
+| `trusted --off` | write | Ends the trusted-input approvals of the tab group |
 | `unmask [--minutes N]` | write | Asks you for a time-boxed unmask of the selected tab's origin. `N` is 1 to 60, default 15. `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input |
 | `call <tool> <json-args>` | write | Web MCP bridge: runs one WebMCP tool of the page under Web MCP approvals |
@@ -166,6 +170,20 @@ popup.
 
 Rules:
 
+- `snapshot` also reaches open shadow roots (refs work across them; closed ones
+  are out of scope) and lists every visible iframe, even one that the page nests
+  where the tree walk does not go. An iframe with no `src`, or one the page wrote
+  with script, is listed and paired like any other, and uses its parent's origin.
+- `snapshot` also lists the content of iframes, including cross-origin ones,
+  under their `- iframe` line. A ref inside the Nth iframe is `f<N>e<M>`, the
+  same form as plain `dg pw`. N counts frames from 1 in frame-tree order, parents before children.
+  `click`, `count`, `fill`, `upload`, `hover`, `dblclick`, `check` and
+  `uncheck` take these refs. `drag` does not. A ref comes from the last
+  snapshot of that tab. After a reload, or if the iframe is gone, take a new
+  snapshot. A CSS selector reaches the top document only. Frames that share an
+  address and a size, and so cannot be told apart, show
+  `[ambiguous frame: read only]`. Write verbs refuse refs inside them and `count`
+  still works.
 - Passing `--ext` gives the CLI the agent's tab group. The first verb on a new
   site in a session, `open` and `new` too, opens a small extension popup that
   asks you to allow that site for the session. Reads and writes both need it.
@@ -264,20 +282,55 @@ Rules:
 - While a grant holds, on that origin only and in that session's agent tab group
   only, email addresses show unmasked and `fill` may set a password or
   secret field. Tokens, API keys, JWTs and `password=` values stay masked.
-- The grant ends at its time, on `unmask --off`, or when the tab group changes
+- The grant ends at its time, on `unmask --off` (which ends the page grant and
+  every iframe grant of the tab group), or when the tab group changes
   or closes. It never covers a mailbox origin or a browser-internal page. An
   extension that does not list `unmask` in its `pwExtVerbs` handshake refuses the
   verb at once.
 - Each page reply under a grant starts with `### Unmask`, then
   `unmasked on <origin> until HH:MM (approved in the browser)`.
+- A password fill into an iframe has its own grant. When the ref is `f<N>e<M>`
+  and no grant holds for that iframe's origin, the browser asks you. The prompt
+  names the iframe origin and the top page. Approving covers that origin only,
+  not the top page or other origins, and a grant on the top page never covers
+  an iframe. Each frame is also checked for protected sites and allowed sites on
+  its own URL. A frame that fails is not read and shows `[not read: <reason>]`.
+- `fill <ref> --credential pw/<site>/<name>` is the path where the agent never
+  holds the password. You store it yourself with a hidden prompt, for example
+  `dg credentials set pw/<site>/<name>`. The CLI sends only the name: no env
+  variable, no stdin, no value argument. The extension refuses unless the name's
+  `<site>` is the registrable domain of the page or iframe that holds the field,
+  and the error names both sites. The field's page or iframe must be `https`, or
+  `http` on `localhost`, `127.0.0.1` or `[::1]`; any other `http` page is refused
+  before any ask or read. It then needs the unmask grant of that
+  document, asked of you as for an iframe.
+
+  To let one credential fill an iframe on another site, for example a
+  password for `example.com` into the LastPass "Add password" panel on
+  `lastpass.com` (a top page or an iframe), you list that site when you store it:
+  `dg credentials set pw/example.com/login --meta fillSites=lastpass.com`.
+  Use up to eight comma-separated registrable domains. Only `credentials set`
+  takes `fillSites`; an intake request that carries it is refused, so an agent
+  cannot choose it for a value you type. The daemon checks the target site
+  before it sends any value, and refuses a site that is neither the bound site
+  nor listed. For a listed site the browser asks you on every fill: "Fill the
+  password for example.com into lastpass.com?", with `Password for`, `Fill into`
+  and the page origin, or the iframe origin and the top page. A grant you gave
+  earlier does not skip that question, and the answer stores no grant: it covers
+  that one fill. A fill into the credential's own site keeps the usual rule: the
+  page needs `unmask`, and an iframe asks once. Only then the extension asks dg daemon
+  for that one value over the pairing link. The value goes to the page and is
+  masked everywhere else. The reply says only `filled <field>`. See
+  [ADR 0062](adr/0062-pw-ext-iframes-and-fill-from-a-stored-credential.md).
 - A secret value never goes in argv. Use `fill <target> --value-env NAME` or
   `--value-stdin`. The value must have at least 4 characters. It is removed from
   all output, and the result says only `filled <field>`. Without a grant, the
   refusal names `pw --ext unmask`.
 - If the dg session closes, or the CLI stops (Ctrl-C, SIGTERM or a closed
   socket), the request is canceled and nothing more runs.
-- There is no code execution of agent code: no `eval`, no `run-code`, and no
-  pw flags besides `--tab`. `call` runs the site's own WebMCP tool code, so it
+- The only way to run agent JavaScript is `eval`, which needs a site you have
+  already allowed. There is no `run-code`, and there are no pw flags besides
+  `--tab`. `call` runs the site's own WebMCP tool code, so it
   is a write verb. See [Web MCP](webmcp.md) for its approvals.
 - A page dialog never blocks a verb. When an agent tab starts to load, the
   extension puts a small shim over `alert`, `confirm` and `prompt` in that page.
@@ -391,6 +444,59 @@ Rules:
 See [ADR 0035](adr/0035-pw-ext-real-browser.md),
 [ADR 0041](adr/0041-pw-ext-unmask.md) and
 [ADR 0046](adr/0046-webmcp-approvals-apart-from-pw-ext.md).
+
+## Trusted input
+
+`--trusted` is opt in, per call. Without it nothing changes and the extension never touches the debugger.
+
+- The Chromium build lists `debugger` as a required permission, because Chrome does
+  not allow it as an optional one. Store users see its warning on install and
+  update. The guards are the per-call `--trusted` flag and the approval window
+  below. A browser without the debugger API (Firefox) fails the flag with a clear
+  error.
+- The window asks "Allow real MOUSE input on <origin>?" or "Allow real KEYBOARD
+  input on <origin>?" and names the agent, the session, the tab group, the origin
+  and the debugging bar. One Allow covers every verb of that kind: mouse covers
+  click, dblclick, hover and the wheel; keyboard covers type and press. You are
+  asked once per kind, site and session. A page and an iframe of one origin are
+  asked separately. A deny answers that real mouse (or keyboard) input on the
+  origin was not allowed and that nothing was sent. `trusted --off`, `unmask --off` and closing the tab
+  group end the approvals.
+- One action attaches the debugger, sends mouse events, key events or typed text,
+  and detaches. It uses nothing else of the debugger: no script evaluation, no
+  network, no page data.
+- A click is sent at the element's center in the top viewport. For an iframe the
+  extension adds the position of each iframe on the way up, borders and padding
+  included. It refuses an element that is not visible in the viewport after
+  scrolling, an iframe that is scaled, rotated, skewed or zoomed by CSS, an
+  iframe whose element moved or can no longer be told apart since the snapshot,
+  and an iframe that a redirect could swap with an equal-sized sibling (such
+  siblings are also read only for ordinary refs in `snapshot`). A
+  selector must match one element, in the page or in open shadow roots together.
+  Right before every mouse command it tests which element sits at the point,
+  through open shadow roots, and sends nothing when it is not the target or
+  inside it (`something covers the target`), or when it is an iframe, frame,
+  object or embed, which would take the input.
+- `type` and `press` go to the focused element. The extension follows the focus
+  through iframes to the frame that holds it, runs that frame's site and
+  protected-site checks, asks for keyboard input on that frame's origin, and
+  checks the focus again, after the debugger attached and right before each
+  command. It checks every frame on the way down before it probes it, reads
+  closed shadow roots where the browser allows, and sends nothing when it cannot
+  tell which frame holds the focus, when the frame list is incomplete, or when a
+  shadow host hides its content. The recheck runs only before a press (mouse
+  button, key down, typed text), never between a press and its release; if a
+  later step is refused, the extension still sends the release and the reply
+  says part of the input was sent.
+- Before the attach and before every command the extension checks again that the
+  tab is still the agent's, in its group and on its page, that the approval holds,
+  that the frame is still allowed (protected sites, allowed sites), and that the
+  request was not canceled.
+- While another extension shows a frame on the page, for example a password
+  manager's save prompt, Chrome refuses the debugger and `--trusted` answers that
+  it sent nothing. Close that frame and run the command again.
+- Chrome shows its "is debugging this browser" bar while the debugger is
+  attached. That bar is Chrome's and cannot be hidden.
 
 ## Security
 

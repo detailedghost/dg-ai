@@ -23,6 +23,9 @@ export type BrowserTab = {
 	discarded?: boolean;
 	autoDiscardable?: boolean;
 	lastAccessed?: number;
+	/** The tab's viewport in CSS pixels, as the browser reports it. */
+	width?: number;
+	height?: number;
 };
 
 export type AgentTabsBrowserApi = {

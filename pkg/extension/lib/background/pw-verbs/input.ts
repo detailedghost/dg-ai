@@ -1,5 +1,7 @@
 import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext-verbs/input";
 import type { BrowserTab } from "@/lib/background/agent-tabs";
+import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
+import { guardedInject } from "@/lib/background/inject-guard";
 import { guardedTab } from "@/lib/background/tab-guards";
 
 export type InputPageAction =
@@ -18,9 +20,9 @@ export type InputDeps = {
 		tabs: { get(tabId: number): Promise<BrowserTab> };
 		scripting: {
 			executeScript(injection: {
-				target: { tabId: number };
+				target: { tabId: number; frameIds?: number[]; documentIds?: string[] };
 				func: typeof pwExtInputAction;
-				args: [InputPageAction, string];
+				args: [InputPageAction, string | null];
 			}): Promise<{ result?: unknown }[]>;
 		};
 	};
@@ -46,32 +48,55 @@ function isPageResult(value: unknown): value is InputPageResult {
 }
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
-export function createInputHandler({ agentTabs, browserApi }: InputDeps) {
-	return async function handleInput(raw: unknown, { sessionId }: { sessionId: string }): Promise<InputResult> {
+export function createInputHandler({ agentTabs, browserApi, frames, frameGate }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
+	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
 			request = validate(raw);
 		} catch {
 			return { ok: false, error: "Unsupported pw --ext request." };
 		}
+		const { sessionId } = context;
 		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
-		const [frame] = await browserApi.scripting.executeScript({
-			target: { tabId },
-			func: pwExtInputAction,
-			args: [pageAction(request), tab.url],
-		});
+		const action = pageAction(request);
+		const ref = "target" in action ? action.target : undefined;
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true });
+		if (located && !located.ok) return { ok: false, error: located.error };
+		const frameId = located?.frameId;
+		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
+		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
+		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+		const sent = located && "target" in action ? { ...action, target: located.target } : action;
+		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
+		try {
+			injected = await guardedInject(
+				{ tabs: browserApi.tabs, agentTabs },
+				{ tabId, sessionId, url: tab.url, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), ...(context.signal ? { signal: context.signal } : {}) },
+				() =>
+					browserApi.scripting.executeScript({
+						target: inFrame(tabId, gated),
+						func: pwExtInputAction,
+						args: [sent, gated === undefined ? tab.url : gated.url || null],
+					}),
+			);
+		} catch (error) {
+			if (frameId === undefined) throw error;
+			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+		}
+		if (!injected.ok) return { ok: false, error: injected.error };
+		const [frame] = injected.value;
 		const result = frame?.result;
 		if (!isPageResult(result)) return { ok: false, error: "The page returned an unexpected result." };
 		return "error" in result
-			? { ok: false, error: result.error }
+			? { ok: false, error: located?.ok && ref !== undefined ? namedBy(result.error, located.target, ref) : result.error }
 			: { ok: true, data: { text: `### Result\n${result.detail}` } };
 	};
 }
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
-export function pwExtInputAction(action: InputPageAction, expectUrl: string): InputPageResult {
+export function pwExtInputAction(action: InputPageAction, expectUrl?: string | null): InputPageResult {
 	const doc = document;
 	const win = doc.defaultView as unknown as typeof globalThis & Record<symbol, unknown>;
 	const REFS = Symbol.for("dg.pwExt.refs");
@@ -131,6 +156,34 @@ export function pwExtInputAction(action: InputPageAction, expectUrl: string): In
 		return matches[0] as Element;
 	};
 
+	const pointerClick = (el: Element): void => {
+		(el as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+		const box = el.getBoundingClientRect();
+		const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+		const g = win as unknown as typeof globalThis;
+		const send = (type: string, init: Record<string, unknown> = {}): boolean => {
+			const base = { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y, view: win as unknown as Window, button: 0, buttons: 0, detail: 0, ...init };
+			const Ctor = type.startsWith("pointer") && g.PointerEvent ? g.PointerEvent : g.MouseEvent;
+			return el.dispatchEvent(new Ctor(type, Ctor === g.MouseEvent ? base : { pointerType: "mouse", isPrimary: true, ...base }));
+		};
+		const quiet = { bubbles: false, cancelable: false };
+		send("pointerover");
+		send("pointerenter", quiet);
+		send("mouseover");
+		send("mouseenter", quiet);
+		send("pointermove");
+		send("mousemove");
+		send("pointerdown", { buttons: 1, detail: 1 });
+		const notPrevented = send("mousedown", { buttons: 1, detail: 1 });
+		if (notPrevented) {
+			const focusable = el.closest("a[href],button,input,select,textarea,summary,[tabindex],[contenteditable='true']") as HTMLElement | null;
+			focusable?.focus?.({ preventScroll: true });
+		}
+		send("pointerup", { detail: 1 });
+		send("mouseup", { detail: 1 });
+		send("click", { detail: 1 });
+	};
+
 	const setChecked = (target: string, wanted: boolean): InputPageResult => {
 		const el = resolve(target);
 		if (typeof el === "string") return { error: el };
@@ -140,8 +193,7 @@ export function pwExtInputAction(action: InputPageAction, expectUrl: string): In
 		if (input.disabled) return { error: `${describe(el)} is disabled.` };
 		if (type === "radio" && !wanted) return { error: `${describe(el)} is a radio button; a radio button cannot be unchecked.` };
 		if (input.checked === wanted) return { detail: `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` };
-		input.scrollIntoView?.({ block: "center" });
-		input.click();
+		pointerClick(input);
 		if (input.checked !== wanted) return { error: `${describe(el)} did not change state; the page blocked it.` };
 		return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}` };
 	};
@@ -212,7 +264,7 @@ export function pwExtInputAction(action: InputPageAction, expectUrl: string): In
 		return { detail: down ? `pressed ${key} down on ${label}` : `released ${key} on ${label}` };
 	};
 
-	if (doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	if (typeof expectUrl === "string" && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	switch (action.kind) {
 		case "check":
 			return setChecked(action.target, true);

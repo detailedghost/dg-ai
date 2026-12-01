@@ -20,6 +20,8 @@ export type FakeTab = {
 	discarded?: boolean;
 	autoDiscardable?: boolean;
 	lastAccessed?: number;
+	width?: number;
+	height?: number;
 };
 
 export type FakeGroup = {
@@ -95,6 +97,18 @@ export function createLock() {
 	};
 }
 
+function assertSerializableArgs(args: unknown[] | undefined): void {
+	const bad = (value: unknown, topLevel: boolean): boolean => {
+		if (value === undefined) return topLevel;
+		if (value === null) return false;
+		if (typeof value === "function" || typeof value === "symbol" || typeof value === "bigint") return true;
+		if (Array.isArray(value)) return value.some((entry) => bad(entry, true));
+		if (typeof value === "object") return Object.values(value).some((entry) => bad(entry, false));
+		return false;
+	};
+	if (args?.some((arg) => bad(arg, true))) throw new Error("Value is unserializable.");
+}
+
 export function createFakeBrowser(
 	seed: {
 		windows?: FakeWindow[];
@@ -124,6 +138,9 @@ export function createFakeBrowser(
 		capture: "data:image/jpeg;base64,AAAA",
 		pendingActivations: [] as Array<{ tabId: number; windowId: number }>,
 		duringCapture: undefined as (() => void) | undefined,
+		debuggerLog: [] as { call: string; method?: string; params?: unknown }[],
+		onDebugger: undefined as ((entry: { call: string; method?: string }) => void | Promise<void>) | undefined,
+		frames: undefined as { frameId: number; parentFrameId: number; url?: string; documentId?: string }[] | undefined,
 		script: ((_details: unknown): unknown => undefined) as (
 			details: unknown,
 		) => unknown,
@@ -324,10 +341,33 @@ export function createFakeBrowser(
 				return { ...group };
 			}),
 		},
+		debugger: {
+			attach: mock(async (_target: { tabId: number }, _version: string) => {
+				state.debuggerLog.push({ call: "attach" });
+				await state.onDebugger?.({ call: "attach" });
+			}),
+			sendCommand: mock(async (_target: { tabId: number }, method: string, params?: Record<string, unknown>) => {
+				state.debuggerLog.push({ call: "sendCommand", method, params });
+				await state.onDebugger?.({ call: "sendCommand", method });
+				return {};
+			}),
+			detach: mock(async (_target: { tabId: number }) => {
+				state.debuggerLog.push({ call: "detach" });
+			}),
+		},
+		webNavigation: {
+			getAllFrames: mock(async (_details: { tabId: number }) => state.frames),
+		},
 		scripting: {
-			executeScript: mock(async (details: unknown) => [
-				{ frameId: 0, result: await state.script(details) },
-			]),
+			executeScript: mock(async (details: unknown) => {
+				assertSerializableArgs((details as { args?: unknown[] }).args);
+				return [
+				{
+					frameId: (details as { target?: { frameIds?: number[] } }).target?.frameIds?.[0] ?? 0,
+					result: await state.script(details),
+				},
+			];
+			}),
 		},
 		storage: {
 			local: {

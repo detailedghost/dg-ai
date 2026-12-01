@@ -7,7 +7,8 @@ const GROUP = 10;
 
 type Tab = { id: number; groupId: number; url: string; incognito?: boolean; discarded?: boolean };
 
-function harness(options: { tabs?: Tab[]; selected?: number; result?: unknown } = {}) {
+function harness(options: { tabs?: Tab[]; selected?: number; result?: unknown; onGet?: (call: number, tabs: Map<number, Tab>) => void } = {}) {
+	let gets = 0;
 	const tabs = new Map((options.tabs ?? [{ id: 7, groupId: GROUP, url: "https://app.example.test/home" }]).map((tab) => [tab.id, tab]));
 	const scripts: { tabId: number; args: unknown[] }[] = [];
 	const handler = createInputHandler({
@@ -18,6 +19,7 @@ function harness(options: { tabs?: Tab[]; selected?: number; result?: unknown } 
 		browserApi: {
 			tabs: {
 				get: async (tabId) => {
+					options.onGet?.(++gets, tabs);
 					const tab = tabs.get(tabId);
 					if (!tab) throw new Error("No tab");
 					return tab;
@@ -42,6 +44,45 @@ const REQUESTS = [
 	{ verb: "keydown", key: "Shift" },
 	{ verb: "keyup", key: "Shift" },
 ] as const;
+
+describe("input handler: the last check before the injection", () => {
+	it.each(REQUESTS)("does not inject $verb when the tab leaves the group between the gate and the injection", async (request) => {
+		const { handler, scripts } = harness({
+			selected: 7,
+			onGet: (call, tabs) => {
+				if (call === 2) (tabs.get(7) as Tab).groupId = -1;
+			},
+		});
+
+		const result = await handler(request, SESSION);
+
+		expect(result.ok).toBe(false);
+		expect(scripts).toEqual([]);
+	});
+
+	it.each(REQUESTS)("does not inject $verb when the page URL changed between the gate and the injection", async (request) => {
+		const { handler, scripts } = harness({
+			selected: 7,
+			onGet: (call, tabs) => {
+				if (call === 2) (tabs.get(7) as Tab).url = "https://app.example.test/other";
+			},
+		});
+
+		const result = await handler(request, SESSION);
+
+		expect(result.ok).toBe(false);
+		expect(scripts).toEqual([]);
+	});
+
+	it("does not inject when the request was canceled", async () => {
+		const { handler, scripts } = harness({ selected: 7 });
+		const controller = new AbortController();
+		controller.abort();
+
+		expect((await handler({ verb: "type", text: "hi" }, { ...SESSION, signal: controller.signal })).ok).toBe(false);
+		expect(scripts).toEqual([]);
+	});
+});
 
 describe("input handler", () => {
 	it.each(REQUESTS)("refuses a tab outside the agent tab group for $verb", async (request) => {
@@ -159,6 +200,18 @@ describe("check and uncheck in the page", () => {
 		expect(pwExtInputAction({ kind: "check", target: "#a" }, URL_OK)).toEqual({ detail: 'checked checkbox "Agree"' });
 		expect(el<HTMLInputElement>("#a").checked).toBe(true);
 		expect(events).toEqual(["change"]);
+	});
+
+	it("clicks with the full pointer sequence before the box changes", () => {
+		page(`<input type="checkbox" id="a" aria-label="Agree">`);
+		const events: string[] = [];
+		for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "change"])
+			el<HTMLInputElement>("#a").addEventListener(type, () => events.push(type));
+
+		pwExtInputAction({ kind: "check", target: "#a" }, URL_OK);
+
+		expect(events).toEqual(["pointerdown", "mousedown", "pointerup", "mouseup", "click", "change"]);
+		expect(el<HTMLInputElement>("#a").checked).toBe(true);
 	});
 
 	it("leaves a checked checkbox alone on check", () => {
