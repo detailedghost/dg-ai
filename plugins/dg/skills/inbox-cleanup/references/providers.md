@@ -53,8 +53,12 @@ daemon database. Explicit --data-path fixture commands bypass live services.
 ## Proton Mail
 
 By default Proton runs through a pw profile under `DG_HOME/inbox/proton-profile`.
-Ask the human before running `dg inbox proton sign-in`. It opens
-the profile once so the human can sign in, then closes it. On WSL it uses the
+`dg inbox proton sign-in` first checks the saved session headless and finishes
+with no window when the profile is still signed in, so it can run without the
+human after an exit 4. Otherwise it opens the profile on Proton Mail so the
+human can sign in, then closes it; ask the human before the first sign-in on a
+new profile. If the human closes the tab, it opens Proton Mail again; if
+they close the window, it checks the session headless before it gives up. On WSL it uses the
 Windows browser through pw, keeps the profile on the Windows side, and never
 opens a headed browser inside WSL. Cookies stay in that profile, and the agent never runs pw commands on the
 `inbox-proton` session or reads the profile directory. Sign-in and headless runs

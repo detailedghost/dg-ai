@@ -20,6 +20,8 @@ export {
 export { ExtensionProtonMailClient } from "./protonmail/extension-client";
 export {
 	createPwBrowserRequest,
+	HEADER_WAIT_ATTEMPTS,
+	HEADER_WAIT_MS,
 	protonProfilePaths,
 	PROTON_MAIL_URL,
 	PROTON_SESSION_NAME,

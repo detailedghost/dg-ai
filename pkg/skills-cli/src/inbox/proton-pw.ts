@@ -12,6 +12,8 @@ import type { InboxBrowserRequest, InboxBrowserResponse } from "@dg/common";
 import { isAlive, isWSL, resolveDgPaths } from "@dg/common/node";
 import {
 	createPwBrowserRequest,
+	HEADER_WAIT_ATTEMPTS,
+	HEADER_WAIT_MS,
 	isProtonMailOrigin,
 	PROTON_MAIL_URL,
 	PROTON_SESSION_NAME,
@@ -33,6 +35,11 @@ export { PROTON_SIGN_IN_COMMAND, ProtonSignedOutError, protonProfilePaths };
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 const OPEN_REFUSED = /is open from|Could not close the browser for session/;
 const SIGN_IN_POLL_MS = 2_000;
+/** pw's error when the user closed every tab and the browser still runs (`NO_OPEN_TABS_ERROR`). */
+export const PW_NO_OPEN_TABS = /No open tabs/;
+/** pw's error when the browser itself is gone, for example after its last window closed (`notOpenMessage`). */
+export const PW_BROWSER_GONE = /is not open\. Run: pw open/;
+const REOPEN_LIMIT = 3;
 const CONTEXT_DESTROYED =
 	/Execution context was destroyed|most likely because of a navigation/;
 const EVAL_ATTEMPTS = 5;
@@ -221,6 +228,7 @@ export async function openProtonSession(
 		throw pwCommandError("Proton page evaluation failed.", last);
 	};
 	const log = protonRequestLog(session, run);
+	const url = spec.url ?? PROTON_MAIL_URL;
 	return {
 		page: {
 			url: async () => String(await evaluate("location.href")),
@@ -228,6 +236,11 @@ export async function openProtonSession(
 			observedHeaders: log.sessionHeaders,
 			evaluate: (script, call) =>
 				evaluate(`async () => (${script})(${JSON.stringify(call)})`),
+			reopen: async () => {
+				const reopened = await run([session, "goto", url]);
+				if (reopened.code !== 0)
+					throw pwCommandError("Could not reopen the Proton tab.", reopened);
+			},
 		},
 		close: async () => {
 			const closed = await run([session, "close"]);
@@ -294,6 +307,26 @@ const realSignInDeps: SignInDeps = {
 	},
 };
 
+/** True once the page is on a Proton mail origin and an API request was accepted. */
+async function sessionReady(page: ProtonPwSession["page"]): Promise<boolean> {
+	const url = await page.url();
+	return (
+		isProtonMailOrigin(new URL(url).origin) &&
+		Boolean((await page.observedHeaders())?.uid)
+	);
+}
+
+const errorText = (error: unknown): string =>
+	error instanceof Error ? error.message : String(error);
+
+type Watch = "signed-in" | "browser-gone";
+
+/**
+ * Checks the saved session headless first and opens a window only when it is
+ * signed out. A closed tab is opened again in the same window, and a window
+ * the user closed is followed by a headless check, so a finished sign-in is
+ * never lost on hand-back.
+ */
 export async function runProtonSignIn(
 	dataDir: string,
 	deps: SignInDeps = realSignInDeps,
@@ -301,63 +334,126 @@ export async function runProtonSignIn(
 	const { profileDir } = protonProfilePaths(dataDir);
 	const release = acquireProtonLock(dataDir);
 	let canceled = false;
-	const opening = deps
-		.openSession({ name: PROTON_SESSION_NAME, profileDir, headless: false })
-		.catch((error: unknown) => {
-			release();
-			throw error;
-		});
+	let active: Promise<ProtonPwSession> | undefined;
 	let cancelling: Promise<void> | undefined;
 	const untrap = deps.trapSignals?.(() => {
 		canceled = true;
-		cancelling ??= opening
-			.then((session) => session.close())
+		cancelling ??= Promise.resolve(active)
+			.then((session) => session?.close())
 			.catch(() => undefined)
 			.finally(release);
 		return cancelling;
 	});
-	let session: ProtonPwSession;
-	try {
-		session = await opening;
-	} catch (error) {
-		untrap?.();
-		throw error;
-	}
-	let failed: unknown;
-	try {
-		deps.log(
-			"Sign in to Proton Mail in the browser window. This command waits.",
-		);
+	const assertLive = () => {
+		if (canceled) throw new Error("Proton sign-in was canceled.");
+	};
+	/** Opens the profile, runs body and closes it. A failed close never hides the body's error. */
+	const phase = async <T>(
+		headless: boolean,
+		body: (session: ProtonPwSession) => Promise<T>,
+		closeMayFail: (result: T) => boolean = () => false,
+	): Promise<T> => {
+		assertLive();
+		active = deps.openSession({
+			name: PROTON_SESSION_NAME,
+			profileDir,
+			headless,
+		});
+		const session = await active;
+		let result: { value: T } | undefined;
+		try {
+			result = { value: await body(session) };
+			assertLive();
+			return result.value;
+		} finally {
+			try {
+				if (cancelling) await cancelling;
+				else await session.close();
+			} catch (closeError) {
+				if (result && !closeMayFail(result.value)) throw closeError;
+			}
+		}
+	};
+	/** The same 40 × 500 ms budget as the headless session wait in pw-client. */
+	const savedSession = async (session: ProtonPwSession) => {
+		for (let attempt = 1; ; attempt++) {
+			assertLive();
+			if (await sessionReady(session.page)) return true;
+			if (attempt >= HEADER_WAIT_ATTEMPTS) return false;
+			await deps.sleep(HEADER_WAIT_MS);
+		}
+	};
+	const watchSignIn = async (session: ProtonPwSession): Promise<Watch> => {
 		const deadline = Date.now() + (deps.timeoutMs ?? SIGN_IN_TIMEOUT_MS);
+		let reopened = 0;
 		for (;;) {
-			if (canceled) throw new Error("Proton sign-in was canceled.");
-			const url = await session.page.url();
-			if (
-				isProtonMailOrigin(new URL(url).origin) &&
-				(await session.page.observedHeaders())?.uid
-			)
-				break;
+			assertLive();
+			try {
+				if (await sessionReady(session.page)) return "signed-in";
+			} catch (error) {
+				const text = errorText(error);
+				if (PW_BROWSER_GONE.test(text)) return "browser-gone";
+				if (
+					!PW_NO_OPEN_TABS.test(text) ||
+					!session.page.reopen ||
+					reopened >= REOPEN_LIMIT
+				)
+					throw error;
+				reopened += 1;
+				deps.log(
+					"The Proton tab was closed. Opening Proton Mail again in the same window. Leave it open until this command finishes.",
+				);
+				try {
+					await session.page.reopen();
+				} catch (reopenError) {
+					// The last tab closing can take the browser down with it.
+					if (PW_BROWSER_GONE.test(errorText(reopenError))) return "browser-gone";
+					throw reopenError;
+				}
+				continue;
+			}
 			if (Date.now() >= deadline)
 				throw new Error(
 					`Proton sign-in timed out. Run ${PROTON_SIGN_IN_COMMAND} again.`,
 				);
 			await deps.sleep(SIGN_IN_POLL_MS);
 		}
-		if (canceled) throw new Error("Proton sign-in was canceled.");
-	} catch (error) {
-		failed = error;
-		throw error;
+	};
+	let alreadySignedIn = false;
+	try {
+		deps.log("Checking the saved Proton Mail session.");
+		alreadySignedIn = await phase(true, savedSession);
+		if (!alreadySignedIn) {
+			deps.log(
+				"Sign in to Proton Mail in the browser window. This command waits.",
+			);
+			const outcome = await phase(
+				false,
+				watchSignIn,
+				(watched) => watched === "browser-gone",
+			);
+			if (outcome === "browser-gone") {
+				deps.log(
+					"The sign-in window closed. Checking whether Proton Mail saved the session.",
+				);
+				if (!(await phase(true, savedSession)))
+					throw new Error(
+						`The sign-in window closed before Proton Mail finished signing in. Run ${PROTON_SIGN_IN_COMMAND} again and leave the window open until this command says the profile is saved.`,
+					);
+			}
+		}
 	} finally {
 		untrap?.();
 		try {
 			if (cancelling) await cancelling;
-			else await session.close();
-		} catch (closeError) {
-			if (failed === undefined) throw closeError;
 		} finally {
 			release();
 		}
 	}
 	writeSignedInMarker(dataDir);
-	deps.log("Proton Mail is signed in. The profile is saved.");
+	deps.log(
+		alreadySignedIn
+			? "Proton Mail is still signed in. The profile is saved."
+			: "Proton Mail is signed in. The profile is saved.",
+	);
 }

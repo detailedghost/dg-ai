@@ -14,6 +14,8 @@ import {
 	assertProtonSignedIn,
 	isProtonSignedIn,
 	openProtonSession,
+	PW_BROWSER_GONE,
+	PW_NO_OPEN_TABS,
 	ProtonSignedOutError,
 	type PwRunner,
 	protonLockPath,
@@ -25,6 +27,8 @@ import {
 } from "../src/inbox/proton-pw";
 import { inboxCliHarness } from "./inbox-cli-harness";
 import { ProtonRefreshPendingError } from "../src/inbox/proton-request-log";
+import { notOpenMessage } from "../src/pw/core/client";
+import { NO_OPEN_TABS_ERROR } from "../src/pw/core/tabs";
 
 const SIGN_IN_COMMAND = "dg inbox proton sign-in";
 
@@ -708,6 +712,33 @@ describe("proton-pw openProtonSession", () => {
 		);
 	});
 
+	test("reopen sends goto with the session url, so a closed tab comes back", async () => {
+		for (const url of [undefined, "https://mail.proton.me/u/1"]) {
+			const { run, calls } = recordingRunner();
+			const session = await openProtonSession(
+				{ ...spec(false), ...(url ? { url } : {}) },
+				run,
+			);
+			await session.page.reopen?.();
+			expect(calls.at(-1)).toEqual([
+				"-s=inbox-proton",
+				"goto",
+				url ?? "https://mail.proton.me",
+			]);
+		}
+	});
+
+	test("a failed reopen rejects with the pw error", async () => {
+		const run: PwRunner = async (argv) =>
+			argv.includes("goto")
+				? { code: 1, out: "", err: "net::ERR_ABORTED" }
+				: { code: 0, out: "", err: "" };
+		const session = await openProtonSession(spec(false), run);
+		await expect(session.page.reopen?.()).rejects.toThrow(
+			/Could not reopen the Proton tab\..*ERR_ABORTED/,
+		);
+	});
+
 	test("close closes the pw session", async () => {
 		const { run, calls } = recordingRunner();
 		const session = await openProtonSession(spec(true), run);
@@ -826,17 +857,349 @@ describe("proton-pw runProtonSignIn", () => {
 		return { deps, opened, closed: () => closed };
 	}
 
-	test("opens the profile headed, writes the marker once signed in and closes", async () => {
+	test("a signed-in saved session writes the marker headless and never opens a window", async () => {
 		const data = tempDataDir();
 		try {
 			const { deps, opened, closed } = signInSeam(
 				"https://mail.proton.me/u/0/inbox",
 				"fixture-uid",
 			);
-			await runProtonSignIn(data.dir, deps as never);
-			expect(opened).toEqual([expect.objectContaining({ headless: false })]);
+			const lines: string[] = [];
+			await runProtonSignIn(data.dir, {
+				...deps,
+				log: (line: string) => void lines.push(line),
+			} as never);
+			expect(opened).toEqual([expect.objectContaining({ headless: true })]);
 			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(true);
 			expect(closed()).toBe(1);
+			expect(lines.join("\n")).toContain("still signed in");
+			expect(lines.join("\n")).not.toContain("in the browser window");
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("a signed-out saved session opens a window and writes the marker once signed in", async () => {
+		const data = tempDataDir();
+		try {
+			const opened: boolean[] = [];
+			let closed = 0;
+			await runProtonSignIn(data.dir, {
+				openSession: async ({ headless }: { headless: boolean }) => {
+					opened.push(headless);
+					return {
+						page: {
+							url: () =>
+								headless
+									? "https://account.proton.me/login"
+									: "https://mail.proton.me/u/0/inbox",
+							clearObservedHeaders: async () => {},
+							observedHeaders: () =>
+								headless ? undefined : { uid: "fixture-uid" },
+							evaluate: async () => ({}),
+						},
+						close: async () => void (closed += 1),
+					};
+				},
+				sleep: async () => {},
+				log: () => {},
+			} as never);
+			expect(opened).toEqual([true, false]);
+			expect(closed).toBe(2);
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(true);
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	/** A headless check that finds no session, then a headed window scripted by headedUrl. */
+	function handBackSeam(
+		headedUrl: () => string,
+		options: { verifySignedIn?: boolean; headedCloseFails?: boolean } = {},
+	) {
+		const opened: boolean[] = [];
+		const lines: string[] = [];
+		let reopened = 0;
+		let closed = 0;
+		const deps = {
+			openSession: async ({ headless }: { headless: boolean }) => {
+				opened.push(headless);
+				// Opens run check, window, check: a second headless open is the hand-back check.
+				const verify = headless && opened.length > 1;
+				const signedIn = verify ? options.verifySignedIn === true : !headless;
+				return {
+					page: {
+						url: async () =>
+							headless
+								? signedIn
+									? "https://mail.proton.me/u/0/inbox"
+									: "https://account.proton.me/login"
+								: headedUrl(),
+						clearObservedHeaders: async () => {},
+						observedHeaders: () => (signedIn ? { uid: "fixture-uid" } : undefined),
+						evaluate: async () => ({}),
+						reopen: async () => void (reopened += 1),
+					},
+					close: async () => {
+						closed += 1;
+						if (!headless && options.headedCloseFails)
+							throw new Error(
+								"Could not close the Proton pw session. code=1 err=Browser 'inbox-proton' is not open. Run: pw open out=",
+							);
+					},
+				};
+			},
+			sleep: async () => {},
+			log: (line: string) => void lines.push(line),
+		};
+		return {
+			deps,
+			opened,
+			lines,
+			reopened: () => reopened,
+			closed: () => closed,
+		};
+	}
+
+	const NO_OPEN_TABS =
+		"Proton page evaluation failed. code=1 err=No open tabs. Run: pw goto <url> out=";
+	const BROWSER_GONE =
+		"Proton page evaluation failed. code=1 err=Browser 'inbox-proton' is not open. Run: pw open out=";
+
+	test("a tab closed on hand-back is opened again and the sign-in is saved", async () => {
+		const data = tempDataDir();
+		try {
+			const urls = [NO_OPEN_TABS, "https://mail.proton.me/u/0/inbox"];
+			const seam = handBackSeam(() => {
+				const next = urls.length > 1 ? urls.shift()! : urls[0]!;
+				if (next === NO_OPEN_TABS) throw new Error(next);
+				return next;
+			});
+			await runProtonSignIn(data.dir, seam.deps as never);
+			expect(seam.reopened()).toBe(1);
+			expect(seam.opened).toEqual([true, false]);
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(true);
+			expect(seam.lines.join("\n")).toContain("Opening Proton Mail again");
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("a tab closed over and over stops after three reopens without a marker", async () => {
+		const data = tempDataDir();
+		try {
+			const seam = handBackSeam(() => {
+				throw new Error(NO_OPEN_TABS);
+			});
+			await expect(
+				runProtonSignIn(data.dir, seam.deps as never),
+			).rejects.toThrow(/No open tabs/);
+			expect(seam.reopened()).toBe(3);
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(false);
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("a page error other than a closed tab is not retried", async () => {
+		const data = tempDataDir();
+		try {
+			const seam = handBackSeam(() => {
+				throw new Error("Proton page evaluation failed. code=1 err=boom out=");
+			});
+			await expect(
+				runProtonSignIn(data.dir, seam.deps as never),
+			).rejects.toThrow(/boom/);
+			expect(seam.reopened()).toBe(0);
+			expect(seam.opened).toEqual([true, false]);
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("a window closed on hand-back is checked headless and the sign-in is saved", async () => {
+		const data = tempDataDir();
+		try {
+			const seam = handBackSeam(
+				() => {
+					throw new Error(BROWSER_GONE);
+				},
+				{ verifySignedIn: true, headedCloseFails: true },
+			);
+			await runProtonSignIn(data.dir, seam.deps as never);
+			expect(seam.opened).toEqual([true, false, true]);
+			expect(seam.closed()).toBe(3);
+			expect(seam.reopened()).toBe(0);
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(true);
+			expect(seam.lines.join("\n")).toContain("sign-in window closed");
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("a closed last tab that took the browser down is checked headless and saved", async () => {
+		const data = tempDataDir();
+		try {
+			const seam = handBackSeam(
+				() => {
+					throw new Error(NO_OPEN_TABS);
+				},
+				{ verifySignedIn: true, headedCloseFails: true },
+			);
+			const deps = {
+				...seam.deps,
+				openSession: async (opening: { headless: boolean }) => {
+					const session = await seam.deps.openSession(opening);
+					return {
+						...session,
+						page: {
+							...session.page,
+							reopen: async () => {
+								throw new Error(
+									"Could not reopen the Proton tab. code=1 err=Browser 'inbox-proton' is not open. Run: pw open out=",
+								);
+							},
+						},
+					};
+				},
+			};
+			await runProtonSignIn(data.dir, deps as never);
+			expect(seam.opened).toEqual([true, false, true]);
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(true);
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("the hand-back patterns match the messages pw prints", () => {
+		expect(PW_NO_OPEN_TABS.test(NO_OPEN_TABS_ERROR)).toBe(true);
+		expect(PW_BROWSER_GONE.test(notOpenMessage("inbox-proton"))).toBe(true);
+		expect(PW_BROWSER_GONE.test(NO_OPEN_TABS_ERROR)).toBe(false);
+		expect(PW_NO_OPEN_TABS.test(notOpenMessage("inbox-proton"))).toBe(false);
+	});
+
+	test("a cancel during the sign-in window closes that window, writes no marker and frees the lock", async () => {
+		const data = tempDataDir();
+		try {
+			let cancel: (() => Promise<void>) | undefined;
+			const closedHeadless: boolean[] = [];
+			const deps = {
+				openSession: async ({ headless }: { headless: boolean }) => ({
+					page: {
+						url: () => "https://account.proton.me/login",
+						clearObservedHeaders: async () => {},
+						observedHeaders: () => undefined,
+						evaluate: async () => ({}),
+					},
+					close: async () => {
+						closedHeadless.push(headless);
+						expect(existsSync(protonLockPath(data.dir))).toBe(true);
+					},
+				}),
+				sleep: async (ms: number) => {
+					// The headless check sleeps 500 ms; the window polls every 2 s.
+					if (ms === 2_000) await cancel?.();
+				},
+				log: () => {},
+				trapSignals: (onCancel: () => Promise<void>) => {
+					cancel = onCancel;
+					return () => {
+						cancel = undefined;
+					};
+				},
+			};
+			await expect(runProtonSignIn(data.dir, deps as never)).rejects.toThrow(
+				/canceled/,
+			);
+			expect(closedHeadless).toEqual([true, false]);
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(false);
+			expect(existsSync(protonLockPath(data.dir))).toBe(false);
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("a failed close of the sign-in window writes no marker and frees the lock", async () => {
+		const data = tempDataDir();
+		try {
+			const lines: string[] = [];
+			await expect(
+				runProtonSignIn(data.dir, {
+					openSession: async ({ headless }: { headless: boolean }) => ({
+						page: {
+							url: () =>
+								headless
+									? "https://account.proton.me/login"
+									: "https://mail.proton.me/u/0/inbox",
+							clearObservedHeaders: async () => {},
+							observedHeaders: () =>
+								headless ? undefined : { uid: "fixture-uid" },
+							evaluate: async () => ({}),
+						},
+						close: async () => {
+							if (!headless)
+								throw new Error("Could not close the Proton pw session.");
+						},
+					}),
+					sleep: async () => {},
+					log: (line: string) => void lines.push(line),
+				} as never),
+			).rejects.toThrow("Could not close the Proton pw session.");
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(false);
+			expect(existsSync(protonLockPath(data.dir))).toBe(false);
+			expect(lines.join("\n")).not.toContain("profile is saved");
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("a window closed before the sign-in finished writes no marker and says to run it again", async () => {
+		const data = tempDataDir();
+		try {
+			const seam = handBackSeam(() => {
+				throw new Error(BROWSER_GONE);
+			});
+			await expect(
+				runProtonSignIn(data.dir, seam.deps as never),
+			).rejects.toThrow(
+				/closed before Proton Mail finished signing in\. Run dg inbox proton sign-in again/,
+			);
+			expect(seam.opened).toEqual([true, false, true]);
+			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(false);
+		} finally {
+			data.cleanup();
+		}
+	});
+
+	test("the saved-session check gives up after 40 reads", async () => {
+		const data = tempDataDir();
+		try {
+			let reads = 0;
+			let headedOpened = false;
+			await expect(
+				runProtonSignIn(data.dir, {
+					openSession: async ({ headless }: { headless: boolean }) => {
+						if (!headless) headedOpened = true;
+						return {
+							page: {
+								url: () => {
+									if (headless) reads += 1;
+									return "https://account.proton.me/login";
+								},
+								clearObservedHeaders: async () => {},
+								observedHeaders: () => undefined,
+								evaluate: async () => ({}),
+							},
+							close: async () => {},
+						};
+					},
+					sleep: async () => {},
+					log: () => {},
+					timeoutMs: 0,
+				} as never),
+			).rejects.toThrow(/timed out/);
+			expect(reads).toBe(40);
+			expect(headedOpened).toBe(true);
 		} finally {
 			data.cleanup();
 		}
@@ -918,7 +1281,7 @@ describe("proton-pw runProtonSignIn", () => {
 				runProtonSignIn(data.dir, { ...deps, timeoutMs: 0 } as never),
 			).rejects.toThrow(/dg inbox proton sign-in/);
 			expect(existsSync(protonProfilePaths(data.dir).markerPath)).toBe(false);
-			expect(closed()).toBe(1);
+			expect(closed()).toBe(2);
 		} finally {
 			data.cleanup();
 		}
