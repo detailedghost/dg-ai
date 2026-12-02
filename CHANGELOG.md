@@ -1,5 +1,15 @@
 # Changelog
 
+## v9.1.0 (2026-12-02)
+
+### Features
+
+- feat(extension): pw --ext iframes, stored-credential fill and trusted input ([#270](https://github.com/detailedghost/dg-ai/pull/270))
+
+### Fixes
+
+- fix(inbox): keep the Proton sign-in on the box across launches and hand-backs ([#271](https://github.com/detailedghost/dg-ai/pull/271))
+
 ## v9.0.0 (2026-11-30)
 
 ### Breaking
