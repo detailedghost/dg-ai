@@ -937,7 +937,7 @@ export function createPwExtHandler({
 		forget(sessionId);
 		await Promise.allSettled([
 			grants.forget(sessionId),
-			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, ...(lock ? { lock } : {}) }),
+			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, keep: false, ...(lock ? { lock } : {}) }),
 		]);
 	}
 
@@ -2992,5 +2992,10 @@ export function createPwExtHandler({
 		if (running.size === 0) live.delete(sessionId);
 		return isHalted(sessionId) ? STOPPED : outcome;
 	};
-	return Object.assign(handler, { stop, stopTab, forget });
+	/** Gives tabs a session took back from its parked group their dialog shim and banner. */
+	function adopted(tabIds: readonly number[]): void {
+		for (const tabId of tabIds) void syncShim(tabId, true);
+	}
+
+	return Object.assign(handler, { stop, stopTab, forget, adopted });
 }

@@ -612,15 +612,17 @@ export function registerDaemonLink(
 		);
 
 	async function parkSessionSites(sessionId: string): Promise<void> {
-		const groupKey = await agentTabs.groupKeyOf(sessionId);
-		if (groupKey !== undefined) await sessionControl.parkSites(sessionId, groupKey);
+		const groupKey = await agentTabs.primaryGroupKeyOf(sessionId);
+		if (groupKey !== undefined)
+			await sessionControl.parkSites(sessionId, groupKey, await siteAllow.phiSites(sessionId));
 	}
 
 	async function bindGroup(bootstrap: SessionAdopt["bootstrap"]): Promise<void> {
 		const { sessionId, agentIdentity, groupKey, groupLabel } = bootstrap;
 		if (groupKey === undefined || groupLabel === undefined) return;
-		await agentTabs.bind({ sessionId, agentIdentity, groupKey, groupLabel });
+		const tabIds = await agentTabs.bind({ sessionId, agentIdentity, groupKey, groupLabel });
 		await sessionControl.adoptSites(sessionId, groupKey);
+		pwExtRelay.adopted(tabIds);
 	}
 
 	function forgetAgentTabs(sessionId: string): void {
@@ -698,8 +700,8 @@ export function registerDaemonLink(
 		adoptingSessions.add(sessionId);
 		try {
 			if (await pairingStore.isDismissed({ sessionId })) return;
+			await bindGroup(bootstrap).catch(logStoreError);
 			await adopt(withoutPin(bootstrap));
-			await bindGroup(bootstrap);
 		} catch (error) {
 			logStoreError(error);
 		} finally {

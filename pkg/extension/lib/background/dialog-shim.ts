@@ -130,6 +130,7 @@ export async function forgetAgentTabsAndShims({
 	lock,
 	agentTabs,
 	sessionId,
+	keep = true,
 	deadlineMs = RELEASE_DEADLINE_MS,
 }: {
 	browserApi: DialogShimApi;
@@ -137,10 +138,11 @@ export async function forgetAgentTabsAndShims({
 	lock?: AgentTabsLock;
 	agentTabs: Pick<AgentTabs, "list" | "forget">;
 	sessionId: string;
+	keep?: boolean;
 	deadlineMs?: number;
 }): Promise<void> {
 	const rows = await agentTabs.list({ sessionId }).catch(() => []);
-	await agentTabs.forget({ sessionId });
+	await agentTabs.forget({ sessionId, keep });
 	const tabIds = new Set([...rows.map((row) => row.tabId), ...(await shimmedTabs(storage))]);
 	await Promise.all(
 		[...tabIds].map(async (tabId) => {

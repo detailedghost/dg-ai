@@ -3,7 +3,6 @@ import type { AgentTabsStorage } from "./agent-tabs";
 import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
 import { siteOf } from "./site-key";
-import { allowedPage } from "./tab-guards";
 
 export type SiteAllowRequest = { sessionId: string; siteKey: string };
 /** deny is a Deny click; closed, timeout and unopened say why no click came. */
@@ -136,6 +135,14 @@ export function createSiteAllow({
 			const { key } = siteOf(url);
 			if ((await storage.session.get(phiKey(sessionId, key)))[phiKey(sessionId, key)] === true)
 				throw new PhiCaptureRefusedError(key);
+		},
+
+		/** Site keys the person flagged as PHI in this session. */
+		async phiSites(sessionId: string): Promise<string[]> {
+			const prefix = phiPrefix(sessionId);
+			return Object.entries(await storage.session.get(null)).flatMap(([key, flagged]) =>
+				key.startsWith(prefix) && flagged === true ? [key.slice(prefix.length)] : [],
+			);
 		},
 
 		async forget(sessionId: string): Promise<void> {
