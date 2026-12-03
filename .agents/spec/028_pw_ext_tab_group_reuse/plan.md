@@ -3,7 +3,7 @@ feature: "pw --ext tab group reuse across sessions, in the active window"
 feature_snake_case: pw_ext_tab_group_reuse
 date: "2026-12-02"
 version: "1.0"
-status: draft
+status: complete
 current_slice: 0
 pr_strategy: single
 slices:
