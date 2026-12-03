@@ -3,6 +3,9 @@ import {
 	describeError,
 	type SessionAdopt,
 } from "@dg/common";
+import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { basename } from "node:path";
 import type { ServerWebSocket } from "bun";
 import type { SessionRecord, SessionRegistry } from "../session/registry";
 import type { Logger } from "./log";
@@ -46,8 +49,33 @@ export type DaemonLink = { port: number; daemonId: string };
 
 export type AdoptableSession = Pick<
 	SessionRecord,
-	"sessionId" | "token" | "agentIdentity"
+	"sessionId" | "token" | "agentIdentity" | "cwd"
 >;
+
+const GROUP_LABEL_LENGTH = 33;
+
+function realCwd(cwd: string): string {
+	try {
+		return realpathSync(cwd);
+	} catch {
+		return cwd;
+	}
+}
+
+/** Stable browser tab-group key for one agent name in one folder. */
+export function groupKeyOf(cwd: string, agentIdentity: string): string {
+	return createHash("sha256")
+		.update(`${realCwd(cwd)}\0${agentIdentity}`)
+		.digest("hex")
+		.slice(0, 16);
+}
+
+export function groupLabelOf(cwd: string, agentIdentity: string): string {
+	return `${agentIdentity} · ${basename(realCwd(cwd))}`.slice(
+		0,
+		GROUP_LABEL_LENGTH,
+	);
+}
 
 export function sessionAdoptPayload(
 	record: AdoptableSession,
@@ -61,6 +89,8 @@ export function sessionAdoptPayload(
 			token: record.token,
 			agentIdentity: record.agentIdentity,
 			daemonId: link.daemonId,
+			groupKey: groupKeyOf(record.cwd, record.agentIdentity),
+			groupLabel: groupLabelOf(record.cwd, record.agentIdentity),
 		},
 	} satisfies SessionAdopt);
 }
