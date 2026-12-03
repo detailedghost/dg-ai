@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.1.1 (2026-12-03)
+
+### Fixes
+
+- fix(extension): keep the pw --ext tab group across sessions, in the active window ([#272](https://github.com/detailedghost/dg-ai/pull/272))
+
 ## v9.1.0 (2026-12-02)
 
 ### Features
