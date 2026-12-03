@@ -31,6 +31,17 @@ paths = [
 regexes = ['''0123456789abcdef''']
 
 [[allowlists]]
+description = "Sequential hex tab-group keys in the group-key specs"
+condition = "AND"
+regexTarget = "secret"
+paths = [
+  '''(?:^|/)pkg/extension/__tests__/agent-tabs-group-key\.spec\.ts$''',
+  '''(?:^|/)pkg/extension/__tests__/daemon-link-adopt\.spec\.ts$''',
+  '''(?:^|/)pkg/common/__tests__/chat-format\.spec\.ts$''',
+]
+regexes = ['''^0123456789abcdef$''', '''^fedcba9876543210$''']
+
+[[allowlists]]
 description = "Patterned token in the mailbox plans CLI monitor spec"
 condition = "AND"
 regexTarget = "secret"
