@@ -34,6 +34,8 @@ permissions:
   auto_cleanup_worktree: true
   slice_commits: true
   housekeeping_commit: true
+worktree:
+  pr_url: https://github.com/detailedghost/dg-ai/pull/272
 ---
 
 # pw --ext tab group reuse across sessions, in the active window
