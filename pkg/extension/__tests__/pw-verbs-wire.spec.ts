@@ -10,6 +10,7 @@ import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./util
 
 const SESSION = "session-1";
 const WINDOW = 3;
+const OWN_WINDOW = 4;
 const GROUP = 10;
 const SITE = "https://app.example.test/home";
 
@@ -26,12 +27,12 @@ type Options = {
 
 async function harness(options: Options = {}) {
 	const fake = createFakeBrowser({
-		windows: [windowOf({ id: WINDOW })],
+		windows: [windowOf({ id: WINDOW }), windowOf({ id: OWN_WINDOW })],
 		lastFocusedWindowId: WINDOW,
 		tabs: [
 			tabOf({ id: 7, windowId: WINDOW, groupId: GROUP, url: options.url ?? SITE, active: true }),
 			tabOf({ id: 8, windowId: WINDOW, groupId: GROUP, url: SITE }),
-			tabOf({ id: 21, windowId: WINDOW, url: SITE }),
+			tabOf({ id: 21, windowId: OWN_WINDOW, url: SITE }),
 		],
 		groups: [{ id: GROUP, windowId: WINDOW, title: "agent" }],
 	});

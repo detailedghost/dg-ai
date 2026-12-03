@@ -59,7 +59,7 @@ group, until the human hands you a tab from the extension popup.
 | `type <text> [--submit]` | write | Types text key by key into the focused element; `--submit` presses Enter after it |
 | `keydown <key>`, `keyup <key>` | write | One key down or up event |
 | `tab-select <tabId>` | write | Makes a tab of the group the selected tab |
-| `resize <width> <height>` | write | Resizes the agent window, 200 to 10000 per side |
+| `resize <width> <height>` | write | Resizes the window of the agent's tab, 200 to 10000 per side; refuses when that window also holds the human's tabs |
 | `eval <expression>` | write | Runs one JavaScript expression in the page. Refuses a site that is not allowed, with no popup |
 | `localstorage-set\|delete\|clear`, `sessionstorage-set\|delete\|clear` | write | Writes the page's storage: `set <key> <value>`, `delete <key>`, `clear`. Refuses a site that is not allowed, with no popup |
 
@@ -73,8 +73,9 @@ group, until the human hands you a tab from the extension popup.
   `localhost` and single-label hosts ask per origin, port included. Ask for sites only as the task needs them; a denied
   site touches no page. Do not retry a denied site in a loop. Act only on what
   the human asked for.
-- Each dg session has its own agent window, separate and unfocused, with its own
-  tab group in it. The first visit to each new site opens the allow popup. The
+- Each dg session has its own tab group in the human's last used window; new
+  tabs open in the background. The next session in the same folder with the
+  same agent name takes the group and its tabs back. The first visit to each new site opens the allow popup. The
   popup has a PHI checkbox: a flagged site refuses `snapshot`, `screenshot` and the
   other page data verbs for the rest of the session. A site in `pw.phi_sites` does
   the same for good. `eval` and the storage writes never open the

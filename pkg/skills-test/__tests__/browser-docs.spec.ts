@@ -47,7 +47,7 @@ describe("browser mode docs", () => {
 	});
 
 	test("docs/pw.md names the flags, DG_PW_MODE, DG_BROWSER, pw.mode and pw.phi_sites", () => {
-		for (const term of ["--ext", "--local", "DG_PW_MODE", "DG_BROWSER", "pw.mode", "pw.phi_sites", "agent window", "PHI"])
+		for (const term of ["--ext", "--local", "DG_PW_MODE", "DG_BROWSER", "pw.mode", "pw.phi_sites", "tab group", "PHI"])
 			expect([term, PW.includes(term)]).toEqual([term, true]);
 	});
 });

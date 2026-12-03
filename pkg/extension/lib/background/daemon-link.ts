@@ -66,7 +66,6 @@ import {
 import { createWebMcpSigner } from "./webmcp-signing";
 import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
-import { type AgentWindowApi, createAgentWindows } from "./agent-window";
 import { type PopupWindowApi, popupWindows } from "./approval";
 import { createSessionControl } from "./session-control";
 import { createSiteAllow, type SiteAllow } from "./site-allow-prompt";
@@ -231,16 +230,11 @@ export function registerDaemonLink(
 		});
 	const pwExtApi = api as unknown as PwExtBrowserApi;
 	const sessionControl = createSessionControl({ storage: api.storage as unknown as AgentTabsStorage });
-	const agentWindows = createAgentWindows({
-		browserApi: api as unknown as AgentWindowApi,
-		storage: api.storage as unknown as AgentTabsStorage,
-	});
 	const siteAllow = createSiteAllow({
 		control: sessionControl,
 		storage: api.storage as unknown as AgentTabsStorage,
 		windows: popupWindows(api as unknown as PopupWindowApi, SITE_ALLOW_POPUP),
 		pageUrl: (path) => api.runtime.getURL(path),
-		navigate: agentWindows.navigate,
 	});
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
@@ -251,7 +245,6 @@ export function registerDaemonLink(
 		control: sessionControl,
 		onStop: (sessionId) => sendPwExtStop(sessionId),
 		siteAllow,
-		agentWindows,
 	});
 	const relayHandlers: {
 		[N in RelayFeatureName]: RelayHandler<FeatureNamed<N>>;
@@ -648,7 +641,6 @@ export function registerDaemonLink(
 			() => unmaskGrants.forget(sessionId),
 			() => webmcpGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
-			() => agentWindows.forget(sessionId),
 			() => siteAllow.forget(sessionId),
 			() => pwExtRelay.forget(sessionId),
 		])

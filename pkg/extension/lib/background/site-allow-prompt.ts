@@ -43,13 +43,12 @@ type Pending = {
 const phiPrefix = (sessionId: string) => `agentWindowPhi:${sessionId}:`;
 const phiKey = (sessionId: string, siteKey: string) => `${phiPrefix(sessionId)}${siteKey}`;
 
-/** Asks the person to allow each new site per session before the agent window loads it. */
+/** Asks the person to allow each new site per session before the agent opens it. */
 export function createSiteAllow({
 	control,
 	storage,
 	windows,
 	pageUrl,
-	navigate,
 	timeoutMs = SITE_ALLOW_TIMEOUT_MS,
 	newId = () => crypto.randomUUID(),
 }: {
@@ -57,7 +56,6 @@ export function createSiteAllow({
 	storage: Pick<AgentTabsStorage, "session">;
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
-	navigate(sessionId: string, url: string): Promise<void>;
 	timeoutMs?: number;
 	newId?: () => string;
 }) {
@@ -133,14 +131,6 @@ export function createSiteAllow({
 
 	return {
 		requestSiteAllow,
-
-		/** Loads the url in the session's agent window only after the person allows its site. */
-		async openSite({ sessionId, url }: { sessionId: string; url: string }): Promise<SiteAllowAnswer> {
-			if (!allowedPage(url)) throw new Error(`${url} is not a web page the agent may open.`);
-			const answer = await requestSiteAllow({ sessionId, siteKey: siteOf(url).key });
-			if (answer === "allow") await navigate(sessionId, url);
-			return answer;
-		},
 
 		async assertCaptureAllowed(sessionId: string, url: string): Promise<void> {
 			const { key } = siteOf(url);
