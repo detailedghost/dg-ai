@@ -12,8 +12,9 @@ const STOPPED_PREFIX = "pwExtStopped:";
 const sitesKey = (sessionId: string) => `pwExtSites:${sessionId}`;
 const stoppedKey = (sessionId: string) => `${STOPPED_PREFIX}${sessionId}`;
 const valuesKey = (sessionId: string) => `pwExtValues:${sessionId}`;
+const groupSitesKey = (groupKey: string) => `pwExtGroupSites:${groupKey}`;
 
-/** Per-session site allowlist, network values grants and Stop state in storage.session; sites and values grants end with the session or on Stop. */
+/** Per-session site allowlist, network values grants and Stop state in storage.session; sites and values grants end with the session or on Stop. The site list also carries to the next session with the same group key. */
 export function createSessionControl({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = createSerialQueue();
 
@@ -114,6 +115,25 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				await storage.session.set({ [stoppedKey(sessionId)]: Date.now() });
 				await storage.session.remove(sitesKey(sessionId));
 				await storage.session.remove(valuesKey(sessionId));
+			});
+		},
+
+		/** Saves the session's allowed sites as its group key's list, replacing the old list, so a Stop leaves it empty. */
+		parkSites(sessionId: string, groupKey: string): Promise<void> {
+			return enqueue(async () => {
+				await storage.local?.set({ [groupSitesKey(groupKey)]: await sites(sessionId) });
+			});
+		},
+
+		/** Adds the group key's saved sites to a new session's allowlist. */
+		adoptSites(sessionId: string, groupKey: string): Promise<void> {
+			return enqueue(async () => {
+				if (await readStopped(sessionId)) return;
+				const stored = ((await storage.local?.get(groupSitesKey(groupKey))) ?? {})[groupSitesKey(groupKey)];
+				const parked = Array.isArray(stored) ? stored.filter((site): site is string => typeof site === "string") : [];
+				const held = await sites(sessionId);
+				const merged = [...held, ...parked.filter((site) => !held.includes(site))];
+				await storage.session.set({ [sitesKey(sessionId)]: merged.slice(-MAX_SESSION_SITES) });
 			});
 		},
 

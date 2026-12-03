@@ -6,6 +6,7 @@ import {
 	type FeatureNamed,
 	RELAY_FEATURES,
 	type RelayFeatureName,
+	type SessionAdopt,
 	type SessionBootstrap,
 	type SessionPresence,
 	describeError,
@@ -610,7 +611,32 @@ export function registerDaemonLink(
 		void pairingStore.remove({ sessionId }).catch(logStoreError);
 	}
 
+	const logCleanupError = (error: unknown) =>
+		emitRedacted(
+			(line) => console.warn(line),
+			`[dg-chat] agent tab cleanup failed: ${describeError(error)}`,
+			knownTokens(),
+		);
+
+	async function parkSessionSites(sessionId: string): Promise<void> {
+		const groupKey = await agentTabs.groupKeyOf(sessionId);
+		if (groupKey !== undefined) await sessionControl.parkSites(sessionId, groupKey);
+	}
+
+	async function bindGroup(bootstrap: SessionAdopt["bootstrap"]): Promise<void> {
+		const { sessionId, agentIdentity, groupKey, groupLabel } = bootstrap;
+		if (groupKey === undefined || groupLabel === undefined) return;
+		await agentTabs.bind({ sessionId, agentIdentity, groupKey, groupLabel });
+		await sessionControl.adoptSites(sessionId, groupKey);
+	}
+
 	function forgetAgentTabs(sessionId: string): void {
+		void parkSessionSites(sessionId)
+			.catch(logCleanupError)
+			.finally(() => runAgentTabCleanups(sessionId));
+	}
+
+	function runAgentTabCleanups(sessionId: string): void {
 		for (const cleanup of [
 			() =>
 				forgetAgentTabsAndShims({
@@ -626,15 +652,7 @@ export function registerDaemonLink(
 			() => siteAllow.forget(sessionId),
 			() => pwExtRelay.forget(sessionId),
 		])
-			void Promise.resolve()
-				.then(cleanup)
-				.catch((error: unknown) =>
-					emitRedacted(
-						(line) => console.warn(line),
-						`[dg-chat] agent tab cleanup failed: ${describeError(error)}`,
-						knownTokens(),
-					),
-				);
+			void Promise.resolve().then(cleanup).catch(logCleanupError);
 	}
 
 	async function daemonPort(): Promise<number | undefined> {
@@ -675,7 +693,7 @@ export function registerDaemonLink(
 		holdAndConnect(await pinToDaemon(checked));
 	}
 
-	async function adoptPushed(bootstrap: PairedBootstrap): Promise<void> {
+	async function adoptPushed(bootstrap: SessionAdopt["bootstrap"]): Promise<void> {
 		await ready;
 		const { sessionId } = bootstrap;
 		if (
@@ -689,6 +707,7 @@ export function registerDaemonLink(
 		try {
 			if (await pairingStore.isDismissed({ sessionId })) return;
 			await adopt(withoutPin(bootstrap));
+			await bindGroup(bootstrap);
 		} catch (error) {
 			logStoreError(error);
 		} finally {

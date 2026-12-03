@@ -4,6 +4,7 @@ import {
 	CHAT_PROTOCOL_VERSION,
 	type SessionBootstrap,
 } from "@dg/common";
+import { createLock } from "./utils/fake-browser";
 import { buildSessionListFrame } from "./utils/frame-fixtures";
 import {
 	type FakeSocket,
@@ -85,7 +86,7 @@ function bootLink(local: LocalArea = makeLocalArea()) {
 		(socket?.send.mock.calls ?? []).map(
 			([raw]) => JSON.parse(raw as string) as Record<string, unknown>,
 		);
-	return { local, sockets, urls, ask, sent };
+	return { local, sockets, urls, ask, sent, storage: api.storage };
 }
 
 async function openLink(boot: ReturnType<typeof bootLink>): Promise<FakeSocket> {
@@ -127,6 +128,56 @@ test("with zero pairings the worker opens a socket to the daemon and adopts a pu
 		sessions: { sessionId: string }[];
 	};
 	expect(status.sessions.map((s) => s.sessionId)).toEqual([PUSHED.sessionId]);
+});
+
+test("a pushed session with a group key is bound to that key", async () => {
+	const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+	Object.defineProperty(navigator, "locks", { value: createLock(), configurable: true });
+	try {
+		await bindsPushedSession();
+	} finally {
+		if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks);
+		else Reflect.deleteProperty(navigator, "locks");
+	}
+});
+
+async function bindsPushedSession() {
+	const boot = bootLink();
+	const socket = await openLink(boot);
+
+	socket.dispatch(
+		"message",
+		message({
+			type: "session-adopt",
+			bootstrap: {
+				daemonId: TEST_DAEMON_ID,
+				...PUSHED,
+				groupKey: "0123456789abcdef",
+				groupLabel: "claude-orchestrator · repo",
+			},
+		}),
+	);
+	await settle();
+
+	expect(boot.storage.session.set).toHaveBeenCalledWith({
+		[`agentGroupBinding:${PUSHED.sessionId}`]: {
+			groupKey: "0123456789abcdef",
+			groupLabel: "claude-orchestrator · repo",
+		},
+	});
+}
+
+test("a pushed session without a group key is not bound", async () => {
+	const boot = bootLink();
+	const socket = await openLink(boot);
+
+	socket.dispatch("message", adoptFrame(PUSHED));
+	await settle();
+
+	const bound = (boot.storage.session.set.mock.calls as unknown[][]).some((call) =>
+		Object.keys(call[0] as Record<string, unknown>).some((key) => key.startsWith("agentGroupBinding:")),
+	);
+	expect(bound).toBe(false);
 });
 
 test("the first healthz daemonId is stored under daemon:id", async () => {
