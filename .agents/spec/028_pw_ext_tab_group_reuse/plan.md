@@ -106,6 +106,11 @@ A pw --ext tab group survives dg agent close. The next dg agent start in the sam
 - [ ] Given an active browser window, when an agent runs pw --ext new, then no new window opens and the user's tab keeps focus
 
 ## Slice Summaries
+Slice 1 (b22fc6a): the daemon sends optional groupKey (sha256 of realpath cwd, NUL, agent name; 16 hex) and groupLabel on session-adopt.
+Slice 2 (a6d87bb): the extension binds sessions to the key, parks the primary group and kept sites on close, and adopts them on the next start (by id, or by exact title after a restart).
+Slice 3 (97b5600): no agent window; background tab in the last-focused normal window; resize refuses in a shared window; ADR 0064.
+Review 1 (038d3d4): PHI sites not carried, safe title fallback, shim on adopted tabs, bind before adopt, Stop hands back, caps.
+Review 2 (2d47d52): close ordered before the next bind, a failed adopt unbinds, cap ties, docs.
 
 ## Agent Notes
 
