@@ -10,7 +10,10 @@ import { guardedTab, notInGroup, ownedTab, PW_EXT_PRIVATE_ERROR } from "../tab-g
 type EvalOutcome = { ok: true; text: string } | { ok: false; error: string };
 
 export type PageBrowserApi = Pick<PwExtBrowserApi, "scripting"> & {
-	tabs: { get(tabId: number): Promise<{ windowId?: number; url?: string; incognito?: boolean; discarded?: boolean; groupId?: number }> };
+	tabs: {
+		get(tabId: number): Promise<{ windowId?: number; url?: string; incognito?: boolean; discarded?: boolean; groupId?: number }>;
+		query(query: { windowId: number }): Promise<Array<{ groupId?: number }>>;
+	};
 	windows: {
 		get(windowId: number): Promise<{ incognito?: boolean }>;
 		update(windowId: number, props: { width: number; height: number; state: "normal" }): Promise<unknown>;
@@ -20,6 +23,8 @@ export type PageBrowserApi = Pick<PwExtBrowserApi, "scripting"> & {
 const BAD_REPLY = "The page gave an unreadable reply; the script may have run.";
 
 const refuse = (error: string): PageResult => ({ ok: false, error });
+
+const SHARED_WINDOW = "pw --ext resize refused: this window also holds your own tabs, so resizing it would resize your window.";
 
 /** Runs inside the page, so it must stay self-contained. Reports only the error name, never its message. */
 export async function evaluate(expression: string, expectedUrl: string): Promise<EvalOutcome> {
@@ -100,12 +105,14 @@ export function createPageVerbHandler({
 		const { windowId, incognito } = found.tab;
 		if (incognito || windowId === undefined) return refuse(PW_EXT_PRIVATE_ERROR);
 		if ((await browserApi.windows.get(windowId).catch(() => undefined))?.incognito !== false) return refuse(PW_EXT_PRIVATE_ERROR);
+		const windowTabs = await browserApi.tabs.query({ windowId }).catch(() => undefined);
+		if (!windowTabs || windowTabs.some((tab) => tab.groupId !== found.tab.groupId)) return refuse(SHARED_WINDOW);
 		try {
 			await browserApi.windows.update(windowId, { width: request.width, height: request.height, state: "normal" });
 		} catch (error) {
 			return refuse(`pw --ext resize failed: ${error instanceof Error ? error.message : "the browser refused"}`);
 		}
-		return { ok: true, data: { text: `### Result\nResized the agent window to ${request.width}x${request.height}` } };
+		return { ok: true, data: { text: `### Result\nResized the agent tab window to ${request.width}x${request.height}` } };
 	}
 
 	return async function handle(input: unknown, { sessionId, signal }: { sessionId: string; signal?: AbortSignal }): Promise<PageResult> {

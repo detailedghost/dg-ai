@@ -74,6 +74,7 @@ export type AgentTabsBrowserApi = {
 			color?: GroupColor;
 			title?: string;
 		}>;
+		query(query: { title: string }): Promise<Array<{ id: number }>>;
 	};
 };
 
@@ -104,6 +105,21 @@ export type AgentRecord = {
 };
 
 type SavedRecord = AgentRecord & { windowId?: number; groupTitle?: string };
+
+type GroupBinding = { groupKey: string; groupLabel: string };
+
+type ParkedGroup = {
+	groupKey: string;
+	groupId: number;
+	title: string;
+	color: GroupColor;
+	parkedAt: number;
+};
+
+const PARKED_PREFIX = "agentGroupParked:";
+
+/** Most parked groups kept; the oldest drops out first. */
+export const MAX_PARKED_GROUPS = 50;
 
 export type AgentTab = {
 	tabId: number;
@@ -137,6 +153,8 @@ export class AgentGroupFullError extends Error {
 
 const recordKey = (sessionId: string) => `${RECORD_PREFIX}${sessionId}`;
 const persistKey = (sessionId: string) => `${PERSIST_PREFIX}${sessionId}`;
+const bindingKey = (sessionId: string) => `agentGroupBinding:${sessionId}`;
+const parkedKey = (groupKey: string) => `${PARKED_PREFIX}${groupKey}`;
 
 /** At most 40 characters, so the session suffix always survives. */
 export function groupTitle({
@@ -257,6 +275,76 @@ export function createAgentTabs({
 		await storage.local?.remove(persistKey(sessionId));
 	}
 
+	async function readBinding(sessionId: string): Promise<GroupBinding | undefined> {
+		const key = bindingKey(sessionId);
+		return (await storage.session.get(key))[key] as GroupBinding | undefined;
+	}
+
+	async function readParked(groupKey: string): Promise<ParkedGroup | undefined> {
+		const key = parkedKey(groupKey);
+		return ((await storage.local?.get(key)) ?? {})[key] as ParkedGroup | undefined;
+	}
+
+	async function labelTitle(label: string, sessionId: string): Promise<string> {
+		const titles = new Set(
+			(await readRecords(storage))
+				.filter((other) => other.sessionId !== sessionId)
+				.map((other) => other.title),
+		);
+		if (!titles.has(label)) return label;
+		let n = 2;
+		while (titles.has(`${label} · ${n}`)) n++;
+		return `${label} · ${n}`;
+	}
+
+	async function parkedGroups(): Promise<ParkedGroup[]> {
+		const stored = (await storage.local?.get(null)) ?? {};
+		return Object.entries(stored)
+			.filter(([key]) => key.startsWith(PARKED_PREFIX))
+			.map(([, parked]) => parked as ParkedGroup);
+	}
+
+	async function park(
+		record: AgentRecord | undefined,
+		binding: GroupBinding | undefined,
+	): Promise<void> {
+		if (!record || !binding || record.title !== binding.groupLabel) return;
+		if ((await liveGroupWindow(record)) === undefined) return;
+		const parked: ParkedGroup = {
+			groupKey: binding.groupKey,
+			groupId: record.groupId,
+			title: record.title,
+			color: record.color,
+			parkedAt: Date.now(),
+		};
+		await storage.local?.set({ [parkedKey(binding.groupKey)]: parked });
+		const oldest = (await parkedGroups())
+			.filter((other) => other.groupKey !== binding.groupKey)
+			.sort((a, b) => (b.parkedAt ?? 0) - (a.parkedAt ?? 0))
+			.slice(MAX_PARKED_GROUPS - 1);
+		for (const stale of oldest) await storage.local?.remove(parkedKey(stale.groupKey));
+	}
+
+	async function inNormalWindow(groupId: number): Promise<boolean> {
+		const group = await api.tabGroups.get(groupId).catch(() => undefined);
+		if (!group) return false;
+		const window = await api.windows.get(group.windowId).catch(() => undefined);
+		return window !== undefined && !window.incognito;
+	}
+
+	async function parkedGroupId(parked: ParkedGroup): Promise<number | undefined> {
+		const group = await api.tabGroups.get(parked.groupId).catch(() => undefined);
+		if (group) return group.title === parked.title ? parked.groupId : undefined;
+		const others = await parkedGroups();
+		if (others.some((other) => other.groupKey !== parked.groupKey && other.title === parked.title)) return undefined;
+		const taken = await agentGroupIds({ storage });
+		const matches = await api.tabGroups.query({ title: parked.title }).catch(() => []);
+		const free: number[] = [];
+		for (const match of matches)
+			if (!taken.has(match.id) && (await inNormalWindow(match.id))) free.push(match.id);
+		return free.length === 1 ? free[0] : undefined;
+	}
+
 	async function recover(
 		sessionId: string,
 	): Promise<{ record: AgentRecord; tabIds: number[] } | undefined> {
@@ -363,7 +451,10 @@ export function createAgentTabs({
 			tabIds: [tabId],
 			...(windowId === undefined ? {} : { createProperties: { windowId } }),
 		});
-		const title = groupTitle({ agentIdentity, sessionId });
+		const binding = await readBinding(sessionId);
+		const title = binding
+			? await labelTitle(binding.groupLabel, sessionId)
+			: groupTitle({ agentIdentity, sessionId });
 		const color =
 			record?.color ??
 			leastUsedColor(
@@ -586,8 +677,59 @@ export function createAgentTabs({
 			return record ? inGroup(record, tabId) : false;
 		},
 
-		forget({ sessionId }: { sessionId: string }): Promise<void> {
-			return locked(() => drop(sessionId));
+		/** keep false hands the group back to the person, as a Stop does, instead of parking it. */
+		forget({ sessionId, keep = true }: { sessionId: string; keep?: boolean }): Promise<void> {
+			return locked(async () => {
+				const [[record, binding]] = await Promise.all([
+					Promise.all([read(sessionId), readBinding(sessionId)]),
+					drop(sessionId),
+				]);
+				await storage.session.remove(bindingKey(sessionId));
+				if (keep) await park(record, binding);
+			});
+		},
+
+		/** Binds a session to its group key and adopts the key's parked group; returns the adopted tab ids. */
+		bind({
+			sessionId,
+			agentIdentity,
+			groupKey,
+			groupLabel,
+		}: {
+			sessionId: string;
+			agentIdentity: string;
+			groupKey: string;
+			groupLabel: string;
+		}): Promise<number[]> {
+			return locked(async () => {
+				await storage.session.set({ [bindingKey(sessionId)]: { groupKey, groupLabel } });
+				if (await read(sessionId)) return [];
+				const parked = await readParked(groupKey);
+				if (!parked) return [];
+				const groupId = await parkedGroupId(parked);
+				if (groupId === undefined) {
+					await storage.local?.remove(parkedKey(groupKey));
+					return [];
+				}
+				const record: AgentRecord = {
+					sessionId,
+					agentIdentity,
+					groupId,
+					title: parked.title,
+					color: parked.color,
+				};
+				await api.tabGroups.update(groupId, { title: parked.title, color: parked.color });
+				await write(record);
+				await storage.local?.remove(parkedKey(groupKey));
+				return (await rows(record)).map((tab) => tab.tabId);
+			});
+		},
+
+		/** The group key whose kept sites this session may write: none for a second group of the key. */
+		async primaryGroupKeyOf(sessionId: string): Promise<string | undefined> {
+			const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
+			if (!binding) return undefined;
+			return !record || record.title === binding.groupLabel ? binding.groupKey : undefined;
 		},
 
 		tabRemoved({ tabId }: { tabId: number }): Promise<void> {

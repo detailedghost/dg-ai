@@ -43,7 +43,6 @@ function setup({
 	const opened: string[] = [];
 	const closed: number[] = [];
 	const removed: ((windowId: number) => void)[] = [];
-	const loaded: { sessionId: string; url: string }[] = [];
 	let ids = 0;
 	const windows: SiteAllowWindows = {
 		open: open ?? (async (url) => (opened.push(url), 500 + opened.length)),
@@ -57,9 +56,8 @@ function setup({
 		pageUrl: (path) => `chrome-extension://dg${path}`,
 		timeoutMs,
 		newId: () => `id${++ids}`,
-		navigate: async (sessionId, url) => void loaded.push({ sessionId, url }),
 	});
-	return { allow, control: sessionControl, storage, opened, closed, removed, loaded };
+	return { allow, control: sessionControl, storage, opened, closed, removed };
 }
 
 describe("requestSiteAllow", () => {
@@ -147,47 +145,6 @@ describe("requestSiteAllow", () => {
 		await pending;
 		expect(allow.show("id1")).toBeUndefined();
 	});
-});
-
-describe("openSite", () => {
-	it("keeps the page unloaded until the person allows", async () => {
-		const { allow, loaded } = setup();
-		const pending = allow.openSite({ sessionId: "s1", url: "https://www.example.com/a" });
-		await tick();
-		expect(loaded).toEqual([]);
-		expect(allow.show("id1")?.siteKey).toBe("https://example.com");
-		await tick();
-		allow.answer("id1", true);
-		expect(await pending).toBe("allow");
-		expect(loaded).toEqual([{ sessionId: "s1", url: "https://www.example.com/a" }]);
-	});
-
-	it("never loads the page after a deny", async () => {
-		const { allow, loaded } = setup();
-		const pending = allow.openSite({ sessionId: "s1", url: "https://example.com/" });
-		await tick();
-		allow.answer("id1", false);
-		expect(await pending).toBe("deny");
-		expect(loaded).toEqual([]);
-	});
-
-	it("loads an already allowed site without a prompt", async () => {
-		const { allow, control, loaded, opened } = setup();
-		await control.allow("s1", "https://example.com");
-		expect(await allow.openSite({ sessionId: "s1", url: "https://example.com/b" })).toBe("allow");
-		expect(opened).toEqual([]);
-		expect(loaded).toHaveLength(1);
-	});
-
-	it.each(["chrome://settings", "file:///etc/passwd", "about:blank", "https://chromewebstore.google.com/"])(
-		"refuses %s without a prompt",
-		async (url) => {
-			const { allow, loaded, opened } = setup();
-			await expect(allow.openSite({ sessionId: "s1", url })).rejects.toThrow();
-			expect(opened).toEqual([]);
-			expect(loaded).toEqual([]);
-		},
-	);
 });
 
 describe("PHI sites", () => {

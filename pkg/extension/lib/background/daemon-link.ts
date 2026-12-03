@@ -6,6 +6,7 @@ import {
 	type FeatureNamed,
 	RELAY_FEATURES,
 	type RelayFeatureName,
+	type SessionAdopt,
 	type SessionBootstrap,
 	type SessionPresence,
 	describeError,
@@ -65,7 +66,6 @@ import {
 import { createWebMcpSigner } from "./webmcp-signing";
 import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
-import { type AgentWindowApi, createAgentWindows } from "./agent-window";
 import { type PopupWindowApi, popupWindows } from "./approval";
 import { createSessionControl } from "./session-control";
 import { createSiteAllow, type SiteAllow } from "./site-allow-prompt";
@@ -230,16 +230,11 @@ export function registerDaemonLink(
 		});
 	const pwExtApi = api as unknown as PwExtBrowserApi;
 	const sessionControl = createSessionControl({ storage: api.storage as unknown as AgentTabsStorage });
-	const agentWindows = createAgentWindows({
-		browserApi: api as unknown as AgentWindowApi,
-		storage: api.storage as unknown as AgentTabsStorage,
-	});
 	const siteAllow = createSiteAllow({
 		control: sessionControl,
 		storage: api.storage as unknown as AgentTabsStorage,
 		windows: popupWindows(api as unknown as PopupWindowApi, SITE_ALLOW_POPUP),
 		pageUrl: (path) => api.runtime.getURL(path),
-		navigate: agentWindows.navigate,
 	});
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
@@ -250,7 +245,6 @@ export function registerDaemonLink(
 		control: sessionControl,
 		onStop: (sessionId) => sendPwExtStop(sessionId),
 		siteAllow,
-		agentWindows,
 	});
 	const relayHandlers: {
 		[N in RelayFeatureName]: RelayHandler<FeatureNamed<N>>;
@@ -610,8 +604,49 @@ export function registerDaemonLink(
 		void pairingStore.remove({ sessionId }).catch(logStoreError);
 	}
 
+	const logCleanupError = (error: unknown) =>
+		emitRedacted(
+			(line) => console.warn(line),
+			`[dg-chat] agent tab cleanup failed: ${describeError(error)}`,
+			knownTokens(),
+		);
+
+	async function parkSessionSites(sessionId: string): Promise<void> {
+		const groupKey = await agentTabs.primaryGroupKeyOf(sessionId);
+		if (groupKey !== undefined)
+			await sessionControl.parkSites(sessionId, groupKey, await siteAllow.phiSites(sessionId));
+	}
+
+	const pendingForgets = new Set<Promise<unknown>>();
+
+	async function bindGroup(bootstrap: SessionAdopt["bootstrap"]): Promise<boolean> {
+		const { sessionId, agentIdentity, groupKey, groupLabel } = bootstrap;
+		if (groupKey === undefined || groupLabel === undefined) return false;
+		await Promise.allSettled([...pendingForgets]);
+		const tabIds = await agentTabs.bind({ sessionId, agentIdentity, groupKey, groupLabel });
+		try {
+			await sessionControl.adoptSites(sessionId, groupKey);
+		} finally {
+			pwExtRelay.adopted(tabIds);
+		}
+		return true;
+	}
+
+	async function unbindGroup(sessionId: string): Promise<void> {
+		await agentTabs.forget({ sessionId });
+		await sessionControl.forget(sessionId);
+	}
+
 	function forgetAgentTabs(sessionId: string): void {
-		for (const cleanup of [
+		const pending: Promise<unknown> = parkSessionSites(sessionId)
+			.catch(logCleanupError)
+			.then(() => runAgentTabCleanups(sessionId))
+			.finally(() => pendingForgets.delete(pending));
+		pendingForgets.add(pending);
+	}
+
+	function runAgentTabCleanups(sessionId: string): Promise<unknown> {
+		const cleanups = [
 			() =>
 				forgetAgentTabsAndShims({
 					browserApi: pwExtApi,
@@ -622,19 +657,10 @@ export function registerDaemonLink(
 			() => unmaskGrants.forget(sessionId),
 			() => webmcpGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
-			() => agentWindows.forget(sessionId),
 			() => siteAllow.forget(sessionId),
 			() => pwExtRelay.forget(sessionId),
-		])
-			void Promise.resolve()
-				.then(cleanup)
-				.catch((error: unknown) =>
-					emitRedacted(
-						(line) => console.warn(line),
-						`[dg-chat] agent tab cleanup failed: ${describeError(error)}`,
-						knownTokens(),
-					),
-				);
+		].map((cleanup) => Promise.resolve().then(cleanup).catch(logCleanupError));
+		return Promise.allSettled(cleanups);
 	}
 
 	async function daemonPort(): Promise<number | undefined> {
@@ -675,7 +701,7 @@ export function registerDaemonLink(
 		holdAndConnect(await pinToDaemon(checked));
 	}
 
-	async function adoptPushed(bootstrap: PairedBootstrap): Promise<void> {
+	async function adoptPushed(bootstrap: SessionAdopt["bootstrap"]): Promise<void> {
 		await ready;
 		const { sessionId } = bootstrap;
 		if (
@@ -688,7 +714,16 @@ export function registerDaemonLink(
 		adoptingSessions.add(sessionId);
 		try {
 			if (await pairingStore.isDismissed({ sessionId })) return;
-			await adopt(withoutPin(bootstrap));
+			const bound = await bindGroup(bootstrap).catch((error: unknown) => {
+				logStoreError(error);
+				return true;
+			});
+			try {
+				await adopt(withoutPin(bootstrap));
+			} catch (error) {
+				if (bound) await unbindGroup(sessionId).catch(logStoreError);
+				throw error;
+			}
 		} catch (error) {
 			logStoreError(error);
 		} finally {

@@ -22,6 +22,8 @@ const allowAllSites: SessionControl = {
 	releaseGone: async () => undefined,
 	stop: async () => undefined,
 	forget: async () => undefined,
+	parkSites: async () => undefined,
+	adoptSites: async () => undefined,
 };
 
 type Probe = { x: number; y: number; w: number; h: number; vw: number; vh: number; label: string } | { error: string };

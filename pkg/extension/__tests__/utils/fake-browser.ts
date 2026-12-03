@@ -340,6 +340,11 @@ export function createFakeBrowser(
 				if (!group) throw new Error(`No group with id: ${id}`);
 				return { ...group };
 			}),
+			query: mock(async (query: { title?: string }) =>
+				[...groups.values()]
+					.filter((group) => query.title === undefined || group.title === query.title)
+					.map((group) => ({ ...group })),
+			),
 		},
 		debugger: {
 			attach: mock(async (_target: { tabId: number }, _version: string) => {
@@ -427,6 +432,13 @@ export function createFakeBrowser(
 			groups.delete(id);
 			for (const tab of tabs.values())
 				if (tab.groupId === id) tab.groupId = TAB_GROUP_ID_NONE;
+		},
+		renumberGroup(id: number, nextId: number) {
+			const group = groups.get(id);
+			if (!group) throw new Error(`No group with id: ${id}`);
+			groups.delete(id);
+			groups.set(nextId, { ...group, id: nextId });
+			for (const tab of tabs.values()) if (tab.groupId === id) tab.groupId = nextId;
 		},
 		removeTab,
 		flushActivations,

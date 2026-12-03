@@ -1026,7 +1026,11 @@ export function validateSessionBootstrap(value: unknown): SessionBootstrap {
 
 export type SessionAdopt = {
 	type: "session-adopt";
-	bootstrap: SessionBootstrap & { daemonId: string };
+	bootstrap: SessionBootstrap & {
+		daemonId: string;
+		groupKey?: string;
+		groupLabel?: string;
+	};
 };
 
 export function validateSessionAdopt(value: unknown): SessionAdopt {
@@ -1040,6 +1044,14 @@ export function validateSessionAdopt(value: unknown): SessionAdopt {
 		"session-adopt.bootstrap.daemonId",
 		{ nonEmpty: true },
 	);
+	for (const field of ["groupKey", "groupLabel"] as const) {
+		const fieldValue = (bootstrap as Record<string, unknown>)[field];
+		if (fieldValue !== undefined) {
+			requireString(fieldValue, `session-adopt.bootstrap.${field}`, {
+				nonEmpty: true,
+			});
+		}
+	}
 	return value as SessionAdopt;
 }
 

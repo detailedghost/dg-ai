@@ -1207,6 +1207,32 @@ describe("validateSessionAdopt", () => {
 			validateSessionAdopt({ ...frame, type: "session-list" }),
 		).toThrow();
 	});
+
+	it("accepts a frame with a group key and label", () => {
+		const grouped = {
+			...frame,
+			bootstrap: {
+				...frame.bootstrap,
+				groupKey: "0123456789abcdef",
+				groupLabel: "claude · repo",
+			},
+		};
+		expect(validateSessionAdopt(grouped)).toEqual(grouped);
+	});
+
+	it.each(["groupKey", "groupLabel"])(
+		"rejects a frame whose %s is not a non-empty string",
+		(field) => {
+			for (const bad of ["", 7]) {
+				expect(() =>
+					validateSessionAdopt({
+						...frame,
+						bootstrap: { ...frame.bootstrap, [field]: bad },
+					}),
+				).toThrow();
+			}
+		},
+	);
 });
 
 describe("validateLinkFrame", () => {

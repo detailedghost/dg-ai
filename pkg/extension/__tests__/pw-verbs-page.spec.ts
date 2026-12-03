@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { PageRequest } from "@dg/common/pw-ext-verbs/page";
 import { createPageVerbHandler, evaluate } from "@/lib/background/pw-verbs/page";
 
-type Tab = { id: number; windowId?: number; url?: string; incognito?: boolean; discarded?: boolean };
+type Tab = { id: number; windowId?: number; url?: string; incognito?: boolean; discarded?: boolean; groupId?: number };
 
 const CONTEXT = { sessionId: "s1" };
-const APP: Tab = { id: 7, windowId: 3, url: "https://app.example.test/home" };
+const APP: Tab = { id: 7, windowId: 3, url: "https://app.example.test/home", groupId: 10 };
 
 function setup({
 	tabs = [APP],
@@ -39,6 +39,7 @@ function setup({
 					if (!found) throw new Error("No tab");
 					return found;
 				},
+				query: async ({ windowId }: { windowId: number }) => tabs.filter((tab) => tab.windowId === windowId),
 			},
 			windows: {
 				get: async () => ({ incognito: incognitoWindow }),
@@ -197,7 +198,7 @@ describe("page verb handler: resize", () => {
 	it("resizes the window of the selected agent tab", async () => {
 		const { handler, resized } = setup();
 		const result = await handler(size, CONTEXT);
-		expect(result).toEqual({ ok: true, data: { text: "### Result\nResized the agent window to 900x700" } });
+		expect(result).toEqual({ ok: true, data: { text: "### Result\nResized the agent tab window to 900x700" } });
 		expect(resized).toEqual([{ windowId: 3, props: { width: 900, height: 700, state: "normal" } }]);
 	});
 
@@ -209,6 +210,22 @@ describe("page verb handler: resize", () => {
 			error: "pw --ext: tab 9 is not in this agent's tab group; run pw --ext tabs to list them.",
 		});
 		expect(resized).toEqual([]);
+	});
+
+	it("refuses a window that also holds tabs outside the agent's group", async () => {
+		const { handler, resized } = setup({ tabs: [APP, { id: 30, windowId: 3, url: "https://mine.example.test/", groupId: -1 }] });
+		const result = await handler(size, CONTEXT);
+		expect(result).toEqual({
+			ok: false,
+			error: "pw --ext resize refused: this window also holds your own tabs, so resizing it would resize your window.",
+		});
+		expect(resized).toEqual([]);
+	});
+
+	it("resizes a window that holds only the agent's group", async () => {
+		const { handler, resized } = setup({ tabs: [APP, { id: 8, windowId: 3, url: "https://app.example.test/b", groupId: 10 }] });
+		expect((await handler(size, CONTEXT)).ok).toBe(true);
+		expect(resized).toHaveLength(1);
 	});
 
 	it("refuses a private window", async () => {

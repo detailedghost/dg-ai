@@ -116,7 +116,7 @@ Local-only flags with `--ext` exit 1.
 
 Local mode records with its own Playwright recorder and stays local in every
 `pw.mode`, so video never drives the human's real profile. `auto` never switches
-`demo`. `--ext` plays in the agent window, and the first visit to each new site opens
+`demo`. `--ext` plays in the agent's tab group, and the first visit to each new site opens
 the allow popup.
 
 One finder picks the browser: `DG_BROWSER` as a binary path (`DG_VERIFY_BROWSER` is an alias; `DG_BROWSER` is never a mode word), then Chrome, Edge, Brave, Chromium, Vivaldi, Chrome for Testing, the usual app folders,

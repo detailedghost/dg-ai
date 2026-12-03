@@ -56,8 +56,9 @@ Group color is set in the extension's Options (default random per group); the na
 `--group` (default `PRs`). `demo` uses a `#_demo=` marker, while `proto` uses a
 compressed `#_proto=` marker for its local CLI/extension handoff.
 
-Each dg session that drives your browser gets its own agent window, a
-separate unfocused window, so agent tabs never mix with the tabs you work in.
+Each dg session that drives your browser gets its own tab group in the window
+you last used. Agent tabs open in the background, and the agent acts only on
+tabs in its own group, so your current tab keeps focus.
 The first visit to each new site opens a popup that asks you to allow it. A PHI
 checkbox on that popup makes every verb that reads page data refuse the site, and
 `pw.phi_sites` in `config.toml` does the same for good. See

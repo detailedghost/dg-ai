@@ -8,7 +8,7 @@ export class PageUsageError extends Error {}
 export const PAGE_USAGE = [
 	"  eval <expression>                   run JavaScript in the agent tab on an allowed site",
 	"  tab-select <tabId>                  make one of the agent's tabs the selected tab",
-	"  resize <width> <height>             resize the agent window",
+	"  resize <width> <height>             resize the agent tab window",
 ].join("\n");
 
 const ARGUMENTS = { eval: "<expression>", "tab-select": "<tabId>", resize: "<width> <height>" } as const satisfies Record<PageVerb, string>;

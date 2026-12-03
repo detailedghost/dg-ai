@@ -122,7 +122,6 @@ import { createPageVerbHandler } from "./pw-verbs/page";
 import { createPointerHandler } from "./pw-verbs/pointer";
 import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { siteOf } from "./site-key";
-import type { AgentWindows } from "./agent-window";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
@@ -197,8 +196,6 @@ export type PwExtResult =
 	| { ok: false; error: string };
 
 const NEW_TAB_URL = "chrome://newtab/";
-const AGENT_WINDOW_LOAD_POLLS = 200;
-const AGENT_WINDOW_POLL_MS = 50;
 const CANCELED: PwExtResult = {
 	ok: false,
 	error: "The request was canceled before it ran.",
@@ -788,7 +785,6 @@ export function createPwExtHandler({
 	control = createSessionControl({ storage: api.storage }),
 	onStop,
 	siteAllow,
-	agentWindows,
 }: {
 	browserApi: PwExtBrowserApi;
 	agentTabs?: AgentTabs;
@@ -806,8 +802,7 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "openSite">>;
-	agentWindows?: Pick<AgentWindows, "openAgentWindow">;
+	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed">;
 }) {
 	const frameRegistry = createFrameRegistry();
 	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs });
@@ -942,7 +937,7 @@ export function createPwExtHandler({
 		forget(sessionId);
 		await Promise.allSettled([
 			grants.forget(sessionId),
-			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, ...(lock ? { lock } : {}) }),
+			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, keep: false, ...(lock ? { lock } : {}) }),
 		]);
 	}
 
@@ -1934,52 +1929,20 @@ export function createPwExtHandler({
 		return verb === "call" && tool !== undefined && mailboxToolAllowed(tool, new URL(tab.url as string).origin, await enabledOrNone());
 	}
 
-	async function groupAgentWindowTab(
-		url: string,
-		{ sessionId, agentIdentity }: PwExtContext,
-		signal: AbortSignal,
-	): Promise<{ tabId: number; recoveredTabIds: number[] }> {
-		if (!siteAllow?.openSite || !agentWindows) throw new Error("The agent window is not wired.");
-		if (mailbox(url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
-		if (signal.aborted) throw new Refusal(STOPPED_WORK);
-		const answer = await siteAllow.openSite({ sessionId, url });
-		if (answer !== "allow") throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${siteOf(url).name}. Nothing ran.`);
-		const windowId = await agentWindows.openAgentWindow(sessionId);
-		const [first] = await api.tabs.query({ windowId });
-		const tabId = first?.id;
-		if (tabId === undefined) throw new Refusal("The agent window has no tab.");
-		const wanted = siteOf(url).key;
-		const onWantedSite = async () => {
-			const loaded = (await api.tabs.get(tabId).catch(() => undefined))?.url;
-			return allowedPage(loaded) && siteOf(loaded).key === wanted;
-		};
-		for (let poll = 0; !(await onWantedSite()); poll++) {
-			if (poll >= AGENT_WINDOW_LOAD_POLLS) throw new Refusal(`${url} did not load in the agent window.`);
-			if (signal.aborted) throw new Refusal(STOPPED_WORK);
-			await new Promise((resolve) => setTimeout(resolve, AGENT_WINDOW_POLL_MS));
-		}
-		const { recoveredTabIds } = await agentTabs.adopt({ sessionId, agentIdentity, tabId }).catch((error: unknown) => {
-			if (error instanceof AgentGroupFullError) throw new Refusal(GROUP_FULL);
-			throw error;
-		});
-		return { tabId, recoveredTabIds };
-	}
-
 	async function openInGroup(
 		url: string,
 		context: PwExtContext,
 		signal: AbortSignal,
 	): Promise<PwExtResult> {
 		const { sessionId, agentIdentity } = context;
-		const inAgentWindow =
-			siteAllow?.openSite && agentWindows && isPwExtWebUrl(url) && !(await agentTabs.list({ sessionId })).length;
-		const { tabId, recoveredTabIds } = await (inAgentWindow
-			? groupAgentWindowTab(url, context, signal)
-			: agentTabs.open({ sessionId, agentIdentity, url, canceled: () => signal.aborted }).catch((error: unknown) => {
-					if (error instanceof AgentGroupFullError) throw new Refusal(GROUP_FULL);
-					if (error instanceof AgentTabOpenCanceledError) throw new Refusal(error.message);
-					throw error;
-				}));
+		if (mailbox(url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
+		const { tabId, recoveredTabIds } = await agentTabs
+			.open({ sessionId, agentIdentity, url, canceled: () => signal.aborted })
+			.catch((error: unknown) => {
+				if (error instanceof AgentGroupFullError) throw new Refusal(GROUP_FULL);
+				if (error instanceof AgentTabOpenCanceledError) throw new Refusal(error.message);
+				throw error;
+			});
 		await agentTabs.select({ sessionId, tabId });
 		void syncShim(tabId, false);
 		for (const recovered of recoveredTabIds) void syncShim(recovered, true);
@@ -3029,5 +2992,10 @@ export function createPwExtHandler({
 		if (running.size === 0) live.delete(sessionId);
 		return isHalted(sessionId) ? STOPPED : outcome;
 	};
-	return Object.assign(handler, { stop, stopTab, forget });
+	/** Gives tabs a session took back from its parked group their dialog shim and banner. */
+	function adopted(tabIds: readonly number[]): void {
+		for (const tabId of tabIds) void syncShim(tabId, true);
+	}
+
+	return Object.assign(handler, { stop, stopTab, forget, adopted });
 }

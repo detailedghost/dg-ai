@@ -127,3 +127,4 @@ belong with their owning private tooling repository.
 - [0060 — dg pw picks its browser per call, and the extension gains 24 verbs behind new safety rules](0060-pw-auto-mode-and-ext-verbs-for-the-real-browser.md)
 - [0062 — pw --ext reaches iframes, and fills a password from a stored credential the agent never sees](0062-pw-ext-iframes-and-fill-from-a-stored-credential.md)
 - [0063 — pw --ext sends trusted input through the debugger, behind a per-call flag and an approval](0063-pw-ext-trusted-input-through-the-debugger.md)
+- [0064 — pw --ext keeps one tab group per folder and agent name, in the active window](0064-pw-ext-keeps-one-tab-group-per-folder-and-agent-name-in-the-active-window.md)

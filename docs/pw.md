@@ -117,9 +117,16 @@ daemon. An older extension is refused with the update text: `pw --ext requires d
 newer; update the extension, reload it, and reconnect this session.`
 
 Each paired agent gets its own Chrome tab group, titled with the agent name and
-the first four characters of its session id. The agent sees and acts only on
-tabs in its own group. To give an agent one of your tabs, use the extension
-popup.
+the folder name, for example `claude · psych-now-core`. The agent sees and acts
+only on tabs in its own group. To give an agent one of your tabs, use the
+extension popup.
+
+The group outlives the session. `dg agent close` leaves the group and its tabs
+open. The next `dg agent start` in the same folder with the same agent name
+(`-a`) takes the group back, so `pw --ext tabs` lists the old tabs. After a
+browser restart the group is found again by its title. A second session that
+runs at the same time with the same folder and agent name gets its own group,
+titled with ` · 2`, and that group is not kept after it closes.
 
 | Verb | Kind | Effect |
 |---|---|---|
@@ -163,7 +170,7 @@ popup.
 | `type <text> [--submit]` | write | Types text key by key into the focused element. `--submit` presses Enter after it |
 | `keydown <key>`, `keyup <key>` | write | Sends one key down or up event, for chords and held keys |
 | `tab-select <tabId>` | write | Makes a tab of the group the selected tab, like `select` |
-| `resize <width> <height>` | write | Resizes the agent window. Each side is 200 to 10000 |
+| `resize <width> <height>` | write | Resizes the window of the agent's tab. Each side is 200 to 10000. Refuses when that window also holds your own tabs |
 | `eval <expression>` | write | Runs one JavaScript expression in the page and prints its value. It refuses a site you have not allowed, with no popup |
 | `localstorage-set <key> <value>`, `localstorage-delete <key>`, `localstorage-clear` | write | Writes the page's localStorage. It refuses a site you have not allowed, with no popup |
 | `sessionstorage-set <key> <value>`, `sessionstorage-delete <key>`, `sessionstorage-clear` | write | The same for sessionStorage |
@@ -199,13 +206,18 @@ Rules:
   Deny, no answer in 60 seconds, or a closed window allows nothing, and no page
   is touched. After a Deny, verbs that were sent before the answer fail without
   a new popup; a later verb can ask again. Allowed sites live in
-  `storage.session` and go away when the session ends. `tabs`, `select` and
+  `storage.session`. When the session ends, its list is kept in
+  `storage.local` for the same folder and agent name, so it also survives a
+  browser restart, and the next session with that pair starts with it. Sites
+  you flagged as PHI are left out of the kept list, so the next session asks
+  about them again. A Stop clears the kept list at once. `tabs`, `select` and
   `close` ask nothing. `tools` and `call` are the Web MCP bridge: this site
   question does not gate them, and `call` uses [Web MCP approvals](webmcp.md)
   instead. Mailbox origins keep their guard.
-- Each dg session gets its own agent window: a separate, unfocused, non-private
-  browser window that opens on the first verb. The agent's tab group lives
-  there, so the agent never takes over the tabs you work in.
+- The agent's tab group opens in your last focused normal browser window. A new
+  agent tab opens in the background, so your current tab keeps focus. A new
+  window opens only when no normal window is open. The agent still never takes
+  over the tabs you work in, because it acts only on tabs in its own group.
 - The site popup has a PHI checkbox. Tick it for a site that shows protected
   health information. For the rest of the session, every verb that reads page
   data refuses that site, and the refusal says so. These are `snapshot`,

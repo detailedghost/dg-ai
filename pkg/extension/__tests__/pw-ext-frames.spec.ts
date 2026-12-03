@@ -24,6 +24,8 @@ const allowAllSites: SessionControl = {
 	releaseGone: async () => undefined,
 	stop: async () => undefined,
 	forget: async () => undefined,
+	parkSites: async () => undefined,
+	adoptSites: async () => undefined,
 };
 
 type Call = { frameId: number | undefined; action: { kind: string; target?: string; refPrefix?: string }; expectUrl: unknown };

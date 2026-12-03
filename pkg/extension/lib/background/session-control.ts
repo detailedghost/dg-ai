@@ -12,8 +12,16 @@ const STOPPED_PREFIX = "pwExtStopped:";
 const sitesKey = (sessionId: string) => `pwExtSites:${sessionId}`;
 const stoppedKey = (sessionId: string) => `${STOPPED_PREFIX}${sessionId}`;
 const valuesKey = (sessionId: string) => `pwExtValues:${sessionId}`;
+const GROUP_SITES_PREFIX = "pwExtGroupSites:";
+const groupSitesKey = (groupKey: string) => `${GROUP_SITES_PREFIX}${groupKey}`;
+const sessionKeyKey = (sessionId: string) => `pwExtSessionKey:${sessionId}`;
 
-/** Per-session site allowlist, network values grants and Stop state in storage.session; sites and values grants end with the session or on Stop. */
+/** Most group keys whose site lists are kept; the oldest drops out first. */
+export const MAX_GROUP_SITE_LISTS = 50;
+
+type KeptSites = { sites: string[]; at: number };
+
+/** Per-session site allowlist, values grants and Stop state; the site list is also kept per group key. */
 export function createSessionControl({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = createSerialQueue();
 
@@ -114,6 +122,39 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				await storage.session.set({ [stoppedKey(sessionId)]: Date.now() });
 				await storage.session.remove(sitesKey(sessionId));
 				await storage.session.remove(valuesKey(sessionId));
+				const groupKey = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
+				if (typeof groupKey === "string") await storage.local?.remove(groupSitesKey(groupKey));
+			});
+		},
+
+		/** Keeps the session's allowed sites as its group key's list, minus the PHI sites, replacing the old list. */
+		parkSites(sessionId: string, groupKey: string, phiSites: readonly string[] = []): Promise<void> {
+			return enqueue(async () => {
+				const kept: KeptSites = {
+					sites: (await sites(sessionId)).filter((site) => !phiSites.includes(site)),
+					at: Date.now(),
+				};
+				await storage.local?.set({ [groupSitesKey(groupKey)]: kept });
+				const lists = Object.entries((await storage.local?.get(null)) ?? {})
+					.filter(([key]) => key.startsWith(GROUP_SITES_PREFIX) && key !== groupSitesKey(groupKey))
+					.map(([key, value]) => ({ key, at: (value as Partial<KeptSites>)?.at ?? 0 }))
+					.sort((a, b) => b.at - a.at)
+					.slice(MAX_GROUP_SITE_LISTS - 1);
+				for (const stale of lists) await storage.local?.remove(stale.key);
+			});
+		},
+
+		/** Ties the session to its group key and adds the key's kept sites to its allowlist. */
+		adoptSites(sessionId: string, groupKey: string): Promise<void> {
+			return enqueue(async () => {
+				await storage.session.set({ [sessionKeyKey(sessionId)]: groupKey });
+				if (await readStopped(sessionId)) return;
+				const stored = ((await storage.local?.get(groupSitesKey(groupKey))) ?? {})[groupSitesKey(groupKey)];
+				const listed = (stored as Partial<KeptSites> | undefined)?.sites;
+				const kept = Array.isArray(listed) ? listed.filter((site): site is string => typeof site === "string") : [];
+				const held = await sites(sessionId);
+				const merged = [...held, ...kept.filter((site) => !held.includes(site))];
+				await storage.session.set({ [sitesKey(sessionId)]: merged.slice(-MAX_SESSION_SITES) });
 			});
 		},
 
@@ -122,6 +163,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return enqueue(async () => {
 				await storage.session.remove(sitesKey(sessionId));
 				await storage.session.remove(valuesKey(sessionId));
+				await storage.session.remove(sessionKeyKey(sessionId));
 			});
 		},
 	};
