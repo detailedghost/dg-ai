@@ -206,9 +206,11 @@ Rules:
   Deny, no answer in 60 seconds, or a closed window allows nothing, and no page
   is touched. After a Deny, verbs that were sent before the answer fail without
   a new popup; a later verb can ask again. Allowed sites live in
-  `storage.session`. When the session ends, its list is kept for the same
-  folder and agent name, and the next session with that pair starts with it.
-  After a Stop the kept list is empty. `tabs`, `select` and
+  `storage.session`. When the session ends, its list is kept in
+  `storage.local` for the same folder and agent name, so it also survives a
+  browser restart, and the next session with that pair starts with it. Sites
+  you flagged as PHI are left out of the kept list, so the next session asks
+  about them again. A Stop clears the kept list at once. `tabs`, `select` and
   `close` ask nothing. `tools` and `call` are the Web MCP bridge: this site
   question does not gate them, and `call` uses [Web MCP approvals](webmcp.md)
   instead. Mailbox origins keep their guard.

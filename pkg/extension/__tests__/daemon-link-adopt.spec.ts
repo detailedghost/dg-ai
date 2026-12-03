@@ -141,8 +141,48 @@ test("a pushed session with a group key is bound to that key", async () => {
 	}
 });
 
+async function withLocks(run: () => Promise<void>): Promise<void> {
+	const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+	Object.defineProperty(navigator, "locks", { value: createLock(), configurable: true });
+	try {
+		await run();
+	} finally {
+		if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks);
+		else Reflect.deleteProperty(navigator, "locks");
+	}
+}
+
+test("a pushed session whose adopt fails is unbound again", () =>
+	withLocks(async () => {
+		const OTHER_PORT = 47999;
+		healthByPort({ [CHAT_DEFAULT_PORT]: TEST_DAEMON_ID, [OTHER_PORT]: OTHER_DAEMON_ID });
+		const boot = bootLink();
+		Object.assign(boot.storage.session, { get: mock(async () => ({})) });
+		const socket = await openLink(boot);
+
+		socket.dispatch(
+			"message",
+			message({
+				type: "session-adopt",
+				bootstrap: {
+					daemonId: TEST_DAEMON_ID,
+					...PUSHED,
+					port: OTHER_PORT,
+					groupKey: "0123456789abcdef",
+					groupLabel: "claude-orchestrator · repo",
+				},
+			}),
+		);
+		await settle();
+		await settle();
+
+		expect(boot.sent(socket).some((frame) => frame.type === "connect")).toBe(false);
+		expect(boot.storage.session.remove).toHaveBeenCalledWith(`agentGroupBinding:${PUSHED.sessionId}`);
+	}));
+
 async function bindsPushedSession() {
 	const boot = bootLink();
+	Object.assign(boot.storage.session, { get: mock(async () => ({})) });
 	const socket = await openLink(boot);
 
 	socket.dispatch(

@@ -75,7 +75,8 @@ group, until the human hands you a tab from the extension popup.
   the human asked for.
 - Each dg session has its own tab group in the human's last used window; new
   tabs open in the background. The next session in the same folder with the
-  same agent name takes the group and its tabs back. The first visit to each new site opens the allow popup. The
+  same agent name takes the group and its tabs back, and its allowed sites,
+  except PHI-flagged ones. The first visit to each new site opens the allow popup. The
   popup has a PHI checkbox: a flagged site refuses `snapshot`, `screenshot` and the
   other page data verbs for the rest of the session. A site in `pw.phi_sites` does
   the same for good. `eval` and the storage writes never open the

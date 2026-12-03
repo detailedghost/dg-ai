@@ -617,22 +617,36 @@ export function registerDaemonLink(
 			await sessionControl.parkSites(sessionId, groupKey, await siteAllow.phiSites(sessionId));
 	}
 
-	async function bindGroup(bootstrap: SessionAdopt["bootstrap"]): Promise<void> {
+	const pendingForgets = new Set<Promise<unknown>>();
+
+	async function bindGroup(bootstrap: SessionAdopt["bootstrap"]): Promise<boolean> {
 		const { sessionId, agentIdentity, groupKey, groupLabel } = bootstrap;
-		if (groupKey === undefined || groupLabel === undefined) return;
+		if (groupKey === undefined || groupLabel === undefined) return false;
+		await Promise.allSettled([...pendingForgets]);
 		const tabIds = await agentTabs.bind({ sessionId, agentIdentity, groupKey, groupLabel });
-		await sessionControl.adoptSites(sessionId, groupKey);
-		pwExtRelay.adopted(tabIds);
+		try {
+			await sessionControl.adoptSites(sessionId, groupKey);
+		} finally {
+			pwExtRelay.adopted(tabIds);
+		}
+		return true;
+	}
+
+	async function unbindGroup(sessionId: string): Promise<void> {
+		await agentTabs.forget({ sessionId });
+		await sessionControl.forget(sessionId);
 	}
 
 	function forgetAgentTabs(sessionId: string): void {
-		void parkSessionSites(sessionId)
+		const pending: Promise<unknown> = parkSessionSites(sessionId)
 			.catch(logCleanupError)
-			.finally(() => runAgentTabCleanups(sessionId));
+			.then(() => runAgentTabCleanups(sessionId))
+			.finally(() => pendingForgets.delete(pending));
+		pendingForgets.add(pending);
 	}
 
-	function runAgentTabCleanups(sessionId: string): void {
-		for (const cleanup of [
+	function runAgentTabCleanups(sessionId: string): Promise<unknown> {
+		const cleanups = [
 			() =>
 				forgetAgentTabsAndShims({
 					browserApi: pwExtApi,
@@ -645,8 +659,8 @@ export function registerDaemonLink(
 			() => sessionControl.forget(sessionId),
 			() => siteAllow.forget(sessionId),
 			() => pwExtRelay.forget(sessionId),
-		])
-			void Promise.resolve().then(cleanup).catch(logCleanupError);
+		].map((cleanup) => Promise.resolve().then(cleanup).catch(logCleanupError));
+		return Promise.allSettled(cleanups);
 	}
 
 	async function daemonPort(): Promise<number | undefined> {
@@ -700,8 +714,16 @@ export function registerDaemonLink(
 		adoptingSessions.add(sessionId);
 		try {
 			if (await pairingStore.isDismissed({ sessionId })) return;
-			await bindGroup(bootstrap).catch(logStoreError);
-			await adopt(withoutPin(bootstrap));
+			const bound = await bindGroup(bootstrap).catch((error: unknown) => {
+				logStoreError(error);
+				return true;
+			});
+			try {
+				await adopt(withoutPin(bootstrap));
+			} catch (error) {
+				if (bound) await unbindGroup(sessionId).catch(logStoreError);
+				throw error;
+			}
 		} catch (error) {
 			logStoreError(error);
 		} finally {

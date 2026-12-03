@@ -319,8 +319,9 @@ export function createAgentTabs({
 		};
 		await storage.local?.set({ [parkedKey(binding.groupKey)]: parked });
 		const oldest = (await parkedGroups())
-			.sort((a, b) => b.parkedAt - a.parkedAt)
-			.slice(MAX_PARKED_GROUPS);
+			.filter((other) => other.groupKey !== binding.groupKey)
+			.sort((a, b) => (b.parkedAt ?? 0) - (a.parkedAt ?? 0))
+			.slice(MAX_PARKED_GROUPS - 1);
 		for (const stale of oldest) await storage.local?.remove(parkedKey(stale.groupKey));
 	}
 

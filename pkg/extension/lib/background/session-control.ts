@@ -136,10 +136,10 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				};
 				await storage.local?.set({ [groupSitesKey(groupKey)]: kept });
 				const lists = Object.entries((await storage.local?.get(null)) ?? {})
-					.filter(([key]) => key.startsWith(GROUP_SITES_PREFIX))
+					.filter(([key]) => key.startsWith(GROUP_SITES_PREFIX) && key !== groupSitesKey(groupKey))
 					.map(([key, value]) => ({ key, at: (value as Partial<KeptSites>)?.at ?? 0 }))
 					.sort((a, b) => b.at - a.at)
-					.slice(MAX_GROUP_SITE_LISTS);
+					.slice(MAX_GROUP_SITE_LISTS - 1);
 				for (const stale of lists) await storage.local?.remove(stale.key);
 			});
 		},
