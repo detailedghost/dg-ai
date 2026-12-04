@@ -910,7 +910,7 @@ export function registerAgentTabs({
 			if (sender.id !== browser.runtime.id || sender.tab !== undefined)
 				return { ok: false, error: "not allowed" };
 			if (message.type === MSG.agentTabsRequest)
-				return { groups: await agentTabs.groups() };
+				return { groups: await agentTabs.groups(), parked: await agentTabs.listParked() };
 			const request = adoptRequest(message);
 			if (!request) return { ok: false, error: "invalid request" };
 			const held = (await pairings.list()).find(

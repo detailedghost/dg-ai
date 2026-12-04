@@ -1109,6 +1109,22 @@ export function registerDaemonLink(
 					);
 					return true;
 				}
+				case MSG.agentGroupClose: {
+					if (
+						!isOwnPageSender(sender, api.runtime.id, api.runtime.getURL("popup.html")) ||
+						typeof payload.groupKey !== "string"
+					)
+						return undefined;
+					const groupKey = payload.groupKey;
+					void (async () => {
+						await agentTabs.closeParked({ groupKey });
+						await sessionControl.dropKeptSites(groupKey);
+						return { ok: true };
+					})().then(sendResponse, (error: unknown) =>
+						sendResponse({ ok: false, error: safeError(error) }),
+					);
+					return true;
+				}
 				case MSG.webmcpGrantsRequest:
 				case MSG.webmcpRevoke:
 				case MSG.webmcpRevokeAll: {

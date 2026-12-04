@@ -18,6 +18,7 @@ export const MSG = {
 	recordDemo: "dg-chat:record-demo",
 	agentTabsRequest: "dg-chat:agent-tabs-request",
 	agentTabAdopt: "dg-chat:agent-tab-adopt",
+	agentGroupClose: "dg-chat:agent-group-close",
 	trustDaemon: "dg-chat:trust-daemon",
 	pwExtStop: "dg-chat:pw-ext-stop",
 	webmcpGrantsRequest: "dg-chat:webmcp-grants-request",
@@ -60,8 +61,12 @@ export type AgentTabView = {
 	active: boolean;
 };
 
+/** A tab group kept after its session closed, waiting for the same folder and agent. */
+export type KeptGroupView = { groupKey: string; title: string; tabs: number; parkedAt: number };
+
 export type AgentTabsReply = {
 	groups: Array<{ sessionId: string; color: string; tabs: AgentTabView[] }>;
+	parked?: KeptGroupView[];
 };
 
 /** A Web MCP grant: session grants end with their MCP session, remembered ones at expiresAt. */

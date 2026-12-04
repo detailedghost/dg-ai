@@ -4,6 +4,7 @@ import { videoRecordingSupported } from "@/lib/features/demo-recorder";
 import {
 	type AgentTabView,
 	BLOCKED_TAB_ERROR,
+	type KeptGroupView,
 	MSG,
 	PRIVATE_TAB_ERROR,
 	type PairingRun,
@@ -160,6 +161,26 @@ function parseGroups(reply: unknown): Map<string, GroupView> | undefined {
 	return groups;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function parseKept(reply: unknown): KeptGroupView[] {
+	const list = (reply as { parked?: unknown } | undefined)?.parked;
+	if (!Array.isArray(list)) return [];
+	return list.filter(
+		(item): item is KeptGroupView =>
+			typeof item?.groupKey === "string" &&
+			typeof item.title === "string" &&
+			typeof item.tabs === "number" &&
+			typeof item.parkedAt === "number",
+	);
+}
+
+function keptAge(parkedAt: number, now: number): string {
+	const days = Math.floor((now - parkedAt) / DAY_MS);
+	if (days < 1) return "today";
+	return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
 function parseRecordReply(reply: unknown): RecordDemoReply | undefined {
 	const fields = (reply ?? {}) as Record<string, unknown>;
 	switch (fields.outcome) {
@@ -246,6 +267,9 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const driveViews = new Map<string, DriveView>();
 	const stopped = new Set<string>();
 	let webmcpGrants: WebMcpGrantView[] = [];
+	let keptGroups: KeptGroupView[] = [];
+	let keptShown = "[]";
+	const keptErrors = new Map<string, string>();
 	let webmcpShown = "[]";
 
 	const sub = element(doc, "div", "sub");
@@ -276,6 +300,10 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		button(doc, "btn btn-sm btn-danger", "Revoke all", () => void revokeWebMcp({ type: MSG.webmcpRevokeAll })),
 	);
 	webmcp.append(webmcpHead, webmcpList, webmcpError);
+	const kept = element(doc, "section", "kept");
+	kept.setAttribute("aria-label", "Kept tab groups");
+	const keptList = element(doc, "div", "agents");
+	kept.append(element(doc, "div", "cnt", "Kept tab groups"), keptList);
 
 	function closeMenu(returnFocus: boolean): void {
 		if (!openMenu) return;
@@ -405,6 +433,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		]);
 		if (destroyed || version !== readVersion) return;
 		groups = parseGroups(tabsReply) ?? groups;
+		keptGroups = parseKept(tabsReply);
 		webmcpGrants = parseWebMcpGrants(grantsReply);
 		if ((reply as { daemonChanged?: unknown } | undefined)?.daemonChanged === true) {
 			showDriving();
@@ -518,6 +547,51 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		if (counts.size === 0) driving.remove();
 		else if (!driving.isConnected) header.after(driving);
 		showWebMcp();
+		showKept();
+	}
+
+	async function closeKept(groupKey: string, close: HTMLButtonElement): Promise<void> {
+		close.disabled = true;
+		keptErrors.delete(groupKey);
+		const reply = (await runtime
+			.sendMessage({ type: MSG.agentGroupClose, groupKey })
+			.catch(() => undefined)) as { ok?: unknown; error?: unknown } | undefined;
+		if (destroyed) return;
+		const error = replyError(reply);
+		if (error !== undefined) keptErrors.set(groupKey, error);
+		keptShown = "";
+		await readAgents();
+	}
+
+	function keptRow(group: KeptGroupView): HTMLElement {
+		const row = element(doc, "div", "drive");
+		const identity = element(doc, "div", "grow");
+		identity.append(
+			element(doc, "b", "", group.title),
+			element(doc, "div", "mono tabs", `${group.tabs} tab${group.tabs === 1 ? "" : "s"} · ${keptAge(group.parkedAt, now())}`),
+		);
+		const close = button(doc, "btn btn-sm btn-danger", "Close group", () => void closeKept(group.groupKey, close));
+		close.setAttribute("aria-label", `Close group ${group.title}`);
+		const line = element(doc, "div", "row");
+		line.append(identity, close);
+		row.append(line);
+		const error = keptErrors.get(group.groupKey);
+		if (error !== undefined) {
+			const note = element(doc, "p", "note err", error);
+			note.setAttribute("role", "status");
+			row.append(note);
+		}
+		return row;
+	}
+
+	function showKept(): void {
+		const shown = JSON.stringify([keptGroups, [...keptErrors]]);
+		if (shown !== keptShown) {
+			keptShown = shown;
+			keptList.replaceChildren(...keptGroups.map(keptRow));
+		}
+		if (keptGroups.length === 0) kept.remove();
+		else if (!kept.isConnected) (webmcp.isConnected ? webmcp : driving.isConnected ? driving : header).after(kept);
 	}
 
 	async function revokeWebMcp(message: { type: string; grant?: WebMcpGrantView }): Promise<void> {
