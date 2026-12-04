@@ -50,6 +50,14 @@ describe("toMarkdown", () => {
 		expect(toMarkdown("- a\n\n  - b\n")).toBe("- a\n  - b\n");
 	});
 
+	test("keeps indented code inside a list item as code", () => {
+		expect(toMarkdown("- Step\n\n      const a = 1;\n")).toBe("- Step\n\n      const a = 1;\n");
+	});
+
+	test("keeps reference link definitions", () => {
+		expect(toMarkdown("[ref]: http://x.test\n\ntext [t][ref]\n")).toBe("[ref]: http://x.test\n\ntext [t][ref]\n");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toMarkdown("  \n\n")).toBe("");
 	});

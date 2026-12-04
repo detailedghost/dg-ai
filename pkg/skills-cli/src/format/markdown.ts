@@ -7,6 +7,12 @@ const trimLines = (text: string): string =>
 		.map((line) => line.trimEnd())
 		.join("\n");
 
+function codeLines(code: Tokens.Code): string {
+	return code.codeBlockStyle === "indented"
+		? code.text.replace(/\n+$/, "").split("\n").map((line) => `    ${line}`.trimEnd()).join("\n")
+		: code.raw.replace(/^\n+/, "").trimEnd();
+}
+
 function listLines(list: Tokens.List, indent: string): string[] {
 	const start = listMarkerStart(list);
 	return list.items.flatMap((item, index) => {
@@ -20,7 +26,7 @@ function listLines(list: Tokens.List, indent: string): string[] {
 				continue;
 			}
 			if (!first) lines.push("");
-			const text = trimLines(isInlineBlock(token) ? token.text.trim() : token.raw.trim());
+			const text = isInlineBlock(token) ? trimLines(token.text.trim()) : token.type === "code" ? codeLines(token as Tokens.Code) : trimLines(token.raw.trim());
 			text.split("\n").forEach((line, row) => {
 				lines.push(first && row === 0 ? `${indent}${marker} ${line}` : `${childIndent}${line}`);
 			});
