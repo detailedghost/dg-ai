@@ -201,3 +201,55 @@
 		color: var(--accent2);
 	}
 }
+
+.pw-box{border:2px solid var(--line);margin-bottom:1rem}
+.pw-row{border-bottom:2px solid var(--line);padding:.75rem}
+.pw-row:last-child{border-bottom:0}
+.pw-row-main{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.pw-row .mono{flex:1 1 12rem}
+.pw-detail{margin-top:.75rem;padding-top:.5rem;border-top:1px dashed var(--muted)}
+.pw-chip{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;border:1px solid var(--muted);padding:0 .35rem;color:var(--muted);font-weight:400;white-space:nowrap}
+.pw-switch{appearance:none;flex:none;width:2.75rem;height:1.5rem;border:2px solid var(--line);background:var(--bg);position:relative;cursor:pointer}
+.pw-switch::after{content:"";position:absolute;top:2px;left:2px;width:1rem;height:1rem;background:var(--muted);transition:transform .12s}
+.pw-switch:checked{background:var(--accent)}
+.pw-switch:checked::after{transform:translateX(1.25rem);background:#000}
+.pw-switch:focus-visible,.pw-name:focus-visible,.pw-seg-b:focus-visible,.pw-info:focus-visible{outline:.1875rem solid var(--accent2);outline-offset:.125rem}
+.pw-approve{margin-top:0}
+.btn-sm{margin-top:.5rem;padding:.25rem .75rem;font-size:.75rem}
+.pw-name{background:none;border:0;color:var(--ink);font-weight:700;cursor:pointer;text-align:left;font-size:.95rem}
+.pw-class{display:inline-block;font-size:.65rem;text-transform:uppercase;letter-spacing:.06em;padding:0 .35rem;border:1px solid var(--line);font-weight:600}
+.pw-class-read{background:transparent;color:var(--muted)}
+.pw-class-area{background:var(--accent);color:#000}
+.pw-class-session{background:var(--accent2);color:#000}
+.pw-class-each{background:var(--ink);color:var(--bg)}
+.pw-grant{display:flex;align-items:center;gap:.75rem;border:1px solid var(--muted);padding:.4rem .6rem;margin-top:.4rem}
+.pw-grant .btn-sm{margin-top:0}
+.pw-chips{display:flex;flex-wrap:wrap;gap:.35rem}
+.pw-toolchip{border:1px solid var(--muted);padding:.15rem .4rem;font-size:.75rem}
+.pw-seg{display:flex;margin:.5rem 0 .75rem}
+.pw-seg-b{flex:1;border:2px solid var(--line);background:var(--panel);color:var(--ink);padding:.4rem;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;cursor:pointer;margin-left:-2px}
+.pw-seg-b[aria-selected="true"]{background:var(--accent);color:#000}
+.pw-linkrow{display:flex;gap:.5rem;align-items:center}
+.pw-linkrow .btn{margin-top:0}
+.pw-steps{display:flex;gap:.5rem;list-style:none;padding:0;margin:0 0 .75rem;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.pw-steps li{flex:1;border-top:3px solid var(--muted);padding-top:.25rem}
+.pw-steps li.done{border-color:var(--accent);color:var(--ink)}
+.pw-steps li[aria-current="step"]{border-color:var(--accent2);color:var(--ink);font-weight:700}
+.pw-review{border:2px solid var(--line);padding:.75rem;margin:.75rem 0;background:var(--bg)}
+.pw-review dl,.pw-dl{display:grid;grid-template-columns:7rem 1fr;gap:.25rem .75rem;font-size:.85rem}
+.pw-review dt,.pw-dl dt{color:var(--muted);text-transform:uppercase;font-size:.7rem;letter-spacing:.06em;padding-top:.15rem}
+.pw-review dd,.pw-dl dd{margin:0;overflow-wrap:anywhere}
+.pw-sites{white-space:pre-line}
+.pw-actions{display:flex;gap:.75rem}
+.pw-busy{font-family:var(--mono);color:var(--accent);padding:.5rem 0}
+.pw-doc{color:var(--accent);text-decoration:underline;text-underline-offset:2px;font-size:.85rem}
+.pw-dialog{margin:auto;border:2px solid var(--line);background:var(--panel);color:var(--ink);padding:1.25rem;width:min(34rem,92vw);box-shadow:.375rem .375rem 0 var(--accent2)}
+.pw-dialog::backdrop{background:rgb(0 0 0/.55)}
+.pw-legend{display:grid;grid-template-columns:6rem 1fr;gap:.35rem .75rem;font-size:.8rem;margin:.25rem 0 .75rem;align-items:start}
+.pw-legend dd{margin:0;color:var(--muted)}
+.pw-legend-d{margin:.75rem 0 .25rem;font-size:.8rem}
+.pw-legend-d summary{cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.pw-info{width:1.2rem;height:1.2rem;border:1.5px solid var(--accent);border-radius:50%;background:transparent;color:var(--accent);font:italic 700 .7rem/1 var(--sans);cursor:pointer;padding:0;vertical-align:middle}
+.pw-info[aria-expanded="true"]{background:var(--accent);color:#000}
+.pw-bubble{margin-top:.35rem;padding:.4rem .6rem;border:1px solid var(--accent);background:var(--bg);font-size:.8rem}
+@media (max-width:600px){.pw-row-main{align-items:flex-start}}

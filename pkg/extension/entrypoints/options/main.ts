@@ -21,8 +21,7 @@ import { loadKokoro } from "@/utils/kokoro";
 import { userScriptsAvailable } from "@/lib/background/webmcp-scripts";
 import { mountAssetDirectoryPanel } from "./asset-directory";
 import { mountTabs } from "./tabs";
-import { mountWebMcpGrantsPanel } from "./webmcp-grants";
-import { mountWebMcpScriptsPanel } from "./webmcp-scripts";
+import { mountWebMcpSection } from "./webmcp-section";
 import "./style.css";
 
 const $ = <T extends HTMLElement>(id: string) =>
@@ -190,11 +189,9 @@ mountAssetDirectoryPanel($<HTMLElement>("assetDirectoryPanel"), {
 	transport: createLiveAssetDirectoryTransport(),
 });
 
-mountWebMcpScriptsPanel($<HTMLElement>("webmcpScriptsPanel"), {
+mountWebMcpSection($<HTMLElement>("webmcpSection"), {
 	available: userScriptsAvailable(),
 });
-
-mountWebMcpGrantsPanel($<HTMLElement>("webmcpGrantsPanel"));
 
 mountTabs($<HTMLElement>("tabs"), { fallback: "general" });
 
