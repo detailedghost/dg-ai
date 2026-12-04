@@ -57,7 +57,7 @@ Local mode uses its own server and Playwright fingerprint capture, so it stays l
 Identify the question from the prompt and the code, or ask if the user is around.
 
 - **"Does this logic or state model feel right?"** [references/local-logic.md](references/local-logic.md): a tiny interactive terminal app that pushes the state machine through hard cases.
-- **"What should this look like?"** [references/local-ui.md](references/local-ui.md): several radically different UI variations on one route, with Approve, Reject and More versions wired to a sentinel. On `more`, build N new variants steered by the note.
+- **"What should this look like?"** [references/local-ui.md](references/local-ui.md): several radically different UI variations on one route, with Approve, Reject and More versions wired to a sentinel. On `more`, with or without a note, build N new variants (5 by default) steered by the note.
 - **"Does this whole plan hang together?"** [references/local-plan.md](references/local-plan.md): one clickable walkthrough with a screen switcher across every workflow.
 
 A single state machine or data model is logic. One page or component is UI. A multi-workflow plan, or a prompt that points at a plan or spec file, is plan. When it is ambiguous and the user is away, choose by input and state the assumption at the top. Details: "Choosing a branch" in [references/local-ui.md](references/local-ui.md).

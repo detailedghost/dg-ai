@@ -361,6 +361,17 @@ describe("proto skill local mode", () => {
 });
 
 describe("proto skill minimum bar and exit codes", () => {
+	test("a first round and every more round build N variants, five unless -n or -o", () => {
+		const ui = skillFile("references/local-ui.md");
+		expect(ui).toContain("N is the round's count: 5 unless `-n` or `-o` sets it.");
+		expect(ui).toMatch(/- `more`, with or without a note: build N new variants/);
+		expect(ui).toContain('variants={["A", "B", "C", "D", "E"]}');
+		expect(ui).not.toMatch(/Two names mean two variants/);
+		expect(ui).not.toContain("default the same count as this round");
+		expect(skillFile("references/local-build.md")).toMatch(/Generate N new variants \(5 unless `-n` or `-o` set another count\)/);
+		expect(skillFile("SKILL.md")).toContain("On `more`, with or without a note, build N new variants (5 by default)");
+	});
+
 	test("local-ui.md requires Approve, Reject, More versions and notes on a hand-written bar", () => {
 		expect(skillFile("references/local-ui.md")).toMatch(
 			/a bar without Approve, Reject, More versions, and notes is incomplete/,

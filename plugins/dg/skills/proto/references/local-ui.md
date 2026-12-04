@@ -44,11 +44,11 @@ The sandbox is `.agents/prototype/<name>/`; only its `NOTES.md` is tracked. Unde
 
 ### 1. State the question and pick N
 
-The default is **5 variants**, keyed `A` to `E`. `-n` raises or lowers that with no upper limit. Keep each variant radically different.
+N is the round's count: 5 unless `-n` or `-o` sets it. The default is **5 variants**, keyed `A` to `E`, in the first round and in every `more` round. `-n` raises or lowers that with no upper limit. Never build fewer than N on your own. Keep each variant radically different.
 
 - `-n <count>` or `--count <count>` sets the number (1 or more, keys `A`, `B`, ...; past `Z` use `AA`, `AB`, ...).
 - `-o "<a>,<b>"` or `--options "<a>,<b>"` names the directions. Build exactly one variant per name, in the order given, and no others. Use each name as the variant's label. `-o` overrides `-n`.
-- Pad nothing. Two names mean two variants.
+- Pad nothing. With `-o`, N is the number of names.
 
 Write the plan in one line in `NOTES.md`: "Five variants of the settings page, switchable via `?variant=`, on the existing `/settings` route."
 
@@ -68,7 +68,10 @@ return (
   <>
     {variant === "A" && <VariantA {...data} />}
     {variant === "B" && <VariantB {...data} />}
-    <PrototypeSwitcher variants={["A", "B"]} current={variant} prototypeName="settings" />
+    {variant === "C" && <VariantC {...data} />}
+    {variant === "D" && <VariantD {...data} />}
+    {variant === "E" && <VariantE {...data} />}
+    <PrototypeSwitcher variants={["A", "B", "C", "D", "E"]} current={variant} prototypeName="settings" />
   </>
 );
 ```
@@ -162,11 +165,11 @@ The selected variant is then available as `$variant` for later steps such as `--
 At the pick step, read the result of `prototype wait <name> --json`:
 
 - `approve <key>` with no notes: the chain ends. Go to step 6. In a series, this approval moves to the next prototype in the same tab instead.
-- `approve <key>` with notes: the winner is the base of the next round. Build `-n` new variants from it. Change only what the notes ask. Keep everything else in the base exactly as it is, and do not apply "radically different" to the unchanged parts. Run the next round in the same tab.
+- `approve <key>` with notes: the winner is the base of the next round. Build N new variants from it. Change only what the notes ask. Keep everything else in the base exactly as it is, and do not apply "radically different" to the unchanged parts. Run the next round in the same tab.
 - The user types `tweak <key>: <note>`: apply the note to that variant in place in the current round. Build no new variants, start no new round, and do not end the chain. Append the note to the round's `tweaks:` list in `NOTES.md`, bump the reload token, and show the variant again. The viewer has no matching action, so `tweak` is a typed verb only.
 - The user says "done" or "stop": the chain ends with the last picked variant. Run `dg prototype stop <chain>`, then go to step 6.
 - Reject: rework the same round.
-- `more`: generate N new variants (default the same count as this round), steered by the notes. Show them in a new round on the same tab, and offer the previous round as context.
+- `more`, with or without a note: build N new variants, with keys that continue from the last round. A note steers them and never lowers the count. With `-o`, build one per name unless the note says otherwise. Show them in a new round on the same tab, and offer the previous round as context.
 
 **Same tab across rounds.** With `prototype ui`, one chain is one server, one port, and one tab. Give every round the same chain key (the plan `slug`, or the manifest's chain value). To run round N+1, write its plan and run `prototype ui` again. It reuses the running server, bumps the reload token, and the open tab reloads in place. It opens no new tab and blocks for the next decision. After an approve with notes, the tab shows "Building the next round from `<key>`" and keeps polling. To end the chain, approve with no notes (the tab closes and the server stops) or run `prototype stop <chain>`. Do not start a second server for a later round.
 
@@ -199,7 +202,7 @@ Write the block when the round starts. Fill `picked` and `note` when the user pi
 
 **Flags in a chain**
 
-- `-n` applies to every round. `-o` names only round 1.
+- `-n` applies to every round, and so does the default of 5. `-o` names only round 1.
 - `--self-contained` carries through all rounds.
 - `--publish` publishes only the final approved variant, after the chain ends.
 - `--light`: say at the start, "This chain is in scratch and is lost on reboot."
