@@ -29,6 +29,16 @@ describe("runbook skill", () => {
 		expect(skill).toContain("Without a `urlSink`, do not sync");
 	});
 
+	test("index rebuild syncs every runbook with a urlSink and reports each", () => {
+		expect(skill).toContain("`--index` also syncs");
+		const i = ref("index.md");
+		expect(i).toContain("syncs every runbook");
+		expect(i).toContain("synced");
+		expect(i).toContain("skipped");
+		expect(i).toContain("one time");
+		expect(ref("confluence.md")).toContain("one time");
+	});
+
 	test("skill states writing rules and docs location", () => {
 		expect(skill).toContain("ASD-STE100");
 		expect(skill).toContain("git rev-parse --show-toplevel");

@@ -25,3 +25,5 @@ Group the rows under a `##` heading for each `team` tag value. Sort rows by titl
 ## Rebuild
 
 `--index` reads the front matter of every `*.md` file in the folder except `INDEX.md`. It rebuilds the whole list and drops rows with no file.
+
+After the rebuild, `--index` syncs every runbook in the folder that has a `urlSink`, per `confluence.md`. Leave runbook text unchanged. Print one line per runbook: `synced <path>` or `skipped <path>: <reason>`. When the Atlassian MCP is not registered, print the skip notice one time, not once per runbook. Then list the runbooks that did not sync.
