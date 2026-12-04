@@ -58,6 +58,14 @@ describe("toMarkdown", () => {
 		expect(toMarkdown("[ref]: http://x.test\n\ntext [t][ref]\n")).toBe("[ref]: http://x.test\n\ntext [t][ref]\n");
 	});
 
+	test("keeps a hard line break as a backslash break", () => {
+		expect(toMarkdown("first  \nsecond\n")).toBe("first\\\nsecond\n");
+	});
+
+	test("joins a multiline setext heading onto one line", () => {
+		expect(toMarkdown("one\ntwo\n---\n")).toBe("## one two\n");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toMarkdown("  \n\n")).toBe("");
 	});

@@ -4,7 +4,7 @@ import { isInlineBlock, itemBlocks, listMarkerStart, parseBlocks } from "./block
 const trimLines = (text: string): string =>
 	text
 		.split("\n")
-		.map((line) => line.trimEnd())
+		.map((line, index, lines) => (index < lines.length - 1 && /\S {2,}$/.test(line) ? `${line.trimEnd()}\\` : line.trimEnd()))
 		.join("\n");
 
 function codeLines(code: Tokens.Code): string {
@@ -39,7 +39,7 @@ function listLines(list: Tokens.List, indent: string): string[] {
 function block(token: Token): string {
 	switch (token.type) {
 		case "heading":
-			return `${"#".repeat((token as Tokens.Heading).depth)} ${(token as Tokens.Heading).text.trim()}`;
+			return `${"#".repeat((token as Tokens.Heading).depth)} ${(token as Tokens.Heading).text.trim().replace(/\s*\n\s*/g, " ")}`;
 		case "paragraph":
 			return trimLines((token as Tokens.Paragraph).text.trim());
 		case "list":
