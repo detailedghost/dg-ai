@@ -333,27 +333,25 @@ export function createAgentTabs({
 	}
 
 	async function removeGroupTabs(groupId: number): Promise<number> {
-		const tabs = await api.tabs.query({ groupId });
 		let closed = 0;
-		for (const tab of tabs) {
+		for (const tab of await api.tabs.query({ groupId })) {
 			if (tab.id === undefined) continue;
-			await api.tabs.remove(tab.id).catch(() => undefined);
-			closed++;
+			if (await api.tabs.remove(tab.id).then(() => true, () => false)) closed++;
 		}
 		return closed;
 	}
 
-	async function liveParkedGroupId(parked: ParkedGroup): Promise<number | undefined> {
-		const group = await api.tabGroups.get(parked.groupId).catch(() => undefined);
-		if (group?.title !== parked.title) return undefined;
-		return (await agentGroupIds({ storage })).has(parked.groupId) ? undefined : parked.groupId;
+	async function freeParkedGroupId(parked: ParkedGroup): Promise<number | "taken" | undefined> {
+		const groupId = await parkedGroupId(parked);
+		if (groupId === undefined) return undefined;
+		return (await agentGroupIds({ storage })).has(groupId) ? "taken" : groupId;
 	}
 
-	async function closeParkedGroup(parked: ParkedGroup): Promise<number> {
-		const groupId = await liveParkedGroupId(parked);
-		const closed = groupId === undefined ? 0 : await removeGroupTabs(groupId);
+	async function closeParkedGroup(parked: ParkedGroup): Promise<{ closed: number; removed: boolean }> {
+		const groupId = await freeParkedGroupId(parked);
+		const closed = typeof groupId === "number" ? await removeGroupTabs(groupId) : 0;
 		await storage.local?.remove(parkedKey(parked.groupKey));
-		return closed;
+		return { closed, removed: groupId !== "taken" };
 	}
 
 	async function inNormalWindow(groupId: number): Promise<boolean> {
@@ -756,27 +754,30 @@ export function createAgentTabs({
 			});
 		},
 
-		/** The group key whose kept sites this session may write: none for a second group of the key. */
-		/** Closes every tab of the session's group and keeps nothing for its key. */
-		closeGroup({ sessionId }: { sessionId: string }): Promise<{ closed: number }> {
+		/** Closes every tab of the session's group and unbinds its key, so nothing is kept for it. */
+		closeGroup({ sessionId }: { sessionId: string }): Promise<{ closed: number; groupKey?: string }> {
 			return locked(async () => {
 				const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
-				if (binding) await storage.local?.remove(parkedKey(binding.groupKey));
+				if (binding) await storage.session.remove(bindingKey(sessionId));
 				if (!record) return { closed: 0 };
 				const closed = await removeGroupTabs(record.groupId);
 				await drop(sessionId);
-				return { closed };
+				return binding ? { closed, groupKey: binding.groupKey } : { closed };
 			});
 		},
 
-		/** Closes parked groups unused for longer than PARKED_GROUP_TTL_MS; returns their keys. */
+		/** Closes parked groups unused for longer than PARKED_GROUP_TTL_MS; returns the keys whose sites may go. */
 		pruneParked(): Promise<string[]> {
 			return locked(async () => {
 				const pruned: string[] = [];
 				for (const parked of await parkedGroups()) {
-					if (now() - (parked.parkedAt ?? 0) <= PARKED_GROUP_TTL_MS) continue;
-					await closeParkedGroup(parked);
-					pruned.push(parked.groupKey);
+					if (!Number.isFinite(parked.parkedAt)) {
+						await storage.local?.set({ [parkedKey(parked.groupKey)]: { ...parked, parkedAt: now() } });
+						continue;
+					}
+					if (now() - parked.parkedAt <= PARKED_GROUP_TTL_MS) continue;
+					const outcome = await closeParkedGroup(parked).catch(() => undefined);
+					if (outcome?.removed) pruned.push(parked.groupKey);
 				}
 				return pruned;
 			});
@@ -784,24 +785,27 @@ export function createAgentTabs({
 
 		async listParked(): Promise<ParkedGroupView[]> {
 			return Promise.all(
-				(await parkedGroups()).map(async (parked) => ({
-					groupKey: parked.groupKey,
-					title: parked.title,
-					tabs: (await liveParkedGroupId(parked)) === undefined
-						? 0
-						: (await api.tabs.query({ groupId: parked.groupId })).length,
-					parkedAt: parked.parkedAt ?? 0,
-				})),
+				(await parkedGroups()).map(async (parked) => {
+					const groupId = await freeParkedGroupId(parked);
+					return {
+						groupKey: parked.groupKey,
+						title: parked.title,
+						tabs: typeof groupId === "number" ? (await api.tabs.query({ groupId })).length : 0,
+						parkedAt: parked.parkedAt ?? 0,
+					};
+				}),
 			);
 		},
 
-		closeParked({ groupKey }: { groupKey: string }): Promise<{ closed: number }> {
+		/** Closes one parked group; removed is false when a live session holds it, so its sites stay. */
+		closeParked({ groupKey }: { groupKey: string }): Promise<{ closed: number; removed: boolean }> {
 			return locked(async () => {
 				const parked = await readParked(groupKey);
-				return { closed: parked ? await closeParkedGroup(parked) : 0 };
+				return parked ? closeParkedGroup(parked) : { closed: 0, removed: false };
 			});
 		},
 
+		/** The group key whose kept sites this session may write: none for a second group of the key. */
 		async primaryGroupKeyOf(sessionId: string): Promise<string | undefined> {
 			const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
 			if (!binding) return undefined;

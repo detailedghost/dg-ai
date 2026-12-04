@@ -930,7 +930,7 @@ describe("pw --ext new, select and close", () => {
 		const answer = await h.run({ verb: "close", group: true });
 
 		expect(answer.ok).toBe(true);
-		expect(outcome(answer)).toContain("Closed 3 tabs and the agent's tab group");
+		expect(outcome(answer)).toContain("Closed 3 tabs of the agent's group");
 		expect([7, 8, 9].some((id) => h.fake.tabs.has(id))).toBe(false);
 		expect(h.fake.tabs.has(40)).toBe(true);
 		expect(await h.run({ verb: "tabs" })).toMatchObject({ ok: false });

@@ -2760,6 +2760,7 @@ test("a popup Close group drops the kept group and its kept sites, only from thi
 			get: mock(async () => {
 				throw new Error("No group");
 			}),
+			query: mock(async () => []),
 		});
 		Object.assign(api.storage.session, { get: mock(async () => ({})) });
 		await settle();

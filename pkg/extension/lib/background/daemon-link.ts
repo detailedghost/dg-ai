@@ -614,6 +614,11 @@ export function registerDaemonLink(
 			knownTokens(),
 		);
 
+	async function pruneParkedGroups(): Promise<void> {
+		const pruned = await agentTabs.pruneParked();
+		await Promise.allSettled(pruned.map((groupKey) => sessionControl.dropKeptSites(groupKey)));
+	}
+
 	async function parkSessionSites(sessionId: string): Promise<void> {
 		const groupKey = await agentTabs.primaryGroupKeyOf(sessionId);
 		if (groupKey !== undefined)
@@ -970,13 +975,10 @@ export function registerDaemonLink(
 	}
 	void startLink();
 	syncLinkRetryAlarm(client.getConnectionState());
-	async function pruneParkedGroups(): Promise<void> {
-		for (const groupKey of await agentTabs.pruneParked()) await sessionControl.dropKeptSites(groupKey);
-	}
-
 	const alarmApi = api.alarms;
-	if (alarmApi)
-		void Promise.resolve(alarmApi.get?.(GROUP_PRUNE_ALARM))
+	if (alarmApi?.get)
+		void alarmApi
+			.get(GROUP_PRUNE_ALARM)
 			.then((existing) => {
 				if (!existing) alarmApi.create(GROUP_PRUNE_ALARM, { periodInMinutes: GROUP_PRUNE_PERIOD_MINUTES });
 			})
@@ -1117,8 +1119,8 @@ export function registerDaemonLink(
 						return undefined;
 					const groupKey = payload.groupKey;
 					void (async () => {
-						await agentTabs.closeParked({ groupKey });
-						await sessionControl.dropKeptSites(groupKey);
+						const { removed } = await agentTabs.closeParked({ groupKey });
+						if (removed) await sessionControl.dropKeptSites(groupKey);
 						return { ok: true };
 					})().then(sendResponse, (error: unknown) =>
 						sendResponse({ ok: false, error: safeError(error) }),

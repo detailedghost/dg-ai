@@ -118,7 +118,7 @@ test("ignores an alarm with another name and an alarm that fires while connected
 const PRUNE_ALARM = "dg-agent-group-prune";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function bootWithParked(parkedAt: number) {
+function bootWithParked(parkedAt: number, existingAlarm?: { name: string }) {
 	const local = makeLocalArea({
 		"agentGroupParked:0123456789abcdef": {
 			groupKey: "0123456789abcdef",
@@ -133,6 +133,7 @@ function bootWithParked(parkedAt: number) {
 	const alarms = {
 		create: mock((_name: string, _info: { periodInMinutes: number }) => undefined),
 		clear: mock((_name: string) => Promise.resolve(true)),
+		get: mock(async (name: string) => (existingAlarm?.name === name ? existingAlarm : undefined)),
 		onAlarm: { addListener: mock((cb: (alarm: { name: string }) => void) => void (onAlarm = cb)) },
 	};
 	const storage = makeStorage(local);
@@ -148,6 +149,7 @@ function bootWithParked(parkedAt: number) {
 				get: mock(async () => {
 					throw new Error("No group");
 				}),
+				query: mock(async () => []),
 				onUpdated: { addListener: () => undefined, removeListener: () => undefined },
 			},
 			tabs: {
@@ -218,3 +220,17 @@ test("the link retry alarm does not prune", () =>
 
 		expect(local.data["agentGroupParked:0123456789abcdef"]).toBeDefined();
 	}));
+
+test("keeps the daily prune alarm's schedule when the alarm already exists", async () => {
+	const { alarms } = bootWithParked(Date.now(), { name: PRUNE_ALARM });
+	await settle();
+
+	expect(alarms.create).not.toHaveBeenCalledWith(PRUNE_ALARM, expect.anything());
+});
+
+test("arms no prune alarm where the browser cannot report existing alarms", async () => {
+	const { alarms } = bootLink();
+	await settle();
+
+	expect(alarms.create).not.toHaveBeenCalledWith(PRUNE_ALARM, expect.anything());
+});

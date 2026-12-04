@@ -2909,9 +2909,10 @@ export function createPwExtHandler({
 			return openInGroup(request.url ?? NEW_TAB_URL, context, signal);
 		}
 		if (request.verb === "close" && request.group === true) {
-			const { closed } = await agentTabs.closeGroup({ sessionId: context.sessionId });
+			const { closed, groupKey } = await agentTabs.closeGroup({ sessionId: context.sessionId });
+			if (groupKey !== undefined) await control.dropKeptSites(groupKey);
 			if (!closed) throw new Refusal(NO_TAB);
-			return ok(`### Result\nClosed ${closed} tab${closed === 1 ? "" : "s"} and the agent's tab group`);
+			return ok(`### Result\nClosed ${closed} tab${closed === 1 ? "" : "s"} of the agent's group`);
 		}
 		if (!isTabVerb(request)) {
 			const rows = await agentTabs.list({ sessionId: context.sessionId });

@@ -132,7 +132,7 @@ Three ways remove a kept group:
 
 - The agent runs `pw --ext close --group` when it is done. It closes every tab
   of the group, and the next session starts with no tab.
-- A daily prune in the extension closes a kept group that no session took back
+- A daily prune in the extension (Chrome and Edge) closes a kept group that no session took back
   for 7 days, with its tabs and its kept site list.
 - The extension popup lists each kept group under "Kept tab groups", with its
   tab count and age, and a Close group button.

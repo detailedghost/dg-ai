@@ -557,6 +557,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			.sendMessage({ type: MSG.agentGroupClose, groupKey })
 			.catch(() => undefined)) as { ok?: unknown; error?: unknown } | undefined;
 		if (destroyed) return;
+		close.disabled = false;
 		const error = replyError(reply);
 		if (error !== undefined) keptErrors.set(groupKey, error);
 		keptShown = "";
