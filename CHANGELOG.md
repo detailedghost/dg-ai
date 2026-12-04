@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.3.1 (2026-12-04)
+
+### Fixes
+
+- fix(proto): build five variants in the first round and every more round ([#275](https://github.com/detailedghost/dg-ai/pull/275))
+
 ## v9.3.0 (2026-12-04)
 
 ### Features
