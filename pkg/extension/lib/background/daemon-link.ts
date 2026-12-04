@@ -91,6 +91,8 @@ import {
 
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 20_000;
 const LINK_RETRY_ALARM = "dg-link-retry";
+const GROUP_PRUNE_ALARM = "dg-agent-group-prune";
+const GROUP_PRUNE_PERIOD_MINUTES = 24 * 60;
 const NOT_DRIVING = "This session drives no agent tab.";
 const LINK_RETRY_PERIOD_MINUTES = 0.5;
 const DAEMON_ID_KEY = "daemon:id";
@@ -116,6 +118,7 @@ export type ChatBrowserApi = PagesBrowserApi & {
 	alarms?: {
 		create(name: string, info: { periodInMinutes: number }): unknown;
 		clear(name: string): unknown;
+		get?(name: string): Promise<unknown>;
 		onAlarm: { addListener(listener: (alarm: { name: string }) => void): void };
 	};
 	storage: {
@@ -967,7 +970,22 @@ export function registerDaemonLink(
 	}
 	void startLink();
 	syncLinkRetryAlarm(client.getConnectionState());
+	async function pruneParkedGroups(): Promise<void> {
+		for (const groupKey of await agentTabs.pruneParked()) await sessionControl.dropKeptSites(groupKey);
+	}
+
+	const alarmApi = api.alarms;
+	if (alarmApi)
+		void Promise.resolve(alarmApi.get?.(GROUP_PRUNE_ALARM))
+			.then((existing) => {
+				if (!existing) alarmApi.create(GROUP_PRUNE_ALARM, { periodInMinutes: GROUP_PRUNE_PERIOD_MINUTES });
+			})
+			.catch(logCleanupError);
 	api.alarms?.onAlarm.addListener((alarm) => {
+		if (alarm.name === GROUP_PRUNE_ALARM) {
+			void pruneParkedGroups().catch(logCleanupError);
+			return;
+		}
 		if (alarm.name !== LINK_RETRY_ALARM) return;
 		if (client.getConnectionState() === "connected") return;
 		void (async () => {
