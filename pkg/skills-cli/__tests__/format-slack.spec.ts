@@ -50,6 +50,10 @@ describe("toSlack", () => {
 		expect(toSlack("~~~ts\nx\n~~~\n\n    ind\n")).toBe("```\nx\n```\n\n```\nind\n```\n");
 	});
 
+	test("fences code inside a list item and indents it under the bullet", () => {
+		expect(toSlack("- Step\n\n  ~~~ts\n  x\n  ~~~\n")).toBe("\u2022 Step\n  ```\n  x\n  ```\n");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toSlack("\n")).toBe("");
 	});

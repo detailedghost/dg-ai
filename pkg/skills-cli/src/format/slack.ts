@@ -48,7 +48,7 @@ function listLines(list: Tokens.List, depth: number): string[] {
 				lines.push(...listLines(token as Tokens.List, depth + 1));
 				continue;
 			}
-			const text = isInlineBlock(token) ? inline(token.tokens) : token.raw.trim();
+			const text = isInlineBlock(token) ? inline(token.tokens) : block(token);
 			text.split("\n").forEach((line, row) => {
 				lines.push(first && row === 0 ? `${indent}${marker} ${line}` : `${indent}  ${line}`);
 			});
