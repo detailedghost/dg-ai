@@ -73,6 +73,7 @@ describe("runbook skill", () => {
 		expect(c).toContain("Skipped: the Atlassian MCP is not registered");
 		expect(c).toContain("differ");
 		expect(c).toContain("claude mcp add");
+		expect(c).not.toContain("/v1/");
 		expect(c).toContain("--sync");
 		for (const tool of [
 			"getAccessibleAtlassianResources",

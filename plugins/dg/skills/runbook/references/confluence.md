@@ -19,7 +19,7 @@ When the runbook has no `urlSink`, stop with the message "This runbook has no `u
 
 ## Steps
 
-1. Check that the Atlassian MCP is registered in this session. If it is not, do not fail the run. Print "Skipped: the Atlassian MCP is not registered". Then say that the sync did not happen and that the local file and the Confluence page now differ. Tell the user to register the MCP (for example `claude mcp add --transport http atlassian https://mcp.atlassian.com/v1/mcp`, then sign in with `/mcp`) and to run `/dg:runbook <path> --sync`. Then stop.
+1. Check that the Atlassian MCP is registered in this session. If it is not, do not fail the run. Print "Skipped: the Atlassian MCP is not registered". Then say that the sync did not happen and that the local file and the Confluence page now differ. Tell the user to register the MCP (`claude mcp add --transport http atlassian <url>`, then sign in with `/mcp`). Use the Atlassian endpoint that offers `searchConfluence` and `createConfluenceContent`. The older endpoint names its tools differently and to run `/dg:runbook <path> --sync`. Then stop.
 2. Call `getAccessibleAtlassianResources` for the `cloudId`.
 3. Resolve the page ID. For `confluence://`, call `searchConfluence` with the space and the exact title. For a URL, take the ID from the URL. Read the page with `getConfluenceContent`. When the search finds no page, go to step 4 to create it.
 4. When the page exists, call `updateConfluenceContent` with the new body. When it does not, call `createConfluenceContent` in the space.
