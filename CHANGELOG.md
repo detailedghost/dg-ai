@@ -1,5 +1,12 @@
 # Changelog
 
+## v9.3.0 (2026-12-04)
+
+### Features
+
+- feat(skills): add the format and standup skills ([#276](https://github.com/detailedghost/dg-ai/pull/276))
+- feat(thrash): mark automatic reviews with a bot prefix and the orchestrator model ([#277](https://github.com/detailedghost/dg-ai/pull/277))
+
 ## v9.2.0 (2026-12-04)
 
 ### Features
