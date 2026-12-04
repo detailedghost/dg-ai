@@ -1,0 +1,40 @@
+import { describe, expect, test } from "bun:test";
+import { toSlack } from "../src/format/slack";
+
+describe("toSlack", () => {
+	test("turns every heading level into a bold line", () => {
+		expect(toSlack("# Standup\n\n## Yesterday\n")).toBe("*Standup*\n\n*Yesterday*\n");
+	});
+
+	test("does not double the bold marks inside a heading", () => {
+		expect(toSlack("## A **b** c\n")).toBe("*A b c*\n");
+	});
+
+	test("converts inline styles", () => {
+		expect(toSlack("**b** _i_ *j* ~~s~~ `c`\n")).toBe("*b* _i_ _j_ ~s~ `c`\n");
+	});
+
+	test("converts links to Slack form", () => {
+		expect(toSlack("see [docs](https://x.test/a)\n")).toBe("see <https://x.test/a|docs>\n");
+	});
+
+	test("uses a bullet at the top and a hollow bullet nested with four spaces", () => {
+		expect(toSlack("- a\n  - b\n    - c\n- d\n")).toBe("• a\n    ◦ b\n        ◦ c\n• d\n");
+	});
+
+	test("keeps ordered numbers", () => {
+		expect(toSlack("1. a\n2. b\n")).toBe("1. a\n2. b\n");
+	});
+
+	test("keeps code blocks fenced and does not escape text", () => {
+		expect(toSlack("a < b & c\n\n```\nx\n```\n")).toBe("a < b & c\n\n```\nx\n```\n");
+	});
+
+	test("does not turn bold into italic", () => {
+		expect(toSlack("**x**\n")).toBe("*x*\n");
+	});
+
+	test("returns an empty string for blank input", () => {
+		expect(toSlack("\n")).toBe("");
+	});
+});
