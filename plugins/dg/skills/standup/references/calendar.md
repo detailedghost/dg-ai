@@ -23,8 +23,9 @@ Use this when no calendar tool exists.
 1. Get the host: `dg config get plugins.standup.settings.outlook_host`. If it is empty, ask the user.
 2. Open `https://<host>/calendar/view/workweek` with `dg pw --ext open <url>`.
 3. Redirects can fail. A redirect from `outlook.office.com` may stop on an error page. Single sign-on may also land on a proxy host that ends in `.mcas.ms`. Both are normal. Stay on the host that the browser reached and read from there. Do not copy the proxy host into config.
-4. Take one `dg pw --ext snapshot`. Click each "+N more" button to expand a crowded day. Snapshot again if the refs go stale.
-5. Read the event labels:
+4. The work-week view shows one week. Collect events for both `date` and `previous`. On a Monday, `previous` is in the week before. A `--date` can fall outside the current week too. Go to each week (use the calendar's date picker or its previous and next week buttons), and read each one in turn.
+5. In each week, take one `dg pw --ext snapshot`. Click each "+N more" button to expand a crowded day. Snapshot again if the refs go stale.
+6. Read the event labels:
    ```bash
    dg pw --ext eval "[...document.querySelectorAll('button[aria-label],[role=button][aria-label]')].map(e=>e.getAttribute('aria-label')).filter(l=>/\d{1,2}:\d{2}\s?[AP]M|all day/i.test(l))"
    ```
