@@ -1,7 +1,7 @@
 ---
 name: standup
 description: 'Draft a daily standup from GitHub commits, open PRs, the Outlook calendar and Jira, then copy it: /dg:standup [--date YYYY-MM-DD] [--teams|--slack].'
-allowed-tools: Bash(dg:*), Bash(gh:*), searchJiraIssuesUsingJql, getAccessibleAtlassianResources
+allowed-tools: Bash(dg:*), Bash(gh api user:*), Bash(gh search:*), searchJiraIssuesUsingJql, getAccessibleAtlassianResources
 ---
 
 # Skill: standup
