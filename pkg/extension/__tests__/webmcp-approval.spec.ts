@@ -225,6 +225,24 @@ describe("the area class", () => {
 		expect(requests).toHaveLength(2);
 	});
 
+	it("keys a grant behind the mcas.ms proxy by the full host and names that host in the prompt", async () => {
+		const { requests, storage, ask } = setup();
+		const proxy = "https://outlook.cloud.microsoft.mcas.ms";
+		await ask({ ...list, origin: proxy });
+		await ask({ ...list, origin: "https://outlook.office.com.mcas.ms" });
+		await ask({ ...list, origin: proxy });
+		expect(requests.map((request) => request.title)).toEqual([
+			"Allow dg_outlook_list on outlook.cloud.microsoft.mcas.ms?",
+			"Allow dg_outlook_list on outlook.office.com.mcas.ms?",
+		]);
+		expect(storage.data).toEqual({
+			"webmcpGrants:s1": [
+				{ site: proxy, tool: "area:mail" },
+				{ site: "https://outlook.office.com.mcas.ms", tool: "area:mail" },
+			],
+		});
+	});
+
 	it("says in the prompt what each area grant covers", async () => {
 		const { requests, ask } = setup();
 		await ask(list);

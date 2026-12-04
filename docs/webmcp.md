@@ -55,7 +55,8 @@ class:
   Deny, no answer in 60 seconds, or a closed window runs nothing.
 - A site is the scheme and registrable domain, the same key that the pw --ext
   allowlist uses, so one grant covers `outlook.live.com` and `mail.live.com`.
-  A grant is not tied to a tab group.
+  Behind the Defender proxy the site is the full `.mcas.ms` host, so a grant
+  for `outlook.cloud.microsoft.mcas.ms` covers no other proxied app. A grant is not tied to a tab group.
 - One mail `area` grant lets the agent list and search mail on that site. It
   does not cover message bodies. The mail-body area asks apart, also when a
   mail grant holds. The popup says what each grant covers.

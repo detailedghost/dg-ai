@@ -1,11 +1,11 @@
 import { approvalAreaOf, createSerialQueue, type WebMcpApprovalClass, type WebMcpArea } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import type { ApprovalAnswer, Approvals } from "./approval";
-import { siteOf } from "./site-key";
+import { grantSiteOf } from "./site-key";
 import type { GrantNonces } from "./webmcp-grant-nonces";
 import type { WebMcpSigner } from "./webmcp-signing";
 
-/** One tool on one site, keyed by the registrable-domain site key that the pw --ext allowlist also uses. */
+/** One tool on one site, keyed by the registrable-domain site key that the pw --ext allowlist also uses, or by the full host behind the mcas.ms proxy. */
 export type WebMcpGrant = { site: string; tool: string };
 export type WebMcpSessionGrant = WebMcpGrant & { sessionId: string };
 export type WebMcpRememberedGrant = WebMcpGrant & { approvedAt: number; expiresAt: number };
@@ -255,7 +255,7 @@ export async function requestWebMcpApproval({
 	tabTitle?: string;
 }): Promise<ApprovalAnswer> {
 	if (approvalClass === "read") return "allow";
-	const site = siteOf(origin);
+	const site = grantSiteOf(origin);
 	const area = approvalClass === "area" ? approvalAreaOf(tool) : undefined;
 	const effective = approvalClass === "area" && area === undefined ? "each" : approvalClass;
 	const grantable = GRANTABLE.has(effective);

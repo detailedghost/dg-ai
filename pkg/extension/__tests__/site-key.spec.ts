@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { siteOf } from "@/lib/background/site-key";
+import { grantSiteOf, siteOf } from "@/lib/background/site-key";
 
 describe("siteOf", () => {
 	it("groups hosts of one registrable domain", () => {
@@ -63,5 +63,20 @@ describe("siteOf", () => {
 	it("names a grouped site by its domain, with the scheme only for http", () => {
 		expect(siteOf("https://login.live.com/")).toEqual({ key: "https://live.com", name: "live.com", grouped: true });
 		expect(siteOf("http://login.live.com/")).toEqual({ key: "http://live.com", name: "http://live.com", grouped: true });
+	});
+});
+
+describe("grantSiteOf", () => {
+	it("keys a Defender proxy host by its full host", () => {
+		expect(grantSiteOf("https://outlook.cloud.microsoft.mcas.ms").key).toBe("https://outlook.cloud.microsoft.mcas.ms");
+		expect(grantSiteOf("https://outlook.cloud.microsoft.mcas.ms").name).toBe("outlook.cloud.microsoft.mcas.ms");
+		expect(grantSiteOf("https://outlook.live.com.mcas.ms/mail/").key).not.toBe(
+			grantSiteOf("https://outlook.office.com.mcas.ms/mail/").key,
+		);
+	});
+
+	it("keeps the registrable-domain key for a direct host", () => {
+		expect(grantSiteOf("https://outlook.live.com").key).toBe("https://live.com");
+		expect(grantSiteOf("https://outlook.cloud.microsoft").key).toBe("https://cloud.microsoft");
 	});
 });

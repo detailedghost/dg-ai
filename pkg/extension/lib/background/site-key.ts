@@ -12,3 +12,12 @@ export function siteOf(url: string): Site {
 	const key = domain ? `${protocol}//${domain}${port ? `:${port}` : ""}` : origin;
 	return { key, name: protocol === "https:" ? key.slice("https://".length) : key, grouped: domain !== null };
 }
+
+const PROXY_SUFFIX = ".mcas.ms";
+
+/** The site a Web MCP grant is keyed by: the full host behind the Defender proxy, so one grant never covers another proxied app; else siteOf. */
+export function grantSiteOf(url: string): Site {
+	const { protocol, hostname } = new URL(url);
+	if (!hostname.endsWith(PROXY_SUFFIX)) return siteOf(url);
+	return { key: `${protocol}//${hostname}`, name: hostname, grouped: false };
+}
