@@ -82,10 +82,12 @@ const isoDate = (at: number) => new Date(at).toISOString().slice(0, 10);
 /** Plain words for what a grant lets an agent do, and when it ends. */
 export function describeGrant(grant: WebMcpGrantView, tools: readonly WebMcpToolView[]): string {
 	const area = grant.tool.startsWith("area:") ? grant.tool.slice("area:".length) : undefined;
-	const what =
+	const base =
 		area === undefined
 			? `Lets the agent run ${grant.tool} on this site without asking.`
 			: `Lets the agent run ${tools.filter((tool) => tool.area === area).map((tool) => tool.name).join(", ")} on this site without asking. Other areas ask on their own.`;
+	const invites = area === undefined && approvalClassOf(grant.tool, undefined, { sendInvitations: true }) !== approvalClassOf(grant.tool);
+	const what = `${base}${invites ? " A call that sends invitations asks every time." : ""}`;
 	return grant.kind === "session"
 		? `${what} Holds until the agent's MCP session ends.`
 		: `${what} Kept until ${isoDate(grant.expiresAt)}, ${WEBMCP_REMEMBER_DAYS} days from approval, for every agent session, unless you revoke it.`;

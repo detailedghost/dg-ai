@@ -68,6 +68,8 @@ describe("siteCoversPattern", () => {
 		["https://live.com", "https://outlook.live.com.mcas.ms/*", false],
 		["https://live.com", "http://localhost/*", false],
 		["http://localhost:3000", "http://localhost/*", true],
+		["https://outlook.live.com.mcas.ms", "https://outlook.live.com.mcas.ms/*", true],
+		["https://outlook.live.com.mcas.ms", "https://outlook.office.com.mcas.ms/*", false],
 		["https://live.com:8443", "https://outlook.live.com/*", true],
 	])("site %s against %s is %s", (site, pattern, expected) => {
 		expect(siteCoversPattern(site, pattern)).toBe(expected);
@@ -99,6 +101,12 @@ describe("describeGrant", () => {
 		expect(text).toContain("dg_outlook_search");
 		expect(text).not.toContain("dg_outlook_read");
 		expect(text).toContain("until the agent's MCP session ends");
+	});
+
+	it("says a calendar write that sends invitations still asks every time", () => {
+		const grant: WebMcpGrantView = { kind: "session", sessionId: "s", site: "https://live.com", tool: "dg_outlook_calendar_create" };
+		expect(describeGrant(grant, [])).toContain("sends invitations asks every time");
+		expect(describeGrant({ ...grant, tool: "dg_outlook_move" }, [])).not.toContain("invitations");
 	});
 
 	it("states the remember period and the expiry date of a remembered grant", () => {
