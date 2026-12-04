@@ -155,6 +155,8 @@ export interface CompileOptions {
 	commentOnly: boolean;
 	existing: ReviewThread[];
 	trigger?: ReviewTrigger;
+	model?: string;
+	botPrefix?: string;
 	heading?: string;
 	round?: number;
 	policy?: ReviewPolicy;
@@ -216,6 +218,33 @@ export function reviewTrigger(context: string | undefined): ReviewTrigger {
 	}
 }
 
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/;
+
+/** Reads the orchestrator model from THRASH_EXECUTION_CONTEXT; a missing or unsafe name is undefined. */
+export function reviewModel(context: string | undefined): string | undefined {
+	try {
+		const model = (JSON.parse(context ?? "") as { model?: unknown }).model;
+		return typeof model === "string" && MODEL_NAME.test(model) ? model : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export const BOT_PREFIX_DEFAULT = "🤖 ";
+
+/** Reads a THRASH_BOT_PREFIX override, for example "[bot] " where emoji do not show; anything unusable is undefined. */
+export function botPrefix(value: string | undefined): string | undefined {
+	return value !== undefined && value.trim() !== "" && value.length <= 16 && !/[\r\n]/.test(value)
+		? value
+		: undefined;
+}
+
+function triggerLine(review: Omit<CompiledReview, "body">): string {
+	const prefix = review.trigger === "manual" ? "" : (review.botPrefix ?? BOT_PREFIX_DEFAULT);
+	const model = review.model === undefined ? "" : ` · orchestrator model \`${review.model}\``;
+	return `**Trigger:** ${prefix}${TRIGGER_LABEL[review.trigger]}${model}`;
+}
+
 const TRIGGER_LABEL: Record<ReviewTrigger, string> = {
 	daemon: "Automatic (daemon)",
 	action: "Automatic (CI)",
@@ -238,6 +267,8 @@ export interface CompiledReview {
 	improvements?: number;
 	rejected?: RejectedEntry[];
 	trigger: ReviewTrigger;
+	model?: string;
+	botPrefix?: string;
 	heading?: string;
 	round?: number;
 	phase?: string;
@@ -1233,7 +1264,7 @@ function renderBody(review: Omit<CompiledReview, "body">, slots: BodySlots): str
 			: []),
 	];
 	if (bullets.length > 0) lines.push(...bullets, "");
-	lines.push(`**Trigger:** ${TRIGGER_LABEL[review.trigger]}`);
+	lines.push(triggerLine(review));
 	if (duplicates > 0) {
 		lines.push("", `${plural(duplicates, "finding")} already flagged on an open thread and not reposted.`);
 	}
@@ -1569,6 +1600,8 @@ export function compileReview(files: DiffFile[], output: AgentOutput, opts: Comp
 			rejected: rejected.map(({ id, tier, title, reason }) => ({ id: id ?? "", tier, title, reason })),
 		}),
 		trigger: opts.trigger ?? "manual",
+		model: opts.model,
+		botPrefix: opts.botPrefix,
 		heading: opts.heading,
 		round: opts.round,
 		phase: phase?.name || undefined,

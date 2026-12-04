@@ -38,6 +38,8 @@ import {
 	renderComment,
 	renderInlineBody,
 	reviewTrigger,
+	reviewModel,
+	botPrefix,
 	classPrCounts,
 	lastReviewedSha,
 	parseClassMarker,
@@ -368,9 +370,60 @@ describe("reviewTrigger", () => {
 	});
 });
 
+describe("reviewModel", () => {
+	test.each([
+		['{"origin":"daemon","model":"claude-opus-5-5"}', "claude-opus-5-5"],
+		['{"model":"us.anthropic.claude-opus-5-5-v1:0"}', "us.anthropic.claude-opus-5-5-v1:0"],
+		['{"origin":"daemon","modelSource":"default"}', undefined],
+		['{"model":"opus `x` **bold**"}', undefined],
+		['{"model":42}', undefined],
+		["not json", undefined],
+		[undefined, undefined],
+	] as const)("reads %p as %p", (context, model) => {
+		expect(reviewModel(context)).toBe(model);
+	});
+});
+
+describe("botPrefix", () => {
+	test.each([
+		[undefined, undefined],
+		["", undefined],
+		["   ", undefined],
+		["[bot] ", "[bot] "],
+		["[bot]\n", undefined],
+		["[a-very-long-bot-prefix] ", undefined],
+	] as const)("reads %p as %p", (value, prefix) => {
+		expect(botPrefix(value)).toBe(prefix);
+	});
+});
+
+describe("compileReview trigger line", () => {
+	test("adds the orchestrator model after the trigger label", () => {
+		const review = compileReview(FILES, { ...NO_SWOT, findings: [] }, { ...NO_OPTS, trigger: "daemon", model: "claude-opus-5-5" });
+		expect(review.body).toContain("**Trigger:** 🤖 Automatic (daemon) · orchestrator model `claude-opus-5-5`");
+	});
+
+	test("uses the ASCII fallback prefix", () => {
+		const review = compileReview(FILES, { ...NO_SWOT, findings: [] }, { ...NO_OPTS, trigger: "daemon", botPrefix: "[bot] " });
+		expect(review.body).toContain("**Trigger:** [bot] Automatic (daemon)");
+	});
+
+	test("never marks a manual review as a bot review", () => {
+		const review = compileReview(FILES, { ...NO_SWOT, findings: [] }, { ...NO_OPTS, trigger: "manual", botPrefix: "[bot] ", model: "opus" });
+		expect(review.body).toContain("**Trigger:** Manual (CLI) · orchestrator model `opus`");
+		expect(review.body).not.toContain("[bot]");
+	});
+
+	test("keeps the summary heading first, so tools that find the review by its heading still do", () => {
+		const review = compileReview(FILES, { ...NO_SWOT, findings: [] }, { ...NO_OPTS, trigger: "daemon" });
+		expect(review.body.startsWith("## Thrash review")).toBe(true);
+	});
+});
+
 describe("compileReview", () => {
 	test.each([
-		["daemon", "**Trigger:** Automatic (daemon)"],
+		["daemon", "**Trigger:** 🤖 Automatic (daemon)"],
+		["action", "**Trigger:** 🤖 Automatic (CI)"],
 		["manual", "**Trigger:** Manual (CLI)"],
 		[undefined, "**Trigger:** Manual (CLI)"],
 	] as const)("the body names the %s trigger", (trigger, line) => {
