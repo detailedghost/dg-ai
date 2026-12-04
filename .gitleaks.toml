@@ -38,6 +38,11 @@ paths = [
   '''(?:^|/)pkg/extension/__tests__/agent-tabs-group-key\.spec\.ts$''',
   '''(?:^|/)pkg/extension/__tests__/daemon-link-adopt\.spec\.ts$''',
   '''(?:^|/)pkg/common/__tests__/chat-format\.spec\.ts$''',
+  '''(?:^|/)pkg/extension/__tests__/agent-tabs-cleanup\.spec\.ts$''',
+  '''(?:^|/)pkg/extension/__tests__/daemon-link-alarm\.spec\.ts$''',
+  '''(?:^|/)pkg/extension/__tests__/daemon-link\.spec\.ts$''',
+  '''(?:^|/)pkg/extension/__tests__/popup\.spec\.ts$''',
+  '''(?:^|/)pkg/extension/__tests__/pw-ext-background\.spec\.ts$''',
 ]
 regexes = ['''^0123456789abcdef$''', '''^fedcba9876543210$''']
 
