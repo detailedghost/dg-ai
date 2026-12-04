@@ -47,6 +47,7 @@ the bundle will, so that approving it is approving the real artifact:
 - Per slice: `id`, `name`, `depends_on`, `files` globs, the Engineering checklist, Testing Criteria
   opening with `### Contracts` (inputs, outputs, error shapes), and Acceptance items.
 - Any surviving code-structure decisions from F2 topic 2.
+- `Runbook: new <path> / update <path> / none — <reason>`, as in plan.md step 7a.
 - The token/context cost estimate, per the global token-cost gate.
 - The cost profile: `balance`, or the value given by `--fast --cheap`, `--fast --expensive` or `--fast --profile <p>`.
 - **The permission set, spelled out in plain words** — `run_commands`, `git_push`, `gh_pr_create`,

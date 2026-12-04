@@ -23,6 +23,7 @@ Bundle: <bundle path> · Status: <status> · Slices: <count>
 ## Scope
 - In: <bullet per item>
 - Out: <bullet per item>
+- Runbook: <new <path> / update <path> / none — reason>
 
 ## Slices
 ### <id> <name> (after: <depends_on>)

@@ -8,4 +8,6 @@
 > 1. Run `dg adr index`, then `dg adr lint --changed`. It must exit 0 before the docs commit.
 > 1. Never write a new ADR and decision pair. For a decision that passes the three gates in `/dg:adr` and has no record, emit `⚑ RATIFY: new ADR "<title>" — write it now | skip — <recommendation>` for the main loop to relay.
 >
+> **Runbook:** read the plan's `Runbook:` line. For `new` or `update`, follow `/dg:runbook` (template, `INDEX.md`, no secret values). For `none`, do nothing. Without a line, a change that adds config, secrets, manual release steps, a new service or a new failure mode needs one. If the docs folder is unclear, emit `⚑ RATIFY: runbook folder — <options> — <recommendation>` instead of asking.
+>
 > **Learnings:** promote each durable rule, trap or standard this feature set into the matching `.agents/school/<topic>.md` as one dated line (`- [YYYY-MM-DD] ...`), deduplicated against what is there. A rule that is a decision goes through the decision pair above instead. At the file's cap, prune the oldest lines.
