@@ -251,6 +251,7 @@ const OPTIONS = {
 	path: { type: "string" },
 	submit: { type: "boolean" },
 	trusted: { type: "boolean" },
+	group: { type: "boolean" },
 	on: { type: "string" },
 	at: { type: "string" },
 } as const;
@@ -296,6 +297,7 @@ Write verbs (they change the page):
   new [url]               open a new tab in the agent's group and select it
   select <tabId>          make a tab of the group the agent's selected tab
   close [tabId]           close a tab of the group (the agent's selected tab by default)
+  close --group           close every tab of the group and keep nothing for the next session
   click <ref|selector>    click one element
   fill <ref|selector> <text>  set one text, date or time field (YYYY-MM-DD, HH:MM), or pick a select option by value or label
   fill <ref|selector> --value-env NAME | --value-stdin
@@ -554,9 +556,13 @@ function parseRequest(
 		);
 	if (tab !== undefined && (verb === "tabs" || verb === "new"))
 		throw new ExtUsageError(`pw --ext ${verb} does not take --tab.`);
+	if (parsed.values.group && verb !== "close") throw new ExtUsageError("pw --ext --group works only with close.");
+	if (parsed.values.group && (tab !== undefined || rest.length))
+		throw new ExtUsageError("pw --ext close --group closes the whole group; it takes no tab id and no --tab.");
 	if (tab !== undefined && verb === "close" && rest.length)
 		throw new ExtUsageError("pw --ext close takes a tab id or --tab, not both.");
 	const request: Record<string, unknown> = { verb };
+	if (parsed.values.group) request.group = true;
 	let staged: StagedFile | undefined;
 	if (verb === "upload") {
 		staged = stageFile(rest[1] as string, cwd);

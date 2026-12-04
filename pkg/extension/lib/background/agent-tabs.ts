@@ -106,20 +106,25 @@ export type AgentRecord = {
 
 type SavedRecord = AgentRecord & { windowId?: number; groupTitle?: string };
 
-type GroupBinding = { groupKey: string; groupLabel: string };
+type GroupBinding = { groupKey: string; groupLabel: string; closed?: true };
 
 type ParkedGroup = {
 	groupKey: string;
 	groupId: number;
 	title: string;
 	color: GroupColor;
-	parkedAt: number;
+	parkedAt?: number;
 };
 
 const PARKED_PREFIX = "agentGroupParked:";
 
 /** Most parked groups kept; the oldest drops out first. */
 export const MAX_PARKED_GROUPS = 50;
+
+/** A parked group unused this long is closed by the daily prune. */
+export const PARKED_GROUP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type ParkedGroupView = { groupKey: string; title: string; tabs: number; parkedAt: number };
 
 export type AgentTab = {
 	tabId: number;
@@ -234,12 +239,14 @@ export function createAgentTabs({
 	lock = navigator.locks,
 	busy = () => false,
 	graceMs = 0,
+	now = () => Date.now(),
 }: {
 	browserApi: AgentTabsBrowserApi;
 	storage: AgentTabsStorage;
 	lock?: AgentTabsLock;
 	busy?(agent: { sessionId: string }): boolean;
 	graceMs?: number;
+	now?: () => number;
 }) {
 	const recreated = new Map<number, () => void>();
 	const locked = <T>(task: () => Promise<T>) => lock.request(LOCK_NAME, task);
@@ -315,7 +322,7 @@ export function createAgentTabs({
 			groupId: record.groupId,
 			title: record.title,
 			color: record.color,
-			parkedAt: Date.now(),
+			parkedAt: now(),
 		};
 		await storage.local?.set({ [parkedKey(binding.groupKey)]: parked });
 		const oldest = (await parkedGroups())
@@ -323,6 +330,28 @@ export function createAgentTabs({
 			.sort((a, b) => (b.parkedAt ?? 0) - (a.parkedAt ?? 0))
 			.slice(MAX_PARKED_GROUPS - 1);
 		for (const stale of oldest) await storage.local?.remove(parkedKey(stale.groupKey));
+	}
+
+	async function removeGroupTabs(groupId: number): Promise<number> {
+		let closed = 0;
+		for (const tab of await api.tabs.query({ groupId })) {
+			if (tab.id === undefined) continue;
+			if (await api.tabs.remove(tab.id).then(() => true, () => false)) closed++;
+		}
+		return closed;
+	}
+
+	async function freeParkedGroupId(parked: ParkedGroup): Promise<number | "taken" | undefined> {
+		const group = await api.tabGroups.get(parked.groupId).catch(() => undefined);
+		if (group?.title !== parked.title) return undefined;
+		return (await agentGroupIds({ storage })).has(parked.groupId) ? "taken" : parked.groupId;
+	}
+
+	async function closeParkedGroup(parked: ParkedGroup): Promise<{ closed: number; removed: boolean }> {
+		const groupId = await freeParkedGroupId(parked);
+		const closed = typeof groupId === "number" ? await removeGroupTabs(groupId) : 0;
+		await storage.local?.remove(parkedKey(parked.groupKey));
+		return { closed, removed: groupId !== "taken" };
 	}
 
 	async function inNormalWindow(groupId: number): Promise<boolean> {
@@ -725,10 +754,61 @@ export function createAgentTabs({
 			});
 		},
 
+		/** Closes every tab of the session's group and marks its key closed, so no sites are kept for it. */
+		closeGroup({ sessionId }: { sessionId: string }): Promise<{ closed: number; groupKey?: string }> {
+			return locked(async () => {
+				const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
+				if (binding) await storage.session.set({ [bindingKey(sessionId)]: { ...binding, closed: true } });
+				const closed = record ? await removeGroupTabs(record.groupId) : 0;
+				if (record) await drop(sessionId);
+				const primary = binding && (!record || record.title === binding.groupLabel);
+				return primary ? { closed, groupKey: binding.groupKey } : { closed };
+			});
+		},
+
+		/** Closes parked groups unused for longer than PARKED_GROUP_TTL_MS; returns the keys whose sites may go. */
+		pruneParked(): Promise<string[]> {
+			return locked(async () => {
+				const pruned: string[] = [];
+				for (const parked of await parkedGroups()) {
+					if (parked.parkedAt === undefined || !Number.isFinite(parked.parkedAt)) {
+						await storage.local?.set({ [parkedKey(parked.groupKey)]: { ...parked, parkedAt: now() } });
+						continue;
+					}
+					if (now() - parked.parkedAt <= PARKED_GROUP_TTL_MS) continue;
+					const outcome = await closeParkedGroup(parked).catch(() => undefined);
+					if (outcome?.removed) pruned.push(parked.groupKey);
+				}
+				return pruned;
+			});
+		},
+
+		async listParked(): Promise<ParkedGroupView[]> {
+			return Promise.all(
+				(await parkedGroups()).map(async (parked) => {
+					const groupId = await freeParkedGroupId(parked);
+					return {
+						groupKey: parked.groupKey,
+						title: parked.title,
+						tabs: typeof groupId === "number" ? (await api.tabs.query({ groupId })).length : 0,
+						parkedAt: Number.isFinite(parked.parkedAt) ? (parked.parkedAt as number) : now(),
+					};
+				}),
+			);
+		},
+
+		/** Closes one parked group; removed is false when a live session holds it, so its sites stay. */
+		closeParked({ groupKey }: { groupKey: string }): Promise<{ closed: number; removed: boolean }> {
+			return locked(async () => {
+				const parked = await readParked(groupKey);
+				return parked ? closeParkedGroup(parked) : { closed: 0, removed: false };
+			});
+		},
+
 		/** The group key whose kept sites this session may write: none for a second group of the key. */
 		async primaryGroupKeyOf(sessionId: string): Promise<string | undefined> {
 			const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
-			if (!binding) return undefined;
+			if (!binding || binding.closed) return undefined;
 			return !record || record.title === binding.groupLabel ? binding.groupKey : undefined;
 		},
 
@@ -834,7 +914,7 @@ export function registerAgentTabs({
 			if (sender.id !== browser.runtime.id || sender.tab !== undefined)
 				return { ok: false, error: "not allowed" };
 			if (message.type === MSG.agentTabsRequest)
-				return { groups: await agentTabs.groups() };
+				return { groups: await agentTabs.groups(), parked: await agentTabs.listParked() };
 			const request = adoptRequest(message);
 			if (!request) return { ok: false, error: "invalid request" };
 			const held = (await pairings.list()).find(

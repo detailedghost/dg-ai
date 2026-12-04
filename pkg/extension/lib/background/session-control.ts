@@ -144,6 +144,13 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
+		/** Removes the kept site list of one group key. */
+		dropKeptSites(groupKey: string): Promise<void> {
+			return enqueue(async () => {
+				await storage.local?.remove(groupSitesKey(groupKey));
+			});
+		},
+
 		/** Ties the session to its group key and adds the key's kept sites to its allowlist. */
 		adoptSites(sessionId: string, groupKey: string): Promise<void> {
 			return enqueue(async () => {

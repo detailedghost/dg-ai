@@ -114,3 +114,123 @@ test("ignores an alarm with another name and an alarm that fires while connected
 
 	expect(sockets.length).toBe(before);
 });
+
+const PRUNE_ALARM = "dg-agent-group-prune";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function bootWithParked(parkedAt: number, existingAlarm?: { name: string }) {
+	const local = makeLocalArea({
+		"agentGroupParked:0123456789abcdef": {
+			groupKey: "0123456789abcdef",
+			groupId: 77,
+			title: "claude · repo",
+			color: "blue",
+			parkedAt,
+		},
+		"pwExtGroupSites:0123456789abcdef": { sites: ["https://example.com"], at: parkedAt },
+	});
+	let onAlarm: ((alarm: { name: string }) => void) | undefined;
+	const alarms = {
+		create: mock((_name: string, _info: { periodInMinutes: number }) => undefined),
+		clear: mock((_name: string) => Promise.resolve(true)),
+		get: mock(async (name: string) => (existingAlarm?.name === name ? existingAlarm : undefined)),
+		onAlarm: { addListener: mock((cb: (alarm: { name: string }) => void) => void (onAlarm = cb)) },
+	};
+	const storage = makeStorage(local);
+	Object.assign(storage.session, { get: mock(async () => ({})) });
+	registerDaemonLink({
+		browserApi: {
+			runtime: {
+				onMessage: { addListener: mock(() => undefined) },
+				getURL: mock((path: string) => `chrome-extension://test-ext/${path}`),
+				sendMessage: mock(() => Promise.resolve(undefined)),
+			},
+			tabGroups: {
+				get: mock(async () => {
+					throw new Error("No group");
+				}),
+				query: mock(async () => []),
+				onUpdated: { addListener: () => undefined, removeListener: () => undefined },
+			},
+			tabs: {
+				create: mock(() => Promise.resolve()),
+				query: mock(async () => []),
+				onUpdated: { addListener: () => undefined, removeListener: () => undefined },
+				onRemoved: { addListener: () => undefined, removeListener: () => undefined },
+			},
+			storage,
+			alarms,
+		} as never,
+		openSocket: () => makeFakeSocket(),
+	});
+	return { local, alarms, fire: (name: string) => onAlarm?.({ name }) };
+}
+
+async function withLocks(run: () => Promise<void>): Promise<void> {
+	const original = Object.getOwnPropertyDescriptor(navigator, "locks");
+	Object.defineProperty(navigator, "locks", {
+		value: { request: <T>(_name: string, task: () => Promise<T>) => task() },
+		configurable: true,
+	});
+	try {
+		await run();
+	} finally {
+		if (original) Object.defineProperty(navigator, "locks", original);
+		else Reflect.deleteProperty(navigator, "locks");
+	}
+}
+
+test("arms a daily alarm that prunes parked tab groups", async () => {
+	const { alarms } = bootWithParked(Date.now());
+	await settle();
+
+	expect(alarms.create).toHaveBeenCalledWith(PRUNE_ALARM, { periodInMinutes: 24 * 60 });
+});
+
+test("the daily alarm drops a parked group older than 7 days and its kept sites", () =>
+	withLocks(async () => {
+		const { local, fire } = bootWithParked(Date.now() - 8 * DAY_MS);
+		await settle();
+		fire(PRUNE_ALARM);
+		await settle();
+		await settle();
+
+		expect(local.data["agentGroupParked:0123456789abcdef"]).toBeUndefined();
+		expect(local.data["pwExtGroupSites:0123456789abcdef"]).toBeUndefined();
+	}));
+
+test("the daily alarm keeps a parked group used within 7 days", () =>
+	withLocks(async () => {
+		const { local, fire } = bootWithParked(Date.now() - 2 * DAY_MS);
+		await settle();
+		fire(PRUNE_ALARM);
+		await settle();
+		await settle();
+
+		expect(local.data["agentGroupParked:0123456789abcdef"]).toBeDefined();
+		expect(local.data["pwExtGroupSites:0123456789abcdef"]).toBeDefined();
+	}));
+
+test("the link retry alarm does not prune", () =>
+	withLocks(async () => {
+		const { local, fire } = bootWithParked(Date.now() - 8 * DAY_MS);
+		await settle();
+		fire(ALARM_NAME);
+		await settle();
+
+		expect(local.data["agentGroupParked:0123456789abcdef"]).toBeDefined();
+	}));
+
+test("keeps the daily prune alarm's schedule when the alarm already exists", async () => {
+	const { alarms } = bootWithParked(Date.now(), { name: PRUNE_ALARM });
+	await settle();
+
+	expect(alarms.create).not.toHaveBeenCalledWith(PRUNE_ALARM, expect.anything());
+});
+
+test("arms no prune alarm where the browser cannot report existing alarms", async () => {
+	const { alarms } = bootLink();
+	await settle();
+
+	expect(alarms.create).not.toHaveBeenCalledWith(PRUNE_ALARM, expect.anything());
+});

@@ -1126,7 +1126,7 @@ describe("agent tabs messages", () => {
 		it("returns an empty list when no agent has a record", async () => {
 			const { list } = boot();
 
-			expect((await list()).reply).toEqual({ groups: [] });
+			expect((await list()).reply).toEqual({ groups: [], parked: [] });
 		});
 	});
 

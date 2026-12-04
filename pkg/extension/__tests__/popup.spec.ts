@@ -1671,3 +1671,64 @@ describe("popup Web MCP grants", () => {
 		harness.handle.destroy();
 	});
 });
+
+describe("popup kept tab groups", () => {
+	const alpha = session({ sessionId: ALPHA_ID, agentIdentity: "alpha" });
+	const DAY_MS = 24 * 60 * 60 * 1000;
+	const KEPT_KEY = "0123456789abcdef";
+	const kept = (root: HTMLElement) => root.querySelector<HTMLElement>("section.kept");
+	const closeButton = (root: HTMLElement, title: string) =>
+		root.querySelector<HTMLButtonElement>(`[aria-label="Close group ${title}"]`);
+	const withKept = (parked: Row[]): Partial<World> => ({
+		...paired(alpha),
+		agentTabs: { groups: [], parked },
+	});
+	const keptGroup = { groupKey: KEPT_KEY, title: "claude · repo", tabs: 2, parkedAt: NOW - 3 * DAY_MS };
+
+	test("shows no kept list when no group is kept", async () => {
+		const harness = await mounted(withKept([]));
+
+		expect(kept(harness.root)).toBeNull();
+		harness.handle.destroy();
+	});
+
+	test("lists each kept group with its title, tab count, age and a Close group button", async () => {
+		const harness = await mounted(withKept([keptGroup]));
+
+		const row = kept(harness.root)?.querySelector(".drive");
+		expect(row?.querySelector("b")?.textContent).toBe("claude · repo");
+		expect(row?.querySelector(".tabs")?.textContent).toBe("2 tabs · 3 days ago");
+		expect(closeButton(harness.root, "claude · repo")).not.toBeNull();
+		harness.handle.destroy();
+	});
+
+	test("Close group sends the close message for that key and reads the list again", async () => {
+		const harness = await mounted(withKept([keptGroup]));
+		const before = harness.sent(MSG.agentTabsRequest).length;
+		harness.world.agentTabs = { groups: [], parked: [] };
+
+		closeButton(harness.root, "claude · repo")?.click();
+		await settle();
+		await settle();
+
+		expect(harness.sent(MSG.agentGroupClose)).toEqual([{ type: MSG.agentGroupClose, groupKey: KEPT_KEY }]);
+		expect(harness.sent(MSG.agentTabsRequest).length).toBeGreaterThan(before);
+		expect(kept(harness.root)).toBeNull();
+		harness.handle.destroy();
+	});
+
+	test("a failed Close group shows the error and keeps the button", async () => {
+		const harness = await mounted({
+			...withKept([keptGroup]),
+			replies: { [MSG.agentGroupClose]: { ok: false, error: "This tab group is no longer kept." } },
+		});
+
+		closeButton(harness.root, "claude · repo")?.click();
+		await settle();
+		await settle();
+
+		expect(kept(harness.root)?.querySelector(".err")?.textContent).toBe("This tab group is no longer kept.");
+		expect(closeButton(harness.root, "claude · repo")?.disabled).toBe(false);
+		harness.handle.destroy();
+	});
+});

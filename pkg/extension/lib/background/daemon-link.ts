@@ -91,6 +91,8 @@ import {
 
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 20_000;
 const LINK_RETRY_ALARM = "dg-link-retry";
+const GROUP_PRUNE_ALARM = "dg-agent-group-prune";
+const GROUP_PRUNE_PERIOD_MINUTES = 24 * 60;
 const NOT_DRIVING = "This session drives no agent tab.";
 const LINK_RETRY_PERIOD_MINUTES = 0.5;
 const DAEMON_ID_KEY = "daemon:id";
@@ -116,6 +118,7 @@ export type ChatBrowserApi = PagesBrowserApi & {
 	alarms?: {
 		create(name: string, info: { periodInMinutes: number }): unknown;
 		clear(name: string): unknown;
+		get?(name: string): Promise<unknown>;
 		onAlarm: { addListener(listener: (alarm: { name: string }) => void): void };
 	};
 	storage: {
@@ -611,6 +614,11 @@ export function registerDaemonLink(
 			knownTokens(),
 		);
 
+	async function pruneParkedGroups(): Promise<void> {
+		const pruned = await agentTabs.pruneParked();
+		await Promise.allSettled(pruned.map((groupKey) => sessionControl.dropKeptSites(groupKey)));
+	}
+
 	async function parkSessionSites(sessionId: string): Promise<void> {
 		const groupKey = await agentTabs.primaryGroupKeyOf(sessionId);
 		if (groupKey !== undefined)
@@ -967,7 +975,19 @@ export function registerDaemonLink(
 	}
 	void startLink();
 	syncLinkRetryAlarm(client.getConnectionState());
+	const alarmApi = api.alarms;
+	if (alarmApi?.get)
+		void alarmApi
+			.get(GROUP_PRUNE_ALARM)
+			.then((existing) => {
+				if (!existing) alarmApi.create(GROUP_PRUNE_ALARM, { periodInMinutes: GROUP_PRUNE_PERIOD_MINUTES });
+			})
+			.catch(logCleanupError);
 	api.alarms?.onAlarm.addListener((alarm) => {
+		if (alarm.name === GROUP_PRUNE_ALARM) {
+			void pruneParkedGroups().catch(logCleanupError);
+			return;
+		}
 		if (alarm.name !== LINK_RETRY_ALARM) return;
 		if (client.getConnectionState() === "connected") return;
 		void (async () => {
@@ -1085,6 +1105,22 @@ export function registerDaemonLink(
 						const held = await agentSessionIds({ storage: api.storage as unknown as AgentTabsStorage });
 						if (!stopper.stop || !held.has(sessionId)) return { ok: false, error: NOT_DRIVING };
 						await stopper.stop(sessionId);
+						return { ok: true };
+					})().then(sendResponse, (error: unknown) =>
+						sendResponse({ ok: false, error: safeError(error) }),
+					);
+					return true;
+				}
+				case MSG.agentGroupClose: {
+					if (
+						!isOwnPageSender(sender, api.runtime.id, api.runtime.getURL("popup.html")) ||
+						typeof payload.groupKey !== "string"
+					)
+						return undefined;
+					const groupKey = payload.groupKey;
+					void (async () => {
+						const { removed } = await agentTabs.closeParked({ groupKey });
+						if (removed) await sessionControl.dropKeptSites(groupKey);
 						return { ok: true };
 					})().then(sendResponse, (error: unknown) =>
 						sendResponse({ ok: false, error: safeError(error) }),

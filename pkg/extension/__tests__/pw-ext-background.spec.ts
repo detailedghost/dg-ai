@@ -25,6 +25,7 @@ const allowAllSites: SessionControl = {
 	forget: async () => undefined,
 	parkSites: async () => undefined,
 	adoptSites: async () => undefined,
+	dropKeptSites: async () => undefined,
 };
 import {
 	createFakeBrowser,
@@ -921,6 +922,35 @@ describe("pw --ext new, select and close", () => {
 		expect(outcome(answer)).toContain("Selected tab 9");
 		expect(h.fake.tabs.has(7)).toBe(false);
 		expect(h.selectedId()).toBe(9);
+	});
+
+	it("closes every tab of the group with close --group and leaves other tabs", async () => {
+		const own = tabOf({ id: 40, windowId: 1, url: "https://mine.example.test/" });
+		const h = harness({ tabs: [WEB_TAB, groupTab(8), groupTab(9), own] });
+		const answer = await h.run({ verb: "close", group: true });
+
+		expect(answer.ok).toBe(true);
+		expect(outcome(answer)).toContain("Closed 3 tabs of the agent's group");
+		expect([7, 8, 9].some((id) => h.fake.tabs.has(id))).toBe(false);
+		expect(h.fake.tabs.has(40)).toBe(true);
+		expect(await h.run({ verb: "tabs" })).toMatchObject({ ok: false });
+	});
+
+	it("close --group drops the key's kept sites, also when the group has no tab left", async () => {
+		const key = "0123456789abcdef";
+		for (const tabs of [[WEB_TAB, groupTab(8)], []]) {
+			const h = harness({ sites: "ask", tabs });
+			await h.fake.api.storage.session.set({ [`agentGroupBinding:${SESSION}`]: { groupKey: key, groupLabel: `agent · ${SESSION.slice(0, 4)}` } });
+			await h.control.allow("earlier", "https://example.com");
+			await h.control.parkSites("earlier", key);
+			await h.control.adoptSites("probe", key);
+			expect(await h.control.allowed("probe", "https://example.com")).toBe(true);
+
+			await h.run({ verb: "close", group: true });
+
+			await h.control.adoptSites("next", key);
+			expect(await h.control.allowed("next", "https://example.com")).toBe(false);
+		}
 	});
 
 	it("closes a named tab without moving the selection", async () => {

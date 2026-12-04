@@ -2741,3 +2741,47 @@ describe("pw --ext Stop report to the daemon", () => {
 		}
 	});
 });
+
+test("a popup Close group drops the kept group and its kept sites, only from this extension's popup page", async () => {
+	const key = "0123456789abcdef";
+	const local = makeLocalArea({
+		...storedPairings(),
+		[`agentGroupParked:${key}`]: { groupKey: key, groupId: 77, title: "claude · repo", color: "blue", parkedAt: 1 },
+		[`pwExtGroupSites:${key}`]: { sites: ["https://example.com"], at: 1 },
+	});
+	const original = Object.getOwnPropertyDescriptor(navigator, "locks");
+	Object.defineProperty(navigator, "locks", {
+		value: { request: <T>(_name: string, task: () => Promise<T>) => task() },
+		configurable: true,
+	});
+	try {
+		const { api, getOnMessage } = bootWithStored([], { local });
+		Object.assign(api.tabGroups, {
+			get: mock(async () => {
+				throw new Error("No group");
+			}),
+			query: mock(async () => []),
+		});
+		Object.assign(api.storage.session, { get: mock(async () => ({})) });
+		await settle();
+		const listener = getOnMessage();
+		const popup = api.runtime.getURL("popup.html");
+		const send = (message: Record<string, unknown>, sender: Record<string, unknown>) =>
+			new Promise<unknown>((resolve) => {
+				if (!listener?.(message, sender, resolve)) resolve(undefined);
+			});
+		const close = { type: MSG.agentGroupClose, groupKey: key };
+
+		expect(await send(close, { id: "other-extension", url: popup })).toBeUndefined();
+		expect(await send(close, { id: api.runtime.id, url: api.runtime.getURL("options.html") })).toBeUndefined();
+		expect(await send({ type: MSG.agentGroupClose }, { id: api.runtime.id, url: popup })).toBeUndefined();
+		expect(local.data[`agentGroupParked:${key}`]).toBeDefined();
+
+		expect(await send(close, { id: api.runtime.id, url: popup })).toEqual({ ok: true });
+		expect(local.data[`agentGroupParked:${key}`]).toBeUndefined();
+		expect(local.data[`pwExtGroupSites:${key}`]).toBeUndefined();
+	} finally {
+		if (original) Object.defineProperty(navigator, "locks", original);
+		else Reflect.deleteProperty(navigator, "locks");
+	}
+});

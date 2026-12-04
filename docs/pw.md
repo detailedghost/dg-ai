@@ -128,6 +128,15 @@ browser restart the group is found again by its title. A second session that
 runs at the same time with the same folder and agent name gets its own group,
 titled with ` · 2`, and that group is not kept after it closes.
 
+Three ways remove a kept group:
+
+- The agent runs `pw --ext close --group` when it is done. It closes every tab
+  of the group, and the next session starts with no tab.
+- A daily prune in the extension (Chrome and Edge) closes a kept group that no session took back
+  for 7 days, with its tabs and its kept site list.
+- The extension popup lists each kept group under "Kept tab groups", with its
+  tab count and age, and a Close group button.
+
 | Verb | Kind | Effect |
 |---|---|---|
 | `current` | read | URL and title of the agent's selected tab |
@@ -146,6 +155,7 @@ titled with ` · 2`, and that group is not kept after it closes.
 | `new [url]` | write | Opens a new tab in the agent's group and selects it; with no URL it opens a blank tab |
 | `select <tabId>` | write | Makes a tab of the group the selected tab |
 | `close [tabId]` | write | Closes a tab of the group; the selected tab by default |
+| `close --group` | write | Closes every tab of the group and keeps nothing for the next session |
 | `click <ref or selector>` | write | Clicks one element with the sequence a mouse sends: pointer and mouse over, enter and move, pointer and mouse down, focus unless the page cancels mousedown, up, then click, at the element's center. The events are synthetic, so a page that requires a trusted event does not react |
 | `fill <ref or selector> <text>` | write | Types into one text field key by key, so pages built on React and similar frameworks see each change. It replaces the old value and stops at `maxlength`. It sets a number, email or URL field in one step, or a date or time field (`date` as `YYYY-MM-DD`, `time` as `HH:MM`, plus `datetime-local`, `month` and `week`), or picks one `<select>` option by value, then label, then case-insensitive label. A multi-select is refused |
 | `press <key>` | write | Presses a key on the focused element, or on the page when nothing has focus: `Enter`, `Escape`, `Tab`, `ArrowDown`, `Backspace`, a plain character such as `a`, or a chord such as `Shift+Tab` or `Control+a`. Enter in a form field submits the form when the page does not handle the key |
@@ -260,7 +270,8 @@ Rules:
   a dg session id, not a pw browser session name.
 - Every verb acts on the agent's selected tab. `--tab <id>` targets one tab of
   the group once and does not change the selection. `tabs`, `new` and `select`
-  take no `--tab`. `close` takes a tab id or `--tab`, not both.
+  take no `--tab`. `close` takes a tab id or `--tab`, not both. `close --group`
+  takes neither.
 - A tab outside the agent's group is refused. If you close the selected tab or
   drag it out of the group, the agent is told to run `pw --ext tabs` and then
   `pw --ext select <id>`. A group holds at most 200 tabs.
