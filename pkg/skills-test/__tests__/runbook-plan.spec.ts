@@ -17,6 +17,8 @@ describe("spec and sdlc require a runbook", () => {
 	test("execution delivers it in the docs step", () => {
 		expect(sdlc("templates", "lore.md")).toContain("/dg:runbook");
 		expect(sdlc("finish.md")).toContain("runbook");
+		expect(sdlc("finish.md")).toContain("syncs");
+		expect(sdlc("templates", "lore.md")).toContain("syncs");
 		expect(spec("execute.md")).toContain("runbook");
 	});
 });

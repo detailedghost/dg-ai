@@ -25,6 +25,7 @@ describe("runbook skill", () => {
 
 	test("skill syncs on every write when urlSink is set", () => {
 		expect(skill).toContain("every time");
+		expect(skill).toContain("needs no flag");
 		expect(skill).toContain("Without a `urlSink`, do not sync");
 	});
 
