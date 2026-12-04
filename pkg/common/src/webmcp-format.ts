@@ -3,8 +3,10 @@ import { fail, requireFiniteNumber, requireOneOf, requireRecord, requireString }
 export const WEBMCP_SCRIPT_MAX_BYTES = 262_144;
 export const WEBMCP_MAX_SCRIPTS = 20;
 export const WEBMCP_MAX_MATCHES = 10;
+export const WEBMCP_REMEMBER_DAYS = 30;
+export const WEBMCP_ORIGIN_MAX_CHARS = 2048;
 
-export const WEBMCP_SCRIPT_SOURCES = ["built-in", "paste", "file"] as const;
+export const WEBMCP_SCRIPT_SOURCES = ["built-in", "paste", "file", "link"] as const;
 export type WebMcpScriptSource = (typeof WEBMCP_SCRIPT_SOURCES)[number];
 
 export type WebMcpScriptRecord = {
@@ -15,6 +17,7 @@ export type WebMcpScriptRecord = {
 	source: WebMcpScriptSource;
 	enabled: boolean;
 	approvedAt?: number;
+	origin?: string;
 };
 
 export type BuiltInWebMcpScript = Pick<WebMcpScriptRecord, "id" | "name"> & {
@@ -153,7 +156,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 const MATCH_PATTERN =
 	/^https:\/\/(?:\*\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)\/\S*$/;
 const LOOPBACK_MATCH_PATTERN = /^http:\/\/(?:localhost|127\.0\.0\.1)\/\S*$/;
-const RECORD_KEYS = ["id", "name", "matches", "sha256", "source", "enabled", "approvedAt"];
+const RECORD_KEYS = ["id", "name", "matches", "sha256", "source", "enabled", "approvedAt", "origin"];
 
 export function validateWebMcpScriptRecord(value: unknown): WebMcpScriptRecord {
 	const path = "webmcp script";
@@ -179,5 +182,20 @@ export function validateWebMcpScriptRecord(value: unknown): WebMcpScriptRecord {
 		requireFiniteNumber(value.approvedAt, `${path}.approvedAt`);
 		if (value.approvedAt < 0) fail(`${path}.approvedAt must not be negative`);
 	}
+	validateOrigin(value, path);
 	return value as WebMcpScriptRecord;
+}
+
+function validateOrigin(value: Record<string, unknown>, path: string): void {
+	if (value.source !== "link") {
+		if (value.origin !== undefined) fail(`${path}.origin is only for a script added from a link`);
+		return;
+	}
+	requireString(value.origin, `${path}.origin`, { nonEmpty: true });
+	let url: URL | undefined;
+	try {
+		url = new URL(value.origin);
+	} catch {}
+	if (!url || url.protocol !== "https:" || url.username !== "" || url.password !== "" || value.origin.length > WEBMCP_ORIGIN_MAX_CHARS)
+		fail(`${path}.origin must be an https link of at most ${WEBMCP_ORIGIN_MAX_CHARS} characters without credentials`);
 }
