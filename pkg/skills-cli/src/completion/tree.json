@@ -1953,6 +1953,50 @@
 			"description": "Inventory the secrets, config and tooling a repo needs to run"
 		},
 		{
+			"name": "format",
+			"description": "Format Markdown for the clipboard as Markdown, Teams rich text or Slack text",
+			"options": [
+				{
+					"flags": [
+						"--markdown"
+					],
+					"description": "copy normalized Markdown as plain text (default)"
+				},
+				{
+					"flags": [
+						"--teams"
+					],
+					"description": "copy rich HTML for Microsoft Teams"
+				},
+				{
+					"flags": [
+						"--slack"
+					],
+					"description": "copy Slack mrkdwn text"
+				},
+				{
+					"flags": [
+						"--print"
+					],
+					"description": "print to stdout and leave the clipboard alone"
+				}
+			],
+			"path": true
+		},
+		{
+			"name": "standup",
+			"description": "Print the standup date, title and previous workday as JSON",
+			"options": [
+				{
+					"flags": [
+						"--date"
+					],
+					"description": "standup date (default: today)",
+					"value": "any"
+				}
+			]
+		},
+		{
 			"name": "plugin",
 			"description": "Install, pin and approve skill plugins",
 			"commands": [

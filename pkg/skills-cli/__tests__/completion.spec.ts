@@ -61,7 +61,7 @@ describe("the dg completion tree", () => {
 
 describe("dg-skills __complete", () => {
 	test("completes commands, nested commands, and the pw --ext verbs", () => {
-		expect(complete("st")).toEqual(["stash", "stat"]);
+		expect(complete("st")).toEqual(["stash", "stat", "standup"]);
 		expect(complete("stat", "ch")).toEqual(["checklist"]);
 		expect(complete("credentials", "re")).toEqual(["revoke"]);
 		expect(complete("pw", "--ext", "sn")).toEqual(["snapshot"]);
@@ -96,7 +96,7 @@ for line in "dg st" "dg stat ch" "dg stat " "dg demo --browser=chro"; do
 	printf '%s\\n' "\${COMPREPLY[@]}"
 done
 `;
-		expect(shell(["bash"], script)).toEqual(["stash", "stat", "checklist", "checklist", "add", "done", "status", "archive", "reap", "loops", "chrome", "chromium"]);
+		expect(shell(["bash"], script)).toEqual(["stash", "stat", "standup", "checklist", "checklist", "add", "done", "status", "archive", "reap", "loops", "chrome", "chromium"]);
 	});
 
 	test.skipIf(!which("zsh"))("zsh autoloads the file from fpath, completes stat ch to checklist, and a path flag to files", () => {
@@ -114,7 +114,7 @@ words=(dg stat ch); CURRENT=3; _dg
 words=(dg install --repo ""); CURRENT=4; _dg
 words=(dg install --repo=/x); CURRENT=3; PREFIX=--repo=/x; _dg
 `;
-		expect(shell(["zsh", "-f"], script)).toEqual(["stash", "stat", "checklist", "files", "files"]);
+		expect(shell(["zsh", "-f"], script)).toEqual(["stash", "stat", "standup", "checklist", "files", "files"]);
 	});
 
 	test.skipIf(!which("fish"))("fish completes stat ch to checklist", () => {

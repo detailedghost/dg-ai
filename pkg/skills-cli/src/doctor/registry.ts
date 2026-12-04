@@ -14,6 +14,8 @@ import { demoChecks } from "../demo/doctor";
 import { depsUpgradeChecks } from "../deps-upgrade/doctor";
 import { erdChecks } from "../erd/doctor";
 import { fileChecks } from "../file/doctor";
+import { formatChecks } from "../format/doctor";
+import { standupChecks } from "../standup/doctor";
 import { hooksChecks } from "../hooks/doctor";
 import { inboxChecks } from "../inbox/doctor";
 import { cleanChecks } from "../install/clean-doctor";
@@ -87,6 +89,8 @@ export const DOCTOR_REGISTRY: DoctorRegistry = {
 	bg: bgChecks,
 	stat: statChecks,
 	sniff: sniffChecks,
+	format: formatChecks,
+	standup: standupChecks,
 	plugin: pluginChecks,
 	skill: skillChecks,
 	ssms: ssmsChecks,

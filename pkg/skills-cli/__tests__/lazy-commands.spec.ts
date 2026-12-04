@@ -50,6 +50,8 @@ const GOLDEN_COMMANDS = [
 	"bg",
 	"stat",
 	"sniff",
+	"format",
+	"standup",
 	"plugin",
 	"skill",
 	"ssms",

@@ -63,6 +63,7 @@ const INSTALL_TOOL: Record<string, ToolInstall> = {
 	codex: { any: "npm install -g @openai/codex" },
 	copilot: { any: "npm install -g @github/copilot" },
 	"wl-paste": { linux: "sudo apt-get install -y wl-clipboard" },
+	"wl-copy": { linux: "sudo apt-get install -y wl-clipboard" },
 	xclip: { linux: "sudo apt-get install -y xclip" },
 };
 

@@ -181,6 +181,23 @@ it saves under `.agents/clipboard`. The clipboard skill chooses its default
 unique repository path through stash instead. Neither command needs a legacy
 helper on PATH.
 
+`dg format [file|-]` reads Markdown from a file or stdin and picks one target: `--markdown` (default),
+`--teams`, or `--slack`. The default and `--slack` copy plain text; `--teams` copies HTML with a
+plain-text fallback. `--print` writes to stdout and leaves the clipboard alone. The clipboard writer
+is `copyToClipboard` in `@dg/common/node`:
+
+| Platform | Tool | What it sets |
+| --- | --- | --- |
+| WSL, HTML | `powershell.exe -NoProfile -STA` | A .NET `DataObject` with `Html` (CF_HTML header, UTF-8 byte offsets) and `UnicodeText`. Content passes as temp files from `wslpath -w`. |
+| WSL, text | `clip.exe` | UTF-16LE with no byte-order mark. |
+| macOS, HTML | `osascript -l JavaScript` | `NSPasteboard` `public.html` and `public.utf8-plain-text` in one write. |
+| macOS, text | `pbcopy` | UTF-8 text. |
+| Wayland | `wl-copy` | One type per copy: `text/html` or `text/plain`. |
+| X11 | `xclip -selection clipboard` | One type per copy: `text/html` or `text/plain`. |
+
+`dg standup [--date YYYY-MM-DD]` prints `{date, title, previous}` as JSON. `previous` is the workday
+before `date`: Friday for a Monday.
+
 Scratch/state tool and bucket directories use mode `0700`; proxy transcripts
 use exclusive creation with mode `0600` before any backend starts. On POSIX,
 foreign-owned or group/other-writable roots and managed descendants fail closed;

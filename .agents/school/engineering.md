@@ -9,3 +9,4 @@
 - [2026-11-20] Open a path that a job can swap (envFile, --setup file) with O_RDONLY | O_NONBLOCK and fstat after the open; a plain open of a FIFO with no writer blocks the daemon thread.
 - [2026-11-20] readLine in @dg/common listens for the line event; rl.question loses a last answer that has no newline under Bun.
 - [2026-11-20] update clears a job from setupDone when a credential source changes (resetSetupOnSourceChange in job-source.ts); refresh then answers 409 until dg job setup runs.
+- [2026-12-04] wl-copy and xclip fork a holder that keeps the pipes open, so run them through runCapture, which returns on exit, never on pipe close.
