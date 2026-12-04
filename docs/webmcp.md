@@ -90,8 +90,9 @@ ticked by default.
 
 ## Outlook on the web
 
-The Outlook built-in is off by default. Turn it on in the Options MCP tab. It
-runs on `outlook.live.com`, `outlook.office.com`, `outlook.office365.com` and
+The Outlook built-in is on by default. Turn it off in the Options MCP tab. An
+install that kept it off under the old default gets it switched on once, at the
+first start after the update; a later off choice stays. It runs on `outlook.live.com`, `outlook.office.com`, `outlook.office365.com` and
 `outlook.cloud.microsoft`, and adds these tools when the page has no WebMCP
 tools of its own:
 
