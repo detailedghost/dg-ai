@@ -5,10 +5,12 @@ import {
 	validateWebMcpScriptRecord,
 	WEBMCP_MAX_MATCHES,
 	WEBMCP_MAX_SCRIPTS,
+	WEBMCP_ORIGIN_MAX_CHARS,
 	WEBMCP_SCRIPT_MAX_BYTES,
 	type WebMcpScriptRecord,
 } from "@dg/common";
 import { defaultIsChromium } from "@/lib/browser-call";
+import { fetchWebMcpLink, type FetchedWebMcpLink } from "./webmcp-link";
 import { createWebMcpSigner, type WebMcpSigner } from "./webmcp-signing";
 
 export const WEBMCP_MESSAGES = {
@@ -19,6 +21,7 @@ export const WEBMCP_MESSAGES = {
 	setEnabled: "dg-webmcp:set-enabled",
 	replace: "dg-webmcp:replace",
 	remove: "dg-webmcp:remove",
+	fetchLink: "dg-webmcp:fetch-link",
 } as const;
 
 export type WebMcpReply = { ok: true; value?: unknown } | { ok: false; error: string };
@@ -81,7 +84,8 @@ export type WebMcpScriptDraft = {
 	name: string;
 	matches: string[];
 	code: string;
-	source?: "paste" | "file";
+	source?: "paste" | "file" | "link";
+	origin?: string;
 };
 
 export type WebMcpScripts = ReturnType<typeof createWebMcpScripts>;
@@ -90,7 +94,7 @@ const REVIEW_AGAIN = "Script code changed; review it again.";
 const BUILT_IN_PREFIX = "dg-webmcp-";
 const USER_PREFIX = "dg-webmcp-user-";
 
-async function sha256Hex(text: string): Promise<string> {
+export async function sha256Hex(text: string): Promise<string> {
 	const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 	return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -466,10 +470,10 @@ export function createWebMcpScripts({
 
 		code: storedCode,
 
-		addThirdParty({ name, matches, code, source = "paste" }: WebMcpScriptDraft): Promise<WebMcpScriptRecord> {
+		addThirdParty({ name, matches, code, source = "paste", origin }: WebMcpScriptDraft): Promise<WebMcpScriptRecord> {
 			return locked(async () => {
-				if (source !== "paste" && source !== "file")
-					throw new Error("Third-party scripts use the paste or file source");
+				if (source !== "paste" && source !== "file" && source !== "link")
+					throw new Error("Third-party scripts use the paste, file or link source");
 				assertCodeSize(code);
 				const stored = await readStored();
 				if (stored.filter((record) => !builtInIds.has(record.id)).length >= WEBMCP_MAX_SCRIPTS)
@@ -481,6 +485,7 @@ export function createWebMcpScripts({
 					sha256: await digest(code),
 					source,
 					enabled: false,
+					...(source === "link" ? { origin } : {}),
 				});
 				await storage.local.set({ [codeKey(record.id)]: code });
 				await writeStored([...stored, record]);
@@ -591,6 +596,7 @@ export async function runningThirdPartyMatches(
 const ID_MAX_CHARS = 64;
 const SHA256_CHARS = 64;
 const NAME_MAX_CHARS = 100;
+const ORIGIN_MAX_CHARS = WEBMCP_ORIGIN_MAX_CHARS;
 const MATCH_MAX_CHARS = 200;
 
 function text(message: Record<string, unknown>, key: string, max: number): string {
@@ -611,7 +617,15 @@ function matchList(message: Record<string, unknown>): string[] {
 	return value as string[];
 }
 
-async function dispatch(scripts: WebMcpScripts, message: Record<string, unknown>): Promise<unknown> {
+export type WebMcpRequestSeams = { fetchLink?: (url: string) => Promise<FetchedWebMcpLink> };
+
+const sourceOf = (value: unknown): "paste" | "file" | "link" => (value === "file" || value === "link" ? value : "paste");
+
+async function dispatch(
+	scripts: WebMcpScripts,
+	message: Record<string, unknown>,
+	{ fetchLink = (url) => fetchWebMcpLink(url, { digest: sha256Hex }) }: WebMcpRequestSeams,
+): Promise<unknown> {
 	switch (message.type) {
 		case WEBMCP_MESSAGES.list:
 			return scripts.list();
@@ -622,8 +636,11 @@ async function dispatch(scripts: WebMcpScripts, message: Record<string, unknown>
 				name: text(message, "name", NAME_MAX_CHARS),
 				matches: matchList(message),
 				code: text(message, "code", WEBMCP_SCRIPT_MAX_BYTES),
-				source: message.source === "file" ? "file" : "paste",
+				source: sourceOf(message.source),
+				...(message.source === "link" ? { origin: text(message, "origin", ORIGIN_MAX_CHARS) } : {}),
 			});
+		case WEBMCP_MESSAGES.fetchLink:
+			return fetchLink(text(message, "url", ORIGIN_MAX_CHARS));
 		case WEBMCP_MESSAGES.approve:
 			return scripts.approve(text(message, "id", ID_MAX_CHARS), text(message, "sha256", SHA256_CHARS));
 		case WEBMCP_MESSAGES.setEnabled:
@@ -639,9 +656,13 @@ async function dispatch(scripts: WebMcpScripts, message: Record<string, unknown>
 }
 
 /** Validates one options-page request and runs it through the shared registry. */
-export async function handleWebMcpRequest(scripts: WebMcpScripts, message: unknown): Promise<WebMcpReply> {
+export async function handleWebMcpRequest(
+	scripts: WebMcpScripts,
+	message: unknown,
+	seams: WebMcpRequestSeams = {},
+): Promise<WebMcpReply> {
 	try {
-		return { ok: true, value: await dispatch(scripts, (message ?? {}) as Record<string, unknown>) };
+		return { ok: true, value: await dispatch(scripts, (message ?? {}) as Record<string, unknown>, seams) };
 	} catch (error) {
 		return { ok: false, error: describeError(error) };
 	}
