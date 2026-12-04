@@ -58,7 +58,7 @@ A prototype with a running server records the user's decision as sentinel files:
 3. `wait` resolves on whichever sentinel appears first:
    - `.selection` written: `{"status":"ok","variant":"...","notes":"..."}`. The user approved a variant.
    - `.reject` written: `{"status":"rejected","notes":"..."}`. The user rejected. Rework and loop.
-   - `.more` written: `{"status":"more","notes":"..."}`. The user wants more versions. Generate N new variants (default the same count as the round), steer them with the notes, and loop.
+   - `.more` written: `{"status":"more","notes":"..."}`. The user wants more versions. Generate N new variants (5 unless `-n` or `-o` set another count), steer them with the notes, and loop.
 4. On timeout it prints `{"status":"timeout","pending":true}` (text mode prints `timeout, still pending`) and exits 124. The pick is still pending. Ask the user by hand, or run `wait` again. Exit 75 means the approve is recorded but the layout fingerprint was skipped for a reason you can fix: run the `run:` line that `wait` prints on stderr. A fingerprint step that passes its 60-second bound exits 0, because the pick is already on stdout; stderr still gives the `run:` line. Exit 1 is an error.
 
 **Arm a waiter before you report the prototype live.** A builder subagent that mounts or serves a prototype

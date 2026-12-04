@@ -74,7 +74,7 @@ offers a multiple-choice question tool, use it. Otherwise list the replies the u
 - `approve C: <note>`: C becomes the base of a new round, changing only what the note asks.
 - `tweak C: <note>`: edit C in place in this round, then show it again.
 - `reject: <note>`: rework this round. A reject needs a note.
-- `more` or `more: <note>`: build new variants in a new round, from the same base.
+- `more` or `more: <note>`: build N new variants (five unless the user set a count) in a new round, from the same base.
 - `done`: end the chain with the last picked variant.
 
 The bar's buttons write the same replies and copy them, so the user can paste one or just
