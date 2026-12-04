@@ -2687,7 +2687,7 @@ export function createPwExtHandler({
 	): Promise<PwExtResult | undefined> {
 		if (tab.url === undefined) return { ok: false, error: `This tab has no page address; ${tool} did not run.` };
 		const origin = new URL(tab.url).origin;
-		const tableClass = approvalClassOf(tool, origin) ?? "each";
+		const tableClass = approvalClassOf(tool, origin, args) ?? "each";
 		const approvalClass = tableClass !== "each" && (await builtInOwned(tab, tool, origin)) ? tableClass : "each";
 		if (approvalClass === "read") return undefined;
 		const answer = await requestWebMcpApproval({

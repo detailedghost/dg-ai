@@ -138,7 +138,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 	const invitationsSchema = {
 		type: "boolean",
 		default: false,
-		description: "Send the invitation or update to the attendees. Leave false to change the event without notifying anyone.",
+		description: "Send the invitation or update to the attendees. Leave false to change the event without notifying anyone. True emails other people and asks for approval every time.",
 	};
 
 	return [

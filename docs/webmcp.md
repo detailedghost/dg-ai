@@ -130,8 +130,8 @@ The Outlook calendar built-in adds these tools:
 | `dg_outlook_calendar_list` | `area` (calendar) | Events between two ISO dates, earliest first: id, subject, start, end, location, organizer, attendee count, isAllDay, myResponse. An optional `calendar` names another calendar |
 | `dg_outlook_calendar_search` | `area` (calendar) | The same fields for the events whose subject or location holds the query text, ignoring case. It scans the first 200 events of the range and sets `incomplete` when it hit that cap |
 | `dg_outlook_calendar_read` | `area` (calendar-body) | One event with required and optional attendees and a plain-text body, capped like `dg_outlook_read` |
-| `dg_outlook_calendar_create` | `session` | Creates an event; sends invitations only with `sendInvitations: true` |
-| `dg_outlook_calendar_update` | `session` | Changes the given fields of an event; sends updates only with `sendInvitations: true` |
+| `dg_outlook_calendar_create` | `session` | Creates an event; sends invitations only with `sendInvitations: true`, and a call that does asks every time |
+| `dg_outlook_calendar_update` | `session` | Changes the given fields of an event; sends updates only with `sendInvitations: true`, and a call that does asks every time |
 | `dg_outlook_calendar_respond` | `each` | Accepts, tentatively accepts or declines an invitation; sends the response unless `sendResponse` is false |
 | `dg_outlook_calendar_delete` | `each` | Moves an event to Deleted Items; `cancel: true` sends a cancellation to the attendees. Never a permanent delete |
 

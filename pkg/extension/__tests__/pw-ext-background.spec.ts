@@ -2385,6 +2385,25 @@ describe("pw --ext WebMCP on a mailbox tab", () => {
 		expect(h.approvalRequests).toHaveLength(2);
 	});
 
+	it("asks once per session for dg_outlook_calendar_create, and every time when it sends invitations", async () => {
+		const h = harness({
+			builtInOwned: true,
+			enabledBuiltIns: async () => new Set(["outlook", "outlook-calendar"]),
+			tabs: [{ ...WEB_TAB, url: "https://outlook.live.com/calendar/0/view/week" }],
+			approval: "allow",
+			mainResult: () => ({ api: "modelContext", output: "{}" }),
+		});
+		const quiet = { verb: "call", tool: "dg_outlook_calendar_create", args: { subject: "x" } } as const;
+		await h.run(quiet);
+		await h.run(quiet);
+		expect(h.approvalRequests).toHaveLength(1);
+		const inviting = { verb: "call", tool: "dg_outlook_calendar_create", args: { subject: "x", sendInvitations: true } } as const;
+		await h.run(inviting);
+		await h.run(inviting);
+		expect(h.approvalRequests).toHaveLength(3);
+		expect(h.approvalRequests.at(-1)).toEqual(expect.objectContaining({ lines: expect.arrayContaining(["This tool asks every time."]) }));
+	});
+
 	it("replaces a page-sourced error on the mailbox tab with a fixed message", async () => {
 		const h = harness({
 			tabs: [protonTab],

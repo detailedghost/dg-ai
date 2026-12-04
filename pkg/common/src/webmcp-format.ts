@@ -125,10 +125,18 @@ function builtInCovers(owner: BuiltInWebMcpScript | undefined, origin: string): 
 	return owner !== undefined && matchesCoverOrigin(owner.matches, origin);
 }
 
-/** The approval class of a tool; with an origin, a dg_ tool keeps its table class only on the origins of the built-in script that owns its prefix. */
-export function approvalClassOf(name: string, origin?: string): WebMcpApprovalClass | undefined {
+const INVITING_TOOLS: ReadonlySet<string> = new Set(["dg_outlook_calendar_create", "dg_outlook_calendar_update"]);
+
+/** The approval class of a tool; with an origin, a dg_ tool keeps its table class only on the origins of the built-in script that owns its prefix. A create or update that sends invitations asks every time, so with args it is class each. */
+export function approvalClassOf(
+	name: string,
+	origin?: string,
+	args?: Record<string, unknown>,
+): WebMcpApprovalClass | undefined {
 	if (!name.startsWith("dg_")) return undefined;
 	if (origin !== undefined && !builtInCovers(builtInOwning(name), origin)) return "each";
+	if (INVITING_TOOLS.has(name) && args !== undefined && args.sendInvitations !== undefined && args.sendInvitations !== false)
+		return "each";
 	return Object.hasOwn(WEBMCP_TOOL_CLASSES, name)
 		? WEBMCP_TOOL_CLASSES[name as keyof typeof WEBMCP_TOOL_CLASSES]
 		: "each";

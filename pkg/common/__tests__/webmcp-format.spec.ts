@@ -107,6 +107,24 @@ describe("approvalClassOf with an origin", () => {
 	});
 });
 
+describe("approvalClassOf with invitations", () => {
+	const origin = "https://outlook.office.com";
+
+	it.each<[string, Record<string, unknown> | undefined, WebMcpApprovalClass]>([
+		["dg_outlook_calendar_create", { subject: "x" }, "session"],
+		["dg_outlook_calendar_create", { sendInvitations: false }, "session"],
+		["dg_outlook_calendar_create", undefined, "session"],
+		["dg_outlook_calendar_create", { sendInvitations: true }, "each"],
+		["dg_outlook_calendar_update", { sendInvitations: true }, "each"],
+		["dg_outlook_calendar_update", { sendInvitations: "yes" }, "each"],
+		["dg_outlook_calendar_update", { id: "e1" }, "session"],
+		["dg_outlook_calendar_list", { sendInvitations: true }, "area"],
+		["dg_outlook_move", { sendInvitations: true }, "session"],
+	])("gives %s with %j the class %s", (name, args, expected) => {
+		expect(approvalClassOf(name, origin, args)).toBe(expected);
+	});
+});
+
 describe("mailboxToolAllowed", () => {
 	const enabled = new Set(["outlook"]);
 
