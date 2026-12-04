@@ -1,6 +1,7 @@
 export * from "./assets";
 export * from "./autostart";
 export * from "./bun-path";
+export * from "./clipboard";
 export * from "./cli-client";
 export * from "./credential-grants";
 export * from "./credentials-client";
