@@ -546,6 +546,7 @@ describe("validatePwExtRequest tab verbs and tabId", () => {
 		{ verb: "select", tabId: 12 },
 		{ verb: "close" },
 		{ verb: "close", tabId: 12 },
+		{ verb: "close", group: true },
 	])("accepts %p", (request) => {
 		expect(validatePwExtRequest(request)).toEqual(request);
 	});
@@ -575,6 +576,9 @@ describe("validatePwExtRequest tab verbs and tabId", () => {
 		[{ verb: "new", url: "" }, "pw-ext request.url must be a non-empty string"],
 		[{ verb: "tabs", surprise: true }, 'pw-ext request has unknown field "surprise"'],
 		[{ verb: "close", url: "https://example.com/" }, 'pw-ext request has unknown field "url"'],
+		[{ verb: "close", group: false }, "pw-ext request.group must be true when set"],
+		[{ verb: "close", group: true, tabId: 3 }, "pw-ext request.group closes the whole group and takes no tabId"],
+		[{ verb: "tabs", group: true }, 'pw-ext request has unknown field "group"'],
 		[{ verb: "select", tabId: 1, url: "https://example.com/" }, 'pw-ext request has unknown field "url"'],
 	])("rejects %p with %s", (request, message) => {
 		expect(() => validatePwExtRequest(request)).toThrow(new TypeError(message));

@@ -1,0 +1,188 @@
+import { describe, expect, it } from "bun:test";
+import { createAgentTabs, PARKED_GROUP_TTL_MS } from "@/lib/background/agent-tabs";
+import { createSessionControl } from "@/lib/background/session-control";
+import { createFakeBrowser, createLock, windowOf } from "./utils/fake-browser";
+
+const KEY = "0123456789abcdef";
+const OTHER_KEY = "fedcba9876543210";
+const LABEL = "claude · psych-now-core";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function setup() {
+	const fake = createFakeBrowser({ windows: [windowOf({ id: 1 })], lastFocusedWindowId: 1 });
+	let now = 1_000_000_000_000;
+	const agentTabs = createAgentTabs({
+		browserApi: fake.api,
+		storage: fake.api.storage,
+		lock: createLock(),
+		now: () => now,
+	});
+	const bind = (sessionId: string, groupKey = KEY, groupLabel = LABEL) =>
+		agentTabs.bind({ sessionId, agentIdentity: "claude", groupKey, groupLabel });
+	const open = (sessionId: string, url = "https://a.example.test/") =>
+		agentTabs.open({ sessionId, agentIdentity: "claude", url });
+	const parkedKeys = async () =>
+		Object.keys((await fake.api.storage.local?.get(null)) ?? {}).filter((key) => key.startsWith("agentGroupParked:"));
+	return { fake, agentTabs, bind, open, parkedKeys, advance: (ms: number) => void (now += ms) };
+}
+
+describe("closeGroup", () => {
+	it("closes every tab of the session's group and forgets the group", async () => {
+		const { fake, agentTabs, bind, open, parkedKeys } = setup();
+		await bind("s1");
+		const first = await open("s1");
+		const second = await open("s1", "https://b.example.test/");
+
+		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 2 });
+
+		expect(fake.tabs.has(first.tabId)).toBe(false);
+		expect(fake.tabs.has(second.tabId)).toBe(false);
+		expect(await agentTabs.list({ sessionId: "s1" })).toEqual([]);
+		await agentTabs.forget({ sessionId: "s1" });
+		expect(await parkedKeys()).toEqual([]);
+	});
+
+	it("drops a parked group of the same key, so the next start begins empty", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("s1");
+		await open("s1");
+		await agentTabs.closeGroup({ sessionId: "s1" });
+		await agentTabs.forget({ sessionId: "s1" });
+
+		expect(await bind("s2")).toEqual([]);
+	});
+
+	it("closes no tab outside the group", async () => {
+		const { fake, agentTabs, bind, open } = setup();
+		const mine = fake.addTab({ id: 900, windowId: 1, url: "https://mine.example.test/" });
+		await bind("s1");
+		await open("s1");
+
+		await agentTabs.closeGroup({ sessionId: "s1" });
+
+		expect(fake.tabs.has(mine.id)).toBe(true);
+	});
+
+	it("reports zero when the session has no group", async () => {
+		const { agentTabs } = setup();
+		expect(await agentTabs.closeGroup({ sessionId: "s9" })).toEqual({ closed: 0 });
+	});
+});
+
+describe("pruneParked", () => {
+	it("closes a parked group unused for longer than the limit and returns its key", async () => {
+		const { fake, agentTabs, bind, open, parkedKeys, advance } = setup();
+		await bind("s1");
+		const { tabId } = await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		advance(PARKED_GROUP_TTL_MS + 1);
+
+		expect(await agentTabs.pruneParked()).toEqual([KEY]);
+
+		expect(fake.tabs.has(tabId)).toBe(false);
+		expect(await parkedKeys()).toEqual([]);
+	});
+
+	it("keeps a parked group used within the limit", async () => {
+		const { fake, agentTabs, bind, open, parkedKeys, advance } = setup();
+		await bind("s1");
+		const { tabId } = await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		advance(PARKED_GROUP_TTL_MS - DAY_MS);
+
+		expect(await agentTabs.pruneParked()).toEqual([]);
+
+		expect(fake.tabs.has(tabId)).toBe(true);
+		expect(await parkedKeys()).toEqual([`agentGroupParked:${KEY}`]);
+	});
+
+	it("drops an old parked record whose group is gone, and closes nothing else", async () => {
+		const { fake, agentTabs, bind, open, parkedKeys, advance } = setup();
+		await bind("s1");
+		const { tabId } = await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		fake.dropGroup(fake.tabs.get(tabId)?.groupId as number);
+		advance(PARKED_GROUP_TTL_MS + 1);
+
+		expect(await agentTabs.pruneParked()).toEqual([KEY]);
+
+		expect(fake.tabs.has(tabId)).toBe(true);
+		expect(await parkedKeys()).toEqual([]);
+	});
+
+	it("does not close a group a live session took back", async () => {
+		const { fake, agentTabs, bind, open, advance } = setup();
+		await bind("s1");
+		const { tabId } = await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		await bind("s2");
+		advance(PARKED_GROUP_TTL_MS + 1);
+
+		expect(await agentTabs.pruneParked()).toEqual([]);
+
+		expect(fake.tabs.has(tabId)).toBe(true);
+	});
+
+	it("keeps parked groups of other keys within the limit", async () => {
+		const { agentTabs, bind, open, parkedKeys, advance } = setup();
+		await bind("s1");
+		await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		advance(PARKED_GROUP_TTL_MS + 1);
+		await bind("s2", OTHER_KEY, "codex · other");
+		await open("s2");
+		await agentTabs.forget({ sessionId: "s2" });
+
+		expect(await agentTabs.pruneParked()).toEqual([KEY]);
+
+		expect(await parkedKeys()).toEqual([`agentGroupParked:${OTHER_KEY}`]);
+	});
+});
+
+describe("listParked and closeParked", () => {
+	it("lists parked groups with their title, tab count and age", async () => {
+		const { agentTabs, bind, open, advance } = setup();
+		await bind("s1");
+		await open("s1");
+		await open("s1", "https://b.example.test/");
+		await agentTabs.forget({ sessionId: "s1" });
+		advance(DAY_MS);
+
+		expect(await agentTabs.listParked()).toEqual([
+			{ groupKey: KEY, title: LABEL, tabs: 2, parkedAt: expect.any(Number) },
+		]);
+	});
+
+	it("closes one parked group by key and leaves the others", async () => {
+		const { fake, agentTabs, bind, open, parkedKeys } = setup();
+		await bind("s1");
+		const first = await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		await bind("s2", OTHER_KEY, "codex · other");
+		const second = await open("s2");
+		await agentTabs.forget({ sessionId: "s2" });
+
+		expect(await agentTabs.closeParked({ groupKey: KEY })).toEqual({ closed: 1 });
+
+		expect(fake.tabs.has(first.tabId)).toBe(false);
+		expect(fake.tabs.has(second.tabId)).toBe(true);
+		expect(await parkedKeys()).toEqual([`agentGroupParked:${OTHER_KEY}`]);
+	});
+});
+
+describe("dropKeptSites", () => {
+	it("removes the kept site list of one key", async () => {
+		const fake = createFakeBrowser();
+		const control = createSessionControl({ storage: fake.api.storage });
+		await control.allow("s1", "https://example.com");
+		await control.parkSites("s1", KEY);
+		await control.parkSites("s1", OTHER_KEY);
+
+		await control.dropKeptSites(KEY);
+
+		await control.adoptSites("s2", KEY);
+		await control.adoptSites("s3", OTHER_KEY);
+		expect(await control.allowed("s2", "https://example.com")).toBe(false);
+		expect(await control.allowed("s3", "https://example.com")).toBe(true);
+	});
+});

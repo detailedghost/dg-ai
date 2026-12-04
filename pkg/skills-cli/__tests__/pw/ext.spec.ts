@@ -296,6 +296,7 @@ describe("pw --ext tab verbs and --tab", () => {
 		[["new", "https://a.example"], { verb: "new", url: "https://a.example" }],
 		[["select", "12"], { verb: "select", tabId: 12 }],
 		[["close"], { verb: "close" }],
+		[["close", "--group"], { verb: "close", group: true }],
 		[["close", "12"], { verb: "close", tabId: 12 }],
 		[["--tab", "12", "close"], { verb: "close", tabId: 12 }],
 	])("maps %p to %p", async (argv, request) => {
@@ -364,6 +365,9 @@ describe("pw --ext tab verbs and --tab", () => {
 			["close", "3", "--tab", "4"],
 			"pw --ext close takes a tab id or --tab, not both.",
 		],
+		[["close", "--group", "3"], "pw --ext close --group closes the whole group; it takes no tab id and no --tab."],
+		[["close", "--group", "--tab", "4"], "pw --ext close --group closes the whole group; it takes no tab id and no --tab."],
+		[["tabs", "--group"], "pw --ext --group works only with close."],
 	])("prints the exact usage text for %p", async (argv, text) => {
 		const env = clientEnv();
 		await runExt(["--ext", ...argv], env, deps(() => ({})).value);

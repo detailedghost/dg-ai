@@ -25,6 +25,7 @@ const allowAllSites: SessionControl = {
 	forget: async () => undefined,
 	parkSites: async () => undefined,
 	adoptSites: async () => undefined,
+	dropKeptSites: async () => undefined,
 };
 import {
 	createFakeBrowser,
@@ -921,6 +922,18 @@ describe("pw --ext new, select and close", () => {
 		expect(outcome(answer)).toContain("Selected tab 9");
 		expect(h.fake.tabs.has(7)).toBe(false);
 		expect(h.selectedId()).toBe(9);
+	});
+
+	it("closes every tab of the group with close --group and leaves other tabs", async () => {
+		const own = tabOf({ id: 40, windowId: 1, url: "https://mine.example.test/" });
+		const h = harness({ tabs: [WEB_TAB, groupTab(8), groupTab(9), own] });
+		const answer = await h.run({ verb: "close", group: true });
+
+		expect(answer.ok).toBe(true);
+		expect(outcome(answer)).toContain("Closed 3 tabs and the agent's tab group");
+		expect([7, 8, 9].some((id) => h.fake.tabs.has(id))).toBe(false);
+		expect(h.fake.tabs.has(40)).toBe(true);
+		expect(await h.run({ verb: "tabs" })).toMatchObject({ ok: false });
 	});
 
 	it("closes a named tab without moving the selection", async () => {

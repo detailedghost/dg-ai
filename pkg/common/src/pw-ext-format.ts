@@ -114,6 +114,7 @@ export const PW_EXT_MIN_EXTENSION_VERSION = [8, 0, 0] as const;
 export type PwExtRequest = {
 	verb: PwExtVerb;
 	tabId?: number;
+	group?: true;
 	url?: string;
 	target?: string;
 	value?: string;
@@ -228,7 +229,7 @@ const FIELDS: Record<Exclude<PwExtVerb, PwExtModuleVerb>, readonly string[]> = {
 	open: ["tabId", "url"],
 	new: ["tabId", "url"],
 	select: ["tabId"],
-	close: ["tabId"],
+	close: ["tabId", "group"],
 	click: ["tabId", "target", "trusted", "at"],
 	count: ["tabId", "target"],
 	fill: ["tabId", "target", "value", "secret", "credential"],
@@ -320,6 +321,10 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 	if ((verb === "tabs" || verb === "new") && value.tabId !== undefined)
 		fail(`${path}.tabId is not used by "${verb}"`);
 	if (value.tabId !== undefined || verb === "select") requireTabId(value.tabId, path);
+	if (verb === "close" && value.group !== undefined) {
+		if (value.group !== true) fail(`${path}.group must be true when set`);
+		if (value.tabId !== undefined) fail(`${path}.group closes the whole group and takes no tabId`);
+	}
 	if (verb === "storage") {
 		if (value.area !== undefined && value.area !== "local" && value.area !== "session")
 			fail(`${path}.area must be local or session`);

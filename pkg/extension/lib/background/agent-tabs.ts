@@ -121,6 +121,11 @@ const PARKED_PREFIX = "agentGroupParked:";
 /** Most parked groups kept; the oldest drops out first. */
 export const MAX_PARKED_GROUPS = 50;
 
+/** A parked group unused this long is closed by the daily prune. */
+export const PARKED_GROUP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type ParkedGroupView = { groupKey: string; title: string; tabs: number; parkedAt: number };
+
 export type AgentTab = {
 	tabId: number;
 	title: string;
@@ -234,12 +239,14 @@ export function createAgentTabs({
 	lock = navigator.locks,
 	busy = () => false,
 	graceMs = 0,
+	now = () => Date.now(),
 }: {
 	browserApi: AgentTabsBrowserApi;
 	storage: AgentTabsStorage;
 	lock?: AgentTabsLock;
 	busy?(agent: { sessionId: string }): boolean;
 	graceMs?: number;
+	now?: () => number;
 }) {
 	const recreated = new Map<number, () => void>();
 	const locked = <T>(task: () => Promise<T>) => lock.request(LOCK_NAME, task);
@@ -315,7 +322,7 @@ export function createAgentTabs({
 			groupId: record.groupId,
 			title: record.title,
 			color: record.color,
-			parkedAt: Date.now(),
+			parkedAt: now(),
 		};
 		await storage.local?.set({ [parkedKey(binding.groupKey)]: parked });
 		const oldest = (await parkedGroups())
@@ -323,6 +330,30 @@ export function createAgentTabs({
 			.sort((a, b) => (b.parkedAt ?? 0) - (a.parkedAt ?? 0))
 			.slice(MAX_PARKED_GROUPS - 1);
 		for (const stale of oldest) await storage.local?.remove(parkedKey(stale.groupKey));
+	}
+
+	async function removeGroupTabs(groupId: number): Promise<number> {
+		const tabs = await api.tabs.query({ groupId });
+		let closed = 0;
+		for (const tab of tabs) {
+			if (tab.id === undefined) continue;
+			await api.tabs.remove(tab.id).catch(() => undefined);
+			closed++;
+		}
+		return closed;
+	}
+
+	async function liveParkedGroupId(parked: ParkedGroup): Promise<number | undefined> {
+		const group = await api.tabGroups.get(parked.groupId).catch(() => undefined);
+		if (group?.title !== parked.title) return undefined;
+		return (await agentGroupIds({ storage })).has(parked.groupId) ? undefined : parked.groupId;
+	}
+
+	async function closeParkedGroup(parked: ParkedGroup): Promise<number> {
+		const groupId = await liveParkedGroupId(parked);
+		const closed = groupId === undefined ? 0 : await removeGroupTabs(groupId);
+		await storage.local?.remove(parkedKey(parked.groupKey));
+		return closed;
 	}
 
 	async function inNormalWindow(groupId: number): Promise<boolean> {
@@ -726,6 +757,51 @@ export function createAgentTabs({
 		},
 
 		/** The group key whose kept sites this session may write: none for a second group of the key. */
+		/** Closes every tab of the session's group and keeps nothing for its key. */
+		closeGroup({ sessionId }: { sessionId: string }): Promise<{ closed: number }> {
+			return locked(async () => {
+				const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
+				if (binding) await storage.local?.remove(parkedKey(binding.groupKey));
+				if (!record) return { closed: 0 };
+				const closed = await removeGroupTabs(record.groupId);
+				await drop(sessionId);
+				return { closed };
+			});
+		},
+
+		/** Closes parked groups unused for longer than PARKED_GROUP_TTL_MS; returns their keys. */
+		pruneParked(): Promise<string[]> {
+			return locked(async () => {
+				const pruned: string[] = [];
+				for (const parked of await parkedGroups()) {
+					if (now() - (parked.parkedAt ?? 0) <= PARKED_GROUP_TTL_MS) continue;
+					await closeParkedGroup(parked);
+					pruned.push(parked.groupKey);
+				}
+				return pruned;
+			});
+		},
+
+		async listParked(): Promise<ParkedGroupView[]> {
+			return Promise.all(
+				(await parkedGroups()).map(async (parked) => ({
+					groupKey: parked.groupKey,
+					title: parked.title,
+					tabs: (await liveParkedGroupId(parked)) === undefined
+						? 0
+						: (await api.tabs.query({ groupId: parked.groupId })).length,
+					parkedAt: parked.parkedAt ?? 0,
+				})),
+			);
+		},
+
+		closeParked({ groupKey }: { groupKey: string }): Promise<{ closed: number }> {
+			return locked(async () => {
+				const parked = await readParked(groupKey);
+				return { closed: parked ? await closeParkedGroup(parked) : 0 };
+			});
+		},
+
 		async primaryGroupKeyOf(sessionId: string): Promise<string | undefined> {
 			const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
 			if (!binding) return undefined;

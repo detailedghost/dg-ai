@@ -2908,6 +2908,11 @@ export function createPwExtHandler({
 			if (signal.aborted) return CANCELED;
 			return openInGroup(request.url ?? NEW_TAB_URL, context, signal);
 		}
+		if (request.verb === "close" && request.group === true) {
+			const { closed } = await agentTabs.closeGroup({ sessionId: context.sessionId });
+			if (!closed) throw new Refusal(NO_TAB);
+			return ok(`### Result\nClosed ${closed} tab${closed === 1 ? "" : "s"} and the agent's tab group`);
+		}
 		if (!isTabVerb(request)) {
 			const rows = await agentTabs.list({ sessionId: context.sessionId });
 			if (!rows.length) throw new Refusal(NO_TAB);
