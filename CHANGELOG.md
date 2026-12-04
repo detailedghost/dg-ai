@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.2.0 (2026-12-04)
+
+### Features
+
+- feat(extension): turn WebMCP built-ins on by default and run them behind the mcas.ms proxy ([#274](https://github.com/detailedghost/dg-ai/pull/274))
+
 ## v9.1.1 (2026-12-03)
 
 ### Fixes
