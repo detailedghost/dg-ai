@@ -42,6 +42,14 @@ describe("toSlack", () => {
 		expect(toSlack("- [ ] todo\n- [x] done\n")).toBe("\u2022 \u2610 todo\n\u2022 \u2611 done\n");
 	});
 
+	test("hides reference link definitions", () => {
+		expect(toSlack("[ref]: http://x.test\n\ntext\n")).toBe("text\n");
+	});
+
+	test("fences tilde and indented code and drops the language tag", () => {
+		expect(toSlack("~~~ts\nx\n~~~\n\n    ind\n")).toBe("```\nx\n```\n\n```\nind\n```\n");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toSlack("\n")).toBe("");
 	});

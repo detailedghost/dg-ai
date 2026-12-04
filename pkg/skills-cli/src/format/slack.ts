@@ -1,5 +1,5 @@
 import type { Token, Tokens } from "marked";
-import { isInlineBlock, itemBlocks, listMarkerStart, parseBlocks } from "./blocks";
+import { isInlineBlock, itemBlocks, listMarkerStart, parseBlocks, withoutDefinitions } from "./blocks";
 
 function inline(tokens: Token[] | undefined, bold = true): string {
 	return (tokens ?? []).map((token) => span(token, bold)).join("");
@@ -67,7 +67,7 @@ function block(token: Token): string {
 		case "list":
 			return listLines(token as Tokens.List, 0).join("\n");
 		case "code":
-			return token.raw.trimEnd();
+			return `\`\`\`\n${(token as Tokens.Code).text.replace(/\n+$/, "")}\n\`\`\``;
 		case "blockquote":
 			return (token as Tokens.Blockquote).tokens
 				.map(block)
@@ -82,6 +82,6 @@ function block(token: Token): string {
 
 /** Converts Markdown to Slack mrkdwn text. */
 export function toSlack(source: string): string {
-	const text = parseBlocks(source).map(block).join("\n\n");
+	const text = withoutDefinitions(parseBlocks(source)).map(block).join("\n\n");
 	return text ? `${text}\n` : "";
 }
