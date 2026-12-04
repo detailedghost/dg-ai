@@ -92,14 +92,14 @@ async function mount({ available = true } = {}) {
 }
 
 describe("web mcp scripts panel", () => {
-	it("shows the heading, the outlook built-in row with an unchecked checkbox and the third-party form", async () => {
+	it("shows the heading, the outlook built-in row with an checked checkbox and the third-party form", async () => {
 		const { container, q } = await mount();
 
 		expect(container.textContent).toContain("Web MCP scripts");
 		const row = q<HTMLElement>('[data-webmcp-row="outlook"]');
 		expect(row.textContent).toContain("Outlook on the web");
 		expect(row.textContent).toContain("https://outlook.live.com/*");
-		expect(q<HTMLInputElement>('[data-webmcp-row="outlook"] input[type="checkbox"]').checked).toBe(false);
+		expect(q<HTMLInputElement>('[data-webmcp-row="outlook"] input[type="checkbox"]').checked).toBe(true);
 		expect(q("[data-webmcp-name]")).not.toBeNull();
 		expect(q("[data-webmcp-sites]")).not.toBeNull();
 		expect(q("[data-webmcp-code]")).not.toBeNull();

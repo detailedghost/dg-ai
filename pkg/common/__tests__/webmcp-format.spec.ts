@@ -121,7 +121,7 @@ describe("isDgToolName", () => {
 });
 
 describe("BUILT_IN_SCRIPTS", () => {
-	it("holds the Outlook script for the four Outlook origins, off by default", () => {
+	it("holds the Outlook script for the four Outlook origins, on by default", () => {
 		expect(BUILT_IN_SCRIPTS).toEqual([
 			{
 				id: "outlook",
@@ -132,7 +132,7 @@ describe("BUILT_IN_SCRIPTS", () => {
 					"https://outlook.office365.com/*",
 					"https://outlook.cloud.microsoft/*",
 				],
-				enabledByDefault: false,
+				enabledByDefault: true,
 			},
 		]);
 	});

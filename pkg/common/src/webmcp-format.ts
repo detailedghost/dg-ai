@@ -29,7 +29,7 @@ export const BUILT_IN_SCRIPTS = [
 			"https://outlook.office365.com/*",
 			"https://outlook.cloud.microsoft/*",
 		],
-		enabledByDefault: false,
+		enabledByDefault: true,
 	},
 ] as const satisfies readonly BuiltInWebMcpScript[];
 
