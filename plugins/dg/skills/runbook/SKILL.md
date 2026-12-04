@@ -17,16 +17,16 @@ A runbook tells an on-call dev how to configure, ship, check, run and fix one fe
 |---|---|---|---|
 | `--update` | none | Edit the existing runbook. Keep its front matter and refresh `last_verified`. | off |
 | `--index` | none | Rebuild `INDEX.md` from the front matter of every runbook. Write no runbook. | off |
-| `--sync` | none | Push the runbook to its `urlSink`. Write nothing else. | off |
+| `--sync` | none | Push the runbook to its `urlSink` and write nothing else. Other runs already sync when `urlSink` is set. | off |
 
 ## Steps
 
-1. Find the folder. Use `docs/runbooks/` when it exists, else `docs/`. When neither exists, ask the user. Name the file `<folder>/<slug>.md`. The slug is the feature name in kebab-case.
+1. Find the folder. In a git repo, run `git rev-parse --show-toplevel` and use `docs/runbooks/` at that root. Create it when it is missing. Never fall back to another folder. Outside a git repo, ask the user for a folder. Name the file `<folder>/<slug>.md`. The slug is the feature name in kebab-case.
 2. Read the code, config, Terraform, CI and release files for the feature. Take each fact from a file. Ask the user only for what no file holds, such as the on-call channel.
 3. Write the runbook from `references/template.md`. Name where each secret lives. Never write a secret value.
 4. Add or update the feature's row in `<folder>/INDEX.md`, per `references/index.md`. `--index` rebuilds every row.
-5. When the front matter has `urlSink`, sync per `references/confluence.md`. Skip quietly when it has none.
-6. Show the file paths. Show the sync result.
+5. When the front matter has a `urlSink` link, sync per `references/confluence.md` every time this skill writes or updates the runbook, with or without `--sync`. Without a `urlSink`, do not sync.
+6. Show the file paths. Show the sync result. If the sync did not happen, say so plainly.
 
 ## Writing rules
 

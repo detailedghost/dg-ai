@@ -23,9 +23,16 @@ describe("runbook skill", () => {
 		}
 	});
 
+	test("skill syncs on every write when urlSink is set", () => {
+		expect(skill).toContain("every time");
+		expect(skill).toContain("Without a `urlSink`, do not sync");
+	});
+
 	test("skill states writing rules and docs location", () => {
 		expect(skill).toContain("ASD-STE100");
-		expect(skill).toContain("docs/runbooks");
+		expect(skill).toContain("git rev-parse --show-toplevel");
+		expect(skill).toContain("docs/runbooks/");
+		expect(skill).not.toContain("else `docs/`");
 		expect(skill).toContain("INDEX.md");
 	});
 
@@ -64,6 +71,9 @@ describe("runbook skill", () => {
 	test("confluence sink skips cleanly without the MCP", () => {
 		const c = ref("confluence.md");
 		expect(c).toContain("Skipped: the Atlassian MCP is not registered");
+		expect(c).toContain("differ");
+		expect(c).toContain("claude mcp add");
+		expect(c).toContain("--sync");
 		for (const tool of [
 			"getAccessibleAtlassianResources",
 			"createConfluenceContent",
