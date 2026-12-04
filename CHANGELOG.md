@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.4.0 (2026-12-04)
+
+### Features
+
+- feat(skills): add the runbook skill and plan a runbook with each spec ([#278](https://github.com/detailedghost/dg-ai/pull/278))
+
 ## v9.3.1 (2026-12-04)
 
 ### Fixes
