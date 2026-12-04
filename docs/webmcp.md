@@ -91,11 +91,16 @@ ticked by default.
 
 ## Outlook on the web
 
-The Outlook built-in is on by default. Turn it off in the Options MCP tab. An
-install that kept it off under the old default gets it switched on once, at the
-first start after the update; a later off choice stays. It runs on `outlook.live.com`, `outlook.office.com`, `outlook.office365.com` and
-`outlook.cloud.microsoft`, and on the Microsoft Defender for Cloud Apps proxy form of each, such as `outlook.cloud.microsoft.mcas.ms`. It adds these tools when the page has no WebMCP
-tools of its own:
+Two built-ins serve Outlook: Outlook mail and Outlook calendar. Both are on by
+default and each has its own toggle in the Options MCP tab. An install that kept
+Outlook mail off under the old default gets it switched on once, at the first
+start after the update; a later off choice stays. Outlook calendar is new, so it
+simply starts on. Both run on `outlook.live.com`, `outlook.office.com`,
+`outlook.office365.com` and `outlook.cloud.microsoft`, and on the Microsoft
+Defender for Cloud Apps proxy form of each, such as
+`outlook.cloud.microsoft.mcas.ms`. The tools call the page's own origin, so
+they go through the proxy. They are added when the page has no WebMCP tools of
+its own:
 
 pw --ext fully controls Outlook pages, like any other page: the site approval,
 PII masking and the unmask grant apply, and the title hides the account name
@@ -117,6 +122,20 @@ only agent tabs.
 | `dg_outlook_draft` | `session` | Saves a plain-text draft; nothing is sent |
 | `dg_outlook_delete` | `each` | Moves messages to Deleted Items, never a permanent delete |
 | `dg_outlook_reply` | `each` | Sends a plain-text reply or reply to all |
+
+The Outlook calendar built-in adds these tools:
+
+| Tool | Class | What it does |
+|---|---|---|
+| `dg_outlook_calendar_list` | `area` (calendar) | Events between two ISO dates, earliest first: id, subject, start, end, location, organizer, attendee count, isAllDay, myResponse. An optional `calendar` names another calendar |
+| `dg_outlook_calendar_search` | `area` (calendar) | The same fields for the events whose subject or location holds the query text, ignoring case. It scans the first 200 events of the range and sets `incomplete` when it hit that cap |
+| `dg_outlook_calendar_read` | `area` (calendar-body) | One event with required and optional attendees and a plain-text body, capped like `dg_outlook_read` |
+| `dg_outlook_calendar_create` | `session` | Creates an event; sends invitations only with `sendInvitations: true` |
+| `dg_outlook_calendar_update` | `session` | Changes the given fields of an event; sends updates only with `sendInvitations: true` |
+| `dg_outlook_calendar_respond` | `each` | Accepts, tentatively accepts or declines an invitation; sends the response unless `sendResponse` is false |
+| `dg_outlook_calendar_delete` | `each` | Moves an event to Deleted Items; `cancel: true` sends a cancellation to the attendees. Never a permanent delete |
+
+Teams meeting links are not supported. A date range is at most 366 days.
 
 - The tools call the Outlook web service from the page with the sign-in
   headers that the page itself sends. Those headers stay in the page and never
