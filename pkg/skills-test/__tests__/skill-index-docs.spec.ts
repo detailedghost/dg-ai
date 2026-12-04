@@ -58,10 +58,16 @@ const WAVE_6_SKILLS = ["pw"] as const;
 
 const MERGE_SKILLS = ["land"] as const;
 
+const CLIPBOARD_SKILLS = ["format", "standup"] as const;
+
 const ADR_SKILLS = ["adr"] as const;
 
 describe("skill indexes list every ADR skill", () => {
 	indexTests("ADR", ADR_SKILLS);
+});
+
+describe("skill indexes list every clipboard skill", () => {
+	indexTests("clipboard", CLIPBOARD_SKILLS);
 });
 
 describe("skill indexes list every merge skill", () => {

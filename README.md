@@ -98,6 +98,8 @@ Claude Code also accepts the bare `/<name>`.
 | `db` | Query PostgreSQL and Snowflake with read-safe defaults; `dg db` |
 | `doctor` | Check what the dg skills need and walk through the fixes; `dg doctor` |
 | `eli5` | Explain a concept, file, error, or codebase as if the reader is five |
+| `format` | Copy Markdown to the clipboard as tidy Markdown, Teams rich text, or Slack text (`dg format`) |
+| `standup` | Draft a daily standup from GitHub, Outlook, and Jira, then copy it through `format` (`dg standup`) |
 | `erd` | Generate an architecture map or any Mermaid diagram from code, imports, or a database |
 | `find-work` | Find actionable work, run each item in a parallel worktree, and open PRs in batch |
 | `grill-me` | Interview the user about a design until every branch is resolved |
@@ -166,6 +168,10 @@ Read the [proxy skill](plugins/dg/skills/proxy/SKILL.md) for result and resume r
 `dg clipboard-image <dest.png>` captures through WSL (`wslpath` and
 `powershell.exe`), Wayland (`wl-paste`), or X11 (`xclip`); `-` writes PNG bytes to
 stdout. The clipboard skill resolves its default destination through stash.
+
+`dg format [file|-] [--markdown|--teams|--slack] [--print]` formats Markdown and copies it as
+plain Markdown (the default), Teams rich text, or Slack text. `--print` writes to stdout and skips
+the clipboard. `dg standup [--date YYYY-MM-DD]` prints the standup title and the previous workday as JSON.
 
 `dg skill audit [dirs] [--threshold N] [--json] [--fix]` reports token weight and hygiene issues for skill folders, and
 `dg skill split --list <dir>` / `--apply <manifest.json>` moves `SKILL.md` sections into reference files after a backup
