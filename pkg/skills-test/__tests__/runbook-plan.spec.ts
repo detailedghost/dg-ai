@@ -10,6 +10,7 @@ describe("spec and sdlc require a runbook", () => {
 	test("plan mode plans the runbook line", () => {
 		expect(spec("plan.md")).toContain(line);
 		expect(spec("fast.md")).toContain("Runbook:");
+		expect(spec("fast.md")).toContain('--section "Runbook"');
 		expect(spec("templates", "plan-view.md")).toContain("Runbook:");
 	});
 

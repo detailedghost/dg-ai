@@ -8,7 +8,7 @@ One runbook per feature or service. Fill every section. Write "None." for an emp
 ---
 title: Report export
 purpose: Export reports to CSV for support staff.
-owner: team-payments, #payments-oncall
+owner: "team-payments, #payments-oncall"
 last_verified: 2026-01-15
 tags:
   - service:billing-service
@@ -23,7 +23,7 @@ urlSink: confluence://ENG/Report Export Runbook
 |---|---|
 | `title` | The feature name. |
 | `purpose` | One sentence. |
-| `owner` | The team, then the on-call channel. |
+| `owner` | The team, then the on-call channel. Quote the value, because `#` starts a YAML comment. |
 | `last_verified` | The date (YYYY-MM-DD) someone last checked the runbook against the system. |
 | `tags` | `key:value` items. Keys: `service`, `team`, `component`, `data_source`, `env`, `type`. Repeat a key for more values. |
 | `urlSink` | Optional. Where the runbook syncs. See `confluence.md`. |

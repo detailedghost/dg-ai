@@ -84,6 +84,7 @@ scaffold against an unapproved plan.
   for its escape hatch, and a resumed `/dg:spec -s` needs it.
 - d. Code-structure decisions, if F2 produced any that span more than one slice:
   `dg spec append-section <bundle>/plan.md --section "Code Structure" "<body>"`.
+- d2. `dg spec append-section <bundle>/plan.md --section "Runbook" "<the approved Runbook line>"`. Lore reads it after a resume.
 - e. `dg spec perms-batch <bundle>/plan.md --grant-all` — persists the set F3 listed and F4
   approved.
 - f. `dg spec context <bundle>` → `context.md`. **Required**, not optional as it might look in a

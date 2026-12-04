@@ -51,6 +51,7 @@ describe("runbook skill", () => {
 			expect(t).toContain(key);
 		}
 		expect(t).toContain("never the secret value");
+		expect(t).toContain('owner: "team-payments, #payments-oncall"');
 	});
 
 	test("index format carries the row fields and the stale rule", () => {
@@ -73,5 +74,6 @@ describe("runbook skill", () => {
 		}
 		expect(c).toContain("confluence://");
 		expect(c).toContain("labels");
+		expect(c).toContain("searchConfluence");
 	});
 });

@@ -11,7 +11,7 @@
 
 1. Check that the Atlassian MCP is registered in this session. If it is not, print "Skipped: the Atlassian MCP is not registered" and stop. Do not fail the run.
 2. Call `getAccessibleAtlassianResources` for the `cloudId`.
-3. Find the page with `getConfluenceContent`. Search the space by title, or read the URL's page.
+3. Resolve the page ID. For `confluence://`, call `searchConfluence` with the space and the exact title. For a URL, take the ID from the URL. Read the page with `getConfluenceContent`. When the search finds no page, go to step 4 to create it.
 4. When the page exists, call `updateConfluenceContent` with the new body. When it does not, call `createConfluenceContent` in the space.
 5. Send the runbook body as the page body. Leave the front matter out. Tags become labels: send each tag as one label, written as `key-value` when the label rules refuse a colon.
 6. On success, write `synced_at` (ISO time) and `synced_url` (the page link) into the front matter.
