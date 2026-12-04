@@ -89,6 +89,8 @@ describe("runbook skill", () => {
 		expect(c).toContain("--sink");
 		expect(c).toContain("has no `urlSink`");
 		expect(c).toContain("ask before");
+		expect(c).toContain('detail="full"');
+		expect(c).toContain("snapshotToken");
 		expect(c).toContain("searchConfluence");
 	});
 });
