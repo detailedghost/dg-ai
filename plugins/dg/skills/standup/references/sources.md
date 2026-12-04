@@ -6,10 +6,11 @@ Run each command as written. Replace the angle brackets with real values.
 
 ```bash
 LOGIN="$(gh api user --jq .login)"
-gh search commits --author="$LOGIN" --author-date=">=<previous>" \
+gh search commits --author="$LOGIN" --author-date="<previous>..<date>" \
   --json repository,commit,sha --limit 100
 ```
 
+- The range holds only the days to report, so a past `--date` never pulls in later commits and the 100-result cap is spent on the right days.
 - Group by `repository.fullName`. Use the short repo name as the heading in the draft.
 - Drop merge commits and dependency bumps. Fold them into one line: "Batch dependency upgrade".
 - Drop tiny docs and style commits unless they are all the user did in a repo.
