@@ -144,7 +144,7 @@ export function run(
 
 type RunCaptureOptions = {
 	/** Null ignores stdin; undefined retains the default closed pipe. */
-	stdin?: string | null;
+	stdin?: string | Uint8Array | null;
 	cwd?: string;
 	timeoutMs?: number;
 };
@@ -240,7 +240,8 @@ export function runCaptureBytes(
 			if (error.code !== "EPIPE") reject(error);
 		});
 		try {
-			if (typeof options.stdin === "string") child.stdin?.write(options.stdin);
+			if (typeof options.stdin === "string" || options.stdin instanceof Uint8Array)
+				child.stdin?.write(options.stdin);
 			child.stdin?.end();
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "EPIPE") reject(error);

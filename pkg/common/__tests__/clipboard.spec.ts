@@ -66,6 +66,7 @@ describe("copyToClipboard on WSL", () => {
 		expect(result.tool).toBe("powershell.exe");
 		expect(ps?.args.slice(0, 3)).toEqual(["-NoProfile", "-STA", "-Command"]);
 		const script = ps?.args.at(-1) ?? "";
+		expect(script.startsWith("$ErrorActionPreference = 'Stop'")).toBe(true);
 		expect(script).toContain("DataFormats]::Html");
 		expect(script).toContain("DataFormats]::UnicodeText");
 		expect(script).toContain("SetDataObject($data, $true)");

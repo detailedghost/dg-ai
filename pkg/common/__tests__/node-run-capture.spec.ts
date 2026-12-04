@@ -27,6 +27,24 @@ describe("runCapture options", () => {
 		expect(result.stdout.trim()).toBe("ABC");
 	});
 
+	test("feeds raw bytes to stdin", async () => {
+		const [command, args] = bun(
+			`console.log([...new Uint8Array(await Bun.stdin.arrayBuffer())].join(","))`,
+		);
+		const result = await runCapture(command, [...args], { stdin: Buffer.from([0xff, 0xfe, 0x41]) });
+		expect(result.stdout.trim()).toBe("255,254,65");
+	});
+
+	test("returns once a child exits while a background holder keeps the pipes open", async () => {
+		const [command, args] = bun(
+			`Bun.spawn(["sleep", "5"], { stdout: "inherit", stderr: "inherit", stdin: "ignore" }).unref(); process.exit(0)`,
+		);
+		const started = Date.now();
+		const result = await runCapture(command, [...args]);
+		expect(result.status).toBe(0);
+		expect(Date.now() - started).toBeLessThan(3000);
+	});
+
 	test("runs the child in the cwd option", async () => {
 		const [command, args] = bun(`console.log(process.cwd())`);
 		const result = await runCapture(command, [...args], { cwd: dir });

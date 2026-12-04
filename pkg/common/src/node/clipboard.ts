@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isWSL } from "./process";
+import { isWSL, runCapture } from "./process";
 
 export type ClipboardPayload = { text: string; html?: string };
 
@@ -27,6 +26,7 @@ const NO_BACKEND = "no clipboard tool found. Install wl-clipboard (Wayland) or x
 
 const POWERSHELL_SCRIPT = (htmlPath: string, textPath: string): string =>
 	[
+		"$ErrorActionPreference = 'Stop'",
 		"Add-Type -AssemblyName System.Windows.Forms",
 		`$html = [System.IO.File]::ReadAllText('${htmlPath}', [System.Text.Encoding]::UTF8)`,
 		`$text = [System.IO.File]::ReadAllText('${textPath}', [System.Text.Encoding]::UTF8)`,
@@ -64,24 +64,10 @@ export function cfHtml(fragment: string): string {
 	return `${header([startHtml, endHtml, startFragment, endFragment])}${before}${fragment}${after}`;
 }
 
-const defaultRun: ClipboardRun = (command, args, input) =>
-	new Promise((resolve, reject) => {
-		const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
-		const stdout: Buffer[] = [];
-		const stderr: Buffer[] = [];
-		child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-		child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-		child.on("error", reject);
-		child.stdin.on("error", () => undefined);
-		child.on("close", (code) =>
-			resolve({
-				status: code ?? 1,
-				stdout: Buffer.concat(stdout).toString("utf8"),
-				stderr: Buffer.concat(stderr).toString("utf8"),
-			}),
-		);
-		child.stdin.end(input);
-	});
+const defaultRun: ClipboardRun = async (command, args, input) => {
+	const result = await runCapture(command, args, { stdin: input });
+	return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+};
 
 function check(tool: string, result: { status: number; stderr: string }): { tool: string } {
 	if (result.status !== 0) throw new Error(`${tool}: ${result.stderr.trim() || `exited with status ${result.status}`}`);
@@ -120,10 +106,7 @@ async function viaJxa(payload: Required<ClipboardPayload>, run: ClipboardRun): P
 	);
 }
 
-/**
- * Copies a message to the system clipboard and names the tool used.
- * Windows and macOS get HTML and plain text together; wl-copy and xclip hold one type per copy, so HTML wins there.
- */
+/** Copies a message to the clipboard and names the tool used; wl-copy and xclip hold one type, so HTML wins there. */
 export async function copyToClipboard(payload: ClipboardPayload, seams: ClipboardSeams = {}): Promise<{ tool: string }> {
 	const platform = seams.platform ?? process.platform;
 	const env = seams.env ?? process.env;
