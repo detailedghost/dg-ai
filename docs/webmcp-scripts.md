@@ -58,9 +58,10 @@ A match pattern is `https://<host>/<path>`, where the host may start with
 `*.` to include subdomains, such as `https://*.example.com/*`. For local
 work, `http://localhost/*` and `http://127.0.0.1/*` also work, on any port.
 
-The extension reads the header only when you add from a link, to fill in the
-name and sites for you. For paste and file you type the name and sites in the
-form. In all three ways you can change the sites before you approve.
+When you add from a link, paste or file, the extension reads the header and
+fills in the name and the sites for you. A name or site list that you typed
+first stays as you typed it. Without a header you type them yourself. In all
+three ways you can change the sites before you approve.
 
 ## Limits
 
@@ -77,8 +78,9 @@ form. In all three ways you can change the sites before you approve.
 1. Open the extension's Options page, then the **MCP** tab.
 2. Select **+ Add script**.
 3. Choose **Paste** and enter a name, the sites (one pattern per line) and the
-   code. Or choose **File** and pick a `.js`, `.mjs` or `.txt` file, then
-   enter the sites. The file name becomes the script name.
+   code. A header in the code fills in the name and sites. Or choose **File** and pick a `.js`, `.mjs` or `.txt` file, then
+   enter the sites. The header, if any, fills in the sites and the name; else the
+   file name becomes the script name.
 4. Select **Add script**. The script is stored but off. Its row opens with the
    stored code.
 5. Read the code, then select **Approve**. The extension signs the approval

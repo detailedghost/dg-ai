@@ -327,6 +327,46 @@ describe("Web MCP section", () => {
 	});
 });
 
+describe("Web MCP section, header prefill", () => {
+	const change = (ctx: Awaited<ReturnType<typeof mount>>, node: Element, type: string) =>
+		node.dispatchEvent(new (ctx.window as unknown as { Event: typeof Event }).Event(type));
+
+	it("prefills an empty name and sites from the header of pasted code", async () => {
+		const ctx = await mount();
+		await ctx.click(ctx.q('[data-testid="add-open"]'));
+		await ctx.click(ctx.q('[data-testid="add-paste"]'));
+		ctx.type("[data-webmcp-code]", CODE);
+		change(ctx, ctx.q("[data-webmcp-code]"), "input");
+		expect(ctx.q<HTMLInputElement>("[data-webmcp-name]").value).toBe("Notion clip");
+		expect(ctx.q<HTMLTextAreaElement>("[data-webmcp-sites]").value).toBe("https://www.notion.so/*");
+	});
+
+	it("keeps a name and sites the person already typed", async () => {
+		const ctx = await mount();
+		await ctx.click(ctx.q('[data-testid="add-open"]'));
+		await ctx.click(ctx.q('[data-testid="add-paste"]'));
+		ctx.type("[data-webmcp-name]", "Mine");
+		ctx.type("[data-webmcp-sites]", "https://mine.example.test/*");
+		ctx.type("[data-webmcp-code]", CODE);
+		change(ctx, ctx.q("[data-webmcp-code]"), "input");
+		expect(ctx.q<HTMLInputElement>("[data-webmcp-name]").value).toBe("Mine");
+		expect(ctx.q<HTMLTextAreaElement>("[data-webmcp-sites]").value).toBe("https://mine.example.test/*");
+	});
+
+	it("prefills the sites and uses the header name for a chosen file", async () => {
+		const ctx = await mount();
+		await ctx.click(ctx.q('[data-testid="add-open"]'));
+		await ctx.click(ctx.q('[data-testid="add-file"]'));
+		const input = ctx.q<HTMLInputElement>('input[type="file"]');
+		Object.defineProperty(input, "files", { value: [{ name: "clip.js", text: async () => CODE }] });
+		change(ctx, input, "change");
+		await settle();
+		expect(ctx.q<HTMLTextAreaElement>("[data-webmcp-sites]").value).toBe("https://www.notion.so/*");
+		await ctx.click(ctx.byText("Add script"));
+		expect(ctx.writes().at(-1)).toMatchObject({ name: "Notion clip", matches: ["https://www.notion.so/*"], source: "file", code: CODE });
+	});
+});
+
 describe("Web MCP section, add from a link", () => {
 	it("fetches once and reviews name, sites, tools, size, hash and the address it came from", async () => {
 		const ctx = await mount({ seams: linkSeams() });

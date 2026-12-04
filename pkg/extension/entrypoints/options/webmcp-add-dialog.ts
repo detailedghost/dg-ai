@@ -1,4 +1,4 @@
-import { describeError, type WebMcpScriptRecord } from "@dg/common";
+import { describeError, parseWebMcpMetadata, type WebMcpScriptRecord } from "@dg/common";
 import { WEBMCP_MESSAGES, type WebMcpReply } from "@/lib/background/webmcp-scripts";
 import type { FetchedWebMcpLink } from "@/lib/background/webmcp-link";
 import { button, element } from "@/lib/features/dom";
@@ -81,6 +81,12 @@ export function createAddDialog(
 		}
 	}
 
+	function prefill(code: string, name: HTMLInputElement | undefined, sites: HTMLTextAreaElement): void {
+		const header = parseWebMcpMetadata(code);
+		if (name && name.value.trim() === "" && header.name !== undefined) name.value = header.name;
+		if (sites.value.trim() === "" && header.matches.length > 0) sites.value = header.matches.join("\n");
+	}
+
 	function pasteForm(): HTMLElement {
 		const name = element(doc, "input", "field");
 		name.type = "text";
@@ -92,6 +98,7 @@ export function createAddDialog(
 		const code = element(doc, "textarea", "field");
 		code.rows = 6;
 		code.setAttribute("data-webmcp-code", "");
+		code.addEventListener("input", () => prefill(code.value, name, sites));
 		const failure = problem();
 		const form = element(doc, "form", "pw-form");
 		form.append(
@@ -119,6 +126,16 @@ export function createAddDialog(
 		sites.rows = 2;
 		sites.placeholder = "https://acme.example.com/*";
 		sites.setAttribute("data-webmcp-sites", "");
+		let text: Promise<string> | undefined;
+		let headerName: string | undefined;
+		file.addEventListener("change", () => {
+			const chosen = (file.files as unknown as ChosenFile[] | null)?.[0];
+			text = chosen?.text();
+			void text?.then((code) => {
+				headerName = parseWebMcpMetadata(code).name;
+				prefill(code, undefined, sites);
+			});
+		});
 		const failure = problem();
 		const form = element(doc, "form", "pw-form");
 		form.append(
@@ -130,9 +147,9 @@ export function createAddDialog(
 					failure.textContent = "Choose a file first.";
 					return;
 				}
-				void chosen.text().then((code) =>
+				void (text ?? chosen.text()).then((code) =>
 					store(
-						{ name: chosen.name.replace(/\.[a-z]+$/i, ""), matches: lines(sites.value), code, source: "file" },
+						{ name: headerName ?? chosen.name.replace(/\.[a-z]+$/i, ""), matches: lines(sites.value), code, source: "file" },
 						failure,
 						"Added. Approve it to run it.",
 					),
