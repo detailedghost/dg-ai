@@ -1,3 +1,4 @@
+import { decodeHTML } from "entities";
 import { Lexer, type Token, type Tokens } from "marked";
 
 export function parseBlocks(source: string): Token[] {
@@ -20,16 +21,8 @@ export function itemBlocks(item: Tokens.ListItem): Token[] {
 	return [first, second, ...rest].filter((token): token is Token => token !== undefined);
 }
 
-const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-
 export function decodeEntities(text: string): string {
-	return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (match, name: string) => {
-		if (name.startsWith("#")) {
-			const code = name[1]?.toLowerCase() === "x" ? Number.parseInt(name.slice(2), 16) : Number.parseInt(name.slice(1), 10);
-			return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
-		}
-		return NAMED_ENTITIES[name.toLowerCase()] ?? match;
-	});
+	return decodeHTML(text);
 }
 
 export function withoutDefinitions(tokens: Token[]): Token[] {

@@ -60,6 +60,18 @@ describe("toTeamsHtml", () => {
 		expect(toTeamsHtml("[ref]: http://x.test\n\ntext [t][ref]\n")).toBe('<p>text <a href="http://x.test">t</a></p>');
 	});
 
+	test("decodes named entities beyond the basic five", () => {
+		expect(toTeamsHtml("a&nbsp;b &copy; c&hellip; [x](http://a.test/?q=1&amp;r=2)\n")).toBe(
+			'<p>a\u00a0b \u00a9 c\u2026 <a href="http://a.test/?q=1&amp;r=2">x</a></p>',
+		);
+	});
+
+	test("keeps unknown entity names and code literal", () => {
+		expect(toTeamsHtml("&bogus; `&copy;`\n\n```\n&copy;\n```\n")).toBe(
+			"<p>&amp;bogus; <code>&amp;copy;</code></p>\n<pre><code>&amp;copy;</code></pre>",
+		);
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toTeamsHtml("")).toBe("");
 	});
