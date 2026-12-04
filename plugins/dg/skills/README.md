@@ -57,6 +57,7 @@ binaries. The skills-root README itself is not installed.
 | `db/` | Query PostgreSQL and Snowflake with read-safe defaults (`dg db`) |
 | `eli5/` | Explain a concept, file, error, or codebase as if the reader is five |
 | `format/` | Copy Markdown as tidy Markdown, Teams rich text, or Slack text (`dg format`) |
+| `runbook/` | Write a feature runbook and `INDEX.md`; sync to a `urlSink` such as Confluence |
 | `standup/` | Draft a daily standup from GitHub commits, open PRs, the Outlook calendar, and Jira |
 | `erd/` | Generate an architecture map or any Mermaid diagram as Markdown or HTML |
 | `test-live/` | Deploy the current branch, wait for it to go live, then drop the temp commits (`dg test-live`) |

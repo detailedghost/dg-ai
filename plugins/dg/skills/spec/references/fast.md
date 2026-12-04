@@ -47,6 +47,7 @@ the bundle will, so that approving it is approving the real artifact:
 - Per slice: `id`, `name`, `depends_on`, `files` globs, the Engineering checklist, Testing Criteria
   opening with `### Contracts` (inputs, outputs, error shapes), and Acceptance items.
 - Any surviving code-structure decisions from F2 topic 2.
+- `Runbook: new <path> / update <path> / none — <reason>`, as in plan.md step 7a.
 - The token/context cost estimate, per the global token-cost gate.
 - The cost profile: `balance`, or the value given by `--fast --cheap`, `--fast --expensive` or `--fast --profile <p>`.
 - **The permission set, spelled out in plain words** — `run_commands`, `git_push`, `gh_pr_create`,
@@ -83,6 +84,7 @@ scaffold against an unapproved plan.
   for its escape hatch, and a resumed `/dg:spec -s` needs it.
 - d. Code-structure decisions, if F2 produced any that span more than one slice:
   `dg spec append-section <bundle>/plan.md --section "Code Structure" "<body>"`.
+- d2. `dg spec append-section <bundle>/plan.md --section "Runbook" "<the approved Runbook line>"`. Lore reads it after a resume.
 - e. `dg spec perms-batch <bundle>/plan.md --grant-all` — persists the set F3 listed and F4
   approved.
 - f. `dg spec context <bundle>` → `context.md`. **Required**, not optional as it might look in a

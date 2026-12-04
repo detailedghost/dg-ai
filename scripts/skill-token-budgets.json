@@ -1,7 +1,7 @@
 {
 	"perFlow": {
-		"spec-plan": 13000,
-		"spec-exec": 6450,
+		"spec-plan": 13072,
+		"spec-exec": 6463,
 		"phone": 2000,
 		"stat": 1990,
 		"thrash": 1990,
@@ -9,5 +9,5 @@
 		"review-loop": 3290,
 		"jot": 1360
 	},
-	"descriptions": 2391
+	"descriptions": 2433
 }

@@ -117,6 +117,7 @@ Claude Code also accepts the bare `/<name>`.
 | `refactor` | Find refactor candidates, verify each against the code, and discuss the chosen one |
 | `rename-session` | Suggest names for the current session |
 | `review-loop` | Loop Copilot or a local backend over a branch and address the findings |
+| `runbook` | Write a feature runbook and its `INDEX.md`, and sync it to a `urlSink` such as Confluence |
 | `sdlc` | Run a feature brief through worktree, slice waves, review, and a draft PR |
 | `sniff` | Inventory what an app needs to run, with cited evidence; `dg sniff` |
 | `spec` | Plan a durable feature spec or execute one |

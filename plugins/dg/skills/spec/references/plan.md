@@ -137,6 +137,7 @@ shape: [templates/slice-review.md](templates/slice-review.md).
 - a. Apply step 6's edit list + pass-3 decisions directly to `<bundle>/plan.md` (frontmatter
   `slices[]` adjustments + body section edits) via `Edit`. Annotate any deferred item inline as
   `[OPEN — roundtable] <text>`.
+  Add one line under Scope: `Runbook: new <path> / update <path> / none — <reason>`. New config, secrets, manual release steps, a new service or a new failure mode need `new` or `update`; a small change updates one or says `none`. See `/dg:runbook`.
 - b. **Docs fire ONCE at the end of the whole run** — that is already `/dg:sdlc`'s default
   (see [execute.md](execute.md)). Do NOT embed a review/docs lifecycle per slice here.
 - c. Read [proxy.md](proxy.md) only when `--proxy <backend>` is given, and ask its per-slice question.
