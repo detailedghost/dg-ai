@@ -54,6 +54,10 @@ describe("toSlack", () => {
 		expect(toSlack("- Step\n\n  ~~~ts\n  x\n  ~~~\n")).toBe("\u2022 Step\n  ```\n  x\n  ```\n");
 	});
 
+	test("keeps the parent bullet of an item that starts with a nested list", () => {
+		expect(toSlack("- - child\n\n  detail\n")).toBe("\u2022\n    \u25e6 child\n  detail\n");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toSlack("\n")).toBe("");
 	});

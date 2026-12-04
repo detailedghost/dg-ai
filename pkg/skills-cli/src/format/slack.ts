@@ -45,6 +45,8 @@ function listLines(list: Tokens.List, depth: number): string[] {
 		let first = true;
 		for (const token of itemBlocks(item)) {
 			if (token.type === "list") {
+				if (first) lines.push(`${indent}${marker}`);
+				first = false;
 				lines.push(...listLines(token as Tokens.List, depth + 1));
 				continue;
 			}

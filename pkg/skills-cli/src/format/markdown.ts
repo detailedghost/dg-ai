@@ -22,6 +22,8 @@ function listLines(list: Tokens.List, indent: string): string[] {
 		let first = true;
 		for (const token of itemBlocks(item)) {
 			if (token.type === "list") {
+				if (first) lines.push(`${indent}${marker}`);
+				first = false;
 				lines.push(...listLines(token as Tokens.List, childIndent));
 				continue;
 			}
@@ -39,7 +41,7 @@ function listLines(list: Tokens.List, indent: string): string[] {
 function block(token: Token): string {
 	switch (token.type) {
 		case "heading":
-			return `${"#".repeat((token as Tokens.Heading).depth)} ${(token as Tokens.Heading).text.trim().replace(/\s*\n\s*/g, " ")}`;
+			return `${"#".repeat((token as Tokens.Heading).depth)} ${(token as Tokens.Heading).text.trim().replace(/\s*\n\s*/g, " ").replace(/#+$/, "\\$&")}`;
 		case "paragraph":
 			return trimLines((token as Tokens.Paragraph).text.trim());
 		case "list":

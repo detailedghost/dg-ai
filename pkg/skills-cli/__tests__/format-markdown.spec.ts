@@ -66,6 +66,14 @@ describe("toMarkdown", () => {
 		expect(toMarkdown("one\ntwo\n---\n")).toBe("## one two\n");
 	});
 
+	test("keeps the parent marker of an item that starts with a nested list", () => {
+		expect(toMarkdown("- - child\n\n  detail\n")).toBe("-\n  - child\n\n  detail\n");
+	});
+
+	test("escapes trailing hashes in a heading", () => {
+		expect(toMarkdown("Issue #\n===\n")).toBe("# Issue \\#\n");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toMarkdown("  \n\n")).toBe("");
 	});
