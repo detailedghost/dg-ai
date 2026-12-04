@@ -72,6 +72,12 @@ describe("toTeamsHtml", () => {
 		);
 	});
 
+	test("decodes only entities that end in a semicolon", () => {
+		expect(toTeamsHtml("[x](http://a.test/?a=1&not=2&copy=3) &copy;\n")).toBe(
+			'<p><a href="http://a.test/?a=1&amp;not=2&amp;copy=3">x</a> \u00a9</p>',
+		);
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toTeamsHtml("")).toBe("");
 	});

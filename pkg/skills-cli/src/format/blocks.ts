@@ -1,4 +1,4 @@
-import { decodeHTML } from "entities";
+import { decodeHTMLStrict } from "entities";
 import { Lexer, type Token, type Tokens } from "marked";
 
 export function parseBlocks(source: string): Token[] {
@@ -22,7 +22,7 @@ export function itemBlocks(item: Tokens.ListItem): Token[] {
 }
 
 export function decodeEntities(text: string): string {
-	return decodeHTML(text);
+	return decodeHTMLStrict(text);
 }
 
 export function withoutDefinitions(tokens: Token[]): Token[] {
