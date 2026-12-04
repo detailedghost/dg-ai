@@ -346,7 +346,11 @@ in the diff is terminal-only in this mode. Nothing posts.
 | `--improvements` | Turns improvements on. A policy `improvements: true` does the same. |
 | `--sass` | Adds one line from the fixed list in `thrash/sass.ts` to the summary, picked from the verdict and the highest tier, seeded by the PR number and round. Never in an inline comment. It changes no verdict or tier. |
 
-`THRASH_EXECUTION_CONTEXT={"origin":"action"}` labels the trigger "Automatic (CI)".
+`THRASH_EXECUTION_CONTEXT={"origin":"action"}` labels the trigger "Automatic (CI)", and `"origin":"daemon"`
+labels it "Automatic (daemon)". An automatic trigger starts with the bot marker `🤖 `. `THRASH_BOT_PREFIX` replaces
+the marker, for example with `[bot] ` on a host that mangles emoji. A `"model"` in the context adds the
+orchestrator model to the line: ``**Trigger:** 🤖 Automatic (daemon) · orchestrator model `claude-opus-5-5` ``.
+It names the model that ran the review job, not the chunk reviewers. A manual review gets no marker.
 
 `dg thrash action prepare|review|publish` runs these steps for the Thrashley GitHub Action and its GitLab CI
 template. It reads its inputs from `THRASHLEY_*` variables, counts rounds from the bot's own reviews, reads the rules
