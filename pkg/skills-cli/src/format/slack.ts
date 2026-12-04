@@ -1,5 +1,5 @@
 import type { Token, Tokens } from "marked";
-import { isInlineBlock, listMarkerStart, parseBlocks } from "./blocks";
+import { isInlineBlock, itemBlocks, listMarkerStart, parseBlocks } from "./blocks";
 
 function inline(tokens: Token[] | undefined, bold = true): string {
 	return (tokens ?? []).map((token) => span(token, bold)).join("");
@@ -27,6 +27,8 @@ function span(token: Token, bold: boolean): string {
 		}
 		case "br":
 			return "\n";
+		case "checkbox":
+			return (token as Tokens.Checkbox).checked ? "\u2611 " : "\u2610 ";
 		case "html":
 			return (token as Tokens.HTML).text;
 		default:
@@ -41,7 +43,7 @@ function listLines(list: Tokens.List, depth: number): string[] {
 		const marker = list.ordered ? `${start + index}.` : depth === 0 ? "•" : "◦";
 		const lines: string[] = [];
 		let first = true;
-		for (const token of item.tokens) {
+		for (const token of itemBlocks(item)) {
 			if (token.type === "list") {
 				lines.push(...listLines(token as Tokens.List, depth + 1));
 				continue;

@@ -59,7 +59,7 @@ describe("runFormat", () => {
 	test("copies and prints the plain preview, with the status on stderr", async () => {
 		const d = deps();
 		await runFormat(undefined, { slack: true }, d.value);
-		expect(d.copies).toEqual([{ text: "*Standup*\n\n• *a* <https://x.test|t>\n    ◦ b\n" }]);
+		expect(d.copies).toEqual([{ text: "*Standup*\n\n• *a* <https://x.test|t>\n    ◦ b" }]);
 		expect(d.out.join("")).toBe("*Standup*\n\n• *a* <https://x.test|t>\n    ◦ b\n");
 		expect(d.err.join("")).toContain("Copied Slack text to the clipboard (fake-clip)");
 	});

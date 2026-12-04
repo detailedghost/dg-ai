@@ -38,6 +38,14 @@ describe("toTeamsHtml", () => {
 		expect(toTeamsHtml("```\na < b\n```\n")).toBe("<pre><code>a &lt; b</code></pre>");
 	});
 
+	test("joins a loose item's paragraphs with a line break and no empty paragraph", () => {
+		expect(toTeamsHtml("1. Step\n\n   detail\n\n2. Next\n")).toBe("<ol><li>Step<br>detail</li><li>Next</li></ol>");
+	});
+
+	test("draws task list checkboxes", () => {
+		expect(toTeamsHtml("- [ ] todo\n- [x] done\n")).toBe("<ul><li>\u2610 todo</li><li>\u2611 done</li></ul>");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toTeamsHtml("")).toBe("");
 	});

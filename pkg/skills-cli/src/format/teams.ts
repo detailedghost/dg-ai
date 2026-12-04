@@ -1,10 +1,8 @@
+import { escapeHtml } from "@dg/common";
 import type { Token, Tokens } from "marked";
-import { isInlineBlock, listMarkerStart, parseBlocks } from "./blocks";
+import { isInlineBlock, itemBlocks, listMarkerStart, parseBlocks } from "./blocks";
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const SAFE_HREF = /^(?:https?:|mailto:)/i;
-
-const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
 
 function inline(tokens: Token[] | undefined): string {
 	return (tokens ?? []).map(span).join("");
@@ -28,6 +26,8 @@ function span(token: Token): string {
 		}
 		case "br":
 			return "<br>";
+		case "checkbox":
+			return (token as Tokens.Checkbox).checked ? "\u2611 " : "\u2610 ";
 		default:
 			return nested ? inline(nested) : escapeHtml((token as Tokens.Text).text ?? token.raw);
 	}
@@ -38,10 +38,12 @@ function list(token: Tokens.List): string {
 	const start = listMarkerStart(token);
 	const attr = token.ordered && start !== 1 ? ` start="${start}"` : "";
 	const items = token.items.map((item) => {
-		const body = item.tokens
-			.map((child) => (child.type === "list" ? list(child as Tokens.List) : isInlineBlock(child) ? inline(child.tokens) : block(child)))
-			.join("");
-		return `<li>${body}</li>`;
+		const parts = itemBlocks(item).map((child, index) => {
+			if (child.type === "list") return list(child as Tokens.List);
+			const html = isInlineBlock(child) ? inline(child.tokens) : block(child);
+			return index > 0 ? `<br>${html}` : html;
+		});
+		return `<li>${parts.join("")}</li>`;
 	});
 	return `<${tag}${attr}>${items.join("")}</${tag}>`;
 }

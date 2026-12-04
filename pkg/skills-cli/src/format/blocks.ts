@@ -11,3 +11,11 @@ export function listMarkerStart(list: Tokens.List): number {
 export function isInlineBlock(token: Token): token is Tokens.Text | Tokens.Paragraph {
 	return token.type === "text" || token.type === "paragraph";
 }
+
+/** Item content without blank tokens; a leading checkbox joins the text that follows it. */
+export function itemBlocks(item: Tokens.ListItem): Token[] {
+	const [first, second, ...rest] = item.tokens.filter((token) => token.type !== "space");
+	if (first?.type === "checkbox" && second && isInlineBlock(second))
+		return [{ ...second, text: `${first.raw}${second.text}`, tokens: [first, ...(second.tokens ?? [])] }, ...rest];
+	return [first, second, ...rest].filter((token): token is Token => token !== undefined);
+}

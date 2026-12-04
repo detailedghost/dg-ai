@@ -34,6 +34,14 @@ describe("toSlack", () => {
 		expect(toSlack("**x**\n")).toBe("*x*\n");
 	});
 
+	test("keeps a loose item's second paragraph on its own line", () => {
+		expect(toSlack("1. Step\n\n   detail\n\n2. Next\n")).toBe("1. Step\n  detail\n2. Next\n");
+	});
+
+	test("draws task list checkboxes", () => {
+		expect(toSlack("- [ ] todo\n- [x] done\n")).toBe("\u2022 \u2610 todo\n\u2022 \u2611 done\n");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toSlack("\n")).toBe("");
 	});

@@ -38,6 +38,18 @@ describe("toMarkdown", () => {
 		expect(toMarkdown("# A\r\n\r\n- x\r\n")).toBe("# A\n\n- x\n");
 	});
 
+	test("keeps loose list items without blank-only indented lines", () => {
+		expect(toMarkdown("1. Step\n\n   detail\n\n2. Next\n")).toBe("1. Step\n\n   detail\n2. Next\n");
+	});
+
+	test("keeps task list checkboxes", () => {
+		expect(toMarkdown("- [ ] todo\n- [x] done\n")).toBe("- [ ] todo\n- [x] done\n");
+	});
+
+	test("nests a child list under a loose item", () => {
+		expect(toMarkdown("- a\n\n  - b\n")).toBe("- a\n  - b\n");
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toMarkdown("  \n\n")).toBe("");
 	});

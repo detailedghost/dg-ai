@@ -47,7 +47,7 @@ export async function runFormat(file: string | undefined, options: FormatOptions
 		deps.stdout(`${message.html ?? message.text.trimEnd()}\n`);
 		return;
 	}
-	const { tool } = await deps.copy(message);
+	const { tool } = await deps.copy({ ...message, text: message.text.trimEnd() });
 	deps.stdout(message.text);
 	deps.stderr(`Copied ${LABELS[target]} to the clipboard (${tool}).\n`);
 }

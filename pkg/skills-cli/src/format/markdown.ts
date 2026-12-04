@@ -1,5 +1,5 @@
 import type { Token, Tokens } from "marked";
-import { isInlineBlock, listMarkerStart, parseBlocks } from "./blocks";
+import { isInlineBlock, itemBlocks, listMarkerStart, parseBlocks } from "./blocks";
 
 const trimLines = (text: string): string =>
 	text
@@ -14,11 +14,12 @@ function listLines(list: Tokens.List, indent: string): string[] {
 		const childIndent = indent + " ".repeat(list.ordered ? marker.length + 1 : 2);
 		const lines: string[] = [];
 		let first = true;
-		for (const token of item.tokens) {
+		for (const token of itemBlocks(item)) {
 			if (token.type === "list") {
 				lines.push(...listLines(token as Tokens.List, childIndent));
 				continue;
 			}
+			if (!first) lines.push("");
 			const text = trimLines(isInlineBlock(token) ? token.text.trim() : token.raw.trim());
 			text.split("\n").forEach((line, row) => {
 				lines.push(first && row === 0 ? `${indent}${marker} ${line}` : `${childIndent}${line}`);
