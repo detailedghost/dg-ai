@@ -46,6 +46,20 @@ describe("toTeamsHtml", () => {
 		expect(toTeamsHtml("- [ ] todo\n- [x] done\n")).toBe("<ul><li>\u2610 todo</li><li>\u2611 done</li></ul>");
 	});
 
+	test("does not escape an entity twice in text or in a link", () => {
+		expect(toTeamsHtml("A &amp; B [x](http://a.test/?a=1&amp;b=2)\n")).toBe(
+			'<p>A &amp; B <a href="http://a.test/?a=1&amp;b=2">x</a></p>',
+		);
+	});
+
+	test("keeps an entity literal in code", () => {
+		expect(toTeamsHtml("`a &amp; b`\n")).toBe("<p><code>a &amp;amp; b</code></p>");
+	});
+
+	test("hides reference link definitions", () => {
+		expect(toTeamsHtml("[ref]: http://x.test\n\ntext [t][ref]\n")).toBe('<p>text <a href="http://x.test">t</a></p>');
+	});
+
 	test("returns an empty string for blank input", () => {
 		expect(toTeamsHtml("")).toBe("");
 	});

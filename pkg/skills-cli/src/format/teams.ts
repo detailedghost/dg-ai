@@ -1,6 +1,6 @@
 import { escapeHtml } from "@dg/common";
 import type { Token, Tokens } from "marked";
-import { isInlineBlock, itemBlocks, listMarkerStart, parseBlocks } from "./blocks";
+import { decodeEntities, isInlineBlock, itemBlocks, listMarkerStart, parseBlocks, withoutDefinitions } from "./blocks";
 
 const SAFE_HREF = /^(?:https?:|mailto:)/i;
 
@@ -22,14 +22,14 @@ function span(token: Token): string {
 		case "link": {
 			const { href } = token as Tokens.Link;
 			const label = inline(nested);
-			return SAFE_HREF.test(href) ? `<a href="${escapeHtml(href)}">${label}</a>` : label;
+			return SAFE_HREF.test(href) ? `<a href="${escapeHtml(decodeEntities(href))}">${label}</a>` : label;
 		}
 		case "br":
 			return "<br>";
 		case "checkbox":
 			return (token as Tokens.Checkbox).checked ? "\u2611 " : "\u2610 ";
 		default:
-			return nested ? inline(nested) : escapeHtml((token as Tokens.Text).text ?? token.raw);
+			return nested ? inline(nested) : escapeHtml(decodeEntities((token as Tokens.Text).text ?? token.raw));
 	}
 }
 
@@ -71,5 +71,5 @@ function block(token: Token): string {
 
 /** Converts Markdown to an escaped HTML fragment for Teams. */
 export function toTeamsHtml(source: string): string {
-	return parseBlocks(source).map(block).join("\n");
+	return withoutDefinitions(parseBlocks(source)).map(block).join("\n");
 }
