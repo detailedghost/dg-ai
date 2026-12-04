@@ -9,7 +9,7 @@ A runbook tells an on-call dev how to configure, ship, check, run and fix one fe
 
 ## Usage
 
-**Usage:** `/dg:runbook [<feature or path>] [--update] [--index] [--sync]`
+**Usage:** `/dg:runbook [<feature or path>] [--update] [--index] [--sink [<target>]] [--sync]`
 
 ## Flags
 
@@ -17,7 +17,8 @@ A runbook tells an on-call dev how to configure, ship, check, run and fix one fe
 |---|---|---|---|
 | `--update` | none | Edit the existing runbook. Keep its front matter and refresh `last_verified`. | off |
 | `--index` | none | Rebuild `INDEX.md` from the front matter of every runbook. Write no runbook. | off |
-| `--sync` | none | Push the runbook to its `urlSink` and write nothing else. Other runs already sync when `urlSink` is set. | off |
+| `--sink [<target>]` | none | Create a sink: a Confluence page URL or `confluence://SPACE/Page Title`. With no value, ask for the space and title. Create the page when it is missing, write `urlSink` into the front matter, then sync. Ask before replacing a different `urlSink`. | off |
+| `--sync` | none | Sync the runbook to its existing `urlSink` now. Do not rewrite the runbook. Fail with a message that names `--sink` when there is no `urlSink`. Other runs already sync when `urlSink` is set. | off |
 
 ## Steps
 
@@ -25,7 +26,7 @@ A runbook tells an on-call dev how to configure, ship, check, run and fix one fe
 2. Read the code, config, Terraform, CI and release files for the feature. Take each fact from a file. Ask the user only for what no file holds, such as the on-call channel.
 3. Write the runbook from `references/template.md`. Name where each secret lives. Never write a secret value.
 4. Add or update the feature's row in `<folder>/INDEX.md`, per `references/index.md`. `--index` rebuilds every row.
-5. When the front matter has a `urlSink` link, sync per `references/confluence.md` every time this skill writes or updates the runbook, with or without `--sync`. Without a `urlSink`, do not sync.
+5. For `--sink`, follow the sink steps in `references/confluence.md`. Otherwise, when the front matter has a `urlSink` link, sync per `references/confluence.md` every time this skill writes or updates the runbook, with or without `--sync`. Without a `urlSink`, do not sync.
 6. Show the file paths. Show the sync result. If the sync did not happen, say so plainly.
 
 ## Writing rules

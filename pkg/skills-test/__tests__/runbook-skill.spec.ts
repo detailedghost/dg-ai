@@ -13,7 +13,7 @@ describe("runbook skill", () => {
 	});
 
 	test("usage names every flag", () => {
-		for (const flag of ["--update", "--index", "--sync"]) expect(skill).toContain(flag);
+		for (const flag of ["--update", "--index", "--sync", "--sink"]) expect(skill).toContain(flag);
 	});
 
 	test("every referenced file exists", () => {
@@ -84,6 +84,9 @@ describe("runbook skill", () => {
 		}
 		expect(c).toContain("confluence://");
 		expect(c).toContain("labels");
+		expect(c).toContain("--sink");
+		expect(c).toContain("has no `urlSink`");
+		expect(c).toContain("ask before");
 		expect(c).toContain("searchConfluence");
 	});
 });

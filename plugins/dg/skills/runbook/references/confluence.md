@@ -7,6 +7,16 @@
 - `confluence://SPACE/Page Title` names a space key and a page title.
 - A Confluence page URL names an existing page.
 
+## Create a sink (`--sink`)
+
+1. Take the target from the flag. With no value, ask for the space and the title, and build `confluence://SPACE/Page Title`.
+2. When the runbook has a different `urlSink`, ask before you replace it.
+3. Write the `urlSink` into the front matter, then run the steps below. The page is created when it does not exist.
+
+## Sync now (`--sync`)
+
+When the runbook has no `urlSink`, stop with the message "This runbook has no `urlSink`. Run /dg:runbook <path> --sink <target> to create one." Otherwise run the steps below and leave the runbook text unchanged.
+
 ## Steps
 
 1. Check that the Atlassian MCP is registered in this session. If it is not, do not fail the run. Print "Skipped: the Atlassian MCP is not registered". Then say that the sync did not happen and that the local file and the Confluence page now differ. Tell the user to register the MCP (for example `claude mcp add --transport http atlassian https://mcp.atlassian.com/v1/mcp`, then sign in with `/mcp`) and to run `/dg:runbook <path> --sync`. Then stop.
