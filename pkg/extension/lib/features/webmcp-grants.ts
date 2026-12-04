@@ -4,6 +4,8 @@ import { button, element } from "./dom";
 const AREA_LABELS: Record<string, string> = {
 	"area:mail": "mail (list and search)",
 	"area:mail-body": "mail-body (read message bodies)",
+	"area:calendar": "calendar (list and search events)",
+	"area:calendar-body": "calendar-body (read event details)",
 };
 const grantLabel = (tool: string) => (Object.hasOwn(AREA_LABELS, tool) ? (AREA_LABELS[tool] as string) : tool);
 

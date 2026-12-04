@@ -2370,6 +2370,21 @@ describe("pw --ext WebMCP on a mailbox tab", () => {
 		expect(h.approvalRequests).toHaveLength(1);
 	});
 
+	it("asks once per calendar area for dg_outlook_calendar_list behind the mcas.ms proxy, apart from mail", async () => {
+		const h = harness({
+			builtInOwned: true,
+			enabledBuiltIns: async () => new Set(["outlook", "outlook-calendar"]),
+			tabs: [{ ...WEB_TAB, url: "https://outlook.cloud.microsoft.mcas.ms/calendar/0/view/week" }],
+			approval: "allow",
+			mainResult: () => ({ api: "modelContext", output: "[]" }),
+		});
+		expect((await h.run({ verb: "call", tool: "dg_outlook_calendar_list", args: {} })).ok).toBe(true);
+		expect((await h.run({ verb: "call", tool: "dg_outlook_calendar_search", args: { query: "x" } })).ok).toBe(true);
+		expect(h.approvalRequests).toHaveLength(1);
+		expect((await h.run({ verb: "call", tool: "dg_outlook_list", args: {} })).ok).toBe(true);
+		expect(h.approvalRequests).toHaveLength(2);
+	});
+
 	it("replaces a page-sourced error on the mailbox tab with a fixed message", async () => {
 		const h = harness({
 			tabs: [protonTab],

@@ -35,6 +35,13 @@ describe("approvalClassOf", () => {
 		["dg_outlook_draft", "session"],
 		["dg_outlook_delete", "each"],
 		["dg_outlook_reply", "each"],
+		["dg_outlook_calendar_list", "area"],
+		["dg_outlook_calendar_search", "area"],
+		["dg_outlook_calendar_read", "area"],
+		["dg_outlook_calendar_create", "session"],
+		["dg_outlook_calendar_update", "session"],
+		["dg_outlook_calendar_respond", "each"],
+		["dg_outlook_calendar_delete", "each"],
 		["dg_outlook_unknown", "each"],
 		["dg_x", "each"],
 		["search_flights", undefined],
@@ -44,8 +51,8 @@ describe("approvalClassOf", () => {
 		expect(approvalClassOf(name)).toBe(expected);
 	});
 
-	it("classifies exactly the ten Outlook tools", () => {
-		expect(Object.keys(WEBMCP_TOOL_CLASSES)).toHaveLength(10);
+	it("classifies exactly the seventeen Outlook tools", () => {
+		expect(Object.keys(WEBMCP_TOOL_CLASSES)).toHaveLength(17);
 		expect(Object.keys(WEBMCP_TOOL_CLASSES).every(isDgToolName)).toBe(true);
 	});
 });
@@ -55,6 +62,11 @@ describe("approvalAreaOf", () => {
 		["dg_outlook_list", "mail"],
 		["dg_outlook_search", "mail"],
 		["dg_outlook_read", "mail-body"],
+		["dg_outlook_calendar_list", "calendar"],
+		["dg_outlook_calendar_search", "calendar"],
+		["dg_outlook_calendar_read", "calendar-body"],
+		["dg_outlook_calendar_create", undefined],
+		["dg_outlook_calendar_respond", undefined],
 		["dg_outlook_move", undefined],
 		["dg_outlook_delete", undefined],
 		["dg_outlook_unknown", undefined],
@@ -75,6 +87,10 @@ describe("approvalClassOf with an origin", () => {
 		["dg_outlook_list", "https://outlook.office.com", "area"],
 		["dg_outlook_read", "https://outlook.office365.com", "area"],
 		["dg_outlook_search", "https://outlook.cloud.microsoft", "area"],
+		["dg_outlook_calendar_list", "https://outlook.office.com", "area"],
+		["dg_outlook_calendar_create", "https://outlook.office.com", "session"],
+		["dg_outlook_calendar_delete", "https://outlook.office.com", "each"],
+		["dg_outlook_calendar_list", "https://mail.proton.me", "each"],
 		["dg_outlook_list", "https://outlook.cloud.microsoft.mcas.ms", "area"],
 		["dg_outlook_move", "https://outlook.live.com.mcas.ms", "session"],
 		["dg_outlook_list", "https://other.example.com.mcas.ms", "each"],
@@ -124,22 +140,26 @@ describe("isDgToolName", () => {
 });
 
 describe("BUILT_IN_SCRIPTS", () => {
-	it("holds the Outlook script for the four Outlook origins and their mcas.ms proxy forms, on by default", () => {
-		expect(BUILT_IN_SCRIPTS).toEqual([
+	const matches = [
+		"https://outlook.office.com/*",
+		"https://outlook.live.com/*",
+		"https://outlook.office365.com/*",
+		"https://outlook.cloud.microsoft/*",
+		"https://outlook.live.com.mcas.ms/*",
+		"https://outlook.office.com.mcas.ms/*",
+		"https://outlook.office365.com.mcas.ms/*",
+		"https://outlook.cloud.microsoft.mcas.ms/*",
+	];
+
+	it("holds an Outlook mail and an Outlook calendar script on the four Outlook origins and their mcas.ms forms, on by default", () => {
+		expect<unknown>(BUILT_IN_SCRIPTS).toEqual([
+			{ id: "outlook", name: "Outlook mail", matches, enabledByDefault: true, toolPrefix: "dg_outlook_" },
 			{
-				id: "outlook",
-				name: "Outlook on the web",
-				matches: [
-					"https://outlook.office.com/*",
-					"https://outlook.live.com/*",
-					"https://outlook.office365.com/*",
-					"https://outlook.cloud.microsoft/*",
-					"https://outlook.live.com.mcas.ms/*",
-					"https://outlook.office.com.mcas.ms/*",
-					"https://outlook.office365.com.mcas.ms/*",
-					"https://outlook.cloud.microsoft.mcas.ms/*",
-				],
+				id: "outlook-calendar",
+				name: "Outlook calendar",
+				matches,
 				enabledByDefault: true,
+				toolPrefix: "dg_outlook_calendar_",
 			},
 		]);
 	});
@@ -235,4 +255,18 @@ describe("validateWebMcpScriptRecord wildcard hosts", () => {
 			expect(validateWebMcpScriptRecord({ ...RECORD, matches: [match] }).matches).toEqual([match]);
 		},
 	);
+});
+
+describe("built-in tool ownership", () => {
+	it("lets the calendar script own the calendar tools and the mail script the rest", () => {
+		const origin = "https://outlook.office.com";
+		expect(mailboxToolAllowed("dg_outlook_calendar_list", origin, new Set(["outlook-calendar"]))).toBe(true);
+		expect(mailboxToolAllowed("dg_outlook_calendar_list", origin, new Set(["outlook"]))).toBe(false);
+		expect(mailboxToolAllowed("dg_outlook_list", origin, new Set(["outlook"]))).toBe(true);
+		expect(mailboxToolAllowed("dg_outlook_list", origin, new Set(["outlook-calendar"]))).toBe(false);
+	});
+
+	it("keeps every Outlook tool name valid for its owner prefix", () => {
+		for (const name of Object.keys(WEBMCP_TOOL_CLASSES)) expect(isDgToolName(name)).toBe(true);
+	});
 });
