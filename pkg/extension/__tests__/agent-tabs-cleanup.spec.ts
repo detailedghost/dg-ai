@@ -72,6 +72,16 @@ describe("closeGroup", () => {
 		expect(await agentTabs.primaryGroupKeyOf("s1")).toBeUndefined();
 	});
 
+	it("returns no key from a second group of the key, so the primary group's kept sites stay", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("s1");
+		await open("s1");
+		await bind("s2");
+		await open("s2");
+
+		expect(await agentTabs.closeGroup({ sessionId: "s2" })).toEqual({ closed: 1 });
+	});
+
 	it("leaves the parked group of another session with the same key", async () => {
 		const { fake, agentTabs, bind, open, parkedKeys } = setup();
 		await bind("s1");

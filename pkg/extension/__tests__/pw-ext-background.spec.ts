@@ -940,7 +940,7 @@ describe("pw --ext new, select and close", () => {
 		const key = "0123456789abcdef";
 		for (const tabs of [[WEB_TAB, groupTab(8)], []]) {
 			const h = harness({ sites: "ask", tabs });
-			await h.fake.api.storage.session.set({ [`agentGroupBinding:${SESSION}`]: { groupKey: key, groupLabel: "claude · repo" } });
+			await h.fake.api.storage.session.set({ [`agentGroupBinding:${SESSION}`]: { groupKey: key, groupLabel: `agent · ${SESSION.slice(0, 4)}` } });
 			await h.control.allow("earlier", "https://example.com");
 			await h.control.parkSites("earlier", key);
 			await h.control.adoptSites("probe", key);

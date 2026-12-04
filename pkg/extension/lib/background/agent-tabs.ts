@@ -761,7 +761,8 @@ export function createAgentTabs({
 				if (binding) await storage.session.set({ [bindingKey(sessionId)]: { ...binding, closed: true } });
 				const closed = record ? await removeGroupTabs(record.groupId) : 0;
 				if (record) await drop(sessionId);
-				return binding ? { closed, groupKey: binding.groupKey } : { closed };
+				const primary = binding && (!record || record.title === binding.groupLabel);
+				return primary ? { closed, groupKey: binding.groupKey } : { closed };
 			});
 		},
 
