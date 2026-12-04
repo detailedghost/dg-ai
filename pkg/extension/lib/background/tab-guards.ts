@@ -1,4 +1,4 @@
-import { isPwExtWebUrl, PW_EXT_NO_TAB_ERROR } from "@dg/common";
+import { BUILT_IN_SCRIPTS, isPwExtWebUrl, matchesCoverOrigin, PW_EXT_NO_TAB_ERROR } from "@dg/common";
 import { isProtonMailOrigin } from "@/lib/features/inbox-proton-observer";
 
 export const PW_EXT_BLOCKED_ERROR =
@@ -27,16 +27,11 @@ export function mailbox(url: string | undefined): boolean {
 	}
 }
 
-const OUTLOOK_HOSTS = new Set([
-	"outlook.live.com",
-	"outlook.office.com",
-	"outlook.office365.com",
-	"outlook.cloud.microsoft",
-]);
+const OUTLOOK_MATCHES = BUILT_IN_SCRIPTS.find((script) => script.id === "outlook")?.matches ?? [];
 
 export function outlookWeb(url: string | undefined): boolean {
 	try {
-		return OUTLOOK_HOSTS.has(new URL(url ?? "").hostname);
+		return matchesCoverOrigin(OUTLOOK_MATCHES, new URL(url ?? "").origin);
 	} catch {
 		return false;
 	}

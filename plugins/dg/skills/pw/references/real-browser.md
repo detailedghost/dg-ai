@@ -8,8 +8,9 @@ group, until the human hands you a tab from the extension popup.
 ## Save tokens
 
 1. Run `pw --ext tools` first. If the page has a WebMCP tool that fits the task,
-   use `pw --ext call <tool> <json-args>`. One tool call replaces many clicks and
-   snapshots.
+   use `pw --ext call <tool> <json-args>` before `snapshot` or `eval`. One tool
+   call replaces many clicks and snapshots. A `snapshot` of such a page ends with
+   a `### WebMCP` line that names its tools.
 2. Otherwise take one `pw --ext snapshot` and act on its refs (`e4`) or on a
    narrow CSS selector. Do not take a new full snapshot or a screenshot after
    every step.

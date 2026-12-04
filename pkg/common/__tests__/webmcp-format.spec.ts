@@ -75,6 +75,9 @@ describe("approvalClassOf with an origin", () => {
 		["dg_outlook_list", "https://outlook.office.com", "area"],
 		["dg_outlook_read", "https://outlook.office365.com", "area"],
 		["dg_outlook_search", "https://outlook.cloud.microsoft", "area"],
+		["dg_outlook_list", "https://outlook.cloud.microsoft.mcas.ms", "area"],
+		["dg_outlook_move", "https://outlook.live.com.mcas.ms", "session"],
+		["dg_outlook_list", "https://other.example.com.mcas.ms", "each"],
 		["dg_outlook_move", "https://outlook.live.com", "session"],
 		["dg_outlook_delete", "https://outlook.live.com", "each"],
 		["dg_outlook_list", "https://mail.proton.me", "each"],
@@ -121,7 +124,7 @@ describe("isDgToolName", () => {
 });
 
 describe("BUILT_IN_SCRIPTS", () => {
-	it("holds the Outlook script for the four Outlook origins, off by default", () => {
+	it("holds the Outlook script for the four Outlook origins and their mcas.ms proxy forms, on by default", () => {
 		expect(BUILT_IN_SCRIPTS).toEqual([
 			{
 				id: "outlook",
@@ -131,8 +134,12 @@ describe("BUILT_IN_SCRIPTS", () => {
 					"https://outlook.live.com/*",
 					"https://outlook.office365.com/*",
 					"https://outlook.cloud.microsoft/*",
+					"https://outlook.live.com.mcas.ms/*",
+					"https://outlook.office.com.mcas.ms/*",
+					"https://outlook.office365.com.mcas.ms/*",
+					"https://outlook.cloud.microsoft.mcas.ms/*",
 				],
-				enabledByDefault: false,
+				enabledByDefault: true,
 			},
 		]);
 	});
@@ -143,6 +150,12 @@ describe("BUILT_IN_SCRIPTS", () => {
 		["https://outlook.office365.com", true],
 		["https://outlook.cloud.microsoft", true],
 		["https://outlook.com", false],
+		["https://outlook.live.com.mcas.ms", true],
+		["https://outlook.office.com.mcas.ms", true],
+		["https://outlook.office365.com.mcas.ms", true],
+		["https://outlook.cloud.microsoft.mcas.ms", true],
+		["https://mcas.ms", false],
+		["https://other.example.com.mcas.ms", false],
 	])("covers %s in the Outlook matches: %p", (origin, expected) => {
 		expect(matchesCoverOrigin(BUILT_IN_SCRIPTS[0].matches, origin)).toBe(expected);
 	});

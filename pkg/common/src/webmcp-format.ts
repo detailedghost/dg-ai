@@ -28,8 +28,12 @@ export const BUILT_IN_SCRIPTS = [
 			"https://outlook.live.com/*",
 			"https://outlook.office365.com/*",
 			"https://outlook.cloud.microsoft/*",
+			"https://outlook.live.com.mcas.ms/*",
+			"https://outlook.office.com.mcas.ms/*",
+			"https://outlook.office365.com.mcas.ms/*",
+			"https://outlook.cloud.microsoft.mcas.ms/*",
 		],
-		enabledByDefault: false,
+		enabledByDefault: true,
 	},
 ] as const satisfies readonly BuiltInWebMcpScript[];
 

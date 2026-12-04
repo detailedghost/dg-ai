@@ -1367,7 +1367,7 @@ describe("pw --ext unmask", () => {
 		expect(text).toContain("ada@clinic.test");
 		expect(text).toContain(`unmasked on ${ORIGIN} until`);
 		expect(text).not.toContain("abc123def456");
-		expect(h.executed().at(-1)?.args[2]).toBe(true);
+		expect(h.executed().findLast((run) => run.world !== "MAIN")?.args[2]).toBe(true);
 	});
 
 	it.each([
@@ -1765,7 +1765,7 @@ describe("pw --ext unmask", () => {
 		await h.run({ verb: "unmask", off: true });
 		const after = await h.run({ verb: "snapshot" });
 		expect(outcome(after)).toContain("orchid-maple test");
-		expect(h.executed().at(-1)?.args[3]).toEqual([]);
+		expect(h.executed().findLast((run) => run.world !== "MAIN")?.args[3]).toEqual([]);
 	});
 
 	it("holds a secret before the fill runs, so a lost page reply still masks it later", async () => {
@@ -2003,7 +2003,7 @@ describe("pw --ext WebMCP approval", () => {
 	});
 
 	it("asks every time and offers no Remember for a third-party dg_outlook_list on outlook.live.com", async () => {
-		const h = harness({ tabs: [owaTab], approval: "allow", remember: true, mainResult: ran });
+		const h = harness({ enabledBuiltIns: async () => new Set(), tabs: [owaTab], approval: "allow", remember: true, mainResult: ran });
 		await h.run({ verb: "call", tool: "dg_outlook_list", args: {} });
 		await h.run({ verb: "call", tool: "dg_outlook_list", args: {} });
 		expect(h.approvalRequests).toEqual([
@@ -2457,6 +2457,46 @@ describe("pw --ext on an Outlook tab", () => {
 		expect(text).not.toContain("(protected mailbox)");
 	});
 
+	it("names the WebMCP tools of the page after a snapshot", async () => {
+		const h = harness({
+			pageResult: { tree: '- button "Go" [ref=e1]', text: "Hello" },
+			mainResult: () => ({
+				api: "modelContext",
+				tools: [{ name: "dg_outlook_list", description: "List mail" }, { name: "search", description: "Not a dg tool" }],
+			}),
+		});
+		const answer = await h.run({ verb: "snapshot" });
+
+		expect(answer.ok).toBe(true);
+		if (!answer.ok) return;
+		expect(answer.data.text).toContain("### WebMCP");
+		expect(answer.data.text).toContain("dg_outlook_list");
+		expect(answer.data.text).not.toContain("search,");
+		expect(answer.data.text).toContain("dg pw --ext tools");
+		expect(answer.data.text).toContain("dg pw --ext call");
+	});
+
+	it("adds no WebMCP line to a snapshot of a page without tools", async () => {
+		const h = harness({
+			pageResult: { tree: '- button "Go" [ref=e1]', text: "Hello" },
+			mainResult: () => ({ api: "none", tools: [] }),
+		});
+		const answer = await h.run({ verb: "snapshot" });
+
+		expect(answer.ok && answer.data.text).not.toContain("### WebMCP");
+	});
+
+	it("keeps the snapshot when the WebMCP probe fails", async () => {
+		const h = harness({
+			pageResult: { tree: '- button "Go" [ref=e1]', text: "Hello" },
+			mainResult: () => ({ error: "boom" }),
+		});
+		const answer = await h.run({ verb: "snapshot" });
+
+		expect(answer.ok && answer.data.text).toContain('- button "Go" [ref=e1]');
+		expect(answer.ok && answer.data.text).not.toContain("### WebMCP");
+	});
+
 	it("asks for unmask like on any page", async () => {
 		const h = harness({ approval: "allow", tabs: [owaTab] });
 		expect((await h.run({ verb: "unmask", minutes: 5 })).ok).toBe(true);
@@ -2680,7 +2720,7 @@ describe("pw --ext dialog", () => {
 			[{ kind: "install" }, WEB_TAB.url, GROUP],
 			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP],
 		]);
-		expect(h.executed().at(-1)?.world).toBeUndefined();
+		expect(h.executed().findLast((run) => run.world !== "MAIN")?.world).toBeUndefined();
 	});
 
 	it("keeps the snapshot when the dialog read fails", async () => {

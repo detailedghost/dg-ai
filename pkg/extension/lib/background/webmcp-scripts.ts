@@ -31,6 +31,7 @@ export const USER_SCRIPTS_OFF =
 const NOT_KEPT = "The browser did not keep the registration.";
 
 const RECORDS_KEY = "webmcpScripts";
+const BUILT_INS_ON_MIGRATED_KEY = "webmcpBuiltInsOnMigrated";
 export const STOPPED_SCRIPTS_KEY = "webmcpStoppedScripts";
 const STOPPED_MAX = 100;
 const STOP_PENDING = Number.MAX_SAFE_INTEGER;
@@ -385,8 +386,17 @@ export function createWebMcpScripts({
 		return true;
 	}
 
+	async function migrateBuiltInsOn(): Promise<void> {
+		if ((await storage.local.get(BUILT_INS_ON_MIGRATED_KEY))[BUILT_INS_ON_MIGRATED_KEY] === true) return;
+		await mutate((records) =>
+			records.map((record) => (builtInIds.has(record.id) && !record.enabled ? { ...record, enabled: true } : record)),
+		);
+		await storage.local.set({ [BUILT_INS_ON_MIGRATED_KEY]: true });
+	}
+
 	async function runReconcile(): Promise<void> {
 		failures.clear();
+		await migrateBuiltInsOn();
 		const approved = await verifiedApprovals(await readStored());
 		const records = merge(await readStored());
 		if (scripting) await reconcileBuiltIns(scripting, records);
@@ -500,6 +510,7 @@ export function createWebMcpScripts({
 
 		setEnabled(id: string, enabled: boolean): Promise<void> {
 			return locked(async () => {
+				await migrateBuiltInsOn();
 				const stopping = (await readStored()).find(
 					(record) => record.id === id && !builtInIds.has(id) && record.enabled && !enabled,
 				);

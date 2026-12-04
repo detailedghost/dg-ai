@@ -2016,6 +2016,15 @@ export function createPwExtHandler({
 			return { ok: true, data: { text: cap([top, output, mask(tail, options)].join("\n")) } };
 		};
 		const failed = (error: string): PwExtResult => ({ ok: false, error: clean(error, { unmasked, secrets: hidden }) });
+		const webMcpHint = async (): Promise<string[]> => {
+			const names = (await webMcpToolsOf(tab, secrets)).map((tool) => tool.name);
+			return names.length === 0
+				? []
+				: [
+						"### WebMCP",
+						`This page exposes WebMCP tools: ${names.join(", ")}. Prefer one that fits over more snapshots: dg pw --ext tools, then dg pw --ext call <tool> <json-args>.`,
+					];
+		};
 		switch (request.verb) {
 			case "current":
 				return shown(page().join("\n"));
@@ -2600,6 +2609,7 @@ export function createPwExtHandler({
 				}
 				if (isFramed(result)) {
 					const head = [...page(), ...dialogNotice(seen, { unmasked, secrets }), "### Snapshot"].join("\n");
+					const hint = await webMcpHint();
 					return {
 						ok: true,
 						data: {
@@ -2609,6 +2619,7 @@ export function createPwExtHandler({
 									result.tree,
 									"### Visible text",
 									result.text,
+									...hint,
 								].join("\n"),
 							),
 						},
@@ -2623,6 +2634,7 @@ export function createPwExtHandler({
 							result.tree,
 							"### Visible text",
 							(result as { text: string }).text,
+							...(await webMcpHint()),
 						].join("\n"),
 					);
 				if ("detail" in result)

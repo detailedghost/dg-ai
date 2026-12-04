@@ -51,6 +51,7 @@ describe("installOutlookHeaderObserver", () => {
 
 	it.each([
 		["the business service path", "https://outlook.cloud.microsoft/mail/", "https://outlook.cloud.microsoft/owa/service.svc?action=GetItem"],
+		["the mcas.ms proxy", "https://outlook.cloud.microsoft.mcas.ms/mail/", "https://outlook.cloud.microsoft.mcas.ms/owa/service.svc?action=GetItem"],
 		["a relative service path", "https://outlook.office.com/mail/", "/owa/service.svc?action=FindItem"],
 	])("keeps headers from %s", async (_label, href, url) => {
 		const page = host(href);

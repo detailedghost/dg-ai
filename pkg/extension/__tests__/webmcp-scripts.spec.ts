@@ -280,14 +280,14 @@ describe("remove", () => {
 });
 
 describe("list", () => {
-	it("returns the outlook built-in disabled by default ahead of third-party scripts", async () => {
+	it("returns the outlook built-in enabled by default ahead of third-party scripts", async () => {
 		const { scripts } = setup();
 		await scripts.addThirdParty(draft());
 
 		const records = await scripts.list();
 
 		expect(records.map((record) => [record.id, record.source, record.enabled])).toEqual([
-			["outlook", "built-in", false],
+			["outlook", "built-in", true],
 			["s1", "paste", false],
 		]);
 	});
@@ -301,22 +301,53 @@ describe("list", () => {
 });
 
 describe("reconcile", () => {
-	it("registers nothing for the outlook built-in by default", async () => {
+	it("registers the outlook built-in by default", async () => {
 		const { scripts, calls } = setup();
 
 		await scripts.reconcile();
 
+		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook"]);
+	});
+
+	it("registers nothing for the outlook built-in once it is turned off", async () => {
+		const { scripts, calls } = setup();
+
+		await scripts.setEnabled("outlook", false);
+
+		expect((await scripts.list())[0]?.enabled).toBe(false);
 		expect(calls.register).toEqual([]);
 		expect(calls.unregister).toContain("dg-webmcp-outlook");
 	});
 
-	it("registers the outlook built-in once it is turned on", async () => {
-		const { scripts, calls } = setup();
+	it("switches a stored disabled outlook record on once and keeps a later off choice", async () => {
+		const { scripts, storage } = setup();
+		storage.data.webmcpScripts = [{ ...OUTLOOK_ON, enabled: false }];
 
-		await scripts.setEnabled("outlook", true);
-
+		await scripts.reconcile();
 		expect((await scripts.list())[0]?.enabled).toBe(true);
-		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook"]);
+
+		await scripts.setEnabled("outlook", false);
+		await scripts.reconcile();
+		expect((await scripts.list())[0]?.enabled).toBe(false);
+	});
+
+	it("does not re-enable a record turned off before the first reconcile ran", async () => {
+		const { scripts, storage } = setup();
+		storage.data.webmcpScripts = [OUTLOOK_ON];
+
+		await scripts.setEnabled("outlook", false);
+		await scripts.reconcile();
+
+		expect((await scripts.list())[0]?.enabled).toBe(false);
+	});
+
+	it("leaves third-party records alone when it migrates", async () => {
+		const { scripts } = setup();
+		const { id } = await scripts.addThirdParty(draft());
+
+		await scripts.reconcile();
+
+		expect((await scripts.list()).find((record) => record.id === id)?.enabled).toBe(false);
 	});
 
 	it("warns and goes on when a stored enabled outlook built-in cannot register", async () => {
@@ -347,6 +378,10 @@ describe("reconcile", () => {
 					"https://outlook.live.com/*",
 					"https://outlook.office365.com/*",
 					"https://outlook.cloud.microsoft/*",
+					"https://outlook.live.com.mcas.ms/*",
+					"https://outlook.office.com.mcas.ms/*",
+					"https://outlook.office365.com.mcas.ms/*",
+					"https://outlook.cloud.microsoft.mcas.ms/*",
 				],
 				world: "MAIN",
 				runAt: "document_start",
@@ -357,11 +392,12 @@ describe("reconcile", () => {
 	it("unregisters the outlook built-in when it is disabled", async () => {
 		const { scripts, calls } = setup({ outlookEnabled: true });
 		await scripts.reconcile();
+		calls.register.length = 0;
 
 		await scripts.setEnabled("outlook", false);
 
 		expect(calls.unregister).toContain("dg-webmcp-outlook");
-		expect(calls.register).toHaveLength(1);
+		expect(calls.register).toHaveLength(0);
 	});
 
 	it("skips an approved script whose stored code no longer matches its hash and clears the approval", async () => {
