@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.5.0 (2026-12-04)
+
+### Features
+
+- feat(extension): clean up kept pw --ext tab groups ([#279](https://github.com/detailedghost/dg-ai/pull/279))
+
 ## v9.4.0 (2026-12-04)
 
 ### Features
