@@ -27,7 +27,7 @@ Use this when no calendar tool exists.
 5. In each week, take one `dg pw --ext snapshot`. Click each "+N more" button to expand a crowded day. Snapshot again if the refs go stale.
 6. Read the event labels:
    ```bash
-   dg pw --ext eval "[...document.querySelectorAll('button[aria-label],[role=button][aria-label]')].map(e=>e.getAttribute('aria-label')).filter(l=>/\d{1,2}:\d{2}\s?[AP]M|all day/i.test(l))"
+   dg pw --ext eval "[...document.querySelectorAll('button[aria-label],[role=button][aria-label]')].map(e=>e.getAttribute('aria-label')).filter(l=>/\d{1,2}:\d{2}|all day/i.test(l))"
    ```
 
 ## Reading events
