@@ -93,7 +93,7 @@ ticked by default.
 The Outlook built-in is on by default. Turn it off in the Options MCP tab. An
 install that kept it off under the old default gets it switched on once, at the
 first start after the update; a later off choice stays. It runs on `outlook.live.com`, `outlook.office.com`, `outlook.office365.com` and
-`outlook.cloud.microsoft`, and adds these tools when the page has no WebMCP
+`outlook.cloud.microsoft`, and on the Microsoft Defender for Cloud Apps proxy form of each, such as `outlook.cloud.microsoft.mcas.ms`. It adds these tools when the page has no WebMCP
 tools of its own:
 
 pw --ext fully controls Outlook pages, like any other page: the site approval,

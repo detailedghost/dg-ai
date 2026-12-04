@@ -55,6 +55,7 @@ describe("createOwaService", () => {
 		["https://outlook.office.com/mail/", "https://outlook.office.com/owa/service.svc?action=FindItem&app=Mail"],
 		["https://outlook.office.com/mail/2/", "https://outlook.office.com/owa/2/service.svc?action=FindItem&app=Mail"],
 		["https://outlook.cloud.microsoft/mail/", "https://outlook.cloud.microsoft/owa/service.svc?action=FindItem&app=Mail"],
+		["https://outlook.cloud.microsoft.mcas.ms/calendar/0/view/week", "https://outlook.cloud.microsoft.mcas.ms/owa/0/service.svc?action=FindItem&app=Mail"],
 		["https://outlook.office365.com/mail/inbox", "https://outlook.office365.com/owa/service.svc?action=FindItem&app=Mail"],
 	])("posts from %s to the endpoint of that account", async (href, url) => {
 		const { service, sent, asked } = setup({ href });
