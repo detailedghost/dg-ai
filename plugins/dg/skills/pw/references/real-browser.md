@@ -40,6 +40,7 @@ group, until the human hands you a tab from the extension popup.
 | `new [url]` | write | Opens a new tab in the agent's group and selects it; with no URL it opens a blank tab |
 | `select <tabId>` | write | Makes a tab of the group the selected tab |
 | `close [tabId]` | write | Closes a tab of the group; the selected tab by default |
+| `close --group` | write | Closes every tab of the group and keeps nothing for the next session |
 | `click <ref or selector>` | write | Clicks one element |
 | `fill <ref or selector> <text>` | write | Sets one text field, or a date or time field (`date` as `YYYY-MM-DD`, `time` as `HH:MM`, plus `datetime-local`, `month` and `week`), or picks one `<select>` option by value, then label, then case-insensitive label. A multi-select is refused |
 | `press <key>` | write | Presses a key on the focused element, or on the page when nothing has focus: `Enter`, `Escape`, `Tab`, `ArrowDown`, `Backspace`, a plain character such as `a`, or a chord such as `Shift+Tab` or `Control+a`. Enter in a form field submits the form when the page does not handle the key |
@@ -77,7 +78,9 @@ group, until the human hands you a tab from the extension popup.
 - Each dg session has its own tab group in the human's last used window; new
   tabs open in the background. The next session in the same folder with the
   same agent name takes the group and its tabs back, and its allowed sites,
-  except PHI-flagged ones. The first visit to each new site opens the allow popup. The
+  except PHI-flagged ones. When the task is done and the tabs are no longer
+  needed, run `dg pw --ext close --group`. A kept group that no session takes
+  back for 7 days is closed by the extension. The first visit to each new site opens the allow popup. The
   popup has a PHI checkbox: a flagged site refuses `snapshot`, `screenshot` and the
   other page data verbs for the rest of the session. A site in `pw.phi_sites` does
   the same for good. `eval` and the storage writes never open the
