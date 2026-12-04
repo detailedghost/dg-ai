@@ -112,3 +112,7 @@ describe("skill indexes list every Wave 3 skill", () => {
 		}
 	});
 });
+
+describe("skill indexes list every runbook skill", () => {
+	indexTests("runbook", ["runbook"]);
+});
