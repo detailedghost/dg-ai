@@ -144,6 +144,22 @@ describe("Web MCP section", () => {
 		expect(q(`[data-testid="script-${first.id}"]`).textContent).toContain("built in");
 	});
 
+	it("keeps mail and calendar tools and grants on their own built-in rows", async () => {
+		const calendar: WebMcpGrantView = { kind: "remembered", site: "https://office.com", tool: "area:calendar", expiresAt: Date.UTC(2026, 11, 20) };
+		const { q, click } = await mount({ grants: [outlookMail, calendar] });
+		await click(q('[data-testid="script-outlook"] .pw-name'));
+		await click(q('[data-testid="script-outlook-calendar"] .pw-name'));
+		const mail = q<HTMLElement>('[data-testid="script-outlook"]');
+		const events = q<HTMLElement>('[data-testid="script-outlook-calendar"]');
+		expect(mail.textContent).toContain("dg_outlook_list");
+		expect(mail.textContent).not.toContain("dg_outlook_calendar_list");
+		expect(events.textContent).toContain("dg_outlook_calendar_list");
+		expect(mail.querySelector('[data-testid="grant"]')?.textContent).toContain("mail (list and search)");
+		expect(events.querySelector('[data-testid="grant"]')?.textContent).toContain("calendar (list and search events)");
+		expect(mail.querySelectorAll('[data-testid="grant"]')).toHaveLength(1);
+		expect(events.querySelectorAll('[data-testid="grant"]')).toHaveLength(1);
+	});
+
 	it("switches a built-in off and on through the background", async () => {
 		const { q, flip, writes } = await mount();
 		const id = BUILT_IN_SCRIPTS[0].id;
