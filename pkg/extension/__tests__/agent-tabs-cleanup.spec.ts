@@ -52,6 +52,26 @@ describe("closeGroup", () => {
 		expect(await agentTabs.primaryGroupKeyOf("s1")).toBeUndefined();
 	});
 
+	it("returns the group key when the session's group is already gone", async () => {
+		const { agentTabs, bind } = setup();
+		await bind("s1");
+
+		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 0, groupKey: KEY });
+	});
+
+	it("parks a group the session opens after close --group, so the prune can still close it", async () => {
+		const { agentTabs, bind, open, parkedKeys } = setup();
+		await bind("s1");
+		await open("s1");
+		await agentTabs.closeGroup({ sessionId: "s1" });
+		await open("s1", "https://b.example.test/");
+
+		await agentTabs.forget({ sessionId: "s1" });
+
+		expect(await parkedKeys()).toEqual([`agentGroupParked:${KEY}`]);
+		expect(await agentTabs.primaryGroupKeyOf("s1")).toBeUndefined();
+	});
+
 	it("leaves the parked group of another session with the same key", async () => {
 		const { fake, agentTabs, bind, open, parkedKeys } = setup();
 		await bind("s1");
@@ -127,7 +147,7 @@ describe("pruneParked", () => {
 		expect(await parkedKeys()).toEqual([]);
 	});
 
-	it("closes a parked group that the browser restored under a new id", async () => {
+	it("never closes a group found only by its title, such as the person's own group after a restart", async () => {
 		const { fake, agentTabs, bind, open, parkedKeys, advance } = setup();
 		await bind("s1");
 		const { tabId } = await open("s1");
@@ -137,8 +157,20 @@ describe("pruneParked", () => {
 
 		expect(await agentTabs.pruneParked()).toEqual([KEY]);
 
-		expect(fake.tabs.has(tabId)).toBe(false);
+		expect(fake.tabs.has(tabId)).toBe(true);
 		expect(await parkedKeys()).toEqual([]);
+	});
+
+	it("shows a parked record with no time as parked now", async () => {
+		const { fake, agentTabs, bind, open } = setup();
+		await bind("s1");
+		await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		const stored = (await fake.api.storage.local?.get(`agentGroupParked:${KEY}`)) ?? {};
+		const { parkedAt: _dropped, ...legacy } = stored[`agentGroupParked:${KEY}`] as Record<string, unknown>;
+		await fake.api.storage.local?.set({ [`agentGroupParked:${KEY}`]: legacy });
+
+		expect((await agentTabs.listParked())[0]?.parkedAt).toBe(1_000_000_000_000);
 	});
 
 	it("stamps a parked record with no time instead of closing it", async () => {

@@ -936,6 +936,23 @@ describe("pw --ext new, select and close", () => {
 		expect(await h.run({ verb: "tabs" })).toMatchObject({ ok: false });
 	});
 
+	it("close --group drops the key's kept sites, also when the group has no tab left", async () => {
+		const key = "0123456789abcdef";
+		for (const tabs of [[WEB_TAB, groupTab(8)], []]) {
+			const h = harness({ sites: "ask", tabs });
+			await h.fake.api.storage.session.set({ [`agentGroupBinding:${SESSION}`]: { groupKey: key, groupLabel: "claude · repo" } });
+			await h.control.allow("earlier", "https://example.com");
+			await h.control.parkSites("earlier", key);
+			await h.control.adoptSites("probe", key);
+			expect(await h.control.allowed("probe", "https://example.com")).toBe(true);
+
+			await h.run({ verb: "close", group: true });
+
+			await h.control.adoptSites("next", key);
+			expect(await h.control.allowed("next", "https://example.com")).toBe(false);
+		}
+	});
+
 	it("closes a named tab without moving the selection", async () => {
 		const h = harness({ tabs: [WEB_TAB, groupTab(8)] });
 		const answer = await h.run({ verb: "close", tabId: 8 });
