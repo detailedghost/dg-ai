@@ -173,3 +173,12 @@ paths = [
   '''(?:^|/)pkg/skills-cli/__tests__/support/approval-daemon\.ts$''',
 ]
 regexes = ['''^00112233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f$''']
+
+[[allowlists]]
+description = "Fake Clockify API key in the clockout test fixtures"
+condition = "AND"
+regexTarget = "secret"
+paths = [
+  '''(?:^|/)pkg/skills-cli/__tests__/clockout-fixtures\.ts$''',
+]
+regexes = ['''^test-key-0123456789abcdef$''']
