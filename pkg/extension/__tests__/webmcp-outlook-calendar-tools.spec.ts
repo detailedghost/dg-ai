@@ -19,7 +19,7 @@ const standup = {
 	RequiredAttendees: [{ Mailbox: { EmailAddress: "a@example.com" }, ResponseType: "Accept" }],
 	OptionalAttendees: [{ Mailbox: { EmailAddress: "b@example.com" }, ResponseType: "Unknown" }],
 	IsAllDayEvent: false,
-	MyResponseType: "Accept",
+	ResponseType: "Accept",
 };
 const holiday = {
 	ItemId: { Id: "AAMkEvent2=" },
@@ -29,7 +29,7 @@ const holiday = {
 	Location: "Everywhere",
 	Organizer: { Mailbox: { EmailAddress: "hr@example.com" } },
 	IsAllDayEvent: true,
-	MyResponseType: "NoResponseReceived",
+	ResponseType: "NoResponseReceived",
 };
 
 function setup(replies: Record<string, unknown> = {}) {
@@ -79,8 +79,9 @@ describe("the Outlook calendar tools", () => {
 			expect(sent[0]?.action).toBe("FindItem");
 			expect(sent[0]?.body).toMatchObject({
 				ParentFolderIds: [{ __type: "DistinguishedFolderId:#Exchange", Id: "calendar" }],
-				CalendarView: { StartDate: "2026-12-07T00:00:00.000Z", EndDate: "2026-12-14T00:00:00.000Z", MaxEntriesReturned: 25 },
+				Paging: { __type: "CalendarPageView:#Exchange", StartDate: "2026-12-07T00:00:00.000Z", EndDate: "2026-12-14T00:00:00.000Z", MaxEntriesReturned: 25 },
 			});
+			expect(sent[0]?.body).not.toHaveProperty("CalendarView");
 			expect(result.events).toEqual([
 				{
 					id: "AAMkEvent2=",
@@ -109,14 +110,25 @@ describe("the Outlook calendar tools", () => {
 
 		it("finds a calendar other than the default by its exact name", async () => {
 			const { run, sent } = setup({
-				FindFolder: messages([{ ...success, RootFolder: { Folders: [{ DisplayName: "Team", FolderId: { Id: "AAMkCal=" } }] } }]),
+				FindFolder: messages([{ ...success, RootFolder: { Folders: [{ DisplayName: "Team", FolderClass: "IPF.Appointment", FolderId: { Id: "AAMkCal=" } }] } }]),
 				FindItem: view([]),
 			});
 
 			await run("dg_outlook_calendar_list", { ...RANGE, calendar: "Team" });
 
 			expect(sent.map((call) => call.action)).toEqual(["FindFolder", "FindItem"]);
+			expect(sent[0]?.body).toMatchObject({ Paging: { __type: "IndexedPageView:#Exchange" } });
 			expect(sent[1]?.body).toMatchObject({ ParentFolderIds: [{ __type: "FolderId:#Exchange", Id: "AAMkCal=" }] });
+		});
+
+		it("ignores a mail folder that has the name of the calendar", async () => {
+			const { run } = setup({
+				FindFolder: messages([
+					{ ...success, RootFolder: { Folders: [{ DisplayName: "Team", FolderClass: "IPF.Note", FolderId: { Id: "AAMkMail=" } }] } },
+				]),
+			});
+
+			await expect(run("dg_outlook_calendar_list", { ...RANGE, calendar: "Team" })).rejects.toThrow("No calendar has that name.");
 		});
 
 		it.each([
@@ -161,7 +173,7 @@ describe("the Outlook calendar tools", () => {
 
 			const result = await run("dg_outlook_calendar_search", { ...RANGE, query: "team", limit: 1 });
 
-			expect(sent[0]?.body).toMatchObject({ CalendarView: { MaxEntriesReturned: 200 } });
+			expect(sent[0]?.body).toMatchObject({ Paging: { __type: "CalendarPageView:#Exchange", MaxEntriesReturned: 200 } });
 			expect(result.events).toHaveLength(1);
 		});
 
@@ -236,7 +248,7 @@ describe("the Outlook calendar tools", () => {
 						Start: "2026-12-08T16:00:00.000Z",
 						End: "2026-12-08T16:30:00.000Z",
 						IsAllDayEvent: false,
-						Location: "Room 2",
+						Location: { __type: "EnhancedLocation:#Exchange", DisplayName: "Room 2" },
 						Body: { BodyType: "HTML", Value: "Bring &lt;b&gt;notes&lt;/b&gt;" },
 					},
 				],
@@ -290,13 +302,13 @@ describe("the Outlook calendar tools", () => {
 			expect(sent[0]?.action).toBe("UpdateItem");
 			expect(sent[0]?.body).toMatchObject({
 				ConflictResolution: "AlwaysOverwrite",
-				SendMeetingInvitationsOrCancellations: "SendToNone",
+				SendCalendarInvitationsOrCancellations: "SendToNone",
 			});
 			const change = (sent[0]?.body.ItemChanges as { ItemId: { Id: string }; Updates: Record<string, unknown>[] }[])[0];
 			expect(change?.ItemId.Id).toBe("AAMkEvent1=");
 			expect(change?.Updates).toEqual([
 				{ __type: "SetItemField:#Exchange", Path: { __type: "PropertyUri:#Exchange", FieldURI: "Subject" }, Item: { __type: "CalendarItem:#Exchange", Subject: "Moved" } },
-				{ __type: "SetItemField:#Exchange", Path: { __type: "PropertyUri:#Exchange", FieldURI: "Location" }, Item: { __type: "CalendarItem:#Exchange", Location: "Room 9" } },
+				{ __type: "SetItemField:#Exchange", Path: { __type: "PropertyUri:#Exchange", FieldURI: "EnhancedLocation" }, Item: { __type: "CalendarItem:#Exchange", Location: { __type: "EnhancedLocation:#Exchange", DisplayName: "Room 9" } } },
 			]);
 		});
 
@@ -313,7 +325,7 @@ describe("the Outlook calendar tools", () => {
 				sendInvitations: true,
 			});
 
-			expect(sent[0]?.body.SendMeetingInvitationsOrCancellations).toBe("SendToAllAndSaveCopy");
+			expect(sent[0]?.body.SendCalendarInvitationsOrCancellations).toBe("SendToAllAndSaveCopy");
 			const updates = (sent[0]?.body.ItemChanges as { Updates: { Path: { FieldURI: string } }[] }[])[0]?.Updates ?? [];
 			expect(updates.map((update) => update.Path.FieldURI)).toEqual([
 				"Start",

@@ -29,7 +29,8 @@ const DAY_MS = 86_400_000;
 const MAX_RANGE_DAYS = 366;
 const SEARCH_SCAN = 200;
 const RESPONSES = { accept: "AcceptItem", tentative: "TentativelyAcceptItem", decline: "DeclineItem" } as const;
-const SHAPE_FIELDS = ["Subject", "Start", "End", "Location", "Organizer", "IsAllDayEvent", "MyResponseType", "RequiredAttendees", "OptionalAttendees"];
+const SHAPE_FIELDS = ["Subject", "Start", "End", "EnhancedLocation", "Organizer", "IsAllDayEvent", "ResponseType", "RequiredAttendees", "OptionalAttendees"];
+const LOCATION_TYPE = "EnhancedLocation:#Exchange";
 const SEND_ALL = "SendToAllAndSaveCopy";
 
 const isRealDay = (value: string) => {
@@ -73,6 +74,7 @@ const attendeeList = (addresses: string[]) =>
 		Mailbox: { __type: "EmailAddress:#Exchange", EmailAddress },
 	}));
 
+const locationOf = (DisplayName: string) => ({ __type: LOCATION_TYPE, DisplayName });
 const placeOf = (location: unknown) => (typeof location === "string" ? location : text(record(location).DisplayName));
 const emailOf = (attendee: unknown) => text(record(record(attendee).Mailbox).EmailAddress);
 const people = (value: unknown) =>
@@ -88,7 +90,7 @@ function summary(item: OwaItem) {
 		organizer: emailOf(item.Organizer),
 		attendees: list(item.RequiredAttendees).length + list(item.OptionalAttendees).length,
 		isAllDay: item.IsAllDayEvent === true,
-		myResponse: text(item.MyResponseType),
+		myResponse: text(item.ResponseType),
 	};
 }
 
@@ -101,7 +103,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 		const name = requireText(args, "calendar", { nonEmpty: true });
 		return name.toLowerCase() === "calendar"
 			? distinguished("calendar")
-			: findNamedFolder(service, name, "calendar", "rename one", signal);
+			: findNamedFolder(service, name, "calendar", "rename one", signal, "IPF.Appointment");
 	}
 
 	async function view(args: Args, range: { start: string; end: string }, max: number, signal?: AbortSignal) {
@@ -113,7 +115,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 				ItemShape: { __type: "ItemResponseShape:#Exchange", BaseShape: "IdOnly", AdditionalProperties: SHAPE_FIELDS.map(field) },
 				ParentFolderIds: [folder],
 				Traversal: "Shallow",
-				CalendarView: { __type: "CalendarView:#Exchange", StartDate: range.start, EndDate: range.end, MaxEntriesReturned: max },
+				Paging: { __type: "CalendarPageView:#Exchange", StartDate: range.start, EndDate: range.end, MaxEntriesReturned: max },
 			},
 			signal,
 		);
@@ -248,7 +250,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 					Start: start,
 					End: end,
 					IsAllDayEvent: optionalFlag(args, "isAllDay", false),
-					...(args.location === undefined ? {} : { Location: requireText(args, "location") }),
+					...(args.location === undefined ? {} : { Location: locationOf(requireText(args, "location")) }),
 					...(args.body === undefined ? {} : { Body: htmlBody(requireText(args, "body")) }),
 					...(attendees?.length ? { RequiredAttendees: attendeeList(attendees) } : {}),
 				};
@@ -291,7 +293,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 				if (args.subject !== undefined) set.push(["Subject", { Subject: requireText(args, "subject", { nonEmpty: true }) }]);
 				if (args.start !== undefined) set.push(["Start", { Start: instant(args, "start") }]);
 				if (args.end !== undefined) set.push(["End", { End: instant(args, "end") }]);
-				if (args.location !== undefined) set.push(["Location", { Location: requireText(args, "location") }]);
+				if (args.location !== undefined) set.push(["EnhancedLocation", { Location: locationOf(requireText(args, "location")) }]);
 				if (args.body !== undefined) set.push(["Body", { Body: htmlBody(requireText(args, "body")) }]);
 				if (attendees) set.push(["RequiredAttendees", { RequiredAttendees: attendeeList(attendees) }]);
 				if (args.isAllDay !== undefined) set.push(["IsAllDayEvent", { IsAllDayEvent: optionalFlag(args, "isAllDay", false) }]);
@@ -301,7 +303,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 					{
 						__type: "UpdateItemRequest:#Exchange",
 						ConflictResolution: "AlwaysOverwrite",
-						SendMeetingInvitationsOrCancellations: send ? SEND_ALL : "SendToNone",
+						SendCalendarInvitationsOrCancellations: send ? SEND_ALL : "SendToNone",
 						ItemChanges: [
 							{
 								__type: "ItemChange:#Exchange",

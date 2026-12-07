@@ -163,6 +163,8 @@ export const schema = (properties: Record<string, unknown>, required: string[] =
 	additionalProperties: false,
 });
 
+const FOLDER_PAGE = 1000;
+
 /** The one folder under the mailbox root with this exact display name; refuses no match and an ambiguous match. */
 export async function findNamedFolder(
 	service: OwaService,
@@ -170,18 +172,24 @@ export async function findNamedFolder(
 	noun: string,
 	remedy: string,
 	signal?: AbortSignal,
+	folderClass?: string,
 ): Promise<FolderRef> {
 	const [response] = await service.call(
 		"FindFolder",
 		{
 			__type: "FindFolderRequest:#Exchange",
-			FolderShape: { __type: "FolderResponseShape:#Exchange", BaseShape: "Default" },
+			FolderShape: { __type: "FolderResponseShape:#Exchange", BaseShape: "Default", AdditionalProperties: [field("FolderClass")] },
 			ParentFolderIds: [distinguished("msgfolderroot")],
 			Traversal: "Deep",
+			Paging: { __type: "IndexedPageView:#Exchange", BasePoint: "Beginning", Offset: 0, MaxEntriesReturned: FOLDER_PAGE },
 		},
 		signal,
 	);
-	const found = list(record(record(response).RootFolder).Folders).filter((folder) => record(folder).DisplayName === name);
+	const found = list(record(record(response).RootFolder).Folders).filter(
+		(folder) =>
+			record(folder).DisplayName === name &&
+			(folderClass === undefined || text(record(folder).FolderClass).startsWith(folderClass)),
+	);
 	if (found.length === 0) throw new Error(`No ${noun} has that name.`);
 	if (found.length > 1) throw new Error(`Several ${noun}s have that name; ${remedy}.`);
 	return { __type: "FolderId:#Exchange", Id: text(record(record(found[0]).FolderId).Id) };
