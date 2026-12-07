@@ -50,7 +50,7 @@ Managing a launched CLI job, for other agents (see [references/job-management.md
 - **B: One-shot agentic task.** One agent does one pass: read, investigate, answer, or make one contained edit. It reads as an instruction, not a command.
 - **C: Multi-step work.** Two or more steps or roles: build then review, investigate then fix, a fan-out then a synthesis, or a loop until a check passes. Each step is its own stage. A task that names a second action ("then", "and fix", "and review", "and summarize") is class C.
 
-Classification is automatic. Shape and consent are separate. The shape (A, B, or C) comes from the task. When unsure between B and C, choose C. For class C, typing `/dg:bg <task>` is the opt-in to a Workflow, because these instructions tell the agent to call Workflow. This matches the Workflow tool rule: the user invoked a skill or slash command whose instructions tell you to call Workflow. Before launch, print one cost line: items x stages x model tier, with a rough token range. Then launch. `-w` forces a Workflow for any class.
+Classification is automatic. Shape and consent are separate. The shape (A, B, or C) comes from the task. In Claude Code, when unsure between B and C, choose C. Other agents have no Workflow, so they choose B. For class C, typing `/dg:bg <task>` is the opt-in to a Workflow, because these instructions tell the agent to call Workflow. This matches the Workflow tool rule: the user invoked a skill or slash command whose instructions tell you to call Workflow. Before launch, print one cost line: items x stages x model tier, with a rough token range. Then launch. `-w` forces a Workflow for any class.
 
 **2. Detect your runtime:**
 
