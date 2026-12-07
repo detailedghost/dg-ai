@@ -249,14 +249,16 @@
       say(`No server here. Open the localhost URL prototype-serve printed, or tell the agent variant ${currentVariant}.`);
       return;
     }
-    window.prototypeDecide(action, currentVariant, text);
-    var key = action === "reject" ? "changes" : text ? "approvedNote" : "approved";
-    bar.dataset.verdict = key;
-    if (key !== "approved") bar.classList.add("is-working");
-    if (key === "approved") confettiBurst();
-    say(key === "approved"
-      ? `Approved variant ${currentVariant} in ${readMode()} mode. You can close this tab.`
-      : key === "approvedNote" ? `Approved variant ${currentVariant}. Your note starts the next round.` : "Sent back for rework.");
+    Promise.resolve(window.prototypeDecide(action, currentVariant, text)).then((ok) => {
+      if (!ok) return;
+      var key = action === "reject" ? "changes" : text ? "approvedNote" : "approved";
+      bar.dataset.verdict = key;
+      if (key !== "approved") bar.classList.add("is-working");
+      if (key === "approved") confettiBurst();
+      say(key === "approved"
+        ? `Approved variant ${currentVariant} in ${readMode()} mode. You can close this tab.`
+        : key === "approvedNote" ? `Approved variant ${currentVariant}. Your note starts the next round.` : "Sent back for rework.");
+    });
   }
 
   function askForMore() {
@@ -269,7 +271,7 @@
     buttons.forEach((b) => { b.disabled = true; });
     Promise.resolve(window.prototypeDecide("more", "", text ? `[was viewing ${currentVariant}] ${text}` : "")).then((ok) => {
       if (!ok) {
-        buttons.forEach((b) => { b.disabled = false; });
+        if (!document.getElementById("_proto_stopped")) buttons.forEach((b) => { b.disabled = false; });
         say("Could not reach the prototype server. Try again.");
         return;
       }

@@ -9,8 +9,8 @@
 	"dg-proto": {
 		"source": "plugins/dg/skills/proto",
 		"files": {
-			"SKILL.md": "c03920eab391a3dc10e9fa75a55d9381c90b6b4402a6f7fa7c0c0a3d35dd969d",
-			"references/local-ui.md": "add63947cf89fc160246ff71d25679312cf0476dc7b52a642a7417c387d5b092",
+			"SKILL.md": "eb54ac155c384c1894ab12bb1b359f280d53815ad78bb68f321eedd05e914793",
+			"references/local-ui.md": "28d94cffd7cfb8024479aebf17eb1aa427d2fb14297bafbb435f7d5df93a3bfd",
 			"references/local-plan.md": "53d599bc1f3c5622550f3b3af7952a4f35620c9592ce4d3f234e2c95015747c0",
 			"references/local-logic.md": "4d6194bcc6ecec93c8ee1182a7407875bb69446065978dbdd9610aac751e39cf"
 		}

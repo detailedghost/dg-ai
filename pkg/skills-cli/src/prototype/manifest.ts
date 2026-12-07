@@ -539,10 +539,12 @@ ${sections}
   }
   approveBtn.addEventListener('click', function(){
     var notes = notesArea.value.trim();
-    window.prototypeDecide('confirm', current, notes);
-    decided(notes ? 'approvedNote' : 'approved');
-    if (!notes) confetti();
-    toast(notes ? 'Approved ' + current + '. Your note starts the next round.' : 'Approved ' + current + '.');
+    Promise.resolve(window.prototypeDecide('confirm', current, notes)).then(function(ok){
+      if (!ok) return;
+      decided(notes ? 'approvedNote' : 'approved');
+      if (!notes) confetti();
+      toast(notes ? 'Approved ' + current + '. Your note starts the next round.' : 'Approved ' + current + '.');
+    });
   });
   document.getElementById('proto-reject').addEventListener('click', function(){
     var notes = notesArea.value.trim();
@@ -551,9 +553,11 @@ ${sections}
       toast('Add a note first. A rework needs direction.');
       return;
     }
-    window.prototypeDecide('reject', '', '[was viewing ' + current + '] ' + notes);
-    decided('changes');
-    toast('Sent back for rework.');
+    Promise.resolve(window.prototypeDecide('reject', '', '[was viewing ' + current + '] ' + notes)).then(function(ok){
+      if (!ok) return;
+      decided('changes');
+      toast('Sent back for rework.');
+    });
   });
   function setBusy(busy){
     bar.querySelectorAll('button').forEach(function(b){ b.disabled = busy; });
@@ -562,7 +566,8 @@ ${sections}
     var notes = notesArea.value.trim();
     setBusy(true);
     window.prototypeDecide('more', '', notes ? '[was viewing ' + current + '] ' + notes : '').then(function(ok){
-      if (!ok) { setBusy(false); toast('Could not reach the prototype server. Try again.'); return; }
+      if (!ok) { if (!document.getElementById('_proto_stopped')) setBusy(false);
+      toast('Could not reach the prototype server. Try again.'); return; }
       decided('more');
       toast('Asked for more versions.');
     });

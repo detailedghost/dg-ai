@@ -35,8 +35,8 @@ describe("prototype decision bar", () => {
 		expect(handler.indexOf(".then(function(ok)")).toBeLessThan(
 			handler.indexOf("decided('more')"),
 		);
-		expect(injectScript("x", [])).toContain("return !!d.ok;");
-		expect(injectScript("x", [])).toContain("catch(function(){ return false; })");
+		expect(injectScript("x", [])).toContain("d.ok !== true");
+		expect(injectScript("x", [])).toContain("if (!d) { _setFavicon('waiting'); return false; }");
 	});
 
 	test("disables the decision buttons while a More request is pending and restores them on failure", () => {
@@ -44,7 +44,7 @@ describe("prototype decision bar", () => {
 		expect(handler.indexOf("setBusy(true)")).toBeLessThan(
 			handler.indexOf("prototypeDecide('more'"),
 		);
-		expect(handler).toContain("setBusy(false); toast('Could not reach");
+		expect(handler).toContain("setBusy(false);\n      toast('Could not reach");
 	});
 
 	test("treats more as a processing favicon state", () => {
