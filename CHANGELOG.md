@@ -1,5 +1,17 @@
 # Changelog
 
+## v9.6.0 (2026-12-07)
+
+### Features
+
+- feat(dg-daemon): give each agent session a friendly name ([#284](https://github.com/detailedghost/dg-ai/pull/284))
+- feat(install): start the dg daemon at login by default ([#283](https://github.com/detailedghost/dg-ai/pull/283))
+- feat(extension): rework site and approval prompts with scope, remember and deny reason ([#285](https://github.com/detailedghost/dg-ai/pull/285))
+
+### Fixes
+
+- fix(prototype): open one tab per session and never lose a pick ([#282](https://github.com/detailedghost/dg-ai/pull/282))
+
 ## v9.5.0 (2026-12-04)
 
 ### Features

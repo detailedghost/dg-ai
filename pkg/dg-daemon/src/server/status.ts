@@ -3,7 +3,7 @@ import type { WslNetworkingMode } from "@dg/common/node";
 import type { SessionRegistry } from "../session/registry";
 import { describeKeySource, describeUserVersion } from "../utils/key-source";
 
-export const DG_DAEMON_PACKAGE_VERSION = "9.5.0";
+export const DG_DAEMON_PACKAGE_VERSION = "9.6.0";
 
 export type StatusReport = {
 	daemon: "dg-daemon";
