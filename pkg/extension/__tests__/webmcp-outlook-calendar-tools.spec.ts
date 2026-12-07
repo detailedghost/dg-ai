@@ -122,6 +122,25 @@ describe("the Outlook calendar tools", () => {
 			expect(sent[1]?.body).toMatchObject({ ParentFolderIds: [{ __type: "FolderId:#Exchange", Id: "AAMkCal=" }] });
 		});
 
+		it("refuses a name lookup when the folder page does not hold the last folder", async () => {
+			const { run, sent } = setup({
+				FindFolder: messages([
+					{
+						...success,
+						RootFolder: {
+							IncludesLastItemInRange: false,
+							Folders: [{ DisplayName: "Team", FolderClass: "IPF.Appointment", FolderId: { Id: "AAMkCal=" } }],
+						},
+					},
+				]),
+			});
+
+			await expect(run("dg_outlook_calendar_list", { ...RANGE, calendar: "Team" })).rejects.toThrow(
+				"The mailbox has more than 1000 folders, so the calendar name cannot be checked.",
+			);
+			expect(sent.map((call) => call.action)).toEqual(["FindFolder"]);
+		});
+
 		it("ignores a mail folder that has the name of the calendar", async () => {
 			const { run } = setup({
 				FindFolder: messages([

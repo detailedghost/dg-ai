@@ -185,7 +185,10 @@ export async function findNamedFolder(
 		},
 		signal,
 	);
-	const found = list(record(record(response).RootFolder).Folders).filter(
+	const root = record(record(response).RootFolder);
+	if (root.IncludesLastItemInRange === false)
+		throw new Error(`The mailbox has more than ${FOLDER_PAGE} folders, so the ${noun} name cannot be checked.`);
+	const found = list(root.Folders).filter(
 		(folder) =>
 			record(folder).DisplayName === name &&
 			(folderClass === undefined || text(record(folder).FolderClass).startsWith(folderClass)),
