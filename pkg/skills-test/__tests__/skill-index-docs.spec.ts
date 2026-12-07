@@ -60,10 +60,16 @@ const MERGE_SKILLS = ["land"] as const;
 
 const CLIPBOARD_SKILLS = ["format", "standup"] as const;
 
+const CLOCKOUT_SKILLS = ["clockout"] as const;
+
 const ADR_SKILLS = ["adr"] as const;
 
 describe("skill indexes list every ADR skill", () => {
 	indexTests("ADR", ADR_SKILLS);
+});
+
+describe("skill indexes list every clockout skill", () => {
+	indexTests("clockout", CLOCKOUT_SKILLS);
 });
 
 describe("skill indexes list every clipboard skill", () => {
@@ -87,7 +93,7 @@ describe("skill indexes list every Wave 4 skill", () => {
 
 	test("docs/DEVELOPER.md lists the retired skills for deletion at cutover", () => {
 		const developer = readRepoFile("docs", "DEVELOPER.md").replace(/\s+/g, " ");
-		for (const name of ["viz", "review", "lineage", "clockout"])
+		for (const name of ["viz", "review", "lineage"])
 			expect(developer).toContain(`\`${name}\``);
 		expect(developer).toContain("retired, not ported");
 		expect(developer).toContain("Delete their local copies at the manual cutover.");

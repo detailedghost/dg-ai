@@ -95,6 +95,7 @@ Claude Code also accepts the bare `/<name>`.
 | `bg` | Run a task in the background; `dg bg` tracks the jobs |
 | `clipboard-img` | Save the clipboard image as a PNG |
 | `cls` | Close out a git worktree and return to the main repo |
+| `clockout` | Plan a Clockify week from Outlook and GitHub, then apply, verify and submit it after your approval; `dg clockout` |
 | `db` | Query PostgreSQL and Snowflake with read-safe defaults; `dg db` |
 | `doctor` | Check what the dg skills need and walk through the fixes; `dg doctor` |
 | `eli5` | Explain a concept, file, error, or codebase as if the reader is five |

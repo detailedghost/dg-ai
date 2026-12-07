@@ -47,6 +47,7 @@ binaries. The skills-root README itself is not installed.
 | `jot/` | Save a short note or a session handoff (`dg jot`) |
 | `bg/` | Run a task in the background and track the jobs (`dg bg`) |
 | `cls/` | Close out a git worktree and return to the main repo |
+| `clockout/` | Plan, apply, verify and submit a weekly Clockify timesheet from Outlook and GitHub evidence (`dg clockout`) |
 | `stat/` | Show this session's in-flight work, status, and ETA in one table |
 | `sniff/` | Inventory what an app needs before it can run (`dg sniff`) |
 | `nope/` | Reset to the correct file-search defaults and record a feedback note |

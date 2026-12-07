@@ -676,8 +676,9 @@ Wave 6 adds `pw`. The CLI commands are `dg pw` and `dg pw-code`.
 `doctor pw` reports the browser in one line and `doctor pw-code` warns when an
 allow rule covers `pw-code`. Smoke only with `PW_E2E=1`, never on a shared desktop.
 
-The legacy `viz`, `review`, `lineage`, and `clockout` skills are retired, not
-ported. Delete their local copies at the manual cutover.
+The legacy `viz`, `review`, and `lineage` skills are retired, not ported.
+Delete their local copies at the manual cutover. The legacy `clockout` skill
+is replaced by `/dg:clockout`.
 
 ## Cross-package integration checklist
 
