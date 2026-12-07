@@ -82,6 +82,7 @@ describe("the Outlook calendar tools", () => {
 				Paging: { __type: "CalendarPageView:#Exchange", StartDate: "2026-12-07T00:00:00.000Z", EndDate: "2026-12-14T00:00:00.000Z", MaxEntriesReturned: 25 },
 			});
 			expect(sent[0]?.body).not.toHaveProperty("CalendarView");
+			expect(JSON.stringify(sent[0]?.body)).toContain('"FieldURI":"MyResponseType"');
 			expect(result.events).toEqual([
 				{
 					id: "AAMkEvent2=",

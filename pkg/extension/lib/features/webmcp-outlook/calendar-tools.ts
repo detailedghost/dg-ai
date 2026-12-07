@@ -29,7 +29,7 @@ const DAY_MS = 86_400_000;
 const MAX_RANGE_DAYS = 366;
 const SEARCH_SCAN = 200;
 const RESPONSES = { accept: "AcceptItem", tentative: "TentativelyAcceptItem", decline: "DeclineItem" } as const;
-const SHAPE_FIELDS = ["Subject", "Start", "End", "EnhancedLocation", "Organizer", "IsAllDayEvent", "ResponseType", "RequiredAttendees", "OptionalAttendees"];
+const SHAPE_FIELDS = ["Subject", "Start", "End", "EnhancedLocation", "Organizer", "IsAllDayEvent", "MyResponseType", "RequiredAttendees", "OptionalAttendees"];
 const LOCATION_TYPE = "EnhancedLocation:#Exchange";
 const SEND_ALL = "SendToAllAndSaveCopy";
 
