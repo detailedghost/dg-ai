@@ -215,6 +215,28 @@ describe("prototype serve", () => {
 		expect(existsSync(paths.selection)).toBe(true);
 	});
 
+	test("answers 409 to a browser request that sends no page token", async () => {
+		const { url, paths } = await serve();
+		const response = await fetch(`${url}/prototype-decision`, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"Sec-Fetch-Site": "same-origin",
+				"Sec-Fetch-Mode": "cors",
+			},
+			body: JSON.stringify({ action: "confirm", variant: "A" }),
+		});
+		expect(response.status).toBe(409);
+		expect(existsSync(paths.selection)).toBe(false);
+	});
+
+	test("serves the current reload token inside the page", async () => {
+		const { url } = await serve();
+		const { token } = (await (await fetch(`${url}/prototype-reload`)).json()) as { token: string };
+		const html = await (await fetch(url)).text();
+		expect(html).toContain(JSON.stringify(token));
+	});
+
 	describe("cross-site protection", () => {
 		const valid = {
 			"Content-Type": "application/json",

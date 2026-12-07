@@ -27,6 +27,7 @@ import {
 import { runServe } from "./serve";
 import { rememberAccess } from "./signin";
 import {
+	loadLastSentinelDir,
 	loadState,
 	openInBrowser,
 	runUi,
@@ -247,10 +248,16 @@ async function runNamed(command: string, argv: string[]): Promise<number> {
 	}
 	if (command === "confirm" && !flags.selftest) assertNotSelftestName(name);
 	const targetName = flags.selftest ? `${name}-selftest` : name;
+	const stoppedDir =
+		command === "status" && !session && !flags.selftest
+			? loadLastSentinelDir(name)
+			: undefined;
 	const paths =
 		session && !flags.selftest
 			? sentinelPaths(session.sentinelDir)
-			: locate(targetName, flags);
+			: stoppedDir
+				? sentinelPaths(stoppedDir)
+				: locate(targetName, flags);
 	switch (command) {
 		case "wait": {
 			remember(paths.dir, flags);

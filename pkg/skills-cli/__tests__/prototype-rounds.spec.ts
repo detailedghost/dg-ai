@@ -160,4 +160,36 @@ describe("prototype rounds in one chain", () => {
 		const rejected = JSON.parse((await cli(["status", "rounds", "--json"], cwdA).done).stdout);
 		expect(rejected.claimed).toMatchObject({ status: "rejected", notes: "no", round: 2 });
 	});
+
+	test("a waiter from a stopped session exits superseded and cannot claim the restarted session", async () => {
+		const first = cli(["ui", manifest("r1"), "--light", "--no-open", `--port=${freePort()}`, "--timeout=60"], cwdA);
+		const old = await until(() => readState("rounds"));
+		await cli(["stop", "rounds"], cwdB).done;
+		await until(() => (readState("rounds") === undefined ? true : undefined));
+		const second = cli(["ui", manifest("r2"), "--light", "--no-open", `--port=${freePort()}`, "--timeout=60"], cwdB);
+		const fresh = await until(() => {
+			const state = readState("rounds");
+			return state && state.pid !== old.pid ? state : undefined;
+		});
+		expect(fresh.round).toBe(1);
+
+		const older = await first.done;
+		expect(JSON.parse(older.stdout)).toEqual({ status: "superseded" });
+		expect(older.exitCode).toBe(125);
+		expect(readState("rounds")?.pid).toBe(fresh.pid);
+
+		await decide(fresh.port, { action: "confirm", variant: "B", notes: "" });
+		expect(JSON.parse((await second.done).stdout)).toEqual({ status: "ok", variant: "B", notes: "" });
+	});
+
+	test("status from another cwd still reports the pick after a no-notes approve stops the session", async () => {
+		const first = cli(["ui", manifest("r1"), "--light", "--no-open", `--port=${freePort()}`, "--timeout=60"], cwdA);
+		const session = await until(() => readState("rounds"));
+		await decide(session.port, { action: "confirm", variant: "A", notes: "" });
+		await first.done;
+		expect(readState("rounds")).toBeUndefined();
+		const status = JSON.parse((await cli(["status", "rounds", "--light", "--json"], cwdB).done).stdout);
+		expect(status.status).toBe("A");
+		expect(status.claimed).toMatchObject({ status: "ok", variant: "A", round: 1 });
+	});
 });

@@ -2,7 +2,11 @@ export function scriptSafeJson(value: unknown): string {
 	return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-export function injectScript(name: string, tools: unknown): string {
+export function injectScript(
+	name: string,
+	tools: unknown,
+	reloadToken?: string,
+): string {
 	return `<script>
 (function() {
   try {
@@ -51,7 +55,7 @@ export function injectScript(name: string, tools: unknown): string {
   var _NOT_SAVED = 'Your pick was not saved. Try again.';
   var _STALE = 'This page is out of date. Reloading. Your pick was not saved.';
   var _DECISION_BUTTONS = '#protobar button, #proto-decision-bar button, form[action="/prototype-decision"] button';
-  var _reloadToken = null;
+  var _reloadToken = ${scriptSafeJson(reloadToken ?? null)};
   var _stopped = false;
   var _disabledByBanner = [];
   var _noteKey = '_proto_note:' + ${scriptSafeJson(name)};

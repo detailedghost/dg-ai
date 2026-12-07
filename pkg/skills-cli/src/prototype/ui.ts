@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -34,6 +35,7 @@ export interface UiState {
 	light: boolean;
 	series?: boolean;
 	round?: number;
+	sessionId?: string;
 	prototype?: string;
 	labels?: Record<string, string>;
 	recordDir?: string;
@@ -72,6 +74,22 @@ export function loadState(name: string): UiState | undefined {
 	const path = statePathFor(name);
 	try {
 		return JSON.parse(readFileSync(path, "utf8")) as UiState;
+	} catch {
+		return undefined;
+	}
+}
+
+function lastPathFor(name: string): string {
+	return insideStateDirectory(name, ".last.json");
+}
+
+/** The sentinel directory of a stopped session, so its kept pick stays reachable from any cwd. */
+export function loadLastSentinelDir(name: string): string | undefined {
+	try {
+		const parsed: unknown = JSON.parse(readFileSync(lastPathFor(name), "utf8"));
+		return parsed && typeof parsed === "object" && "sentinelDir" in parsed && typeof parsed.sentinelDir === "string"
+			? parsed.sentinelDir
+			: undefined;
 	} catch {
 		return undefined;
 	}
@@ -164,6 +182,10 @@ function stopSession(state: UiState): void {
 	for (const path of [statePathFor(state.name), state.htmlPath])
 		rmSync(path, { force: true });
 	clearSentinels(state.sentinelDir, ".claimed");
+	writeFileSync(
+		lastPathFor(state.name),
+		`${JSON.stringify({ sentinelDir: state.sentinelDir })}\n`,
+	);
 }
 
 function finish(result: WaitResult, state: UiState): number {
@@ -198,7 +220,11 @@ export async function waitSession(
 				round: state.round ?? 1,
 				superseded: () => {
 					const current = loadState(state.name);
-					return current !== undefined && (current.round ?? 1) !== (state.round ?? 1);
+					return (
+						current !== undefined &&
+						(current.sessionId !== state.sessionId ||
+							(current.round ?? 1) !== (state.round ?? 1))
+					);
 				},
 			},
 		),
@@ -258,9 +284,9 @@ export async function runUi(argv: string[]): Promise<number> {
 			round: (existing.round ?? 1) + 1,
 		};
 		saveState(state);
+		bumpReloadToken(existing.sentinelDir);
 		clearSentinels(existing.sentinelDir);
 		writeFileSync(existing.htmlPath, html);
-		bumpReloadToken(existing.sentinelDir);
 	} else {
 		state = await startSession(key, html, flags, described);
 	}
@@ -297,8 +323,10 @@ async function startSession(
 		light: flags.light,
 		series: flags.series,
 		round: 1,
+		sessionId: randomUUID(),
 		...described,
 	};
+	rmSync(lastPathFor(key), { force: true });
 	saveState(state);
 	if (!flags.noOpen && !(await tryOpen(`http://127.0.0.1:${port}/`)))
 		process.stderr.write(

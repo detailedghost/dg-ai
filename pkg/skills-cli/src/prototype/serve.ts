@@ -40,10 +40,11 @@ export function injectIntoHtml(
 	raw: string,
 	name: string,
 	tools: unknown,
+	reloadToken?: string,
 ): string {
 	const source = sharedIcons();
 	const icons = source ? `<script>\n${source}</script>\n` : "";
-	const script = injectScript(name, tools);
+	const script = injectScript(name, tools, reloadToken);
 	const head = raw.includes("<head>")
 		? raw.replace("<head>", `<head>\n${FAVICON_LINK}\n${icons}`)
 		: raw;
@@ -142,10 +143,13 @@ function recorded(target: SentinelPaths): Response {
 function recordDecision(
 	paths: SentinelPaths,
 	body: Record<string, unknown>,
+	fromBrowser: boolean,
 ): Response {
+	const sent = typeof body.reloadToken === "string" ? body.reloadToken : undefined;
 	if (
-		typeof body.reloadToken === "string" &&
-		body.reloadToken !== readToken(paths)
+		sent === undefined
+			? fromBrowser
+			: sent !== readToken(paths)
 	)
 		return Response.json(
 			{ error: "stale page: reload and try again" },
@@ -260,7 +264,11 @@ export async function startServer(
 				}
 				if (!body || typeof body !== "object" || Array.isArray(body))
 					return Response.json({ error: "Invalid JSON" }, { status: 400 });
-				return recordDecision(paths, body as Record<string, unknown>);
+				return recordDecision(
+					paths,
+					body as Record<string, unknown>,
+					req.headers.has("sec-fetch-mode"),
+				);
 			}
 			if (req.method !== "GET")
 				return new Response("Method Not Allowed", { status: 405 });
@@ -274,7 +282,12 @@ export async function startServer(
 			if (url.pathname === "/prototype-changes") return readChanges(paths);
 			try {
 				return new Response(
-					injectIntoHtml(readFileSync(htmlFile, "utf8"), name, tools),
+					injectIntoHtml(
+						readFileSync(htmlFile, "utf8"),
+						name,
+						tools,
+						readToken(paths),
+					),
 					{ headers: { "Content-Type": "text/html; charset=utf-8" } },
 				);
 			} catch (error) {
