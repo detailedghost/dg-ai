@@ -81,8 +81,8 @@ group, until the human hands you a tab from the extension popup.
   except PHI-flagged ones. When the task is done and the tabs are no longer
   needed, run `dg pw --ext close --group`. A kept group that no session takes
   back for 7 days is closed by the extension. The first visit to each new site opens the allow popup. The
-  popup has a PHI checkbox: a flagged site refuses `snapshot`, `screenshot` and the
-  other page data verbs for the rest of the session. A site in `pw.phi_sites` does
+  popup offers "Allow (PHI: no page reads)": a site allowed that way refuses `snapshot`,
+  `screenshot` and the other page data verbs for as long as the grant lasts. A site in `pw.phi_sites` does
   the same for good. `eval` and the storage writes never open the
   popup; on a site that is not allowed yet they refuse, so run a navigation or
   read verb first.
