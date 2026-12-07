@@ -533,6 +533,7 @@ job model.
 
 ### Start at login
 
+`dg install` runs `dg autostart install` for you; pass `--no-autostart` to skip it.
 `dg autostart install` starts the daemon each time you log in. `dg autostart
 status` reports the unit and `dg autostart remove` takes it away. `status --json`
 prints one JSON line. The first `dg job enable` at a terminal asks one time to

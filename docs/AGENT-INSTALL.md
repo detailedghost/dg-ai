@@ -61,6 +61,12 @@ On Windows PowerShell:
 ```
 
 `dg install --cli-only` does the same from an installed `dg`.
+
+Both the default and the CLI-only install register the dg daemon to start at login
+and start it at once, on Linux, macOS and Windows. The install output names the
+mechanism, or `autostart: unavailable: <reason>` with the manual command
+`dg autostart install`. An agent needs no `dg agent start` after a reboot. To opt
+out, add `--no-autostart` (`-NoAutostart` on Windows) or set `DG_AUTOSTART=0`.
 Combined with `--codex` (`-Codex`), only
 the skills that do not declare `requires: [extension]` reach `$CODEX_HOME/skills`.
 

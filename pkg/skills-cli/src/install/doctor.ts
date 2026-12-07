@@ -1,6 +1,9 @@
 import { existsSync } from "node:fs";
 import {
+	type AutostartDeps,
 	activeVersions,
+	autostartInstalled,
+	defaultAutostartDeps,
 	formatMegabytes,
 	listDgPluginVersions,
 	planPluginCachePrune,
@@ -62,8 +65,21 @@ async function layoutCheck(ctx: DoctorContext): Promise<CheckResult> {
 	return warn(lines.join("\n"), layoutFix(plan.steps));
 }
 
+export function daemonAutostartCheck(deps: () => AutostartDeps = defaultAutostartDeps): DoctorCheck {
+	return {
+		id: "daemon-autostart",
+		run(ctx) {
+			const kind = autostartInstalled(deps(), ctx.paths, "dg-daemon");
+			return kind
+				? ok(`the dg daemon starts at login (${kind})`)
+				: warn("the dg daemon does not start at login", "dg autostart install");
+		},
+	};
+}
+
 export const installChecks: DoctorCheck[] = [
 	skillFilesCheck(["pw"]),
+	daemonAutostartCheck(),
 	{
 		id: "cli-binary",
 		run(ctx) {

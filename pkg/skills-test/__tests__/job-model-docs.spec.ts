@@ -342,7 +342,8 @@ describe("jobs SKILL.md", () => {
 		);
 		expect(text).toMatch(/does not answer the login unit question of `job enable`/);
 		expect(text).toContain("`enable` with no terminal only prints the hint");
-		expect(text).toMatch(/There is no autostart for the dg daemon itself[^.]*`dg autostart install`/);
+		expect(text).toMatch(/`dg install` registers the daemon login unit by default[^.]*`--no-autostart`/);
+		expect(text).toMatch(/do not run `dg autostart install` on your own/);
 		expect(text).toContain("(for example `bot`)");
 	});
 });

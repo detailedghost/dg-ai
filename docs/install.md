@@ -39,6 +39,23 @@ That stages the extension and prints the **Load unpacked** steps. Re-run
 skipped. (Building the extension from source with `--local` needs
 [Bun](https://bun.sh).)
 
+**The dg daemon starts at login by default.** A default or `--cli-only` install
+registers the daemon login unit for this OS (a systemd user unit on Linux, a
+LaunchAgent on macOS, a Task Scheduler task on Windows) and starts the daemon at
+once, so `dg agent start` is not needed after a reboot. Install prints the
+mechanism, for example `autostart installed (systemd): the dg daemon starts at login`.
+When the OS has no usable service manager, for example WSL without systemd,
+install still succeeds and prints
+`autostart: unavailable: <reason>; run dg autostart install to retry`. A running daemon
+that the service manager does not own is left alone; install prints the
+`dg daemon restart` hand over line. Run install again any time: it keeps one unit.
+`dg autostart status` reports the unit, `dg doctor install` warns when it is missing,
+and `dg autostart remove` takes it away.
+
+To opt out, pass `--no-autostart` to `dg install` (the bootstrap scripts accept
+`--no-autostart` and `-NoAutostart` and pass it on), or set `DG_AUTOSTART=0`.
+`--agent-only` and `--skills-only` installs never register the daemon.
+
 `dg` is the only command. Every command runs as `dg <command>`: `dg pw`, `dg phone`,
 `dg job`, `dg doctor`. Run `dg --help` for the list. Two groups share verbs, so
 these verbs keep a group name:

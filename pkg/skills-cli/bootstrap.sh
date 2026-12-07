@@ -34,6 +34,7 @@ AGENT_ONLY="${DG_AGENT_ONLY:-0}"
 NO_CLI="${DG_SKILLS_NO_CLI:-0}"
 INSTALL_CODEX="${DG_INSTALL_CODEX:-0}"
 CHAT_ONLY=0
+NO_AUTOSTART=0
 DEST_ARG=""
 VERSION_ARG=""
 while [ "$#" -gt 0 ]; do
@@ -43,6 +44,7 @@ while [ "$#" -gt 0 ]; do
     --agent-only) AGENT_ONLY=1 ;;
     --chat-only) CHAT_ONLY=1 ;;
     --no-cli) NO_CLI=1 ;;
+    --no-autostart) NO_AUTOSTART=1 ;;
     --codex) INSTALL_CODEX=1 ;;
     --dest=*) DEST_ARG=${1#--dest=} ;;
     --dest)
@@ -640,6 +642,7 @@ install_args=""
 [ "${CLI_ONLY}" = "1" ] && install_args=" --cli-only"
 [ "${AGENT_ONLY}" = "1" ] && install_args=" --agent-only"
 [ -n "${PINNED_VERSION}" ] && install_args="${install_args} --version ${PINNED_VERSION}"
+[ "${NO_AUTOSTART}" = "1" ] && install_args="${install_args} --no-autostart"
 
 if [ "${CLI_ONLY}" != "1" ] && [ "${AGENT_ONLY}" != "1" ]; then
   echo "Setting up the dg-ai-extension..."

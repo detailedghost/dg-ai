@@ -4,13 +4,13 @@ import { programCommand } from "@dg/common/node/program";
 /** Long enough for `phone refresh` to stop a listener and start its replacement. */
 const REFRESH_TIMEOUT_MS = 8_000;
 
-function stderrText(stderr: unknown): string {
+export function stderrText(stderr: unknown): string {
 	if (typeof stderr === "string") return stderr;
 	if (stderr instanceof Uint8Array) return new TextDecoder().decode(stderr);
 	return "";
 }
 
-function lastLine(text: string): string {
+export function lastLine(text: string): string {
 	return text
 		.split("\n")
 		.map((line) => line.trim())
