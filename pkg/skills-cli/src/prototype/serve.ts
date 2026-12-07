@@ -204,16 +204,22 @@ function recordDecision(
 	return recorded(target);
 }
 
+const LOOPBACK_ORIGINS = ["localhost", "127.0.0.1", "[::1]"];
+const LOOPBACK_HOSTS = new Set(LOOPBACK_ORIGINS);
+
+function hostName(hostHeader: string): string {
+	const trimmed = hostHeader.trim().toLowerCase();
+	if (trimmed.startsWith("["))
+		return trimmed.slice(0, trimmed.indexOf("]") + 1);
+	return trimmed.split(":")[0] ?? "";
+}
+
 function rejectCrossSite(req: Request, port: number): Response | undefined {
 	const origin = req.headers.get("origin");
-	if (
-		origin !== null &&
-		origin !== `http://localhost:${port}` &&
-		origin !== `http://127.0.0.1:${port}`
-	)
+	if (origin !== null && !LOOPBACK_ORIGINS.some((name) => origin === `http://${name}:${port}`))
 		return Response.json({ error: "Forbidden origin" }, { status: 403 });
 	const site = req.headers.get("sec-fetch-site");
-	if (site !== "same-origin" && site !== "none")
+	if (site === null ? origin === null : site !== "same-origin" && site !== "none")
 		return Response.json({ error: "Forbidden request" }, { status: 403 });
 	const type = (req.headers.get("content-type") ?? "")
 		.split(";")[0]
@@ -239,8 +245,7 @@ export async function startServer(
 		port,
 		async fetch(req) {
 			const url = new URL(req.url);
-			const host = (req.headers.get("host") ?? "").split(":")[0];
-			if (host !== "localhost" && host !== "127.0.0.1")
+			if (!LOOPBACK_HOSTS.has(hostName(req.headers.get("host") ?? "")))
 				return new Response("Forbidden", { status: 403 });
 
 			if (req.method === "POST" && url.pathname === "/prototype-decision") {

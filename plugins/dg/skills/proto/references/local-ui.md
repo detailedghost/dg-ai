@@ -111,7 +111,7 @@ A page served by `prototype serve` or `prototype ui` skips this step. The server
 
 - A running `prototype wait` (and `prototype ui`, which waits) writes its pid to `<sandbox>/.waiter` and removes it on exit. A dead pid counts as no waiter.
 - `dg prototype status <chain>` prints `waiter: none; run: dg prototype wait <chain> --json` on stderr when no waiter is alive. `--json` adds `"waiter": {"pid": N}` or `"waiter": null`. `--require-waiter` exits 1 when no waiter is alive.
-- The `prototype serve` banner prints the same `waiter:` line.
+- The `prototype serve` banner prints the same `waiter:` line. The decision endpoint accepts `localhost`, `127.0.0.1`, and `[::1]` as Host and as Origin on the server's port, whichever one the tab uses, and refuses any other Host or Origin.
 - A pick that lands with no live waiter makes the page say "No agent is listening; tell your agent to check." The tab stays open. Every endpoint reply, the `status` action included, carries `waiter`; a pick answers `{"ok": true, "waiter": false}`.
 
 The RETURN contract for a builder subagent that mounts or serves a prototype: it blocks on `dg prototype wait <chain> --json` itself, or it returns the required field `wait: dg prototype wait <chain> --json`. The main loop must arm a background `dg prototype wait <chain> --json` before it reports the prototype live, then run `dg prototype status <chain> --require-waiter` and treat a non-zero exit as a bug. Never tell a builder "do not wait for the pick" without asking for the `wait:` field. If neither side can block right now, say so and give the exact `dg prototype wait <chain> --json` command in the handoff, the same way an AFK handoff does below.
@@ -144,7 +144,7 @@ dg prototype status <chain>
 dg prototype wait <chain> --timeout=1
 ```
 
-The second command consumes the decision. Use `prototype status <name>` with no session only for a hand-wired page.
+The second command consumes the decision. After a claim, `status <chain> --json` keeps reporting it for that round: `status` is the variant (or `rejected`, `more`), `decision` is its kind, and `claimed` holds `status`, `variant`, `notes`, `round`, and `claimedAt`. It reads `pending` again once the next round starts. Use `prototype status <name>` with no session only for a hand-wired page.
 
 **A claimed pick is the user's decision; act on it with no confirmation question.** The sentinel is the user's real input by construction — nothing a human did not click or type reaches it (`confirm --selftest` writes to `<name>-selftest`, never `<name>`; see local-build.md). Do not re-ask "did you mean to pick B?" once `wait` or `status` reports it. The only reliability work is getting a real pick noticed at all, which "Someone must end up waiting" above and `--require-pending` exist for.
 
@@ -173,7 +173,7 @@ At the pick step, read the result of `prototype wait <name> --json`:
 - Reject: rework the same round.
 - `more`, with or without a note: build N new variants, with keys that continue from the last round. A note steers them and never lowers the count. With `-o`, build one per name unless the note says otherwise. Show them in a new round on the same tab, and offer the previous round as context.
 
-**Same tab across rounds.** With `prototype ui`, one chain is one server, one port, and one tab. Give every round the same chain key (the plan `slug`, or the manifest's chain value). To run round N+1, write its plan and run `prototype ui` again. It reuses the running server, bumps the reload token, and the open tab reloads in place. It opens no new tab and blocks for the next decision. After an approve with notes, the tab shows "Building the next round from `<key>`" and keeps polling. To end the chain, approve with no notes (the tab closes and the server stops) or run `prototype stop <chain>`. Do not start a second server for a later round.
+**Same tab across rounds.** With `prototype ui`, one chain is one server, one port, and one tab. Give every round the same chain key (the plan `slug`, or the manifest's chain value). To run round N+1, write its plan and run `prototype ui` again. It reuses the running server, bumps the reload token, and the open tab reloads in place. It opens no new tab and blocks for the next decision. After an approve with notes, the tab shows "Building the next round from `<key>`" and keeps polling. To end the chain, approve with no notes (the tab closes and the server stops) or run `prototype stop <chain>`. Do not start a second server for a later round. The newest `ui` run owns the chain. An older `ui` or session `wait` process still blocked on it exits with `{"status":"superseded"}` and exit 125, and claims nothing, so the new waiter gets the pick and the record's round count stays right. The record directory stays the one the first round chose, so a round started from another directory still appends to the same `accepted.json`. `path`, `confirm`, and the other sentinel commands given a chain key use the session's directories, never a per-process scratch bucket.
 
 **Storage and `lineage.md`.** Keep each round in its own folder in the prototype's sandbox:
 

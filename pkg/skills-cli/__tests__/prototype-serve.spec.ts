@@ -386,4 +386,55 @@ describe("prototype serve", () => {
 		expect(idle).toBe(true);
 		await expect(fetch(`${url}/prototype-state`)).rejects.toThrow();
 	});
+
+	describe("loopback guard", () => {
+		const send = async (host: string, headers: Record<string, string>) => {
+			const { url } = await serve();
+			const port = new URL(url).port;
+			return fetch(`${url}/prototype-decision`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Host: host.replace("PORT", port),
+					...Object.fromEntries(
+						Object.entries(headers).map(([k, v]) => [k, v.replace("PORT", port)]),
+					),
+				},
+				body: JSON.stringify({ action: "more", selftest: true }),
+			});
+		};
+
+		test.each(["localhost", "127.0.0.1", "[::1]"])(
+			"accepts %s when Host and Origin agree and the browser sends no fetch metadata",
+			async (name) => {
+				const response = await send(`${name}:PORT`, { Origin: `http://${name}:PORT` });
+				expect(response.status).toBe(200);
+			},
+		);
+
+		test("accepts a same-origin 127.0.0.1 post", async () => {
+			const response = await send("127.0.0.1:PORT", {
+				Origin: "http://127.0.0.1:PORT",
+				"Sec-Fetch-Site": "same-origin",
+			});
+			expect(response.status).toBe(200);
+		});
+
+		test("refuses a foreign origin", async () => {
+			const response = await send("127.0.0.1:PORT", { Origin: "http://evil.example" });
+			expect(response.status).toBe(403);
+		});
+
+		test("refuses a rebound Host name", async () => {
+			const response = await send("evil.example:PORT", { Origin: "http://evil.example:PORT" });
+			expect(response.status).toBe(403);
+		});
+
+		test("refuses cross-site fetch metadata and a post with no origin signal", async () => {
+			expect(
+				(await send("127.0.0.1:PORT", { Origin: "http://127.0.0.1:PORT", "Sec-Fetch-Site": "cross-site" })).status,
+			).toBe(403);
+			expect((await send("127.0.0.1:PORT", {})).status).toBe(403);
+		});
+	});
 });

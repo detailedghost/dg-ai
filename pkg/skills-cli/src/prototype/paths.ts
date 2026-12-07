@@ -19,6 +19,7 @@ export interface SentinelPaths {
 	source: string;
 	url: string;
 	waiter: string;
+	claimed: string;
 }
 
 export function assertProtoName(name: string): string {
@@ -110,5 +111,6 @@ export function sentinelPaths(dir: string): SentinelPaths {
 		source: join(dir, ".source"),
 		url: join(dir, ".url"),
 		waiter: join(dir, ".waiter"),
+		claimed: join(dir, ".claimed"),
 	};
 }

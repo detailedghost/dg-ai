@@ -21,7 +21,7 @@ import {
 import { type WaitResult, printWait, wait, waitExitCode } from "./sentinels";
 
 const SERVER_START_MS = 10_000;
-const STALE_SENTINELS = [".selection", ".reject", ".more", ".notes", ".decision", ".url"];
+const STALE_SENTINELS = [".selection", ".reject", ".more", ".notes", ".decision", ".url", ".claimed"];
 const BOUND_LINE = /^prototype-serve: http:\/\/127\.0\.0\.1:(\d+)\//;
 
 export interface UiState {
@@ -33,6 +33,7 @@ export interface UiState {
 	port: number;
 	light: boolean;
 	series?: boolean;
+	round?: number;
 	prototype?: string;
 	labels?: Record<string, string>;
 	recordDir?: string;
@@ -192,6 +193,13 @@ export async function waitSession(
 			timeoutSec,
 			target && acceptanceHook(target),
 			(claimed) => printWait(claimed, true),
+			{
+				round: state.round ?? 1,
+				superseded: () => {
+					const current = loadState(state.name);
+					return current !== undefined && (current.round ?? 1) !== (state.round ?? 1);
+				},
+			},
 		),
 		state,
 	);
@@ -238,11 +246,20 @@ export async function runUi(argv: string[]): Promise<number> {
 	const existing = loadState(key);
 	let state: UiState;
 	if (existing && isPidAlive(existing.pid)) {
+		state = {
+			...existing,
+			...described,
+			recordDir:
+				existing.recordDir && existing.prototype === described.prototype
+					? existing.recordDir
+					: described.recordDir,
+			series: flags.series,
+			round: (existing.round ?? 1) + 1,
+		};
+		saveState(state);
 		clearSentinels(existing.sentinelDir);
 		writeFileSync(existing.htmlPath, html);
 		bumpReloadToken(existing.sentinelDir);
-		state = { ...existing, ...described, series: flags.series };
-		saveState(state);
 	} else {
 		state = await startSession(key, html, flags, described);
 	}
@@ -278,6 +295,7 @@ async function startSession(
 		port,
 		light: flags.light,
 		series: flags.series,
+		round: 1,
 		...described,
 	};
 	saveState(state);
