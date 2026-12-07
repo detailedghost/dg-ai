@@ -9,6 +9,8 @@ One verb for "do this work in the background and let me keep going." The work ru
 
 The mechanism differs by runtime. `/dg:bg` picks it for you: detect the runtime, classify the task, launch on the matching primitive, tell the user how to check back.
 
+**Claude Code** (you have the Agent and Workflow tools): skip the CLI block below and read [references/claude-code.md](references/claude-code.md) now. Claude Code never starts a background job through the dg CLI. It uses background Bash, a background Agent, or the Workflow tool.
+
 First run: the block installs the CLI when it is missing. It prints an upgrade hint when the CLI is too old. Each Bash call works alone:
 
 ```bash
@@ -34,7 +36,7 @@ If a step fails, run dg doctor bg proxy stat.
 
 Everything up to a flag is the task. It is either a natural-language task ("investigate the flaky auth test and summarize the cause") or a literal shell command ("npx nx test web").
 
-Managing a launched job (see [references/job-management.md](references/job-management.md)):
+Managing a launched CLI job, for other agents only (see [references/job-management.md](references/job-management.md)):
 
 - `dg bg cancel <id>` (alias `dg bg kill <id>`) stops a running background job.
 - `dg bg update <id> '<context>'` feeds more context into an in-flight or finished agentic job.
@@ -45,10 +47,10 @@ Managing a launched job (see [references/job-management.md](references/job-manag
 **1. Classify the task:**
 
 - **A: Shell command or long process.** A build, test run, script, or data pull. It has a command line and an exit code.
-- **B: Agentic task.** It needs a model to reason, read code, edit, or investigate. It reads as an instruction, not a command.
-- **C: Multi-agent orchestration.** Several roles with dependencies or waves (fan-out, then synthesis). Rare. Most big tasks are still one background agent.
+- **B: One-shot agentic task.** One agent does one pass: read, investigate, answer, or make one contained edit. It reads as an instruction, not a command.
+- **C: Multi-step work.** Two or more steps or roles: build then review, investigate then fix, a fan-out then a synthesis, or a loop until a check passes. Each step is its own stage.
 
-Classification is automatic. Shape and consent are separate. The shape (A, B, or C) comes from the task. For class C, typing `/dg:bg <task>` is the opt-in to a Workflow, because these instructions tell the agent to call Workflow. This matches the Workflow tool rule: the user invoked a skill or slash command whose instructions tell you to call Workflow. Before launch, print one cost line: items x stages x model tier, with a rough token range. Then launch. `-w` forces a Workflow for any class.
+Classification is automatic. Shape and consent are separate. The shape (A, B, or C) comes from the task. When unsure between B and C, choose C. For class C, typing `/dg:bg <task>` is the opt-in to a Workflow, because these instructions tell the agent to call Workflow. This matches the Workflow tool rule: the user invoked a skill or slash command whose instructions tell you to call Workflow. Before launch, print one cost line: items x stages x model tier, with a rough token range. Then launch. `-w` forces a Workflow for any class.
 
 **2. Detect your runtime:**
 
@@ -68,6 +70,6 @@ Classification is automatic. Shape and consent are separate. The shape (A, B, or
 ## Guardrails
 
 - **Do not background what needs a human mid-flight.** No interactive prompts (stdin) and no destructive one-offs the user has not confirmed. Background work runs unattended.
-- **Reversibility first.** Prefer a single background agent or job when the task is not clearly class C. One job is easy to cancel. A fan-out is not. For class C, the cost line is the gate.
+- **Cost line before a Workflow.** Size each stage to its tier and keep fan-out narrow. For class C, the cost line is the gate.
 - **One verb, three substrates.** You pick the mechanism from the task and the runtime. The user types `/dg:bg <task>`.
 - **Wait on the job, never on `pgrep -f`.** To wait for background work, wait on its exit or its output: the task notification, `wait <pid>`, `tail --pid=<known pid>`, `dg bg status <id>`, or a command that exits by itself, such as `gh pr checks --watch`. Never write `until ! pgrep -f "<pattern>"` or `while pgrep -f "<pattern>"`. `pgrep -f` also matches the loop's own command line, so the loop never ends. `/dg:stat` stops these loops.
