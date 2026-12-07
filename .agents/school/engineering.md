@@ -10,3 +10,5 @@
 - [2026-11-20] readLine in @dg/common listens for the line event; rl.question loses a last answer that has no newline under Bun.
 - [2026-11-20] update clears a job from setupDone when a credential source changes (resetSetupOnSourceChange in job-source.ts); refresh then answers 409 until dg job setup runs.
 - [2026-12-04] wl-copy and xclip fork a holder that keeps the pipes open, so run them through runCapture, which returns on exit, never on pipe close.
+- [2026-12-07] agentIdentity is the routing and group-key name; friendlyName is the per-session display name. Show agentDisplayName(x) to people and never key storage on it.
+- [2026-12-07] A new daemon schema step breaks any spec that opens "CURRENT_SCHEMA_VERSION - 1"; pin the step number a spec is about.

@@ -15,6 +15,7 @@ import {
 	PW_EXT_READ_VERBS,
 	PW_EXT_WEBMCP_VERBS,
 	PW_EXT_WRITE_VERBS,
+	agentDisplayName,
 	validateChatFrame,
 } from "@dg/common";
 import { codedPageUrl } from "@dg/pages/chat-marker";
@@ -183,7 +184,7 @@ function pwExtContext({
 }): Omit<PwExtContext, "storeCredential" | "readCredential"> {
 	return {
 		sessionId: bootstrap.sessionId,
-		agentIdentity: bootstrap.agentIdentity,
+		agentIdentity: agentDisplayName(bootstrap),
 		async fetchAsset(assetId) {
 			const response = await stagedAsset(bootstrap, assetId);
 			if (!response.ok) throw new Error("the staged file is not available");
@@ -696,10 +697,15 @@ export function registerDaemonLink(
 	const pendingForgets = new Set<Promise<unknown>>();
 
 	async function bindGroup(bootstrap: SessionAdopt["bootstrap"]): Promise<boolean> {
-		const { sessionId, agentIdentity, groupKey, groupLabel } = bootstrap;
+		const { sessionId, groupKey, groupLabel } = bootstrap;
 		if (groupKey === undefined || groupLabel === undefined) return false;
 		await Promise.allSettled([...pendingForgets]);
-		const tabIds = await agentTabs.bind({ sessionId, agentIdentity, groupKey, groupLabel });
+		const tabIds = await agentTabs.bind({
+			sessionId,
+			agentIdentity: agentDisplayName(bootstrap),
+			groupKey,
+			groupLabel,
+		});
 		try {
 			await sessionControl.adoptSites(sessionId, groupKey);
 		} finally {
@@ -875,12 +881,12 @@ export function registerDaemonLink(
 	function pairingStatus() {
 		const state = client.getConnectionState();
 		const sessions: PairingSession[] = [...bootstrapsBySession.values()].map(
-			({ sessionId, agentIdentity }) => ({
-				sessionId,
-				agentIdentity,
-				connected: state === "connected" && keepaliveEligible.has(sessionId),
-				presence: presenceBySession.get(sessionId),
-				runs: dispatcher.pending(sessionId),
+			(bootstrap) => ({
+				sessionId: bootstrap.sessionId,
+				agentIdentity: agentDisplayName(bootstrap),
+				connected: state === "connected" && keepaliveEligible.has(bootstrap.sessionId),
+				presence: presenceBySession.get(bootstrap.sessionId),
+				runs: dispatcher.pending(bootstrap.sessionId),
 			}),
 		);
 		return {

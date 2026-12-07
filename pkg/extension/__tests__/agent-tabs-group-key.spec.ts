@@ -44,6 +44,85 @@ describe("agent tab group across sessions", () => {
 		expect(fake.tabs.get(tabId)?.groupId).toBeDefined();
 	});
 
+	it("retitles an adopted group with the new session's label", async () => {
+		const { fake, agentTabs, bind, open } = setup();
+		await bind("s1");
+		const { tabId } = await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+
+		await bind("s2", KEY, "teal-fox · psych-now-core");
+
+		const groupId = fake.tabs.get(tabId)?.groupId as number;
+		expect(fake.groups.get(groupId)?.title).toBe("teal-fox · psych-now-core");
+		expect((await agentTabs.list({ sessionId: "s2" })).map((tab) => tab.tabId)).toEqual([tabId]);
+	});
+
+	it("parks an adopted group again under its new label", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("s1");
+		const { tabId } = await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		await bind("s2", KEY, "teal-fox · psych-now-core");
+		await agentTabs.forget({ sessionId: "s2" });
+
+		await bind("s3", KEY, "plum-owl · psych-now-core");
+
+		expect((await agentTabs.list({ sessionId: "s3" })).map((tab) => tab.tabId)).toEqual([tabId]);
+	});
+
+	it("parks only the first session of a key when each session has its own label", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("s1", KEY, "amber-otter · psych-now-core");
+		await bind("s2", KEY, "teal-fox · psych-now-core");
+		const first = await open("s1");
+		await open("s2");
+		await agentTabs.forget({ sessionId: "s1" });
+		await agentTabs.forget({ sessionId: "s2" });
+
+		await bind("s3", KEY, "plum-owl · psych-now-core");
+
+		expect((await agentTabs.list({ sessionId: "s3" })).map((tab) => tab.tabId)).toEqual([first.tabId]);
+	});
+
+	it("keeps the sites of the first session when the second session of the key closes its group", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("s1", KEY, "amber-otter · psych-now-core");
+		await bind("s2", KEY, "teal-fox · psych-now-core");
+		await open("s1");
+		await open("s2");
+
+		expect(await agentTabs.primaryGroupKeyOf("s2")).toBeUndefined();
+		expect(await agentTabs.primaryGroupKeyOf("s1")).toBe(KEY);
+		expect(await agentTabs.closeGroup({ sessionId: "s2" })).toEqual({ closed: 1 });
+	});
+
+	it("keeps a session primary when it binds again after a second session joined its key", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("s1", KEY, "amber-otter · psych-now-core");
+		const first = await open("s1");
+		await bind("s2", KEY, "teal-fox · psych-now-core");
+		await bind("s1", KEY, "amber-otter · psych-now-core");
+		await agentTabs.forget({ sessionId: "s1" });
+
+		await bind("s3", KEY, "plum-owl · psych-now-core");
+
+		expect((await agentTabs.list({ sessionId: "s3" })).map((tab) => tab.tabId)).toEqual([first.tabId]);
+	});
+
+	it("retitles a live group when its session binds again under a new label, and parks it", async () => {
+		const { fake, agentTabs, bind, open } = setup();
+		await bind("s1");
+		const { tabId } = await open("s1");
+
+		await bind("s1", KEY, "amber-otter · psych-now-core");
+
+		const groupId = fake.tabs.get(tabId)?.groupId as number;
+		expect(fake.groups.get(groupId)?.title).toBe("amber-otter · psych-now-core");
+		await agentTabs.forget({ sessionId: "s1" });
+		await bind("s2", KEY, "teal-fox · psych-now-core");
+		expect((await agentTabs.list({ sessionId: "s2" })).map((tab) => tab.tabId)).toEqual([tabId]);
+	});
+
 	it("drops a closed tab from the adopted list", async () => {
 		const { fake, agentTabs, bind, open } = setup();
 		await bind("s1");

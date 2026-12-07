@@ -15,6 +15,7 @@ export function buildAgentMessageFrame(
 export type SessionListEntry = {
 	sessionId: string;
 	agentIdentity: string;
+	friendlyName?: string;
 	role?: "orchestrator" | "agent";
 	workset?: string;
 };

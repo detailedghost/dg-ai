@@ -183,3 +183,16 @@ test("a session-closed frame removes the session from the roster", () => {
 	expect(store.get("session-a")).toBeUndefined();
 	expect(store.list()).toHaveLength(0);
 });
+
+test("a listed session shows its friendly name where the roster shows the agent", () => {
+	const store = createChatSessions();
+	store.applyFrame(
+		buildSessionListFrame([
+			{ sessionId: "session-a", agentIdentity: "claude-orchestrator", friendlyName: "amber-otter" },
+			{ sessionId: "session-b", agentIdentity: "codex" },
+		]),
+	);
+
+	expect(store.get("session-a")?.agentIdentity).toBe("amber-otter");
+	expect(store.get("session-b")?.agentIdentity).toBe("codex");
+});

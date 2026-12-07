@@ -1,9 +1,10 @@
 
-import type {
-	ChatFrame,
-	ProgressState,
-	SessionPresence,
-	SessionRole,
+import {
+	agentDisplayName,
+	type ChatFrame,
+	type ProgressState,
+	type SessionPresence,
+	type SessionRole,
 } from "@dg/common";
 
 export type ChatSessionEntry = {
@@ -34,7 +35,7 @@ export function createChatSessions(): ChatSessions {
 			const existing = roster.get(summary.sessionId);
 			next.set(summary.sessionId, {
 				sessionId: summary.sessionId,
-				agentIdentity: summary.agentIdentity,
+				agentIdentity: agentDisplayName(summary),
 				role: summary.role,
 				workset: summary.workset,
 				presence: summary.presence,
