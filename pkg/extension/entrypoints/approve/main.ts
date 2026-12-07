@@ -6,8 +6,14 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const id = new URLSearchParams(location.search).get("id") ?? "";
 
 async function answer(allow: boolean): Promise<void> {
-	const remember = $<HTMLInputElement>("remember").checked;
-	await browser.runtime.sendMessage({ type: APPROVAL_MSG.answer, id, allow, remember });
+	const kept = allow && $<HTMLInputElement>("remember").checked;
+	await browser.runtime.sendMessage({
+		type: APPROVAL_MSG.answer,
+		id,
+		choice: allow ? "allow" : "deny",
+		scope: kept ? "all" : "session",
+		remember: kept ? "30d" : "session",
+	});
 	window.close();
 }
 

@@ -121,6 +121,8 @@ import { createNavigationHandler } from "./pw-verbs/navigation";
 import { createPageVerbHandler } from "./pw-verbs/page";
 import { createPointerHandler } from "./pw-verbs/pointer";
 import { createStorageVerbHandler } from "./pw-verbs/storage";
+import { denyReasonSuffix } from "./deny-reason";
+import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
@@ -776,6 +778,7 @@ export function createPwExtHandler({
 		nonces: createIdbGrantNonces(),
 		now,
 	}),
+	sharedGrants = createSharedGrants({ storage: api.storage }),
 	enabledBuiltIns = () => storedEnabledBuiltIns(api.storage),
 	thirdPartySites = () => storedThirdPartySites(api.storage),
 	runningThirdParty = () => runningThirdPartyMatches(),
@@ -794,6 +797,7 @@ export function createPwExtHandler({
 	grants?: UnmaskGrants;
 	webmcpGrants?: WebMcpGrants;
 	rememberedWebMcpGrants?: RememberedWebMcpGrants;
+	sharedGrants?: SharedGrants;
 	enabledBuiltIns?: () => Promise<Set<string>>;
 	thirdPartySites?: () => Promise<ThirdPartySites>;
 	runningThirdParty?: () => Promise<string[]>;
@@ -819,7 +823,7 @@ export function createPwExtHandler({
 	};
 	const isStopped = async (sessionId: string) => isHalted(sessionId) || (await control.stopped(sessionId));
 	const asking = new Map<string, Promise<ApprovalAnswer>>();
-	const deniedThrough = new Map<string, number>();
+	const deniedThrough = new Map<string, { verb: number; reason?: string }>();
 	let verbs = 0;
 
 	/** Asks the person once per registrable domain and session before the agent reads or changes a page there. */
@@ -829,14 +833,16 @@ export function createPwExtHandler({
 		const named = site.grouped ? `${site.name} and its subdomains` : site.name;
 		if (await control.allowed(context.sessionId, site.key)) return;
 		const key = `${context.sessionId}\n${site.key}`;
-		if ((deniedThrough.get(key) ?? 0) >= verb)
-			throw new Refusal(`${SITE_REFUSED.deny}; the agent may not use ${named}. Nothing ran.`);
+		const denied = deniedThrough.get(key);
+		if (denied !== undefined && denied.verb >= verb)
+			throw new Refusal(`${SITE_REFUSED.deny}; the agent may not use ${named}. Nothing ran.${denyReasonSuffix(denied.reason)}`);
 		if (siteAllow) {
-			const answer = await siteAllow.requestSiteAllow({ sessionId: context.sessionId, siteKey: site.key });
+			const { answer, reason } = await siteAllow.requestSiteAllow({ sessionId: context.sessionId, siteKey: site.key });
 			if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
 			if (answer !== "allow") {
-				if (answer === "deny") deniedThrough.set(key, verbs);
-				throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.`);
+				if (answer === "deny") deniedThrough.set(key, { verb: verbs, ...(reason === undefined ? {} : { reason }) });
+				const suffix = answer === "deny" ? denyReasonSuffix(reason) : "";
+				throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.${suffix}`);
 			}
 			await control.allow(context.sessionId, site.key);
 			return;
@@ -856,7 +862,7 @@ export function createPwExtHandler({
 						"Until this dg session ends, or until you click Stop on the page.",
 					],
 				});
-				if (answer === "deny") deniedThrough.set(key, verbs);
+				if (answer === "deny") deniedThrough.set(key, { verb: verbs });
 				if (answer === "allow" && !signal.aborted) await control.allow(context.sessionId, site.key);
 				return answer;
 			})();
@@ -2690,11 +2696,14 @@ export function createPwExtHandler({
 		const tableClass = approvalClassOf(tool, origin) ?? "each";
 		const approvalClass = tableClass !== "each" && (await builtInOwned(tab, tool, origin)) ? tableClass : "each";
 		if (approvalClass === "read") return undefined;
-		const answer = await requestWebMcpApproval({
+		const groupKey = await control.groupKey(context.sessionId);
+		const { answer, reason: denyReason } = await requestWebMcpApproval({
 			approvals: approvals ?? browserApprovals(),
 			grants: webmcpGrants,
+			shared: sharedGrants,
 			remembered: rememberedWebMcpGrants,
 			sessionId: context.sessionId,
+			...(groupKey === undefined ? {} : { groupKey }),
 			agentIdentity: context.agentIdentity,
 			tool,
 			args,
@@ -2713,7 +2722,7 @@ export function createPwExtHandler({
 						: "";
 		return {
 			ok: false,
-			error: answer === "deny" ? `The user denied ${tool} in the browser.` : `${reason || "The approval was not given"}; ${tool} did not run.`,
+			error: answer === "deny" ? `The user denied ${tool} in the browser.${denyReasonSuffix(denyReason)}` : `${reason || "The approval was not given"}; ${tool} did not run.`,
 		};
 	}
 

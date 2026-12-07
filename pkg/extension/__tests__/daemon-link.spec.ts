@@ -1813,6 +1813,16 @@ test("MSG.sessionDisconnect drops the session's dg_ Web MCP grants", async () =>
 	expect(api.storage.session.remove).toHaveBeenCalledWith(`webmcpGrants:${FIRST.sessionId}`);
 });
 
+test("MSG.sessionDisconnect drops the shared grants the session made", async () => {
+	const local = makeLocalArea(storedPairings(FIRST));
+	const { ask, api } = bootWithStored([], { local });
+	await settle();
+	await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+	await settle();
+
+	expect(api.storage.session.remove).toHaveBeenCalledWith(`sharedGrants:${FIRST.sessionId}`);
+});
+
 test("a failed unmask cleanup still drops the session's dg_ Web MCP grants", async () => {
 	const local = makeLocalArea(storedPairings(FIRST));
 	const { ask, api } = bootWithStored([], { local });

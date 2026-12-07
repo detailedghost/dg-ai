@@ -13,6 +13,7 @@ const TOP = 0;
 const PANEL = 5;
 
 const allowAllSites: SessionControl = {
+	groupKey: async () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,

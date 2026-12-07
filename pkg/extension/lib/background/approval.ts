@@ -1,12 +1,20 @@
 import { describeError } from "@dg/common";
+import { type AnswerScope, type GrantAnswer, parseGrantAnswer } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
 
-/** remember is the label of an opt-in checkbox; with no label the page shows no checkbox. */
-export type ApprovalRequest = { title: string; origin: string; lines: string[]; remember?: string };
+/** remember is the label of an opt-in checkbox; with no label the page shows no checkbox. durations says duration choices are offered at all; groupAvailable says this session for 30 days has a group key to keep it under. */
+export type ApprovalRequest = {
+	title: string;
+	origin: string;
+	lines: string[];
+	remember?: string;
+	durations?: boolean;
+	groupAvailable?: boolean;
+};
 /** deny is a Deny click; closed is the approval window closed with no answer; unopened is a window that could not open. */
 export type ApprovalAnswer = "allow" | "deny" | "closed" | "timeout" | "unopened";
-/** remember is true only for an Allow with the offered checkbox ticked. */
-export type ApprovalChoice = { answer: ApprovalAnswer; remember: boolean };
+/** remember (30 days) and scope hold only for an Allow on a request that offers durations; a deny may carry the person's reason. */
+export type ApprovalChoice = { answer: ApprovalAnswer; remember: boolean; scope?: AnswerScope; reason?: string };
 
 export const APPROVAL_TIMEOUT_MS = 60_000;
 export const APPROVAL_PAGE = "/approve.html";
@@ -67,12 +75,18 @@ export function createApprovals({
 }) {
 	const pending = new Map<string, Pending>();
 
-	function settle(id: string, answer: ApprovalAnswer, remember = false): void {
+	function settle(id: string, answer: ApprovalAnswer, given?: GrantAnswer): void {
 		const entry = pending.get(id);
 		if (!entry) return;
 		pending.delete(id);
 		clearTimeout(entry.timer);
-		entry.resolve({ answer, remember: remember && answer === "allow" && entry.request.remember !== undefined });
+		const durable = answer === "allow" && entry.request.durations === true && given !== undefined;
+		entry.resolve({
+			answer,
+			remember: durable && given.remember === "30d",
+			scope: durable ? given.scope : "session",
+			...(answer === "deny" && given?.reason !== undefined ? { reason: given.reason } : {}),
+		});
 		if (entry.windowId !== undefined) void windows.close(entry.windowId).catch(() => undefined);
 	}
 
@@ -115,8 +129,8 @@ export function createApprovals({
 			return pending.get(id)?.request;
 		},
 
-		answer(id: string, allow: boolean, remember = false): void {
-			settle(id, allow ? "allow" : "deny", remember);
+		answer(id: string, given: GrantAnswer): void {
+			settle(id, given.choice === "allow" ? "allow" : "deny", given);
 		},
 	};
 }
@@ -139,12 +153,7 @@ export function registerApprovals(): void {
 	const approvals = browserApprovals();
 	const page = browser.runtime.getURL(APPROVAL_PAGE as never);
 	browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-		const { type, id, allow, remember } = (message ?? {}) as {
-			type?: unknown;
-			id?: unknown;
-			allow?: unknown;
-			remember?: unknown;
-		};
+		const { type, id } = (message ?? {}) as { type?: unknown; id?: unknown };
 		if (type !== APPROVAL_MSG.get && type !== APPROVAL_MSG.answer) return undefined;
 		const fromPage = isOwnPageSender(sender, browser.runtime.id, page);
 		if (!fromPage || typeof id !== "string") {
@@ -153,7 +162,7 @@ export function registerApprovals(): void {
 		}
 		if (type === APPROVAL_MSG.get) sendResponse(approvals.show(id));
 		else {
-			approvals.answer(id, allow === true, remember === true);
+			approvals.answer(id, parseGrantAnswer(message as Record<string, unknown>));
 			sendResponse(true);
 		}
 		return undefined;

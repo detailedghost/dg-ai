@@ -64,6 +64,6 @@ test("the approval page shows the remember checkbox unchecked only when offered 
 	box.checked = true;
 	(window.document.getElementById("allow") as unknown as HTMLButtonElement).click();
 	for (let i = 0; i < 20; i++) await Promise.resolve();
-	expect(sent.at(-1)).toEqual({ type: "dg-approval:answer", id: "id2", allow: true, remember: true });
+	expect(sent.at(-1)).toEqual({ type: "dg-approval:answer", id: "id2", choice: "allow", scope: "all", remember: "30d" });
 	await window.happyDOM.close();
 });

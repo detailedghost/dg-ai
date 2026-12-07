@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { createApprovals } from "@/lib/background/approval";
+import type { GrantAnswer } from "@/lib/background/grant-store";
 import { createUnmaskGrants, MAX_FILLED_SECRETS } from "@/lib/background/unmask-grants";
 
 function memoryStorage() {
@@ -102,23 +103,34 @@ function fakeWindows() {
 	};
 }
 
+const ALLOW: GrantAnswer = { choice: "allow", scope: "session", remember: "session" };
+const DENY: GrantAnswer = { ...ALLOW, choice: "deny" };
 const REQUEST = { title: "Let the agent see personal data?", origin: "https://app.example.test", lines: ["a"] };
 
 describe("approvals", () => {
-	it("keeps the remember choice only for an Allow on a request that offered it", async () => {
+	it("keeps the duration choice only for an Allow on a request that offered durations", async () => {
 		const w = fakeWindows();
 		let next = 0;
 		const approvals = createApprovals({ windows: w.windows, pageUrl: (p) => p, newId: () => `id${++next}` });
-		const offered = approvals.ask({ ...REQUEST, remember: "Remember for 30 days" });
+		const offered = approvals.ask({ ...REQUEST, durations: true, groupAvailable: true });
 		const plain = approvals.ask(REQUEST);
-		const denied = approvals.ask({ ...REQUEST, remember: "Remember for 30 days" });
+		const denied = approvals.ask({ ...REQUEST, durations: true });
 		await Bun.sleep(0);
-		approvals.answer("id1", true, true);
-		approvals.answer("id2", true, true);
-		approvals.answer("id3", false, true);
-		expect(await offered).toEqual({ answer: "allow", remember: true });
-		expect(await plain).toEqual({ answer: "allow", remember: false });
-		expect(await denied).toEqual({ answer: "deny", remember: false });
+		approvals.answer("id1", { choice: "allow", scope: "all", remember: "30d" });
+		approvals.answer("id2", { choice: "allow", scope: "all", remember: "30d" });
+		approvals.answer("id3", { choice: "deny", scope: "all", remember: "30d", reason: "wrong tab" });
+		expect(await offered).toEqual({ answer: "allow", remember: true, scope: "all" });
+		expect(await plain).toEqual({ answer: "allow", remember: false, scope: "session" });
+		expect(await denied).toEqual({ answer: "deny", remember: false, scope: "session", reason: "wrong tab" });
+	});
+
+	it("treats a phi choice on an approval as a deny", async () => {
+		const w = fakeWindows();
+		const approvals = createApprovals({ windows: w.windows, pageUrl: (p) => p, newId: () => "id1" });
+		const asked = approvals.request(REQUEST);
+		await Bun.sleep(0);
+		approvals.answer("id1", { ...ALLOW, choice: "phi" });
+		expect(await asked).toBe("deny");
 	});
 
 	it("opens the approval page, shows the request, and allows on a click", async () => {
@@ -128,7 +140,7 @@ describe("approvals", () => {
 		await Bun.sleep(0);
 		expect(w.opened).toEqual(["ext:/approve.html?id=id1"]);
 		expect(approvals.show("id1")).toEqual(REQUEST);
-		approvals.answer("id1", true);
+		approvals.answer("id1", ALLOW);
 		expect(await answer).toBe("allow");
 		expect(approvals.show("id1")).toBeUndefined();
 		expect(w.closed).toEqual([41]);
@@ -150,7 +162,7 @@ describe("approvals", () => {
 		await Bun.sleep(0);
 		w.removeWindow(7);
 		expect(approvals.show("id1")).toEqual(REQUEST);
-		approvals.answer("id1", true);
+		approvals.answer("id1", ALLOW);
 		expect(await answer).toBe("allow");
 	});
 
@@ -160,14 +172,14 @@ describe("approvals", () => {
 		const approvals = createApprovals({ windows: w.windows, pageUrl: (p) => p, newId: () => `id${++next}` });
 		const first = approvals.request(REQUEST);
 		await Bun.sleep(0);
-		approvals.answer("id1", false);
+		approvals.answer("id1", DENY);
 		expect(await first).toBe("deny");
 		const second = approvals.request(REQUEST);
 		await Bun.sleep(0);
 		w.removeWindow(41);
-		approvals.answer("id1", false);
+		approvals.answer("id1", DENY);
 		expect(approvals.show("id2")).toEqual(REQUEST);
-		approvals.answer("id2", true);
+		approvals.answer("id2", ALLOW);
 		expect(await second).toBe("allow");
 	});
 

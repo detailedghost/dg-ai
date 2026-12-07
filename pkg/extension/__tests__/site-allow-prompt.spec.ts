@@ -1,4 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { createGrantStore, createSharedGrants, type GrantAnswer } from "@/lib/background/grant-store";
+import { createIdbGrantNonces } from "@/lib/background/webmcp-grant-nonces";
+import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
+import { IDBFactory } from "fake-indexeddb";
 import { createSessionControl } from "@/lib/background/session-control";
 import {
 	createSiteAllow,
@@ -20,6 +24,9 @@ function memoryStorage() {
 	};
 }
 
+const ALLOW: GrantAnswer = { choice: "allow", scope: "session", remember: "session" };
+const PHI: GrantAnswer = { ...ALLOW, choice: "phi" };
+const DENY: GrantAnswer = { ...ALLOW, choice: "deny" };
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function setup({
@@ -68,8 +75,8 @@ describe("requestSiteAllow", () => {
 		expect(opened).toEqual(["chrome-extension://dg/site-allow.html?id=id1"]);
 		expect(allow.show("id1")).toMatchObject({ siteKey: "https://example.com", sessionId: "s1" });
 		await tick();
-		allow.answer("id1", true);
-		expect(await pending).toBe("allow");
+		allow.answer("id1", ALLOW);
+		expect(await pending).toEqual({ answer: "allow" });
 		expect(await control.allowed("s1", "https://example.com")).toBe(true);
 		expect(await control.allowed("s2", "https://example.com")).toBe(false);
 	});
@@ -78,14 +85,14 @@ describe("requestSiteAllow", () => {
 		const { allow, control } = setup();
 		const pending = allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		allow.answer("id1", false);
-		expect(await pending).toBe("deny");
+		allow.answer("id1", DENY);
+		expect(await pending).toEqual({ answer: "deny" });
 		expect(await control.allowed("s1", "https://example.com")).toBe(false);
 	});
 
 	it("resolves timeout when nobody answers", async () => {
 		const s = setup({ timeoutMs: 1 });
-		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("timeout");
+		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toEqual({ answer: "timeout" });
 	});
 
 	it("resolves closed when the prompt window closes", async () => {
@@ -93,27 +100,27 @@ describe("requestSiteAllow", () => {
 		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
 		s.removed[0]?.(501);
-		expect(await pending).toBe("closed");
+		expect(await pending).toEqual({ answer: "closed" });
 	});
 
 	it("resolves unopened when the window cannot open, and when opening throws", async () => {
 		const { allow } = setup({ open: async () => undefined });
-		expect(await allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("unopened");
+		expect(await allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toEqual({ answer: "unopened" });
 		const thrown = setup({
 			open: async () => {
 				throw new Error("no window");
 			},
 		});
-		expect(await thrown.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("unopened");
+		expect(await thrown.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toEqual({ answer: "unopened" });
 	});
 
 	it("does not prompt again for a site already allowed in the session", async () => {
 		const { allow, opened } = setup();
 		const first = allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		allow.answer("id1", true);
+		allow.answer("id1", ALLOW);
 		await first;
-		expect(await allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toBe("allow");
+		expect(await allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" })).toEqual({ answer: "allow" });
 		expect(opened).toHaveLength(1);
 	});
 
@@ -122,8 +129,8 @@ describe("requestSiteAllow", () => {
 		const a = allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		const b = allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		allow.answer("id1", true);
-		expect([await a, await b]).toEqual(["allow", "allow"]);
+		allow.answer("id1", ALLOW);
+		expect([await a, await b]).toEqual([{ answer: "allow" }, { answer: "allow" }]);
 		expect(opened).toHaveLength(1);
 	});
 
@@ -132,8 +139,8 @@ describe("requestSiteAllow", () => {
 		await control.stop("s1");
 		const pending = allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		allow.answer("id1", true);
-		expect(await pending).toBe("deny");
+		allow.answer("id1", ALLOW);
+		expect(await pending).toEqual({ answer: "deny" });
 	});
 
 	it("answers nothing for an unknown or settled id", async () => {
@@ -141,7 +148,7 @@ describe("requestSiteAllow", () => {
 		expect(allow.show("nope")).toBeUndefined();
 		const pending = allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		allow.answer("id1", true);
+		allow.answer("id1", ALLOW);
 		await pending;
 		expect(allow.show("id1")).toBeUndefined();
 	});
@@ -151,7 +158,7 @@ describe("PHI sites", () => {
 	async function allowWithPhi(s: ReturnType<typeof setup>, phi: boolean) {
 		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		s.allow.answer("id1", true, phi);
+		s.allow.answer("id1", phi ? PHI : ALLOW);
 		await pending;
 	}
 
@@ -191,7 +198,7 @@ describe("PHI sites", () => {
 			{ sessionId: "s2", siteKey: "https://example.com" },
 		].map((request) => s.allow.requestSiteAllow(request));
 		await tick();
-		for (const id of ["id1", "id2", "id3"]) s.allow.answer(id, true, true);
+		for (const id of ["id1", "id2", "id3"]) s.allow.answer(id, PHI);
 		await Promise.all(requests);
 		await s.allow.forget("s1");
 		for (const site of ["https://example.com/", "https://example.org/"])
@@ -207,7 +214,7 @@ describe("PHI sites", () => {
 		});
 		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		s.allow.answer("id1", true, true);
+		s.allow.answer("id1", PHI);
 		await expect(pending).rejects.toThrow("storage down");
 		expect(Object.keys(s.storage.data)).toEqual([]);
 	});
@@ -226,8 +233,8 @@ describe("PHI sites", () => {
 		const a = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		const b = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.org" });
 		await tick();
-		s.allow.answer("id1", true, true);
-		s.allow.answer("id2", true, true);
+		s.allow.answer("id1", PHI);
+		s.allow.answer("id2", PHI);
 		await Promise.all([a, b]);
 		for (const site of ["https://a.example.com/", "https://b.example.org/"])
 			await expect(s.allow.assertCaptureAllowed("s1", site)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
@@ -238,8 +245,8 @@ describe("PHI sites", () => {
 		await s.control.stop("s1");
 		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		s.allow.answer("id1", true, true);
-		expect(await pending).toBe("deny");
+		s.allow.answer("id1", PHI);
+		expect(await pending).toEqual({ answer: "deny" });
 		await expect(s.allow.assertCaptureAllowed("s1", "https://example.com/")).resolves.toBeUndefined();
 	});
 
@@ -247,7 +254,7 @@ describe("PHI sites", () => {
 		const s = setup();
 		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		s.allow.answer("id1", false, true);
+		s.allow.answer("id1", DENY);
 		await pending;
 		await expect(s.allow.assertCaptureAllowed("s1", "https://ehr.example.com/")).resolves.toBeUndefined();
 	});
@@ -278,15 +285,15 @@ describe("registerSiteAllow", () => {
 		const s = register();
 		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
-		expect(s.send({ type: SITE_ALLOW_MSG.answer, id: "id1", allow: true }, { id: "dg", url: "https://evil.example/" })).toEqual([
+		expect(s.send({ type: SITE_ALLOW_MSG.answer, id: "id1", choice: "allow" }, { id: "dg", url: "https://evil.example/" })).toEqual([
 			undefined,
 		]);
-		expect(s.send({ type: SITE_ALLOW_MSG.answer, id: "id1", allow: true }, { id: "dg", tab: { id: 1 }, url: "https://evil.example/" })).toEqual([
+		expect(s.send({ type: SITE_ALLOW_MSG.answer, id: "id1", choice: "allow" }, { id: "dg", tab: { id: 1 }, url: "https://evil.example/" })).toEqual([
 			undefined,
 		]);
 		expect(s.allow.show("id1")).toBeDefined();
-		expect(s.send({ type: SITE_ALLOW_MSG.answer, id: "id1", allow: true, phi: true }, page)).toEqual([true]);
-		expect(await pending).toBe("allow");
+		expect(s.send({ type: SITE_ALLOW_MSG.answer, id: "id1", choice: "phi" }, page)).toEqual([true]);
+		expect(await pending).toEqual({ answer: "allow" });
 		await expect(s.allow.assertCaptureAllowed("s1", "https://example.com/")).rejects.toBeInstanceOf(PhiCaptureRefusedError);
 	});
 
@@ -295,7 +302,201 @@ describe("registerSiteAllow", () => {
 		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://example.com" });
 		await tick();
 		expect(s.send({ type: SITE_ALLOW_MSG.get, id: "id1" }, page)).toEqual([
-			{ sessionId: "s1", siteKey: "https://example.com" },
+			{ sessionId: "s1", siteKey: "https://example.com", groupAvailable: false },
 		]);
+	});
+});
+
+describe("site grants by scope and duration", () => {
+	const SITE = "https://example.com";
+	const settle = () => Bun.sleep(25);
+	const DAY_MS = 24 * 60 * 60 * 1000;
+
+	function grantSetup() {
+		const base = setup();
+		const local: Record<string, unknown> = {};
+		const storage = {
+			...base.storage,
+			local: {
+				get: async (key: string) => ({ [key]: structuredClone(local[key]) }),
+				set: async (items: Record<string, unknown>) => void Object.assign(local, structuredClone(items)),
+			},
+		};
+		const clock = { now: Date.UTC(2026, 11, 7) };
+		const remembered = createGrantStore({
+			storage,
+			storageKey: "siteRemembered",
+			kind: "site",
+			signer: createWebMcpSigner({
+				loadKey: async () => crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]),
+			}),
+			nonces: createIdbGrantNonces(new IDBFactory()),
+			now: () => clock.now,
+		});
+		const shared = createSharedGrants({ storage: base.storage });
+		const groups = new Map<string, string>();
+		const grants = { shared, remembered, groupKeyOf: async (sessionId: string) => groups.get(sessionId) };
+		let ids = 0;
+		const allow = createSiteAllow({
+			control: base.control,
+			storage: base.storage,
+			windows: { open: async () => 700, close: async () => undefined, onRemoved: () => undefined },
+			pageUrl: (path) => `chrome-extension://dg${path}`,
+			grants,
+			newId: () => `g${++ids}`,
+		});
+		const ask = async (sessionId: string, answer: GrantAnswer) => {
+			const pending = allow.requestSiteAllow({ sessionId, siteKey: SITE });
+			await settle();
+			const id = `g${ids}`;
+			allow.answer(id, answer);
+			return pending;
+		};
+		const opened = () => ids;
+		return { ...base, allow, groups, clock, remembered, shared, ask, opened };
+	}
+
+	const answerOf = (scope: GrantAnswer["scope"], remember: GrantAnswer["remember"], choice: GrantAnswer["choice"] = "allow"): GrantAnswer => ({
+		choice,
+		scope,
+		remember,
+	});
+
+	it("this session until it ends: a second session is asked again", async () => {
+		const s = grantSetup();
+		expect(await s.ask("s1", answerOf("session", "session"))).toEqual({ answer: "allow" });
+		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE })).toEqual({ answer: "allow" });
+		expect(s.opened()).toBe(1);
+		void s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(2);
+	});
+
+	it("this session for 30 days: sessions with the same group key skip the prompt, others do not", async () => {
+		const s = grantSetup();
+		s.groups.set("s1", "folder-claude");
+		s.groups.set("s2", "folder-claude");
+		s.groups.set("s3", "other-folder");
+		await s.ask("s1", answerOf("session", "30d"));
+		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "allow" });
+		expect(s.opened()).toBe(1);
+		void s.allow.requestSiteAllow({ sessionId: "s3", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(2);
+	});
+
+	it("this session for 30 days ends after 30 days", async () => {
+		const s = grantSetup();
+		s.groups.set("s1", "g");
+		s.groups.set("s2", "g");
+		await s.ask("s1", answerOf("session", "30d"));
+		s.clock.now += 30 * DAY_MS;
+		void s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(2);
+	});
+
+	it("all sessions until this one ends: every session skips the prompt until the granting session forgets", async () => {
+		const s = grantSetup();
+		await s.ask("s1", answerOf("all", "session"));
+		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "allow" });
+		expect(s.opened()).toBe(1);
+		await s.shared.forget("s1");
+		void s.allow.requestSiteAllow({ sessionId: "s3", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(2);
+	});
+
+	it("all sessions for 30 days: any session skips the prompt even with no group key", async () => {
+		const s = grantSetup();
+		await s.ask("s1", answerOf("all", "30d"));
+		await s.shared.forget("s1");
+		expect(await s.allow.requestSiteAllow({ sessionId: "s9", siteKey: SITE })).toEqual({ answer: "allow" });
+		expect(s.opened()).toBe(1);
+	});
+
+	it("keeps a 30-day all-sessions Allow with PHI: a new session opens no prompt and page data stays refused", async () => {
+		const s = grantSetup();
+		await s.ask("s1", answerOf("all", "30d", "phi"));
+		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "allow" });
+		expect(s.opened()).toBe(1);
+		await expect(s.allow.assertCaptureAllowed("s2", `${SITE}/chart`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+	});
+
+	it("carries PHI through a shared grant and a group grant", async () => {
+		const s = grantSetup();
+		s.groups.set("s1", "g");
+		s.groups.set("s2", "g");
+		await s.ask("s1", answerOf("all", "session", "phi"));
+		await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await expect(s.allow.assertCaptureAllowed("s2", `${SITE}/x`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		const t = grantSetup();
+		t.groups.set("s1", "g");
+		t.groups.set("s2", "g");
+		await t.ask("s1", answerOf("session", "30d", "phi"));
+		await t.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await expect(t.allow.assertCaptureAllowed("s2", `${SITE}/x`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+	});
+
+	it("does not flag PHI for a grant made without it", async () => {
+		const s = grantSetup();
+		await s.ask("s1", answerOf("all", "30d"));
+		await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await expect(s.allow.assertCaptureAllowed("s2", `${SITE}/x`)).resolves.toBeUndefined();
+	});
+
+	it("tells the page that this session for 30 days is unavailable without a group key", async () => {
+		const s = grantSetup();
+		s.groups.set("s2", "g");
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		expect(s.allow.show("g1")).toMatchObject({ groupAvailable: false });
+		void s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await settle();
+		expect(s.allow.show("g2")).toMatchObject({ groupAvailable: true });
+	});
+
+	it("allows for this session only and keeps nothing when this session for 30 days has no group key", async () => {
+		const s = grantSetup();
+		expect(await s.ask("s1", answerOf("session", "30d"))).toEqual({ answer: "allow" });
+		expect(await s.remembered.list()).toEqual([]);
+		void s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(2);
+	});
+
+	it("keeps no grant on deny and returns the reason", async () => {
+		const s = grantSetup();
+		const denied = await s.ask("s1", { choice: "deny", scope: "all", remember: "30d", reason: "wrong patient" });
+		expect(denied).toEqual({ answer: "deny", reason: "wrong patient" });
+		expect(await s.remembered.list()).toEqual([]);
+		expect(await s.shared.find({ kind: "site", site: SITE })).toBeUndefined();
+	});
+
+	it("does not return a reason on an Allow", async () => {
+		const s = grantSetup();
+		expect(await s.ask("s1", { ...answerOf("session", "session"), reason: "ignored" })).toEqual({ answer: "allow" });
+	});
+
+	it("reads the answer message from the page and keeps the combo", async () => {
+		const s = grantSetup();
+		let listener: (m: unknown, sender: unknown, send: (r: unknown) => void) => unknown = () => undefined;
+		registerSiteAllow({
+			siteAllow: s.allow,
+			runtime: {
+				id: "dg",
+				getURL: (path) => `chrome-extension://dg${path}`,
+				onMessage: { addListener: (l) => void (listener = l) },
+			},
+		});
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		listener(
+			{ type: SITE_ALLOW_MSG.answer, id: "g1", choice: "phi", scope: "all", remember: "30d" },
+			{ id: "dg", url: "chrome-extension://dg/site-allow.html?id=g1" },
+			() => undefined,
+		);
+		expect(await pending).toEqual({ answer: "allow" });
+		expect(await s.remembered.find({ site: SITE })).toMatchObject({ scope: "all", phi: true });
 	});
 });

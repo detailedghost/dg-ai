@@ -63,6 +63,7 @@ import {
 	type RememberedWebMcpGrants,
 	type RememberStorage,
 } from "./webmcp-approval";
+import { createGrantStore, createSharedGrants } from "./grant-store";
 import { createWebMcpSigner } from "./webmcp-signing";
 import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
@@ -231,6 +232,16 @@ export function registerDaemonLink(
 			signer: createWebMcpSigner(),
 			nonces: createIdbGrantNonces(),
 		});
+	const sharedGrants = createSharedGrants({
+		storage: api.storage as unknown as AgentTabsStorage,
+	});
+	const rememberedSiteGrants = createGrantStore({
+		storage: api.storage as unknown as RememberStorage,
+		storageKey: "siteRemembered",
+		kind: "site",
+		signer: createWebMcpSigner(),
+		nonces: createIdbGrantNonces(undefined, "dg-site-grants"),
+	});
 	const pwExtApi = api as unknown as PwExtBrowserApi;
 	const sessionControl = createSessionControl({ storage: api.storage as unknown as AgentTabsStorage });
 	const siteAllow = createSiteAllow({
@@ -238,6 +249,11 @@ export function registerDaemonLink(
 		storage: api.storage as unknown as AgentTabsStorage,
 		windows: popupWindows(api as unknown as PopupWindowApi, SITE_ALLOW_POPUP),
 		pageUrl: (path) => api.runtime.getURL(path),
+		grants: {
+			shared: sharedGrants,
+			remembered: rememberedSiteGrants,
+			groupKeyOf: (sessionId) => sessionControl.groupKey(sessionId),
+		},
 	});
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
@@ -245,6 +261,7 @@ export function registerDaemonLink(
 		grants: unmaskGrants,
 		webmcpGrants,
 		rememberedWebMcpGrants,
+		sharedGrants,
 		control: sessionControl,
 		onStop: (sessionId) => sendPwExtStop(sessionId),
 		siteAllow,
@@ -664,6 +681,7 @@ export function registerDaemonLink(
 				}),
 			() => unmaskGrants.forget(sessionId),
 			() => webmcpGrants.forget(sessionId),
+			() => sharedGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
 			() => siteAllow.forget(sessionId),
 			() => pwExtRelay.forget(sessionId),

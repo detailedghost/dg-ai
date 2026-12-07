@@ -14,6 +14,7 @@ import { forgetAgentTabsAndShims } from "@/lib/background/dialog-shim";
 import { createSessionControl, STOP_TTL_MS, type SessionControl } from "@/lib/background/session-control";
 
 const allowAllSites: SessionControl = {
+	groupKey: async () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -86,6 +87,7 @@ type Options = {
 	runningThirdParty?: string[];
 	documentStart?: number;
 	remember?: boolean;
+	denyReason?: string;
 	pageDeadlineMs?: number;
 	captureDeadlineMs?: number;
 	sites?: "ask";
@@ -183,7 +185,7 @@ function harness(options: Options = {}) {
 		isChromium: () => options.chromium ?? true,
 		approvals: {
 			request: answerApproval,
-			ask: async (request) => ({ answer: await answerApproval(request), remember: options.remember === true }),
+			ask: async (request) => ({ answer: await answerApproval(request), remember: options.remember === true, scope: options.remember === true ? "all" : "session", ...(options.denyReason === undefined ? {} : { reason: options.denyReason }) }),
 		},
 		now: () => clock.now,
 		rememberedWebMcpGrants: remembered,
@@ -1983,6 +1985,14 @@ describe("pw --ext WebMCP approval", () => {
 		]);
 		expect(actions).toHaveLength(1);
 		expect(answer.ok && answer.data.text).toContain("done");
+	});
+
+	it("ends the deny error with the quoted reason the person typed", async () => {
+		const h = harness({ tabs: [owaTab], approval: "deny", denyReason: "wrong\u202e mailbox" });
+		expect(await h.run({ verb: "call", tool: "dg_outlook_delete", args: { ids: ["a"] } })).toEqual({
+			ok: false,
+			error: 'The user denied dg_outlook_delete in the browser. Reason from the user: "wrong\\u202e mailbox"',
+		});
 	});
 
 	it("returns the deny error and does not run the tool", async () => {

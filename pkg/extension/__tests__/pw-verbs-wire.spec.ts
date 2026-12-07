@@ -73,7 +73,7 @@ async function harness(options: Options = {}) {
 				const answer = options.siteAnswer ?? "deny";
 				if (answer === "allow") await control.allow(sessionId, siteKey);
 				if (answer === "allow" && options.flagOnAllow) phi = true;
-				return answer;
+				return { answer };
 			},
 			assertCaptureAllowed: async (_session, url) => {
 				if (phi) throw new PhiCaptureRefusedError(new URL(url).host);

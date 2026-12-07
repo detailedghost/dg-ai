@@ -19,12 +19,12 @@ function settled<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 /** Keeps the nonces in this extension origin's IndexedDB, which content scripts cannot reach. */
-export function createIdbGrantNonces(factory?: IDBFactory): GrantNonces {
+export function createIdbGrantNonces(factory?: IDBFactory, dbName = DB_NAME): GrantNonces {
 	async function withStore<T>(
 		mode: IDBTransactionMode,
 		work: (store: IDBObjectStore) => IDBRequest<T> | Promise<T>,
 	): Promise<T> {
-		const opening = (factory ?? indexedDB).open(DB_NAME, 1);
+		const opening = (factory ?? indexedDB).open(dbName, 1);
 		opening.onupgradeneeded = () => void opening.result.createObjectStore(STORE);
 		const db = await settled(opening);
 		try {

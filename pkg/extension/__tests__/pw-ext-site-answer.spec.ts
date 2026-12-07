@@ -34,7 +34,7 @@ function harness(answers: SiteAllowAnswer[]) {
 		siteAllow: {
 			requestSiteAllow: async () => {
 				asked++;
-				return answers.shift() ?? "deny";
+				return answers.shift() ?? { answer: "deny" };
 			},
 			assertCaptureAllowed: async () => undefined,
 		},
@@ -60,11 +60,54 @@ describe("pw --ext reports why the site question failed", () => {
 		["timeout", "No answer in the browser within 60 seconds"],
 		["unopened", "The approval window could not open"],
 	] as const)("says the real reason for %s", async (reason, text) => {
-		const h = harness([reason]);
+		const h = harness([{ answer: reason }]);
 
 		const answer = await h.run({ verb: "snapshot" });
 
 		expect(errorOf(answer)).toContain(text);
 		expect(errorOf(answer)).toContain("Nothing ran.");
+	});
+});
+
+describe("pw --ext adds the person's reason to a site refusal", () => {
+	it("ends the refusal with the quoted reason", async () => {
+		const h = harness([{ answer: "deny", reason: "use the staging site" }]);
+
+		const answer = await h.run({ verb: "snapshot" });
+
+		expect(errorOf(answer)).toEndWith('Nothing ran. Reason from the user: "use the staging site"');
+	});
+
+	it("keeps the exact refusal text when there is no reason", async () => {
+		const h = harness([{ answer: "deny" }]);
+
+		const answer = await h.run({ verb: "snapshot" });
+
+		expect(errorOf(answer)).toBe("The user clicked Deny in the browser; the agent may not use example.test and its subdomains. Nothing ran.");
+	});
+
+	it("clips a long reason at 300 characters and escapes control characters", async () => {
+		const h = harness([{ answer: "deny", reason: `a\u202e${"b".repeat(400)}` }]);
+
+		const text = errorOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain("a\\u202e");
+		expect(text.split('Reason from the user: "')[1]?.slice(0, -1)).toHaveLength(300);
+	});
+
+	it("repeats the reason on the next verb of the same denied wave", async () => {
+		const h = harness([{ answer: "deny", reason: "no" }]);
+
+		const first = await h.run({ verb: "snapshot" });
+		const second = await h.run({ verb: "snapshot" });
+
+		expect(errorOf(first)).toEndWith('Reason from the user: "no"');
+		expect(errorOf(second)).toContain("Nothing ran.");
+	});
+
+	it("adds no reason to a timeout", async () => {
+		const h = harness([{ answer: "timeout" }]);
+
+		expect(errorOf(await h.run({ verb: "snapshot" }))).not.toContain("Reason from the user");
 	});
 });

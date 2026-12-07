@@ -1,12 +1,22 @@
 import { describeError } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
+import { type GrantAnswer, type GrantStore, parseGrantAnswer, type SharedGrants } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
 import { siteOf } from "./site-key";
 
-export type SiteAllowRequest = { sessionId: string; siteKey: string };
+/** groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
+export type SiteAllowRequest = { sessionId: string; siteKey: string; groupAvailable?: boolean };
 /** deny is a Deny click; closed, timeout and unopened say why no click came. */
-export type SiteAllowAnswer = "allow" | "deny" | "closed" | "timeout" | "unopened";
+export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopened";
+/** reason is the person's typed note on a Deny. */
+export type SiteAllowAnswer = { answer: SiteAllowOutcome; reason?: string };
+
+export type SiteGrantLookup = {
+	shared: SharedGrants;
+	remembered: GrantStore;
+	groupKeyOf(sessionId: string): Promise<string | undefined>;
+};
 
 export const SITE_ALLOW_TIMEOUT_MS = 60_000;
 export const SITE_ALLOW_PAGE = "/site-allow.html";
@@ -33,9 +43,17 @@ export type SiteAllowWindows = {
 	onRemoved(listener: (windowId: number) => void): void;
 };
 
+type Decision = {
+	answer: SiteAllowOutcome;
+	phi: boolean;
+	scope: GrantAnswer["scope"];
+	remember: boolean;
+	reason?: string;
+};
+
 type Pending = {
 	request: SiteAllowRequest;
-	resolve(answer: SiteAllowAnswer, phi: boolean): void;
+	resolve(decision: Pick<Decision, "answer"> & Partial<Decision>): void;
 	windowId?: number;
 };
 
@@ -48,6 +66,7 @@ export function createSiteAllow({
 	storage,
 	windows,
 	pageUrl,
+	grants,
 	timeoutMs = SITE_ALLOW_TIMEOUT_MS,
 	newId = () => crypto.randomUUID(),
 }: {
@@ -55,6 +74,7 @@ export function createSiteAllow({
 	storage: Pick<AgentTabsStorage, "session">;
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
+	grants?: SiteGrantLookup;
 	timeoutMs?: number;
 	newId?: () => string;
 }) {
@@ -62,25 +82,32 @@ export function createSiteAllow({
 	const asking = new Map<string, Promise<SiteAllowAnswer>>();
 
 	windows.onRemoved((windowId) => {
-		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve("closed", false);
+		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve({ answer: "closed" });
 	});
 
-	function prompt(request: SiteAllowRequest): Promise<{ answer: SiteAllowAnswer; phi: boolean }> {
+	function prompt(request: SiteAllowRequest): Promise<Decision> {
 		const id = newId();
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => {
 				console.warn(
 					`[dg-ai-extension] site allow prompt timed out after ${timeoutMs} ms; window ${entry.windowId ?? "never opened"}`,
 				);
-				entry.resolve("timeout", false);
+				entry.resolve({ answer: "timeout" });
 			}, timeoutMs);
 			const entry: Pending = {
 				request,
-				resolve(answer, phi) {
+				resolve({ answer, phi = false, scope = "session", remember = false, reason }) {
 					if (pending.get(id) !== entry) return;
 					pending.delete(id);
 					clearTimeout(timer);
-					resolve({ answer, phi: answer === "allow" && phi });
+					const allowed = answer === "allow";
+					resolve({
+						answer,
+						phi: allowed && phi,
+						scope: allowed ? scope : "session",
+						remember: allowed && remember,
+						...(answer === "deny" && reason !== undefined ? { reason } : {}),
+					});
 					if (entry.windowId !== undefined) void windows.close(entry.windowId).catch(() => undefined);
 				},
 			};
@@ -88,20 +115,18 @@ export function createSiteAllow({
 			windows
 				.open(pageUrl(`${SITE_ALLOW_PAGE}?id=${encodeURIComponent(id)}`))
 				.then((windowId) => {
-					if (windowId === undefined) entry.resolve("unopened", false);
+					if (windowId === undefined) entry.resolve({ answer: "unopened" });
 					else if (pending.get(id) === entry) entry.windowId = windowId;
 					else void windows.close(windowId).catch(() => undefined);
 				})
 				.catch((error: unknown) => {
 					console.warn("[dg-ai-extension] site allow window failed", describeError(error));
-					entry.resolve("unopened", false);
+					entry.resolve({ answer: "unopened" });
 				});
 		});
 	}
 
-	async function ask({ sessionId, siteKey }: SiteAllowRequest): Promise<SiteAllowAnswer> {
-		const { answer, phi } = await prompt({ sessionId, siteKey });
-		if (answer !== "allow") return answer;
+	async function admit(sessionId: string, siteKey: string, phi: boolean): Promise<SiteAllowOutcome> {
 		if (phi) await storage.session.set({ [phiKey(sessionId, siteKey)]: true });
 		let allowed = false;
 		try {
@@ -113,8 +138,40 @@ export function createSiteAllow({
 		return allowed ? "allow" : "deny";
 	}
 
+	async function keep(sessionId: string, siteKey: string, decision: Decision, groupKey: string | undefined): Promise<void> {
+		if (!grants) return;
+		const phi = decision.phi ? { phi: true } : {};
+		if (decision.scope === "all" && decision.remember)
+			await grants.remembered.add({ scope: "all", site: siteKey, ...phi }).catch(() => undefined);
+		else if (decision.scope === "all")
+			await grants.shared.add(sessionId, { kind: "site", site: siteKey, ...phi }).catch(() => undefined);
+		else if (decision.remember && groupKey !== undefined)
+			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }).catch(() => undefined);
+	}
+
+	async function ask({ sessionId, siteKey }: SiteAllowRequest): Promise<SiteAllowAnswer> {
+		const groupKey = await grants?.groupKeyOf(sessionId);
+		const decision = await prompt({ sessionId, siteKey, groupAvailable: groupKey !== undefined });
+		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
+		const answer = await admit(sessionId, siteKey, decision.phi);
+		if (answer === "allow") await keep(sessionId, siteKey, decision, groupKey);
+		return { answer };
+	}
+
+	async function grantedBefore(sessionId: string, siteKey: string): Promise<{ phi: boolean } | undefined> {
+		if (!grants) return undefined;
+		const groupKey = await grants.groupKeyOf(sessionId);
+		const found = [
+			await grants.shared.find({ kind: "site", site: siteKey }),
+			await grants.remembered.find({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) }),
+		].filter((grant) => grant !== undefined);
+		return found.length === 0 ? undefined : { phi: found.some((grant) => grant.phi === true) };
+	}
+
 	async function requestSiteAllow(request: SiteAllowRequest): Promise<SiteAllowAnswer> {
-		if (await control.allowed(request.sessionId, request.siteKey)) return "allow";
+		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
+		const granted = await grantedBefore(request.sessionId, request.siteKey);
+		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi) };
 		const key = `${request.sessionId}\n${request.siteKey}`;
 		let held = asking.get(key);
 		if (!held) {
@@ -156,8 +213,14 @@ export function createSiteAllow({
 			return pending.get(id)?.request;
 		},
 
-		answer(id: string, allow: boolean, phi = false): void {
-			pending.get(id)?.resolve(allow ? "allow" : "deny", phi);
+		answer(id: string, given: GrantAnswer): void {
+			pending.get(id)?.resolve({
+				answer: given.choice === "deny" ? "deny" : "allow",
+				phi: given.choice === "phi",
+				scope: given.scope,
+				remember: given.remember === "30d",
+				...(given.reason === undefined ? {} : { reason: given.reason }),
+			});
 		},
 	};
 }
@@ -178,7 +241,7 @@ type SiteAllowRuntime = {
 export function registerSiteAllow({ siteAllow, runtime }: { siteAllow: SiteAllow; runtime: SiteAllowRuntime }): void {
 	const page = runtime.getURL(SITE_ALLOW_PAGE);
 	runtime.onMessage.addListener((message, sender, sendResponse) => {
-		const { type, id, allow, phi } = (message ?? {}) as Record<string, unknown>;
+		const { type, id } = (message ?? {}) as Record<string, unknown>;
 		if (type !== SITE_ALLOW_MSG.get && type !== SITE_ALLOW_MSG.answer) return undefined;
 		if (!isOwnPageSender(sender, runtime.id, page) || typeof id !== "string") {
 			sendResponse(undefined);
@@ -186,7 +249,7 @@ export function registerSiteAllow({ siteAllow, runtime }: { siteAllow: SiteAllow
 		}
 		if (type === SITE_ALLOW_MSG.get) sendResponse(siteAllow.show(id));
 		else {
-			siteAllow.answer(id, allow === true, phi === true);
+			siteAllow.answer(id, parseGrantAnswer(message as Record<string, unknown>));
 			sendResponse(true);
 		}
 		return undefined;

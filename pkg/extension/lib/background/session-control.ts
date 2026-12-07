@@ -89,6 +89,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
+		/** The folder and agent group key the session is bound to; undefined when it has none. */
+		async groupKey(sessionId: string): Promise<string | undefined> {
+			const held = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
+			return typeof held === "string" ? held : undefined;
+		},
+
 		async allowed(sessionId: string, site: string): Promise<boolean> {
 			return (await sites(sessionId)).includes(site);
 		},

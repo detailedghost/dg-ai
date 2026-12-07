@@ -15,6 +15,7 @@ const PANEL = 5;
 const NESTED = 9;
 
 const allowAllSites: SessionControl = {
+	groupKey: async () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,

@@ -1,6 +1,15 @@
-import { approvalAreaOf, createSerialQueue, type WebMcpApprovalClass, type WebMcpArea } from "@dg/common";
+import { approvalAreaOf, type WebMcpApprovalClass, type WebMcpArea } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import type { ApprovalAnswer, Approvals } from "./approval";
+import { escapeControlChars } from "./deny-reason";
+import {
+	createGrantStore,
+	createRejectingQueue,
+	REMEMBER_DAYS,
+	type GrantStorage,
+	type SharedGrants,
+	type StoredScope,
+} from "./grant-store";
 import { grantSiteOf } from "./site-key";
 import type { GrantNonces } from "./webmcp-grant-nonces";
 import type { WebMcpSigner } from "./webmcp-signing";
@@ -8,12 +17,15 @@ import type { WebMcpSigner } from "./webmcp-signing";
 /** One tool on one site, keyed by the registrable-domain site key that the pw --ext allowlist also uses, or by the full host behind the mcas.ms proxy. */
 export type WebMcpGrant = { site: string; tool: string };
 export type WebMcpSessionGrant = WebMcpGrant & { sessionId: string };
-export type WebMcpRememberedGrant = WebMcpGrant & { approvedAt: number; expiresAt: number };
+export type WebMcpRememberedGrant = WebMcpGrant & {
+	scope: StoredScope;
+	groupKey?: string;
+	approvedAt: number;
+	expiresAt: number;
+};
 
-export const REMEMBER_DAYS = 30;
-const REMEMBER_MS = REMEMBER_DAYS * 24 * 60 * 60 * 1000;
+export { REMEMBER_DAYS };
 const REMEMBERED_KEY = "webmcpRemembered";
-const MAC_PREFIX = "webmcp-grant:v1\n";
 const ARGS_MAX_CHARS = 600;
 const PREFIX = "webmcpGrants:";
 const keyOf = (sessionId: string) => `${PREFIX}${sessionId}`;
@@ -24,23 +36,6 @@ const isGrant = (value: unknown): value is WebMcpGrant =>
 	typeof (value as WebMcpGrant).site === "string" &&
 	typeof (value as WebMcpGrant).tool === "string";
 
-/** A serial queue whose task rejection reaches the caller, so a failed revoke is not reported as done. */
-function createRejectingQueue() {
-	const enqueue = createSerialQueue();
-	return (task: () => Promise<void>): Promise<void> => {
-		let failure: { error: unknown } | undefined;
-		return enqueue(async () => {
-			try {
-				await task();
-			} catch (error) {
-				failure = { error };
-			}
-		}).then(() => {
-			if (failure) throw failure.error;
-		});
-	};
-}
-
 /** Classes whose Allow may be kept for the session or remembered; read and each never store a grant. */
 const GRANTABLE: ReadonlySet<WebMcpApprovalClass> = new Set(["session", "area"]);
 const AREA_GRANT_PREFIX = "area:";
@@ -48,7 +43,7 @@ const AREA_GRANT_PREFIX = "area:";
 /** Session grants in storage.session; they end with the MCP session, not with pw --ext Stop. */
 export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = createRejectingQueue();
-	const asking = new Map<string, Promise<ApprovalAnswer>>();
+	const asking = new Map<string, Promise<WebMcpDecision>>();
 
 	async function read(sessionId: string): Promise<WebMcpGrant[]> {
 		const stored = (await storage.session.get(keyOf(sessionId)))[keyOf(sessionId)];
@@ -69,7 +64,7 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 		},
 
 		/** Shares one open question per session grant, so concurrent calls show one popup. */
-		once(sessionId: string, grant: WebMcpGrant, ask: () => Promise<ApprovalAnswer>): Promise<ApprovalAnswer> {
+		once(sessionId: string, grant: WebMcpGrant, ask: () => Promise<WebMcpDecision>): Promise<WebMcpDecision> {
 			const key = JSON.stringify([sessionId, grant.site, grant.tool]);
 			let pending = asking.get(key);
 			if (!pending) {
@@ -115,25 +110,9 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 
 export type WebMcpGrants = ReturnType<typeof createWebMcpGrants>;
 
-export type RememberStorage = {
-	local: {
-		get(keys: string): Promise<Record<string, unknown>>;
-		set(items: Record<string, unknown>): Promise<void>;
-	};
-};
+export type RememberStorage = GrantStorage;
 
-type StoredRemembered = WebMcpRememberedGrant & { nonce: string; mac: string };
-
-const isStoredRemembered = (entry: unknown): entry is StoredRemembered =>
-	isGrant(entry) &&
-	Number.isSafeInteger((entry as StoredRemembered).approvedAt) &&
-	Number.isSafeInteger((entry as StoredRemembered).expiresAt) &&
-	typeof (entry as StoredRemembered).nonce === "string" &&
-	typeof (entry as StoredRemembered).mac === "string";
-
-const newNonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-
-/** 30-day grants in storage.local, signed so a content script cannot forge or extend one, and tied to a live nonce so it cannot replay a revoked one. */
+/** Web MCP tool grants kept for 30 days in storage.local, by group key or for every agent session. */
 export function createRememberedWebMcpGrants({
 	storage,
 	signer,
@@ -145,77 +124,55 @@ export function createRememberedWebMcpGrants({
 	nonces: GrantNonces;
 	now?: () => number;
 }) {
-	const enqueue = createRejectingQueue();
-	const payload = (grant: WebMcpRememberedGrant & { nonce: string }) =>
-		new TextEncoder().encode(
-			MAC_PREFIX + JSON.stringify([grant.site, grant.tool, grant.approvedAt, grant.expiresAt, grant.nonce]),
-		);
-
-	async function live(): Promise<StoredRemembered[]> {
-		const at = now();
-		const value = (await storage.local.get(REMEMBERED_KEY))[REMEMBERED_KEY];
-		const entries = Array.isArray(value) ? value.filter(isStoredRemembered) : [];
-		const checks = await Promise.all(
-			entries.map(
-				async (entry) =>
-					entry.expiresAt - entry.approvedAt === REMEMBER_MS &&
-					entry.approvedAt <= at &&
-					entry.expiresAt > at &&
-					(await signer.verify(payload(entry), entry.mac).catch(() => false)) &&
-					(await nonces.has(entry.nonce, entry).catch(() => false)),
-			),
-		);
-		return entries.filter((_, index) => checks[index]);
-	}
+	const store = createGrantStore({ storage, storageKey: REMEMBERED_KEY, kind: "tool", signer, nonces, now });
 
 	return {
-		async has(grant: WebMcpGrant): Promise<boolean> {
-			return (await live()).some((entry) => same(entry, grant));
+		async has(grant: WebMcpGrant, groupKey?: string): Promise<boolean> {
+			return (await store.find({ site: grant.site, tool: grant.tool, ...(groupKey === undefined ? {} : { groupKey }) })) !== undefined;
 		},
 
-		add(grant: WebMcpGrant): Promise<void> {
-			return enqueue(async () => {
-				const approvedAt = now();
-				const nonce = newNonce();
-				const record = { site: grant.site, tool: grant.tool, approvedAt, expiresAt: approvedAt + REMEMBER_MS, nonce };
-				const mac = await signer.sign(payload(record));
-				const held = await live();
-				await nonces.removeGrant(grant);
-				await nonces.add(nonce, grant);
-				await storage.local.set({
-					[REMEMBERED_KEY]: [...held.filter((entry) => !same(entry, grant)), { ...record, mac }],
-				});
+		add(grant: WebMcpGrant, scope: StoredScope = "all", groupKey?: string): Promise<void> {
+			return store.add({
+				scope,
+				...(groupKey === undefined ? {} : { groupKey }),
+				site: grant.site,
+				tool: grant.tool,
 			});
 		},
 
 		async list(): Promise<WebMcpRememberedGrant[]> {
-			return (await live()).map(({ site, tool, approvedAt, expiresAt }) => ({ site, tool, approvedAt, expiresAt }));
+			return (await store.list()).map(({ scope, groupKey, site, tool, approvedAt, expiresAt }) => ({
+				scope,
+				...(groupKey === undefined ? {} : { groupKey }),
+				site,
+				tool: tool as string,
+				approvedAt,
+				expiresAt,
+			}));
 		},
 
-		revoke(grant: WebMcpGrant): Promise<void> {
-			return enqueue(async () => {
-				await nonces.removeGrant(grant);
-				const held = await live();
-				await storage.local.set({ [REMEMBERED_KEY]: held.filter((entry) => !same(entry, grant)) });
-			});
+		/** Removes the tool's grant at every scope, so a revoke from the panel leaves none behind. */
+		async revoke(grant: WebMcpGrant): Promise<void> {
+			const held = (await store.list()).filter((entry) => entry.site === grant.site && entry.tool === grant.tool);
+			const identities = [
+				{ scope: "all" as const, site: grant.site, tool: grant.tool },
+				...held.flatMap((entry) =>
+					entry.scope === "group" && entry.groupKey !== undefined
+						? [{ scope: "group" as const, groupKey: entry.groupKey, site: grant.site, tool: grant.tool }]
+						: [],
+				),
+			];
+			for (const identity of identities) await store.revoke(identity);
 		},
 
-		forgetAll(): Promise<void> {
-			return enqueue(async () => {
-				await nonces.clear();
-				await storage.local.set({ [REMEMBERED_KEY]: [] });
-			});
-		},
+		forgetAll: store.forgetAll,
 	};
 }
 
 export type RememberedWebMcpGrants = ReturnType<typeof createRememberedWebMcpGrants>;
 
 function argsLine(args: Record<string, unknown>): string {
-	const json = (JSON.stringify(args) ?? "{}").replace(
-		/[\p{Cc}\p{Cf}]/gu,
-		(char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-	);
+	const json = escapeControlChars(JSON.stringify(args) ?? "{}");
 	if (json.length <= ARGS_MAX_CHARS) return `Args: ${json}`;
 	return `Args: ${json.slice(0, ARGS_MAX_CHARS)} (${json.length - ARGS_MAX_CHARS} more characters not shown)`;
 }
@@ -230,12 +187,17 @@ const AREA_SCOPE_LINES: Record<WebMcpArea, string> = {
 };
 const REMEMBER_LABEL = `Remember for ${REMEMBER_DAYS} days, for every agent session`;
 
-/** Asks the person at the browser before a Web MCP tool runs; a remembered or session grant skips the question. */
+
+export type WebMcpDecision = { answer: ApprovalAnswer; reason?: string };
+
+/** Asks the person at the browser before a Web MCP tool runs; a session, shared or remembered grant skips the question. */
 export async function requestWebMcpApproval({
 	approvals,
 	grants,
+	shared,
 	remembered,
 	sessionId,
+	groupKey,
 	agentIdentity,
 	tool,
 	args,
@@ -245,16 +207,18 @@ export async function requestWebMcpApproval({
 }: {
 	approvals: Pick<Approvals, "ask">;
 	grants: WebMcpGrants;
+	shared: SharedGrants;
 	remembered: RememberedWebMcpGrants;
 	sessionId: string;
+	groupKey?: string;
 	agentIdentity: string;
 	tool: string;
 	args: Record<string, unknown>;
 	origin: string;
 	class: WebMcpApprovalClass;
 	tabTitle?: string;
-}): Promise<ApprovalAnswer> {
-	if (approvalClass === "read") return "allow";
+}): Promise<WebMcpDecision> {
+	if (approvalClass === "read") return { answer: "allow" };
 	const site = grantSiteOf(origin);
 	const area = approvalClass === "area" ? approvalAreaOf(tool) : undefined;
 	const effective = approvalClass === "area" && area === undefined ? "each" : approvalClass;
@@ -271,16 +235,26 @@ export async function requestWebMcpApproval({
 				argsLine(args),
 				scope,
 			],
-			...(grantable ? { remember: REMEMBER_LABEL } : {}),
+			...(grantable ? { remember: REMEMBER_LABEL, durations: true, groupAvailable: groupKey !== undefined } : {}),
 		});
-	if (!grantable) return (await ask()).answer;
+	if (!grantable) {
+		const { answer, reason } = await ask();
+		return { answer, ...(reason === undefined ? {} : { reason }) };
+	}
 	const grant = { site: site.key, tool: area !== undefined ? `${AREA_GRANT_PREFIX}${area}` : tool };
-	if ((await remembered.has(grant)) || (await grants.has(sessionId, grant))) return "allow";
+	if (
+		(await grants.has(sessionId, grant)) ||
+		(await shared.find({ kind: "tool", ...grant })) !== undefined ||
+		(await remembered.has(grant, groupKey))
+	)
+		return { answer: "allow" };
 	return grants.once(sessionId, grant, async () => {
-		const { answer, remember } = await ask();
-		if (answer !== "allow") return answer;
+		const { answer, reason, scope: reach, remember } = await ask();
+		if (answer !== "allow") return { answer, ...(reason === undefined ? {} : { reason }) };
 		await grants.add(sessionId, grant);
-		if (remember) await remembered.add(grant).catch(() => undefined);
-		return answer;
+		if (reach === "all" && remember) await remembered.add(grant, "all").catch(() => undefined);
+		else if (reach === "all") await shared.add(sessionId, { kind: "tool", ...grant }).catch(() => undefined);
+		else if (remember && groupKey !== undefined) await remembered.add(grant, "group", groupKey).catch(() => undefined);
+		return { answer };
 	});
 }

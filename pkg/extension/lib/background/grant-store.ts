@@ -1,0 +1,282 @@
+import { createSerialQueue } from "@dg/common";
+import type { AgentTabsStorage } from "./agent-tabs";
+import type { GrantNonces } from "./webmcp-grant-nonces";
+import type { WebMcpSigner } from "./webmcp-signing";
+
+export type GrantKind = "site" | "tool";
+/** all covers every agent session; group covers the sessions sharing one folder and agent group key. */
+export type StoredScope = "all" | "group";
+/** Which sessions an Allow answer covers: only the asking one, or every agent session. */
+export type AnswerScope = "session" | "all";
+export type AnswerDuration = "session" | "30d";
+export type GrantChoice = "allow" | "phi" | "deny";
+export type GrantAnswer = { choice: GrantChoice; scope: AnswerScope; remember: AnswerDuration; reason?: string };
+
+export const REMEMBER_DAYS = 30;
+export const REMEMBER_MS = REMEMBER_DAYS * 24 * 60 * 60 * 1000;
+const MAC_V1 = "webmcp-grant:v1\n";
+const MAC_V2 = "grant-store:v2\n";
+const SHARED_PREFIX = "sharedGrants:";
+
+export type GrantSubject = {
+	kind: GrantKind;
+	scope: StoredScope;
+	groupKey?: string;
+	site: string;
+	tool?: string;
+	phi?: boolean;
+};
+export type GrantRecord = GrantSubject & { approvedAt: number; expiresAt: number };
+type StoredGrant = GrantRecord & { nonce: string; mac: string };
+export type GrantQuery = { site: string; tool?: string; groupKey?: string };
+
+export type GrantStorage = {
+	local: {
+		get(keys: string): Promise<Record<string, unknown>>;
+		set(items: Record<string, unknown>): Promise<void>;
+	};
+};
+
+const STORED_SCOPES: ReadonlySet<unknown> = new Set(["all", "group"]);
+
+const parseDuration = (value: unknown): AnswerDuration => (value === "30d" ? "30d" : "session");
+const parseScope = (value: unknown): AnswerScope => (value === "all" ? "all" : "session");
+
+/** An unknown choice reads as deny, so a malformed answer never grants. */
+export function parseGrantAnswer(message: Record<string, unknown>): GrantAnswer {
+	const { choice, scope, remember, reason } = message;
+	const known: GrantChoice = choice === "allow" || choice === "phi" ? choice : "deny";
+	return {
+		choice: known,
+		scope: parseScope(scope),
+		remember: parseDuration(remember),
+		...(typeof reason === "string" && reason.trim() !== "" ? { reason } : {}),
+	};
+}
+
+const same = (a: GrantSubject, b: GrantSubject) =>
+	a.kind === b.kind && a.scope === b.scope && a.groupKey === b.groupKey && a.site === b.site && a.tool === b.tool;
+
+const newNonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+export function createRejectingQueue() {
+	const enqueue = createSerialQueue();
+	return (task: () => Promise<void>): Promise<void> => {
+		let failure: { error: unknown } | undefined;
+		return enqueue(async () => {
+			try {
+				await task();
+			} catch (error) {
+				failure = { error };
+			}
+		}).then(() => {
+			if (failure) throw failure.error;
+		});
+	};
+}
+
+function isStored(entry: unknown, kind: GrantKind): entry is StoredGrant {
+	if (typeof entry !== "object" || entry === null) return false;
+	const held = entry as Partial<StoredGrant>;
+	if (
+		typeof held.site !== "string" ||
+		!Number.isSafeInteger(held.approvedAt) ||
+		!Number.isSafeInteger(held.expiresAt) ||
+		typeof held.nonce !== "string" ||
+		typeof held.mac !== "string"
+	)
+		return false;
+	if (held.kind === undefined) return kind === "tool" && held.scope === undefined && typeof held.tool === "string";
+	return (
+		held.kind === kind &&
+		STORED_SCOPES.has(held.scope) &&
+		(held.scope === "group" ? typeof held.groupKey === "string" : held.groupKey === undefined) &&
+		(kind === "tool" ? typeof held.tool === "string" : held.tool === undefined) &&
+		(held.phi === undefined || typeof held.phi === "boolean")
+	);
+}
+
+const normalize = (entry: StoredGrant): StoredGrant =>
+	entry.kind === undefined ? { ...entry, kind: "tool", scope: "all" } : entry;
+
+/** Nonce binding: a tool grant for all sessions keeps the v1 shape, so old nonces still match. */
+const bindingOf = (entry: GrantSubject) => ({
+	site: entry.site,
+	tool:
+		entry.kind === "tool" && entry.scope === "all"
+			? (entry.tool as string)
+			: `${entry.kind}|${entry.scope}|${entry.groupKey ?? ""}|${entry.tool ?? ""}`,
+});
+
+/** 30-day grants in storage.local, signed so a content script cannot forge or extend one, and tied to a live nonce so it cannot replay a revoked one. */
+export function createGrantStore({
+	storage,
+	storageKey,
+	kind,
+	signer,
+	nonces,
+	now = Date.now,
+}: {
+	storage: GrantStorage;
+	storageKey: string;
+	kind: GrantKind;
+	signer: WebMcpSigner;
+	nonces: GrantNonces;
+	now?: () => number;
+}) {
+	const enqueue = createRejectingQueue();
+	const encode = (text: string) => new TextEncoder().encode(text);
+	const payload = (entry: StoredGrant, legacy: boolean) =>
+		encode(
+			legacy
+				? MAC_V1 + JSON.stringify([entry.site, entry.tool, entry.approvedAt, entry.expiresAt, entry.nonce])
+				: MAC_V2 +
+						JSON.stringify([
+							entry.kind,
+							entry.scope,
+							entry.groupKey ?? null,
+							entry.site,
+							entry.tool ?? null,
+							entry.phi === true,
+							entry.approvedAt,
+							entry.expiresAt,
+							entry.nonce,
+						]),
+		);
+
+	async function live(): Promise<StoredGrant[]> {
+		const at = now();
+		const value = (await storage.local.get(storageKey))[storageKey];
+		const raw = (Array.isArray(value) ? value : []).filter((entry): entry is StoredGrant => isStored(entry, kind));
+		const checks = await Promise.all(
+			raw.map(async (entry) => {
+				const legacy = entry.kind === undefined;
+				const full = normalize(entry);
+				return (
+					full.expiresAt - full.approvedAt === REMEMBER_MS &&
+					full.approvedAt <= at &&
+					full.expiresAt > at &&
+					(await signer.verify(payload(entry, legacy), entry.mac).catch(() => false)) &&
+					(await nonces.has(entry.nonce, bindingOf(full)).catch(() => false))
+				);
+			}),
+		);
+		return raw.filter((_, index) => checks[index]).map(normalize);
+	}
+
+	const view = ({ kind, scope, groupKey, site, tool, phi, approvedAt, expiresAt }: StoredGrant): GrantRecord => ({
+		kind,
+		scope,
+		...(groupKey === undefined ? {} : { groupKey }),
+		site,
+		...(tool === undefined ? {} : { tool }),
+		...(phi === true ? { phi } : {}),
+		approvedAt,
+		expiresAt,
+	});
+
+	return {
+		/** The live grant covering the query: the group's own grant first, then one for all sessions. */
+		async find({ site, tool, groupKey }: GrantQuery): Promise<GrantRecord | undefined> {
+			const held = (await live()).filter((entry) => entry.site === site && entry.tool === tool);
+			const match =
+				(groupKey === undefined ? undefined : held.find((entry) => entry.scope === "group" && entry.groupKey === groupKey)) ??
+				held.find((entry) => entry.scope === "all");
+			return match === undefined ? undefined : view(match);
+		},
+
+		add(subject: Omit<GrantSubject, "kind">): Promise<void> {
+			return enqueue(async () => {
+				const full: GrantSubject = {
+					kind,
+					scope: subject.scope,
+					...(subject.groupKey === undefined ? {} : { groupKey: subject.groupKey }),
+					site: subject.site,
+					...(subject.tool === undefined ? {} : { tool: subject.tool }),
+					...(subject.phi === true ? { phi: true } : {}),
+				};
+				const approvedAt = now();
+				const nonce = newNonce();
+				const record: StoredGrant = { ...full, approvedAt, expiresAt: approvedAt + REMEMBER_MS, nonce, mac: "" };
+				record.mac = await signer.sign(payload(record, false));
+				const held = await live();
+				const replaced = held.filter((entry) => same(entry, full));
+				for (const entry of replaced) await nonces.removeGrant(bindingOf(entry));
+				await nonces.add(nonce, bindingOf(full));
+				await storage.local.set({ [storageKey]: [...held.filter((entry) => !same(entry, full)), record] });
+			});
+		},
+
+		async list(): Promise<GrantRecord[]> {
+			return (await live()).map(view);
+		},
+
+		revoke(identity: Omit<GrantSubject, "kind" | "phi">): Promise<void> {
+			return enqueue(async () => {
+				const full: GrantSubject = { ...identity, kind };
+				await nonces.removeGrant(bindingOf(full));
+				const held = await live();
+				await storage.local.set({ [storageKey]: held.filter((entry) => !same(entry, full)) });
+			});
+		},
+
+		forgetAll(): Promise<void> {
+			return enqueue(async () => {
+				await nonces.clear();
+				await storage.local.set({ [storageKey]: [] });
+			});
+		},
+	};
+}
+
+export type GrantStore = ReturnType<typeof createGrantStore>;
+
+export type SharedGrant = { kind: GrantKind; site: string; tool?: string; phi?: boolean };
+
+const isShared = (value: unknown): value is SharedGrant =>
+	typeof value === "object" &&
+	value !== null &&
+	((value as SharedGrant).kind === "site" || (value as SharedGrant).kind === "tool") &&
+	typeof (value as SharedGrant).site === "string";
+
+/** Grants for every agent session that last while the granting session lives, in storage.session. */
+export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
+	const enqueue = createRejectingQueue();
+	const keyOf = (sessionId: string) => `${SHARED_PREFIX}${sessionId}`;
+
+	async function read(sessionId: string): Promise<SharedGrant[]> {
+		const stored = (await storage.session.get(keyOf(sessionId)))[keyOf(sessionId)];
+		return Array.isArray(stored) ? stored.filter(isShared) : [];
+	}
+
+	return {
+		add(sessionId: string, grant: SharedGrant): Promise<void> {
+			return enqueue(async () => {
+				const held = await read(sessionId);
+				const entry: SharedGrant = {
+					kind: grant.kind,
+					site: grant.site,
+					...(grant.tool === undefined ? {} : { tool: grant.tool }),
+					...(grant.phi === true ? { phi: true } : {}),
+				};
+				const kept = held.filter((other) => !(other.kind === entry.kind && other.site === entry.site && other.tool === entry.tool));
+				await storage.session.set({ [keyOf(sessionId)]: [...kept, entry] });
+			});
+		},
+
+		async find(query: { kind: GrantKind; site: string; tool?: string }): Promise<SharedGrant | undefined> {
+			const all = await storage.session.get(null);
+			return Object.entries(all)
+				.filter(([key, value]) => key.startsWith(SHARED_PREFIX) && Array.isArray(value))
+				.flatMap(([, value]) => (value as unknown[]).filter(isShared))
+				.find((grant) => grant.kind === query.kind && grant.site === query.site && grant.tool === query.tool);
+		},
+
+		/** Drops the grants a session made once it ends. */
+		forget(sessionId: string): Promise<void> {
+			return enqueue(() => storage.session.remove(keyOf(sessionId)));
+		},
+	};
+}
+
+export type SharedGrants = ReturnType<typeof createSharedGrants>;
