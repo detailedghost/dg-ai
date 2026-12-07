@@ -40,10 +40,11 @@ export function injectIntoHtml(
 	raw: string,
 	name: string,
 	tools: unknown,
+	reloadToken?: string,
 ): string {
 	const source = sharedIcons();
 	const icons = source ? `<script>\n${source}</script>\n` : "";
-	const script = injectScript(name, tools);
+	const script = injectScript(name, tools, reloadToken);
 	const head = raw.includes("<head>")
 		? raw.replace("<head>", `<head>\n${FAVICON_LINK}\n${icons}`)
 		: raw;
@@ -142,7 +143,18 @@ function recorded(target: SentinelPaths): Response {
 function recordDecision(
 	paths: SentinelPaths,
 	body: Record<string, unknown>,
+	fromBrowser: boolean,
 ): Response {
+	const sent = typeof body.reloadToken === "string" ? body.reloadToken : undefined;
+	if (
+		sent === undefined
+			? fromBrowser
+			: sent !== readToken(paths)
+	)
+		return Response.json(
+			{ error: "stale page: reload and try again" },
+			{ status: 409 },
+		);
 	const target =
 		body.selftest === true ? sentinelPaths(`${paths.dir}-selftest`) : paths;
 	mkdirSync(target.dir, { recursive: true });
@@ -196,16 +208,22 @@ function recordDecision(
 	return recorded(target);
 }
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function hostName(hostHeader: string): string {
+	const trimmed = hostHeader.trim().toLowerCase();
+	if (trimmed.startsWith("["))
+		return trimmed.slice(0, trimmed.indexOf("]") + 1);
+	return trimmed.split(":")[0] ?? "";
+}
+
 function rejectCrossSite(req: Request, port: number): Response | undefined {
 	const origin = req.headers.get("origin");
-	if (
-		origin !== null &&
-		origin !== `http://localhost:${port}` &&
-		origin !== `http://127.0.0.1:${port}`
-	)
+	const name = hostName(req.headers.get("host") ?? "");
+	if (origin !== null && origin !== `http://${name}:${port}`)
 		return Response.json({ error: "Forbidden origin" }, { status: 403 });
 	const site = req.headers.get("sec-fetch-site");
-	if (site !== "same-origin" && site !== "none")
+	if (site === null ? origin === null : site !== "same-origin" && site !== "none")
 		return Response.json({ error: "Forbidden request" }, { status: 403 });
 	const type = (req.headers.get("content-type") ?? "")
 		.split(";")[0]
@@ -231,8 +249,7 @@ export async function startServer(
 		port,
 		async fetch(req) {
 			const url = new URL(req.url);
-			const host = (req.headers.get("host") ?? "").split(":")[0];
-			if (host !== "localhost" && host !== "127.0.0.1")
+			if (!LOOPBACK_HOSTS.has(hostName(req.headers.get("host") ?? "")))
 				return new Response("Forbidden", { status: 403 });
 
 			if (req.method === "POST" && url.pathname === "/prototype-decision") {
@@ -247,7 +264,11 @@ export async function startServer(
 				}
 				if (!body || typeof body !== "object" || Array.isArray(body))
 					return Response.json({ error: "Invalid JSON" }, { status: 400 });
-				return recordDecision(paths, body as Record<string, unknown>);
+				return recordDecision(
+					paths,
+					body as Record<string, unknown>,
+					req.headers.has("sec-fetch-mode"),
+				);
 			}
 			if (req.method !== "GET")
 				return new Response("Method Not Allowed", { status: 405 });
@@ -261,7 +282,12 @@ export async function startServer(
 			if (url.pathname === "/prototype-changes") return readChanges(paths);
 			try {
 				return new Response(
-					injectIntoHtml(readFileSync(htmlFile, "utf8"), name, tools),
+					injectIntoHtml(
+						readFileSync(htmlFile, "utf8"),
+						name,
+						tools,
+						readToken(paths),
+					),
 					{ headers: { "Content-Type": "text/html; charset=utf-8" } },
 				);
 			} catch (error) {

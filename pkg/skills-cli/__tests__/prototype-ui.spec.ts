@@ -56,6 +56,7 @@ afterEach(() => {
 		"pinned",
 		"plan-chain",
 		"described",
+		"reopen",
 	]) {
 		const state = readState(chain);
 		if (state) {
@@ -80,10 +81,14 @@ function env(): Record<string, string> {
 	};
 }
 
-function cli(args: string[], cwd = outside) {
+function cli(
+	args: string[],
+	cwd = outside,
+	extraEnv: Record<string, string | undefined> = {},
+) {
 	const proc = Bun.spawn([process.execPath, ENTRY, "prototype", ...args], {
 		cwd,
-		env: env(),
+		env: { ...env(), ...extraEnv } as Record<string, string>,
 		stdin: "ignore",
 		stdout: "pipe",
 		stderr: "pipe",
@@ -182,6 +187,71 @@ describe("prototype ui", () => {
 		expect(await exited(session.pid)).toBe(true);
 		expect(readState("solo")).toBeUndefined();
 		expect(existsSync(join(session.sentinelDir, ".selection"))).toBe(false);
+		const status = JSON.parse(
+			(await cli(["status", "solo", "--json"], session.cwd).done).stdout,
+		);
+		expect(status).toMatchObject({
+			status: "B",
+			claimed: { status: "ok", variant: "B", notes: "" },
+		});
+	});
+
+	test("status ignores a kept pick pointer whose claim is gone and falls back to the cwd sentinels", async () => {
+		const reaped = join(root, "reaped");
+		mkdirSync(reaped, { recursive: true });
+		const pointers = join(scratch, "prototype-ui", "_last");
+		mkdirSync(pointers, { recursive: true });
+		writeFileSync(
+			join(pointers, "ghost.json"),
+			`${JSON.stringify({ sentinelDir: reaped })}\n`,
+		);
+		expect((await cli(["status", "ghost"]).done).stdout).toBe("pending\n");
+	});
+
+	test("a stop without a claimed decision leaves no kept pick pointer behind", async () => {
+		const run = cli([
+			"ui",
+			manifest("idle"),
+			"--no-open",
+			`--port=${port()}`,
+			"--timeout=30",
+		]);
+		const session = await sessionFor("idle");
+		await cli(["stop", "idle"]).done;
+		expect(await exited(session.pid)).toBe(true);
+		run.proc.kill();
+		await run.done;
+		expect(existsSync(join(scratch, "prototype-ui", "_last", "idle.json"))).toBe(
+			false,
+		);
+	});
+
+	test("a chain named <name>.last does not clobber the kept pick of <name>", async () => {
+		const first = cli([
+			"ui",
+			manifest("solo"),
+			"--no-open",
+			`--port=${port()}`,
+			"--timeout=30",
+		]);
+		const session = await sessionFor("solo");
+		await decide(session.port, { action: "confirm", variant: "B", notes: "" });
+		await first.done;
+		const other = cli([
+			"ui",
+			manifest("solo-last", "solo.last"),
+			"--no-open",
+			`--port=${port()}`,
+			"--timeout=30",
+		]);
+		const otherSession = await sessionFor("solo.last");
+		expect((await cli(["status", "solo"], session.cwd).done).stdout).toBe(
+			"B\n",
+		);
+		await cli(["stop", "solo.last"]).done;
+		expect(await exited(otherSession.pid)).toBe(true);
+		other.proc.kill();
+		await other.done;
 	});
 
 	test("a reject keeps the server for the next round, which reuses it and clears stale decisions", async () => {
@@ -515,6 +585,68 @@ describe("prototype ui", () => {
 		expect(JSON.parse(result.stdout)).toEqual({ status: "timeout", pending: true });
 		const session = readState("idle");
 		if (session) expect(await exited(session.pid)).toBe(true);
+	});
+
+	function fakeOpener() {
+		const bin = join(root, "bin");
+		const log = join(root, "opens.log");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" >> "${log}"\n`, {
+			mode: 0o755,
+		});
+		rmSync(log, { force: true });
+		const env = {
+			PATH: `${bin}:${process.env.PATH}`,
+			PROTOTYPE_UI_NO_OPEN: undefined,
+			WSL_DISTRO_NAME: undefined,
+		};
+		const opened = () =>
+			existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+		const settle = async (count: number) => {
+			for (let i = 0; i < 40 && opened().length < count; i++)
+				await new Promise((r) => setTimeout(r, 50));
+			await new Promise((r) => setTimeout(r, 200));
+		};
+		return { env, opened, settle };
+	}
+
+	test("a first run opens the page once", async () => {
+		const { env: opener, opened, settle } = fakeOpener();
+		const result = await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		expect(result.exitCode).toBe(124);
+		await settle(1);
+		expect(opened()).toHaveLength(1);
+	});
+
+	test("a restart after the idle limit opens the page again, even on the same port", async () => {
+		const { env: opener, opened, settle } = fakeOpener();
+		const args = ["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"];
+		await cli(args, outside, opener).done;
+		const session = readState("reopen");
+		if (session) expect(await exited(session.pid)).toBe(true);
+		await cli(args, outside, opener).done;
+		await settle(2);
+		expect(opened()).toHaveLength(2);
+	});
+
+	test("a restart on a new port opens the page again", async () => {
+		const { env: opener, opened, settle } = fakeOpener();
+		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		const session = readState("reopen");
+		if (session) expect(await exited(session.pid)).toBe(true);
+		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		await settle(2);
+		expect(opened()).toHaveLength(2);
+	});
+
+	test("--no-open and PROTOTYPE_UI_NO_OPEN open nothing", async () => {
+		const { env: opener, opened, settle } = fakeOpener();
+		await cli(["ui", manifest("reopen"), "--no-open", `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		const session = readState("reopen");
+		if (session) expect(await exited(session.pid)).toBe(true);
+		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, { ...opener, PROTOTYPE_UI_NO_OPEN: "1" }).done;
+		await settle(1);
+		expect(opened()).toHaveLength(0);
 	});
 
 	test("a session started with --sign-in and --state forwards both on wait and exits 75 for a skipped fingerprint", async () => {

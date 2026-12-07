@@ -33,9 +33,9 @@ wants something that opens with zero tooling, or a file to share.
 - For the UI-variants branch it means emitting the variants into one static page served by `prototype ui` (see [local-formats.md](local-formats.md)) instead of mounting on a route.
 - It does not change the location rules above.
 
-**Open the prototype in the browser the moment it is ready**, for every branch. Do not make the user paste a URL.
-`dg prototype ui` opens its page itself. For anything else run
-`dg prototype open <url-or-file>`; it is WSL-aware and falls back across platform openers.
+**Open the prototype in the browser the moment it is ready, once per fresh server start**, for every branch. Do not make the user paste a URL.
+`dg prototype ui` opens its page itself: never also run `dg prototype open` for it, and never open a later round, since the tab reloads in place. For a page from `prototype serve`, a mounted route, or a file, run
+`dg prototype open <url-or-file>` once; it is WSL-aware and tries one platform opener. A builder subagent and the main loop must not both open it. Check a render with `dg prototype ui ... --no-open` on a throwaway chain (or `PROTOTYPE_UI_NO_OPEN=1`), and run `dg prototype stop` on it before hand-over; a second opened window can take the user's pick and lose it.
 
 ## Rules that apply to every branch
 
@@ -53,7 +53,7 @@ A prototype with a running server records the user's decision as sentinel files:
 1. The switcher bar has **Approve**, **Reject**, and **More versions** buttons that POST `{ name, action, variant, variants?, notes? }`. The route depends on the flow:
    - **Mounted in an app dev server** (React, Astro, Next): the switcher POSTs `/prototype-confirm`, handled by a copied endpoint template.
    - **Page served by `prototype serve` or `prototype ui`**: the injected client POSTs `/prototype-decision`.
-   Use the template that matches the flow. A mismatched route 404s while `sendBeacon` still reports success, so the selection silently never arrives.
+   Use the template that matches the flow. A mismatched route 404s, so the switcher shows "Your pick was not saved" and the selection never arrives.
 2. Block on the decision: `dg prototype wait <name> --json` (default timeout 900 seconds, set with `--timeout=<sec>`).
 3. `wait` resolves on whichever sentinel appears first:
    - `.selection` written: `{"status":"ok","variant":"...","notes":"..."}`. The user approved a variant.

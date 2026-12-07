@@ -419,6 +419,9 @@ html[data-proto-width="desktop"] body{max-width:1440px;margin-inline:auto}
       bar.classList.toggle("is-working", disabled || verdict === "changes" || verdict === "more");
     }
 
+    var NOT_SAVED = "Your pick was not saved. Try again.";
+    var inFlight = null;
+
     function showError(message) {
       errorEl.textContent = message;
       errorEl.hidden = false;
@@ -473,41 +476,33 @@ html[data-proto-width="desktop"] body{max-width:1440px;margin-inline:auto}
         url: window.location.href,
       });
 
-      var queued = false;
-      try {
-        queued =
-          typeof navigator.sendBeacon === "function" &&
-          navigator.sendBeacon(url, new Blob([payload], { type: "application/json" }));
-      } catch (_) {
-        queued = false;
-      }
-
-      if (queued) {
-        submitting = false;
-        setDecisionBtns(false);
-        onSuccess(action, closeAfter);
-        return;
-      }
-
+      inFlight = payload;
       fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: payload })
         .then(function (res) {
-          if (!res.ok) {
-            return res.json().catch(function () { return {}; }).then(function (body) {
-              showError(body.error || "HTTP " + res.status);
-            });
-          }
           return res.json().catch(function () { return {}; }).then(function (body) {
+            if (!res.ok || body.ok !== true) {
+              showError(body.error ? NOT_SAVED + " " + body.error : NOT_SAVED);
+              return;
+            }
             onSuccess(action, closeAfter, typeof body.waiter === "boolean" ? !body.waiter : undefined);
           });
         })
-        .catch(function (err) {
-          showError((err && err.message) || "Network error");
+        .catch(function () {
+          showError(NOT_SAVED);
         })
         .finally(function () {
+          inFlight = null;
           submitting = false;
           setDecisionBtns(false);
         });
     }
+
+    window.addEventListener("pagehide", function () {
+      if (inFlight === null || typeof navigator.sendBeacon !== "function") return;
+      try {
+        navigator.sendBeacon(window.location.origin + basePath + "/prototype-confirm", new Blob([inFlight], { type: "application/json" }));
+      } catch (_) {}
+    });
 
     approveBtn.addEventListener("click", function () { submit("confirm"); });
     rejectBtn.addEventListener("click", function () { submit("reject"); });

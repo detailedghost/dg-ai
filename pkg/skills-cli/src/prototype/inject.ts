@@ -2,7 +2,11 @@ export function scriptSafeJson(value: unknown): string {
 	return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-export function injectScript(name: string, tools: unknown): string {
+export function injectScript(
+	name: string,
+	tools: unknown,
+	reloadToken?: string,
+): string {
 	return `<script>
 (function() {
   try {
@@ -47,13 +51,100 @@ export function injectScript(name: string, tools: unknown): string {
     link.href = href;
   }
 
-  var _reloadToken = null;
+  var _STOPPED = 'This prototype server stopped. Your pick was not saved. Ask your agent to reopen it.';
+  var _NOT_SAVED = 'Your pick was not saved. Try again.';
+  var _STALE = 'This page is out of date. Reloading. Your pick was not saved.';
+  var _DECISION_BUTTONS = '#protobar button, #proto-decision-bar button, form[action="/prototype-decision"] button';
+  var _reloadToken = ${scriptSafeJson(reloadToken ?? null)};
+  var _stopped = false;
+  var _disabledByBanner = [];
+  var _noteKey = '_proto_note:' + ${scriptSafeJson(name)};
+  function _banner(id, message) {
+    var banner = document.getElementById(id);
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = id;
+      banner.setAttribute('role', 'alert');
+      banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100000;padding:0.75rem 1rem;background:#b3261e;color:#fff;font:600 0.9rem -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;';
+      document.body.appendChild(banner);
+    }
+    banner.textContent = message;
+  }
+  function _showStopped() {
+    if (_stopped) return;
+    _stopped = true;
+    _clearNotSaved();
+    _banner('_proto_stopped', _STOPPED);
+    document.querySelectorAll(_DECISION_BUTTONS).forEach(function(b) {
+      b.disabled = true;
+      _disabledByBanner.push(b);
+    });
+  }
+  function _clearStopped() {
+    if (!_stopped) return;
+    _stopped = false;
+    var banner = document.getElementById('_proto_stopped');
+    if (banner) banner.remove();
+    _disabledByBanner.forEach(function(b) { b.disabled = false; });
+    _disabledByBanner = [];
+  }
+  function _clearNotSaved() {
+    var banner = document.getElementById('_proto_not_saved');
+    if (banner) banner.remove();
+  }
+  window.prototypeStopped = function() { return _stopped; };
+
+  function _restoreNote() {
+    var saved = null;
+    try { saved = sessionStorage.getItem(_noteKey); sessionStorage.removeItem(_noteKey); } catch (e) {}
+    var area = saved && document.querySelector('#protobar textarea, #proto-decision-bar textarea, textarea');
+    if (area && !area.value) area.value = saved;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _restoreNote);
+  else _restoreNote();
+
+  function _postDecision(body) {
+    _clearNotSaved();
+    if (_reloadToken !== null) body.reloadToken = _reloadToken;
+    return fetch('/prototype-decision', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    }).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(d){
+        if (r.status === 409) {
+          try { if (body.notes) sessionStorage.setItem(_noteKey, body.notes); } catch (e) {}
+          _banner('_proto_not_saved', _STALE);
+          setTimeout(function(){ window.location.reload(); }, 1200);
+          return null;
+        }
+        if (!r.ok || d.ok !== true) {
+          _banner('_proto_not_saved', _NOT_SAVED);
+          return null;
+        }
+        return d;
+      });
+    }, function(){
+      _showStopped();
+      return null;
+    });
+  }
+
   var _reloadIntervalId = null;
+  var _pollFailures = 0;
   function pollReload() {
-    fetch('/prototype-reload').then(function(r){ return r.json(); }).then(function(d){
+    fetch('/prototype-reload').then(function(r){
+      if (!r.ok) throw new Error('reload poll failed');
+      return r.json();
+    }).then(function(d){
+      _pollFailures = 0;
+      _clearStopped();
       if (_reloadToken === null) { _reloadToken = d.token; return; }
       if (d.token !== _reloadToken) { window.location.reload(); }
-    }).catch(function(){});
+    }).catch(function(){
+      _pollFailures += 1;
+      if (_pollFailures >= 3) _showStopped();
+    });
   }
   _reloadIntervalId = setInterval(pollReload, 2000);
 
@@ -171,12 +262,8 @@ export function injectScript(name: string, tools: unknown): string {
         fd.forEach(function(v, k) { body[k] = v; });
         body.name = body.name || ${scriptSafeJson(name)};
         body.url = window.location.href;
-        fetch('/prototype-decision', {
-          method: 'POST',
-          headers: {'Content-Type':'application/json'},
-          body: JSON.stringify(body)
-        }).then(function(r){ return r.json(); }).then(function(d){
-          if (d.ok) { _showDecisionOverlay(_overlayState(body), !!(body.notes && body.notes.trim()), undefined, d.waiter === false); }
+        _postDecision(body).then(function(d){
+          if (d) { _showDecisionOverlay(_overlayState(body), !!(body.notes && body.notes.trim()), undefined, d.waiter === false); }
         });
       });
     });
@@ -264,24 +351,19 @@ export function injectScript(name: string, tools: unknown): string {
   window.prototypeDecide = function(action, variant, notes) {
     var hasNotes = !!(notes && notes.trim());
     _setFavicon(action === 'reject' || action === 'more' || hasNotes ? 'processing' : 'done');
-    return fetch('/prototype-decision', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ name: ${scriptSafeJson(name)}, action: action || 'confirm', variant: variant || '', notes: notes || '', url: window.location.href })
-    }).then(function(r){ return r.json(); }).then(function(d){
-      if (d.ok) { _showDecisionOverlay(action || 'confirm', hasNotes, variant, d.waiter === false); }
-      return !!d.ok;
-    }).catch(function(){ return false; });
+    return _postDecision({ name: ${scriptSafeJson(name)}, action: action || 'confirm', variant: variant || '', notes: notes || '', url: window.location.href }).then(function(d){
+      if (!d) { _setFavicon('waiting'); return false; }
+      _showDecisionOverlay(action || 'confirm', hasNotes, variant, d.waiter === false);
+      return true;
+    });
   };
 
   window.prototypePlanDecision = function(decision, notes) {
     var normalized = String(decision || '').toUpperCase();
-    fetch('/prototype-decision', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ name: ${scriptSafeJson(name)}, decision: normalized, notes: notes || '' })
-    }).then(function(r){ return r.json(); }).then(function(d){
-      if (d.ok) { _showDecisionOverlay(normalized === 'REWORK' ? 'rework' : 'approved', !!(notes && notes.trim()), undefined, d.waiter === false); }
+    return _postDecision({ name: ${scriptSafeJson(name)}, decision: normalized, notes: notes || '' }).then(function(d){
+      if (!d) return false;
+      _showDecisionOverlay(normalized === 'REWORK' ? 'rework' : 'approved', !!(notes && notes.trim()), undefined, d.waiter === false);
+      return true;
     });
   };
 })();

@@ -202,6 +202,41 @@ describe("prototype serve", () => {
 		expect((await fetch(`${url}/x`, { method: "PUT" })).status).toBe(405);
 	});
 
+	test("answers 409 and writes nothing when the page token is stale", async () => {
+		const { url, paths, post } = await serve();
+		const { token } = (await (await fetch(`${url}/prototype-reload`)).json()) as {
+			token: string;
+		};
+		const stale = await post({ action: "confirm", variant: "A", reloadToken: `${token}-old` });
+		expect(stale.status).toBe(409);
+		expect(existsSync(paths.selection)).toBe(false);
+		const fresh = await post({ action: "confirm", variant: "A", reloadToken: token });
+		expect(fresh.status).toBe(200);
+		expect(existsSync(paths.selection)).toBe(true);
+	});
+
+	test("answers 409 to a browser request that sends no page token", async () => {
+		const { url, paths } = await serve();
+		const response = await fetch(`${url}/prototype-decision`, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"Sec-Fetch-Site": "same-origin",
+				"Sec-Fetch-Mode": "cors",
+			},
+			body: JSON.stringify({ action: "confirm", variant: "A" }),
+		});
+		expect(response.status).toBe(409);
+		expect(existsSync(paths.selection)).toBe(false);
+	});
+
+	test("serves the current reload token inside the page", async () => {
+		const { url } = await serve();
+		const { token } = (await (await fetch(`${url}/prototype-reload`)).json()) as { token: string };
+		const html = await (await fetch(url)).text();
+		expect(html).toContain(JSON.stringify(token));
+	});
+
 	describe("cross-site protection", () => {
 		const valid = {
 			"Content-Type": "application/json",
@@ -271,6 +306,7 @@ describe("prototype serve", () => {
 					headers: {
 						"Content-Type": "application/json; charset=utf-8",
 						"Sec-Fetch-Site": "none",
+						Host: `${host}:${new URL(url).port}`,
 						Origin: `http://${host}:${new URL(url).port}`,
 					},
 					body: JSON.stringify({ action: "confirm", variant: "A" }),
@@ -372,5 +408,64 @@ describe("prototype serve", () => {
 		await Bun.sleep(2600);
 		expect(idle).toBe(true);
 		await expect(fetch(`${url}/prototype-state`)).rejects.toThrow();
+	});
+
+	describe("loopback guard", () => {
+		const send = async (host: string, headers: Record<string, string>) => {
+			const { url } = await serve();
+			const port = new URL(url).port;
+			return fetch(`${url}/prototype-decision`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Host: host.replace("PORT", port),
+					...Object.fromEntries(
+						Object.entries(headers).map(([k, v]) => [k, v.replace("PORT", port)]),
+					),
+				},
+				body: JSON.stringify({ action: "more", selftest: true }),
+			});
+		};
+
+		test.each(["localhost", "127.0.0.1", "[::1]"])(
+			"accepts %s when Host and Origin agree and the browser sends no fetch metadata",
+			async (name) => {
+				const response = await send(`${name}:PORT`, { Origin: `http://${name}:PORT` });
+				expect(response.status).toBe(200);
+			},
+		);
+
+		test("accepts a same-origin 127.0.0.1 post", async () => {
+			const response = await send("127.0.0.1:PORT", {
+				Origin: "http://127.0.0.1:PORT",
+				"Sec-Fetch-Site": "same-origin",
+			});
+			expect(response.status).toBe(200);
+		});
+
+		test("refuses an origin that names a different loopback host than Host", async () => {
+			const response = await send("127.0.0.1:PORT", {
+				Origin: "http://localhost:PORT",
+				"Sec-Fetch-Site": "same-origin",
+			});
+			expect(response.status).toBe(403);
+		});
+
+		test("refuses a foreign origin", async () => {
+			const response = await send("127.0.0.1:PORT", { Origin: "http://evil.example" });
+			expect(response.status).toBe(403);
+		});
+
+		test("refuses a rebound Host name", async () => {
+			const response = await send("evil.example:PORT", { Origin: "http://evil.example:PORT" });
+			expect(response.status).toBe(403);
+		});
+
+		test("refuses cross-site fetch metadata and a post with no origin signal", async () => {
+			expect(
+				(await send("127.0.0.1:PORT", { Origin: "http://127.0.0.1:PORT", "Sec-Fetch-Site": "cross-site" })).status,
+			).toBe(403);
+			expect((await send("127.0.0.1:PORT", {})).status).toBe(403);
+		});
 	});
 });

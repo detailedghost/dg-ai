@@ -27,6 +27,7 @@ import {
 import { runServe } from "./serve";
 import { rememberAccess } from "./signin";
 import {
+	loadLastSentinelDir,
 	loadState,
 	openInBrowser,
 	runUi,
@@ -95,7 +96,7 @@ function reportStatus(
 	if (flags.json) {
 		const accepted = acceptedSummary(recordDir);
 		write(
-			`${JSON.stringify({ status: resolved.status, source: readSource(paths) ?? null, decision: resolved.decision, waiter: waiter === undefined ? null : { pid: waiter }, ...(accepted ? { accepted } : {}) })}\n`,
+			`${JSON.stringify({ status: resolved.status, source: readSource(paths) ?? null, decision: resolved.decision, waiter: waiter === undefined ? null : { pid: waiter }, ...(resolved.claimed ? { claimed: resolved.claimed } : {}), ...(accepted ? { accepted } : {}) })}\n`,
 		);
 	} else {
 		write(`${resolved.status}\n`);
@@ -167,6 +168,17 @@ const NAME_COMMANDS: Record<string, readonly string[]> = {
 	"changes-path": ["--light"],
 };
 
+const SESSION_COMMANDS = new Set([
+	"wait",
+	"status",
+	"sign-in",
+	"path",
+	"decision-path",
+	"reload-path",
+	"changes-path",
+	"confirm",
+]);
+
 function remember(dir: string, flags: Flags): void {
 	rememberAccess(dir, { signIn: flags.signIn, stateName: flags.stateName });
 }
@@ -189,10 +201,7 @@ async function runNamed(command: string, argv: string[]): Promise<number> {
 		process.stderr.write(USAGE);
 		return 1;
 	}
-	const session =
-		command === "wait" || command === "status" || command === "sign-in"
-			? loadState(name)
-			: undefined;
+	const session = SESSION_COMMANDS.has(command) ? loadState(name) : undefined;
 	if (command === "sign-in") {
 		if (!flags.signIn && !flags.stateName) {
 			process.stderr.write(USAGE);
@@ -239,7 +248,16 @@ async function runNamed(command: string, argv: string[]): Promise<number> {
 	}
 	if (command === "confirm" && !flags.selftest) assertNotSelftestName(name);
 	const targetName = flags.selftest ? `${name}-selftest` : name;
-	const paths = locate(targetName, flags);
+	const stoppedDir =
+		command === "status" && !session && !flags.selftest
+			? loadLastSentinelDir(name)
+			: undefined;
+	const paths =
+		session && !flags.selftest
+			? sentinelPaths(session.sentinelDir)
+			: stoppedDir
+				? sentinelPaths(stoppedDir)
+				: locate(targetName, flags);
 	switch (command) {
 		case "wait": {
 			remember(paths.dir, flags);

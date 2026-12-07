@@ -76,7 +76,7 @@ A prototype that does not render is worthless. Never load an external URL (CDN s
 
 A pick that no process waits on stays unclaimed. Rules:
 
-- **Builder RETURN contract.** A builder subagent that mounts or serves a prototype does one of two things. It blocks on `dg prototype wait <chain> --json` itself, or it returns the required field `wait: dg prototype wait <chain> --json` in its result. A result without it is incomplete.
+- **Builder RETURN contract.** A builder subagent that mounts or serves a prototype does one of two things. It blocks on `dg prototype wait <chain> --json` itself, or it returns the required field `wait: dg prototype wait <chain> --json` in its result. A render check on a copy uses `--no-open` and is stopped before hand-over. A result without `wait` is incomplete.
 - **The main loop arms the waiter.** Before it reports the prototype live, the main loop starts `dg prototype wait <chain> --json` in the background. Then it runs `dg prototype status <chain> --require-waiter`. A non-zero exit means no waiter is alive: arm one first. When the builder blocks on wait itself, it reports the pick, so the main loop arms no second waiter.
 - **A route behind a login.** Before it returns, the builder runs `dg prototype sign-in <name> --sign-in=<loopback-url>` (or `--state=<pw state name>` for a saved browser state). When `wait` claims an approve, it then reads the layout fingerprint signed in.
 - **An unheard pick.** If no waiter is alive when the user clicks, the page says "No agent is listening; tell your agent to check." The pick is saved. Run `dg prototype status <chain>`, then claim it.
@@ -85,7 +85,7 @@ Details: "Someone must end up waiting" in [references/local-ui.md](references/lo
 
 ## Refine chain
 
-`approve C` with no note ends the prototype. `tweak C: <note>` edits C in place. `approve C: <note>` starts a new round from C in the same tab; reuse one chain key. `dg prototype stop <chain>` ends the chain, `/dg:proto -c` resumes it, and `dg prototype status <name>` checks a pick in every shape. Series and example: [references/local-ui.md](references/local-ui.md).
+`approve C` with no note ends the prototype. `tweak C: <note>` edits C in place. `approve C: <note>` starts a new round from C in the same tab; reuse one chain key. `dg prototype stop <chain>` ends the chain, `/dg:proto -c` resumes it, and `dg prototype status <name>` checks a pick in every shape. Open the page once: `prototype ui` opens it, so never add `prototype open`. Series and example: [references/local-ui.md](references/local-ui.md).
 
 ## When done
 

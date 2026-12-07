@@ -12,12 +12,14 @@ import type { SentinelPaths } from "./paths";
 
 export const EXIT_PROTOTYPE_TIMEOUT = 124;
 export const EXIT_FINGERPRINT_SKIPPED = 75;
+export const EXIT_SUPERSEDED = 125;
 
 export type WaitResult =
 	| { status: "ok"; variant: string; notes: string; fingerprintSkipped?: string }
 	| { status: "rejected"; notes: string }
 	| { status: "more"; notes: string }
-	| { status: "timeout" };
+	| { status: "timeout" }
+	| { status: "superseded" };
 
 export type DecisionResult =
 	| { status: "ok"; contents: string; decision: string }
@@ -224,9 +226,23 @@ export type DecisionKind =
 	| "tweak"
 	| "pending";
 
+export interface ClaimedDecision {
+	status: string;
+	variant?: string;
+	notes: string;
+	round: number;
+	claimedAt: string;
+}
+
 export interface DecisionSnapshot {
 	status: string;
 	decision: DecisionKind;
+	claimed?: ClaimedDecision;
+}
+
+export interface WaitOwnership {
+	superseded?: () => boolean;
+	round?: number;
 }
 
 /** Read the stored decision once, so its status text and kind always agree. */
@@ -238,21 +254,73 @@ export function readDecision(paths: SentinelPaths): DecisionSnapshot {
 		};
 	if (existsSync(paths.reject)) return { status: "rejected", decision: "rejected" };
 	if (existsSync(paths.more)) return { status: "more", decision: "more" };
+	const claimed = readClaimed(paths);
+	if (claimed)
+		return {
+			status: claimed.status === "ok" ? (claimed.variant ?? "") : claimed.status,
+			decision:
+				claimed.status === "ok"
+					? "approved"
+					: claimed.status === "rejected"
+						? "rejected"
+						: "more",
+			claimed,
+		};
 	return { status: "pending", decision: "pending" };
 }
 
-/** Block until a selection or rejection exists, consume it, and report it; `announce` gets the outcome before the approve hook runs. */
+function readClaimed(paths: SentinelPaths): ClaimedDecision | undefined {
+	try {
+		const parsed = JSON.parse(readFileSync(paths.claimed, "utf8")) as ClaimedDecision;
+		return typeof parsed.status === "string" ? parsed : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function recordClaim(paths: SentinelPaths, result: WaitResult, round: number): void {
+	if (result.status !== "ok" && result.status !== "rejected" && result.status !== "more") return;
+	const claimed: ClaimedDecision = {
+		status: result.status,
+		...(result.status === "ok" ? { variant: result.variant } : {}),
+		notes: result.notes,
+		round,
+		claimedAt: new Date().toISOString(),
+	};
+	try {
+		writeSentinel(paths.claimed, `${JSON.stringify(claimed)}\n`);
+	} catch {
+		process.stderr.write(`prototype: warning: could not write ${paths.claimed}\n`);
+	}
+}
+
+/** Block until a selection or rejection exists, consume it, and report it; `announce` gets the outcome before the approve hook runs, and `superseded` ends the wait without claiming once a newer round owns the chain. */
 export async function wait(
 	paths: SentinelPaths,
 	timeoutSec: number,
 	onApprove?: ApproveHook,
 	announce?: (result: WaitResult) => void,
+	{ superseded, round }: WaitOwnership = {},
 ): Promise<WaitResult> {
-	const claimed = await asWaiter(paths, () => poll(timeoutSec, () => claim(paths)));
+	let handedOver = false;
+	const claimed = await asWaiter(paths, () =>
+		poll(timeoutSec, () => {
+			if (superseded?.()) {
+				handedOver = true;
+				return { result: { status: "superseded" } satisfies WaitResult };
+			}
+			return claim(paths);
+		}),
+	);
 	if (!claimed) {
 		announce?.({ status: "timeout" });
 		return { status: "timeout" };
 	}
+	if (handedOver) {
+		announce?.(claimed.result);
+		return claimed.result;
+	}
+	if (round !== undefined) recordClaim(paths, claimed.result, round);
 	announce?.(claimed.result);
 	if (claimed.approved && onApprove && claimed.result.status === "ok") {
 		const fingerprintSkipped = await onApprove(claimed.approved);
@@ -289,6 +357,7 @@ export async function awaitDecision(
 
 export function waitExitCode(result: WaitResult | DecisionResult): number {
 	if (result.status === "timeout") return EXIT_PROTOTYPE_TIMEOUT;
+	if (result.status === "superseded") return EXIT_SUPERSEDED;
 	return "fingerprintSkipped" in result && result.fingerprintSkipped !== undefined
 		? EXIT_FINGERPRINT_SKIPPED
 		: 0;
@@ -310,6 +379,8 @@ export function printWait(result: WaitResult, json: boolean): void {
 export function formatWait(result: WaitResult, json: boolean): string {
 	if (result.status === "timeout")
 		return json ? `${JSON.stringify({ ...result, pending: true })}\n` : TIMEOUT_TEXT;
+	if (result.status === "superseded")
+		return json ? `${JSON.stringify(result)}\n` : "superseded by a newer round\n";
 	if (json) {
 		if (result.status !== "ok") return `${JSON.stringify(result)}\n`;
 		const { fingerprintSkipped: _skipped, ...printed } = result;
