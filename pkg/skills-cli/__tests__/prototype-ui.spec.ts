@@ -56,6 +56,7 @@ afterEach(() => {
 		"pinned",
 		"plan-chain",
 		"described",
+		"reopen",
 	]) {
 		const state = readState(chain);
 		if (state) {
@@ -80,10 +81,14 @@ function env(): Record<string, string> {
 	};
 }
 
-function cli(args: string[], cwd = outside) {
+function cli(
+	args: string[],
+	cwd = outside,
+	extraEnv: Record<string, string | undefined> = {},
+) {
 	const proc = Bun.spawn([process.execPath, ENTRY, "prototype", ...args], {
 		cwd,
-		env: env(),
+		env: { ...env(), ...extraEnv } as Record<string, string>,
 		stdin: "ignore",
 		stdout: "pipe",
 		stderr: "pipe",
@@ -515,6 +520,31 @@ describe("prototype ui", () => {
 		expect(JSON.parse(result.stdout)).toEqual({ status: "timeout", pending: true });
 		const session = readState("idle");
 		if (session) expect(await exited(session.pid)).toBe(true);
+	});
+
+	test("a restart on the port of an idle-expired session opens no second tab", async () => {
+		const bin = join(root, "bin");
+		const log = join(root, "opens.log");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" >> "${log}"\n`, {
+			mode: 0o755,
+		});
+		const opener = {
+			PATH: `${bin}:${process.env.PATH}`,
+			PROTOTYPE_UI_NO_OPEN: undefined,
+			WSL_DISTRO_NAME: undefined,
+		};
+		const fixedPort = `--port=${port()}`;
+		const args = ["ui", manifest("reopen"), fixedPort, "--timeout=1"];
+		const first = await cli(args, outside, opener).done;
+		expect(first.exitCode).toBe(124);
+		const opened = () => readFileSync(log, "utf8").trim().split("\n");
+		expect(opened()).toHaveLength(1);
+		const session = readState("reopen");
+		if (session) expect(await exited(session.pid)).toBe(true);
+		const second = await cli(args, outside, opener).done;
+		expect(second.exitCode).toBe(124);
+		expect(opened()).toHaveLength(1);
 	});
 
 	test("a session started with --sign-in and --state forwards both on wait and exits 75 for a skipped fingerprint", async () => {

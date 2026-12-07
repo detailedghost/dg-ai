@@ -127,7 +127,7 @@ variant=$(dg prototype wait <name> --timeout=3600 --json)
 
 Read the port that `serve` printed. It moves to the next free port, so the one you asked for may not be the one it listens on.
 
-**Open the prototype in the browser as soon as it builds**, then still print the URL and the `?variant=` keys for reopening.
+**Open the prototype in the browser once, as soon as it builds**, then still print the URL and the `?variant=` keys for reopening. `prototype serve` does not open a page, so run `dg prototype open` once. `prototype ui` opens its own page: do not open it again.
 
 #### Claim an outstanding pick
 

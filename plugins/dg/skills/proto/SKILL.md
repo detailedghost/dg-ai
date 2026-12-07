@@ -85,7 +85,7 @@ Details: "Someone must end up waiting" in [references/local-ui.md](references/lo
 
 ## Refine chain
 
-`approve C` with no note ends the prototype. `tweak C: <note>` edits C in place. `approve C: <note>` starts a new round from C in the same tab; reuse one chain key. `dg prototype stop <chain>` ends the chain, `/dg:proto -c` resumes it, and `dg prototype status <name>` checks a pick in every shape. Series and example: [references/local-ui.md](references/local-ui.md).
+`approve C` with no note ends the prototype. `tweak C: <note>` edits C in place. `approve C: <note>` starts a new round from C in the same tab; reuse one chain key. `dg prototype stop <chain>` ends the chain, `/dg:proto -c` resumes it, and `dg prototype status <name>` checks a pick in every shape. Open the page once: `prototype ui` opens it, so never add `prototype open`. Series and example: [references/local-ui.md](references/local-ui.md).
 
 ## When done
 

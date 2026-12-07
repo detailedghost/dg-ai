@@ -33,9 +33,9 @@ wants something that opens with zero tooling, or a file to share.
 - For the UI-variants branch it means emitting the variants into one static page served by `prototype ui` (see [local-formats.md](local-formats.md)) instead of mounting on a route.
 - It does not change the location rules above.
 
-**Open the prototype in the browser the moment it is ready**, for every branch. Do not make the user paste a URL.
-`dg prototype ui` opens its page itself. For anything else run
-`dg prototype open <url-or-file>`; it is WSL-aware and falls back across platform openers.
+**Open the prototype in the browser the moment it is ready, exactly once**, for every branch. Do not make the user paste a URL.
+`dg prototype ui` opens its page itself: never also run `dg prototype open` for it, and never open a later round, since the tab reloads in place. For a page from `prototype serve`, a mounted route, or a file, run
+`dg prototype open <url-or-file>` once; it is WSL-aware and tries one platform opener. A builder subagent and the main loop must not both open it.
 
 ## Rules that apply to every branch
 
