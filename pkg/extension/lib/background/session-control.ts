@@ -9,7 +9,8 @@ export const STOP_TTL_MS = 24 * 60 * 60 * 1000;
 export const stopExpired = (stoppedAt: number): boolean => Date.now() - stoppedAt > STOP_TTL_MS;
 
 const STOPPED_PREFIX = "pwExtStopped:";
-const sitesKey = (sessionId: string) => `pwExtSites:${sessionId}`;
+const SITES_PREFIX = "pwExtSites:";
+const sitesKey = (sessionId: string) => `${SITES_PREFIX}${sessionId}`;
 const stoppedKey = (sessionId: string) => `${STOPPED_PREFIX}${sessionId}`;
 const valuesKey = (sessionId: string) => `pwExtValues:${sessionId}`;
 const GROUP_SITES_PREFIX = "pwExtGroupSites:";
@@ -89,6 +90,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
+		/** The folder and agent group key the session is bound to; undefined when it has none. */
+		async groupKey(sessionId: string): Promise<string | undefined> {
+			const held = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
+			return typeof held === "string" ? held : undefined;
+		},
+
 		async allowed(sessionId: string, site: string): Promise<boolean> {
 			return (await sites(sessionId)).includes(site);
 		},
@@ -99,6 +106,14 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				const held = await sites(sessionId);
 				if (held.includes(site)) return;
 				await storage.session.set({ [sitesKey(sessionId)]: [...held, site].slice(-MAX_SESSION_SITES) });
+			});
+		},
+
+		/** Removes one site from one session's allowlist. */
+		removeSite(sessionId: string, site: string): Promise<void> {
+			return enqueue(async () => {
+				const held = await sites(sessionId);
+				if (held.includes(site)) await storage.session.set({ [sitesKey(sessionId)]: held.filter((entry) => entry !== site) });
 			});
 		},
 
@@ -148,6 +163,38 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		dropKeptSites(groupKey: string): Promise<void> {
 			return enqueue(async () => {
 				await storage.local?.remove(groupSitesKey(groupKey));
+			});
+		},
+
+		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists of the live sessions under it. */
+		dropSite(site: string, groupKey?: string): Promise<void> {
+			return enqueue(async () => {
+				const drop = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
+				const keptKeys =
+					groupKey === undefined
+						? Object.keys((await storage.local?.get(null)) ?? {}).filter((key) => key.startsWith(GROUP_SITES_PREFIX))
+						: [groupSitesKey(groupKey)];
+				for (const key of keptKeys) {
+					const held = ((await storage.local?.get(key)) ?? {})[key] as Partial<KeptSites> | undefined;
+					if (Array.isArray(held?.sites)) await storage.local?.set({ [key]: { ...held, sites: drop(held.sites) } });
+				}
+				const all = await storage.session.get(null);
+				for (const [key, listed] of Object.entries(all)) {
+					if (!key.startsWith(SITES_PREFIX)) continue;
+					const sessionId = key.slice(SITES_PREFIX.length);
+					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
+					await storage.session.set({ [key]: drop(listed) });
+				}
+			});
+		},
+
+		/** Removes every kept group list and every live session allowlist, so each session asks again. */
+		dropAllSites(): Promise<void> {
+			return enqueue(async () => {
+				for (const key of Object.keys((await storage.local?.get(null)) ?? {}))
+					if (key.startsWith(GROUP_SITES_PREFIX)) await storage.local?.remove(key);
+				for (const key of Object.keys(await storage.session.get(null)))
+					if (key.startsWith(SITES_PREFIX)) await storage.session.remove(key);
 			});
 		},
 

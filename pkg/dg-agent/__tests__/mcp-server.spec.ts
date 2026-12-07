@@ -51,7 +51,7 @@ function fakeLink(handler: Handler, sent: Sent[], cancels: string[]): McpLink {
 	};
 }
 
-async function connectClient(handlers: Handler[], overrides: { connects?: () => void } = {}) {
+async function connectClient(handlers: Handler[], overrides: { connects?: () => void; phiSites?: () => readonly string[] } = {}) {
 	const sent: Sent[] = [];
 	const cancels: string[] = [];
 	let connects = 0;
@@ -63,6 +63,7 @@ async function connectClient(handlers: Handler[], overrides: { connects?: () => 
 			return fakeLink(handler, sent, cancels);
 		},
 		now: () => 1_700_000_000_000,
+		...(overrides.phiSites ? { phiSites: overrides.phiSites } : {}),
 	});
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 	const client = new Client({ name: "test", version: "0" });
@@ -92,6 +93,37 @@ function browser(tools: PwExtTool[]): Handler {
 function verbs(sent: Sent[]): string[] {
 	return sent.map((entry) => entry.frame.request.verb);
 }
+
+describe("dg mcp server phi_sites", () => {
+	const phiSites = ["https://example.org"];
+
+	it("sends the configured phiSites on webmcp-tools and webmcp-call", async () => {
+		const { client, sent } = await connectClient([browser([tool("dg_outlook_list", LIST_SCHEMA)])], { phiSites: () => phiSites });
+		await client.listTools();
+		await client.callTool({ name: "dg_outlook_list", arguments: {} });
+		expect(sent.map((entry) => entry.frame.request)).toEqual([
+			{ verb: "webmcp-tools", phiSites },
+			{ verb: "webmcp-call", tool: "dg_outlook_list", args: {}, phiSites },
+		]);
+	});
+
+	it("sends no phiSites when the list is empty", async () => {
+		const { client, sent } = await connectClient([browser([])], { phiSites: () => [] });
+		await client.listTools();
+		expect(sent.map((entry) => entry.frame.request)).toEqual([{ verb: "webmcp-tools" }]);
+	});
+
+	it("fails the call when the config cannot be read", async () => {
+		const { client, sent } = await connectClient([browser([])], {
+			phiSites: () => {
+				throw new Error("bad config");
+			},
+		});
+		const result = await client.callTool({ name: "dg_outlook_list", arguments: {} });
+		expect(result.isError).toBe(true);
+		expect(sent).toEqual([]);
+	});
+});
 
 describe("dg mcp server tools/list", () => {
 	it("reports the server name and version", async () => {

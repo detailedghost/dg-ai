@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { PwExtRequest } from "@dg/common";
+import type { ApprovalRequest } from "@/lib/background/approval";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { matchIframes } from "@/lib/background/frames";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import type { SessionControl } from "@/lib/background/session-control";
+import { DENY_REASON_CASES, withDenyReason } from "./deny-reason-cases";
 import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
 
 const SESSION = "session-1";
@@ -15,6 +17,7 @@ const PANEL = 5;
 const NESTED = 9;
 
 const allowAllSites: SessionControl = {
+	groupKey: async () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -27,6 +30,9 @@ const allowAllSites: SessionControl = {
 	parkSites: async () => undefined,
 	adoptSites: async () => undefined,
 	dropKeptSites: async () => undefined,
+	dropSite: async () => undefined,
+	dropAllSites: async () => undefined,
+	removeSite: async () => undefined,
 };
 
 type Call = { frameId: number | undefined; action: { kind: string; target?: string; refPrefix?: string }; expectUrl: unknown };
@@ -43,6 +49,7 @@ function harness(
 	options: {
 		frames?: boolean;
 		answer?: "allow" | "deny";
+		denyReason?: string;
 		trees?: Record<number, string>;
 		probes?: Probes;
 		allowed?: (siteKey: string) => boolean;
@@ -64,7 +71,7 @@ function harness(
 		frameList?: { frameId: number; parentFrameId: number; url?: string; documentId?: string }[];
 	} = {},
 ) {
-	const asked: { title: string; origin: string; lines: string[] }[] = [];
+	const asked: ApprovalRequest[] = [];
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -127,12 +134,11 @@ function harness(
 		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
 		isChromium: () => true,
 		approvals: {
-			request: async (request: { title: string; origin: string; lines: string[] }) => {
+			ask: async (request) => {
 				asked.push(request);
 				options.onAsk?.();
-				return options.answer ?? "allow";
+				return { answer: options.answer ?? "allow", remember: false, ...(options.denyReason === undefined ? {} : { reason: options.denyReason }) };
 			},
-			ask: async () => ({ answer: "allow", remember: false }),
 		},
 		now: () => options.clock?.now ?? Date.UTC(2026, 10, 9, 15, 0),
 		runningThirdParty: async () => [],
@@ -371,6 +377,17 @@ describe("pw --ext frame trust", () => {
 		const text = textOf(await h.run({ verb: "snapshot" }));
 
 		expect(text).toContain(['- iframe "A":', '  - button "In a" [ref=f2e1]', '- iframe "B":', '  - button "In b" [ref=f1e1]'].join("\n"));
+	});
+
+	it.each(DENY_REASON_CASES)("ends the iframe password fill refusal for $name", async ({ reason, suffix }) => {
+		const h = harness({ answer: "deny", ...withDenyReason(reason) });
+		await h.run({ verb: "snapshot" });
+
+		const answer = await h.run(PASSWORD);
+
+		expect(answer.ok).toBe(false);
+		expect(JSON.stringify(answer)).toContain(`${JSON.stringify(`The person did not allow a password fill in this iframe; nothing was filled.${suffix}`).slice(1, -1)}"`);
+		expect(h.asked[0]?.denyText).toBe("The person did not allow a password fill in this iframe; nothing was filled.");
 	});
 
 	it("asks for the frame origin before a password fill and does not fill when denied", async () => {
@@ -888,6 +905,17 @@ describe("pw --ext fill into an extra site the person listed", () => {
 		const plain = await h.run({ verb: "fill", target: "e1", value: "hunter2-secret", secret: true });
 		expect(plain.ok).toBe(true);
 		expect(h.asked).toEqual([]);
+	});
+
+	it.each(DENY_REASON_CASES)("ends the extra site fill refusal for $name", async ({ reason, suffix }) => {
+		const h = topPage({ harness: { answer: "deny", ...withDenyReason(reason) } });
+		h.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: TOP_URL }];
+
+		const answer = await h.run(intoTop);
+
+		expect(answer.ok).toBe(false);
+		expect(JSON.stringify(answer)).toContain(`${JSON.stringify(`The person did not allow this password fill; nothing was filled.${suffix}`).slice(1, -1)}"`);
+		expect(h.asked[0]?.denyText).toBe("The person did not allow this password fill; nothing was filled.");
 	});
 
 	it("reads nothing when the person denies a top-page fill on an extra site", async () => {

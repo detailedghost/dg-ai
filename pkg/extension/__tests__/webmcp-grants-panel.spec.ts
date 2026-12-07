@@ -13,6 +13,9 @@ afterEach(async () => {
 const session: WebMcpGrantView = { kind: "session", sessionId: "abcdef123456", site: "https://live.com", tool: "dg_outlook_move" };
 const remembered: WebMcpGrantView = { kind: "remembered", site: "https://live.com", tool: "dg_outlook_flag", expiresAt: Date.UTC(2026, 11, 13) };
 
+const siteAll: WebMcpGrantView = { kind: "site", scope: "all", site: "https://example.com", phi: true, expiresAt: Date.UTC(2026, 11, 13) };
+const siteGroup: WebMcpGrantView = { kind: "site", scope: "group", groupKey: "g1", site: "https://example.com", phi: false, expiresAt: Date.UTC(2026, 11, 14) };
+
 async function settle(): Promise<void> {
 	await new Promise<void>((resolve) => setTimeout(resolve, 0));
 	await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -30,7 +33,7 @@ function mount(initial: WebMcpGrantView[], reply: unknown = { ok: true }, listRe
 			sent.push(message);
 			if (message.type === MSG.connectionRequest) return { sessions: pairings };
 			if (message.type === MSG.webmcpGrantsRequest) return listReply ?? { grants };
-			if (message.type === MSG.webmcpRevoke) grants = grants.filter((grant) => grant.tool !== message.grant?.tool);
+			if (message.type === MSG.webmcpRevoke) grants = grants.filter((grant) => JSON.stringify(grant) !== JSON.stringify(message.grant));
 			if (message.type === MSG.webmcpRevokeAll) grants = [];
 			return reply;
 		},
@@ -54,6 +57,19 @@ function revokeAllButton(container: HTMLElement): HTMLElement {
 }
 
 describe("options Web MCP grants panel", () => {
+	it("shows a shared grant with its all-sessions scope and sends it unchanged on revoke", async () => {
+		const shared: WebMcpGrantView = { kind: "shared", target: "site", sessionId: "abcdef123456", site: "https://example.com", phi: true };
+		const { container, sent } = mount([shared]);
+		await settle();
+		expect(container.textContent).toContain("Site access");
+		expect(container.textContent).toContain("all sessions, until");
+		expect(container.textContent).toContain("PHI yes");
+		const revoke = container.querySelector('[aria-label^="Revoke Site access on example.com"]') as unknown as HTMLElement;
+		revoke.click();
+		await settle();
+		expect(sent).toContainEqual({ type: MSG.webmcpRevoke, grant: shared });
+	});
+
 	it("names an area grant by its area and sends the grant key unchanged on revoke", async () => {
 		const area: WebMcpGrantView = { kind: "session", sessionId: "abcdef123456", site: "https://live.com", tool: "area:mail" };
 		const { container, sent } = mount([area]);
@@ -81,6 +97,26 @@ describe("options Web MCP grants panel", () => {
 			"dg_outlook_flaglive.com · 30 daysRemembered until 2026-12-13Revoke",
 		]);
 		expect(container.querySelector("[data-webmcp-grants-empty]")?.hasAttribute("hidden")).toBe(true);
+	});
+
+	it("lists remembered site grants with site, scope, PHI and expiry", async () => {
+		const { container } = mount([siteAll, siteGroup]);
+		await settle();
+
+		expect([...container.querySelectorAll(".drive")].map((row) => row.textContent)).toEqual([
+			"Site accessexample.com · all sessions · PHI yesRemembered until 2026-12-13Revoke",
+			"Site accessexample.com · this folder and agent group · PHI noRemembered until 2026-12-14Revoke",
+		]);
+	});
+
+	it("revoke on a site grant sends that grant unchanged and redraws without it", async () => {
+		const { container, sent } = mount([siteAll, siteGroup]);
+		await settle();
+		const revoke = container.querySelectorAll('[aria-label^="Revoke Site access"]')[1] as unknown as HTMLElement;
+		revoke.click();
+		await settle();
+
+		expect(sent.filter((message) => message.type === MSG.webmcpRevoke)).toEqual([{ type: MSG.webmcpRevoke, grant: siteGroup }]);
 	});
 
 	it("labels session rows with the pairing name, as the popup does", async () => {

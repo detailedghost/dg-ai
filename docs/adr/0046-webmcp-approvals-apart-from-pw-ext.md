@@ -3,6 +3,7 @@
 Status: Proposed
 Date: 2026-11-13
 Topic: Skills
+Amended 2026-12-07: the "Remember for 30 days" checkbox is now independent Scope and Remember choices; see [ADR 0065](0065-site-and-web-mcp-prompts-offer-scope-and-remember-and-the-person-can-revoke.md).
 
 ## Context
 

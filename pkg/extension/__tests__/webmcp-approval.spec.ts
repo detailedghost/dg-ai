@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { ApprovalAnswer, ApprovalRequest } from "@/lib/background/approval";
+import { createSharedGrants } from "@/lib/background/grant-store";
 import {
 	createRememberedWebMcpGrants,
 	createWebMcpGrants,
@@ -38,7 +39,14 @@ const keyLoader = () => crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256
 
 function setup(
 	answer: ApprovalAnswer = "allow",
-	options: { remember?: boolean; key?: Promise<CryptoKey>; nonces?: GrantNonces } = {},
+	options: {
+		remember?: boolean;
+		scope?: "session" | "all";
+		reason?: string;
+		groupKey?: string;
+		key?: Promise<CryptoKey>;
+		nonces?: GrantNonces;
+	} = {},
 ) {
 	const requests: ApprovalRequest[] = [];
 	const storage = memoryStorage();
@@ -46,6 +54,7 @@ function setup(
 	const key = options.key ?? keyLoader();
 	const nonces = options.nonces ?? createIdbGrantNonces(new IDBFactory());
 	const grants = createWebMcpGrants({ storage });
+	const shared = createSharedGrants({ storage });
 	const remembered = createRememberedWebMcpGrants({
 		storage,
 		signer: createWebMcpSigner({ loadKey: () => key }),
@@ -55,14 +64,21 @@ function setup(
 	const approvals = {
 		ask: async (request: ApprovalRequest) => {
 			requests.push(request);
-			return { answer, remember: options.remember ?? false };
+			return {
+				answer,
+				remember: options.remember ?? false,
+				scope: options.scope ?? (options.remember ? "all" : "session"),
+				...(options.reason === undefined ? {} : { reason: options.reason }),
+			};
 		},
 	};
-	const ask = (overrides: Partial<Parameters<typeof requestWebMcpApproval>[0]> = {}) =>
+	const decide = (overrides: Partial<Parameters<typeof requestWebMcpApproval>[0]> = {}) =>
 		requestWebMcpApproval({
 			approvals,
 			grants,
+			shared,
 			remembered,
+			...(options.groupKey === undefined ? {} : { groupKey: options.groupKey }),
 			sessionId: "s1",
 			agentIdentity: "claude-orchestrator",
 			tool: "dg_outlook_delete",
@@ -71,7 +87,8 @@ function setup(
 			class: "each",
 			...overrides,
 		});
-	return { requests, storage, grants, remembered, ask, clock, key, nonces };
+	const ask = async (overrides: Partial<Parameters<typeof requestWebMcpApproval>[0]> = {}) => (await decide(overrides)).answer;
+	return { requests, storage, grants, shared, remembered, ask, decide, clock, key, nonces };
 }
 
 describe("requestWebMcpApproval", () => {
@@ -82,6 +99,8 @@ describe("requestWebMcpApproval", () => {
 			{
 				title: "Allow dg_outlook_delete on live.com?",
 				origin: ORIGIN,
+				sessionId: "s1",
+				denyText: "The user denied dg_outlook_delete in the browser.",
 				lines: [
 					"Agent: claude-orchestrator",
 					"Tool: dg_outlook_delete",
@@ -277,11 +296,11 @@ describe("the area class", () => {
 	});
 
 	it("offers remember and keeps the area grant for 30 days across sessions", async () => {
-		const { requests, storage, ask } = setup("allow", { remember: true });
+		const { requests, storage, ask } = setup("allow", { remember: true, scope: "all" });
 		await ask(list);
 		await ask(read);
-		expect(requests[0]?.remember).toContain(`${REMEMBER_DAYS} days`);
-		expect(requests[1]?.remember).toContain(`${REMEMBER_DAYS} days`);
+		expect(requests[0]?.durations).toBe(true);
+		expect(requests[1]?.durations).toBe(true);
 		expect(await ask({ ...search, sessionId: "s9" })).toBe("allow");
 		expect(await ask({ ...read, sessionId: "s9" })).toBe("allow");
 		expect(requests).toHaveLength(2);
@@ -302,7 +321,7 @@ describe("the area class", () => {
 		await ask({ tool: "dg_outlook_unknown", class: "area" });
 		await ask({ tool: "dg_outlook_unknown", class: "area" });
 		expect(requests).toHaveLength(2);
-		expect(requests[0]?.remember).toBeUndefined();
+		expect(requests[0]?.durations).toBeUndefined();
 		expect(storage.data).toEqual({});
 	});
 });
@@ -331,6 +350,22 @@ describe("createWebMcpGrants", () => {
 		await Promise.all([added, grants.forget("s1")]);
 		expect(storage.data["webmcpGrants:s1"]).toBeUndefined();
 		expect(storage.data["webmcpGrants:s2"]).toHaveLength(1);
+	});
+});
+
+describe("a session that ends during the question", () => {
+	it("keeps no session or shared grant when the session ends before the Allow lands", async () => {
+		const { grants, shared, decide } = setup("allow", { scope: "all" });
+		const approvals = {
+			ask: async () => {
+				await Promise.all([grants.forget("s1"), shared.forget("s1")]);
+				return { answer: "allow" as const, remember: false, scope: "all" as const };
+			},
+		};
+		const decision = await decide({ tool: "dg_outlook_move", class: "session", approvals });
+		expect(decision.answer).toBe("closed");
+		expect(await grants.has("s1", { site: SITE, tool: "dg_outlook_move" })).toBe(false);
+		expect(await shared.list()).toEqual([]);
 	});
 });
 
@@ -384,7 +419,7 @@ describe("remember for 30 days", () => {
 	it("offers the remember choice for a session tool", async () => {
 		const { requests, ask } = setup();
 		await ask(move);
-		expect(requests[0]?.remember).toContain(`${REMEMBER_DAYS} days`);
+		expect(requests[0]?.durations).toBe(true);
 	});
 
 	it("never offers or stores the remember choice for an each tool", async () => {
@@ -392,7 +427,7 @@ describe("remember for 30 days", () => {
 		await ask();
 		await ask();
 		expect(requests).toHaveLength(2);
-		expect(requests[0]?.remember).toBeUndefined();
+		expect(requests[0]?.durations).toBeUndefined();
 		expect(storage.localData).toEqual({});
 	});
 
@@ -526,5 +561,82 @@ describe("remember for 30 days", () => {
 		expect((await remembered.list()).map((grant) => grant.tool)).toEqual(["dg_outlook_flag"]);
 		await remembered.forgetAll();
 		expect(await remembered.list()).toEqual([]);
+	});
+});
+
+describe("Web MCP grants by scope and duration", () => {
+	const move = { tool: "dg_outlook_move", class: "session" } as const;
+
+	it("this session until it ends: another session is asked again", async () => {
+		const { requests, ask } = setup("allow", { scope: "session" });
+		await ask(move);
+		await ask(move);
+		await ask({ ...move, sessionId: "s2" });
+		expect(requests).toHaveLength(2);
+	});
+
+	it("this session for 30 days: only sessions with the same group key skip the prompt", async () => {
+		const { requests, storage, ask, key, nonces } = setup("allow", { remember: true, scope: "session", groupKey: "g1" });
+		await ask(move);
+		expect(storage.localData.webmcpRemembered).toEqual([
+			expect.objectContaining({ kind: "tool", scope: "group", groupKey: "g1", site: SITE, tool: "dg_outlook_move" }),
+		]);
+		expect(await ask({ ...move, sessionId: "s2" })).toBe("allow");
+		expect(requests).toHaveLength(1);
+		const other = setup("deny", { groupKey: "g2", key, nonces });
+		Object.assign(other.storage.localData, structuredClone(storage.localData));
+		expect(await other.ask({ ...move, sessionId: "s3" })).toBe("deny");
+	});
+
+	it("this session for 30 days with no group key keeps nothing beyond the session", async () => {
+		const { requests, storage, ask } = setup("allow", { remember: true, scope: "session" });
+		await ask(move);
+		await ask({ ...move, sessionId: "s2" });
+		expect(storage.localData.webmcpRemembered).toBeUndefined();
+		expect(requests).toHaveLength(2);
+	});
+
+	it("all sessions until this one ends: other sessions skip the prompt until it forgets", async () => {
+		const { requests, shared, ask } = setup("allow", { scope: "all" });
+		await ask(move);
+		expect(await ask({ ...move, sessionId: "s2" })).toBe("allow");
+		expect(requests).toHaveLength(1);
+		await shared.forget("s1");
+		await ask({ ...move, sessionId: "s3" });
+		expect(requests).toHaveLength(2);
+	});
+
+	it("all sessions for 30 days: every session skips the prompt and expiry ends it", async () => {
+		const { requests, clock, ask } = setup("allow", { remember: true, scope: "all" });
+		await ask(move);
+		expect(await ask({ ...move, sessionId: "s9" })).toBe("allow");
+		expect(requests).toHaveLength(1);
+		clock.now += 30 * DAY;
+		await ask({ ...move, sessionId: "s10" });
+		expect(requests).toHaveLength(2);
+	});
+
+	it("offers durations and the group flag only for a grantable class", async () => {
+		const { requests, ask } = setup("allow", { groupKey: "g1" });
+		await ask(move);
+		await ask({ tool: "dg_outlook_delete", class: "each" });
+		expect(requests[0]).toMatchObject({ durations: true, groupAvailable: true });
+		expect(requests[1]?.durations).toBeUndefined();
+		expect(requests[1]?.groupAvailable).toBeUndefined();
+		const bare = setup("allow");
+		await bare.ask(move);
+		expect(bare.requests[0]).toMatchObject({ durations: true, groupAvailable: false });
+	});
+
+	it("returns the deny reason and stores nothing", async () => {
+		const { decide, storage } = setup("deny", { reason: "not now", scope: "all", remember: true });
+		expect(await decide(move)).toEqual({ answer: "deny", reason: "not now" });
+		expect(storage.data).toEqual({});
+		expect(storage.localData).toEqual({});
+	});
+
+	it("passes the reason of a deny on a class that offers no durations", async () => {
+		const { decide } = setup("deny", { reason: "no" });
+		expect(await decide({ tool: "dg_outlook_delete", class: "each" })).toEqual({ answer: "deny", reason: "no" });
 	});
 });

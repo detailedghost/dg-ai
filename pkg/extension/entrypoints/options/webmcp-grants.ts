@@ -58,7 +58,7 @@ export function mountWebMcpGrantsPanel(
 
 	panel.append(
 		element(doc, "h2", "sec-h", "Web MCP grants"),
-		element(doc, "p", "note", "Tools an agent may run without asking again. Session grants end with the agent session. Remembered grants last 30 days."),
+		element(doc, "p", "note", "Tools and sites an agent may use without asking again. Session grants end with the agent session. Remembered grants last 30 days."),
 		list,
 		empty,
 		revokeAll,

@@ -63,10 +63,11 @@ import {
 	type RememberedWebMcpGrants,
 	type RememberStorage,
 } from "./webmcp-approval";
+import { createGrantStore, createSharedGrants, type GrantStore } from "./grant-store";
 import { createWebMcpSigner } from "./webmcp-signing";
 import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
-import { type PopupWindowApi, popupWindows } from "./approval";
+import { closeApprovalSession, type PopupWindowApi, popupWindows } from "./approval";
 import { createSessionControl } from "./session-control";
 import { createSiteAllow, type SiteAllow } from "./site-allow-prompt";
 import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-banner";
@@ -136,6 +137,7 @@ export type RegisterDaemonLinkOptions = {
 	}>;
 	pairingStore?: PairingStore;
 	rememberedWebMcpGrants?: RememberedWebMcpGrants;
+	rememberedSiteGrants?: GrantStore;
 };
 
 function withoutPin({ daemonId: _pinned, ...bootstrap }: PairedBootstrap): SessionBootstrap {
@@ -172,7 +174,7 @@ function stagedAsset(
 	);
 }
 
-const SITE_ALLOW_POPUP = { width: 480, height: 440 };
+const SITE_ALLOW_POPUP = { width: 480, height: 600 };
 
 function pwExtContext({
 	bootstrap,
@@ -231,6 +233,18 @@ export function registerDaemonLink(
 			signer: createWebMcpSigner(),
 			nonces: createIdbGrantNonces(),
 		});
+	const sharedGrants = createSharedGrants({
+		storage: api.storage as unknown as AgentTabsStorage,
+	});
+	const rememberedSiteGrants =
+		options.rememberedSiteGrants ??
+		createGrantStore({
+			storage: api.storage as unknown as RememberStorage,
+			storageKey: "siteRemembered",
+			kind: "site",
+			signer: createWebMcpSigner(),
+			nonces: createIdbGrantNonces(undefined, "dg-site-grants"),
+		});
 	const pwExtApi = api as unknown as PwExtBrowserApi;
 	const sessionControl = createSessionControl({ storage: api.storage as unknown as AgentTabsStorage });
 	const siteAllow = createSiteAllow({
@@ -238,6 +252,11 @@ export function registerDaemonLink(
 		storage: api.storage as unknown as AgentTabsStorage,
 		windows: popupWindows(api as unknown as PopupWindowApi, SITE_ALLOW_POPUP),
 		pageUrl: (path) => api.runtime.getURL(path),
+		grants: {
+			shared: sharedGrants,
+			remembered: rememberedSiteGrants,
+			groupKeyOf: (sessionId) => sessionControl.groupKey(sessionId),
+		},
 	});
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
@@ -245,6 +264,7 @@ export function registerDaemonLink(
 		grants: unmaskGrants,
 		webmcpGrants,
 		rememberedWebMcpGrants,
+		sharedGrants,
 		control: sessionControl,
 		onStop: (sessionId) => sendPwExtStop(sessionId),
 		siteAllow,
@@ -556,21 +576,69 @@ export function registerDaemonLink(
 
 	async function answerWebMcpGrants(payload: Record<string, unknown>): Promise<unknown> {
 		if (payload.type === MSG.webmcpRevokeAll) {
-			await Promise.all([webmcpGrants.forgetAll(), rememberedWebMcpGrants.forgetAll()]);
+			siteAllow.revokeAll();
+			await Promise.all([
+				webmcpGrants.forgetAll(),
+				rememberedWebMcpGrants.forgetAll(),
+				rememberedSiteGrants.forgetAll(),
+				sharedGrants.clear(),
+				sessionControl.dropAllSites(),
+			]);
 			return { ok: true };
 		}
 		if (payload.type === MSG.webmcpRevoke) {
-			const { kind, sessionId, site, tool } = (payload.grant ?? {}) as Record<string, unknown>;
-			if (typeof site !== "string" || typeof tool !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+			const { kind, sessionId, site, tool, scope, groupKey } = (payload.grant ?? {}) as Record<string, unknown>;
+			if (typeof site !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+			if (kind === "site") {
+				if (scope === "all") await rememberedSiteGrants.revoke({ scope, site });
+				else if (scope === "group" && typeof groupKey === "string") await rememberedSiteGrants.revoke({ scope, groupKey, site });
+				else return { ok: false, error: "Unknown Web MCP grant." };
+				await sessionControl.dropSite(site, scope === "group" ? (groupKey as string) : undefined);
+				return { ok: true };
+			}
+			if (kind === "shared") {
+				const { target } = (payload.grant ?? {}) as Record<string, unknown>;
+				if (target === "site") {
+					await sharedGrants.remove({ kind: "site", site });
+					await sessionControl.dropSite(site);
+				} else if (target === "tool" && typeof tool === "string") await sharedGrants.remove({ kind: "tool", site, tool });
+				else return { ok: false, error: "Unknown Web MCP grant." };
+				return { ok: true };
+			}
+			if (typeof tool !== "string") return { ok: false, error: "Unknown Web MCP grant." };
 			if (kind === "remembered") await rememberedWebMcpGrants.revoke({ site, tool });
-			else if (kind === "session" && typeof sessionId === "string") await webmcpGrants.revoke(sessionId, { site, tool });
+			else if (kind === "session" && typeof sessionId === "string") {
+				await webmcpGrants.revoke(sessionId, { site, tool });
+				await sharedGrants.remove({ kind: "tool", site, tool }, sessionId);
+			}
 			else return { ok: false, error: "Unknown Web MCP grant." };
 			return { ok: true };
 		}
-		const [held, remembered] = await Promise.all([webmcpGrants.list(), rememberedWebMcpGrants.list()]);
+		const [held, remembered, sites, shared] = await Promise.all([
+			webmcpGrants.list(),
+			rememberedWebMcpGrants.list(),
+			rememberedSiteGrants.list(),
+			sharedGrants.list(),
+		]);
 		const grants: WebMcpGrantView[] = [
 			...held.map((grant) => ({ kind: "session" as const, ...grant })),
+			...shared.map(({ sessionId, grant: { kind, site, tool, phi } }) => ({
+				kind: "shared" as const,
+				target: kind,
+				sessionId,
+				site,
+				...(tool === undefined ? {} : { tool }),
+				...(phi === true ? { phi } : {}),
+			})),
 			...remembered.map(({ site, tool, expiresAt }) => ({ kind: "remembered" as const, site, tool, expiresAt })),
+			...sites.map(({ scope, groupKey, site, phi, expiresAt }) => ({
+				kind: "site" as const,
+				scope,
+				...(groupKey === undefined ? {} : { groupKey }),
+				site,
+				phi: phi === true,
+				expiresAt,
+			})),
 		];
 		return { grants } satisfies WebMcpGrantsReply;
 	}
@@ -664,8 +732,10 @@ export function registerDaemonLink(
 				}),
 			() => unmaskGrants.forget(sessionId),
 			() => webmcpGrants.forget(sessionId),
+			() => sharedGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
 			() => siteAllow.forget(sessionId),
+			() => closeApprovalSession(sessionId),
 			() => pwExtRelay.forget(sessionId),
 		].map((cleanup) => Promise.resolve().then(cleanup).catch(logCleanupError));
 		return Promise.allSettled(cleanups);

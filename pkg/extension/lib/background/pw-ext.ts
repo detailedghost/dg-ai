@@ -70,7 +70,7 @@ import {
 	MAX_AGENT_TABS,
 } from "./agent-tabs";
 import { defaultIsChromium } from "@/lib/browser-call";
-import { type ApprovalAnswer, type Approvals, browserApprovals } from "./approval";
+import { type ApprovalAnswer, type ApprovalChoice, type Approvals, browserApprovals } from "./approval";
 import { forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim } from "./dialog-shim";
 import { createSessionControl, stopExpired, type SessionControl } from "./session-control";
 import { fitPreviewDataUrl } from "./proto";
@@ -121,6 +121,8 @@ import { createNavigationHandler } from "./pw-verbs/navigation";
 import { createPageVerbHandler } from "./pw-verbs/page";
 import { createPointerHandler } from "./pw-verbs/pointer";
 import { createStorageVerbHandler } from "./pw-verbs/storage";
+import { denyReasonSuffix, siteDenyText } from "./deny-reason";
+import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
@@ -212,6 +214,9 @@ const SITE_REFUSED = {
 	timeout: "No answer in the browser within 60 seconds",
 	unopened: "The approval window could not open",
 } satisfies Record<Exclude<ApprovalAnswer, "allow">, string>;
+const withReason = (text: string, choice: Pick<ApprovalChoice, "answer" | "reason">): string =>
+	choice.answer === "deny" ? `${text}${denyReasonSuffix(choice.reason)}` : text;
+type Asked<T> = { granted: T } | { suffix: string };
 const NO_SITE_ASK: ReadonlySet<PwExtVerb> = new Set(["tabs", "select", "close"]);
 const WEB_MCP_VERBS: ReadonlySet<PwExtVerb> = new Set(["tools", "call"]);
 const UNMASK_REFUSED = {
@@ -290,6 +295,7 @@ const PAGE_DATA_VERBS: ReadonlySet<PwExtVerb> = new Set([
 	"storage",
 	"fetch",
 	"call",
+	"tools",
 	"eval",
 ]);
 
@@ -667,6 +673,9 @@ const MAX_WEBMCP_LIST_BYTES = 600_000;
 const noWebMcpTab = (tool: string) =>
 	`No open browser tab exposes ${tool}. Open the site in a normal browser tab with its Web MCP script turned on, then retry.`;
 
+const phiToolRefusal = (tool: string) =>
+	`The tab that offers ${tool} is a PHI site for this session; the agent may not use it.`;
+
 function approvalTabTitle(tab: Pick<BrowserTab, "url" | "title">): string {
 	if (mailbox(tab.url)) return "(protected mailbox)";
 	return shownTitle(tab) || "(no title)";
@@ -776,6 +785,7 @@ export function createPwExtHandler({
 		nonces: createIdbGrantNonces(),
 		now,
 	}),
+	sharedGrants = createSharedGrants({ storage: api.storage }),
 	enabledBuiltIns = () => storedEnabledBuiltIns(api.storage),
 	thirdPartySites = () => storedThirdPartySites(api.storage),
 	runningThirdParty = () => runningThirdPartyMatches(),
@@ -789,11 +799,12 @@ export function createPwExtHandler({
 	browserApi: PwExtBrowserApi;
 	agentTabs?: AgentTabs;
 	isChromium?: () => boolean;
-	approvals?: Pick<Approvals, "request" | "ask">;
+	approvals?: Pick<Approvals, "ask">;
 	now?: () => number;
 	grants?: UnmaskGrants;
 	webmcpGrants?: WebMcpGrants;
 	rememberedWebMcpGrants?: RememberedWebMcpGrants;
+	sharedGrants?: SharedGrants;
 	enabledBuiltIns?: () => Promise<Set<string>>;
 	thirdPartySites?: () => Promise<ThirdPartySites>;
 	runningThirdParty?: () => Promise<string[]>;
@@ -818,8 +829,8 @@ export function createPwExtHandler({
 		return stoppedAt !== undefined && !stopExpired(stoppedAt);
 	};
 	const isStopped = async (sessionId: string) => isHalted(sessionId) || (await control.stopped(sessionId));
-	const asking = new Map<string, Promise<ApprovalAnswer>>();
-	const deniedThrough = new Map<string, number>();
+	const asking = new Map<string, Promise<ApprovalChoice>>();
+	const deniedThrough = new Map<string, { verb: number; reason?: string }>();
 	let verbs = 0;
 
 	/** Asks the person once per registrable domain and session before the agent reads or changes a page there. */
@@ -829,13 +840,15 @@ export function createPwExtHandler({
 		const named = site.grouped ? `${site.name} and its subdomains` : site.name;
 		if (await control.allowed(context.sessionId, site.key)) return;
 		const key = `${context.sessionId}\n${site.key}`;
-		if ((deniedThrough.get(key) ?? 0) >= verb)
-			throw new Refusal(`${SITE_REFUSED.deny}; the agent may not use ${named}. Nothing ran.`);
+		const denied = deniedThrough.get(key);
+		if (denied !== undefined && denied.verb >= verb)
+			throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(denied.reason)}`);
 		if (siteAllow) {
-			const answer = await siteAllow.requestSiteAllow({ sessionId: context.sessionId, siteKey: site.key });
+			const { answer, reason } = await siteAllow.requestSiteAllow({ sessionId: context.sessionId, siteKey: site.key, named });
 			if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
 			if (answer !== "allow") {
-				if (answer === "deny") deniedThrough.set(key, verbs);
+				if (answer === "deny") deniedThrough.set(key, { verb: verbs, ...(reason === undefined ? {} : { reason }) });
+				if (answer === "deny") throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(reason)}`);
 				throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.`);
 			}
 			await control.allow(context.sessionId, site.key);
@@ -845,9 +858,10 @@ export function createPwExtHandler({
 		if (!pending) {
 			const { origin, host } = new URL(url);
 			pending = (async () => {
-				const answer = await (approvals ?? browserApprovals()).request({
+				const choice = await (approvals ?? browserApprovals()).ask({
 					title: `Allow the agent on ${named} for this session?`,
 					origin,
+					denyText: siteDenyText(named),
 					lines: [
 						`Host: ${host}`,
 						`Agent: ${context.agentIdentity}`,
@@ -856,16 +870,18 @@ export function createPwExtHandler({
 						"Until this dg session ends, or until you click Stop on the page.",
 					],
 				});
-				if (answer === "deny") deniedThrough.set(key, verbs);
-				if (answer === "allow" && !signal.aborted) await control.allow(context.sessionId, site.key);
-				return answer;
+				if (choice.answer === "deny")
+					deniedThrough.set(key, { verb: verbs, ...(choice.reason === undefined ? {} : { reason: choice.reason }) });
+				if (choice.answer === "allow" && !signal.aborted) await control.allow(context.sessionId, site.key);
+				return choice;
 			})();
 			asking.set(key, pending);
 			void pending.finally(() => asking.delete(key)).catch(() => undefined);
 		}
-		const answer = await pending;
+		const choice = await pending;
 		if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
-		if (answer !== "allow") throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.`);
+		if (choice.answer === "deny") throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(choice.reason)}`);
+		if (choice.answer !== "allow") throw new Refusal(`${SITE_REFUSED[choice.answer]}; the agent may not use ${named}. Nothing ran.`);
 		await control.allow(context.sessionId, site.key);
 	}
 
@@ -879,9 +895,10 @@ export function createPwExtHandler({
 		let pending = asking.get(key);
 		if (!pending) {
 			pending = (async () => {
-				const answer = await (approvals ?? browserApprovals()).request({
+				const choice = await (approvals ?? browserApprovals()).ask({
 					title: "Let the agent see values and use your sign-in on this site?",
 					origin: site,
+					denyText: valuesRefused("deny", site),
 					lines: [
 						`Agent: ${context.agentIdentity}`,
 						`Tab group: ${groupTitle(context)}`,
@@ -892,15 +909,15 @@ export function createPwExtHandler({
 						"You are asked once. It lasts until this dg session ends or you click Stop.",
 					],
 				});
-				if (answer === "allow" && (await ownsLive())) await control.allowValues(context.sessionId, site);
-				return answer;
+				if (choice.answer === "allow" && (await ownsLive())) await control.allowValues(context.sessionId, site);
+				return choice;
 			})();
 			asking.set(key, pending);
 			void pending.finally(() => asking.delete(key)).catch(() => undefined);
 		}
-		const answer = await pending;
+		const choice = await pending;
 		if (signal?.aborted) return CANCELED;
-		if (answer !== "allow") return { ok: false, error: valuesRefused(answer, site) };
+		if (choice.answer !== "allow") return { ok: false, error: withReason(valuesRefused(choice.answer, site), choice) };
 		if (!(await ownsLive()))
 			return { ok: false, error: "The tab left the agent's group while the approval was open; nothing was read." };
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
@@ -1387,11 +1404,12 @@ export function createPwExtHandler({
 		frame: FrameBinding,
 		url: string,
 		context: PhiScoped<PwExtContext>,
-	): Promise<UnmaskGrant | undefined> {
+	): Promise<Asked<UnmaskGrant>> {
 		const origin = new URL(url).origin;
-		const answer = await (approvals ?? browserApprovals()).request({
+		const choice = await (approvals ?? browserApprovals()).ask({
 			title: "Let the agent fill a password in an iframe?",
 			origin,
+			denyText: FRAME_UNMASK_DENIED,
 			lines: [
 				`Iframe: ${origin}`,
 				`Top page: ${new URL(tab.url as string).origin}`,
@@ -1403,12 +1421,12 @@ export function createPwExtHandler({
 			],
 		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		if (answer !== "allow") return undefined;
+		if (choice.answer !== "allow") return { suffix: withReason("", choice) };
 		await assertTargetUnchanged(tab, frame, origin);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		const granted: UnmaskGrant = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000, frame: true };
 		await grants.grant(context.sessionId, granted);
-		return granted;
+		return { granted };
 	}
 
 	/** After an approval: the tab is still in its group on its page, and a frame is still the same document on the same origin. */
@@ -1433,11 +1451,12 @@ export function createPwExtHandler({
 		where: { frame: FrameBinding | undefined; url: string },
 		context: PhiScoped<PwExtContext>,
 		credential: { site: string; into: string },
-	): Promise<{ until: number } | undefined> {
+	): Promise<Asked<{ until: number }>> {
 		const origin = new URL(where.url).origin;
-		const answer = await (approvals ?? browserApprovals()).request({
+		const choice = await (approvals ?? browserApprovals()).ask({
 			title: `Fill the password for ${credential.site} into ${credential.into}?`,
 			origin,
+			denyText: EXTRA_SITE_DENIED,
 			lines: [
 				`Password for: ${credential.site}`,
 				`Fill into: ${credential.into}`,
@@ -1450,10 +1469,10 @@ export function createPwExtHandler({
 			],
 		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		if (answer !== "allow") return undefined;
+		if (choice.answer !== "allow") return { suffix: withReason("", choice) };
 		await assertTargetUnchanged(tab, where.frame, origin);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
-		return { until: now() + EXTRA_SITE_FILL_MS };
+		return { granted: { until: now() + EXTRA_SITE_FILL_MS } };
 	}
 
 	/** The frame that holds the focus, followed through iframes, after the same frame checks a pointer target gets. */
@@ -1530,9 +1549,11 @@ export function createPwExtHandler({
 			(await grants.activeTrusted(context.sessionId, { url: where.url, groupId: tab.groupId, frame: isFrame, kind: inputKind })) !== undefined;
 
 		if (!(await approved())) {
-			const answer = await (approvals ?? browserApprovals()).request({
+			const trustedRefused = `Real ${inputKind} input on ${origin} was not allowed; nothing was sent. Ask the person, then run the command again.`;
+			const choice = await (approvals ?? browserApprovals()).ask({
 				title: `Allow real ${inputKind.toUpperCase()} input on ${origin}?`,
 				origin,
+				denyText: trustedRefused,
 				lines: [
 					`Agent: ${context.agentIdentity}`,
 					`Session: ${context.sessionId}`,
@@ -1546,8 +1567,7 @@ export function createPwExtHandler({
 				],
 			});
 			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
-			if (answer !== "allow")
-				return refuse(`Real ${inputKind} input on ${origin} was not allowed; nothing was sent. Ask the person, then run the command again.`);
+			if (choice.answer !== "allow") return refuse(withReason(trustedRefused, choice));
 			await assertTargetUnchanged(tab, where.frame, origin);
 			await grants.grant(context.sessionId, {
 				origin,
@@ -1802,8 +1822,9 @@ export function createPwExtHandler({
 			});
 		let grant = where.grant;
 		if (action.kind === "fill" && action.secret && !grant) {
-			grant = await askFrameUnmask(tab, where.frame, where.url, context);
-			if (!grant) return { error: FRAME_UNMASK_DENIED };
+			const asked = await askFrameUnmask(tab, where.frame, where.url, context);
+			if (!("granted" in asked)) return { error: `${FRAME_UNMASK_DENIED}${asked.suffix}` };
+			grant = asked.granted;
 		}
 		const sent: PwExtPageAction =
 			action.kind === "fill"
@@ -2035,9 +2056,10 @@ export function createPwExtHandler({
 					return ok(`### Result\n${ended ? "Ended the unmask" : "No unmask was active"} on ${origin}, including any iframe grants of this tab group.`);
 				}
 				const minutes = request.minutes ?? PW_EXT_UNMASK_DEFAULT_MINUTES;
-				const answer = await (approvals ?? browserApprovals()).request({
+				const choice = await (approvals ?? browserApprovals()).ask({
 					title: "Let the agent see personal data?",
 					origin,
+					denyText: UNMASK_REFUSED.deny,
 					lines: [
 						`Agent: ${context.agentIdentity}`,
 						`Tab group: ${groupTitle(context)}`,
@@ -2047,7 +2069,7 @@ export function createPwExtHandler({
 					],
 				});
 				if (signal?.aborted) return CANCELED;
-				if (answer !== "allow") return { ok: false, error: UNMASK_REFUSED[answer] };
+				if (choice.answer !== "allow") return { ok: false, error: withReason(UNMASK_REFUSED[choice.answer], choice) };
 				const until = now() + minutes * 60_000;
 				await grants.grant(context.sessionId, { origin, groupId: tab.groupId ?? -1, until });
 				return ok(`### Result\nUnmasked on ${origin} until ${clock(until)}, approved in the browser.`);
@@ -2472,14 +2494,16 @@ export function createPwExtHandler({
 						}
 					let held: { until: number } | undefined;
 					if (extra) {
-						held = await askExtraSite(tab, where, context, { site: ref.site, into: targetSite });
-						if (!held) return failed(EXTRA_SITE_DENIED);
+						const asked = await askExtraSite(tab, where, context, { site: ref.site, into: targetSite });
+						if (!("granted" in asked)) return failed(`${EXTRA_SITE_DENIED}${asked.suffix}`);
+						held = asked.granted;
 					} else {
 						held = where.frame === undefined ? grant : where.grant;
 						if (!held) {
 							if (where.frame === undefined) return failed(TOP_UNMASK_FIRST);
-							held = await askFrameUnmask(tab, where.frame, where.url, context);
-							if (!held) return failed(FRAME_UNMASK_DENIED);
+							const asked = await askFrameUnmask(tab, where.frame, where.url, context);
+							if (!("granted" in asked)) return failed(`${FRAME_UNMASK_DENIED}${asked.suffix}`);
+							held = asked.granted;
 						}
 					}
 					if (signal?.aborted) return CANCELED;
@@ -2690,11 +2714,14 @@ export function createPwExtHandler({
 		const tableClass = approvalClassOf(tool, origin) ?? "each";
 		const approvalClass = tableClass !== "each" && (await builtInOwned(tab, tool, origin)) ? tableClass : "each";
 		if (approvalClass === "read") return undefined;
-		const answer = await requestWebMcpApproval({
+		const groupKey = await control.groupKey(context.sessionId);
+		const { answer, reason: denyReason } = await requestWebMcpApproval({
 			approvals: approvals ?? browserApprovals(),
 			grants: webmcpGrants,
+			shared: sharedGrants,
 			remembered: rememberedWebMcpGrants,
 			sessionId: context.sessionId,
+			...(groupKey === undefined ? {} : { groupKey }),
 			agentIdentity: context.agentIdentity,
 			tool,
 			args,
@@ -2713,7 +2740,7 @@ export function createPwExtHandler({
 						: "";
 		return {
 			ok: false,
-			error: answer === "deny" ? `The user denied ${tool} in the browser.` : `${reason || "The approval was not given"}; ${tool} did not run.`,
+			error: answer === "deny" ? `The user denied ${tool} in the browser.${denyReasonSuffix(denyReason)}` : `${reason || "The approval was not given"}; ${tool} did not run.`,
 		};
 	}
 
@@ -2779,8 +2806,20 @@ export function createPwExtHandler({
 	}
 
 	/** Lists or calls Web MCP dg_ tools on the person's own tabs; it never opens, focuses, groups or injects into a tab. */
-	async function webMcp(request: WebMcpRequest, context: PwExtContext, signal: AbortSignal): Promise<PwExtResult> {
-		const [tabs, secrets] = await Promise.all([webMcpTabs(), grants.secrets(context.sessionId)]);
+	async function webMcp(request: WebMcpRequest, context: PhiScoped<PwExtContext>, signal: AbortSignal): Promise<PwExtResult> {
+		const [covered, secrets] = await Promise.all([webMcpTabs(), grants.secrets(context.sessionId)]);
+		const refusals = await Promise.all(
+			covered.map((tab) =>
+				assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites).then(
+					() => undefined,
+					(error: unknown) => {
+						if (error instanceof Refusal) return error;
+						throw error;
+					},
+				),
+			),
+		);
+		const tabs = covered.filter((_, index) => !refusals[index]);
 		if (signal.aborted) return CANCELED;
 		const toolsOf = (tab: LiveTab) => webMcpToolsOf(tab, secrets);
 		if (request.verb === "webmcp-tools") {
@@ -2804,7 +2843,13 @@ export function createPwExtHandler({
 		const listings = await Promise.all(tabs.map(toolsOf));
 		if (signal.aborted) return CANCELED;
 		const tab = tabs.find((_, index) => listings[index]?.some((entry) => entry.name === tool));
-		if (!tab) return { ok: false, error: noWebMcpTab(tool) };
+		if (!tab) {
+			const refusedTabs = covered.filter((_, index) => refusals[index]);
+			const refusedListings = await Promise.all(refusedTabs.map(toolsOf));
+			if (signal.aborted) return CANCELED;
+			const offered = refusedListings.some((tools) => tools.some((entry) => entry.name === tool));
+			return { ok: false, error: offered ? phiToolRefusal(tool) : noWebMcpTab(tool) };
+		}
 		await guard("call", tab, tool);
 		const refused = await askDgTool(tool, request.args ?? {}, tab, context, approvalTabTitle(tab));
 		if (signal.aborted) return CANCELED;

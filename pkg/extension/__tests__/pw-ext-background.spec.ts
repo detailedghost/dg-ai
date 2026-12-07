@@ -10,10 +10,12 @@ import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
 import { createIdbGrantNonces } from "@/lib/background/webmcp-grant-nonces";
 import { IDBFactory } from "fake-indexeddb";
 import { heapAfterGc } from "./utils/heap";
+import { DENY_REASON_CASES, withDenyReason } from "./deny-reason-cases";
 import { forgetAgentTabsAndShims } from "@/lib/background/dialog-shim";
 import { createSessionControl, STOP_TTL_MS, type SessionControl } from "@/lib/background/session-control";
 
 const allowAllSites: SessionControl = {
+	groupKey: async () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -26,6 +28,9 @@ const allowAllSites: SessionControl = {
 	parkSites: async () => undefined,
 	adoptSites: async () => undefined,
 	dropKeptSites: async () => undefined,
+	dropSite: async () => undefined,
+	dropAllSites: async () => undefined,
+	removeSite: async () => undefined,
 };
 import {
 	createFakeBrowser,
@@ -86,6 +91,7 @@ type Options = {
 	runningThirdParty?: string[];
 	documentStart?: number;
 	remember?: boolean;
+	denyReason?: string;
 	pageDeadlineMs?: number;
 	captureDeadlineMs?: number;
 	sites?: "ask";
@@ -182,8 +188,7 @@ function harness(options: Options = {}) {
 		agentTabs,
 		isChromium: () => options.chromium ?? true,
 		approvals: {
-			request: answerApproval,
-			ask: async (request) => ({ answer: await answerApproval(request), remember: options.remember === true }),
+			ask: async (request) => ({ answer: await answerApproval(request), remember: options.remember === true, scope: options.remember === true ? "all" : "session", ...(options.denyReason === undefined ? {} : { reason: options.denyReason }) }),
 		},
 		now: () => clock.now,
 		rememberedWebMcpGrants: remembered,
@@ -1412,6 +1417,15 @@ describe("pw --ext unmask", () => {
 		expect(JSON.stringify(after)).not.toContain("ada@clinic.test");
 	});
 
+	it.each(DENY_REASON_CASES)("ends the unmask refusal for $name", async ({ reason, suffix }) => {
+		const h = harness({ approval: "deny", ...withDenyReason(reason), pageResult: SNAPSHOT });
+		expect(await h.run({ verb: "unmask", minutes: 15 })).toEqual({
+			ok: false,
+			error: `The user clicked Deny in the browser; nothing was unmasked.${suffix}`,
+		});
+		expect(h.approvalRequests[0]).toMatchObject({ denyText: "The user clicked Deny in the browser; nothing was unmasked." });
+	});
+
 	it("ends at its time and on --off", async () => {
 		const h = harness({ approval: "allow", pageResult: SNAPSHOT });
 		await h.run({ verb: "unmask", minutes: 1 });
@@ -1985,6 +1999,14 @@ describe("pw --ext WebMCP approval", () => {
 		expect(answer.ok && answer.data.text).toContain("done");
 	});
 
+	it("ends the deny error with the quoted reason the person typed", async () => {
+		const h = harness({ tabs: [owaTab], approval: "deny", denyReason: "wrong\u202e mailbox" });
+		expect(await h.run({ verb: "call", tool: "dg_outlook_delete", args: { ids: ["a"] } })).toEqual({
+			ok: false,
+			error: 'The user denied dg_outlook_delete in the browser. Reason from the user: "wrong\\u202e mailbox"',
+		});
+	});
+
 	it("returns the deny error and does not run the tool", async () => {
 		const actions: unknown[] = [];
 		const h = harness({ tabs: [owaTab], approval: "deny", mainResult: (action) => void actions.push(action) });
@@ -2103,7 +2125,7 @@ describe("pw --ext WebMCP approval", () => {
 		const move = { verb: "call", tool: "dg_outlook_move", args: { ids: ["a"] } } as const;
 		await h.run(move);
 		expect(h.approvalRequests).toEqual([
-			expect.objectContaining({ remember: "Remember for 30 days, for every agent session" }),
+			expect.objectContaining({ durations: true }),
 		]);
 		expect(await h.remembered.list()).toEqual([
 			expect.objectContaining({
@@ -3559,6 +3581,15 @@ describe("pw --ext network", () => {
 			expect(reads(h)).toEqual([]);
 		},
 	);
+
+	it.each(DENY_REASON_CASES)("ends the --values refusal for $name", async ({ reason, suffix }) => {
+		const h = harness({ approval: "deny", ...withDenyReason(reason), mainResult: page([entry]) });
+		const answer = await h.run({ verb: "network", values: true });
+		expect(answer.ok).toBe(false);
+		expect(outcome(answer)).toStartWith("The user clicked Deny in the browser; pw --ext network --values");
+		expect(outcome(answer)).toEndWith(`Without --values, network shows the shape only.${suffix}`);
+		expect(valuesAsks(h)[0]).toMatchObject({ denyText: expect.stringContaining("pw --ext network --values") });
+	});
 
 	it("shows values after one Allow, with auth headers, held secrets and emails still masked", async () => {
 		const h = harness({ sites: "ask", approval: "allow", pageResult: { detail: "filled" }, mainResult: page([entry]) });

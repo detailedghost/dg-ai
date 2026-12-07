@@ -73,15 +73,26 @@ class:
   `session` grant holds for repeat calls in that dg session and ends when the
   session ends.
 
-## Remember for 30 days
+## Scope and Remember
 
-The popup of a `session` or `area` tool has a "Remember for 30 days" checkbox. It is not
-ticked by default.
+The popup of a `session` or `area` tool has two selects at the foot. They are
+the same as in the [site popup](pw.md#scope-and-remember). Scope is "This
+session" or "All agent sessions". Remember is "Until this session ends" or "30
+days". The default is this session, until it ends.
 
-- Without it, the grant ends when the MCP session ends.
-- With it, the grant holds for that site and tool, or that site and area, for
-  30 days, for every agent session, also after a browser restart. Use on the grant does not extend it.
-- An `each` tool never shows the checkbox and never stores a grant.
+- This session, until it ends: the grant ends when the MCP session ends.
+- This session, 30 days: the grant holds for that site and tool, or site and
+  area, for this folder and agent group for 30 days. The pair is off when the
+  session has no group key.
+- All agent sessions, until it ends: every agent may use the grant while this
+  session lives.
+- All agent sessions, 30 days: every agent may use the grant for 30 days, also
+  after a browser restart. Use does not extend it.
+- Deny can carry a reason. The agent sees it in quotes at the end of the
+  refusal. See [the deny reason](pw.md#scope-and-remember).
+- An `each` tool never shows the selects and never stores a grant.
+- Revoke a remembered grant in the grants panel of the toolbar popup or of
+  Options. The next call asks again.
 - Remembered grants live in the extension's `storage.local`, each one signed
   with the extension's HMAC key from IndexedDB. Each record also carries a
   random nonce that must still be in the extension's own IndexedDB. A record
@@ -148,8 +159,8 @@ only agent tabs.
 ## Revoke
 
 The toolbar popup has a "Web MCP grants" section. It lists each active session
-grant (session, site, tool) and each remembered grant (site, tool, expiry
-date), with a Revoke button per grant and a Revoke all button. A mail area
+grant (session, site, tool), each shared grant (all sessions, until the
+granting session ends) and each remembered grant (site, tool, expiry date), with a Revoke button per grant and a Revoke all button. Revoke all also clears the plain site allows of every session and the kept group lists, so running agents ask again. A mail area
 grant shows as "mail (list and search)", and a mail-body area grant shows as
 "mail-body (read message bodies)". The Options MCP tab has the same list. Only
 the extension's own popup and Options pages can list or revoke grants.

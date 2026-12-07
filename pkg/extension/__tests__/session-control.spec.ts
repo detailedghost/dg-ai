@@ -3,14 +3,13 @@ import { createSessionControl, MAX_SESSION_SITES, STOP_TTL_MS } from "@/lib/back
 
 function memoryStorage() {
 	const data: Record<string, unknown> = {};
-	return {
-		data,
-		session: {
-			get: async (key: string | null) => (key === null ? { ...data } : { [key]: data[key] }),
-			set: async (items: Record<string, unknown>) => void Object.assign(data, items),
-			remove: async (key: string) => void delete data[key],
-		},
-	};
+	const kept: Record<string, unknown> = {};
+	const area = (store: Record<string, unknown>) => ({
+		get: async (key: string | null) => (key === null ? { ...store } : { [key]: store[key] }),
+		set: async (items: Record<string, unknown>) => void Object.assign(store, items),
+		remove: async (key: string) => void delete store[key],
+	});
+	return { data, kept, session: area(data), local: area(kept) };
 }
 
 describe("session control", () => {
@@ -168,5 +167,79 @@ describe("session control stop expiry", () => {
 		open();
 		await Promise.all([releasing, stopping]);
 		expect(await control.stopped("s1")).toBe(true);
+	});
+
+	it("drops a revoked site from the group's kept list so the next session in the group is not given it", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.allow("s1", "https://a.test");
+		await control.allow("s1", "https://b.test");
+		await control.parkSites("s1", "g", []);
+		await control.dropSite("https://a.test", "g");
+		await control.adoptSites("s2", "g");
+		expect(await control.allowed("s2", "https://a.test")).toBe(false);
+		expect(await control.allowed("s2", "https://b.test")).toBe(true);
+	});
+
+	it("drops a revoked site from every group's list and from live sessions, or only the group's sessions for a group revoke", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.adoptSites("s1", "g1");
+		await control.adoptSites("s2", "g2");
+		for (const id of ["s1", "s2"]) await control.allow(id, "https://a.test");
+		await control.parkSites("s1", "g1", []);
+		await control.parkSites("s2", "g2", []);
+		await control.dropSite("https://a.test", "g1");
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+		expect(await control.allowed("s2", "https://a.test")).toBe(true);
+		await control.dropSite("https://a.test");
+		expect(await control.allowed("s2", "https://a.test")).toBe(false);
+		await control.adoptSites("s3", "g2");
+		expect(await control.allowed("s3", "https://a.test")).toBe(false);
+	});
+
+	it("drops every kept group list and every live allowlist, so the next session in a group asks again", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.adoptSites("s1", "g1");
+		await control.adoptSites("s2", "g2");
+		for (const id of ["s1", "s2"]) await control.allow(id, "https://a.test");
+		await control.parkSites("s1", "g1", []);
+		await control.parkSites("s2", "g2", []);
+		await control.dropAllSites();
+		expect(await control.allowed("s2", "https://a.test")).toBe(false);
+		await control.adoptSites("s3", "g1");
+		await control.adoptSites("s4", "g2");
+		expect(await control.allowed("s3", "https://a.test")).toBe(false);
+		expect(await control.allowed("s4", "https://a.test")).toBe(false);
+		expect(Object.keys(storage.kept)).toEqual([]);
+	});
+
+	it("keeps stops, values grants, session keys, PHI flags and remembered grants when it drops every site", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		const survivors = {
+			"pwExtStopped:s1": 1,
+			"pwExtValues:s1": ["https://a.test"],
+			"pwExtSessionKey:s1": "g1",
+			"agentWindowPhi:s1:https://a.test": true,
+		};
+		const remembered = { siteRemembered: [{ site: "https://a.test" }], webmcpRemembered: [{ site: "https://a.test", tool: "t" }] };
+		Object.assign(storage.data, survivors);
+		Object.assign(storage.kept, remembered);
+		await control.allow("s1", "https://a.test");
+		await control.parkSites("s1", "g1", []);
+		await control.dropAllSites();
+		expect(storage.data).toEqual(survivors);
+		expect(storage.kept).toEqual(remembered);
+	});
+
+	it("removes one site from one session's allowlist only", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		for (const id of ["s1", "s2"]) await control.allow(id, "https://a.test");
+		await control.allow("s1", "https://b.test");
+		await control.removeSite("s1", "https://a.test");
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+		expect(await control.allowed("s1", "https://b.test")).toBe(true);
+		expect(await control.allowed("s2", "https://a.test")).toBe(true);
 	});
 });

@@ -35,7 +35,7 @@ async function harness(options: { answer?: "allow" | "deny"; allowed?: boolean; 
 		windows: {
 			open: async (url) => {
 				prompts.push(url);
-				queueMicrotask(() => siteAllow.answer("prompt-1", (options.answer ?? "allow") === "allow"));
+				queueMicrotask(() => siteAllow.answer("prompt-1", { choice: options.answer ?? "allow", scope: "session", remember: "session" }));
 				return 900;
 			},
 			close: async () => undefined,
