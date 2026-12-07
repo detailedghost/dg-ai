@@ -28,6 +28,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2
 const DAY_MS = 86_400_000;
 const MAX_RANGE_DAYS = 366;
 const SEARCH_SCAN = 200;
+const MAX_ATTENDEES = 100;
 const RESPONSES = { accept: "AcceptItem", tentative: "TentativelyAcceptItem", decline: "DeclineItem" } as const;
 const SHAPE_FIELDS = ["Subject", "Start", "End", "EnhancedLocation", "Organizer", "IsAllDayEvent", "MyResponseType"];
 const ATTENDEE_FIELDS = ["RequiredAttendees", "OptionalAttendees"];
@@ -199,7 +200,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 		{
 			name: "dg_outlook_calendar_read",
 			description:
-				"Read one event with its attendees and a plain-text body. The body is capped at 50,000 characters, and shortened further with truncated set to true when the whole answer would not fit the output limit.",
+				`Read one event with its attendees and a plain-text body. Each attendee list keeps the first ${MAX_ATTENDEES}, with attendeesTruncated set to true when it drops any. The body is capped at 50,000 characters, and shortened further with truncated set to true when the whole answer would not fit the output limit.`,
 			inputSchema: schema({ id: idSchema }, ["id"]),
 			async execute(args, { signal } = {}) {
 				const id = requireText(args, "id", { nonEmpty: true });
@@ -220,11 +221,14 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 				const item = record(list(record(response).Items)[0]);
 				const body = record(item.Body);
 				const fields = summary(item);
+				const required = people(item.RequiredAttendees);
+				const optional = people(item.OptionalAttendees);
 				const detail = {
 					...fields,
 					id: fields.id || id,
-					required: people(item.RequiredAttendees),
-					optional: people(item.OptionalAttendees),
+					required: required.slice(0, MAX_ATTENDEES),
+					optional: optional.slice(0, MAX_ATTENDEES),
+					...(Math.max(required.length, optional.length) > MAX_ATTENDEES ? { attendeesTruncated: true } : {}),
 				};
 				return fitBody(
 					(kept, truncated) => JSON.stringify({ ...detail, body: kept, ...(truncated ? { truncated } : {}) }),

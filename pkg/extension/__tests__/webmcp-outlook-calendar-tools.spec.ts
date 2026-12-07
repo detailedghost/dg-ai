@@ -217,6 +217,30 @@ describe("the Outlook calendar tools", () => {
 			expect(redactText(output)).not.toContain("test.person@example.com");
 		});
 
+		it("caps each attendee list at 100 so a large meeting fits the output cap", async () => {
+			const crowd = Array.from({ length: 1_000 }, (_, index) => ({
+				Mailbox: { EmailAddress: `person${index}@example.com` },
+				ResponseType: "NoResponseReceived",
+			}));
+			const large = { ...detail, RequiredAttendees: crowd, OptionalAttendees: crowd };
+			const { tools } = setup({ GetItem: messages([{ ...success, Items: [large] }]) });
+			const read = tools.find((tool) => tool.name === "dg_outlook_calendar_read");
+
+			const output = (await read?.execute({ id: "AAMkEvent1=" })) as string;
+			const result = JSON.parse(output);
+
+			expect(result.required).toHaveLength(100);
+			expect(result.optional).toHaveLength(100);
+			expect(result.attendeesTruncated).toBe(true);
+			expect(redactText(output).length).toBeLessThanOrEqual(45_000);
+		});
+
+		it("leaves attendeesTruncated unset when every attendee fits", async () => {
+			const { run } = setup({ GetItem: messages([{ ...success, Items: [detail] }]) });
+
+			expect(await run("dg_outlook_calendar_read", { id: "AAMkEvent1=" })).not.toHaveProperty("attendeesTruncated");
+		});
+
 		it("keeps the answer under the output cap with truncated set", async () => {
 			const long = { ...detail, Body: { BodyType: "Text", Value: "x".repeat(60_000) } };
 			const { tools } = setup({ GetItem: messages([{ ...success, Items: [long] }]) });
