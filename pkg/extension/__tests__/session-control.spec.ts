@@ -213,4 +213,33 @@ describe("session control stop expiry", () => {
 		expect(await control.allowed("s4", "https://a.test")).toBe(false);
 		expect(Object.keys(storage.kept)).toEqual([]);
 	});
+
+	it("keeps stops, values grants, session keys, PHI flags and remembered grants when it drops every site", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		const survivors = {
+			"pwExtStopped:s1": 1,
+			"pwExtValues:s1": ["https://a.test"],
+			"pwExtSessionKey:s1": "g1",
+			"agentWindowPhi:s1:https://a.test": true,
+		};
+		const remembered = { siteRemembered: [{ site: "https://a.test" }], webmcpRemembered: [{ site: "https://a.test", tool: "t" }] };
+		Object.assign(storage.data, survivors);
+		Object.assign(storage.kept, remembered);
+		await control.allow("s1", "https://a.test");
+		await control.parkSites("s1", "g1", []);
+		await control.dropAllSites();
+		expect(storage.data).toEqual(survivors);
+		expect(storage.kept).toEqual(remembered);
+	});
+
+	it("removes one site from one session's allowlist only", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		for (const id of ["s1", "s2"]) await control.allow(id, "https://a.test");
+		await control.allow("s1", "https://b.test");
+		await control.removeSite("s1", "https://a.test");
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+		expect(await control.allowed("s1", "https://b.test")).toBe(true);
+		expect(await control.allowed("s2", "https://a.test")).toBe(true);
+	});
 });

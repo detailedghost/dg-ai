@@ -66,6 +66,7 @@ async function harness(options: Options = {}) {
 		grants,
 		lock,
 		control,
+		enabledBuiltIns: async () => new Set(["outlook"]),
 		siteAllow: {
 			requestSiteAllow: async ({ sessionId, siteKey }) => {
 				siteAsked.push(siteKey);
@@ -225,6 +226,31 @@ describe("registered verb modules", () => {
 		const result = await h.run(request);
 		expect(result).toMatchObject({ ok: false, error: expect.stringContaining("PHI") });
 		expect(h.scriptRuns()).toBe(0);
+	});
+
+	describe("Web MCP bridge", () => {
+		const MAIL = "https://outlook.office.com/mail/inbox";
+		const listing = () => ({ api: "modelContext", tools: [{ name: "dg_outlook_list", description: "List mail" }], output: "ran" });
+		const requests: PwExtRequest[] = [
+			{ verb: "webmcp-tools" },
+			{ verb: "webmcp-call", tool: "dg_outlook_list", args: {} },
+		];
+
+		it.each(requests)("refuses $verb on a tab flagged as PHI without running page script", async (request) => {
+			const h = await harness({ url: MAIL, flagged: true, script: listing });
+			const result = await h.run(request);
+			const refused = request.verb === "webmcp-tools" ? result.ok && result.data.tools?.length === 0 : !result.ok && result.error.includes("PHI");
+			expect(refused).toBe(true);
+			expect(h.scriptRuns()).toBe(0);
+		});
+
+		it.each(requests)("refuses $verb on a tab listed in phi_sites without running page script", async (request) => {
+			const h = await harness({ url: MAIL, script: listing });
+			const result = await h.run({ ...request, phiSites: ["https://office.com"] } as PwExtRequest);
+const refused = request.verb === "webmcp-tools" ? result.ok && result.data.tools?.length === 0 : !result.ok && result.error.includes("[pw] phi_sites");
+			expect(refused).toBe(true);
+			expect(h.scriptRuns()).toBe(0);
+		});
 	});
 
 	describe("persisted PHI sites from config.toml", () => {

@@ -32,6 +32,7 @@ const allowAllSites: SessionControl = {
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
 	dropAllSites: async () => undefined,
+	removeSite: async () => undefined,
 };
 
 type Call = { frameId: number | undefined; action: { kind: string; target?: string; refPrefix?: string }; expectUrl: unknown };

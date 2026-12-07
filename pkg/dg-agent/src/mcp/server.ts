@@ -6,6 +6,7 @@ import {
 	type PwExtCliResult,
 	type PwExtRequest,
 	type PwExtTool,
+	validatePwExtRequest,
 	validatePwExtResponse,
 } from "@dg/common";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -64,6 +65,7 @@ export type McpLink = {
 export type DgMcpDeps = {
 	connect(): Promise<McpLink>;
 	now(): number;
+	phiSites?: () => readonly string[];
 };
 
 function inputSchemaOf(raw: string | undefined): Tool["inputSchema"] {
@@ -85,7 +87,7 @@ function messageOf(error: unknown): string {
 }
 
 /** The dg agent MCP server: dg_ Web MCP tools of the person's own browser tabs, called through the daemon relay. */
-export function createDgMcpServer({ connect, now }: DgMcpDeps): Server {
+export function createDgMcpServer({ connect, now, phiSites }: DgMcpDeps): Server {
 	const server = new Server(
 		{ name: "dg-agent", version: DG_AGENT_PACKAGE_VERSION },
 		{ capabilities: { tools: {} } },
@@ -144,7 +146,9 @@ export function createDgMcpServer({ connect, now }: DgMcpDeps): Server {
 		if (closes > MAX_RECONNECTS) lost = true;
 	}
 
-	async function send(request: PwExtRequest, signal?: AbortSignal): Promise<PwExtCliResult> {
+	async function send(bare: PwExtRequest, signal?: AbortSignal): Promise<PwExtCliResult> {
+		const sites = phiSites?.() ?? [];
+		const request = sites.length ? validatePwExtRequest({ ...bare, phiSites: [...sites] }) : bare;
 		await takeSlot(signal);
 		try {
 			return await sendUnthrottled(request, signal);

@@ -46,6 +46,7 @@ function setup({
 			onAllow?.(storage);
 			return sessionControl.allow(sessionId, siteKey);
 		},
+		removeSite: sessionControl.removeSite,
 	};
 	const opened: string[] = [];
 	const closed: number[] = [];
@@ -312,7 +313,7 @@ describe("site grants by scope and duration", () => {
 	const settle = () => Bun.sleep(25);
 	const DAY_MS = 24 * 60 * 60 * 1000;
 
-	function grantSetup(options: Parameters<typeof setup>[0] = {}) {
+	function grantSetup(options: Parameters<typeof setup>[0] & { onGroupKey?: (call: number) => void } = {}) {
 		const base = setup(options);
 		const local: Record<string, unknown> = {};
 		const storage = {
@@ -335,7 +336,15 @@ describe("site grants by scope and duration", () => {
 		});
 		const shared = createSharedGrants({ storage: base.storage });
 		const groups = new Map<string, string>();
-		const grants = { shared, remembered, groupKeyOf: async (sessionId: string) => groups.get(sessionId) };
+		let groupKeyCalls = 0;
+		const grants = {
+			shared,
+			remembered,
+			groupKeyOf: async (sessionId: string) => {
+				options.onGroupKey?.((groupKeyCalls += 1));
+				return groups.get(sessionId);
+			},
+		};
 		let ids = 0;
 		const control = {
 			allowed: base.control.allowed,
@@ -343,6 +352,7 @@ describe("site grants by scope and duration", () => {
 				options.onAllow?.(base.storage);
 				return base.control.allow(sessionId, siteKey);
 			},
+			removeSite: base.control.removeSite,
 		};
 		const allow = createSiteAllow({
 			control,
@@ -533,6 +543,59 @@ describe("site grants by scope and duration", () => {
 		expect(s.opened()).toBe(0);
 		expect(await s.shared.list()).toEqual([]);
 		expect(await s.control.allowed("s1", SITE)).toBe(false);
+	});
+
+	it("opens no prompt when the session ends while the group key is being read", async () => {
+		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
+		const s = grantSetup({ onGroupKey: (call) => void (call === 2 && holder.allow?.forget("s1")) });
+		holder.allow = s.allow;
+		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE })).toEqual({ answer: "closed" });
+		expect(s.opened()).toBe(0);
+	});
+
+	it("leaves no allowlist entry or PHI flag when the session ends while a PHI Allow is being applied", async () => {
+		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
+		const s = grantSetup({ onAllow: () => void holder.allow?.forget("s1") });
+		holder.allow = s.allow;
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		s.allow.answer("g1", answerOf("session", "session", "phi"));
+		expect(await pending).toEqual({ answer: "closed" });
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+		expect(await s.allow.phiSites("s1")).toEqual([]);
+	});
+
+	it("admits nothing from a remembered grant when the session ends while it is being read", async () => {
+		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
+		const s = grantSetup({ onGroupKey: (call) => void (call === 3 && holder.allow?.forget("s2")) });
+		holder.allow = s.allow;
+		await s.ask("s1", answerOf("all", "30d", "phi"));
+		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "closed" });
+		expect(await s.control.allowed("s2", SITE)).toBe(false);
+		expect(await s.allow.phiSites("s2")).toEqual([]);
+	});
+
+	it("keeps no grant, allowlist entry or flag when Revoke all lands while an Allow is being applied", async () => {
+		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
+		const s = grantSetup({ onAllow: () => void holder.allow?.revokeAll() });
+		holder.allow = s.allow;
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		s.allow.answer("g1", answerOf("all", "30d", "phi"));
+		expect(await pending).toEqual({ answer: "closed" });
+		expect(await s.shared.list()).toEqual([]);
+		expect(await s.remembered.list()).toEqual([]);
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+		expect(await s.allow.phiSites("s1")).toEqual([]);
+	});
+
+	it("admits nothing from a grant read before Revoke all", async () => {
+		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
+		const s = grantSetup({ onGroupKey: (call) => void (call === 3 && holder.allow?.revokeAll()) });
+		holder.allow = s.allow;
+		await s.ask("s1", answerOf("all", "30d"));
+		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "closed" });
+		expect(await s.control.allowed("s2", SITE)).toBe(false);
 	});
 
 	it("tells the page that this session for 30 days is unavailable without a group key", async () => {

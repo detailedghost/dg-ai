@@ -109,6 +109,14 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
+		/** Removes one site from one session's allowlist. */
+		removeSite(sessionId: string, site: string): Promise<void> {
+			return enqueue(async () => {
+				const held = await sites(sessionId);
+				if (held.includes(site)) await storage.session.set({ [sitesKey(sessionId)]: held.filter((entry) => entry !== site) });
+			});
+		},
+
 		async valuesAllowed(sessionId: string, site: string): Promise<boolean> {
 			return (await valueSites(sessionId)).includes(site);
 		},

@@ -2803,8 +2803,20 @@ export function createPwExtHandler({
 	}
 
 	/** Lists or calls Web MCP dg_ tools on the person's own tabs; it never opens, focuses, groups or injects into a tab. */
-	async function webMcp(request: WebMcpRequest, context: PwExtContext, signal: AbortSignal): Promise<PwExtResult> {
-		const [tabs, secrets] = await Promise.all([webMcpTabs(), grants.secrets(context.sessionId)]);
+	async function webMcp(request: WebMcpRequest, context: PhiScoped<PwExtContext>, signal: AbortSignal): Promise<PwExtResult> {
+		const [covered, secrets] = await Promise.all([webMcpTabs(), grants.secrets(context.sessionId)]);
+		const refusals = await Promise.all(
+			covered.map((tab) =>
+				assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites).then(
+					() => undefined,
+					(error: unknown) => {
+						if (error instanceof Refusal) return error;
+						throw error;
+					},
+				),
+			),
+		);
+		const tabs = covered.filter((_, index) => !refusals[index]);
 		if (signal.aborted) return CANCELED;
 		const toolsOf = (tab: LiveTab) => webMcpToolsOf(tab, secrets);
 		if (request.verb === "webmcp-tools") {
@@ -2828,7 +2840,10 @@ export function createPwExtHandler({
 		const listings = await Promise.all(tabs.map(toolsOf));
 		if (signal.aborted) return CANCELED;
 		const tab = tabs.find((_, index) => listings[index]?.some((entry) => entry.name === tool));
-		if (!tab) return { ok: false, error: noWebMcpTab(tool) };
+		if (!tab) {
+			const refusal = refusals.find((entry) => entry !== undefined);
+			return { ok: false, error: refusal ? refusal.message : noWebMcpTab(tool) };
+		}
 		await guard("call", tab, tool);
 		const refused = await askDgTool(tool, request.args ?? {}, tab, context, approvalTabTitle(tab));
 		if (signal.aborted) return CANCELED;

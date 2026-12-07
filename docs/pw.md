@@ -267,7 +267,7 @@ or all sessions), PHI yes or no, and the expiry date. A shared grant shows
 "all sessions, until <session> ends". Revoke removes the grant and takes the
 site off the allowed lists of the live sessions it covers and off the kept
 site list of its group. The next request for that site opens the prompt again.
-Revoke all clears every remembered and shared grant. A Stop clears the grants of that session.
+Revoke all clears every remembered and shared grant. It also clears the plain site allows of every session and the kept group lists, so running agents ask again. A Stop clears the grants of that session.
 - `pw.phi_sites` in `config.toml` flags sites for good, so no one has to tick
   the checkbox each session. It holds site keys such as `https://ehr.example.org`:
   a scheme, a registrable domain and any non-default port. A listed site and its

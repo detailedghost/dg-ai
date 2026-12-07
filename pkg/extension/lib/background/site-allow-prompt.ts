@@ -70,7 +70,7 @@ export function createSiteAllow({
 	timeoutMs = SITE_ALLOW_TIMEOUT_MS,
 	newId = () => crypto.randomUUID(),
 }: {
-	control: Pick<SessionControl, "allowed" | "allow">;
+	control: Pick<SessionControl, "allowed" | "allow" | "removeSite">;
 	storage: Pick<AgentTabsStorage, "session">;
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
@@ -81,7 +81,8 @@ export function createSiteAllow({
 	const pending = new Map<string, Pending>();
 	const asking = new Map<string, Promise<SiteAllowAnswer>>();
 	const epochs = new Map<string, number>();
-	const epochOf = (sessionId: string) => epochs.get(sessionId) ?? 0;
+	let revokedAll = 0;
+	const epochOf = (sessionId: string) => (epochs.get(sessionId) ?? 0) + revokedAll;
 
 	windows.onRemoved((windowId) => {
 		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve({ answer: "closed" });
@@ -128,12 +129,17 @@ export function createSiteAllow({
 		});
 	}
 
-	async function admit(sessionId: string, siteKey: string, phi: boolean): Promise<SiteAllowOutcome> {
+	async function admit(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
 		if (phi) await storage.session.set({ [phiKey(sessionId, siteKey)]: true });
 		let allowed = false;
 		try {
 			await control.allow(sessionId, siteKey);
 			allowed = await control.allowed(sessionId, siteKey);
+			if (allowed && epochOf(sessionId) !== epoch) {
+				await control.removeSite(sessionId, siteKey);
+				allowed = false;
+				return "closed";
+			}
 		} finally {
 			if (!allowed && phi) await storage.session.remove(phiKey(sessionId, siteKey));
 		}
@@ -154,10 +160,11 @@ export function createSiteAllow({
 	async function ask({ sessionId, siteKey, named }: SiteAllowRequest, epoch: number): Promise<SiteAllowAnswer> {
 		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
 		const groupKey = await grants?.groupKeyOf(sessionId);
+		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
 		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
 		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
-		const answer = await admit(sessionId, siteKey, decision.phi);
+		const answer = await admit(sessionId, siteKey, decision.phi, epoch);
 		if (answer === "allow" && epochOf(sessionId) === epoch) await keep(sessionId, siteKey, decision, groupKey);
 		return { answer };
 	}
@@ -176,7 +183,7 @@ export function createSiteAllow({
 		const epoch = epochOf(request.sessionId);
 		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
 		const granted = await grantedBefore(request.sessionId, request.siteKey);
-		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi) };
+		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi, epoch) };
 		const key = `${request.sessionId}\n${request.siteKey}`;
 		let held = asking.get(key);
 		if (!held) {
@@ -208,6 +215,11 @@ export function createSiteAllow({
 			return Object.entries(await storage.session.get(null)).flatMap(([key, flagged]) =>
 				key.startsWith(prefix) && flagged === true ? [key.slice(prefix.length)] : [],
 			);
+		},
+
+		/** Invalidates every Allow and grant read still in flight, so none lands after Revoke all. */
+		revokeAll(): void {
+			revokedAll += 1;
 		},
 
 		async forget(sessionId: string): Promise<void> {

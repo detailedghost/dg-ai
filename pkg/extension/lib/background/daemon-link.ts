@@ -576,6 +576,7 @@ export function registerDaemonLink(
 
 	async function answerWebMcpGrants(payload: Record<string, unknown>): Promise<unknown> {
 		if (payload.type === MSG.webmcpRevokeAll) {
+			siteAllow.revokeAll();
 			await Promise.all([
 				webmcpGrants.forgetAll(),
 				rememberedWebMcpGrants.forgetAll(),
