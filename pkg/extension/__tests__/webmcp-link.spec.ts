@@ -85,6 +85,16 @@ describe("fetchWebMcpLink", () => {
 		});
 	});
 
+	it("keeps a byte order mark so the hash matches the downloaded file", async () => {
+		const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(SCRIPT)]);
+		const { fetch } = fetcher((url) => answer(bytes, { url }));
+		const result = await fetchWebMcpLink(URL_IN, { fetch, digest });
+		expect(result.code.startsWith("\uFEFF")).toBe(true);
+		expect(result.name).toBe("Notion clip");
+		expect(result.sha256).toBe(await digest(`\uFEFF${SCRIPT}`));
+		expect(result.bytes).toBe(bytes.length);
+	});
+
 	it("names the script after the file when the header has no name", async () => {
 		const { fetch } = fetcher((url) => answer("registerTool({});", { url }));
 		expect((await fetchWebMcpLink(URL_IN, { fetch, digest })).name).toBe("notion-clip");

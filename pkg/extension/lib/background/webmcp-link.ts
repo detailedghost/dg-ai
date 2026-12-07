@@ -112,7 +112,7 @@ export async function fetchWebMcpLink(
 	const bytes = await readCapped(response);
 	let code: string;
 	try {
-		code = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		code = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 	} catch {
 		throw new Error("The link does not serve text.");
 	}

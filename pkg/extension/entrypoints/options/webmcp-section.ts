@@ -245,7 +245,9 @@ export function mountWebMcpSection(
 			})),
 		);
 		try {
-			grants = parseWebMcpGrants(await request({ type: MSG.webmcpGrantsRequest }));
+			const reply = (await request({ type: MSG.webmcpGrantsRequest })) as WebMcpReply | undefined;
+			if (reply && "ok" in reply && !reply.ok) throw new Error(reply.error);
+			grants = parseWebMcpGrants(reply);
 			sessions = parseSessions(await request({ type: MSG.connectionRequest }).catch(() => undefined));
 		} catch (error) {
 			grants = [];

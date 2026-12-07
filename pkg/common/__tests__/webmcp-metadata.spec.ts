@@ -20,6 +20,19 @@ describe("parseWebMcpMetadata", () => {
 		expect(parseWebMcpMetadata("registerTool({});")).toEqual({ matches: [] });
 	});
 
+	it("returns at once for an unclosed header followed by a long run of slashes", () => {
+		const started = performance.now();
+		expect(parseWebMcpMetadata(`// ==WebMcpScript==\n// @name X\n//${"/".repeat(200)}\nrun();`)).toEqual({ matches: [] });
+		expect(performance.now() - started).toBeLessThan(500);
+	});
+
+	it("reads a header that follows a byte order mark and uses CRLF line ends", () => {
+		expect(parseWebMcpMetadata(`\uFEFF${HEADER.replaceAll("\n", "\r\n")}`)).toEqual({
+			name: "Notion clip",
+			matches: ["https://www.notion.so/*", "https://notion.so/*"],
+		});
+	});
+
 	it("ignores a header that does not start the file", () => {
 		expect(parseWebMcpMetadata(`run();\n${HEADER}`)).toEqual({ matches: [] });
 	});

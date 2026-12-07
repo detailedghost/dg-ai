@@ -208,10 +208,10 @@ export function createAddDialog(
 		try {
 			const fetched = await call<FetchedWebMcpLink>({ type: WEBMCP_MESSAGES.fetchLink, url: link.url });
 			link = { step: "review", url: link.url, fetched };
-			paint();
+			if (tab === "link") paint();
 		} catch (failure) {
 			link = { step: "enter", url: raw.trim() };
-			paint(describeError(failure));
+			if (tab === "link") paint(describeError(failure));
 		}
 	}
 

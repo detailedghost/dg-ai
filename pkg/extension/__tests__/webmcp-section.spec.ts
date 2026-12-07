@@ -57,8 +57,9 @@ async function settle(): Promise<void> {
 async function mount({
 	available = true,
 	grants: initialGrants = [],
+	grantsFail,
 	seams = {},
-}: { available?: boolean; grants?: WebMcpGrantView[]; seams?: WebMcpRequestSeams } = {}) {
+}: { available?: boolean; grants?: WebMcpGrantView[]; grantsFail?: string; seams?: WebMcpRequestSeams } = {}) {
 	const window = new Window();
 	windows.add(window);
 	const document = window.document as unknown as Document;
@@ -74,7 +75,7 @@ async function mount({
 			messages.push(message);
 			inFlight++;
 			try {
-				if (message.type === MSG.webmcpGrantsRequest) return { grants };
+				if (message.type === MSG.webmcpGrantsRequest) return grantsFail === undefined ? { grants } : { ok: false, error: grantsFail };
 				if (message.type === MSG.connectionRequest) return { sessions: [] };
 				if (message.type === MSG.webmcpRevoke) {
 					const target = message.grant as WebMcpGrantView;
@@ -212,6 +213,28 @@ describe("Web MCP section", () => {
 		expect(messages.find((message) => message.type === MSG.webmcpRevoke)?.grant).toEqual(moveGrant);
 		expect(q('[data-testid="grant"]')).toBeNull();
 		expect(q(`[data-testid="script-${id}"]`).textContent).toContain("No grants");
+	});
+
+	it("shows the error and not an empty grant list when the grant lookup fails", async () => {
+		const { q } = await mount({ grantsFail: "Storage is not readable." });
+		expect(q('[role="status"]').textContent).toContain("Storage is not readable.");
+	});
+
+	it("keeps what the person typed on another tab when a pending link fetch ends", async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		const ctx = await mount({ seams: { fetchLink: async () => (await gate, { ...FETCHED, sha256: await sha(CODE) }) } });
+		await ctx.click(ctx.q('[data-testid="add-open"]'));
+		ctx.type('[aria-label="Script link"]', "https://github.com/acme/s/blob/main/clip.js");
+		(ctx.byText("Fetch") as HTMLElement).click();
+		await new Promise<void>((resolve) => setTimeout(resolve, 0));
+		ctx.q<HTMLElement>('[data-testid="add-paste"]').click();
+		const typed = ctx.q<HTMLTextAreaElement>("[data-webmcp-code]");
+		typed.value = "my draft";
+		release();
+		await new Promise<void>((resolve) => setTimeout(resolve, 20));
+		expect(typed.isConnected).toBe(true);
+		expect(typed.value).toBe("my draft");
 	});
 
 	it("opens the add dialog on Link, Paste and File tabs", async () => {
