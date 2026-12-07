@@ -522,6 +522,19 @@ describe("site grants by scope and duration", () => {
 		expect(await s.shared.list()).toEqual([]);
 	});
 
+	it("opens no prompt and keeps no grant when the session ends before the question starts", async () => {
+		const s = grantSetup();
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		const ending = s.allow.forget("s1");
+		await settle();
+		s.allow.answer("g1", answerOf("all", "session"));
+		expect(await pending).toEqual({ answer: "closed" });
+		await ending;
+		expect(s.opened()).toBe(0);
+		expect(await s.shared.list()).toEqual([]);
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+	});
+
 	it("tells the page that this session for 30 days is unavailable without a group key", async () => {
 		const s = grantSetup();
 		s.groups.set("s2", "g");

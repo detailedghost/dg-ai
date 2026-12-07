@@ -25,7 +25,7 @@ export const SITE_ALLOW_MSG = {
 	answer: "dg-site-allow:answer",
 } as const;
 
-const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, eval)";
+const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, tools, eval)";
 
 export class PhiCaptureRefusedError extends Error {
 	constructor(site: string, source: "session" | "config" = "session") {
@@ -151,8 +151,8 @@ export function createSiteAllow({
 			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }).catch(() => undefined);
 	}
 
-	async function ask({ sessionId, siteKey, named }: SiteAllowRequest): Promise<SiteAllowAnswer> {
-		const epoch = epochOf(sessionId);
+	async function ask({ sessionId, siteKey, named }: SiteAllowRequest, epoch: number): Promise<SiteAllowAnswer> {
+		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
 		const groupKey = await grants?.groupKeyOf(sessionId);
 		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
@@ -173,13 +173,14 @@ export function createSiteAllow({
 	}
 
 	async function requestSiteAllow(request: SiteAllowRequest): Promise<SiteAllowAnswer> {
+		const epoch = epochOf(request.sessionId);
 		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
 		const granted = await grantedBefore(request.sessionId, request.siteKey);
 		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi) };
 		const key = `${request.sessionId}\n${request.siteKey}`;
 		let held = asking.get(key);
 		if (!held) {
-			held = ask(request);
+			held = ask(request, epoch);
 			asking.set(key, held);
 			void held.then(
 				() => asking.delete(key),

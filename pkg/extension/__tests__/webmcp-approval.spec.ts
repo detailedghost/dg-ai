@@ -353,6 +353,22 @@ describe("createWebMcpGrants", () => {
 	});
 });
 
+describe("a session that ends during the question", () => {
+	it("keeps no session or shared grant when the session ends before the Allow lands", async () => {
+		const { grants, shared, decide } = setup("allow", { scope: "all" });
+		const approvals = {
+			ask: async () => {
+				await Promise.all([grants.forget("s1"), shared.forget("s1")]);
+				return { answer: "allow" as const, remember: false, scope: "all" as const };
+			},
+		};
+		const decision = await decide({ tool: "dg_outlook_move", class: "session", approvals });
+		expect(decision.answer).toBe("closed");
+		expect(await grants.has("s1", { site: SITE, tool: "dg_outlook_move" })).toBe(false);
+		expect(await shared.list()).toEqual([]);
+	});
+});
+
 describe("Web MCP grant key", () => {
 	it("keys a session grant by registrable domain, so another host of the same site needs no new ask", async () => {
 		const { requests, ask } = setup();

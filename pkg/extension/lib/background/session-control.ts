@@ -180,6 +180,16 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
+		/** Removes every kept group list and every live session allowlist, so each session asks again. */
+		dropAllSites(): Promise<void> {
+			return enqueue(async () => {
+				for (const key of Object.keys((await storage.local?.get(null)) ?? {}))
+					if (key.startsWith(GROUP_SITES_PREFIX)) await storage.local?.remove(key);
+				for (const key of Object.keys(await storage.session.get(null)))
+					if (key.startsWith(SITES_PREFIX)) await storage.session.remove(key);
+			});
+		},
+
 		/** Ties the session to its group key and adds the key's kept sites to its allowlist. */
 		adoptSites(sessionId: string, groupKey: string): Promise<void> {
 			return enqueue(async () => {

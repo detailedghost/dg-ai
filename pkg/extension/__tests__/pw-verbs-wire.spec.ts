@@ -219,6 +219,7 @@ describe("registered verb modules", () => {
 		{ verb: "storage" },
 		{ verb: "fetch", url: "https://app.example.test/api" },
 		{ verb: "eval", expression: "document.body.innerText" },
+		{ verb: "tools" },
 	])("refuses $verb on a site flagged as PHI before any page data is read", async (request) => {
 		const h = await harness({ approveSite: true, flagged: true });
 		const result = await h.run(request);
@@ -239,6 +240,7 @@ describe("registered verb modules", () => {
 			{ verb: "fetch", url: "https://app.example.test/api" },
 			{ verb: "eval", expression: "document.body.innerText" },
 			{ verb: "call", tool: "search", args: {} },
+			{ verb: "tools" },
 		])("refuses $verb on a listed site and names phi_sites", async (request) => {
 			const h = await harness({ approveSite: true });
 			const result = await h.run({ ...request, phiSites });

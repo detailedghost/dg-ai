@@ -295,6 +295,7 @@ const PAGE_DATA_VERBS: ReadonlySet<PwExtVerb> = new Set([
 	"storage",
 	"fetch",
 	"call",
+	"tools",
 	"eval",
 ]);
 

@@ -44,6 +44,7 @@ const AREA_GRANT_PREFIX = "area:";
 export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = createRejectingQueue();
 	const asking = new Map<string, Promise<WebMcpDecision>>();
+	const epochs = new Map<string, number>();
 
 	async function read(sessionId: string): Promise<WebMcpGrant[]> {
 		const stored = (await storage.session.get(keyOf(sessionId)))[keyOf(sessionId)];
@@ -51,6 +52,9 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 	}
 
 	return {
+		/** Counts the ends of a session, so a question can tell that its session ended while it was open. */
+		epoch: (sessionId: string): number => epochs.get(sessionId) ?? 0,
+
 		async has(sessionId: string, grant: WebMcpGrant): Promise<boolean> {
 			return (await read(sessionId)).some((held) => same(held, grant));
 		},
@@ -96,6 +100,7 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 
 		/** Drops every grant of an ended session. */
 		forget(sessionId: string): Promise<void> {
+			epochs.set(sessionId, (epochs.get(sessionId) ?? 0) + 1);
 			return enqueue(() => storage.session.remove(keyOf(sessionId)));
 		},
 
@@ -218,6 +223,8 @@ export async function requestWebMcpApproval({
 	tabTitle?: string;
 }): Promise<WebMcpDecision> {
 	if (approvalClass === "read") return { answer: "allow" };
+	const epoch = grants.epoch(sessionId);
+	const live = () => grants.epoch(sessionId) === epoch;
 	const site = grantSiteOf(origin);
 	const area = approvalClass === "area" ? approvalAreaOf(tool) : undefined;
 	const effective = approvalClass === "area" && area === undefined ? "each" : approvalClass;
@@ -252,7 +259,9 @@ export async function requestWebMcpApproval({
 	return grants.once(sessionId, grant, async () => {
 		const { answer, reason, scope: reach, remember } = await ask();
 		if (answer !== "allow") return { answer, ...(reason === undefined ? {} : { reason }) };
+		if (!live()) return { answer: "closed" };
 		await grants.add(sessionId, grant);
+		if (!live()) return { answer: "closed" };
 		if (reach === "all" && remember) await remembered.add(grant, "all").catch(() => undefined);
 		else if (reach === "all") await shared.add(sessionId, { kind: "tool", ...grant }).catch(() => undefined);
 		else if (remember && groupKey !== undefined) await remembered.add(grant, "group", groupKey).catch(() => undefined);

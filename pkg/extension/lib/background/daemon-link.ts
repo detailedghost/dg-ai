@@ -581,6 +581,7 @@ export function registerDaemonLink(
 				rememberedWebMcpGrants.forgetAll(),
 				rememberedSiteGrants.forgetAll(),
 				sharedGrants.clear(),
+				sessionControl.dropAllSites(),
 			]);
 			return { ok: true };
 		}

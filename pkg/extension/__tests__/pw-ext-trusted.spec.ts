@@ -29,6 +29,7 @@ const allowAllSites: SessionControl = {
 	adoptSites: async () => undefined,
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
+	dropAllSites: async () => undefined,
 };
 
 type Probe = { x: number; y: number; w: number; h: number; vw: number; vh: number; label: string } | { error: string };

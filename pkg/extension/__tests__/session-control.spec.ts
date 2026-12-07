@@ -196,4 +196,21 @@ describe("session control stop expiry", () => {
 		await control.adoptSites("s3", "g2");
 		expect(await control.allowed("s3", "https://a.test")).toBe(false);
 	});
+
+	it("drops every kept group list and every live allowlist, so the next session in a group asks again", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.adoptSites("s1", "g1");
+		await control.adoptSites("s2", "g2");
+		for (const id of ["s1", "s2"]) await control.allow(id, "https://a.test");
+		await control.parkSites("s1", "g1", []);
+		await control.parkSites("s2", "g2", []);
+		await control.dropAllSites();
+		expect(await control.allowed("s2", "https://a.test")).toBe(false);
+		await control.adoptSites("s3", "g1");
+		await control.adoptSites("s4", "g2");
+		expect(await control.allowed("s3", "https://a.test")).toBe(false);
+		expect(await control.allowed("s4", "https://a.test")).toBe(false);
+		expect(Object.keys(storage.kept)).toEqual([]);
+	});
 });

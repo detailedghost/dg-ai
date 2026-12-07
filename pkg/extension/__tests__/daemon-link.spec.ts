@@ -1974,7 +1974,7 @@ test("the popup lists Web MCP session and remembered grants and revokes one or a
 	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
 	expect(await remembered.list()).toEqual([]);
-	expect(Object.keys(sessionData)).toEqual([`pwExtSites:${FIRST.sessionId}`]);
+	expect(Object.keys(sessionData)).toEqual([]);
 });
 
 test("the popup lists remembered site grants and Revoke removes only that one", async () => {

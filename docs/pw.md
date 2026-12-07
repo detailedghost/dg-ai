@@ -233,7 +233,7 @@ Rules:
   Allow (PHI) for a site that shows protected health information. For as long
   as the grant lives, every verb that reads page data refuses that site, and
   the refusal says so. These are `snapshot`, `screenshot`, `selection`,
-  `console`, `network`, `storage`, `fetch`, `call` and `eval`. Other verbs still
+  `console`, `network`, `storage`, `fetch`, `call`, `tools` and `eval`. Other verbs still
   follow the Allow.
 - A remembered or shared Allow (PHI) keeps the PHI flag. A new session that
   uses the grant has no prompt, and it still refuses page reads on that site.
