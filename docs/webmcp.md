@@ -127,7 +127,7 @@ The Outlook calendar built-in adds these tools:
 
 | Tool | Class | What it does |
 |---|---|---|
-| `dg_outlook_calendar_list` | `area` (calendar) | Events between two ISO dates, earliest first: id, subject, start, end, location, organizer, attendee count, isAllDay, myResponse. An optional `calendar` names another calendar |
+| `dg_outlook_calendar_list` | `area` (calendar) | Events between two ISO dates, earliest first: id, subject, start, end, location, organizer, isAllDay, myResponse. A date without a time means local midnight. An optional `calendar` names another calendar |
 | `dg_outlook_calendar_search` | `area` (calendar) | The same fields for the events whose subject or location holds the query text, ignoring case. It scans the first 200 events of the range and sets `incomplete` when it hit that cap |
 | `dg_outlook_calendar_read` | `area` (calendar-body) | One event with required and optional attendees and a plain-text body, capped like `dg_outlook_read` |
 | `dg_outlook_calendar_create` | `session` | Creates an event; sends invitations only with `sendInvitations: true`, and a call that does asks every time |

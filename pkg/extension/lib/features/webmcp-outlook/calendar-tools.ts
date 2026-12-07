@@ -29,19 +29,31 @@ const DAY_MS = 86_400_000;
 const MAX_RANGE_DAYS = 366;
 const SEARCH_SCAN = 200;
 const RESPONSES = { accept: "AcceptItem", tentative: "TentativelyAcceptItem", decline: "DeclineItem" } as const;
-const SHAPE_FIELDS = ["Subject", "Start", "End", "EnhancedLocation", "Organizer", "IsAllDayEvent", "MyResponseType", "RequiredAttendees", "OptionalAttendees"];
+const SHAPE_FIELDS = ["Subject", "Start", "End", "EnhancedLocation", "Organizer", "IsAllDayEvent", "MyResponseType"];
+const ATTENDEE_FIELDS = ["RequiredAttendees", "OptionalAttendees"];
 const LOCATION_TYPE = "EnhancedLocation:#Exchange";
 const SEND_ALL = "SendToAllAndSaveCopy";
 
-const isRealDay = (value: string) => {
+const dayParts = (value: string) => {
 	const [year = 0, month = 0, day = 0] = value.slice(0, 10).split("-").map(Number);
+	return { year, month, day };
+};
+
+const isRealDay = (value: string) => {
+	const { year, month, day } = dayParts(value);
 	const date = new Date(Date.UTC(year, month - 1, day));
 	return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 };
 
+const localMidnight = (value: string) => {
+	const { year, month, day } = dayParts(value);
+	return new Date(year, month - 1, day).getTime();
+};
+
 function instant(args: Args, name: string): string {
 	const value = args[name];
-	const time = typeof value === "string" && ISO.test(value) && isRealDay(value) ? Date.parse(value) : Number.NaN;
+	const valid = typeof value === "string" && ISO.test(value) && isRealDay(value);
+	const time = !valid ? Number.NaN : value.length === 10 ? localMidnight(value) : Date.parse(value);
 	if (Number.isNaN(time)) throw new Error(`${name} must be an ISO date or date-time.`);
 	return new Date(time).toISOString();
 }
@@ -88,7 +100,6 @@ function summary(item: OwaItem) {
 		end: text(item.End),
 		location: placeOf(item.Location),
 		organizer: emailOf(item.Organizer),
-		attendees: list(item.RequiredAttendees).length + list(item.OptionalAttendees).length,
 		isAllDay: item.IsAllDayEvent === true,
 		myResponse: text(item.ResponseType),
 	};
@@ -129,7 +140,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 		default: DEFAULT_LIMIT,
 		description: `How many events to return, 1 to ${MAX_LIMIT}.`,
 	};
-	const dateSchema = (what: string) => ({ type: "string", description: `${what}, an ISO date (2026-12-07) or date-time (2026-12-07T15:00:00Z).` });
+	const dateSchema = (what: string) => ({ type: "string", description: `${what}, an ISO date (2026-12-07), which means local midnight, or date-time (2026-12-07T15:00:00Z).` });
 	const calendarSchema = {
 		type: "string",
 		minLength: 1,
@@ -153,7 +164,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 		{
 			name: "dg_outlook_calendar_list",
 			description:
-				"List the events of a calendar between two dates, earliest first: id, subject, start, end, location, organizer, attendee count, isAllDay and myResponse. Subject and location are masked; read one event with dg_outlook_calendar_read.",
+				"List the events of a calendar between two dates, earliest first: id, subject, start, end, location, organizer, isAllDay and myResponse. Read one event with dg_outlook_calendar_read for its attendees and body.",
 			inputSchema: schema({ ...rangeSchema, limit: limitSchema }, ["start", "end"]),
 			async execute(args, { signal } = {}) {
 				const range = rangeOf(args);
@@ -199,7 +210,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 							__type: "ItemResponseShape:#Exchange",
 							BaseShape: "IdOnly",
 							BodyType: "HTML",
-							AdditionalProperties: [...SHAPE_FIELDS, "Body"].map(field),
+							AdditionalProperties: [...SHAPE_FIELDS, ...ATTENDEE_FIELDS, "Body"].map(field),
 						},
 						ItemIds: itemIds([id]),
 					},
@@ -207,7 +218,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 				);
 				const item = record(list(record(response).Items)[0]);
 				const body = record(item.Body);
-				const { attendees: _count, ...fields } = summary(item);
+				const fields = summary(item);
 				const detail = {
 					...fields,
 					id: fields.id || id,

@@ -55,6 +55,7 @@ function setup(replies: Record<string, unknown> = {}) {
 }
 
 const RANGE = { start: "2026-12-07", end: "2026-12-14" };
+const localMidnight = (year: number, month: number, day: number) => new Date(year, month - 1, day).toISOString();
 
 describe("the Outlook calendar tools", () => {
 	it("are the seven classified calendar tools, each with a dg_ name, a description and an object schema", () => {
@@ -70,7 +71,7 @@ describe("the Outlook calendar tools", () => {
 	});
 
 	describe("dg_outlook_calendar_list", () => {
-		it("asks for the calendar view of the default calendar and returns the event fields, earliest first", async () => {
+		it("asks for the calendar view of the default calendar from local midnight and returns the event fields, earliest first", async () => {
 			const { run, sent } = setup({ FindItem: view([standup, holiday]) });
 
 			const result = await run("dg_outlook_calendar_list", RANGE);
@@ -79,10 +80,11 @@ describe("the Outlook calendar tools", () => {
 			expect(sent[0]?.action).toBe("FindItem");
 			expect(sent[0]?.body).toMatchObject({
 				ParentFolderIds: [{ __type: "DistinguishedFolderId:#Exchange", Id: "calendar" }],
-				Paging: { __type: "CalendarPageView:#Exchange", StartDate: "2026-12-07T00:00:00.000Z", EndDate: "2026-12-14T00:00:00.000Z", MaxEntriesReturned: 25 },
+				Paging: { __type: "CalendarPageView:#Exchange", StartDate: localMidnight(2026, 12, 7), EndDate: localMidnight(2026, 12, 14), MaxEntriesReturned: 25 },
 			});
 			expect(sent[0]?.body).not.toHaveProperty("CalendarView");
 			expect(JSON.stringify(sent[0]?.body)).toContain('"FieldURI":"MyResponseType"');
+			expect(JSON.stringify(sent[0]?.body)).not.toContain("Attendees");
 			expect(result.events).toEqual([
 				{
 					id: "AAMkEvent2=",
@@ -91,7 +93,6 @@ describe("the Outlook calendar tools", () => {
 					end: "2026-12-08T00:00:00Z",
 					location: "Everywhere",
 					organizer: "hr@example.com",
-					attendees: 0,
 					isAllDay: true,
 					myResponse: "NoResponseReceived",
 				},
@@ -102,7 +103,6 @@ describe("the Outlook calendar tools", () => {
 					end: "2026-12-07T15:15:00Z",
 					location: "Room 4",
 					organizer: "boss@example.com",
-					attendees: 2,
 					isAllDay: false,
 					myResponse: "Accept",
 				},
@@ -197,6 +197,7 @@ describe("the Outlook calendar tools", () => {
 			const result = await run("dg_outlook_calendar_read", { id: "AAMkEvent1=" });
 
 			expect(sent[0]?.action).toBe("GetItem");
+			expect(JSON.stringify(sent[0]?.body)).toContain('"FieldURI":"RequiredAttendees"');
 			expect(result).toMatchObject({
 				id: "AAMkEvent1=",
 				subject: "Team standup",
@@ -268,15 +269,15 @@ describe("the Outlook calendar tools", () => {
 			]);
 		});
 
-		it("creates an all-day event from dates", async () => {
+		it("creates an all-day event from local midnight of the given dates", async () => {
 			const { run, sent } = setup({ CreateItem: created });
 
 			await run("dg_outlook_calendar_create", { subject: "Off", start: "2026-12-24", end: "2026-12-25", isAllDay: true });
 
 			expect((sent[0]?.body.Items as Record<string, unknown>[])[0]).toMatchObject({
 				IsAllDayEvent: true,
-				Start: "2026-12-24T00:00:00.000Z",
-				End: "2026-12-25T00:00:00.000Z",
+				Start: localMidnight(2026, 12, 24),
+				End: localMidnight(2026, 12, 25),
 			});
 		});
 
