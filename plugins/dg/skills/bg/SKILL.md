@@ -34,7 +34,7 @@ If a step fails, run dg doctor bg proxy stat.
 |---|---|---|---|
 | `--workflow` | `-w` | Force a Workflow for any class of task. Without it, a class C task still runs as a Workflow. Claude Code only; see [references/claude-code.md](references/claude-code.md). | off (the class picks the primitive) |
 
-Everything up to a flag is the task. It is either a natural-language task ("find where the retry limit is set and tell me the value") or a literal shell command ("npx nx test web").
+Everything up to a flag is the task. It is either a natural-language task ("where is the auth client's retry limit set?") or a literal shell command ("npx nx test web").
 
 Managing a launched CLI job, for other agents (see [references/job-management.md](references/job-management.md)). Claude Code uses TaskStop, SendMessage and `/workflows`. The one verb Claude Code still calls is `dg bg prune`, from `/dg:cls`:
 
