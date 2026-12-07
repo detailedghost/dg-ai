@@ -4,7 +4,7 @@ feature_snake_case: ext_prompt_rework
 date: "2026-12-07"
 version: "1.0"
 status: draft
-current_slice: 0
+current_slice: 1
 pr_strategy: single
 slices:
   - id: 1
@@ -54,27 +54,27 @@ Build the approved prototype N for the extension's site-allow and approval promp
 ### Slice 1 — grant-model
 
 #### Engineering
-- [ ] Generalize the signed 30-day store from createRememberedWebMcpGrants into grant-store.ts: entries {kind site|tool, scope all|group, groupKey?, site, tool?, phi?, approvedAt, expiresAt, nonce, mac}; keep the HMAC, nonce and live() checks
-- [ ] Web MCP keeps its storage key; old entries read as scope all; site grants use a new key
-- [ ] Shared session grants (all sessions, until this session ends) in storage.session under sharedGrants:<grantingSid>, cleared on session end
-- [ ] Site check order: session allowlist, shared grants, remembered group scope (via pwExtSessionKey link), remembered all scope; a PHI grant sets the session PHI flag
-- [ ] Same check order for Web MCP tool approvals
-- [ ] Answer message {choice allow|phi|deny, scope, remember, reason?}; ApprovalChoice and SiteAllowAnswer carry it
-- [ ] No group key: this session + 30 days is refused and the page gets a flag to disable it
-- [ ] Deny reason: strip control characters, clip at 300, append ' Reason from the user: "<text>"' to the refusal; no wire change
+- [x] Generalize the signed 30-day store from createRememberedWebMcpGrants into grant-store.ts: entries {kind site|tool, scope all|group, groupKey?, site, tool?, phi?, approvedAt, expiresAt, nonce, mac}; keep the HMAC, nonce and live() checks
+- [x] Web MCP keeps its storage key; old entries read as scope all; site grants use a new key
+- [x] Shared session grants (all sessions, until this session ends) in storage.session under sharedGrants:<grantingSid>, cleared on session end
+- [x] Site check order: session allowlist, shared grants, remembered group scope (via pwExtSessionKey link), remembered all scope; a PHI grant sets the session PHI flag
+- [x] Same check order for Web MCP tool approvals
+- [x] Answer message {choice allow|phi|deny, scope, remember, reason?}; ApprovalChoice and SiteAllowAnswer carry it
+- [x] No group key: this session + 30 days is refused and the page gets a flag to disable it
+- [x] Deny reason: strip control characters, clip at 300, append ' Reason from the user: "<text>"' to the refusal; no wire change
 
 #### Testing Criteria
 ##### Contracts
-- [ ] ### Contracts
-- [ ] Each of the four combos stores the right record, and a second session sees exactly what its scope allows
-- [ ] Expired or tampered grants are refused
-- [ ] A remembered or shared PHI grant still refuses snapshot and screenshot
-- [ ] Deny with a reason returns the existing text plus the quoted reason; without a reason the text is unchanged
-- [ ] Old webmcpRemembered entries keep working
+- [x] ### Contracts
+- [x] Each of the four combos stores the right record, and a second session sees exactly what its scope allows
+- [x] Expired or tampered grants are refused
+- [x] A remembered or shared PHI grant still refuses snapshot and screenshot
+- [x] Deny with a reason returns the existing text plus the quoted reason; without a reason the text is unchanged
+- [x] Old webmcpRemembered entries keep working
 
 #### Acceptance Criteria
-- [ ] Given Allow (PHI) + all sessions + 30 days on site S, when a new agent session requests S, then no prompt opens and page-data verbs on S are refused
-- [ ] Given Deny with reason R, when the agent's verb returns, then its error ends with the quoted R
+- [x] Given Allow (PHI) + all sessions + 30 days on site S, when a new agent session requests S, then no prompt opens and page-data verbs on S are refused
+- [x] Given Deny with reason R, when the agent's verb returns, then its error ends with the quoted R
 
 ### Slice 2 — prompt-pages
 
@@ -113,8 +113,13 @@ Build the approved prototype N for the extension's site-allow and approval promp
 - [ ] Given a remembered site grant, when the person clicks Revoke in the panel, then it disappears and the agent's next request opens the prompt
 
 ## Slice Summaries
+- (slice 1) grant-model: grant-store.ts (signed v2 store, v1 Web MCP entries still verify, shared session grants), site and Web MCP check order session, shared, group, all with PHI carry-over, new answer shape {choice, scope, remember, reason?}, groupAvailable and durations flags, deny reason suffix. Pages adapted minimally. 2778 bun tests pass, tsc clean.
 
 ## Agent Notes
+- (slice 1) ApprovalChoice.scope is optional (default session); requestSiteAllow and requestWebMcpApproval now return {answer, reason?}; SiteAllowAnswer is that object and SiteAllowOutcome is the old string union.
+- (slice 1) Site grants use storage.local key siteRemembered and IndexedDB nonce db dg-site-grants (createIdbGrantNonces dbName arg); the webmcp wrapper revoke(grant) removes the tool grant at every scope, group included.
+- (slice 1) Approve page remember checkbox maps to scope all + 30d (today's behavior); slice 2 replaces it with the four-combo controls and reads groupAvailable and durations from the request.
+- (slice 1) Only the site refusal and the Web MCP deny text carry the deny reason; values, unmask, password fill and trusted input deny texts are unchanged.
 
 ## Issues Remediation
 
