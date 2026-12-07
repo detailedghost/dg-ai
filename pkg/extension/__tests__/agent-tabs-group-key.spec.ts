@@ -70,18 +70,18 @@ describe("agent tab group across sessions", () => {
 		expect((await agentTabs.list({ sessionId: "s3" })).map((tab) => tab.tabId)).toEqual([tabId]);
 	});
 
-	it("parks only the first session of a key when each session has its own label", async () => {
+	it("parks the group of the session that held the key last when each session has its own label", async () => {
 		const { agentTabs, bind, open } = setup();
 		await bind("s1", KEY, "amber-otter · psych-now-core");
 		await bind("s2", KEY, "teal-fox · psych-now-core");
-		const first = await open("s1");
-		await open("s2");
+		await open("s1");
+		const second = await open("s2");
 		await agentTabs.forget({ sessionId: "s1" });
 		await agentTabs.forget({ sessionId: "s2" });
 
 		await bind("s3", KEY, "plum-owl · psych-now-core");
 
-		expect((await agentTabs.list({ sessionId: "s3" })).map((tab) => tab.tabId)).toEqual([first.tabId]);
+		expect((await agentTabs.list({ sessionId: "s3" })).map((tab) => tab.tabId)).toEqual([second.tabId]);
 	});
 
 	it("keeps the sites of the first session when the second session of the key closes its group", async () => {
@@ -377,5 +377,73 @@ describe("site allowlist per group key", () => {
 		await control.adoptSites("s3", KEY);
 
 		expect(await control.allowed("s3", "https://example.com")).toBe(false);
+	});
+});
+
+describe("group ownership handover", () => {
+	it("lets a session that starts while a secondary lives adopt the parked group and keep its sites", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("a", KEY, "amber-otter · psych-now-core");
+		const first = await open("a");
+		await bind("b", KEY, "teal-fox · psych-now-core");
+		await open("b");
+		await agentTabs.forget({ sessionId: "a" });
+
+		const adopted = await bind("c", KEY, "plum-owl · psych-now-core");
+
+		expect(adopted).toEqual([first.tabId]);
+		expect(await agentTabs.primaryGroupKeyOf("c")).toBe(KEY);
+		expect(await agentTabs.closeGroup({ sessionId: "c" })).toEqual({ closed: 1, groupKey: KEY });
+	});
+
+	it("promotes a secondary when its primary is forgotten", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("a");
+		await bind("b");
+		await open("a");
+		await open("b");
+
+		await agentTabs.forget({ sessionId: "a" });
+
+		expect(await agentTabs.primaryGroupKeyOf("b")).toBe(KEY);
+	});
+
+	it("promotes a secondary when its primary closes its group", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("a");
+		await bind("b");
+		await open("a");
+		await open("b");
+
+		await agentTabs.closeGroup({ sessionId: "a" });
+
+		expect(await agentTabs.primaryGroupKeyOf("b")).toBe(KEY);
+	});
+
+	it("does not promote a secondary when another secondary ends", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("a");
+		await bind("b");
+		await bind("c");
+		await open("a");
+		await open("b");
+		await open("c");
+
+		await agentTabs.forget({ sessionId: "b" });
+
+		expect(await agentTabs.primaryGroupKeyOf("c")).toBeUndefined();
+	});
+
+	it("parks a recovered group that still has an old title", async () => {
+		const { fake, agentTabs, bind, open } = setup();
+		await bind("s1", KEY, "claude · psych-now-core");
+		const { tabId } = await open("s1");
+		await fake.api.storage.session.remove("agentGroupBinding:s1");
+
+		await bind("s1", KEY, "amber-otter · psych-now-core");
+		await agentTabs.forget({ sessionId: "s1" });
+		await bind("s2", KEY, "teal-fox · psych-now-core");
+
+		expect((await agentTabs.list({ sessionId: "s2" })).map((tab) => tab.tabId)).toEqual([tabId]);
 	});
 });

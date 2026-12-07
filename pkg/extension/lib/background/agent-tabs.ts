@@ -295,12 +295,28 @@ export function createAgentTabs({
 				key.startsWith(BINDING_PREFIX) &&
 				key !== bindingKey(sessionId) &&
 				(value as GroupBinding).groupKey === groupKey &&
+				(value as GroupBinding).secondary !== true &&
 				(value as GroupBinding).closed !== true,
 		);
 	}
 
-	function isPrimary(record: AgentRecord | undefined, binding: GroupBinding): boolean {
-		return binding.secondary !== true && (!record || record.title === binding.groupLabel);
+	function isPrimary(binding: GroupBinding): boolean {
+		return binding.secondary !== true;
+	}
+
+	async function promoteSecondary(endedSessionId: string, groupKey: string): Promise<void> {
+		const stored = await storage.session.get(null);
+		const next = Object.entries(stored).find(
+			([key, value]) =>
+				key.startsWith(BINDING_PREFIX) &&
+				key !== bindingKey(endedSessionId) &&
+				(value as GroupBinding).groupKey === groupKey &&
+				(value as GroupBinding).secondary === true &&
+				(value as GroupBinding).closed !== true,
+		);
+		if (!next) return;
+		const { secondary: _secondary, ...promoted } = next[1] as GroupBinding;
+		await storage.session.set({ [next[0]]: promoted });
 	}
 
 	async function readParked(groupKey: string): Promise<ParkedGroup | undefined> {
@@ -331,7 +347,7 @@ export function createAgentTabs({
 		record: AgentRecord | undefined,
 		binding: GroupBinding | undefined,
 	): Promise<void> {
-		if (!record || !binding || !isPrimary(record, binding)) return;
+		if (!record || !binding || !isPrimary(binding)) return;
 		if ((await liveGroupWindow(record)) === undefined) return;
 		const parked: ParkedGroup = {
 			groupKey: binding.groupKey,
@@ -731,6 +747,7 @@ export function createAgentTabs({
 				]);
 				await storage.session.remove(bindingKey(sessionId));
 				if (keep) await park(record, binding);
+				if (binding && isPrimary(binding)) await promoteSecondary(sessionId, binding.groupKey);
 			});
 		},
 
@@ -780,6 +797,7 @@ export function createAgentTabs({
 				await api.tabGroups.update(groupId, { title, color: parked.color });
 				await write(record);
 				await storage.local?.remove(parkedKey(groupKey));
+				if (secondary) await storage.session.set({ [bindingKey(sessionId)]: { groupKey, groupLabel } });
 				return (await rows(record)).map((tab) => tab.tabId);
 			});
 		},
@@ -791,7 +809,9 @@ export function createAgentTabs({
 				if (binding) await storage.session.set({ [bindingKey(sessionId)]: { ...binding, closed: true } });
 				const closed = record ? await removeGroupTabs(record.groupId) : 0;
 				if (record) await drop(sessionId);
-				return binding && isPrimary(record, binding) ? { closed, groupKey: binding.groupKey } : { closed };
+				if (!binding || !isPrimary(binding)) return { closed };
+				await promoteSecondary(sessionId, binding.groupKey);
+				return { closed, groupKey: binding.groupKey };
 			});
 		},
 
@@ -838,7 +858,7 @@ export function createAgentTabs({
 		async primaryGroupKeyOf(sessionId: string): Promise<string | undefined> {
 			const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
 			if (!binding || binding.closed) return undefined;
-			return isPrimary(record, binding) ? binding.groupKey : undefined;
+			return isPrimary(binding) ? binding.groupKey : undefined;
 		},
 
 		tabRemoved({ tabId }: { tabId: number }): Promise<void> {
