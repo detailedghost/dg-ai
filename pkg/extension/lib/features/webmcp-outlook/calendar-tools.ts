@@ -32,9 +32,15 @@ const RESPONSES = { accept: "AcceptItem", tentative: "TentativelyAcceptItem", de
 const SHAPE_FIELDS = ["Subject", "Start", "End", "Location", "Organizer", "IsAllDayEvent", "MyResponseType", "RequiredAttendees", "OptionalAttendees"];
 const SEND_ALL = "SendToAllAndSaveCopy";
 
+const isRealDay = (value: string) => {
+	const [year = 0, month = 0, day = 0] = value.slice(0, 10).split("-").map(Number);
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
 function instant(args: Args, name: string): string {
 	const value = args[name];
-	const time = typeof value === "string" && ISO.test(value) ? Date.parse(value) : Number.NaN;
+	const time = typeof value === "string" && ISO.test(value) && isRealDay(value) ? Date.parse(value) : Number.NaN;
 	if (Number.isNaN(time)) throw new Error(`${name} must be an ISO date or date-time.`);
 	return new Date(time).toISOString();
 }

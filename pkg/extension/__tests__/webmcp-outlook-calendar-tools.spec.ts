@@ -122,6 +122,7 @@ describe("the Outlook calendar tools", () => {
 		it.each([
 			["a missing start", { end: "2026-12-14" }, "start must be an ISO date or date-time."],
 			["a start that is no date", { start: "tomorrow", end: "2026-12-14" }, "start must be an ISO date or date-time."],
+			["a day that does not exist", { start: "2026-02-30", end: "2026-03-05" }, "start must be an ISO date or date-time."],
 			["an end that is no date", { start: "2026-12-07", end: "2026-13-45" }, "end must be an ISO date or date-time."],
 			["an end before the start", { start: "2026-12-14", end: "2026-12-07" }, "end must be after start."],
 			["a range over a year", { start: "2026-01-01", end: "2027-06-01" }, "The range must not exceed 366 days."],
