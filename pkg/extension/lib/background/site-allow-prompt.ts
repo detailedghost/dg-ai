@@ -130,7 +130,9 @@ export function createSiteAllow({
 	}
 
 	async function admit(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
-		if (phi) await storage.session.set({ [phiKey(sessionId, siteKey)]: true });
+		const flag = phiKey(sessionId, siteKey);
+		const flagged = phi && (await storage.session.get(flag))[flag] === true;
+		if (phi) await storage.session.set({ [flag]: true });
 		let allowed = false;
 		try {
 			await control.allow(sessionId, siteKey);
@@ -141,7 +143,7 @@ export function createSiteAllow({
 				return "closed";
 			}
 		} finally {
-			if (!allowed && phi) await storage.session.remove(phiKey(sessionId, siteKey));
+			if (!allowed && phi && !flagged) await storage.session.remove(flag);
 		}
 		return allowed ? "allow" : "deny";
 	}
@@ -184,7 +186,7 @@ export function createSiteAllow({
 		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
 		const granted = await grantedBefore(request.sessionId, request.siteKey);
 		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi, epoch) };
-		const key = `${request.sessionId}\n${request.siteKey}`;
+		const key = `${request.sessionId}\n${request.siteKey}\n${epoch}`;
 		let held = asking.get(key);
 		if (!held) {
 			held = ask(request, epoch);

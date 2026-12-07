@@ -20,6 +20,7 @@ type Options = {
 	siteAnswer?: "allow" | "deny";
 	approveSite?: boolean;
 	flagged?: boolean;
+	extraTabs?: { id: number; url: string }[];
 	flagOnAllow?: boolean;
 	script?: (details: { func?: { name?: string }; args: unknown[] }) => unknown;
 	secrets?: string[];
@@ -33,6 +34,7 @@ async function harness(options: Options = {}) {
 			tabOf({ id: 7, windowId: WINDOW, groupId: GROUP, url: options.url ?? SITE, active: true }),
 			tabOf({ id: 8, windowId: WINDOW, groupId: GROUP, url: SITE }),
 			tabOf({ id: 21, windowId: OWN_WINDOW, url: SITE }),
+			...(options.extraTabs ?? []).map((tab) => tabOf({ id: tab.id, windowId: WINDOW, url: tab.url })),
 		],
 		groups: [{ id: GROUP, windowId: WINDOW, title: "agent" }],
 	});
@@ -236,20 +238,60 @@ describe("registered verb modules", () => {
 			{ verb: "webmcp-call", tool: "dg_outlook_list", args: {} },
 		];
 
-		it.each(requests)("refuses $verb on a tab flagged as PHI without running page script", async (request) => {
+		it.each(requests)("refuses $verb on a tab flagged as PHI without running its tool", async (request) => {
 			const h = await harness({ url: MAIL, flagged: true, script: listing });
 			const result = await h.run(request);
 			const refused = request.verb === "webmcp-tools" ? result.ok && result.data.tools?.length === 0 : !result.ok && result.error.includes("PHI");
 			expect(refused).toBe(true);
-			expect(h.scriptRuns()).toBe(0);
+			expect(actionsOf(h)).not.toContain("call");
 		});
 
-		it.each(requests)("refuses $verb on a tab listed in phi_sites without running page script", async (request) => {
+		it.each(requests)("refuses $verb on a tab listed in phi_sites without running its tool", async (request) => {
 			const h = await harness({ url: MAIL, script: listing });
 			const result = await h.run({ ...request, phiSites: ["https://office.com"] } as PwExtRequest);
-const refused = request.verb === "webmcp-tools" ? result.ok && result.data.tools?.length === 0 : !result.ok && result.error.includes("[pw] phi_sites");
+			const refused = request.verb === "webmcp-tools" ? result.ok && result.data.tools?.length === 0 : !result.ok && result.error.includes("PHI");
 			expect(refused).toBe(true);
-			expect(h.scriptRuns()).toBe(0);
+			expect(actionsOf(h)).not.toContain("call");
+		});
+
+		const actionsOf = (h: Awaited<ReturnType<typeof harness>>) =>
+			h.fake.raw.scripting.executeScript.mock.calls.map((call) => ((call[0] as { args: { kind: string }[] }).args[0] as { kind: string }).kind);
+		const call = { verb: "webmcp-call", tool: "dg_outlook_list", args: {} } as const;
+		const PHI_SITES = ["https://office.com"];
+		const toolsOn = (names: Record<number, string[]>) => (details: { args: unknown[] }) => {
+			const action = details.args[0] as { kind: string };
+			const tabId = (details as unknown as { target: { tabId: number } }).target.tabId;
+			if (action.kind === "tools") return { api: "modelContext", tools: (names[tabId] ?? []).map((name) => ({ name, description: "d" })) };
+			return { api: "modelContext", output: `ran in ${tabId}` };
+		};
+
+		it("refuses a call with a generic PHI message when only a PHI tab exposes the tool", async () => {
+			const h = await harness({ url: MAIL, script: toolsOn({ 7: ["dg_outlook_list"] }) });
+			const result = await h.run({ ...call, phiSites: PHI_SITES });
+			expect(result).toEqual({
+				ok: false,
+				error: "The tab that offers dg_outlook_list is a PHI site for this session; the agent may not use it.",
+			});
+			expect(actionsOf(h)).toEqual(["tools"]);
+		});
+
+		it("returns the no-tab message when a PHI tab is open but exposes no such tool", async () => {
+			const h = await harness({ url: MAIL, script: toolsOn({ 7: ["dg_outlook_move"] }) });
+			const result = await h.run({ ...call, phiSites: PHI_SITES });
+			expect(result).toMatchObject({ ok: false, error: expect.stringContaining("No open browser tab exposes dg_outlook_list") });
+			expect(JSON.stringify(result)).not.toContain("PHI");
+		});
+
+		it("runs a call on a clear tab while a PHI tab is open", async () => {
+			const h = await harness({
+				url: MAIL,
+				approveSite: true,
+				approve: "allow",
+				extraTabs: [{ id: 30, url: "https://outlook.live.com/mail/0/" }],
+				script: toolsOn({ 7: ["dg_outlook_list"], 30: ["dg_outlook_list"] }),
+			});
+			const result = await h.run({ ...call, phiSites: PHI_SITES });
+			expect(result.ok && result.data.text).toContain("ran in 30");
 		});
 	});
 

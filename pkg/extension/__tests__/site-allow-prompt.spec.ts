@@ -598,6 +598,33 @@ describe("site grants by scope and duration", () => {
 		expect(await s.control.allowed("s2", SITE)).toBe(false);
 	});
 
+	it("opens a fresh prompt for a request made after Revoke all and leaves the earlier window open", async () => {
+		const s = grantSetup();
+		const first = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		s.allow.revokeAll();
+		const second = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		expect(s.allow.show("g1")).toBeDefined();
+		expect(s.allow.show("g2")).toMatchObject({ sessionId: "s1", siteKey: SITE });
+		s.allow.answer("g2", answerOf("session", "session"));
+		expect(await second).toEqual({ answer: "allow" });
+		s.allow.answer("g1", answerOf("session", "session"));
+		expect(await first).toEqual({ answer: "closed" });
+	});
+
+	it("keeps a PHI flag that existed before an Allow that is then closed", async () => {
+		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
+		const s = grantSetup({ onAllow: () => void holder.allow?.revokeAll() });
+		holder.allow = s.allow;
+		await s.storage.session.set({ [`agentWindowPhi:s1:${SITE}`]: true });
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		s.allow.answer("g1", answerOf("session", "session", "phi"));
+		expect(await pending).toEqual({ answer: "closed" });
+		expect(await s.allow.phiSites("s1")).toEqual([SITE]);
+	});
+
 	it("tells the page that this session for 30 days is unavailable without a group key", async () => {
 		const s = grantSetup();
 		s.groups.set("s2", "g");

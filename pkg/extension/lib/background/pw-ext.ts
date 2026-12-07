@@ -673,6 +673,9 @@ const MAX_WEBMCP_LIST_BYTES = 600_000;
 const noWebMcpTab = (tool: string) =>
 	`No open browser tab exposes ${tool}. Open the site in a normal browser tab with its Web MCP script turned on, then retry.`;
 
+const phiToolRefusal = (tool: string) =>
+	`The tab that offers ${tool} is a PHI site for this session; the agent may not use it.`;
+
 function approvalTabTitle(tab: Pick<BrowserTab, "url" | "title">): string {
 	if (mailbox(tab.url)) return "(protected mailbox)";
 	return shownTitle(tab) || "(no title)";
@@ -2841,8 +2844,11 @@ export function createPwExtHandler({
 		if (signal.aborted) return CANCELED;
 		const tab = tabs.find((_, index) => listings[index]?.some((entry) => entry.name === tool));
 		if (!tab) {
-			const refusal = refusals.find((entry) => entry !== undefined);
-			return { ok: false, error: refusal ? refusal.message : noWebMcpTab(tool) };
+			const refusedTabs = covered.filter((_, index) => refusals[index]);
+			const refusedListings = await Promise.all(refusedTabs.map(toolsOf));
+			if (signal.aborted) return CANCELED;
+			const offered = refusedListings.some((tools) => tools.some((entry) => entry.name === tool));
+			return { ok: false, error: offered ? phiToolRefusal(tool) : noWebMcpTab(tool) };
 		}
 		await guard("call", tab, tool);
 		const refused = await askDgTool(tool, request.args ?? {}, tab, context, approvalTabTitle(tab));
