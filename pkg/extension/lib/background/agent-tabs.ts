@@ -305,8 +305,9 @@ export function createAgentTabs({
 	}
 
 	async function promoteSecondary(endedSessionId: string, groupKey: string): Promise<void> {
+		if (await joinsLiveKey(endedSessionId, groupKey)) return;
 		const stored = await storage.session.get(null);
-		const next = Object.entries(stored).find(
+		const candidates = Object.entries(stored).filter(
 			([key, value]) =>
 				key.startsWith(BINDING_PREFIX) &&
 				key !== bindingKey(endedSessionId) &&
@@ -314,6 +315,10 @@ export function createAgentTabs({
 				(value as GroupBinding).secondary === true &&
 				(value as GroupBinding).closed !== true,
 		);
+		const owned = await Promise.all(
+			candidates.map(async ([key]) => (await read(key.slice(BINDING_PREFIX.length))) !== undefined),
+		);
+		const next = candidates[Math.max(0, owned.indexOf(true))];
 		if (!next) return;
 		const { secondary: _secondary, ...promoted } = next[1] as GroupBinding;
 		await storage.session.set({ [next[0]]: promoted });
@@ -747,7 +752,7 @@ export function createAgentTabs({
 				]);
 				await storage.session.remove(bindingKey(sessionId));
 				if (keep) await park(record, binding);
-				if (binding && isPrimary(binding)) await promoteSecondary(sessionId, binding.groupKey);
+				if (binding && !binding.closed && isPrimary(binding)) await promoteSecondary(sessionId, binding.groupKey);
 			});
 		},
 
@@ -781,6 +786,7 @@ export function createAgentTabs({
 				}
 				const parked = await readParked(groupKey);
 				if (!parked) return [];
+				if (secondary && (await joinsLiveKey(sessionId, groupKey))) return [];
 				const groupId = await parkedGroupId(parked);
 				if (groupId === undefined) {
 					await storage.local?.remove(parkedKey(groupKey));

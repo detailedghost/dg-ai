@@ -102,7 +102,11 @@ describe("agent tab group across sessions", () => {
 		const first = await open("s1");
 		await bind("s2", KEY, "teal-fox · psych-now-core");
 		await bind("s1", KEY, "amber-otter · psych-now-core");
+
+		expect(await agentTabs.primaryGroupKeyOf("s1")).toBe(KEY);
+		expect(await agentTabs.primaryGroupKeyOf("s2")).toBeUndefined();
 		await agentTabs.forget({ sessionId: "s1" });
+		await agentTabs.forget({ sessionId: "s2" });
 
 		await bind("s3", KEY, "plum-owl · psych-now-core");
 
@@ -381,19 +385,19 @@ describe("site allowlist per group key", () => {
 });
 
 describe("group ownership handover", () => {
-	it("lets a session that starts while a secondary lives adopt the parked group and keep its sites", async () => {
+	it("keeps the promoted primary's sites when a session starts after the first primary parked", async () => {
 		const { agentTabs, bind, open } = setup();
 		await bind("a", KEY, "amber-otter · psych-now-core");
-		const first = await open("a");
+		await open("a");
 		await bind("b", KEY, "teal-fox · psych-now-core");
 		await open("b");
 		await agentTabs.forget({ sessionId: "a" });
 
 		const adopted = await bind("c", KEY, "plum-owl · psych-now-core");
 
-		expect(adopted).toEqual([first.tabId]);
-		expect(await agentTabs.primaryGroupKeyOf("c")).toBe(KEY);
-		expect(await agentTabs.closeGroup({ sessionId: "c" })).toEqual({ closed: 1, groupKey: KEY });
+		expect(adopted).toEqual([]);
+		expect(await agentTabs.primaryGroupKeyOf("b")).toBe(KEY);
+		expect(await agentTabs.primaryGroupKeyOf("c")).toBeUndefined();
 	});
 
 	it("promotes a secondary when its primary is forgotten", async () => {
@@ -445,5 +449,63 @@ describe("group ownership handover", () => {
 		await bind("s2", KEY, "teal-fox · psych-now-core");
 
 		expect((await agentTabs.list({ sessionId: "s2" })).map((tab) => tab.tabId)).toEqual([tabId]);
+	});
+	it("keeps one primary when a session forgets after it closed its group", async () => {
+		const { agentTabs, bind, open } = setup();
+		for (const id of ["a", "b", "c"]) {
+			await bind(id);
+			await open(id);
+		}
+
+		await agentTabs.closeGroup({ sessionId: "a" });
+		await agentTabs.forget({ sessionId: "a" });
+
+		const primaries = await Promise.all(["b", "c"].map((id) => agentTabs.primaryGroupKeyOf(id)));
+		expect(primaries.filter((key) => key !== undefined)).toHaveLength(1);
+	});
+
+	it("keeps one primary when a session closes its group twice", async () => {
+		const { agentTabs, bind, open } = setup();
+		for (const id of ["a", "b", "c"]) {
+			await bind(id);
+			await open(id);
+		}
+
+		await agentTabs.closeGroup({ sessionId: "a" });
+		await agentTabs.closeGroup({ sessionId: "a" });
+
+		const primaries = await Promise.all(["b", "c"].map((id) => agentTabs.primaryGroupKeyOf(id)));
+		expect(primaries.filter((key) => key !== undefined)).toHaveLength(1);
+	});
+
+	it("leaves a parked group alone when a secondary binds while a promoted primary lives", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("a");
+		const first = await open("a");
+		await bind("b");
+		await open("b");
+		await agentTabs.forget({ sessionId: "a" });
+
+		const adopted = await bind("c");
+
+		expect(adopted).toEqual([]);
+		expect(await agentTabs.primaryGroupKeyOf("b")).toBe(KEY);
+		expect(await agentTabs.primaryGroupKeyOf("c")).toBeUndefined();
+		expect((await agentTabs.listParked()).map((group) => group.groupKey)).toEqual([KEY]);
+		expect(first.tabId).toBeDefined();
+	});
+
+	it("promotes a secondary that has a group over one that never opened one", async () => {
+		const { agentTabs, bind, open } = setup();
+		await bind("a");
+		await bind("b");
+		await bind("c");
+		await open("a");
+		await open("c");
+
+		await agentTabs.forget({ sessionId: "a" });
+
+		expect(await agentTabs.primaryGroupKeyOf("c")).toBe(KEY);
+		expect(await agentTabs.primaryGroupKeyOf("b")).toBeUndefined();
 	});
 });
