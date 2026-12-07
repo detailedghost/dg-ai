@@ -1,0 +1,127 @@
+---
+feature: "Extension site and approval prompts (prototype N)"
+feature_snake_case: ext_prompt_rework
+date: "2026-12-07"
+version: "1.0"
+status: draft
+current_slice: 0
+pr_strategy: single
+slices:
+  - id: 1
+    name: "grant-model"
+    depends_on: []
+    files: ["pkg/extension/lib/background/grant-store.ts", "pkg/extension/lib/background/site-allow-prompt.ts", "pkg/extension/lib/background/approval.ts", "pkg/extension/lib/background/webmcp-approval.ts", "pkg/extension/lib/background/session-control.ts", "pkg/extension/lib/background/pw-ext.ts", "pkg/extension/lib/background/daemon-link.ts", "pkg/extension/__tests__/grant-store.spec.ts", "pkg/extension/__tests__/site-allow-prompt.spec.ts", "pkg/extension/__tests__/webmcp-approval.spec.ts", "pkg/extension/__tests__/unmask-approval.spec.ts", "pkg/extension/__tests__/pw-ext-site-answer.spec.ts"]
+    agents: '{"primary":"dg:js","qa":["dg:qa-code","dg:security"],"confidence":"high"}'
+  - id: 2
+    name: "prompt-pages"
+    depends_on: [1]
+    files: ["pkg/extension/entrypoints/site-allow/**", "pkg/extension/entrypoints/approve/**", "pkg/extension/entrypoints/prompt.css", "pkg/extension/lib/features/prompt-page.ts", "pkg/extension/__tests__/approve-page.spec.ts", "pkg/extension/__tests__/site-allow-page.spec.ts"]
+    agents: '{"primary":"dg:js","qa":["dg:qa-code","dg:design"],"confidence":"high"}'
+  - id: 3
+    name: "revoke-docs-adr"
+    depends_on: [1]
+    files: ["pkg/extension/lib/features/webmcp-grants.ts", "pkg/extension/lib/features/popup.ts", "pkg/extension/entrypoints/options/**", "pkg/extension/__tests__/webmcp-grants-panel.spec.ts", "pkg/extension/__tests__/popup.spec.ts", "docs/pw.md", "docs/webmcp.md", "docs/adr/**", ".agents/decisions/**"]
+    agents: '{"primary":"dg:js","qa":["dg:lore"],"confidence":"high"}'
+execution:
+  profile: balance
+permissions:
+  run_commands: true
+  git_push: true
+  gh_pr_create: true
+  auto_cleanup_worktree: true
+  slice_commits: true
+  housekeeping_commit: true
+---
+
+# Extension site and approval prompts (prototype N)
+
+## Purpose
+Build the approved prototype N for the extension's site-allow and approval prompt windows. Replace the PHI checkbox with option cards, add independent Scope and Remember choices with a remembered grant model for sites and Web MCP tools, send an optional deny reason back to the agent, and let the person revoke remembered site grants.
+
+## Scope
+### Included
+- Grant model and storage for the four Scope x Remember combinations, for sites (with PHI carry-over) and Web MCP tools
+- Deny reason appended to the agent's refusal text
+- Site-allow and approve pages rebuilt in the N design; window sizes 480x600 and 460x560
+- The other approvals (values, unmask, password fill, trusted input) use the N layout without duration controls
+- Revoke for remembered site grants in the existing grants panel
+- docs/pw.md, docs/webmcp.md, and an ADR amending 0045, 0046 and 0060
+### Excluded
+- Duration choices on the other approvals
+- Changes to [pw] phi_sites config enforcement
+- Local (non-ext) pw mode
+
+### Slice 1 — grant-model
+
+#### Engineering
+- [ ] Generalize the signed 30-day store from createRememberedWebMcpGrants into grant-store.ts: entries {kind site|tool, scope all|group, groupKey?, site, tool?, phi?, approvedAt, expiresAt, nonce, mac}; keep the HMAC, nonce and live() checks
+- [ ] Web MCP keeps its storage key; old entries read as scope all; site grants use a new key
+- [ ] Shared session grants (all sessions, until this session ends) in storage.session under sharedGrants:<grantingSid>, cleared on session end
+- [ ] Site check order: session allowlist, shared grants, remembered group scope (via pwExtSessionKey link), remembered all scope; a PHI grant sets the session PHI flag
+- [ ] Same check order for Web MCP tool approvals
+- [ ] Answer message {choice allow|phi|deny, scope, remember, reason?}; ApprovalChoice and SiteAllowAnswer carry it
+- [ ] No group key: this session + 30 days is refused and the page gets a flag to disable it
+- [ ] Deny reason: strip control characters, clip at 300, append ' Reason from the user: "<text>"' to the refusal; no wire change
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] Each of the four combos stores the right record, and a second session sees exactly what its scope allows
+- [ ] Expired or tampered grants are refused
+- [ ] A remembered or shared PHI grant still refuses snapshot and screenshot
+- [ ] Deny with a reason returns the existing text plus the quoted reason; without a reason the text is unchanged
+- [ ] Old webmcpRemembered entries keep working
+
+#### Acceptance Criteria
+- [ ] Given Allow (PHI) + all sessions + 30 days on site S, when a new agent session requests S, then no prompt opens and page-data verbs on S are refused
+- [ ] Given Deny with reason R, when the agent's verb returns, then its error ends with the quoted R
+
+### Slice 2 — prompt-pages
+
+#### Engineering
+- [ ] One plain-DOM builder prompt-page.ts using lib/features/dom.ts: header, details, option cards with radio dots, scrolling middle, pinned footer with Scope and Remember selects, Rule line, Confirm or Deny with matching ink shadow
+- [ ] Deny state: agent-error preview, reason textarea, quick-pick chips; duration controls hidden
+- [ ] Approve page: Args as a key/value block with Show all; no duration controls when the request offers none
+- [ ] Window sizes 480x600 (site allow, daemon-link.ts) and 460x560 (approval.ts)
+- [ ] Theme through existing style.css variables; prompt.css holds only what style.css lacks
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] Each page sends exactly the slice 1 answer shape
+- [ ] Deny hides the duration controls
+- [ ] A disabled combo cannot be sent
+- [ ] No button has focus on open
+- [ ] The gone state still shows for an answered or expired request
+
+#### Acceptance Criteria
+- [ ] Given the site prompt, when the person picks Allow (PHI), All agent sessions and 30 days and clicks Confirm, then the background receives {choice phi, scope all, remember 30d}
+
+### Slice 3 — revoke-docs-adr
+
+#### Engineering
+- [ ] List remembered site grants (site, scope folder or all, PHI, expiry) with Revoke, reusing webMcpGrantRow
+- [ ] Docs for the four combos, PHI carry-over, the deny reason and revoke
+- [ ] ADR via /dg:adr amending 0045, 0046 and 0060
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] Revoking a remembered site grant removes it from storage, and the next request prompts again
+
+#### Acceptance Criteria
+- [ ] Given a remembered site grant, when the person clicks Revoke in the panel, then it disappears and the agent's next request opens the prompt
+
+## Slice Summaries
+
+## Agent Notes
+
+## Issues Remediation
+
+## Code Structure
+
+grant-store.ts owns all remembered and shared grant logic; site-allow-prompt.ts and webmcp-approval.ts call it and keep no copies. prompt-page.ts is the only prompt page builder.
+
+## Runbook
+
+Runbook: none - no new operational procedure.
