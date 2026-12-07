@@ -88,6 +88,16 @@ describe("options Web MCP grants panel", () => {
 		expect(container.querySelector("b")?.textContent).toBe("mail-body (read message bodies)");
 	});
 
+	it.each([
+		["area:calendar", "calendar (list and search events)"],
+		["area:calendar-body", "calendar-body (read event details)"],
+	])("names the %s grant by its area", async (tool, label) => {
+		const grant: WebMcpGrantView = { kind: "remembered", site: "https://live.com", tool, expiresAt: Date.UTC(2026, 11, 13) };
+		const { container } = mount([grant]);
+		await settle();
+		expect(container.querySelector("b")?.textContent).toBe(label);
+	});
+
 	it("renders session and remembered grants like the popup rows", async () => {
 		const { container } = mount([session, remembered]);
 		await settle();

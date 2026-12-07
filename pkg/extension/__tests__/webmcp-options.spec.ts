@@ -92,14 +92,16 @@ async function mount({ available = true } = {}) {
 }
 
 describe("web mcp scripts panel", () => {
-	it("shows the heading, the outlook built-in row with an checked checkbox and the third-party form", async () => {
+	it("shows the heading, the outlook mail and calendar built-in rows with a checked checkbox and the third-party form", async () => {
 		const { container, q } = await mount();
 
 		expect(container.textContent).toContain("Web MCP scripts");
 		const row = q<HTMLElement>('[data-webmcp-row="outlook"]');
-		expect(row.textContent).toContain("Outlook on the web");
+		expect(row.textContent).toContain("Outlook mail");
 		expect(row.textContent).toContain("https://outlook.live.com/*");
 		expect(q<HTMLInputElement>('[data-webmcp-row="outlook"] input[type="checkbox"]').checked).toBe(true);
+		expect(q<HTMLElement>('[data-webmcp-row="outlook-calendar"]').textContent).toContain("Outlook calendar");
+		expect(q<HTMLInputElement>('[data-webmcp-row="outlook-calendar"] input[type="checkbox"]').checked).toBe(true);
 		expect(q("[data-webmcp-name]")).not.toBeNull();
 		expect(q("[data-webmcp-sites]")).not.toBeNull();
 		expect(q("[data-webmcp-code]")).not.toBeNull();
@@ -301,7 +303,7 @@ describe("web mcp scripts panel", () => {
 
 		expect(container.querySelector('[role="status"]')?.textContent).toContain("match pattern");
 		expect(writes().map((message) => message.type)).toEqual(["dg-webmcp:add"]);
-		expect(await scripts.list()).toHaveLength(1);
+		expect(await scripts.list()).toHaveLength(2);
 	});
 
 	it("renders a hostile script name as text, not markup", async () => {

@@ -123,6 +123,12 @@ group, until the human hands you a tab from the extension popup.
   once per session, site and tool (the human can also remember it for 30 days),
   and any other tool asks every time. Stop does not revoke a Web MCP grant; the
   human revokes those in the toolbar popup.
+- On Outlook on the web (also behind the `.mcas.ms` proxy) `tools` lists mail
+  tools (`dg_outlook_list`, `_search`, `_read`, `_draft`, `_reply` and more) and
+  calendar tools: `dg_outlook_calendar_list`, `_search` and `_read` read; `_create`
+  and `_update` change an event and notify no one unless `sendInvitations` is true;
+  `_respond` and `_delete` ask every time because they reach other people. Dates
+  are ISO. Run `tools` for the exact arguments.
 - Page dialogs never block you. Each `alert`, `confirm` and `prompt` in your tab
   is answered at once: dismissed by default. To accept one, run
   `pw --ext dialog accept [--text <answer>]` first, then do the action again.

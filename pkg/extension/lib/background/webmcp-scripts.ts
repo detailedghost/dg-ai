@@ -31,6 +31,7 @@ export const USER_SCRIPTS_OFF =
 const NOT_KEPT = "The browser did not keep the registration.";
 
 const RECORDS_KEY = "webmcpScripts";
+const MIGRATED_BUILT_IN = "outlook";
 const BUILT_INS_ON_MIGRATED_KEY = "webmcpBuiltInsOnMigrated";
 export const STOPPED_SCRIPTS_KEY = "webmcpStoppedScripts";
 const STOPPED_MAX = 100;
@@ -177,7 +178,7 @@ export function createWebMcpScripts({
 	}
 
 	function merge(stored: WebMcpScriptRecord[]): WebMcpScriptRecord[] {
-		const builtIns = BUILT_IN_SCRIPTS.map(({ enabledByDefault, ...script }) => ({
+		const builtIns = BUILT_IN_SCRIPTS.map(({ enabledByDefault, toolPrefix: _toolPrefix, ...script }) => ({
 			...script,
 			matches: [...script.matches],
 			sha256: EMPTY_HASH,
@@ -389,7 +390,7 @@ export function createWebMcpScripts({
 	async function migrateBuiltInsOn(): Promise<void> {
 		if ((await storage.local.get(BUILT_INS_ON_MIGRATED_KEY))[BUILT_INS_ON_MIGRATED_KEY] === true) return;
 		await mutate((records) =>
-			records.map((record) => (builtInIds.has(record.id) && !record.enabled ? { ...record, enabled: true } : record)),
+			records.map((record) => (record.id === MIGRATED_BUILT_IN && !record.enabled ? { ...record, enabled: true } : record)),
 		);
 		await storage.local.set({ [BUILT_INS_ON_MIGRATED_KEY]: true });
 	}

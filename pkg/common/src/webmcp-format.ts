@@ -17,23 +17,37 @@ export type WebMcpScriptRecord = {
 	approvedAt?: number;
 };
 
-export type BuiltInWebMcpScript = Pick<WebMcpScriptRecord, "id" | "name" | "matches"> & { enabledByDefault: boolean };
+export type BuiltInWebMcpScript = Pick<WebMcpScriptRecord, "id" | "name"> & {
+	readonly matches: readonly string[];
+	enabledByDefault: boolean;
+	toolPrefix: string;
+};
+
+const OUTLOOK_MATCHES = [
+	"https://outlook.office.com/*",
+	"https://outlook.live.com/*",
+	"https://outlook.office365.com/*",
+	"https://outlook.cloud.microsoft/*",
+	"https://outlook.live.com.mcas.ms/*",
+	"https://outlook.office.com.mcas.ms/*",
+	"https://outlook.office365.com.mcas.ms/*",
+	"https://outlook.cloud.microsoft.mcas.ms/*",
+] as const;
 
 export const BUILT_IN_SCRIPTS = [
 	{
 		id: "outlook",
-		name: "Outlook on the web",
-		matches: [
-			"https://outlook.office.com/*",
-			"https://outlook.live.com/*",
-			"https://outlook.office365.com/*",
-			"https://outlook.cloud.microsoft/*",
-			"https://outlook.live.com.mcas.ms/*",
-			"https://outlook.office.com.mcas.ms/*",
-			"https://outlook.office365.com.mcas.ms/*",
-			"https://outlook.cloud.microsoft.mcas.ms/*",
-		],
+		name: "Outlook mail",
+		matches: OUTLOOK_MATCHES,
 		enabledByDefault: true,
+		toolPrefix: "dg_outlook_",
+	},
+	{
+		id: "outlook-calendar",
+		name: "Outlook calendar",
+		matches: OUTLOOK_MATCHES,
+		enabledByDefault: true,
+		toolPrefix: "dg_outlook_calendar_",
 	},
 ] as const satisfies readonly BuiltInWebMcpScript[];
 
@@ -50,6 +64,13 @@ export const WEBMCP_TOOL_CLASSES = {
 	dg_outlook_draft: "session",
 	dg_outlook_delete: "each",
 	dg_outlook_reply: "each",
+	dg_outlook_calendar_list: "area",
+	dg_outlook_calendar_search: "area",
+	dg_outlook_calendar_read: "area",
+	dg_outlook_calendar_create: "session",
+	dg_outlook_calendar_update: "session",
+	dg_outlook_calendar_respond: "each",
+	dg_outlook_calendar_delete: "each",
 } as const satisfies Record<string, WebMcpApprovalClass>;
 
 /** The area whose one grant covers every area-class tool in it. */
@@ -57,6 +78,9 @@ export const WEBMCP_TOOL_AREAS = {
 	dg_outlook_list: "mail",
 	dg_outlook_search: "mail",
 	dg_outlook_read: "mail-body",
+	dg_outlook_calendar_list: "calendar",
+	dg_outlook_calendar_search: "calendar",
+	dg_outlook_calendar_read: "calendar-body",
 } as const satisfies Partial<Record<keyof typeof WEBMCP_TOOL_CLASSES, string>>;
 
 export type WebMcpArea = (typeof WEBMCP_TOOL_AREAS)[keyof typeof WEBMCP_TOOL_AREAS];
@@ -86,8 +110,10 @@ function patternCoversOrigin(pattern: string, origin: string): boolean {
 	}
 }
 
-function builtInOwning(name: string) {
-	return BUILT_IN_SCRIPTS.find((script) => name.startsWith(`dg_${script.id}_`));
+function builtInOwning(name: string): BuiltInWebMcpScript | undefined {
+	return BUILT_IN_SCRIPTS.filter((script) => name.startsWith(script.toolPrefix)).sort(
+		(a, b) => b.toolPrefix.length - a.toolPrefix.length,
+	)[0];
 }
 
 /** True when an https match pattern's host, or an http loopback pattern's host on any port, covers the origin; a wildcard's base host is included and the path part is ignored. */
@@ -99,10 +125,18 @@ function builtInCovers(owner: BuiltInWebMcpScript | undefined, origin: string): 
 	return owner !== undefined && matchesCoverOrigin(owner.matches, origin);
 }
 
-/** The approval class of a tool; with an origin, a dg_ tool keeps its table class only on the origins of the built-in script that owns its prefix. */
-export function approvalClassOf(name: string, origin?: string): WebMcpApprovalClass | undefined {
+const INVITING_TOOLS: ReadonlySet<string> = new Set(["dg_outlook_calendar_create", "dg_outlook_calendar_update"]);
+
+/** The approval class of a tool; with an origin, a dg_ tool keeps its table class only on the origins of the built-in script that owns its prefix. A create or update that sends invitations asks every time, so with args it is class each. */
+export function approvalClassOf(
+	name: string,
+	origin?: string,
+	args?: Record<string, unknown>,
+): WebMcpApprovalClass | undefined {
 	if (!name.startsWith("dg_")) return undefined;
 	if (origin !== undefined && !builtInCovers(builtInOwning(name), origin)) return "each";
+	if (INVITING_TOOLS.has(name) && args !== undefined && args.sendInvitations !== undefined && args.sendInvitations !== false)
+		return "each";
 	return Object.hasOwn(WEBMCP_TOOL_CLASSES, name)
 		? WEBMCP_TOOL_CLASSES[name as keyof typeof WEBMCP_TOOL_CLASSES]
 		: "each";

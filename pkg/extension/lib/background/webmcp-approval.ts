@@ -189,6 +189,9 @@ const SCOPE_LINES: Record<Exclude<WebMcpApprovalClass, "read" | "area">, string>
 const AREA_SCOPE_LINES: Record<WebMcpArea, string> = {
 	mail: "Allow lets this agent list and search mail on this site until its MCP session ends. Reading a message body asks separately.",
 	"mail-body": "Allow lets this agent read message bodies on this site until its MCP session ends.",
+	calendar:
+		"Allow lets this agent list and search calendar events on this site until its MCP session ends. Reading an event body asks separately.",
+	"calendar-body": "Allow lets this agent read event details and bodies on this site until its MCP session ends.",
 };
 
 

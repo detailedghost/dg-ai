@@ -51,9 +51,9 @@ function setup(replies: Record<string, unknown> = {}) {
 const ids = (count: number) => Array.from({ length: count }, (_, index) => `AAMkFixture${index}=`);
 
 describe("the Outlook tools", () => {
-	it("are the ten classified tools, each with a dg_ name, a description and an object schema", () => {
+	it("are the ten classified mail tools, each with a dg_ name, a description and an object schema", () => {
 		const { tools } = setup();
-		expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(WEBMCP_TOOL_CLASSES).sort());
+		expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(WEBMCP_TOOL_CLASSES).filter((name) => !name.startsWith("dg_outlook_calendar_")).sort());
 		for (const tool of tools) {
 			expect(isDgToolName(tool.name)).toBe(true);
 			expect(tool.description.length).toBeGreaterThan(10);

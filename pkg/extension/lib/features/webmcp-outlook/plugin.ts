@@ -1,10 +1,12 @@
 import { isDgToolName } from "@dg/common";
 import { installModelContextShim, registerDgTool, type WebMcpTool } from "../webmcp-shim";
 import { installOutlookHeaderObserver } from "./observer";
-import { createOwaService } from "./service";
+import { createOutlookCalendarTools } from "./calendar-tools";
+import { createOwaService, type OwaService } from "./service";
 import { createOutlookTools } from "./tools";
 
-const STARTED_KEY = Symbol.for("dg.webmcp.outlook");
+const MAIL_KEY = Symbol.for("dg.webmcp.outlook");
+const CALENDAR_KEY = Symbol.for("dg.webmcp.outlook-calendar");
 
 /** Registers the tools only when the page lists no tool of its own; returns how many it registered. */
 export async function registerOutlookTools(doc: Document, tools: WebMcpTool[]): Promise<number> {
@@ -16,15 +18,36 @@ export async function registerOutlookTools(doc: Document, tools: WebMcpTool[]): 
 	return fresh.length;
 }
 
-/** Installs the header observer at once and registers the Outlook tools after the page loads. */
-export function startOutlookPlugin(host: Window & typeof globalThis): void {
-	const slot = globalThis as unknown as Record<symbol, unknown>;
-	if (slot[STARTED_KEY]) return;
-	Object.defineProperty(slot, STARTED_KEY, { value: true, configurable: true });
+const SESSION_KEY = Symbol.for("dg.webmcp.outlook.session");
+
+/** One header observer and OWA service per page, shared by the mail and calendar plugins so the page is tapped once. */
+function sharedService(host: Window & typeof globalThis): OwaService {
+	const slot = globalThis as unknown as Record<symbol, OwaService | undefined>;
+	const held = slot[SESSION_KEY];
+	if (held) return held;
 	const pageFetch = host.fetch.bind(host);
 	const observer = installOutlookHeaderObserver(host);
 	const service = createOwaService({ location: host.location, fetch: pageFetch, headers: observer.getHeaders });
-	const register = () => void registerOutlookTools(host.document, createOutlookTools(service)).catch(() => undefined);
+	Object.defineProperty(slot, SESSION_KEY, { value: service, configurable: true });
+	return service;
+}
+
+function startPlugin(host: Window & typeof globalThis, key: symbol, build: (service: OwaService) => WebMcpTool[]): void {
+	const slot = globalThis as unknown as Record<symbol, unknown>;
+	if (slot[key]) return;
+	Object.defineProperty(slot, key, { value: true, configurable: true });
+	const service = sharedService(host);
+	const register = () => void registerOutlookTools(host.document, build(service)).catch(() => undefined);
 	if (host.document.readyState === "complete") register();
 	else host.addEventListener("load", register, { once: true });
+}
+
+/** Installs the header observer at once and registers the Outlook mail tools after the page loads. */
+export function startOutlookPlugin(host: Window & typeof globalThis): void {
+	startPlugin(host, MAIL_KEY, createOutlookTools);
+}
+
+/** Registers the Outlook calendar tools after the page loads, on the same observer as the mail plugin. */
+export function startOutlookCalendarPlugin(host: Window & typeof globalThis): void {
+	startPlugin(host, CALENDAR_KEY, createOutlookCalendarTools);
 }

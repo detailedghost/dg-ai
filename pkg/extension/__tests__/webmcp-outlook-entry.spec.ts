@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { WEBMCP_TOOL_CLASSES } from "@dg/common";
 import { Window } from "happy-dom";
-import { registerOutlookTools, startOutlookPlugin } from "@/lib/features/webmcp-outlook/plugin";
+import { registerOutlookTools, startOutlookCalendarPlugin, startOutlookPlugin } from "@/lib/features/webmcp-outlook/plugin";
 import { installModelContextShim, type WebMcpTool } from "@/lib/features/webmcp-shim";
 
 const REGISTRY_KEY = Symbol.for("dg.webmcp.tools");
-const STARTED_KEY = Symbol.for("dg.webmcp.outlook");
+const STARTED_KEYS = [Symbol.for("dg.webmcp.outlook"), Symbol.for("dg.webmcp.outlook-calendar"), Symbol.for("dg.webmcp.outlook.session")];
 const OK = { Body: { ResponseMessages: { Items: [{ ResponseClass: "Success", ResponseCode: "NoError", Items: [] }] } } };
 
 let window: Window;
@@ -13,7 +13,7 @@ let doc: Document;
 
 function reset() {
 	delete (globalThis as unknown as Record<symbol, unknown>)[REGISTRY_KEY];
-	delete (globalThis as unknown as Record<symbol, unknown>)[STARTED_KEY];
+	for (const key of STARTED_KEYS) delete (globalThis as unknown as Record<symbol, unknown>)[key];
 }
 
 beforeEach(() => {
@@ -28,14 +28,17 @@ afterEach(async () => {
 });
 
 const fakeTool = (name: string): WebMcpTool => ({ name, description: name, execute: () => "{}" });
-const tools = Object.keys(WEBMCP_TOOL_CLASSES).map(fakeTool);
+const CALENDAR = "dg_outlook_calendar_";
+const mailNames = Object.keys(WEBMCP_TOOL_CLASSES).filter((name) => !name.startsWith(CALENDAR));
+const calendarNames = Object.keys(WEBMCP_TOOL_CLASSES).filter((name) => name.startsWith(CALENDAR));
+const tools = mailNames.map(fakeTool);
 const names = async () => (await installModelContextShim(doc).getTools()).map((tool) => tool.name);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("registerOutlookTools", () => {
 	it("registers the ten tools when the page lists no tool", async () => {
 		expect(await registerOutlookTools(doc, tools)).toBe(10);
-		expect((await names()).sort()).toEqual(Object.keys(WEBMCP_TOOL_CLASSES).sort());
+		expect((await names()).sort()).toEqual([...mailNames].sort());
 	});
 
 	it("registers nothing when the page has its own tool", async () => {
@@ -57,7 +60,7 @@ describe("startOutlookPlugin", () => {
 		Object.defineProperty(host, "fetch", { configurable: true, writable: true, value: pageFetch });
 		startOutlookPlugin(host);
 		await settle();
-		expect(await names()).toHaveLength(10);
+		expect((await names()).sort()).toEqual([...mailNames].sort());
 
 		await host.fetch("/owa/service.svc?action=FindFolder&app=Mail", {
 			headers: {
@@ -86,5 +89,44 @@ describe("startOutlookPlugin", () => {
 		expect(host.XMLHttpRequest.prototype.send).toBe(xhrSend);
 		await settle();
 		expect(await names()).toHaveLength(10);
+	});
+
+	it("registers the seven calendar tools alone and calls OWA through the page headers", async () => {
+		const pageFetch = mock(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json(OK));
+		const host = window as unknown as Parameters<typeof startOutlookCalendarPlugin>[0];
+		Object.defineProperty(host, "fetch", { configurable: true, writable: true, value: pageFetch });
+		startOutlookCalendarPlugin(host);
+		await settle();
+		expect((await names()).sort()).toEqual([...calendarNames].sort());
+
+		await host.fetch("/owa/service.svc?action=GetItem&app=Mail", {
+			headers: { authorization: "Bearer fixture-token", "x-anchormailbox": "PUID:fixture@example.com" },
+		});
+		const output = await installModelContextShim(doc).executeTool(
+			{ name: "dg_outlook_calendar_delete", description: "" },
+			'{"id":"AAMkEvent1="}',
+		);
+		expect(JSON.parse(output)).toEqual({ deleted: true, id: "AAMkEvent1=", cancelled: false });
+		const [url] = pageFetch.mock.calls.at(-1) as [string, RequestInit];
+		expect(url).toBe("https://outlook.live.com/owa/service.svc?action=DeleteItem&app=Mail");
+	});
+
+	it("registers all seventeen tools when both plugins start, tapping the page once", async () => {
+		const host = window as unknown as Parameters<typeof startOutlookPlugin>[0];
+		Object.defineProperty(host, "fetch", { configurable: true, writable: true, value: mock(async () => Response.json(OK)) });
+		startOutlookPlugin(host);
+		const tapped = host.fetch;
+		startOutlookCalendarPlugin(host);
+		expect(host.fetch).toBe(tapped);
+		await settle();
+		expect(await names()).toHaveLength(17);
+	});
+
+	it("keeps the mail tools off when only the calendar plugin runs", async () => {
+		const host = window as unknown as Parameters<typeof startOutlookPlugin>[0];
+		Object.defineProperty(host, "fetch", { configurable: true, writable: true, value: mock(async () => Response.json(OK)) });
+		startOutlookCalendarPlugin(host);
+		await settle();
+		expect((await names()).some((name) => !name.startsWith(CALENDAR))).toBe(false);
 	});
 });

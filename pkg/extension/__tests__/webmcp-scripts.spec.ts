@@ -48,7 +48,7 @@ function memoryStorage() {
 
 const OUTLOOK_ON = {
 	id: "outlook",
-	name: "Outlook on the web",
+	name: "Outlook mail",
 	matches: ["https://outlook.office.com/*", "https://outlook.live.com/*"],
 	sha256: "0".repeat(64),
 	source: "built-in",
@@ -288,6 +288,7 @@ describe("list", () => {
 
 		expect(records.map((record) => [record.id, record.source, record.enabled])).toEqual([
 			["outlook", "built-in", true],
+			["outlook-calendar", "built-in", true],
 			["s1", "paste", false],
 		]);
 	});
@@ -296,17 +297,17 @@ describe("list", () => {
 		const { scripts, storage } = setup();
 		storage.data.webmcpScripts = [{ id: "Bad Id" }];
 
-		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook"]);
+		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook", "outlook-calendar"]);
 	});
 });
 
 describe("reconcile", () => {
-	it("registers the outlook built-in by default", async () => {
+	it("registers the outlook mail and calendar built-ins by default", async () => {
 		const { scripts, calls } = setup();
 
 		await scripts.reconcile();
 
-		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook"]);
+		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook", "dg-webmcp-outlook-calendar"]);
 	});
 
 	it("registers nothing for the outlook built-in once it is turned off", async () => {
@@ -315,7 +316,7 @@ describe("reconcile", () => {
 		await scripts.setEnabled("outlook", false);
 
 		expect((await scripts.list())[0]?.enabled).toBe(false);
-		expect(calls.register).toEqual([]);
+		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook-calendar"]);
 		expect(calls.unregister).toContain("dg-webmcp-outlook");
 	});
 
@@ -360,7 +361,7 @@ describe("reconcile", () => {
 		} finally {
 			warn.mockRestore();
 		}
-		expect(calls.register).toEqual([]);
+		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook-calendar"]);
 		expect(live.content.has("dg-webmcp-outlook")).toBe(false);
 	});
 
@@ -369,7 +370,7 @@ describe("reconcile", () => {
 
 		await scripts.reconcile();
 
-		expect(calls.register).toEqual([
+		expect(calls.register.filter((script) => script.id === "dg-webmcp-outlook")).toEqual([
 			{
 				id: "dg-webmcp-outlook",
 				js: ["content-scripts/webmcp-outlook-main.js"],
@@ -397,7 +398,49 @@ describe("reconcile", () => {
 		await scripts.setEnabled("outlook", false);
 
 		expect(calls.unregister).toContain("dg-webmcp-outlook");
-		expect(calls.register).toHaveLength(0);
+		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook-calendar"]);
+	});
+
+	it("registers the calendar built-in in the MAIN world from its own content script", async () => {
+		const { scripts, calls } = setup();
+
+		await scripts.reconcile();
+
+		expect(calls.register.find((script) => script.id === "dg-webmcp-outlook-calendar")).toMatchObject({
+			js: ["content-scripts/webmcp-outlook-calendar-main.js"],
+			world: "MAIN",
+			runAt: "document_start",
+		});
+	});
+
+	it("turns the calendar built-in off on its own, leaving the mail built-in on", async () => {
+		const { scripts, calls } = setup();
+		await scripts.reconcile();
+		calls.register.length = 0;
+
+		await scripts.setEnabled("outlook-calendar", false);
+
+		expect(calls.unregister).toContain("dg-webmcp-outlook-calendar");
+		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook"]);
+		expect((await scripts.list()).map((record) => [record.id, record.enabled])).toEqual([
+			["outlook", true],
+			["outlook-calendar", false],
+		]);
+	});
+
+	it("leaves a stored disabled calendar record off when it switches the mail record on", async () => {
+		const { scripts, storage } = setup();
+		storage.data.webmcpScripts = [
+			{ ...OUTLOOK_ON, enabled: false },
+			{ ...OUTLOOK_ON, id: "outlook-calendar", name: "Outlook calendar", enabled: false },
+		];
+
+		await scripts.reconcile();
+
+		expect((await scripts.list()).map((record) => [record.id, record.enabled])).toEqual([
+			["outlook", true],
+			["outlook-calendar", false],
+		]);
 	});
 
 	it("skips an approved script whose stored code no longer matches its hash and clears the approval", async () => {
@@ -434,7 +477,7 @@ describe("reconcile", () => {
 
 		await scripts.reconcile();
 
-		expect(new Set(calls.register.map((script) => script.id))).toEqual(new Set(["dg-webmcp-outlook"]));
+		expect(new Set(calls.register.map((script) => script.id))).toEqual(new Set(["dg-webmcp-outlook", "dg-webmcp-outlook-calendar"]));
 		expect(calls.userRegister).toEqual([]);
 	});
 
@@ -600,8 +643,8 @@ describe("built-in spoofing", () => {
 
 		await scripts.reconcile();
 
-		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook"]);
-		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook"]);
+		expect(calls.register.map((script) => script.id)).toEqual(["dg-webmcp-outlook", "dg-webmcp-outlook-calendar"]);
+		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook", "outlook-calendar"]);
 	});
 
 	it("drops a stored record that uses the outlook id as a paste script", async () => {
@@ -617,9 +660,10 @@ describe("built-in spoofing", () => {
 			},
 		];
 
-		const [outlook, ...rest] = await scripts.list();
+		const [outlook, calendar, ...rest] = await scripts.list();
 
 		expect(outlook?.matches).toContain("https://outlook.live.com/*");
+		expect(calendar?.id).toBe("outlook-calendar");
 		expect(rest).toEqual([]);
 	});
 
@@ -710,7 +754,7 @@ describe("serialized mutations", () => {
 
 		const [added] = await Promise.all([scripts.addThirdParty(draft({ name: "Second" })), scripts.remove(first.id)]);
 
-		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook", added.id]);
+		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook", "outlook-calendar", added.id]);
 	});
 
 	it("keeps rejecting for the caller while later calls still run", async () => {
@@ -882,6 +926,7 @@ describe("registration status", () => {
 
 		expect(rows.map((row) => [row.id, row.problem])).toEqual([
 			["outlook", undefined],
+			["outlook-calendar", undefined],
 			[running.id, undefined],
 			[disabled.id, undefined],
 			[unapproved.id, undefined],
@@ -1241,7 +1286,7 @@ describe("registerWebMcpScripts", () => {
 		]);
 
 		expect(replies.map((reply) => (reply as { ok: boolean }).ok)).toEqual([true, true]);
-		expect((await scripts.list()).map((record) => record.name)).toEqual(["Outlook on the web", "One", "Two"]);
+		expect((await scripts.list()).map((record) => record.name)).toEqual(["Outlook mail", "Outlook calendar", "One", "Two"]);
 	});
 
 	it("lists records and reads code for the options page", async () => {
@@ -1251,7 +1296,7 @@ describe("registerWebMcpScripts", () => {
 		const list = (await send(OPTIONS, { type: "dg-webmcp:list" })) as { ok: true; value: { id: string }[] };
 		const code = await send(OPTIONS, { type: "dg-webmcp:code", id: added.value.id });
 
-		expect(list.value.map((record) => record.id)).toEqual(["outlook", added.value.id]);
+		expect(list.value.map((record) => record.id)).toEqual(["outlook", "outlook-calendar", added.value.id]);
 		expect(code).toEqual({ ok: true, value: "registerDgTool({});" });
 	});
 
@@ -1294,7 +1339,7 @@ describe("registerWebMcpScripts", () => {
 
 		expect(reply.ok).toBe(false);
 		expect(reply.error).toEqual(expect.any(String));
-		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook"]);
+		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook", "outlook-calendar"]);
 	});
 
 	it.each([
@@ -1317,7 +1362,7 @@ describe("registerWebMcpScripts", () => {
 		const reply = await send({ id: "abc", url: "https://evil.example.com/page" }, validAdd);
 
 		expect(reply).toBeUndefined();
-		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook"]);
+		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook", "outlook-calendar"]);
 	});
 
 	it("ignores another extension and a sender without a url", async () => {
@@ -1325,7 +1370,7 @@ describe("registerWebMcpScripts", () => {
 
 		expect(await send({ id: "other", url: OPTIONS_URL }, validAdd)).toBeUndefined();
 		expect(await send({ id: "abc" }, validAdd)).toBeUndefined();
-		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook"]);
+		expect((await scripts.list()).map((record) => record.id)).toEqual(["outlook", "outlook-calendar"]);
 	});
 
 	it("ignores unrelated messages and the retired reconcile message", async () => {

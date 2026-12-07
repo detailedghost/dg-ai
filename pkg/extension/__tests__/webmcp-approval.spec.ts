@@ -262,6 +262,31 @@ describe("the area class", () => {
 		});
 	});
 
+	it("grants calendar list, search and read as their own areas, apart from mail", async () => {
+		const { requests, storage, ask } = setup();
+		const calendarList = { tool: "dg_outlook_calendar_list", class: "area", args: {} } as const;
+		const calendarSearch = { tool: "dg_outlook_calendar_search", class: "area", args: { query: "x" } } as const;
+		const calendarRead = { tool: "dg_outlook_calendar_read", class: "area", args: { id: "e1" } } as const;
+		await ask(list);
+		await ask(calendarList);
+		await ask(calendarSearch);
+		await ask(calendarRead);
+		expect(requests).toHaveLength(3);
+		expect(storage.data).toEqual({
+			"webmcpGrants:s1": [
+				{ site: SITE, tool: "area:mail" },
+				{ site: SITE, tool: "area:calendar" },
+				{ site: SITE, tool: "area:calendar-body" },
+			],
+		});
+		expect(requests[1]?.lines).toContain(
+			"Allow lets this agent list and search calendar events on this site until its MCP session ends. Reading an event body asks separately.",
+		);
+		expect(requests[2]?.lines).toContain(
+			"Allow lets this agent read event details and bodies on this site until its MCP session ends.",
+		);
+	});
+
 	it("says in the prompt what each area grant covers", async () => {
 		const { requests, ask } = setup();
 		await ask(list);
