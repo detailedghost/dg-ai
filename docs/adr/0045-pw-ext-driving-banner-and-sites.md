@@ -3,6 +3,7 @@
 Status: Accepted (implemented)
 Date: 2026-11-13
 Topic: Skills
+Amended 2026-12-07: a site Allow can also last 30 days, for a folder and agent group or for every agent, and the person can revoke it; see [ADR 0065](0065-site-and-web-mcp-prompts-offer-scope-and-remember-and-the-person-can-revoke.md).
 
 ## Context
 

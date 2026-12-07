@@ -128,3 +128,4 @@ belong with their owning private tooling repository.
 - [0062 — pw --ext reaches iframes, and fills a password from a stored credential the agent never sees](0062-pw-ext-iframes-and-fill-from-a-stored-credential.md)
 - [0063 — pw --ext sends trusted input through the debugger, behind a per-call flag and an approval](0063-pw-ext-trusted-input-through-the-debugger.md)
 - [0064 — pw --ext keeps one tab group per folder and agent name, in the active window](0064-pw-ext-keeps-one-tab-group-per-folder-and-agent-name-in-the-active-window.md)
+- [0065 — Site and Web MCP prompts offer Scope and Remember, and the person can revoke](0065-site-and-web-mcp-prompts-offer-scope-and-remember-and-the-person-can-revoke.md)

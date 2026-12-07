@@ -220,7 +220,8 @@ Rules:
   `storage.local` for the same folder and agent name, so it also survives a
   browser restart, and the next session with that pair starts with it. Sites
   you flagged as PHI are left out of the kept list, so the next session asks
-  about them again. A Stop clears the kept list at once. `tabs`, `select` and
+  about them again. A Stop clears the kept list at once. See
+  [Scope and Remember](#scope-and-remember) for grants that last longer. `tabs`, `select` and
   `close` ask nothing. `tools` and `call` are the Web MCP bridge: this site
   question does not gate them, and `call` uses [Web MCP approvals](webmcp.md)
   instead. Mailbox origins keep their guard.
@@ -228,11 +229,41 @@ Rules:
   agent tab opens in the background, so your current tab keeps focus. A new
   window opens only when no normal window is open. The agent still never takes
   over the tabs you work in, because it acts only on tabs in its own group.
-- The site popup has a PHI checkbox. Tick it for a site that shows protected
-  health information. For the rest of the session, every verb that reads page
-  data refuses that site, and the refusal says so. These are `snapshot`,
-  `screenshot`, `selection`, `console`, `network`, `storage`, `fetch`, `call`
-  and `eval`. Other verbs still follow the Allow.
+- The site popup shows three option cards: Allow, Allow (PHI) and Deny. Pick
+  Allow (PHI) for a site that shows protected health information. For as long
+  as the grant lives, every verb that reads page data refuses that site, and
+  the refusal says so. These are `snapshot`, `screenshot`, `selection`,
+  `console`, `network`, `storage`, `fetch`, `call` and `eval`. Other verbs still
+  follow the Allow.
+- A remembered or shared Allow (PHI) keeps the PHI flag. A new session that
+  uses the grant has no prompt, and it still refuses page reads on that site.
+
+### Scope and Remember
+
+The site popup and the Web MCP popup have two selects at the foot. Scope is
+"This session" or "All agent sessions". Remember is "Until this session ends"
+or "30 days". The four pairs mean:
+
+| Scope | Remember | Effect |
+| --- | --- | --- |
+| This session | Until this session ends | This session only. |
+| This session | 30 days | This folder and agent group for 30 days. Off when the session has no group key. |
+| All agent sessions | Until this session ends | Every agent, while this session lives. |
+| All agent sessions | 30 days | Every agent for 30 days. |
+
+Other approvals (values, unmask, password fill, trusted input) show neither
+select.
+
+Deny opens a box for a reason. Quick-pick chips fill it. The agent sees its
+error text with the reason added in quotes. The extension removes control
+characters, cuts the reason at 300 characters and escapes it. With no reason,
+the text does not change. Every approval takes a reason.
+
+To revoke a remembered site grant, open the grants panel in the toolbar popup
+or in Options. Each row shows the site, its scope (this folder and agent group,
+or all sessions), PHI yes or no, and the expiry date. Revoke removes the grant.
+The next request for that site opens the prompt again. Revoke all clears every
+remembered grant. A Stop clears the grants of that session.
 - `pw.phi_sites` in `config.toml` flags sites for good, so no one has to tick
   the checkbox each session. It holds site keys such as `https://ehr.example.org`:
   a scheme, a registrable domain and any non-default port. A listed site and its

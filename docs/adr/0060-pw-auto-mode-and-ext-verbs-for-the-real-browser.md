@@ -3,6 +3,7 @@
 Status: Accepted (implemented in spec `027_dg_cli_lean`)
 Date: 2026-11-25
 Topic: Skills
+Amended 2026-12-07: the PHI checkbox in the site prompt is now an Allow (PHI) card; see [ADR 0065](0065-site-and-web-mcp-prompts-offer-scope-and-remember-and-the-person-can-revoke.md).
 
 Related: [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md),
 [ADR 0028](0028-local-default-extension-opt-in.md), [ADR 0045](0045-pw-ext-driving-banner-and-sites.md),
