@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.7.0 (2026-12-07)
+
+### Features
+
+- feat(extension): add Outlook calendar tools as their own WebMCP built-in ([#287](https://github.com/detailedghost/dg-ai/pull/287))
+
 ## v9.6.1 (2026-12-07)
 
 ### Fixes
