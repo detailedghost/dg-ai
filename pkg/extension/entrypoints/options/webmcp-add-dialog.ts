@@ -33,6 +33,7 @@ export function createAddDialog(
 	const dialog = element(doc, "dialog", "pw-dialog");
 	dialog.setAttribute("aria-label", "Add a script");
 	let tab: Tab = "link";
+	let attempt = 0;
 	let link: { step: "enter" | "fetching" | "review"; fetched?: FetchedWebMcpLink; url: string } = { step: "enter", url: "" };
 
 	async function call<T>(message: { type: string; [key: string]: unknown }): Promise<T> {
@@ -56,6 +57,7 @@ export function createAddDialog(
 
 	function finish(message: string): void {
 		dialog.close();
+		attempt++;
 		link = { step: "enter", url: "" };
 		onStored(message);
 	}
@@ -128,12 +130,20 @@ export function createAddDialog(
 		sites.setAttribute("data-webmcp-sites", "");
 		let text: Promise<string> | undefined;
 		let headerName: string | undefined;
+		let filled = "";
 		file.addEventListener("change", () => {
 			const chosen = (file.files as unknown as ChosenFile[] | null)?.[0];
-			text = chosen?.text();
-			void text?.then((code) => {
-				headerName = parseWebMcpMetadata(code).name;
-				prefill(code, undefined, sites);
+			const reading = chosen?.text();
+			text = reading;
+			void reading?.then((code) => {
+				if (text !== reading) return;
+				const header = parseWebMcpMetadata(code);
+				headerName = header.name;
+				const next = header.matches.join("\n");
+				if (next !== "" && (sites.value.trim() === "" || sites.value === filled)) {
+					sites.value = next;
+					filled = next;
+				}
 			});
 		});
 		const failure = problem();
@@ -203,13 +213,16 @@ export function createAddDialog(
 	}
 
 	async function fetchLink(raw: string): Promise<void> {
+		const mine = ++attempt;
 		link = { step: "fetching", url: raw.trim() };
 		paint();
 		try {
 			const fetched = await call<FetchedWebMcpLink>({ type: WEBMCP_MESSAGES.fetchLink, url: link.url });
+			if (mine !== attempt) return;
 			link = { step: "review", url: link.url, fetched };
 			if (tab === "link") paint();
 		} catch (failure) {
+			if (mine !== attempt) return;
 			link = { step: "enter", url: raw.trim() };
 			if (tab === "link") paint(describeError(failure));
 		}
@@ -261,6 +274,7 @@ export function createAddDialog(
 		});
 		approve.setAttribute("data-testid", "link-approve");
 		const cancel = button(doc, "btn", "Cancel", () => {
+			attempt++;
 			link = { step: "enter", url: link.url };
 			paint();
 		});
@@ -319,6 +333,7 @@ export function createAddDialog(
 	return {
 		element: dialog,
 		open() {
+			attempt++;
 			link = { step: "enter", url: "" };
 			paint();
 			dialog.showModal();

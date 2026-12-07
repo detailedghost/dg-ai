@@ -56,6 +56,13 @@ describe("scriptTools", () => {
 		expect(scriptTools(onOutlook, `registerTool({ name: "dg_outlook_list" })`)[0]?.cls).toBe("area");
 		expect(scriptTools(thirdParty, `registerTool({ name: "dg_outlook_list" })`)[0]?.cls).toBe("each");
 	});
+
+	it("shows the strictest class when a script matches an owned site and another site", () => {
+		const code = `registerTool({ name: "dg_outlook_list" })`;
+		const mixed: WebMcpScriptRecord = { ...thirdParty, matches: ["https://example.test/*", "https://outlook.office.com/*"] };
+		expect(scriptTools(mixed, code)[0]?.cls).toBe("each");
+		expect(scriptTools({ ...mixed, matches: [...mixed.matches].reverse() }, code)[0]?.cls).toBe("each");
+	});
 });
 
 describe("siteCoversPattern", () => {

@@ -37,15 +37,24 @@ function builtInTools(id: string): WebMcpToolView[] {
 		.map((name) => toolView(name, WEBMCP_TOOL_CLASSES[name]));
 }
 
-function firstOrigin(matches: readonly string[]): string | undefined {
-	const found = PATTERN.exec(matches[0] ?? "");
-	return found ? `${found[1]}://${found[3]}` : undefined;
+function originsOf(matches: readonly string[]): string[] {
+	return matches.flatMap((match) => {
+		const found = PATTERN.exec(match);
+		return found ? [`${found[1]}://${found[3]}`] : [];
+	});
 }
 
-/** The tools a third-party script declares in its code, with the class each would have on its first site. */
+function strictest(classes: readonly WebMcpApprovalClass[]): WebMcpApprovalClass {
+	return classes.reduce((worst, cls) => (CLASS_ORDER.indexOf(cls) > CLASS_ORDER.indexOf(worst) ? cls : worst), "read" as WebMcpApprovalClass);
+}
+
+/** The tools a third-party script declares in its code, with the strictest class each has on any of its sites. */
 export function declaredTools(matches: readonly string[], code: string): WebMcpToolView[] {
-	const origin = firstOrigin(matches);
-	return declaredToolNames(code).map((name) => toolView(name, approvalClassOf(name, origin) ?? "each"));
+	const origins = originsOf(matches);
+	return declaredToolNames(code).map((name) => {
+		const classes = (origins.length > 0 ? origins : [undefined]).map((origin) => approvalClassOf(name, origin) ?? "each");
+		return toolView(name, strictest(classes));
+	});
 }
 
 /** A built-in's tools come from the class table; a third-party script's come from the names its code declares. */

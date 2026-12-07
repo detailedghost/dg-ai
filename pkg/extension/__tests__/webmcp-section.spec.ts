@@ -390,6 +390,69 @@ describe("Web MCP section, header prefill", () => {
 	});
 });
 
+describe("Web MCP section, add dialog races", () => {
+	const change = (ctx: Awaited<ReturnType<typeof mount>>, node: Element, type: string) =>
+		node.dispatchEvent(new (ctx.window as unknown as { Event: typeof Event }).Event(type));
+
+	it("replaces sites filled from the previous file when another file is chosen", async () => {
+		const other = CODE.replace("notion.so", "example.test").replace("Notion clip", "Other");
+		const ctx = await mount();
+		await ctx.click(ctx.q('[data-testid="add-open"]'));
+		await ctx.click(ctx.q('[data-testid="add-file"]'));
+		const input = ctx.q<HTMLInputElement>('input[type="file"]');
+		for (const code of [CODE, other]) {
+			Object.defineProperty(input, "files", { value: [{ name: "clip.js", text: async () => code }], configurable: true });
+			change(ctx, input, "change");
+			await settle();
+		}
+		expect(ctx.q<HTMLTextAreaElement>("[data-webmcp-sites]").value).toBe("https://www.example.test/*");
+	});
+
+	it("keeps sites the person typed when another file is chosen", async () => {
+		const ctx = await mount();
+		await ctx.click(ctx.q('[data-testid="add-open"]'));
+		await ctx.click(ctx.q('[data-testid="add-file"]'));
+		const input = ctx.q<HTMLInputElement>('input[type="file"]');
+		Object.defineProperty(input, "files", { value: [{ name: "a.js", text: async () => CODE }], configurable: true });
+		change(ctx, input, "change");
+		await settle();
+		ctx.type("[data-webmcp-sites]", "https://mine.test/*");
+		Object.defineProperty(input, "files", { value: [{ name: "b.js", text: async () => CODE }], configurable: true });
+		change(ctx, input, "change");
+		await settle();
+		expect(ctx.q<HTMLTextAreaElement>("[data-webmcp-sites]").value).toBe("https://mine.test/*");
+	});
+
+	it("ignores a slow fetch from a dialog that was closed and opened again", async () => {
+		const releases: (() => void)[] = [];
+		const answers = [{ ...FETCHED, name: "Old", sha256: await sha(CODE) }, { ...FETCHED, name: "New", sha256: await sha(CODE) }];
+		let n = 0;
+		const ctx = await mount({
+			seams: {
+				fetchLink: async () => {
+					const mine = answers[n++] as typeof FETCHED;
+					await new Promise<void>((resolve) => releases.push(resolve));
+					return mine;
+				},
+			},
+		});
+		const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
+		ctx.q<HTMLElement>('[data-testid="add-open"]').click();
+		ctx.type('[aria-label="Script link"]', "https://github.com/acme/s/blob/main/old.js");
+		ctx.byText("Fetch").click();
+		await wait();
+		ctx.q<HTMLElement>('[data-testid="add-open"]').click();
+		ctx.type('[aria-label="Script link"]', "https://github.com/acme/s/blob/main/new.js");
+		ctx.byText("Fetch").click();
+		await wait();
+		releases[1]?.();
+		await wait();
+		releases[0]?.();
+		await wait();
+		expect(ctx.q<HTMLInputElement>('[data-testid="link-name"]').value).toBe("New");
+	});
+});
+
 describe("Web MCP section, add from a link", () => {
 	it("fetches once and reviews name, sites, tools, size, hash and the address it came from", async () => {
 		const ctx = await mount({ seams: linkSeams() });
