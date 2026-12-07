@@ -24,7 +24,6 @@ import {
 import { assertNotBlocked } from "@dg/common/node/layout";
 import { launcherCommand } from "@dg/common/node/program";
 import { join } from "node:path";
-import { startDaemon } from "./start";
 
 const NAME = "dg-daemon";
 const HAND_OVER = "a daemon is already running outside the service manager; run dg daemon restart to hand it over";
@@ -162,7 +161,7 @@ export type DaemonStarter = (paths: DgPaths) => Promise<unknown>;
 
 export async function cmdAutostartInstall(
 	deps: AutostartDeps = defaultAutostartDeps(),
-	start: DaemonStarter = (paths) => startDaemon(paths, { autostart: deps }),
+	start: DaemonStarter = async (paths) => (await import("./start")).startDaemon(paths, { autostart: deps }),
 ): Promise<void> {
 	const paths = resolveDgPaths();
 	assertNotBlocked(paths, "daemon");
