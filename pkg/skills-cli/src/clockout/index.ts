@@ -270,7 +270,10 @@ async function submit(session: Session, week: WeekRange) {
 	}
 	try {
 		const response = await client.submitTimesheet(workspaceId, { period: "WEEKLY", periodStart: isoSeconds(periodStart) });
-		return { submitted: true, week, approval: { state: approvalState(response) } };
+		let state = approvalState(response);
+		if (state === "UNKNOWN" && hasBlockingApproval(await client.listApprovalRequests(workspaceId, "PENDING"), userId, periodStart))
+			state = "PENDING";
+		return { submitted: true, week, approval: { state } };
 	} catch (error) {
 		if (error instanceof ClockifyError && error.status !== undefined && error.status >= 400 && error.status < 500)
 			throw new DgCliError(

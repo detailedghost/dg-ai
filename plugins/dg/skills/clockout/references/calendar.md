@@ -11,7 +11,7 @@ dg pw --ext tools
 If the list has `dg_outlook_calendar_list`:
 
 1. Read its input schema from the list.
-2. Build `start` and `end` from the `dg clockout week` output: the Monday at 00:00 through the Friday at 23:59, in `timeZone`.
+2. Build `start` and `end` from the `dg clockout inspect` output for the selected week: `week.weekStart` at 00:00 through `week.weekEnd` at 23:59, in its `timeZone`.
 3. Pass an explicit `limit`. Pass `calendar` only when the schema has it.
 4. Call it once for Monday through Friday:
 

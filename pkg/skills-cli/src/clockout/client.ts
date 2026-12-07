@@ -66,8 +66,10 @@ export function createClient(options: ClientOptions) {
 				response = undefined;
 			}
 			if (response?.ok) {
+				const text = await response.text();
+				if (text.trim() === "") return undefined;
 				try {
-					return await response.json();
+					return JSON.parse(text);
 				} catch {
 					throw new ClockifyError(`Clockify ${method} ${template} returned a body that is not JSON`, response.status);
 				}

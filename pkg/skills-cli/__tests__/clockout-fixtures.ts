@@ -23,6 +23,7 @@ export type Backend = {
 	failGet: Record<string, number>;
 	failPostAt: number | undefined;
 	failSubmit: number | undefined;
+	submitBodyless: boolean;
 	calls: Call[];
 };
 
@@ -39,6 +40,7 @@ export function backend(overrides: Partial<Backend> = {}): Backend {
 		failGet: {},
 		failPostAt: undefined,
 		failSubmit: undefined,
+		submitBodyless: false,
 		calls: [],
 		...overrides,
 	};
@@ -66,6 +68,11 @@ export function fakeFetch(state: Backend): NonNullable<ClockoutDeps["fetch"]> {
 		if (method === "POST") {
 			if (path.endsWith("/approval-requests/TIMESHEET")) {
 				if (state.failSubmit) return json({ message: "no" }, state.failSubmit);
+				if (state.submitBodyless) {
+					const body = state.calls.at(-1)?.body as { periodStart: string };
+					state.approvals.PENDING.push({ approvalRequest: { owner: { userId: USER }, dateRange: { start: body.periodStart }, status: { state: "PENDING" } } });
+					return new Response(null, { status: 201 });
+				}
 				return json({ id: "approval-1", status: { state: "PENDING" } });
 			}
 			posts += 1;

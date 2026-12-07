@@ -175,6 +175,14 @@ describe("clockout submit", () => {
 		expect(JSON.stringify(out)).not.toContain("approval-1");
 	});
 
+	test("accepts a 201 with no body and reads the state from the pending list", async () => {
+		const state = backend({ entries: fullWeek(), submitBodyless: true });
+		const { out } = await run("submit", { week: WEEK, confirm: true }, root, { state });
+
+		expect(posted(state)).toHaveLength(1);
+		expect(out[0]).toMatchObject({ submitted: true, approval: { state: "PENDING" } });
+	});
+
 	test("refuses a week that is not exactly 8h per weekday", async () => {
 		const state = backend({ entries: fullWeek().slice(0, 4) });
 		const { error } = await attempt("submit", { week: WEEK, confirm: true }, root, { state });
