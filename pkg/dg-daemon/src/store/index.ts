@@ -2244,7 +2244,7 @@ export class ChatStore extends EventEmitter implements SessionPersistence {
 					role = excluded.role,
 					cwd = excluded.cwd,
 					agent_identity = excluded.agent_identity,
-					friendly_name = excluded.friendly_name,
+					friendly_name = COALESCE(excluded.friendly_name, sessions.friendly_name),
 					state = excluded.state,
 					cli_attached = excluded.cli_attached,
 					created_at_ms = excluded.created_at_ms,

@@ -135,6 +135,31 @@ describe("chat sessions in the daemon database", () => {
 		});
 	});
 
+	it("keeps a stored friendly name when a later save carries none", async () => {
+		await withHome(async (paths) => {
+			const store = await ChatStore.open(paths, FILE_ONLY_SEAMS);
+			try {
+				const base = {
+					sessionId: "named",
+					token: TOKEN,
+					cwd: "/work/app",
+					agentIdentity: "claude",
+					role: "agent" as const,
+					state: "active" as const,
+					cliAttached: false,
+					createdAt: 1_000,
+					lastActivityAt: 1_000,
+				};
+				store.saveSession({ ...base, friendlyName: "amber-otter" });
+				store.saveSession(base);
+
+				expect(store.loadSessions()[0]?.friendlyName).toBe("amber-otter");
+			} finally {
+				store.close();
+			}
+		});
+	});
+
 	it("two stores pruning the same database delete each archived row once", async () => {
 		await withHome(async (paths) => {
 			const store = await ChatStore.open(paths, FILE_ONLY_SEAMS);
