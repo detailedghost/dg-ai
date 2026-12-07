@@ -10,12 +10,12 @@ export type ClockifyEntry = {
 	taskId?: string | null;
 	timeInterval: { start: string; end: string | null };
 };
-export type ClockifyProject = { id: string; name: string };
+export type ClockifyProject = { id: string; name: string; billable?: boolean };
 export type ClockifyTask = { id: string; name: string };
 export type ApprovalDetail = {
 	approvalRequest: { owner: { userId: string }; dateRange: { start: string }; status: { state: string } };
 };
-export type NewEntry = { start: string; end: string; projectId: string; taskId?: string; description?: string };
+export type NewEntry = { start: string; end: string; projectId: string; billable: boolean; taskId?: string; description?: string };
 export type SubmitBody = { period: "WEEKLY"; periodStart: string };
 
 export class ClockifyError extends DgCliError {

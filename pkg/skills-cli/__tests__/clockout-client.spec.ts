@@ -97,7 +97,7 @@ describe("clockout client errors", () => {
 			},
 		});
 
-		const error = await client.createTimeEntry("w", { start: "a", end: "b", projectId: "p" }).catch((caught: Error) => caught);
+		const error = await client.createTimeEntry("w", { start: "a", end: "b", projectId: "p", billable: false }).catch((caught: Error) => caught);
 		expect(error).toBeInstanceOf(Error);
 		expect((error as Error).message).toBe("Clockify POST /workspaces/:id/time-entries failed with a network error");
 		expect(calls).toBe(1);

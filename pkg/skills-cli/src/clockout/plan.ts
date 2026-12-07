@@ -16,6 +16,7 @@ export type ExistingEntry = {
 export type ResolvedEntry = {
 	date: string;
 	projectId: string;
+	billable: boolean;
 	taskId: string | null;
 	project: string;
 	task: string | null;

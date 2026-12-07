@@ -140,6 +140,7 @@ async function resolveLines(session: Session, plan: Plan): Promise<ResolvedEntry
 		lines.push({
 			date: entry.date,
 			projectId: project.id,
+			billable: project.billable === true,
 			taskId: task?.id ?? null,
 			project: project.name,
 			task: task?.name ?? null,
@@ -292,6 +293,7 @@ async function apply(session: Session, plan: Plan, print: (value: unknown) => vo
 				start: isoSeconds(entry.start),
 				end: isoSeconds(entry.end),
 				projectId: entry.projectId,
+				billable: entry.billable,
 				...(entry.taskId ? { taskId: entry.taskId } : {}),
 				...(entry.description ? { description: entry.description } : {}),
 			});

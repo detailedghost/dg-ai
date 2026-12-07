@@ -17,7 +17,7 @@ export type Call = { method: string; url: string; path: string; query: URLSearch
 export type Backend = {
 	entries: ClockifyEntry[];
 	running: ClockifyEntry[];
-	projects: { id: string; name: string }[];
+	projects: { id: string; name: string; billable?: boolean }[];
 	tasks: Record<string, { id: string; name: string }[]>;
 	approvals: { PENDING: unknown[]; APPROVED: unknown[] };
 	failGet: Record<string, number>;

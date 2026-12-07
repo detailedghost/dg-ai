@@ -64,6 +64,7 @@ describe("clockout name resolution", () => {
 const line = (date: string, minutes: number): ResolvedEntry => ({
 	date,
 	projectId: "p",
+	billable: false,
 	taskId: null,
 	project: "Project A",
 	task: null,

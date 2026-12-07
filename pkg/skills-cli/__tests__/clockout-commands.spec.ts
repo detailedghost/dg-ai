@@ -123,6 +123,13 @@ describe("clockout preview", () => {
 });
 
 describe("clockout apply", () => {
+	test("sends the project's billable flag with each entry", async () => {
+		const state = backend({ projects: [{ id: "p-a", name: "Project A", billable: true }], tasks: { "p-a": [{ id: "t-meet", name: "Meetings" }] } });
+		await run("apply", { plan: writePlan(root, exactPlan()), confirm: true }, root, { state });
+
+		expect(posted(state).map((call) => (call.body as { billable: boolean }).billable)).toEqual([true, true, true, true, true]);
+	});
+
 	test("writes every entry, then verifies the week", async () => {
 		const state = backend();
 		const { out } = await run("apply", { plan: writePlan(root, exactPlan()), confirm: true }, root, { state });
@@ -132,6 +139,7 @@ describe("clockout apply", () => {
 			start: "2026-03-09T09:00:00Z",
 			end: "2026-03-09T17:00:00Z",
 			projectId: "p-a",
+			billable: false,
 			taskId: "t-meet",
 		});
 		expect(JSON.stringify(out)).not.toContain("p-a");
