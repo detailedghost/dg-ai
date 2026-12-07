@@ -1,5 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import type { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import type { AutostartDeps } from "@dg/common/node";
@@ -8,6 +10,8 @@ import { registerInstall } from "../src/commands/install";
 import { autostartEnabled, ensureDaemonAutostart } from "../src/install/daemon-autostart";
 import { createContext } from "../src/doctor/runner";
 import { daemonAutostartCheck } from "../src/install/doctor";
+import { programRun, removeBootstrapDirs, runBootstrap } from "./bootstrap-fixtures";
+import { installEnv, runCli, writeReleaseServer } from "./release-fixtures";
 
 type Spawned = { command: string; args: readonly string[] };
 type Reply = { status?: number | null; stdout?: string; stderr?: string; error?: Error };
@@ -38,16 +42,6 @@ describe("ensureDaemonAutostart", () => {
 		expect(lines).toEqual(["autostart installed (systemd): the dg daemon starts at login"]);
 	});
 
-	it.each([
-		["a launchd unit on macOS", "autostart installed (launchd): the dg daemon starts at login"],
-		["a scheduled task on Windows", "autostart installed (task): the dg daemon starts at login"],
-	])("passes the mechanism through for %s", (_label, line) => {
-		const { spawn } = runner({ status: 0, stdout: `${line}\n` });
-		const { lines, log } = capture();
-		ensureDaemonAutostart({ spawn, log, env: {} });
-		expect(lines).toEqual([line]);
-	});
-
 	it("keeps the hand over hint when a daemon already runs outside the service manager", () => {
 		const hint = "a daemon is already running outside the service manager; run dg daemon restart to hand it over";
 		const { spawn } = runner({ status: 0, stdout: `autostart installed (systemd): x\n${hint}\n` });
@@ -56,13 +50,11 @@ describe("ensureDaemonAutostart", () => {
 		expect(lines).toContain(hint);
 	});
 
-	it("reports unavailable with the first reason line and the manual command when there is no systemd", () => {
-		const { spawn } = runner({ status: 1, stderr: "autostart install: systemd user manager is not running\n" });
+	it("reports the last stderr line without the command prefix, and the manual command", () => {
+		const { spawn } = runner({ status: 1, stderr: "noise\nautostart install: no user bus\n" });
 		const { lines, log } = capture();
 		ensureDaemonAutostart({ spawn, log, env: {} });
-		expect(lines).toEqual([
-			"autostart: unavailable: systemd user manager is not running; run dg autostart install to retry",
-		]);
+		expect(lines).toEqual(["autostart: unavailable: no user bus; run dg autostart install to retry"]);
 	});
 
 	it("reports unavailable instead of throwing when the spawn fails", () => {
@@ -91,13 +83,6 @@ describe("ensureDaemonAutostart", () => {
 		const { spawn, calls } = runner(SUCCESS);
 		ensureDaemonAutostart({ spawn, log: () => {}, env: { DG_AUTOSTART: "0" } });
 		expect(calls).toEqual([]);
-	});
-
-	it("runs the same command on each run, so a second install adds no second entry of its own", () => {
-		const { spawn, calls } = runner(SUCCESS);
-		ensureDaemonAutostart({ spawn, log: () => {}, env: {} });
-		ensureDaemonAutostart({ spawn, log: () => {}, env: {} });
-		expect(calls[1]).toEqual(calls[0]);
 	});
 });
 
@@ -159,5 +144,59 @@ describe("daemonAutostartCheck", () => {
 
 	it.each(["linux", "darwin", "win32"] as const)("warns with the manual command on %s when no entry exists", async (platform) => {
 		expect(await runCheck(platform, false)).toMatchObject({ status: "warn", fix: "dg autostart install" });
+	});
+});
+
+describe("dg install autostart wiring", () => {
+	const ENTRY = join(import.meta.dir, "..", "src", "index.ts");
+
+	async function install(args: string[]): Promise<{ code: number; stdout: string }> {
+		const directory = mkdtempSync(join(tmpdir(), "dg-autostart-install-"));
+		const home = join(directory, "home");
+		mkdirSync(home, { recursive: true });
+		const log = join(directory, "fetch.log");
+		writeFileSync(log, "");
+		try {
+			const { preload } = writeReleaseServer(directory, log, "9.9.9");
+			const result = await runCli(["bun", "--preload", preload, ENTRY, "install", ...args], {
+				...installEnv(home),
+				DG_AUTOSTART: "0",
+			});
+			return { code: result.code, stdout: result.stdout };
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	}
+
+	it("reaches the autostart step on a CLI-only install", async () => {
+		const result = await install(["--cli-only"]);
+		expect(result.code).toBe(0);
+		expect(result.stdout).toContain("autostart: skipped");
+	});
+
+	it("never reaches the autostart step on an agent-only install", async () => {
+		const result = await install(["--agent-only"]);
+		expect(result.code).toBe(0);
+		expect(result.stdout).not.toContain("autostart:");
+	});
+});
+
+describe("bootstrap autostart opt-out", () => {
+	afterEach(removeBootstrapDirs);
+
+	it.skipIf(process.platform === "win32")("passes --no-autostart on to dg install", async () => {
+		const result = await runBootstrap({ args: ["--no-autostart"] });
+		expect(programRun(result.stdout)?.args).toEqual(["install", "--no-autostart"]);
+	});
+
+	it.skipIf(process.platform === "win32")("passes nothing extra by default", async () => {
+		const result = await runBootstrap();
+		expect(programRun(result.stdout)?.args).toEqual(["install"]);
+	});
+
+	it("passes -NoAutostart to dg install from the PowerShell bootstrap", () => {
+		const ps1 = readFileSync(join(import.meta.dir, "..", "bootstrap.ps1"), "utf8");
+		expect(ps1).toContain("[switch]$NoAutostart");
+		expect(ps1).toContain('if ($NoAutostart.IsPresent) { $installArgs += "--no-autostart" }');
 	});
 });

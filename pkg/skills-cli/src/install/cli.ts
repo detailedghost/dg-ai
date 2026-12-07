@@ -413,7 +413,8 @@ async function install(
 		console.log(
 			`dg-ai-extension (${target}) already set up (v${markerVersion}).`,
 		);
-		if (!forceLocal) await installCli(keepCache, autostart);
+		if (forceLocal) ensureDaemonAutostart({ enabled: false });
+		else await installCli(keepCache, autostart);
 		setCliOnly(false);
 		return;
 	}
@@ -421,7 +422,8 @@ async function install(
 	finishExtensionStage(target, dest, version, markerVersion, stage, moved);
 
 	// Also keep the dg program current (skip in --local dev, where we run source).
-	if (!forceLocal) await installCli(keepCache, autostart);
+	if (forceLocal) ensureDaemonAutostart({ enabled: false });
+	else await installCli(keepCache, autostart);
 	setCliOnly(false);
 }
 

@@ -213,6 +213,27 @@ function unitTextFor(kind: AutostartKind, spec: AutostartSpec, xdgEnv: Record<st
 	return windowsTaskXml(spec);
 }
 
+const xdgEnvFor = (spec: AutostartSpec, env: Record<string, string | undefined>): Record<string, string> =>
+	spec.name === "dg-phone" ? {} : setXdgEnv(env);
+
+function payloadFor(kind: AutostartKind, spec: AutostartSpec, xdgEnv: Record<string, string>): string | Uint8Array {
+	return kind === "task" ? windowsTaskXmlBytes(spec) : unitTextFor(kind, spec, xdgEnv);
+}
+
+/** The kind of the unit file that already holds exactly what `installAutostart` would write for `spec`. */
+export function autostartCurrent(deps: AutostartDeps, paths: DgPaths, spec: AutostartSpec): AutostartKind | undefined {
+	const location = locationFor(deps, paths, spec.name);
+	if (!location || !deps.fileExists(location.path)) return undefined;
+	const payload = payloadFor(location.kind, spec, xdgEnvFor(spec, deps.env));
+	const expected = typeof payload === "string" ? payload : Buffer.from(payload).toString("utf8");
+	try {
+		const existing = (deps.readFile ?? ((path) => readFileSync(path, "utf8")))(location.path);
+		return existing === expected ? location.kind : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 async function installSystemd(deps: AutostartDeps, name: AutostartName, path: string): Promise<AutostartOutcome> {
 	const reload = await deps.run(["systemctl", "--user", "daemon-reload"]);
 	if (reload.code !== 0) {
@@ -289,10 +310,9 @@ function assertNoControlCharacters(spec: AutostartSpec, xdgEnv: Record<string, s
 export async function installAutostart(deps: AutostartDeps, paths: DgPaths, spec: AutostartSpec): Promise<AutostartOutcome> {
 	const location = locationFor(deps, paths, spec.name);
 	if (!location) return { ok: false, reason: `unsupported platform "${deps.platform}"` };
-	const xdgEnv = spec.name === "dg-phone" ? {} : setXdgEnv(deps.env);
+	const xdgEnv = xdgEnvFor(spec, deps.env);
 	assertNoControlCharacters(spec, xdgEnv);
-	const payload = location.kind === "task" ? windowsTaskXmlBytes(spec) : unitTextFor(location.kind, spec, xdgEnv);
-	deps.writeFile(location.path, payload, 0o600);
+	deps.writeFile(location.path, payloadFor(location.kind, spec, xdgEnv), 0o600);
 	if (location.kind === "systemd") return installSystemd(deps, spec.name, location.path);
 	if (location.kind === "launchd") return installLaunchd(deps, spec.name, location.path);
 	return installTask(deps, spec.name, location.path);
