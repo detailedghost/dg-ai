@@ -4,7 +4,7 @@ feature_snake_case: ext_prompt_rework
 date: "2026-12-07"
 version: "1.0"
 status: draft
-current_slice: 2
+current_slice: 3
 pr_strategy: single
 slices:
   - id: 1
@@ -100,21 +100,22 @@ Build the approved prototype N for the extension's site-allow and approval promp
 ### Slice 3 — revoke-docs-adr
 
 #### Engineering
-- [ ] List remembered site grants (site, scope folder or all, PHI, expiry) with Revoke, reusing webMcpGrantRow
-- [ ] Docs for the four combos, PHI carry-over, the deny reason and revoke
-- [ ] ADR via /dg:adr amending 0045, 0046 and 0060
+- [x] List remembered site grants (site, scope folder or all, PHI, expiry) with Revoke, reusing webMcpGrantRow
+- [x] Docs for the four combos, PHI carry-over, the deny reason and revoke
+- [x] ADR via /dg:adr amending 0045, 0046 and 0060
 
 #### Testing Criteria
 ##### Contracts
-- [ ] ### Contracts
-- [ ] Revoking a remembered site grant removes it from storage, and the next request prompts again
+- [x] ### Contracts
+- [x] Revoking a remembered site grant removes it from storage, and the next request prompts again
 
 #### Acceptance Criteria
-- [ ] Given a remembered site grant, when the person clicks Revoke in the panel, then it disappears and the agent's next request opens the prompt
+- [x] Given a remembered site grant, when the person clicks Revoke in the panel, then it disappears and the agent's next request opens the prompt
 
 ## Slice Summaries
 - (slice 1) grant-model: grant-store.ts (signed v2 store, v1 Web MCP entries still verify, shared session grants), site and Web MCP check order session, shared, group, all with PHI carry-over, new answer shape {choice, scope, remember, reason?}, groupAvailable and durations flags, deny reason suffix. Pages adapted minimally. 2778 bun tests pass, tsc clean.
 - (slice 2) prompt-pages: prompt-page.ts is the one DOM builder (cards with radio rings, scrolling middle, pinned footer with Scope and Remember selects, rule line, matching Confirm and Deny); site-allow and approve pages rebuilt on it with prompt.css; deny state with agent-error preview, reason box and three chips; Args key/value block with Show all; window sizes 480x600 and 460x560; reason wired into values, unmask, password fill and trusted input deny texts. 2823 bun tests pass, tsc clean, build compiles.
+- (slice 3) revoke-docs-adr: site grants show in the grants panel and popup (WebMcpGrantView kind site: scope, groupKey, phi, expiresAt) through webMcpGrantRow, each with Revoke; daemon-link revokes by scope and group key and Revoke all clears them; prompt.css moved to lib/features and the build ships only the hashed CSS; docs/pw.md and docs/webmcp.md describe the four combos, PHI carry-over, the deny reason and revoke; ADR 0065 amends 0045, 0046 and 0060. 2827 bun tests pass, tsc clean, build ok.
 
 ## Agent Notes
 - (slice 1) ApprovalChoice.scope is optional (default session); requestSiteAllow and requestWebMcpApproval now return {answer, reason?}; SiteAllowAnswer is that object and SiteAllowOutcome is the old string union.
@@ -126,6 +127,9 @@ Build the approved prototype N for the extension's site-allow and approval promp
 - (slice 2) Ratified: a phi answer on the approve page counts as deny.
 - (slice 2) ApprovalRequest lost the remember label and gained denyText; SiteAllowRequest gained named. The page shows base deny text plus denyReasonSuffix; pw-ext builds the same base text.
 - (slice 2) WXT emits entrypoints/prompt.css as an extra unlisted asset (assets/prompt.css) next to the hashed copy the pages load.
+- (slice 3) WebMcpGrantView gained a site kind with no tool; daemon-link takes an optional rememberedSiteGrants option, and the test boot helper injects an in-memory one because bun has no indexedDB.
+- (slice 3) prompt.css now lives at lib/features/prompt.css and imports the options style.css by relative path.
+- (slice 3) plugins/dg/skills/pw/SKILL.md line 86 and references/real-browser.md line 84 still say "PHI checkbox"; they are outside this bundle's files.
 
 ## Issues Remediation
 
