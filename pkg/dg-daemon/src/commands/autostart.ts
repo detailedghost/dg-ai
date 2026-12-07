@@ -3,6 +3,7 @@ import {
 	type AutostartDeps,
 	type AutostartKind,
 	type AutostartSpec,
+	autostartCurrent,
 	autostartInstalled,
 	autostartManages,
 	defaultAutostartDeps,
@@ -15,6 +16,8 @@ import {
 	removeAutostart,
 	resolveDgPaths,
 	rewriteAutostartFile,
+	setXdgEnv,
+	wslTaskXmlPath,
 	type UnitRewrite,
 	windowsTaskXmlBytes,
 } from "@dg/common/node";
@@ -33,18 +36,33 @@ function wslDistro(deps: AutostartDeps): string | undefined {
 }
 
 const wslTaskName = (distro: string): string => `dg-daemon-wsl-${distro}`;
-const wslTaskXmlPath = (paths: DgPaths): string => join(paths.daemonDir, "dg-daemon-wsl.task.xml");
 
 async function daemonIsLive(paths: DgPaths): Promise<boolean> {
 	const handle = readPidFile(paths);
 	return handle !== undefined && (await isDaemonLive(handle));
 }
 
-async function registerWslTask(deps: AutostartDeps, paths: DgPaths, distro: string): Promise<void> {
+function wslTaskArgv(deps: AutostartDeps, spec: AutostartSpec, distro: string, managed: boolean): string[] {
+	const head = ["wsl.exe", "-d", distro, "--exec"];
+	if (managed) return [...head, "sleep", "infinity"];
+	const assignments = [
+		...(spec.dgHome ? [`DG_HOME=${spec.dgHome}`] : []),
+		...Object.entries(setXdgEnv(deps.env)).map(([key, value]) => `${key}=${value}`),
+	];
+	return [...head, ...(assignments.length ? ["env", ...assignments] : []), ...spec.argv];
+}
+
+async function registerWslTask(
+	deps: AutostartDeps,
+	paths: DgPaths,
+	spec: AutostartSpec,
+	distro: string,
+	managed: boolean,
+): Promise<void> {
 	const xmlPath = wslTaskXmlPath(paths);
 	const xml = windowsTaskXmlBytes({
 		name: NAME,
-		argv: ["wsl.exe", "-d", distro, "--exec", "sleep", "infinity"],
+		argv: wslTaskArgv(deps, spec, distro, managed),
 		logPath: join(paths.logDir, "dg-daemon-autostart.log"),
 	});
 	deps.writeFile(xmlPath, xml, 0o600);
@@ -81,8 +99,29 @@ export async function rewriteDaemonAutostart(deps: AutostartDeps, paths: DgPaths
 	return rewriteAutostartFile(deps, paths, spec);
 }
 
+export type DaemonAutostartResult =
+	| { kind: AutostartKind }
+	| { kind: "unmanaged"; reason: string; loginTask: boolean };
+
+async function installUnmanaged(
+	deps: AutostartDeps,
+	paths: DgPaths,
+	spec: AutostartSpec,
+	distro: string | undefined,
+	reason: string,
+): Promise<DaemonAutostartResult> {
+	if (distro === undefined) return { kind: "unmanaged", reason, loginTask: false };
+	try {
+		await registerWslTask(deps, paths, spec, distro, false);
+	} catch (err) {
+		deps.removeFile(wslTaskXmlPath(paths));
+		throw new DgCliError(err instanceof Error ? err.message : String(err), EXIT_GENERAL_FAILURE);
+	}
+	return { kind: "unmanaged", reason, loginTask: true };
+}
+
 /** Installs the login unit without printing; throws `DgCliError` with exit code 1. */
-export async function installDaemonAutostart(deps: AutostartDeps, paths: DgPaths): Promise<{ kind: AutostartKind }> {
+export async function installDaemonAutostart(deps: AutostartDeps, paths: DgPaths): Promise<DaemonAutostartResult> {
 	if (deps.platform === "win32" && deps.env.DG_HOME) {
 		throw new DgCliError("a scheduled task cannot pass DG_HOME; unset DG_HOME, then run the command again", EXIT_GENERAL_FAILURE);
 	}
@@ -96,15 +135,20 @@ export async function installDaemonAutostart(deps: AutostartDeps, paths: DgPaths
 	if (distro !== undefined && !DISTRO_PATTERN.test(distro)) {
 		throw new DgCliError(`WSL_DISTRO_NAME "${distro}" is not valid`, EXIT_GENERAL_FAILURE);
 	}
+	const current = autostartCurrent(deps, paths, spec);
+	if ((current === "launchd" || current === "task") && (await daemonIsLive(paths))) return { kind: current };
 	ensurePrivateDir(paths.logDir);
 	const outcome = await installAutostart(deps, paths, spec).catch((err: unknown) => {
 		throw new DgCliError(err instanceof Error ? err.message : String(err), EXIT_GENERAL_FAILURE);
 	});
-	if (!outcome.ok) throw new DgCliError(outcome.reason, EXIT_GENERAL_FAILURE);
+	if (!outcome.ok) {
+		if (deps.platform !== "linux") throw new DgCliError(outcome.reason, EXIT_GENERAL_FAILURE);
+		return installUnmanaged(deps, paths, spec, distro, outcome.reason);
+	}
 	if (outcome.kind !== "systemd") return { kind: outcome.kind };
 	try {
 		await enableLinger(deps);
-		if (distro !== undefined) await registerWslTask(deps, paths, distro);
+		if (distro !== undefined) await registerWslTask(deps, paths, spec, distro, true);
 	} catch (err) {
 		await removeAutostart(deps, paths, NAME);
 		deps.removeFile(wslTaskXmlPath(paths));
@@ -113,17 +157,32 @@ export async function installDaemonAutostart(deps: AutostartDeps, paths: DgPaths
 	return { kind: outcome.kind };
 }
 
-export async function cmdAutostartInstall(deps: AutostartDeps = defaultAutostartDeps()): Promise<void> {
+export type DaemonStarter = (paths: DgPaths) => Promise<unknown>;
+
+export async function cmdAutostartInstall(
+	deps: AutostartDeps = defaultAutostartDeps(),
+	start: DaemonStarter = async (paths) => (await import("./start")).startDaemon(paths, { autostart: deps }),
+): Promise<void> {
 	const paths = resolveDgPaths();
 	assertNotBlocked(paths, "daemon");
 	const wasInstalled = autostartInstalled(deps, paths, NAME) !== undefined;
 	const wasLive = await daemonIsLive(paths);
-	const { kind } = await installDaemonAutostart(deps, paths).catch((err: unknown) => {
+	const wrap = (err: unknown): never => {
 		if (!(err instanceof DgCliError)) throw err;
 		throw new DgCliError(`autostart install: ${err.message}`, EXIT_GENERAL_FAILURE);
-	});
-	console.log(`autostart installed (${kind}): the dg daemon starts at login`);
-	if (wasLive && !wasInstalled) console.log(HAND_OVER);
+	};
+	const result = await installDaemonAutostart(deps, paths).catch(wrap);
+	if (result.kind !== "unmanaged") {
+		console.log(`autostart installed (${result.kind}): the dg daemon starts at login`);
+		if (wasLive && !wasInstalled) console.log(HAND_OVER);
+		return;
+	}
+	await start(paths).catch(wrap);
+	console.log(
+		result.loginTask
+			? `autostart installed (wsl task): no systemd (${result.reason}); the dg daemon starts at Windows login and now runs`
+			: `autostart unavailable: no systemd (${result.reason}); the dg daemon now runs for this session only`,
+	);
 }
 
 export async function cmdAutostartRemove(deps: AutostartDeps = defaultAutostartDeps()): Promise<void> {

@@ -37,6 +37,7 @@ param(
 	[switch]$NoCli,
 	[switch]$ChatOnly,
 	[switch]$Codex,
+	[switch]$NoAutostart,
 	[string]$Dest
 )
 $ErrorActionPreference = "Stop"
@@ -564,6 +565,7 @@ try {
 	elseif ($wantAgentOnly) { $installArgs += "--agent-only" }
 	else { Write-Host "Setting up the dg-ai-extension..." }
 	if ($script:pinnedVersion) { $installArgs += @("--version", $script:pinnedVersion) }
+	if ($NoAutostart.IsPresent) { $installArgs += "--no-autostart" }
 
 	$env:DG_SKILLS_BOOTSTRAP = "1"
 	& $dgRun @installArgs

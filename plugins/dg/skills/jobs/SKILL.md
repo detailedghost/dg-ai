@@ -133,5 +133,6 @@ and do not run `autostart install` on your own.
 
 ## Autostart
 
-There is no autostart for the dg daemon itself until the human runs `dg autostart install`: `dg agent start` and
-`dg daemon start` start it, and no other `dg` command does.
+`dg install` registers the daemon login unit by default, unless the human passed `--no-autostart`. Check it with
+`dg autostart status`. When it is missing, `dg agent start` and `dg daemon start` start the daemon, and no other
+`dg` command does; do not run `dg autostart install` on your own.

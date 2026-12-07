@@ -38,6 +38,10 @@ export function registerInstall(program: Command): void {
 			"also install the recommended third-party plugins from the marketplace: unslop, mattpocock-skills",
 		)
 		.option(
+			"--no-autostart",
+			"do not register the dg daemon to start at login or start it now (also: DG_AUTOSTART=0); ignored by --agent-only and --skills-only",
+		)
+		.option(
 			"--version <x.y.z>",
 			"pin every part to the vX.Y.Z release instead of the newest; fails before any change if a pinned release does not exist",
 		)

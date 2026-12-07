@@ -3,6 +3,27 @@ import { readFileSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { describeError } from "../errors";
 
+export function stderrText(stderr: unknown): string {
+	if (typeof stderr === "string") return stderr;
+	if (stderr instanceof Uint8Array) return new TextDecoder().decode(stderr);
+	return "";
+}
+
+export function lastLine(text: string): string {
+	return text
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean)
+		.at(-1) ?? "";
+}
+
+/** A spawn that did not exit 0. An empty test double is not a failure. */
+export function spawnFailed(result: { error?: Error; status?: number | null }): boolean {
+	if (result.error) return true;
+	if (result.status === null) return true;
+	return typeof result.status === "number" && result.status !== 0;
+}
+
 /** Detect WSL from its environment marker or Linux kernel version; unreadable kernel metadata returns false. */
 export function isWSL(): boolean {
 	if (process.env.WSL_DISTRO_NAME) return true;

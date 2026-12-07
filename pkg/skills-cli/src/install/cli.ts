@@ -18,6 +18,7 @@ import { writeCompletions } from "../completion/files";
 import { PROGRAM_NAMES } from "@dg/common/node/program";
 import { installCompiled, versionProgramPath } from "./compiled";
 import { linkCurrent } from "./current";
+import { ensureDaemonAutostart } from "./daemon-autostart";
 import { refreshPhoneListener } from "./phone-listener";
 import { finishLauncherLayout, migrateBeforeInstall } from "./layout";
 import {
@@ -260,9 +261,10 @@ function noteForeignDgHome(): void {
 	if (home) console.error(`note: DG_HOME=${home}; installing there`);
 }
 
-async function installCli(keepCache: boolean): Promise<void> {
+async function installCli(keepCache: boolean, autostart?: boolean): Promise<void> {
 	await installNewestProgram(await listReleases());
 	refreshPhoneListener();
+	ensureDaemonAutostart({ enabled: autostart });
 	pruneClaudePluginCache(keepCache);
 }
 
@@ -283,7 +285,7 @@ async function installSkillsCli(version?: string, releases?: Release[]): Promise
 	else await installNewestProgram(resolved);
 }
 
-async function installCliOnly(keepCache: boolean, version?: string): Promise<void> {
+async function installCliOnly(keepCache: boolean, version?: string, autostart?: boolean): Promise<void> {
 	const releases = await listReleases();
 	if (version) await installProgram(pickProgram(releases, version));
 	else await installNewestProgram(releases);
@@ -297,6 +299,7 @@ async function installCliOnly(keepCache: boolean, version?: string): Promise<voi
 	console.log(
 		'CLI-only install: the extension was skipped. Run "dg install" to add it.',
 	);
+	ensureDaemonAutostart({ enabled: autostart });
 	pruneClaudePluginCache(keepCache);
 }
 
@@ -335,7 +338,7 @@ function finishExtensionStage(
 }
 
 /** A pinned default install: resolves the dg program and the extension before changing anything. */
-async function installPinnedAll(target: Target, pin: string, keepCache: boolean): Promise<void> {
+async function installPinnedAll(target: Target, pin: string, keepCache: boolean, autostart?: boolean): Promise<void> {
 	const dest = extensionDest(target);
 	const releases = await listReleases();
 
@@ -361,6 +364,7 @@ async function installPinnedAll(target: Target, pin: string, keepCache: boolean)
 
 	setCliOnly(false);
 	refreshPhoneListener();
+	ensureDaemonAutostart({ enabled: autostart });
 	pruneClaudePluginCache(keepCache);
 }
 
@@ -370,9 +374,10 @@ async function install(
 	repo: string | undefined,
 	pin: string | undefined,
 	keepCache: boolean,
+	autostart?: boolean,
 ): Promise<void> {
 	if (!forceLocal && pin) {
-		await installPinnedAll(target, pin, keepCache);
+		await installPinnedAll(target, pin, keepCache, autostart);
 		return;
 	}
 	const dest = extensionDest(target);
@@ -408,7 +413,8 @@ async function install(
 		console.log(
 			`dg-ai-extension (${target}) already set up (v${markerVersion}).`,
 		);
-		if (!forceLocal) await installCli(keepCache);
+		if (forceLocal) ensureDaemonAutostart({ enabled: false });
+		else await installCli(keepCache, autostart);
 		setCliOnly(false);
 		return;
 	}
@@ -416,7 +422,8 @@ async function install(
 	finishExtensionStage(target, dest, version, markerVersion, stage, moved);
 
 	// Also keep the dg program current (skip in --local dev, where we run source).
-	if (!forceLocal) await installCli(keepCache);
+	if (forceLocal) ensureDaemonAutostart({ enabled: false });
+	else await installCli(keepCache, autostart);
 	setCliOnly(false);
 }
 
@@ -438,6 +445,7 @@ export type InstallOptions = {
 	version?: string;
 	keepCache?: boolean;
 	withRecommended?: boolean;
+	autostart?: boolean;
 };
 
 export async function runInstall(
@@ -486,7 +494,7 @@ export async function runInstall(
 		return;
 	}
 	if (opts.cliOnly) {
-		await installCliOnly(!!opts.keepCache || !!opts.local, opts.version);
+		await installCliOnly(!!opts.keepCache || !!opts.local, opts.version, opts.autostart);
 	} else {
 		await install(
 			target === "firefox" ? "firefox" : "chrome",
@@ -494,6 +502,7 @@ export async function runInstall(
 			opts.repo,
 			opts.version,
 			!!opts.keepCache,
+			opts.autostart,
 		);
 	}
 	if (opts.withRecommended) {

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AutostartDeps } from "@dg/common/node";
 import type { CheckReport, DoctorReport } from "../src/doctor/types";
-import { codexState, defaultUpdateDeps, type InstallTarget, runUpdate, standaloneRefresh, type UpdateDeps } from "../src/update/run";
+import { codexState, defaultUpdateDeps, type InstallTarget, runUpdate, standaloneRefresh, type UpdateDeps, updateAutostart } from "../src/update/run";
 
 let home: string;
 let codexHome: string;
@@ -414,5 +415,23 @@ describe("dg update launcher layout", () => {
 			if (saved === undefined) delete process.env.DG_HOME;
 			else process.env.DG_HOME = saved;
 		}
+	});
+});
+
+describe("updateAutostart", () => {
+	const deps = (present: (path: string) => boolean, env: Record<string, string> = {}) =>
+		({ platform: "linux", homeDir: "/h", env, uid: 1, fileExists: present }) as unknown as AutostartDeps;
+
+	test("opts out when no login unit is installed", () => {
+		expect(updateAutostart(deps(() => false))).toBe(false);
+	});
+
+	test("keeps the default when the login unit is installed", () => {
+		expect(updateAutostart(deps((path) => path.endsWith("dg-daemon.service")))).toBeUndefined();
+	});
+
+	test("keeps the default when only the WSL logon task is installed", () => {
+		const present = (path: string) => path.endsWith("dg-daemon-wsl.task.xml");
+		expect(updateAutostart(deps(present, { WSL_DISTRO_NAME: "Ubuntu" }))).toBeUndefined();
 	});
 });

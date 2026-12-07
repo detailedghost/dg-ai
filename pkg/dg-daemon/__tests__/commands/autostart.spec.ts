@@ -271,20 +271,6 @@ describe("dg autostart install", () => {
 		expect(written).toEqual([]);
 	});
 
-	it("when the service manager is unavailable exits 1 with the first stderr line and leaves no unit file", async () => {
-		replies = (argv) =>
-			argv[2] === "daemon-reload"
-				? { code: 1, stderr: "no user bus\nmore" }
-				: { code: 0 };
-		const deps = makeDeps();
-
-		const error = await failure(cmdAutostartInstall(deps));
-
-		expect(error.exitCode).toBe(1);
-		expect(error.message).toBe("autostart install: no user bus");
-		expect(existsSync(unitPathFor(deps))).toBe(false);
-	});
-
 	it("a failed systemctl enable --now exits 1 and leaves no unit file", async () => {
 		replies = (argv) =>
 			argv[2] === "enable"
@@ -398,6 +384,199 @@ describe("dg autostart install", () => {
 
 		expect(readFileSync(phoneUnit, "utf8")).toBe("phone");
 		expect(ran.flat().some((arg) => arg.includes("dg-phone"))).toBe(false);
+	});
+});
+
+describe("dg autostart install without a systemd user manager", () => {
+	const noBus = (argv: string[]): Reply =>
+		argv[2] === "daemon-reload" ? { code: 1, stderr: "no user bus\nmore" } : { code: 0 };
+	const starter = () => {
+		const started: DgPaths[] = [];
+		return {
+			started,
+			start: async (target: DgPaths) => {
+				events.push("start daemon");
+				started.push(target);
+			},
+		};
+	};
+
+	it("starts the daemon detached last and leaves no unit file on plain linux", async () => {
+		replies = noBus;
+		const deps = makeDeps();
+		const lines = captureLines();
+		const { started, start } = starter();
+
+		await cmdAutostartInstall(deps, start);
+
+		expect(started).toEqual([paths]);
+		expect(existsSync(unitPathFor(deps))).toBe(false);
+		expect(ran.map((argv) => argv.join(" "))).toEqual(["systemctl --user daemon-reload"]);
+		expect(events.at(-2)).toBe("start daemon");
+		expect(lines()).toEqual([
+			"autostart unavailable: no systemd (no user bus); the dg daemon now runs for this session only",
+		]);
+	});
+
+	it("registers the Windows logon task that runs the daemon on WSL and starts it last", async () => {
+		setEnv("WSL_DISTRO_NAME", "Ubuntu");
+		replies = (argv) => (argv[0] === "wslpath" ? { code: 0, stdout: "C:\\x\\task.xml\n" } : noBus(argv));
+		const deps = makeDeps({ env: { DG_HOME: paths.legacyHome, WSL_DISTRO_NAME: "Ubuntu" } });
+		const lines = captureLines();
+		const { started, start } = starter();
+
+		await cmdAutostartInstall(deps, start);
+
+		expect(ran.map((argv) => argv.join(" "))).toEqual([
+			"systemctl --user daemon-reload",
+			`wslpath -w ${join(paths.daemonDir, "dg-daemon-wsl.task.xml")}`,
+			"schtasks.exe /Create /TN dg-daemon-wsl-Ubuntu /XML C:\\x\\task.xml /F",
+		]);
+		const xml = Buffer.from(
+			written.find((entry) => entry.path.endsWith("dg-daemon-wsl.task.xml"))?.data as Uint8Array,
+		).toString("utf16le");
+		expect(xml).toContain("wsl.exe");
+		expect(xml).toContain(join(paths.dataDir, "bin", "current", "dg"));
+		expect(xml).toContain("serve");
+		expect(xml).not.toContain("sleep");
+		expect(started).toEqual([paths]);
+		expect(events.at(-2)).toBe("start daemon");
+		expect(lines()).toEqual([
+			"autostart installed (wsl task): no systemd (no user bus); the dg daemon starts at Windows login and now runs",
+		]);
+	});
+
+	it("passes the set XDG keys to the unmanaged WSL task as env arguments", async () => {
+		setEnv("WSL_DISTRO_NAME", "Ubuntu");
+		replies = (argv) => (argv[0] === "wslpath" ? { code: 0, stdout: "C:\\x\\task.xml\n" } : noBus(argv));
+		const env = {
+			DG_HOME: paths.legacyHome,
+			WSL_DISTRO_NAME: "Ubuntu",
+			XDG_DATA_HOME: "/data dir",
+			XDG_CACHE_HOME: "/cache",
+		};
+		const deps = makeDeps({ env });
+
+		await cmdAutostartInstall(deps, starter().start);
+
+		const xml = Buffer.from(
+			written.find((entry) => entry.path.endsWith("dg-daemon-wsl.task.xml"))?.data as Uint8Array,
+		).toString("utf16le");
+		expect(xml).toContain(`env DG_HOME=${paths.legacyHome} "XDG_DATA_HOME=/data dir" XDG_CACHE_HOME=/cache `);
+	});
+
+	it("refuses an XDG value holding a control character before it writes the unmanaged WSL task", async () => {
+		setEnv("WSL_DISTRO_NAME", "Ubuntu");
+		replies = (argv) => (argv[0] === "wslpath" ? { code: 0, stdout: "C:\\x\\task.xml\n" } : noBus(argv));
+		const deps = makeDeps({
+			env: { DG_HOME: paths.legacyHome, WSL_DISTRO_NAME: "Ubuntu", XDG_DATA_HOME: "/x\n/y" },
+		});
+
+		await expect(cmdAutostartInstall(deps, starter().start)).rejects.toThrow("control character");
+		expect(written.some((entry) => entry.path.endsWith("dg-daemon-wsl.task.xml"))).toBe(false);
+	});
+
+	it("removes the WSL task file and exits 1 when schtasks fails, and starts nothing", async () => {
+		setEnv("WSL_DISTRO_NAME", "Ubuntu");
+		replies = (argv) =>
+			argv[0] === "schtasks.exe" ? { code: 1, stderr: "denied" } : argv[0] === "wslpath" ? { code: 0, stdout: "x" } : noBus(argv);
+		const deps = makeDeps({ env: { DG_HOME: paths.legacyHome, WSL_DISTRO_NAME: "Ubuntu" } });
+		const { started, start } = starter();
+
+		const error = await failure(cmdAutostartInstall(deps, start));
+
+		expect(error.message).toContain("denied");
+		expect(existsSync(join(paths.daemonDir, "dg-daemon-wsl.task.xml"))).toBe(false);
+		expect(started).toEqual([]);
+	});
+
+	it("keeps exit 1 on macOS when launchctl bootstrap fails", async () => {
+		replies = (argv) => (argv[1] === "bootstrap" ? { code: 1, stderr: "no domain" } : { code: 0 });
+		const { started, start } = starter();
+
+		const error = await failure(cmdAutostartInstall(makeDeps({ platform: "darwin" }), start));
+
+		expect(error.message).toBe("autostart install: no domain");
+		expect(started).toEqual([]);
+	});
+
+	it("starts nothing when systemd works", async () => {
+		captureLines();
+		const { started, start } = starter();
+
+		await cmdAutostartInstall(makeDeps(), start);
+
+		expect(started).toEqual([]);
+	});
+});
+
+describe("dg autostart install on a second run", () => {
+	const commandsOf = () => ran.map((argv) => argv.join(" "));
+
+	it("restarts nothing on macOS when the plist is current and the daemon is live", async () => {
+		const deps = makeDeps({ platform: "darwin" });
+		captureLines();
+		await cmdAutostartInstall(deps);
+		liveDaemon();
+		ran.length = 0;
+		written.length = 0;
+
+		await cmdAutostartInstall(deps);
+
+		expect(ran).toEqual([]);
+		expect(written).toEqual([]);
+	});
+
+	it("restarts nothing on win32 when the task XML is current and the daemon is live", async () => {
+		const deps = makeDeps({ platform: "win32", env: {} });
+		captureLines();
+		await cmdAutostartInstall(deps);
+		liveDaemon();
+		ran.length = 0;
+
+		await cmdAutostartInstall(deps);
+
+		expect(ran).toEqual([]);
+	});
+
+	it("reinstalls on macOS when the daemon is not live", async () => {
+		const deps = makeDeps({ platform: "darwin" });
+		captureLines();
+		await cmdAutostartInstall(deps);
+		ran.length = 0;
+
+		await cmdAutostartInstall(deps);
+
+		expect(commandsOf()).toContain(`launchctl bootout gui/501/com.detailedghost.dg-daemon`);
+	});
+
+	it("reinstalls on macOS when the plist differs", async () => {
+		const deps = makeDeps({ platform: "darwin" });
+		captureLines();
+		await cmdAutostartInstall(deps);
+		writeFileSync(launchdPlistPath(deps.homeDir, "dg-daemon"), "stale");
+		liveDaemon();
+		ran.length = 0;
+
+		await cmdAutostartInstall(deps);
+
+		expect(commandsOf()).toContain(`launchctl bootout gui/501/com.detailedghost.dg-daemon`);
+		expect(readFileSync(launchdPlistPath(deps.homeDir, "dg-daemon"), "utf8")).toContain("<plist");
+	});
+});
+
+describe("dg autostart remove", () => {
+	it("disables the unit and deletes the file, then reports absent on a second run", async () => {
+		const deps = makeDeps();
+		captureLines();
+		await cmdAutostartInstall(deps);
+		ran.length = 0;
+
+		await cmdAutostartRemove(deps);
+		await cmdAutostartRemove(deps);
+
+		expect(ran).toEqual([["systemctl", "--user", "disable", "--now", "dg-daemon.service"]]);
+		expect(existsSync(unitPathFor(deps))).toBe(false);
 	});
 });
 

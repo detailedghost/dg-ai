@@ -1,11 +1,16 @@
 import { existsSync } from "node:fs";
 import {
+	type AutostartDeps,
 	activeVersions,
+	autostartInstalled,
+	defaultAutostartDeps,
 	formatMegabytes,
 	listDgPluginVersions,
 	planPluginCachePrune,
 	shellCommand,
+	systemdBooted,
 	treeContained,
+	wslTaskInstalled,
 } from "@dg/common/node";
 import { blockedText, LAYOUT_TABLE, TWO_USED_RENAME } from "@dg/common/node/layout";
 import type { LayoutPlan } from "@dg/common/node/layout-work";
@@ -62,8 +67,26 @@ async function layoutCheck(ctx: DoctorContext): Promise<CheckResult> {
 	return warn(lines.join("\n"), layoutFix(plan.steps));
 }
 
+export function daemonAutostartCheck(deps: () => AutostartDeps = defaultAutostartDeps): DoctorCheck {
+	return {
+		id: "daemon-autostart",
+		run(ctx) {
+			const autostart = deps();
+			const kind = autostartInstalled(autostart, ctx.paths, "dg-daemon");
+			if (kind) return ok(`the dg daemon starts at login (${kind})`);
+			if (wslTaskInstalled(autostart, ctx.paths)) return ok("the dg daemon starts at login (wsl task)");
+			const noSystemd = autostart.platform === "linux" && !autostart.env.WSL_DISTRO_NAME && !systemdBooted(autostart);
+			return warn(
+				"the dg daemon does not start at login",
+				noSystemd ? "start at login needs systemd; enable a systemd user manager, then run dg autostart install" : "dg autostart install",
+			);
+		},
+	};
+}
+
 export const installChecks: DoctorCheck[] = [
 	skillFilesCheck(["pw"]),
+	daemonAutostartCheck(),
 	{
 		id: "cli-binary",
 		run(ctx) {

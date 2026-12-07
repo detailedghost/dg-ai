@@ -64,6 +64,14 @@ On Windows PowerShell:
 Combined with `--codex` (`-Codex`), only
 the skills that do not declare `requires: [extension]` reach `$CODEX_HOME/skills`.
 
+Both the default and the CLI-only install register the dg daemon to start at login
+and start it at once, on Linux, macOS and Windows. Without a systemd user manager, the
+install starts the daemon for this session, and on WSL also registers a Windows logon
+task. The install output names the
+mechanism, or `autostart: unavailable: <reason>` with the manual command
+`dg autostart install`. An agent needs no `dg agent start` after a reboot. To opt
+out, add `--no-autostart` (`-NoAutostart` on Windows) or set `DG_AUTOSTART=0`.
+
 - CLI-only skills: `google-sms-cleanup` (`dg ssms`;
   it drives Messages for Web and can wrap `signal-cli`), `inbox-cleanup` with explicit
   `--data-path` fixtures, `proto` and `demo`, whose default local modes need no

@@ -2,7 +2,13 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describeError, isRecord } from "@dg/common";
-import { resolveDgPaths } from "@dg/common/node";
+import {
+	type AutostartDeps,
+	autostartInstalled,
+	defaultAutostartDeps,
+	resolveDgPaths,
+	wslTaskInstalled,
+} from "@dg/common/node";
 import { DOCTOR_REGISTRY } from "../doctor/registry";
 import { cliLauncher } from "../doctor/probes";
 import { formatFailures, runDoctor, summarizeReport } from "../doctor/runner";
@@ -303,6 +309,12 @@ export async function runUpdate(opts: UpdateOptions, deps: UpdateDeps): Promise<
 	return steps.some((step) => step.status === "failed") ? 1 : 0;
 }
 
+/** `false` when no login unit exists, so an update never registers one the user opted out of. */
+export function updateAutostart(deps: AutostartDeps = defaultAutostartDeps()): false | undefined {
+	const paths = resolveDgPaths();
+	return autostartInstalled(deps, paths, "dg-daemon") || wslTaskInstalled(deps, paths) ? undefined : false;
+}
+
 export function defaultUpdateDeps(): UpdateDeps {
 	const home = process.env.HOME ?? homedir();
 	return {
@@ -312,8 +324,8 @@ export function defaultUpdateDeps(): UpdateDeps {
 		install: async (target, version) => {
 			const { installProgramOnly, runInstall } = await import("../install/cli");
 			if (target === "program") await installProgramOnly(version);
-			else if (target === "cli-only") await runInstall(undefined, { cliOnly: true, version });
-			else await runInstall(target, { version });
+			else if (target === "cli-only") await runInstall(undefined, { cliOnly: true, version, autostart: updateAutostart() });
+			else await runInstall(target, { version, autostart: updateAutostart() });
 		},
 		newestVersion: async () => pickProgram(await listReleases()).version,
 		installedVersion: () => readCurrentVersion(),
