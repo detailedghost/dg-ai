@@ -55,7 +55,9 @@ that the service manager does not own is left alone; install prints the
 `dg daemon restart` hand over line. Run install again any time: it keeps one unit.
 On macOS and Windows, a second install leaves a running daemon alone when the
 unit file is unchanged; when the unit changed, or the daemon is not running, it
-restarts the unit. On Linux, `enable --now` never restarts a running daemon.
+restarts the unit. If you ran `launchctl bootout` or `schtasks /Delete` by hand
+and the unit file is still there, run `dg autostart remove` before
+`dg autostart install`, so the manager owns the daemon again. On Linux, `enable --now` never restarts a running daemon.
 `dg autostart status` reports the unit, `dg doctor install` warns when it is missing,
 and `dg autostart remove` takes it away.
 
@@ -63,6 +65,9 @@ To opt out, pass `--no-autostart` to `dg install` (the bootstrap scripts accept
 `--no-autostart` and `-NoAutostart` and pass it on), or set `DG_AUTOSTART=0`.
 `--agent-only` and `--skills-only` installs never register the daemon, and a
 `--local` dev install prints `autostart: skipped` because it runs from source.
+`dg update` keeps an existing login unit current but never registers a new one,
+so a `--no-autostart` install or `dg autostart remove` stays in force.
+Run `dg autostart install` to opt in again.
 
 `dg` is the only command. Every command runs as `dg <command>`: `dg pw`, `dg phone`,
 `dg job`, `dg doctor`. Run `dg --help` for the list. Two groups share verbs, so

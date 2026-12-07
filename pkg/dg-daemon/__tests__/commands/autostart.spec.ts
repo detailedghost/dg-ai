@@ -446,6 +446,25 @@ describe("dg autostart install without a systemd user manager", () => {
 		]);
 	});
 
+	it("passes the set XDG keys to the unmanaged WSL task as env arguments", async () => {
+		setEnv("WSL_DISTRO_NAME", "Ubuntu");
+		replies = (argv) => (argv[0] === "wslpath" ? { code: 0, stdout: "C:\\x\\task.xml\n" } : noBus(argv));
+		const env = {
+			DG_HOME: paths.legacyHome,
+			WSL_DISTRO_NAME: "Ubuntu",
+			XDG_DATA_HOME: "/data dir",
+			XDG_CACHE_HOME: "/cache",
+		};
+		const deps = makeDeps({ env });
+
+		await cmdAutostartInstall(deps, starter().start);
+
+		const xml = Buffer.from(
+			written.find((entry) => entry.path.endsWith("dg-daemon-wsl.task.xml"))?.data as Uint8Array,
+		).toString("utf16le");
+		expect(xml).toContain(`env DG_HOME=${paths.legacyHome} "XDG_DATA_HOME=/data dir" XDG_CACHE_HOME=/cache `);
+	});
+
 	it("removes the WSL task file and exits 1 when schtasks fails, and starts nothing", async () => {
 		setEnv("WSL_DISTRO_NAME", "Ubuntu");
 		replies = (argv) =>

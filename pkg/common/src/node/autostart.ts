@@ -343,7 +343,7 @@ export function formatAutostartState(state: AutostartState | undefined): string 
 	return state.kind === "unavailable" ? `unavailable: ${state.reason}` : state.kind;
 }
 
-function setXdgEnv(env: Record<string, string | undefined>): Record<string, string> {
+export function setXdgEnv(env: Record<string, string | undefined>): Record<string, string> {
 	const set: Record<string, string> = {};
 	for (const key of XDG_KEYS) {
 		const value = env[key];
@@ -357,6 +357,16 @@ export function autostartInstalled(deps: AutostartDeps, paths: DgPaths, name: Au
 	const location = locationFor(deps, paths, name);
 	return location && deps.fileExists(location.path) ? location.kind : undefined;
 }
+
+export const wslTaskXmlPath = (paths: DgPaths): string => join(paths.daemonDir, "dg-daemon-wsl.task.xml");
+
+/** True when the WSL logon task file of the dg daemon exists; runs no command. */
+export function wslTaskInstalled(deps: AutostartDeps, paths: DgPaths): boolean {
+	return deps.platform === "linux" && !!deps.env.WSL_DISTRO_NAME && deps.fileExists(wslTaskXmlPath(paths));
+}
+
+/** True when systemd booted this Linux system, so a user manager can run. */
+export const systemdBooted = (deps: AutostartDeps): boolean => deps.fileExists("/run/systemd/system");
 
 export function autostartUnitPath(deps: AutostartDeps, paths: DgPaths, name: AutostartName): string | undefined {
 	return locationFor(deps, paths, name)?.path;

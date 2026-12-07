@@ -16,6 +16,8 @@ import {
 	removeAutostart,
 	resolveDgPaths,
 	rewriteAutostartFile,
+	setXdgEnv,
+	wslTaskXmlPath,
 	type UnitRewrite,
 	windowsTaskXmlBytes,
 } from "@dg/common/node";
@@ -35,17 +37,20 @@ function wslDistro(deps: AutostartDeps): string | undefined {
 }
 
 const wslTaskName = (distro: string): string => `dg-daemon-wsl-${distro}`;
-const wslTaskXmlPath = (paths: DgPaths): string => join(paths.daemonDir, "dg-daemon-wsl.task.xml");
 
 async function daemonIsLive(paths: DgPaths): Promise<boolean> {
 	const handle = readPidFile(paths);
 	return handle !== undefined && (await isDaemonLive(handle));
 }
 
-function wslTaskArgv(spec: AutostartSpec, distro: string, managed: boolean): string[] {
+function wslTaskArgv(deps: AutostartDeps, spec: AutostartSpec, distro: string, managed: boolean): string[] {
 	const head = ["wsl.exe", "-d", distro, "--exec"];
 	if (managed) return [...head, "sleep", "infinity"];
-	return [...head, ...(spec.dgHome ? ["env", `DG_HOME=${spec.dgHome}`] : []), ...spec.argv];
+	const assignments = [
+		...(spec.dgHome ? [`DG_HOME=${spec.dgHome}`] : []),
+		...Object.entries(setXdgEnv(deps.env)).map(([key, value]) => `${key}=${value}`),
+	];
+	return [...head, ...(assignments.length ? ["env", ...assignments] : []), ...spec.argv];
 }
 
 async function registerWslTask(
@@ -58,7 +63,7 @@ async function registerWslTask(
 	const xmlPath = wslTaskXmlPath(paths);
 	const xml = windowsTaskXmlBytes({
 		name: NAME,
-		argv: wslTaskArgv(spec, distro, managed),
+		argv: wslTaskArgv(deps, spec, distro, managed),
 		logPath: join(paths.logDir, "dg-daemon-autostart.log"),
 	});
 	deps.writeFile(xmlPath, xml, 0o600);

@@ -124,11 +124,19 @@ describe("dg install --no-autostart", () => {
 });
 
 describe("daemonAutostartCheck", () => {
-	async function runCheck(platform: NodeJS.Platform, entryExists: boolean) {
-		const home = "/tmp/dg-autostart-doctor";
-		const env = { HOME: home, DG_HOME: join(home, ".dg") };
-		const deps = { platform, homeDir: home, env, uid: 1000, fileExists: () => entryExists } as unknown as AutostartDeps;
-		const ctx = createContext({ home, env, installedVersion: "0.0.0" });
+	const HOME = "/tmp/dg-autostart-doctor";
+	const SYSTEMD_RUN = "/run/systemd/system";
+
+	async function runCheck(
+		platform: NodeJS.Platform,
+		present: { unit?: boolean; systemd?: boolean; wslTask?: boolean },
+		distro?: string,
+	) {
+		const env = { HOME, DG_HOME: join(HOME, ".dg"), ...(distro ? { WSL_DISTRO_NAME: distro } : {}) };
+		const fileExists = (path: string) =>
+			path === SYSTEMD_RUN ? !!present.systemd : path.endsWith("dg-daemon-wsl.task.xml") ? !!present.wslTask : !!present.unit;
+		const deps = { platform, homeDir: HOME, env, uid: 1000, fileExists } as unknown as AutostartDeps;
+		const ctx = createContext({ home: HOME, env, installedVersion: "0.0.0" });
 		return daemonAutostartCheck(() => deps).run(ctx);
 	}
 
@@ -137,13 +145,34 @@ describe("daemonAutostartCheck", () => {
 		["darwin", "launchd"],
 		["win32", "task"],
 	] as const)("is ok on %s with the %s entry", async (platform, kind) => {
-		const result = await runCheck(platform, true);
+		const result = await runCheck(platform, { unit: true });
 		expect(result.status).toBe("ok");
 		expect(result.detail).toContain(kind);
 	});
 
-	it.each(["linux", "darwin", "win32"] as const)("warns with the manual command on %s when no entry exists", async (platform) => {
-		expect(await runCheck(platform, false)).toMatchObject({ status: "warn", fix: "dg autostart install" });
+	it.each(["darwin", "win32"] as const)("warns with the manual command on %s when no entry exists", async (platform) => {
+		expect(await runCheck(platform, {})).toMatchObject({ status: "warn", fix: "dg autostart install" });
+	});
+
+	it("warns with the manual command on systemd Linux when no unit exists", async () => {
+		expect(await runCheck("linux", { systemd: true })).toMatchObject({ status: "warn", fix: "dg autostart install" });
+	});
+
+	it("is ok on WSL without systemd when the logon task file exists", async () => {
+		const result = await runCheck("linux", { wslTask: true }, "Ubuntu");
+		expect(result.status).toBe("ok");
+		expect(result.detail).toContain("wsl task");
+	});
+
+	it("warns with the manual command on WSL without systemd and without the task", async () => {
+		expect(await runCheck("linux", {}, "Ubuntu")).toMatchObject({ status: "warn", fix: "dg autostart install" });
+	});
+
+	it("warns that login start needs systemd on plain Linux without systemd", async () => {
+		const result = await runCheck("linux", {});
+		expect(result.status).toBe("warn");
+		expect(result.fix).toContain("systemd");
+		expect(result.fix).not.toBe("dg autostart install");
 	});
 });
 
