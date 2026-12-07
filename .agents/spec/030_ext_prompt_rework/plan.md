@@ -31,6 +31,8 @@ permissions:
   auto_cleanup_worktree: true
   slice_commits: true
   housekeeping_commit: true
+worktree:
+  pr_url: https://github.com/detailedghost/dg-ai/pull/285
 ---
 
 # Extension site and approval prompts (prototype N)
