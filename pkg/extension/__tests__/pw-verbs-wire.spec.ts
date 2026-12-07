@@ -58,11 +58,10 @@ async function harness(options: Options = {}) {
 		browserApi: fake.api,
 		agentTabs: createAgentTabs({ browserApi: fake.api, storage, lock }),
 		approvals: {
-			request: async (request) => {
+			ask: async (request) => {
 				asked.push(request);
-				return options.approve ?? "deny";
+				return { answer: options.approve ?? "deny", remember: false };
 			},
-			ask: async () => ({ answer: options.approve ?? "deny", remember: false }),
 		},
 		grants,
 		lock,

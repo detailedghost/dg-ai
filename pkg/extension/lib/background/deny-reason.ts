@@ -9,3 +9,7 @@ export function denyReasonSuffix(reason: string | undefined): string {
 	const text = escapeControlChars(reason?.trim() ?? "").slice(0, REASON_MAX_CHARS);
 	return text === "" ? "" : ` Reason from the user: "${text}"`;
 }
+
+/** What the agent is told when the person denies a site, before any reason. */
+export const siteDenyText = (named: string): string =>
+	`The user clicked Deny in the browser; the agent may not use ${named}. Nothing ran.`;

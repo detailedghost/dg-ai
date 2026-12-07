@@ -173,7 +173,7 @@ function stagedAsset(
 	);
 }
 
-const SITE_ALLOW_POPUP = { width: 480, height: 440 };
+const SITE_ALLOW_POPUP = { width: 480, height: 600 };
 
 function pwExtContext({
 	bootstrap,

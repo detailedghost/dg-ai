@@ -99,6 +99,7 @@ describe("requestWebMcpApproval", () => {
 			{
 				title: "Allow dg_outlook_delete on live.com?",
 				origin: ORIGIN,
+				denyText: "The user denied dg_outlook_delete in the browser.",
 				lines: [
 					"Agent: claude-orchestrator",
 					"Tool: dg_outlook_delete",
@@ -297,8 +298,8 @@ describe("the area class", () => {
 		const { requests, storage, ask } = setup("allow", { remember: true, scope: "all" });
 		await ask(list);
 		await ask(read);
-		expect(requests[0]?.remember).toContain(`${REMEMBER_DAYS} days`);
-		expect(requests[1]?.remember).toContain(`${REMEMBER_DAYS} days`);
+		expect(requests[0]?.durations).toBe(true);
+		expect(requests[1]?.durations).toBe(true);
 		expect(await ask({ ...search, sessionId: "s9" })).toBe("allow");
 		expect(await ask({ ...read, sessionId: "s9" })).toBe("allow");
 		expect(requests).toHaveLength(2);
@@ -319,7 +320,7 @@ describe("the area class", () => {
 		await ask({ tool: "dg_outlook_unknown", class: "area" });
 		await ask({ tool: "dg_outlook_unknown", class: "area" });
 		expect(requests).toHaveLength(2);
-		expect(requests[0]?.remember).toBeUndefined();
+		expect(requests[0]?.durations).toBeUndefined();
 		expect(storage.data).toEqual({});
 	});
 });
@@ -401,7 +402,7 @@ describe("remember for 30 days", () => {
 	it("offers the remember choice for a session tool", async () => {
 		const { requests, ask } = setup();
 		await ask(move);
-		expect(requests[0]?.remember).toContain(`${REMEMBER_DAYS} days`);
+		expect(requests[0]?.durations).toBe(true);
 	});
 
 	it("never offers or stores the remember choice for an each tool", async () => {
@@ -409,7 +410,7 @@ describe("remember for 30 days", () => {
 		await ask();
 		await ask();
 		expect(requests).toHaveLength(2);
-		expect(requests[0]?.remember).toBeUndefined();
+		expect(requests[0]?.durations).toBeUndefined();
 		expect(storage.localData).toEqual({});
 	});
 

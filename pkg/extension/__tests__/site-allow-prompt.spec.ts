@@ -456,6 +456,13 @@ describe("site grants by scope and duration", () => {
 		expect(s.allow.show("g2")).toMatchObject({ groupAvailable: true });
 	});
 
+	it("gives the page the name the agent's refusal uses for the site", async () => {
+		const s = grantSetup();
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE, named: "example.com and its subdomains" });
+		await settle();
+		expect(s.allow.show("g1")).toMatchObject({ named: "example.com and its subdomains" });
+	});
+
 	it("allows for this session only and keeps nothing when this session for 30 days has no group key", async () => {
 		const s = grantSetup();
 		expect(await s.ask("s1", answerOf("session", "30d"))).toEqual({ answer: "allow" });

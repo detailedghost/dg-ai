@@ -1,45 +1,23 @@
 import { APPROVAL_MSG, type ApprovalRequest } from "@/lib/background/approval";
-import "../options/style.css";
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+import { approvalView, buildPromptPage } from "@/lib/features/prompt-page";
+import "../prompt.css";
 
 const id = new URLSearchParams(location.search).get("id") ?? "";
-
-async function answer(allow: boolean): Promise<void> {
-	const kept = allow && $<HTMLInputElement>("remember").checked;
-	await browser.runtime.sendMessage({
-		type: APPROVAL_MSG.answer,
-		id,
-		choice: allow ? "allow" : "deny",
-		scope: kept ? "all" : "session",
-		remember: kept ? "30d" : "session",
-	});
-	window.close();
-}
 
 async function show(): Promise<void> {
 	const request = (await browser.runtime.sendMessage({ type: APPROVAL_MSG.get, id })) as
 		| ApprovalRequest
 		| undefined;
-	if (!request) {
-		$("gone").hidden = false;
+	const mount = document.getElementById("prompt");
+	if (!request || !mount) {
+		document.getElementById("gone")?.removeAttribute("hidden");
 		return;
 	}
-	$("title").textContent = request.title;
-	$("origin").textContent = request.origin;
-	const list = $("lines");
-	for (const line of request.lines) {
-		const item = document.createElement("li");
-		item.textContent = line;
-		list.append(item);
-	}
-	if (request.remember !== undefined) {
-		$("remember-label").textContent = request.remember;
-		$("remember-row").hidden = false;
-	}
-	$("actions").hidden = false;
-	$<HTMLButtonElement>("allow").addEventListener("click", () => void answer(true));
-	$<HTMLButtonElement>("deny").addEventListener("click", () => void answer(false));
+	mount.append(
+		buildPromptPage(document, approvalView(request), (answer) => {
+			void browser.runtime.sendMessage({ type: APPROVAL_MSG.answer, id, ...answer }).then(() => window.close());
+		}),
+	);
 }
 
 void show();

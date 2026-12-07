@@ -1,0 +1,304 @@
+import type { ApprovalRequest } from "@/lib/background/approval";
+import { escapeControlChars, REASON_MAX_CHARS, denyReasonSuffix, siteDenyText } from "@/lib/background/deny-reason";
+import { type AnswerDuration, type AnswerScope, type GrantAnswer, REMEMBER_MS } from "@/lib/background/grant-store";
+import type { SiteAllowRequest } from "@/lib/background/site-allow-prompt";
+import { button, element } from "./dom";
+
+type CardChoice = GrantAnswer["choice"];
+type Card = { choice: CardChoice; title: string; hint: string };
+
+export type PromptView = {
+	title: string;
+	subject: string;
+	intro?: string;
+	lines: string[];
+	cards: readonly Card[];
+	durations: boolean;
+	groupAvailable: boolean;
+	denyText?: string;
+	where?: string;
+	sessionEnd: string;
+};
+
+const ALLOW_CARD: Card = { choice: "allow", title: "Allow", hint: "Full access to this site." };
+const PHI_CARD: Card = {
+	choice: "phi",
+	title: "Allow (PHI: no page reads)",
+	hint: "Open, click and type. No snapshots, screenshots, selection, console, network, storage, fetch, call or eval.",
+};
+
+const CHIPS = ["Wrong account", "Ask me first", "Not this site"] as const;
+const ARGS_PREFIX = "Args: ";
+const ARGS_COLLAPSED_ROWS = 3;
+const FIELD_LINE = /^([A-Z][A-Za-z ]{0,24}): (.+)$/;
+
+export function siteAllowView(request: SiteAllowRequest): PromptView {
+	const named = request.named ?? request.siteKey;
+	return {
+		title: "Allow the agent on this site?",
+		subject: named,
+		intro: "The agent opens and uses pages on this site in its tab group in the active window.",
+		lines: [],
+		cards: [
+			ALLOW_CARD,
+			PHI_CARD,
+			{ choice: "deny", title: "Deny", hint: "The agent gets an error that names this site." },
+		],
+		durations: true,
+		groupAvailable: request.groupAvailable === true,
+		denyText: siteDenyText(named),
+		where: named,
+		sessionEnd: "this dg session",
+	};
+}
+
+export function approvalView(request: ApprovalRequest): PromptView {
+	return {
+		title: request.title,
+		subject: request.origin,
+		lines: request.lines,
+		cards: [
+			{ choice: "allow", title: "Allow", hint: "The agent can go ahead." },
+			{ choice: "deny", title: "Deny", hint: "The agent gets an error." },
+		],
+		durations: request.durations === true,
+		groupAvailable: request.groupAvailable === true,
+		...(request.denyText === undefined ? {} : { denyText: request.denyText }),
+		sessionEnd: "the MCP session",
+	};
+}
+
+function argsBlock(doc: Document, text: string): HTMLElement {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		parsed = undefined;
+	}
+	const fields =
+		typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? Object.entries(parsed) : undefined;
+	const block = element(doc, "div", "args");
+	const head = element(doc, "div", "args-h");
+	const label = element(doc, "span");
+	label.append(element(doc, "b", "", "Args"));
+	label.append(` · ${fields === undefined ? "text" : `${fields.length} ${fields.length === 1 ? "field" : "fields"}`}`);
+	head.append(label);
+	const list = element(doc, "dl", "akv");
+	if (fields === undefined) {
+		const row = element(doc, "div");
+		row.append(element(doc, "dd", "", text));
+		list.append(row);
+	} else
+		for (const [key, value] of fields) {
+			const row = element(doc, "div");
+			row.append(
+				element(doc, "dt", "", escapeControlChars(key)),
+				element(doc, "dd", "", escapeControlChars(typeof value === "string" ? value : (JSON.stringify(value) ?? ""))),
+			);
+			list.append(row);
+		}
+	const rows = fields?.length ?? 1;
+	const toggle = button(doc, "lnk", "Show all", () => {
+		const open = block.classList.toggle("open");
+		toggle.textContent = open ? "Show less" : "Show all";
+		toggle.setAttribute("aria-expanded", String(open));
+	});
+	toggle.setAttribute("aria-expanded", "false");
+	if (rows > ARGS_COLLAPSED_ROWS || text.length > 80) head.append(toggle);
+	block.append(head, list);
+	return block;
+}
+
+function detailsBlock(doc: Document, lines: readonly string[]): HTMLElement[] {
+	const nodes: HTMLElement[] = [];
+	const fields = element(doc, "dl", "kv");
+	for (const line of lines) {
+		if (line.startsWith(ARGS_PREFIX)) {
+			nodes.push(argsBlock(doc, line.slice(ARGS_PREFIX.length)));
+			continue;
+		}
+		const match = FIELD_LINE.exec(line);
+		if (match) {
+			const row = element(doc, "div");
+			row.append(element(doc, "dt", "", match[1] ?? ""), element(doc, "dd", "", match[2] ?? ""));
+			fields.append(row);
+		} else nodes.push(element(doc, "p", "note", line));
+	}
+	return fields.childElementCount > 0 ? [fields, ...nodes] : nodes;
+}
+
+/** The one builder for the site and approval prompt pages; onAnswer gets exactly the answer the background parses. */
+export function buildPromptPage(
+	doc: Document,
+	view: PromptView,
+	onAnswer: (answer: GrantAnswer) => void,
+	now: () => number = Date.now,
+): HTMLElement {
+	let choice: CardChoice = "allow";
+	let scope: AnswerScope = "session";
+	let remember: AnswerDuration = "session";
+	let sent = false;
+
+	const root = element(doc, "div", "prompt");
+	const scroll = element(doc, "div", "scroll");
+	const pin = element(doc, "div", "pin");
+	root.append(scroll, pin);
+
+	scroll.append(element(doc, "h1", "sec-h", view.title), element(doc, "div", "site-big", view.subject));
+	if (view.intro !== undefined) scroll.append(element(doc, "p", "note", view.intro));
+	scroll.append(...detailsBlock(doc, view.lines));
+
+	const group = element(doc, "div", "cards");
+	group.setAttribute("role", "radiogroup");
+	group.setAttribute("aria-label", "Answer");
+	const labels = new Map<CardChoice, HTMLLabelElement>();
+	for (const card of view.cards) {
+		const label = element(doc, "label", card.choice === "deny" ? "optcard deny" : "optcard");
+		const radio = element(doc, "input");
+		radio.type = "radio";
+		radio.name = "choice";
+		radio.value = card.choice;
+		radio.checked = card.choice === choice;
+		radio.addEventListener("change", () => {
+			choice = card.choice;
+			render();
+		});
+		const text = element(doc, "div");
+		text.append(element(doc, "b", "", card.title), element(doc, "span", "hint", card.hint));
+		label.append(radio, text);
+		labels.set(card.choice, label);
+		group.append(label);
+	}
+	scroll.append(group);
+
+	const reasonBox = element(doc, "div", "reason");
+	const preview = element(doc, "div", "agent-err");
+	const reasonLabel = element(doc, "label", "note", "Reason for the agent (optional)");
+	reasonLabel.htmlFor = "prompt-reason";
+	const reason = element(doc, "textarea", "field w-full");
+	reason.id = "prompt-reason";
+	reason.rows = 2;
+	reason.maxLength = REASON_MAX_CHARS;
+	const showPreview = () => {
+		preview.textContent = `${view.denyText ?? ""}${denyReasonSuffix(reason.value)}`;
+	};
+	reason.addEventListener("input", showPreview);
+	const chips = element(doc, "div", "chips");
+	for (const text of CHIPS)
+		chips.append(
+			button(doc, "chip", text, () => {
+				reason.value = text;
+				showPreview();
+			}),
+		);
+	if (view.denyText !== undefined) reasonBox.append(preview);
+	reasonBox.append(reasonLabel, reason, chips);
+	scroll.append(reasonBox);
+
+	const choices = element(doc, "div", "rem");
+	const scopeSelect = element(doc, "select", "dsel");
+	scopeSelect.id = "prompt-scope";
+	const rememberSelect = element(doc, "select", "dsel");
+	rememberSelect.id = "prompt-remember";
+	const addOptions = (select: HTMLSelectElement, options: readonly (readonly [string, string])[]) => {
+		for (const [value, text] of options) {
+			const option = element(doc, "option", "", text);
+			option.value = value;
+			select.append(option);
+		}
+	};
+	addOptions(scopeSelect, [
+		["session", "This session only (default)"],
+		["all", "All agent sessions"],
+	]);
+	addOptions(rememberSelect, [
+		["session", "Until this session ends (default)"],
+		["30d", "30 days"],
+	]);
+	const field = (id: string, text: string, select: HTMLSelectElement) => {
+		const wrap = element(doc, "div");
+		const label = element(doc, "label", "selbox", text);
+		label.htmlFor = id;
+		wrap.append(label, select);
+		return wrap;
+	};
+	const twoCol = element(doc, "div", "twocol");
+	twoCol.append(field("prompt-scope", "Scope", scopeSelect), field("prompt-remember", "Remember", rememberSelect));
+	const rule = element(doc, "p", "rule");
+	choices.append(twoCol, rule);
+
+	const confirm = button(doc, "btn act act-ok", "Confirm", () => send());
+	const deny = button(doc, "btn act act-deny", "Deny", () => send());
+	pin.append(choices, confirm, deny);
+
+	const keptOnlyForGroup = () => scope === "session" && remember === "30d" && !view.groupAvailable;
+
+	function ruleText(): string {
+		const verb = choice === "phi" ? "Allowed with no page reads" : "Allowed";
+		const target = view.where === undefined ? "" : ` on ${view.where}`;
+		const who = scope === "all" ? "all agent sessions" : "this agent session";
+		const until =
+			remember === "30d"
+				? `until ${new Date(now() + REMEMBER_MS).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+				: `until ${view.sessionEnd} ends`;
+		const notes = [
+			scope === "session" && remember === "30d" ? "The same folder keeps it after a restart." : "",
+			scope === "all" && remember === "session" ? "Sessions that start before then get it too." : "",
+			scope === "all" && view.where !== undefined ? "The PHI choice carries over." : "",
+		].filter((note) => note !== "");
+		return [`${verb}${target} for ${who} ${until}.`, ...notes].join(" ");
+	}
+
+	function render() {
+		const denying = choice === "deny";
+		root.dataset["choice"] = choice;
+		for (const [value, label] of labels) {
+			label.classList.toggle("sel", value === choice);
+			const radio = label.querySelector("input");
+			if (radio) radio.checked = value === choice;
+		}
+		reasonBox.hidden = !denying;
+		choices.hidden = denying || !view.durations;
+		confirm.hidden = denying;
+		deny.hidden = !denying;
+		const thirty = rememberSelect.options[1];
+		if (thirty) {
+			thirty.disabled = scope === "session" && !view.groupAvailable;
+			thirty.title = thirty.disabled ? "Needs an agent tab group. Pick All agent sessions to keep it." : "";
+		}
+		rememberSelect.value = remember;
+		scopeSelect.value = scope;
+		confirm.disabled = keptOnlyForGroup();
+		rule.textContent = ruleText();
+		showPreview();
+	}
+
+	scopeSelect.addEventListener("change", () => {
+		scope = scopeSelect.value === "all" ? "all" : "session";
+		if (keptOnlyForGroup()) remember = "session";
+		render();
+	});
+	rememberSelect.addEventListener("change", () => {
+		remember = rememberSelect.value === "30d" ? "30d" : "session";
+		render();
+	});
+
+	function send() {
+		if (sent) return;
+		if (choice !== "deny" && keptOnlyForGroup()) return;
+		sent = true;
+		confirm.disabled = true;
+		deny.disabled = true;
+		const kept = choice !== "deny" && view.durations;
+		const note = choice === "deny" ? reason.value.trim() : "";
+		onAnswer({
+			choice,
+			scope: kept ? scope : "session",
+			remember: kept ? remember : "session",
+			...(note === "" ? {} : { reason: note }),
+		});
+	}
+
+	render();
+	return root;
+}

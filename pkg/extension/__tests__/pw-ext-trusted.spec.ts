@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import type { PwExtRequest } from "@dg/common";
+import type { ApprovalRequest } from "@/lib/background/approval";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import type { SessionControl } from "@/lib/background/session-control";
+import { DENY_REASON_CASES, withDenyReason } from "./deny-reason-cases";
 import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
 
 const SESSION = "session-1";
@@ -33,6 +35,7 @@ type Probe = { x: number; y: number; w: number; h: number; vw: number; vh: numbe
 function harness(
 	options: {
 		answer?: "allow" | "deny";
+		denyReason?: string;
 		probe?: Probe;
 		rect?: { left: number; top: number; vw: number; vh: number } | { error: string } | null;
 		withFrames?: boolean;
@@ -57,7 +60,7 @@ function harness(
 			{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault", documentId: "D0" },
 			{ frameId: PANEL, parentFrameId: TOP, url: "https://panel.example.test/add", documentId: "D5" },
 		];
-	const asked: { title: string; origin: string; lines: string[] }[] = [];
+	const asked: ApprovalRequest[] = [];
 	const injected: { func: string; target: unknown; args: unknown[] }[] = [];
 	fake.state.script = (details) => {
 		const call = details as { func: { name: string }; target: unknown; args: unknown[] };
@@ -91,12 +94,11 @@ function harness(
 		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
 		isChromium: () => true,
 		approvals: {
-			request: async (request: { title: string; origin: string; lines: string[] }) => {
+			ask: async (request) => {
 				asked.push(request);
 				options.onAsk?.();
-				return options.answer ?? "allow";
+				return { answer: options.answer ?? "allow", remember: false, ...(options.denyReason === undefined ? {} : { reason: options.denyReason }) };
 			},
-			ask: async () => ({ answer: "allow", remember: false }),
 		},
 		now: () => Date.UTC(2026, 10, 9, 15, 0),
 		runningThirdParty: async () => [],
@@ -211,6 +213,17 @@ describe("pw --ext pick with real input", () => {
 		expect(answer.ok).toBe(true);
 		expect(h.injected.find((entry) => entry.func === "pwExtTrustedProbe")?.args[0]).toBe("e57");
 		expect(h.asked.at(-1)?.title).toBe("Allow real MOUSE input on https://panel.example.test?");
+	});
+
+	it.each(DENY_REASON_CASES)("ends the refusal for $name", async ({ reason, suffix }) => {
+		const h = harness({ answer: "deny", ...withDenyReason(reason) });
+		const base =
+			"Real mouse input on https://vault.example.test was not allowed; nothing was sent. Ask the person, then run the command again.";
+
+		const answer = await h.run({ verb: "pick", target: "e4", value: "Work", trusted: true });
+
+		expect(JSON.stringify(answer)).toContain(`${JSON.stringify(`${base}${suffix}`).slice(1, -1)}"`);
+		expect(h.asked[0]?.denyText).toBe(base);
 	});
 
 	it("sends nothing when the person denies", async () => {

@@ -185,7 +185,6 @@ const AREA_SCOPE_LINES: Record<WebMcpArea, string> = {
 	mail: "Allow lets this agent list and search mail on this site until its MCP session ends. Reading a message body asks separately.",
 	"mail-body": "Allow lets this agent read message bodies on this site until its MCP session ends.",
 };
-const REMEMBER_LABEL = `Remember for ${REMEMBER_DAYS} days, for every agent session`;
 
 
 export type WebMcpDecision = { answer: ApprovalAnswer; reason?: string };
@@ -235,7 +234,8 @@ export async function requestWebMcpApproval({
 				argsLine(args),
 				scope,
 			],
-			...(grantable ? { remember: REMEMBER_LABEL, durations: true, groupAvailable: groupKey !== undefined } : {}),
+			denyText: `The user denied ${tool} in the browser.`,
+			...(grantable ? { durations: true, groupAvailable: groupKey !== undefined } : {}),
 		});
 	if (!grantable) {
 		const { answer, reason } = await ask();

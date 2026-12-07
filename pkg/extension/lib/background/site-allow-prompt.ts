@@ -5,8 +5,8 @@ import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
 import { siteOf } from "./site-key";
 
-/** groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
-export type SiteAllowRequest = { sessionId: string; siteKey: string; groupAvailable?: boolean };
+/** named is how the agent's refusal calls the site; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
+export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean };
 /** deny is a Deny click; closed, timeout and unopened say why no click came. */
 export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopened";
 /** reason is the person's typed note on a Deny. */
@@ -149,9 +149,9 @@ export function createSiteAllow({
 			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }).catch(() => undefined);
 	}
 
-	async function ask({ sessionId, siteKey }: SiteAllowRequest): Promise<SiteAllowAnswer> {
+	async function ask({ sessionId, siteKey, named }: SiteAllowRequest): Promise<SiteAllowAnswer> {
 		const groupKey = await grants?.groupKeyOf(sessionId);
-		const decision = await prompt({ sessionId, siteKey, groupAvailable: groupKey !== undefined });
+		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
 		const answer = await admit(sessionId, siteKey, decision.phi);
 		if (answer === "allow") await keep(sessionId, siteKey, decision, groupKey);

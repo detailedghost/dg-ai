@@ -2,13 +2,13 @@ import { describeError } from "@dg/common";
 import { type AnswerScope, type GrantAnswer, parseGrantAnswer } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
 
-/** remember is the label of an opt-in checkbox; with no label the page shows no checkbox. durations says duration choices are offered at all; groupAvailable says this session for 30 days has a group key to keep it under. */
+/** durations says Scope and Remember choices are offered at all; groupAvailable says this session for 30 days has a group key to keep it under; denyText is what the agent is told on a Deny, before any reason. */
 export type ApprovalRequest = {
 	title: string;
 	origin: string;
 	lines: string[];
-	remember?: string;
 	durations?: boolean;
+	denyText?: string;
 	groupAvailable?: boolean;
 };
 /** deny is a Deny click; closed is the approval window closed with no answer; unopened is a window that could not open. */
@@ -39,7 +39,7 @@ export type PopupWindowApi = {
 
 export type PopupSize = { width: number; height: number };
 
-const APPROVAL_POPUP: PopupSize = { width: 460, height: 380 };
+const APPROVAL_POPUP: PopupSize = { width: 460, height: 560 };
 
 /** Opens the extension's own prompt pages as focused popup windows. */
 export function popupWindows(api: PopupWindowApi, { width, height }: PopupSize = APPROVAL_POPUP): ApprovalWindows {
