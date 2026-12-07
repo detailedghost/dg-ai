@@ -21,7 +21,7 @@ afterEach(() => {
 	world.cleanup();
 });
 
-function writeSession(id: string, cwd = realpathSync(world.home)): void {
+function writeSession(id: string, cwd = realpathSync(world.home), friendlyName?: string): void {
 	mkdirSync(world.paths.sessionsDir, { recursive: true });
 	writeFileSync(
 		join(world.paths.sessionsDir, `${id}.json`),
@@ -30,6 +30,7 @@ function writeSession(id: string, cwd = realpathSync(world.home)): void {
 			token: `fake-token-${id}`,
 			cwd,
 			agentIdentity: "doctor-test",
+			...(friendlyName ? { friendlyName } : {}),
 		}),
 	);
 }
@@ -53,6 +54,12 @@ describe("sessionCheck", () => {
 		writeSession("one");
 		writeSession("two");
 		expect((await run({ DG_SESSION_ID: "two" })).status).toBe("ok");
+	});
+
+	test("is ok when DG_SESSION_ID holds the friendly name of a live session", async () => {
+		writeSession("one", undefined, "amber-otter");
+		writeSession("two", undefined, "teal-fox");
+		expect((await run({ DG_SESSION_ID: "teal-fox" })).status).toBe("ok");
 	});
 
 	test("warns with dg agent start when DG_SESSION_ID names a session that is not live", async () => {
