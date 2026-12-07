@@ -2,6 +2,7 @@ export type LocalSession = {
 	sessionId: string;
 	cwd: string;
 	agentIdentity: string;
+	friendlyName: string;
 	token: string;
 };
 
@@ -9,6 +10,7 @@ export type ProjectedLocalSession = {
 	sessionId: string;
 	cwd: string;
 	agentIdentity: string;
+	friendlyName: string;
 	token?: string;
 };
 
@@ -27,6 +29,7 @@ export function projectLocalSessions(
 				sessionId: session.sessionId,
 				cwd: session.cwd,
 				agentIdentity: session.agentIdentity,
+				friendlyName: session.friendlyName,
 			})),
 		};
 	}

@@ -10,6 +10,7 @@ import {
 } from "@dg/common/node";
 import type { SessionPersistence } from "./persistence";
 import { triggerAssetCleanup } from "../utils/asset-cleanup";
+import { generateFriendlyName } from "./friendly-names";
 import {
 	DEFAULT_AGENT_GONE_MS,
 	DEFAULT_CLI_REATTACH_GRACE_MS,
@@ -25,6 +26,7 @@ export type SessionRecord = {
 	token: string;
 	cwd: string;
 	agentIdentity: string;
+	friendlyName: string;
 	workset?: string;
 	role: SessionRole;
 	state: SessionState;
@@ -49,6 +51,7 @@ export type CloseReason = "cli" | "canvas" | "daemon-shutdown" | "expired";
 export type SessionRegistrySeams = {
 	now?: () => number;
 	store?: SessionPersistence;
+	random?: () => number;
 };
 
 /** Bounds how long a closed record lingers for `get()`/asset-serving distinctions before eviction. */
@@ -58,6 +61,7 @@ export class SessionRegistry extends EventEmitter {
 	private readonly sessions = new Map<string, SessionRecord>();
 	private readonly now: () => number;
 	private readonly store: SessionPersistence | undefined;
+	private readonly random: () => number;
 
 	constructor(
 		private readonly paths: DgPaths,
@@ -66,10 +70,35 @@ export class SessionRegistry extends EventEmitter {
 		super();
 		this.now = seams.now ?? Date.now;
 		this.store = seams.store;
-		for (const record of this.store?.loadSessions() ?? []) {
-			if (record.state !== "active") continue;
-			this.sessions.set(record.sessionId, { ...record, state: "active" });
+		this.random = seams.random ?? Math.random;
+		const loaded = (this.store?.loadSessions() ?? []).filter(
+			(record) => record.state === "active",
+		);
+		for (const record of loaded) {
+			if (record.friendlyName === undefined) continue;
+			this.sessions.set(record.sessionId, {
+				...record,
+				friendlyName: record.friendlyName,
+				state: "active",
+			});
 		}
+		for (const record of loaded) {
+			if (record.friendlyName !== undefined) continue;
+			const named: SessionRecord = {
+				...record,
+				friendlyName: this.newFriendlyName(),
+				state: "active",
+			};
+			this.sessions.set(record.sessionId, named);
+			this.persist(named);
+		}
+	}
+
+	private newFriendlyName(): string {
+		const taken = new Set<string>();
+		for (const record of this.sessions.values())
+			if (record.state === "active") taken.add(record.friendlyName);
+		return generateFriendlyName(taken, this.random);
 	}
 
 	private persist(record: SessionRecord): void {
@@ -83,6 +112,7 @@ export class SessionRegistry extends EventEmitter {
 			token: mintToken(),
 			cwd: realpathSync(input.cwd),
 			agentIdentity: input.agentIdentity,
+			friendlyName: this.newFriendlyName(),
 			workset: input.workset,
 			role: input.role,
 			state: "active",
@@ -256,6 +286,7 @@ export class SessionRegistry extends EventEmitter {
 			.map((record) => ({
 				sessionId: record.sessionId,
 				agentIdentity: record.agentIdentity,
+				friendlyName: record.friendlyName,
 				role: record.role,
 				presence: this.presence(record),
 				...(record.workset !== undefined ? { workset: record.workset } : {}),

@@ -49,7 +49,7 @@ export type DaemonLink = { port: number; daemonId: string };
 
 export type AdoptableSession = Pick<
 	SessionRecord,
-	"sessionId" | "token" | "agentIdentity" | "cwd"
+	"sessionId" | "token" | "agentIdentity" | "friendlyName" | "cwd"
 >;
 
 const GROUP_LABEL_LENGTH = 33;
@@ -70,8 +70,8 @@ export function groupKeyOf(cwd: string, agentIdentity: string): string {
 		.slice(0, 16);
 }
 
-export function groupLabelOf(cwd: string, agentIdentity: string): string {
-	return `${agentIdentity} · ${basename(realCwd(cwd))}`.slice(
+export function groupLabelOf(cwd: string, friendlyName: string): string {
+	return `${friendlyName} · ${basename(realCwd(cwd))}`.slice(
 		0,
 		GROUP_LABEL_LENGTH,
 	);
@@ -88,9 +88,10 @@ export function sessionAdoptPayload(
 			sessionId: record.sessionId,
 			token: record.token,
 			agentIdentity: record.agentIdentity,
+			friendlyName: record.friendlyName,
 			daemonId: link.daemonId,
 			groupKey: groupKeyOf(record.cwd, record.agentIdentity),
-			groupLabel: groupLabelOf(record.cwd, record.agentIdentity),
+			groupLabel: groupLabelOf(record.cwd, record.friendlyName),
 		},
 	} satisfies SessionAdopt);
 }

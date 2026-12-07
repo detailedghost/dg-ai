@@ -797,6 +797,7 @@ describe("POST /attach with a local page bearer", () => {
 						sessionId: other.sessionId,
 						token: other.token,
 						agentIdentity: "other",
+						friendlyName: other.friendlyName,
 					},
 				],
 			});
