@@ -7,7 +7,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { scratchDir, selfCommand, tryOpen } from "@dg/common/node";
 import { acceptanceHook, markFinal } from "./accepted";
 import { assertSavedState, type Flags, parseFlags } from "./args";
@@ -23,6 +23,7 @@ import { type WaitResult, printWait, wait, waitExitCode } from "./sentinels";
 
 const SERVER_START_MS = 10_000;
 const STALE_SENTINELS = [".selection", ".reject", ".more", ".notes", ".decision", ".url", ".claimed"];
+const LAST_DIRECTORY = "_last";
 const BOUND_LINE = /^prototype-serve: http:\/\/127\.0\.0\.1:(\d+)\//;
 
 export interface UiState {
@@ -80,16 +81,19 @@ export function loadState(name: string): UiState | undefined {
 }
 
 function lastPathFor(name: string): string {
-	return insideStateDirectory(name, ".last.json");
+	assertProtoName(name);
+	return join(stateDirectory(), LAST_DIRECTORY, `${name}.json`);
 }
 
 /** The sentinel directory of a stopped session, so its kept pick stays reachable from any cwd. */
 export function loadLastSentinelDir(name: string): string | undefined {
 	try {
 		const parsed: unknown = JSON.parse(readFileSync(lastPathFor(name), "utf8"));
-		return parsed && typeof parsed === "object" && "sentinelDir" in parsed && typeof parsed.sentinelDir === "string"
-			? parsed.sentinelDir
-			: undefined;
+		const dir =
+			parsed && typeof parsed === "object" && "sentinelDir" in parsed && typeof parsed.sentinelDir === "string"
+				? parsed.sentinelDir
+				: undefined;
+		return dir && existsSync(sentinelPaths(dir).claimed) ? dir : undefined;
 	} catch {
 		return undefined;
 	}
@@ -182,8 +186,12 @@ function stopSession(state: UiState): void {
 	for (const path of [statePathFor(state.name), state.htmlPath])
 		rmSync(path, { force: true });
 	clearSentinels(state.sentinelDir, ".claimed");
+	const pointer = lastPathFor(state.name);
+	rmSync(pointer, { force: true });
+	if (!existsSync(sentinelPaths(state.sentinelDir).claimed)) return;
+	mkdirSync(dirname(pointer), { recursive: true });
 	writeFileSync(
-		lastPathFor(state.name),
+		pointer,
 		`${JSON.stringify({ sentinelDir: state.sentinelDir })}\n`,
 	);
 }
@@ -284,9 +292,9 @@ export async function runUi(argv: string[]): Promise<number> {
 			round: (existing.round ?? 1) + 1,
 		};
 		saveState(state);
+		writeFileSync(existing.htmlPath, html);
 		bumpReloadToken(existing.sentinelDir);
 		clearSentinels(existing.sentinelDir);
-		writeFileSync(existing.htmlPath, html);
 	} else {
 		state = await startSession(key, html, flags, described);
 	}

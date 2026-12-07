@@ -196,6 +196,64 @@ describe("prototype ui", () => {
 		});
 	});
 
+	test("status ignores a kept pick pointer whose claim is gone and falls back to the cwd sentinels", async () => {
+		const reaped = join(root, "reaped");
+		mkdirSync(reaped, { recursive: true });
+		const pointers = join(scratch, "prototype-ui", "_last");
+		mkdirSync(pointers, { recursive: true });
+		writeFileSync(
+			join(pointers, "ghost.json"),
+			`${JSON.stringify({ sentinelDir: reaped })}\n`,
+		);
+		expect((await cli(["status", "ghost"]).done).stdout).toBe("pending\n");
+	});
+
+	test("a stop without a claimed decision leaves no kept pick pointer behind", async () => {
+		const run = cli([
+			"ui",
+			manifest("idle"),
+			"--no-open",
+			`--port=${port()}`,
+			"--timeout=30",
+		]);
+		const session = await sessionFor("idle");
+		await cli(["stop", "idle"]).done;
+		expect(await exited(session.pid)).toBe(true);
+		run.proc.kill();
+		await run.done;
+		expect(existsSync(join(scratch, "prototype-ui", "_last", "idle.json"))).toBe(
+			false,
+		);
+	});
+
+	test("a chain named <name>.last does not clobber the kept pick of <name>", async () => {
+		const first = cli([
+			"ui",
+			manifest("solo"),
+			"--no-open",
+			`--port=${port()}`,
+			"--timeout=30",
+		]);
+		const session = await sessionFor("solo");
+		await decide(session.port, { action: "confirm", variant: "B", notes: "" });
+		await first.done;
+		const other = cli([
+			"ui",
+			manifest("solo-last", "solo.last"),
+			"--no-open",
+			`--port=${port()}`,
+			"--timeout=30",
+		]);
+		const otherSession = await sessionFor("solo.last");
+		expect((await cli(["status", "solo"], session.cwd).done).stdout).toBe(
+			"B\n",
+		);
+		await cli(["stop", "solo.last"]).done;
+		expect(await exited(otherSession.pid)).toBe(true);
+		other.proc.kill();
+		await other.done;
+	});
+
 	test("a reject keeps the server for the next round, which reuses it and clears stale decisions", async () => {
 		const first = cli([
 			"ui",
