@@ -269,15 +269,15 @@ describe("the Outlook calendar tools", () => {
 			]);
 		});
 
-		it("creates an all-day event from local midnight of the given dates", async () => {
+		it("creates an all-day event on whole UTC days, so the server does not widen it", async () => {
 			const { run, sent } = setup({ CreateItem: created });
 
 			await run("dg_outlook_calendar_create", { subject: "Off", start: "2026-12-24", end: "2026-12-25", isAllDay: true });
 
 			expect((sent[0]?.body.Items as Record<string, unknown>[])[0]).toMatchObject({
 				IsAllDayEvent: true,
-				Start: localMidnight(2026, 12, 24),
-				End: localMidnight(2026, 12, 25),
+				Start: "2026-12-24T00:00:00.000Z",
+				End: "2026-12-25T00:00:00.000Z",
 			});
 		});
 
@@ -336,6 +336,15 @@ describe("the Outlook calendar tools", () => {
 				"RequiredAttendees",
 				"IsAllDayEvent",
 			]);
+		});
+
+		it("moves an all-day event on whole UTC days", async () => {
+			const { run, sent } = setup();
+
+			await run("dg_outlook_calendar_update", { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29" });
+
+			const updates = (sent[0]?.body.ItemChanges as { Updates: { Item: Record<string, unknown> }[] }[])[0]?.Updates ?? [];
+			expect(updates.map((update) => update.Item.Start ?? update.Item.End)).toEqual(["2026-12-28T00:00:00.000Z", "2026-12-29T00:00:00.000Z"]);
 		});
 
 		it("refuses an update that changes nothing", async () => {

@@ -50,23 +50,23 @@ const localMidnight = (value: string) => {
 	return new Date(year, month - 1, day).getTime();
 };
 
-function instant(args: Args, name: string): string {
+function instant(args: Args, name: string, localDay = false): string {
 	const value = args[name];
 	const valid = typeof value === "string" && ISO.test(value) && isRealDay(value);
-	const time = !valid ? Number.NaN : value.length === 10 ? localMidnight(value) : Date.parse(value);
+	const time = !valid ? Number.NaN : localDay && value.length === 10 ? localMidnight(value) : Date.parse(value);
 	if (Number.isNaN(time)) throw new Error(`${name} must be an ISO date or date-time.`);
 	return new Date(time).toISOString();
 }
 
-function intervalOf(args: Args): { start: string; end: string } {
-	const start = instant(args, "start");
-	const end = instant(args, "end");
+function intervalOf(args: Args, localDay = false): { start: string; end: string } {
+	const start = instant(args, "start", localDay);
+	const end = instant(args, "end", localDay);
 	if (Date.parse(end) <= Date.parse(start)) throw new Error("end must be after start.");
 	return { start, end };
 }
 
 function rangeOf(args: Args): { start: string; end: string } {
-	const range = intervalOf(args);
+	const range = intervalOf(args, true);
 	if ((Date.parse(range.end) - Date.parse(range.start)) / DAY_MS > MAX_RANGE_DAYS)
 		throw new Error(`The range must not exceed ${MAX_RANGE_DAYS} days.`);
 	return range;
@@ -140,13 +140,14 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 		default: DEFAULT_LIMIT,
 		description: `How many events to return, 1 to ${MAX_LIMIT}.`,
 	};
-	const dateSchema = (what: string) => ({ type: "string", description: `${what}, an ISO date (2026-12-07), which means local midnight, or date-time (2026-12-07T15:00:00Z).` });
+	const dateSchema = (what: string) => ({ type: "string", description: `${what}, an ISO date (2026-12-07) or date-time (2026-12-07T15:00:00Z).` });
+	const rangeDateSchema = (what: string) => ({ type: "string", description: `${what}, an ISO date (2026-12-07), which means local midnight, or date-time (2026-12-07T15:00:00Z).` });
 	const calendarSchema = {
 		type: "string",
 		minLength: 1,
 		description: "The exact name of a calendar other than the default one.",
 	};
-	const rangeSchema = { start: dateSchema("Start of the range"), end: dateSchema("End of the range, at most 366 days after the start"), calendar: calendarSchema };
+	const rangeSchema = { start: rangeDateSchema("Start of the range"), end: rangeDateSchema("End of the range, at most 366 days after the start"), calendar: calendarSchema };
 	const idSchema = { type: "string", minLength: 1, description: "The OWA event id, from dg_outlook_calendar_list or dg_outlook_calendar_search." };
 	const attendeesSchema = {
 		type: "array",
@@ -240,7 +241,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 					subject: { type: "string", minLength: 1 },
 					start: dateSchema("Start"),
 					end: dateSchema("End"),
-					isAllDay: { type: "boolean", default: false, description: "An all-day event; give start and end as dates." },
+					isAllDay: { type: "boolean", default: false, description: "An all-day event; give start and end as dates. Its days are UTC days." },
 					location: { type: "string" },
 					body: { type: "string", description: "Plain text; markup is sent as text." },
 					attendees: attendeesSchema,
