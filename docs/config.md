@@ -45,6 +45,12 @@ default.
 | `plugins.<name>.fail_closed` | boolean | `false` | Makes a crash or a timeout of an external hook plugin block the tool call. The block message names the plugin and this key. `false` lets the tool call go on, as before. A plugin that is not approved, or an approval key that dg cannot read because the daemon is down, never blocks: the run prints the reason and exits 1, whatever this key says. |
 | `plugins.<name>.allow_remote` | boolean | `false` | Lets a plugin whose manifest says `remote = true` connect to a remote URL. Both must be set. |
 | `plugins.<name>.settings` | table | empty | The plugin's own settings. The standup skill reads `plugins.standup.settings.outlook_host`, the host of your Outlook calendar, such as `outlook.example.com`. |
+| `plugins.clockout.settings.api_key` | credential | none | Your Clockify API key, as a credential reference. Required by every `dg clockout` subcommand except `week`. |
+| `plugins.clockout.settings.workspace_id` | string | your active workspace | The Clockify workspace to use. Empty means the active workspace from `GET /user`. |
+| `plugins.clockout.settings.region` | string | empty | A Clockify regional subdomain, such as `<region>`, for `https://<region>.clockify.me`. Only lowercase letters, digits and hyphens are allowed. Empty means `https://api.clockify.me`. |
+| `plugins.clockout.settings.time_zone` | string | the system zone | An IANA time zone that sets the week, the 09:00 start and the entry dates. `dg clockout --time-zone <IANA>` overrides it. |
+| `plugins.clockout.settings.default_project` | string | none | A project name that `dg clockout inspect` always lists, with its active tasks. |
+| `plugins.clockout.settings.outlook_host` | string | `plugins.standup.settings.outlook_host` | The host of your Outlook calendar. The clockout skill reads it; the CLI does not. |
 | `meta.migrated` | table | empty | Written by dg: each old config file that moved into this file, with its sha256. Do not edit it. |
 
 An example:
@@ -100,6 +106,13 @@ Store the value first, then point the field at it:
 ```sh
 dg credentials set example-token
 dg config set plugins.example.settings.token --credential example-token
+```
+
+To set up `dg clockout`, store your Clockify API key and point the setting at it:
+
+```sh
+dg credentials set <credential-name>
+dg config set plugins.clockout.settings.api_key --credential <credential-name>
 ```
 
 These fields are secret fields:

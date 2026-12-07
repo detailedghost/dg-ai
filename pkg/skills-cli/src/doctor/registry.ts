@@ -16,6 +16,7 @@ import { erdChecks } from "../erd/doctor";
 import { fileChecks } from "../file/doctor";
 import { formatChecks } from "../format/doctor";
 import { standupChecks } from "../standup/doctor";
+import { clockoutChecks } from "../clockout/doctor";
 import { hooksChecks } from "../hooks/doctor";
 import { inboxChecks } from "../inbox/doctor";
 import { cleanChecks } from "../install/clean-doctor";
@@ -91,6 +92,7 @@ export const DOCTOR_REGISTRY: DoctorRegistry = {
 	sniff: sniffChecks,
 	format: formatChecks,
 	standup: standupChecks,
+	clockout: clockoutChecks,
 	plugin: pluginChecks,
 	skill: skillChecks,
 	ssms: ssmsChecks,

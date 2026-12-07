@@ -198,6 +198,24 @@ is `copyToClipboard` in `@dg/common/node`:
 `dg standup [--date YYYY-MM-DD]` prints `{date, title, previous}` as JSON. `previous` is the workday
 before `date`: Friday for a Monday.
 
+`dg clockout` builds and guards a weekly Clockify timesheet. Every subcommand prints JSON. Put
+`--time-zone <IANA>` before the subcommand.
+
+| Subcommand | What it does |
+| --- | --- |
+| `week [--today YYYY-MM-DD]` | Prints the last completed Monday-Friday week. It needs no credential. |
+| `inspect [--week YYYY-MM-DD] [--history-days 0-93]` | Prints the week's entries, the projects seen in history plus `default_project` with their active tasks, and history patterns. History defaults to 90 days. |
+| `preview --plan FILE` | Resolves project and task names, schedules each entry from 09:00 local or after the last entry that day, and fails unless every weekday totals exactly 8h with existing entries counted. |
+| `apply --plan FILE --confirm` | Runs the preview guard on live data, creates the entries, then verifies. A failure midway prints `created` and `remaining`, exits 1 and deletes nothing. |
+| `verify --week YYYY-MM-DD` | Prints `days`, `totalHours` and `exact`. |
+| `submit --week YYYY-MM-DD --confirm` | Verifies an exact week, refuses when a pending or approved request exists for that week, then submits it. |
+
+The plan is `{ weekStart, timeZone?, entries: [{ date, project, task?, description?, minutes }] }`
+with names, never ids. `apply` and `submit` do nothing without `--confirm`. A running timer that
+started on or before the week's last day blocks the week. The client sends the key only in the
+`X-Api-Key` header, refuses redirects, retries GETs a bounded number of times, never retries a POST,
+and builds errors from the status and a path template only. Settings are in [config](config.md).
+
 Scratch/state tool and bucket directories use mode `0700`; proxy transcripts
 use exclusive creation with mode `0600` before any backend starts. On POSIX,
 foreign-owned or group/other-writable roots and managed descendants fail closed;
