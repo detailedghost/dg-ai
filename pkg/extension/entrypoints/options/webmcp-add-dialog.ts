@@ -140,7 +140,7 @@ export function createAddDialog(
 				const header = parseWebMcpMetadata(code);
 				headerName = header.name;
 				const next = header.matches.join("\n");
-				if (next !== "" && (sites.value.trim() === "" || sites.value === filled)) {
+				if (sites.value.trim() === "" || sites.value === filled) {
 					sites.value = next;
 					filled = next;
 				}
@@ -245,13 +245,18 @@ export function createAddDialog(
 			detail.append(element(doc, "dt", "", term), cell);
 		};
 		const tools = element(doc, "span");
-		const declared = declaredTools(fetched.matches, fetched.code);
-		if (declared.length === 0) tools.textContent = "No dg_ tool names found in the code.";
-		for (const view of declared) {
-			const line = element(doc, "div");
-			line.append(element(doc, "code", "", view.name), doc.createTextNode(" "), classBadge(doc, view.cls));
-			tools.appendChild(line);
-		}
+		const showTools = (): void => {
+			const declared = declaredTools(lines(sites.value), fetched.code);
+			tools.replaceChildren();
+			if (declared.length === 0) tools.textContent = "No dg_ tool names found in the code.";
+			for (const view of declared) {
+				const line = element(doc, "div");
+				line.append(element(doc, "code", "", view.name), doc.createTextNode(" "), classBadge(doc, view.cls));
+				tools.appendChild(line);
+			}
+		};
+		showTools();
+		sites.addEventListener("input", showTools);
 		row("Fetched from", fetched.fetchedFrom, "mono");
 		row("Size", sizeLabel(fetched.bytes));
 		row("sha256", fetched.sha256, "mono");

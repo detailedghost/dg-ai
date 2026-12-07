@@ -40,7 +40,9 @@ function builtInTools(id: string): WebMcpToolView[] {
 function originsOf(matches: readonly string[]): string[] {
 	return matches.flatMap((match) => {
 		const found = PATTERN.exec(match);
-		return found ? [`${found[1]}://${found[3]}`] : [];
+		if (!found) return [];
+		const origin = `${found[1]}://${found[3]}`;
+		return found[2] ? [origin, `${found[1]}://x.${found[3]}`] : [origin];
 	});
 }
 

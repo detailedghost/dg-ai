@@ -408,6 +408,31 @@ describe("Web MCP section, add dialog races", () => {
 		expect(ctx.q<HTMLTextAreaElement>("[data-webmcp-sites]").value).toBe("https://www.example.test/*");
 	});
 
+	it("clears sites from the previous file when the next file has no header", async () => {
+		const ctx = await mount();
+		await ctx.click(ctx.q('[data-testid="add-open"]'));
+		await ctx.click(ctx.q('[data-testid="add-file"]'));
+		const input = ctx.q<HTMLInputElement>('input[type="file"]');
+		for (const code of [CODE, "registerTool({});"]) {
+			Object.defineProperty(input, "files", { value: [{ name: "clip.js", text: async () => code }], configurable: true });
+			change(ctx, input, "change");
+			await settle();
+		}
+		expect(ctx.q<HTMLTextAreaElement>("[data-webmcp-sites]").value).toBe("");
+	});
+
+	it("recomputes the approval badges when the sites of a fetched script change", async () => {
+		const code = `registerTool({ name: "dg_outlook_list" });`;
+		const ctx = await mount({ seams: { fetchLink: async () => ({ ...FETCHED, code, matches: ["https://example.test/*"], tools: ["dg_outlook_list"], sha256: await sha(code) }) } });
+		await addByLink(ctx);
+		const badges = () => ctx.q<HTMLElement>('[data-testid="link-review"]').textContent ?? "";
+		const before = badges();
+		const sites = ctx.q<HTMLTextAreaElement>('[aria-label="Sites"]');
+		sites.value = "https://outlook.office.com/*";
+		sites.dispatchEvent(new (ctx.window as unknown as { Event: typeof Event }).Event("input"));
+		expect(badges()).not.toBe(before);
+	});
+
 	it("keeps sites the person typed when another file is chosen", async () => {
 		const ctx = await mount();
 		await ctx.click(ctx.q('[data-testid="add-open"]'));
