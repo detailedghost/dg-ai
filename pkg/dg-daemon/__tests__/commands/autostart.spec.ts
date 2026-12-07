@@ -465,6 +465,17 @@ describe("dg autostart install without a systemd user manager", () => {
 		expect(xml).toContain(`env DG_HOME=${paths.legacyHome} "XDG_DATA_HOME=/data dir" XDG_CACHE_HOME=/cache `);
 	});
 
+	it("refuses an XDG value holding a control character before it writes the unmanaged WSL task", async () => {
+		setEnv("WSL_DISTRO_NAME", "Ubuntu");
+		replies = (argv) => (argv[0] === "wslpath" ? { code: 0, stdout: "C:\\x\\task.xml\n" } : noBus(argv));
+		const deps = makeDeps({
+			env: { DG_HOME: paths.legacyHome, WSL_DISTRO_NAME: "Ubuntu", XDG_DATA_HOME: "/x\n/y" },
+		});
+
+		await expect(cmdAutostartInstall(deps, starter().start)).rejects.toThrow("control character");
+		expect(written.some((entry) => entry.path.endsWith("dg-daemon-wsl.task.xml"))).toBe(false);
+	});
+
 	it("removes the WSL task file and exits 1 when schtasks fails, and starts nothing", async () => {
 		setEnv("WSL_DISTRO_NAME", "Ubuntu");
 		replies = (argv) =>
