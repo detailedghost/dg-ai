@@ -244,7 +244,7 @@ export async function runUi(argv: string[]): Promise<number> {
 		state = { ...existing, ...described, series: flags.series };
 		saveState(state);
 	} else {
-		state = await startSession(key, html, flags, described, existing?.port);
+		state = await startSession(key, html, flags, described);
 	}
 	return waitSession(state, flags.timeoutSec);
 }
@@ -254,7 +254,6 @@ async function startSession(
 	html: string,
 	flags: Flags,
 	described: Described,
-	previousPort?: number,
 ): Promise<UiState> {
 	const cwd = pinCwd();
 	mkdirSync(cwd, { recursive: true });
@@ -282,12 +281,7 @@ async function startSession(
 		...described,
 	};
 	saveState(state);
-	const url = `http://127.0.0.1:${port}/`;
-	if (!flags.noOpen && port === previousPort)
-		process.stderr.write(
-			`prototype: reusing the open tab on ${url}; it reloads in place\n`,
-		);
-	else if (!flags.noOpen && !(await tryOpen(url)))
+	if (!flags.noOpen && !(await tryOpen(`http://127.0.0.1:${port}/`)))
 		process.stderr.write(
 			"prototype: warning: failed to auto-open the browser (continuing anyway)\n",
 		);

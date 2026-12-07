@@ -522,29 +522,57 @@ describe("prototype ui", () => {
 		if (session) expect(await exited(session.pid)).toBe(true);
 	});
 
-	test("a restart on the port of an idle-expired session opens no second tab", async () => {
+	function fakeOpener() {
 		const bin = join(root, "bin");
 		const log = join(root, "opens.log");
 		mkdirSync(bin, { recursive: true });
 		writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" >> "${log}"\n`, {
 			mode: 0o755,
 		});
-		const opener = {
+		rmSync(log, { force: true });
+		const env = {
 			PATH: `${bin}:${process.env.PATH}`,
 			PROTOTYPE_UI_NO_OPEN: undefined,
 			WSL_DISTRO_NAME: undefined,
 		};
-		const fixedPort = `--port=${port()}`;
-		const args = ["ui", manifest("reopen"), fixedPort, "--timeout=1"];
-		const first = await cli(args, outside, opener).done;
-		expect(first.exitCode).toBe(124);
-		const opened = () => readFileSync(log, "utf8").trim().split("\n");
+		const opened = () =>
+			existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+		return { env, opened };
+	}
+
+	test("a first run opens the page once", async () => {
+		const { env: opener, opened } = fakeOpener();
+		const result = await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		expect(result.exitCode).toBe(124);
 		expect(opened()).toHaveLength(1);
+	});
+
+	test("a restart after the idle limit opens the page again, even on the same port", async () => {
+		const { env: opener, opened } = fakeOpener();
+		const args = ["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"];
+		await cli(args, outside, opener).done;
 		const session = readState("reopen");
 		if (session) expect(await exited(session.pid)).toBe(true);
-		const second = await cli(args, outside, opener).done;
-		expect(second.exitCode).toBe(124);
-		expect(opened()).toHaveLength(1);
+		await cli(args, outside, opener).done;
+		expect(opened()).toHaveLength(2);
+	});
+
+	test("a restart on a new port opens the page again", async () => {
+		const { env: opener, opened } = fakeOpener();
+		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		const session = readState("reopen");
+		if (session) expect(await exited(session.pid)).toBe(true);
+		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		expect(opened()).toHaveLength(2);
+	});
+
+	test("--no-open and PROTOTYPE_UI_NO_OPEN open nothing", async () => {
+		const { env: opener, opened } = fakeOpener();
+		await cli(["ui", manifest("reopen"), "--no-open", `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		const session = readState("reopen");
+		if (session) expect(await exited(session.pid)).toBe(true);
+		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, { ...opener, PROTOTYPE_UI_NO_OPEN: "1" }).done;
+		expect(opened()).toHaveLength(0);
 	});
 
 	test("a session started with --sign-in and --state forwards both on wait and exits 75 for a skipped fingerprint", async () => {
