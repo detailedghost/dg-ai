@@ -15,12 +15,13 @@ const EMPTY_STDIN = new Uint8Array(0);
 let dgHome: string;
 let paths: DgPaths;
 
-function registerSessionFile(sessionId: string, agentIdentity: string): void {
+function registerSessionFile(sessionId: string, agentIdentity: string, friendlyName?: string): void {
 	writeSessionToken(paths, sessionId, {
 		sessionId,
 		token: `token-${sessionId}`,
 		cwd: process.cwd(),
 		agentIdentity,
+		...(friendlyName === undefined ? {} : { friendlyName }),
 	});
 }
 
@@ -153,6 +154,21 @@ describe("memory write", () => {
 		const written = await runCli(dgHome, UNUSED_PORT, [
 			"-s",
 			"sess-beta",
+			"memory",
+			"write",
+			"one",
+			"body",
+		]);
+		const full = await memory(["read", written.stdout.trim(), "--full"]);
+
+		expect(JSON.parse(full.stdout).agentIdentity).toBe("beta");
+	});
+
+	it("records under the identity of the session the caller named by friendly name", async () => {
+		registerSessionFile("sess-beta", "beta", "amber-otter");
+		const written = await runCli(dgHome, UNUSED_PORT, [
+			"-s",
+			"amber-otter",
 			"memory",
 			"write",
 			"one",

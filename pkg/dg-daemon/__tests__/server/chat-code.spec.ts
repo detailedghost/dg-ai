@@ -225,6 +225,7 @@ describe("POST /chat/exchange", () => {
 			sessionId: session.sessionId,
 			token: session.token,
 			agentIdentity: session.agentIdentity,
+			friendlyName: session.friendlyName,
 		});
 		expect(second.status).toBe(404);
 	});

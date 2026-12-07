@@ -1108,6 +1108,22 @@ test("a socket that opens is relayed to the chat page as connected", async () =>
 	});
 });
 
+test("the connection change names a paired session by its friendly name", async () => {
+	const { api, sendMessage } = makeBrowserApi();
+	const socket = makeFakeSocket();
+	registerDaemonLink({ browserApi: api, openSocket: () => socket });
+	await adoptBootstrap(makeBootstrap({ friendlyName: "amber-otter" }));
+
+	socket.dispatch("open");
+	await settle();
+
+	expect(sendMessage).toHaveBeenCalledWith(
+		expect.objectContaining({
+			sessions: [expect.objectContaining({ sessionId: makeBootstrap().sessionId, agentIdentity: "amber-otter" })],
+		}),
+	);
+});
+
 async function inboxRelay({ confirm = true, deferred = false } = {}) {
 	const { api, getOnMessage, sendMessage } = makeBrowserApi();
 	const socket = makeFakeSocket();

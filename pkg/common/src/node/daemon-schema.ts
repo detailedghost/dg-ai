@@ -466,6 +466,10 @@ function createV15DropChannelReview(db: Database): void {
 	db.run("DROP TABLE IF EXISTS channel_review_state");
 }
 
+function createV16SessionFriendlyName(db: Database): void {
+	addColumn(db, "sessions", "friendly_name", "TEXT");
+}
+
 const CHANNEL_REVIEW_SCHEMA_VERSION = 12;
 
 export const SCHEMA_STEPS: MigrationStep[] = [
@@ -484,6 +488,7 @@ export const SCHEMA_STEPS: MigrationStep[] = [
 	{ version: 13, run: createV13DropAwaitingAgent },
 	{ version: 14, run: createV14ScheduledMove },
 	{ version: 15, run: createV15DropChannelReview },
+	{ version: 16, run: createV16SessionFriendlyName },
 ];
 
 export const CURRENT_SCHEMA_VERSION =

@@ -617,6 +617,7 @@ function createSessionResponse(
 		sessionId: record.sessionId,
 		token: record.token,
 		agentIdentity: record.agentIdentity,
+		friendlyName: record.friendlyName,
 		extensionLinked,
 	});
 }
@@ -682,6 +683,7 @@ async function handleLocalAttach(
 				sessionId: match.sessionId,
 				token: match.token,
 				agentIdentity: match.agentIdentity,
+				friendlyName: match.friendlyName,
 			},
 		],
 	});
@@ -791,6 +793,7 @@ async function handleChatCodeExchange(
 		sessionId: record.sessionId,
 		token: record.token,
 		agentIdentity: record.agentIdentity,
+		friendlyName: record.friendlyName,
 	});
 }
 
@@ -851,6 +854,7 @@ function handleLocalSessions(
 				token: record.token,
 				cwd: record.cwd,
 				agentIdentity: record.agentIdentity,
+				friendlyName: record.friendlyName,
 			},
 		];
 	});

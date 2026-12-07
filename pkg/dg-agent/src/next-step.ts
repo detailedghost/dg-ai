@@ -1,12 +1,13 @@
-import type { SessionBootstrap } from "@dg/common";
+import { agentDisplayName, type SessionBootstrap } from "@dg/common";
 
 const SESSION_ID_PREFIX = 8;
 
 export function startNotice(
-	{ agentIdentity, sessionId }: Pick<SessionBootstrap, "agentIdentity" | "sessionId">,
+	session: Pick<SessionBootstrap, "agentIdentity" | "friendlyName" | "sessionId">,
 	extensionLinked: boolean,
 ): string {
+	const { sessionId } = session;
 	return extensionLinked
-		? `Paired ${agentIdentity} (${sessionId.slice(0, SESSION_ID_PREFIX)}) with the browser extension.`
+		? `Paired ${agentDisplayName(session)} (${sessionId.slice(0, SESSION_ID_PREFIX)}) with the browser extension.`
 		: "No browser extension is connected. Install it with: dg install";
 }

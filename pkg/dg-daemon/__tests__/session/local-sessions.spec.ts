@@ -8,12 +8,14 @@ const sessions = [
 		sessionId: "alpha",
 		cwd: "/work/alpha",
 		agentIdentity: "claude",
+		friendlyName: "amber-otter",
 		token: TOKEN,
 	},
 	{
 		sessionId: "beta",
 		cwd: "/work/beta",
 		agentIdentity: "reviewer",
+		friendlyName: "teal-fox",
 		token: "fixture-other-token-value",
 	},
 ];
@@ -23,8 +25,8 @@ describe("projectLocalSessions", () => {
 		const projected = projectLocalSessions(sessions, null);
 		expect(projected.status).toBe(200);
 		expect(projected.sessions).toEqual([
-			{ sessionId: "alpha", cwd: "/work/alpha", agentIdentity: "claude" },
-			{ sessionId: "beta", cwd: "/work/beta", agentIdentity: "reviewer" },
+			{ sessionId: "alpha", cwd: "/work/alpha", agentIdentity: "claude", friendlyName: "amber-otter" },
+			{ sessionId: "beta", cwd: "/work/beta", agentIdentity: "reviewer", friendlyName: "teal-fox" },
 		]);
 		expect(JSON.stringify(projected)).not.toContain(TOKEN);
 	});

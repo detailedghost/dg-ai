@@ -6,6 +6,7 @@ export type PersistedSession = {
 	token: string;
 	cwd: string;
 	agentIdentity: string;
+	friendlyName?: string;
 	workset?: string;
 	role: SessionRole;
 	state: "active" | "closed" | "archived";

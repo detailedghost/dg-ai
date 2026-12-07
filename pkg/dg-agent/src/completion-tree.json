@@ -797,7 +797,7 @@
 				"--session",
 				"-s"
 			],
-			"description": "session id (otherwise resolve the sole realpath-matching cwd session)",
+			"description": "session id or friendly name (otherwise resolve the sole realpath-matching cwd session)",
 			"value": "any"
 		}
 	]

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+	agentDisplayName,
 	type AnyRelayFeature,
 	authorizeFrame,
 	CHAT_FRAME_TYPES,
@@ -628,6 +629,20 @@ describe("validateChatFrame — session-pending nests the new session's credenti
 });
 
 describe("validateChatFrame — session-list SessionSummary entries", () => {
+	it("accepts a summary entry carrying a friendly name", () => {
+		const frame = buildSessionListFrame({
+			sessions: [buildSessionSummary({ friendlyName: "amber-otter" })],
+		});
+		expect(() => validateChatFrame(frame)).not.toThrow();
+	});
+
+	it.each(["", 7])("rejects a summary entry whose friendly name is %p", (friendlyName) => {
+		const frame = buildSessionListFrame({
+			sessions: [buildSessionSummary({ friendlyName })],
+		});
+		expect(() => validateChatFrame(frame)).toThrow();
+	});
+
 	it("accepts a summary entry carrying an optional workset label", () => {
 		const frame = buildSessionListFrame({
 			sessions: [
@@ -1167,11 +1182,30 @@ describe("tryValidateSessionBootstrap", () => {
 		expect(tryValidateSessionBootstrap(bootstrap)).toEqual(bootstrap);
 	});
 
+	it("keeps a friendly name on a valid bootstrap", () => {
+		const named = { ...bootstrap, friendlyName: "amber-otter" };
+		expect(tryValidateSessionBootstrap(named)).toEqual(named);
+	});
+
+	it.each(["", 7])("rejects a bootstrap whose friendly name is %p", (friendlyName) => {
+		expect(tryValidateSessionBootstrap({ ...bootstrap, friendlyName })).toBeUndefined();
+	});
+
 	it("returns undefined instead of throwing for an invalid bootstrap", () => {
 		expect(
 			tryValidateSessionBootstrap({ ...bootstrap, token: "" }),
 		).toBeUndefined();
 		expect(tryValidateSessionBootstrap("nope")).toBeUndefined();
+	});
+});
+
+describe("agentDisplayName", () => {
+	it("prefers the friendly name", () => {
+		expect(agentDisplayName({ agentIdentity: "claude", friendlyName: "amber-otter" })).toBe("amber-otter");
+	});
+
+	it("falls back to the agent identity", () => {
+		expect(agentDisplayName({ agentIdentity: "claude" })).toBe("claude");
 	});
 });
 

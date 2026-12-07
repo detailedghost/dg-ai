@@ -2234,16 +2234,17 @@ export class ChatStore extends EventEmitter implements SessionPersistence {
 		this.#withImmediateTransaction(() => {
 			this.db.run(
 				`INSERT INTO sessions (
-					id, workset, role, created_at, cwd, agent_identity, state,
+					id, workset, role, created_at, cwd, agent_identity, friendly_name, state,
 					cli_attached, created_at_ms, last_activity_at,
 					cli_quiet_since, cli_detached_at, closed_at,
 					token_ciphertext, token_iv, token_tag
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT(id) DO UPDATE SET
 					workset = excluded.workset,
 					role = excluded.role,
 					cwd = excluded.cwd,
 					agent_identity = excluded.agent_identity,
+					friendly_name = COALESCE(excluded.friendly_name, sessions.friendly_name),
 					state = excluded.state,
 					cli_attached = excluded.cli_attached,
 					created_at_ms = excluded.created_at_ms,
@@ -2261,6 +2262,7 @@ export class ChatStore extends EventEmitter implements SessionPersistence {
 					createdAt,
 					record.cwd,
 					record.agentIdentity,
+					record.friendlyName ?? null,
 					record.state,
 					record.cliAttached ? 1 : 0,
 					record.createdAt,
@@ -2279,7 +2281,7 @@ export class ChatStore extends EventEmitter implements SessionPersistence {
 	loadSessions(): PersistedSession[] {
 		const rows = this.db
 			.query(
-				`SELECT id, workset, role, cwd, agent_identity, state,
+				`SELECT id, workset, role, cwd, agent_identity, friendly_name, state,
 					cli_attached, created_at_ms, last_activity_at,
 					cli_quiet_since, cli_detached_at, closed_at,
 					token_ciphertext, token_iv, token_tag
@@ -2292,6 +2294,7 @@ export class ChatStore extends EventEmitter implements SessionPersistence {
 			role: string | null;
 			cwd: string | null;
 			agent_identity: string | null;
+			friendly_name: string | null;
 			state: string;
 			cli_attached: number;
 			created_at_ms: number | null;
@@ -2322,6 +2325,7 @@ export class ChatStore extends EventEmitter implements SessionPersistence {
 					token,
 					cwd: row.cwd,
 					agentIdentity: row.agent_identity,
+					...(row.friendly_name ? { friendlyName: row.friendly_name } : {}),
 					...(row.workset ? { workset: row.workset } : {}),
 					role: row.role,
 					state: "active",

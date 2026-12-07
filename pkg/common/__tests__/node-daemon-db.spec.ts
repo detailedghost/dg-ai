@@ -48,8 +48,9 @@ describe("openDaemonDatabase", () => {
 
 	test("creates a sessions table without awaiting_agent on a fresh database", () => {
 		const db = openDaemonDatabase(freshPaths());
-		expect(CURRENT_SCHEMA_VERSION).toBe(15);
+		expect(CURRENT_SCHEMA_VERSION).toBe(16);
 		expect(sessionColumns(db)).not.toContain("awaiting_agent");
+		expect(sessionColumns(db)).toContain("friendly_name");
 		db.close(true);
 	});
 
@@ -66,6 +67,20 @@ describe("openDaemonDatabase", () => {
 		expect(readSchemaVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
 		expect(sessionColumns(db)).not.toContain("awaiting_agent");
 		expect(db.query("SELECT count(*) AS n FROM sessions WHERE id = ?").get("session-kept")).toEqual({ n: 1 });
+		db.close(true);
+	});
+
+	test("adds friendly_name to a schema-15 database and keeps its rows", () => {
+		const paths = freshPaths();
+		mkdirSync(paths.daemonDir, { recursive: true });
+		const old = new Database(paths.dbPath, { strict: true, create: true });
+		runMigrations(old, SCHEMA_STEPS.filter(step => step.version <= 15));
+		old.run("INSERT INTO sessions (id, created_at) VALUES (?, ?)", ["session-kept", "2026-01-01T00:00:00.000Z"]);
+		old.close(true);
+
+		const db = openDaemonDatabase(paths);
+		expect(sessionColumns(db)).toContain("friendly_name");
+		expect(db.query("SELECT friendly_name FROM sessions WHERE id = ?").get("session-kept")).toEqual({ friendly_name: null });
 		db.close(true);
 	});
 

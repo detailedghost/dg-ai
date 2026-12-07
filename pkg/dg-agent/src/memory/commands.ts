@@ -4,6 +4,7 @@ import {
 	parseNonNegativeInteger,
 } from "@dg/common";
 import {
+	findSessionByRef,
 	readCappedStdin,
 	readSessionFiles,
 	readSessionIdentities,
@@ -27,6 +28,7 @@ function knownSessions(sessionsDir: string): {
 	sessionId: string;
 	cwd: string;
 	agentIdentity: string;
+	friendlyName?: string;
 }[] {
 	const files = readSessionFiles(sessionsDir);
 	const fromDb = readSessionIdentities(resolveDgPaths().dbPath).filter(
@@ -44,7 +46,7 @@ function resolveIdentity(
 	const records = knownSessions(sessionsDir);
 	const sessionId = selectedSession(command);
 	if (sessionId) {
-		const record = records.find((candidate) => candidate.sessionId === sessionId);
+		const record = findSessionByRef(records, sessionId);
 		if (!record) {
 			throw new DgCliError(`no usable session for ${sessionId}`);
 		}

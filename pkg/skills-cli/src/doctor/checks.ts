@@ -352,7 +352,7 @@ export const sessionCheck: DoctorCheck = {
 		const records = readSessionFiles(ctx.paths.sessionsDir);
 		const pinned = ctx.env.DG_SESSION_ID;
 		if (pinned)
-			return records.some((record) => record.sessionId === pinned)
+			return records.some((record) => record.sessionId === pinned || record.friendlyName === pinned)
 				? ok("the DG_SESSION_ID session is live")
 				: warn("the DG_SESSION_ID session is not live", DAEMON_START);
 		const matches = sessionsForCwd(records);

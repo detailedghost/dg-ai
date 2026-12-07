@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
 import {
+	findSessionByRef,
 	selectSoleSession,
 	sessionsForCwd,
 	type SessionTokenRecord,
@@ -62,9 +63,50 @@ describe("selectSoleSession messages", () => {
 		expect(message).toContain("beta");
 	});
 
+	it("shows each friendly name next to its session id", () => {
+		const cwd = freshDir();
+		let message = "";
+		try {
+			selectSoleSession(
+				[
+					{ ...record("alpha", cwd), friendlyName: "amber-otter" },
+					{ ...record("beta", cwd), friendlyName: "teal-fox" },
+				],
+				cwd,
+			);
+		} catch (error) {
+			message = (error as Error).message;
+		}
+		expect(message).toContain("alpha  amber-otter  ");
+		expect(message).toContain("beta  teal-fox  ");
+	});
+
 	it("returns the only matching session", () => {
 		const cwd = freshDir();
 		expect(selectSoleSession([record("a", cwd), record("b", freshDir())], cwd).sessionId).toBe("a");
+	});
+});
+
+describe("findSessionByRef", () => {
+	const named = (sessionId: string, friendlyName?: string): SessionTokenRecord => ({
+		...record(sessionId, "/work"),
+		...(friendlyName === undefined ? {} : { friendlyName }),
+	});
+
+	it("finds a session by its id", () => {
+		expect(findSessionByRef([named("a", "amber-otter")], "a")?.sessionId).toBe("a");
+	});
+
+	it("finds a session by its friendly name", () => {
+		expect(findSessionByRef([named("a", "amber-otter"), named("b", "teal-fox")], "teal-fox")?.sessionId).toBe("b");
+	});
+
+	it("prefers an id match over a friendly name match", () => {
+		expect(findSessionByRef([named("a", "b"), named("b")], "b")?.sessionId).toBe("b");
+	});
+
+	it("returns undefined when nothing matches", () => {
+		expect(findSessionByRef([named("a", "amber-otter")], "missing")).toBeUndefined();
 	});
 });
 

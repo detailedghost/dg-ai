@@ -183,6 +183,7 @@ describe("localBootstrap", () => {
 			sessionId: registered.sessionId,
 			token: registered.token,
 			agentIdentity: "overwatch-board",
+			friendlyName: registered.friendlyName,
 		});
 		const code = await mintPageCode(bootstrap);
 		const traded = await fetch(`http://127.0.0.1:${daemon.port}/chat/exchange`, {

@@ -174,15 +174,17 @@ describe("dg agent start session id output", () => {
 		expect(result.stderr).toContain("No browser extension is connected");
 	});
 
-	it("prints JSON with the session id, port, and extensionLinked", async () => {
+	it("prints JSON with the session id, friendly name, port, and extensionLinked", async () => {
 		const result = await runCli(dgHome, port, ["start", "--json"]);
 		expect(result.exitCode).toBe(0);
 		const parsed = JSON.parse(result.stdout) as Record<string, unknown>;
 		expect(Object.keys(parsed).sort()).toEqual([
 			"extensionLinked",
+			"friendlyName",
 			"port",
 			"sessionId",
 		]);
+		expect(String(parsed.friendlyName)).toMatch(/^[a-z]+-[a-z]+(-\d+)?$/);
 		expect(parsed.port).toBe(port);
 		expect(result.stdout.trim().split("\n")).toHaveLength(1);
 	});

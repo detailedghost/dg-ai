@@ -10,6 +10,7 @@ import {
 import { CHAT_PROTOCOL_VERSION } from "@dg/common";
 
 export type ListedSession = {
+	friendlyName?: string;
 	sessionId: string;
 	presence?: string;
 	role?: string;

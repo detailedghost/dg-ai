@@ -53,9 +53,9 @@ describe("groupKeyOf", () => {
 });
 
 describe("groupLabelOf", () => {
-	it("joins the agent name and the folder name", () => {
-		expect(groupLabelOf("/home/u/code/psych-now-core", "claude")).toBe(
-			"claude · psych-now-core",
+	it("joins the friendly name and the folder name", () => {
+		expect(groupLabelOf("/home/u/code/psych-now-core", "amber-otter")).toBe(
+			"amber-otter · psych-now-core",
 		);
 	});
 
@@ -68,13 +68,23 @@ describe("sessionAdoptPayload", () => {
 	it("carries the group key and label but never the raw cwd", () => {
 		const cwd = tempDir();
 		const payload = sessionAdoptPayload(
-			{ sessionId: "s1", token: "t1", agentIdentity: "claude", cwd },
+			{ sessionId: "s1", token: "t1", agentIdentity: "claude", friendlyName: "amber-otter", cwd },
 			link,
 		);
 		const adopted = validateSessionAdopt(JSON.parse(payload));
 		expect(adopted.bootstrap.groupKey).toBe(groupKeyOf(cwd, "claude"));
-		expect(adopted.bootstrap.groupLabel).toBe(groupLabelOf(cwd, "claude"));
+		expect(adopted.bootstrap.groupLabel).toBe(groupLabelOf(cwd, "amber-otter"));
 		expect(payload).not.toContain(cwd);
+	});
+
+	it("carries the friendly name beside the agent identity", () => {
+		const payload = sessionAdoptPayload(
+			{ sessionId: "s1", token: "t1", agentIdentity: "claude", friendlyName: "amber-otter", cwd: tempDir() },
+			link,
+		);
+		const { bootstrap } = validateSessionAdopt(JSON.parse(payload));
+		expect(bootstrap.agentIdentity).toBe("claude");
+		expect(bootstrap.friendlyName).toBe("amber-otter");
 	});
 
 	it("gives two sessions in one folder with one agent name the same key", () => {
@@ -82,7 +92,7 @@ describe("sessionAdoptPayload", () => {
 		const first = validateSessionAdopt(
 			JSON.parse(
 				sessionAdoptPayload(
-					{ sessionId: "s1", token: "t1", agentIdentity: "claude", cwd },
+					{ sessionId: "s1", token: "t1", agentIdentity: "claude", friendlyName: "amber-otter", cwd },
 					link,
 				),
 			),
@@ -90,7 +100,7 @@ describe("sessionAdoptPayload", () => {
 		const second = validateSessionAdopt(
 			JSON.parse(
 				sessionAdoptPayload(
-					{ sessionId: "s2", token: "t2", agentIdentity: "claude", cwd },
+					{ sessionId: "s2", token: "t2", agentIdentity: "claude", friendlyName: "teal-fox", cwd },
 					link,
 				),
 			),
