@@ -202,6 +202,19 @@ describe("prototype serve", () => {
 		expect((await fetch(`${url}/x`, { method: "PUT" })).status).toBe(405);
 	});
 
+	test("answers 409 and writes nothing when the page token is stale", async () => {
+		const { url, paths, post } = await serve();
+		const { token } = (await (await fetch(`${url}/prototype-reload`)).json()) as {
+			token: string;
+		};
+		const stale = await post({ action: "confirm", variant: "A", reloadToken: `${token}-old` });
+		expect(stale.status).toBe(409);
+		expect(existsSync(paths.selection)).toBe(false);
+		const fresh = await post({ action: "confirm", variant: "A", reloadToken: token });
+		expect(fresh.status).toBe(200);
+		expect(existsSync(paths.selection)).toBe(true);
+	});
+
 	describe("cross-site protection", () => {
 		const valid = {
 			"Content-Type": "application/json",

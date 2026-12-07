@@ -566,8 +566,11 @@ ${sections}
     var notes = notesArea.value.trim();
     setBusy(true);
     window.prototypeDecide('more', '', notes ? '[was viewing ' + current + '] ' + notes : '').then(function(ok){
-      if (!ok) { if (!document.getElementById('_proto_stopped')) setBusy(false);
-      toast('Could not reach the prototype server. Try again.'); return; }
+      if (!ok) {
+        if (!window.prototypeStopped()) setBusy(false);
+        toast('Could not save. Try again.');
+        return;
+      }
       decided('more');
       toast('Asked for more versions.');
     });

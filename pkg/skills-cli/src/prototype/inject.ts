@@ -48,18 +48,29 @@ export function injectScript(name: string, tools: unknown): string {
   }
 
   var _STOPPED = 'This prototype server stopped. Your pick was not saved. Ask your agent to reopen it.';
+  var _NOT_SAVED = 'Your pick was not saved. Try again.';
+  var _STALE = 'This page is out of date. Reloading. Your pick was not saved.';
   var _DECISION_BUTTONS = '#protobar button, #proto-decision-bar button, form[action="/prototype-decision"] button';
+  var _reloadToken = null;
   var _stopped = false;
   var _disabledByBanner = [];
+  var _noteKey = '_proto_note:' + ${scriptSafeJson(name)};
+  function _banner(id, message) {
+    var banner = document.getElementById(id);
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = id;
+      banner.setAttribute('role', 'alert');
+      banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100000;padding:0.75rem 1rem;background:#b3261e;color:#fff;font:600 0.9rem -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;';
+      document.body.appendChild(banner);
+    }
+    banner.textContent = message;
+  }
   function _showStopped() {
     if (_stopped) return;
     _stopped = true;
-    var banner = document.createElement('div');
-    banner.id = '_proto_stopped';
-    banner.setAttribute('role', 'alert');
-    banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100000;padding:0.75rem 1rem;background:#b3261e;color:#fff;font:600 0.9rem -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;';
-    banner.textContent = _STOPPED;
-    document.body.appendChild(banner);
+    _clearNotSaved();
+    _banner('_proto_stopped', _STOPPED);
     document.querySelectorAll(_DECISION_BUTTONS).forEach(function(b) {
       b.disabled = true;
       _disabledByBanner.push(b);
@@ -73,25 +84,48 @@ export function injectScript(name: string, tools: unknown): string {
     _disabledByBanner.forEach(function(b) { b.disabled = false; });
     _disabledByBanner = [];
   }
+  function _clearNotSaved() {
+    var banner = document.getElementById('_proto_not_saved');
+    if (banner) banner.remove();
+  }
+  window.prototypeStopped = function() { return _stopped; };
+
+  function _restoreNote() {
+    var saved = null;
+    try { saved = sessionStorage.getItem(_noteKey); sessionStorage.removeItem(_noteKey); } catch (e) {}
+    var area = saved && document.querySelector('#protobar textarea, #proto-decision-bar textarea, textarea');
+    if (area && !area.value) area.value = saved;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _restoreNote);
+  else _restoreNote();
 
   function _postDecision(body) {
+    _clearNotSaved();
+    if (_reloadToken !== null) body.reloadToken = _reloadToken;
     return fetch('/prototype-decision', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
       body: JSON.stringify(body)
     }).then(function(r){
-      if (!r.ok) throw new Error('decision rejected');
-      return r.json();
-    }).then(function(d){
-      if (!d || d.ok !== true) throw new Error('decision not recorded');
-      return d;
-    }).catch(function(){
+      return r.json().catch(function(){ return {}; }).then(function(d){
+        if (r.status === 409) {
+          try { if (body.notes) sessionStorage.setItem(_noteKey, body.notes); } catch (e) {}
+          _banner('_proto_not_saved', _STALE);
+          setTimeout(function(){ window.location.reload(); }, 1200);
+          return null;
+        }
+        if (!r.ok || d.ok !== true) {
+          _banner('_proto_not_saved', _NOT_SAVED);
+          return null;
+        }
+        return d;
+      });
+    }, function(){
       _showStopped();
       return null;
     });
   }
 
-  var _reloadToken = null;
   var _reloadIntervalId = null;
   var _pollFailures = 0;
   function pollReload() {

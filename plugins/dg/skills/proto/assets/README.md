@@ -92,7 +92,9 @@ React, Next, and Vite prototypes skip this poll and use their dev server's hot r
 own focus trap (a modal that steals focus back on any `focusin` outside itself) would otherwise
 make the notes box unusable.
 
-**Delivery.** `navigator.sendBeacon` first, so the click's user activation stays live for
-`window.close()`. A `fetch` fallback runs when the beacon is refused.
+**Delivery.** The switcher POSTs with `fetch` and treats the pick as saved only on a 2xx reply
+with `ok: true`. Any other outcome (server stopped, 404, 500) shows a persistent "Your pick was
+not saved. Try again." message and keeps the note. `navigator.sendBeacon` runs only on `pagehide`
+while a request is still in flight.
 
 `dg prototype wait` reports the action (`confirm`, `reject`, or `more`) and the notes text.

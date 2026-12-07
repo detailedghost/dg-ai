@@ -44,7 +44,8 @@ describe("prototype decision bar", () => {
 		expect(handler.indexOf("setBusy(true)")).toBeLessThan(
 			handler.indexOf("prototypeDecide('more'"),
 		);
-		expect(handler).toContain("setBusy(false);\n      toast('Could not reach");
+		expect(handler).toContain("window.prototypeStopped()");
+		expect(handler).toContain("setBusy(false)");
 	});
 
 	test("treats more as a processing favicon state", () => {

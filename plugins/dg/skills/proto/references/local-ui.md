@@ -129,7 +129,7 @@ Read the port that `serve` printed. It moves to the next free port, so the one y
 
 **Open the prototype in the browser once, as soon as it builds**, then still print the URL and the `?variant=` keys for reopening. `prototype serve` does not open a page, so run `dg prototype open` once. `prototype ui` opens its own page: do not open it again.
 
-**Render checks never open a window.** To check a render on a copy (another chain such as `<chain>-check`, another port), run `dg prototype ui ... --no-open` (or `PROTOTYPE_UI_NO_OPEN=1`), drive it with `dg pw` or `curl`, then `dg prototype stop <check-chain>` before you hand over. Only one `prototype ui` run per prototype opens a tab. A pick made in a tab whose server was stopped is lost, and the page now shows "This prototype server stopped. Your pick was not saved. Ask your agent to reopen it." The code does not block a `-check` chain from opening: a name rule is a guess, so this stays a docs rule.
+**Render checks never open a window.** To check a render on a copy (another chain such as `<chain>-check`, another port), run `dg prototype ui ... --no-open` (or `PROTOTYPE_UI_NO_OPEN=1`), drive it with `dg pw` or `curl`, then `dg prototype stop <check-chain>` before you hand over. Each fresh `prototype ui` server start opens one tab, so a restart after the idle limit opens a second one: close the old tab. A pick made in a tab whose server was stopped is lost, and the page now shows "This prototype server stopped. Your pick was not saved. Ask your agent to reopen it." The code does not block a `-check` chain from opening: a name rule is a guess, so this stays a docs rule.
 
 #### Claim an outstanding pick
 

@@ -271,8 +271,8 @@
     buttons.forEach((b) => { b.disabled = true; });
     Promise.resolve(window.prototypeDecide("more", "", text ? `[was viewing ${currentVariant}] ${text}` : "")).then((ok) => {
       if (!ok) {
-        if (!document.getElementById("_proto_stopped")) buttons.forEach((b) => { b.disabled = false; });
-        say("Could not reach the prototype server. Try again.");
+        if (!window.prototypeStopped()) buttons.forEach((b) => { b.disabled = false; });
+        say("Could not save. Try again.");
         return;
       }
       bar.dataset.verdict = "more";

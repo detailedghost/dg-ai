@@ -143,6 +143,14 @@ function recordDecision(
 	paths: SentinelPaths,
 	body: Record<string, unknown>,
 ): Response {
+	if (
+		typeof body.reloadToken === "string" &&
+		body.reloadToken !== readToken(paths)
+	)
+		return Response.json(
+			{ error: "stale page: reload and try again" },
+			{ status: 409 },
+		);
 	const target =
 		body.selftest === true ? sentinelPaths(`${paths.dir}-selftest`) : paths;
 	mkdirSync(target.dir, { recursive: true });

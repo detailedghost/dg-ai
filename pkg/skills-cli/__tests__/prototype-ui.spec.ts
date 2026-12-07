@@ -537,41 +537,50 @@ describe("prototype ui", () => {
 		};
 		const opened = () =>
 			existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
-		return { env, opened };
+		const settle = async (count: number) => {
+			for (let i = 0; i < 40 && opened().length < count; i++)
+				await new Promise((r) => setTimeout(r, 50));
+			await new Promise((r) => setTimeout(r, 200));
+		};
+		return { env, opened, settle };
 	}
 
 	test("a first run opens the page once", async () => {
-		const { env: opener, opened } = fakeOpener();
+		const { env: opener, opened, settle } = fakeOpener();
 		const result = await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
 		expect(result.exitCode).toBe(124);
+		await settle(1);
 		expect(opened()).toHaveLength(1);
 	});
 
 	test("a restart after the idle limit opens the page again, even on the same port", async () => {
-		const { env: opener, opened } = fakeOpener();
+		const { env: opener, opened, settle } = fakeOpener();
 		const args = ["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"];
 		await cli(args, outside, opener).done;
 		const session = readState("reopen");
 		if (session) expect(await exited(session.pid)).toBe(true);
 		await cli(args, outside, opener).done;
+		await settle(2);
 		expect(opened()).toHaveLength(2);
 	});
 
 	test("a restart on a new port opens the page again", async () => {
-		const { env: opener, opened } = fakeOpener();
+		const { env: opener, opened, settle } = fakeOpener();
 		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
 		const session = readState("reopen");
 		if (session) expect(await exited(session.pid)).toBe(true);
 		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, opener).done;
+		await settle(2);
 		expect(opened()).toHaveLength(2);
 	});
 
 	test("--no-open and PROTOTYPE_UI_NO_OPEN open nothing", async () => {
-		const { env: opener, opened } = fakeOpener();
+		const { env: opener, opened, settle } = fakeOpener();
 		await cli(["ui", manifest("reopen"), "--no-open", `--port=${port()}`, "--timeout=1"], outside, opener).done;
 		const session = readState("reopen");
 		if (session) expect(await exited(session.pid)).toBe(true);
 		await cli(["ui", manifest("reopen"), `--port=${port()}`, "--timeout=1"], outside, { ...opener, PROTOTYPE_UI_NO_OPEN: "1" }).done;
+		await settle(1);
 		expect(opened()).toHaveLength(0);
 	});
 
