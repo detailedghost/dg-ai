@@ -38,7 +38,7 @@ export function pwExtNetwork(
 	owner?: number,
 ): PwExtNetworkResult | Promise<PwExtNetworkResult> {
 	try {
-		if (expectUrl !== undefined && document.URL !== expectUrl)
+		if (expectUrl !== undefined && (document.location?.href ?? document.URL) !== expectUrl)
 			return { error: "The page changed; nothing was done. Retry." };
 		const MAX_ENTRIES = 100;
 		const MAX_HEADERS = 40;

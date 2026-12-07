@@ -207,6 +207,16 @@ describe("pwExtPointerAction", () => {
 		});
 	});
 
+	it("compares the page location when a proxy overrides document.URL", () => {
+		const seen = record("#a", ["mouseover"]);
+		Object.defineProperty(window.document, "URL", { configurable: true, value: URL_OK });
+		window.happyDOM.setURL("https://app.example.test.proxy.test/home");
+		expect(pwExtPointerAction({ kind: "hover", target: "#a" }, "https://app.example.test.proxy.test/home")).toEqual({
+			detail: "hovered <button>",
+		});
+		expect(seen).toEqual(["mouseover"]);
+	});
+
 	it("does nothing when the page address changed", () => {
 		const seen = record("#a", ["mouseover"]);
 		expect(pwExtPointerAction({ kind: "hover", target: "#a" }, "https://other.example.test/")).toEqual({

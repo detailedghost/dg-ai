@@ -269,6 +269,15 @@ describe("check and uncheck in the page", () => {
 		});
 	});
 
+	it("compares the page location when a proxy overrides document.URL", () => {
+		page(`<input type="checkbox" id="a" aria-label="Agree">`);
+		Object.defineProperty(window.document, "URL", { configurable: true, value: "https://app.example.test/home" });
+		window.happyDOM.setURL("https://app.example.test.proxy.test/home");
+		expect(pwExtInputAction({ kind: "check", target: "#a" }, "https://app.example.test.proxy.test/home")).toEqual({
+			detail: 'checked checkbox "Agree"',
+		});
+	});
+
 	it("does nothing when the page moved", () => {
 		page(`<input type="checkbox" id="a">`);
 		expect(pwExtInputAction({ kind: "check", target: "#a" }, "https://elsewhere.example.test/")).toEqual({
