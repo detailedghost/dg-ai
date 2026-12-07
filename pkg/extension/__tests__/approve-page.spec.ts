@@ -110,7 +110,7 @@ describe("approve page", () => {
 	});
 
 	it("gives Confirm and Deny the same border and ink shadow", async () => {
-		const css = await Bun.file(new URL("../entrypoints/prompt.css", import.meta.url)).text();
+		const css = await Bun.file(new URL("../lib/features/prompt.css", import.meta.url)).text();
 		const block = (selector: string) => css.slice(css.indexOf(selector)).split("}")[0] ?? "";
 		const base = block(".dgpop .act {");
 		expect(base).toContain("border-color: var(--line)");

@@ -1,6 +1,6 @@
 import { APPROVAL_MSG, type ApprovalRequest } from "@/lib/background/approval";
 import { approvalView, buildPromptPage } from "@/lib/features/prompt-page";
-import "../prompt.css";
+import "@/lib/features/prompt.css";
 
 const id = new URLSearchParams(location.search).get("id") ?? "";
 

@@ -423,6 +423,24 @@ describe("site grants by scope and duration", () => {
 		await expect(s.allow.assertCaptureAllowed("s2", `${SITE}/chart`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
 	});
 
+	it("a revoked remembered grant prompts again on the next request, for the group and for all sessions", async () => {
+		const s = grantSetup();
+		s.groups.set("s1", "g");
+		s.groups.set("s2", "g");
+		s.groups.set("s4", "g");
+		await s.ask("s1", answerOf("session", "30d"));
+		await s.ask("s3", answerOf("all", "30d", "phi"));
+		expect(s.opened()).toBe(2);
+		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "allow" });
+		expect(s.opened()).toBe(2);
+		await s.remembered.revoke({ scope: "all", site: SITE });
+		await s.remembered.revoke({ scope: "group", groupKey: "g", site: SITE });
+		void s.allow.requestSiteAllow({ sessionId: "s4", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(3);
+		expect(await s.remembered.list()).toEqual([]);
+	});
+
 	it("carries PHI through a shared grant and a group grant", async () => {
 		const s = grantSetup();
 		s.groups.set("s1", "g");

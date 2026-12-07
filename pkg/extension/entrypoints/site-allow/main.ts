@@ -1,6 +1,6 @@
 import { SITE_ALLOW_MSG, type SiteAllowRequest } from "@/lib/background/site-allow-prompt";
 import { buildPromptPage, siteAllowView } from "@/lib/features/prompt-page";
-import "../prompt.css";
+import "@/lib/features/prompt.css";
 
 const id = new URLSearchParams(location.search).get("id") ?? "";
 

@@ -16,6 +16,7 @@ import {
 import { handleOverwatchFrameSafely } from "@/lib/background/local-pages";
 import { createRememberedWebMcpGrants, type RememberedWebMcpGrants } from "@/lib/background/webmcp-approval";
 import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
+import { createGrantStore, type GrantStore } from "@/lib/background/grant-store";
 import { createIdbGrantNonces } from "@/lib/background/webmcp-grant-nonces";
 import { IDBFactory } from "fake-indexeddb";
 import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-banner";
@@ -1523,6 +1524,7 @@ function bootWithStored(
 		local?: LocalArea;
 		relayHandlers?: Record<string, unknown>;
 		rememberedWebMcpGrants?: RememberedWebMcpGrants;
+		rememberedSiteGrants?: GrantStore;
 	} = {},
 ) {
 	const local = options.local ?? makeLocalArea(storedPairings(...bootstraps));
@@ -1538,6 +1540,7 @@ function bootWithStored(
 		openSocket,
 		relayHandlers: options.relayHandlers as never,
 		...(options.rememberedWebMcpGrants ? { rememberedWebMcpGrants: options.rememberedWebMcpGrants } : {}),
+		rememberedSiteGrants: options.rememberedSiteGrants ?? memorySiteGrants(),
 	});
 	const ask = (payload: Record<string, unknown>) =>
 		new Promise<Record<string, unknown> | undefined>((resolve) => {
@@ -1891,6 +1894,24 @@ test("a popup Stop reaches the pw --ext stop path only from this extension's pop
 	expect(stop.mock.calls).toEqual([[FIRST.sessionId]]);
 });
 
+function memorySiteGrants(): GrantStore {
+	const localData: Record<string, unknown> = {};
+	return createGrantStore({
+		storage: {
+			local: {
+				get: async (key: string) => ({ [key]: localData[key] }),
+				set: async (items: Record<string, unknown>) => void Object.assign(localData, items),
+			},
+		},
+		storageKey: "siteRemembered",
+		kind: "site",
+		signer: createWebMcpSigner({
+			loadKey: () => crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]),
+		}),
+		nonces: createIdbGrantNonces(new IDBFactory()),
+	});
+}
+
 function webMcpStores() {
 	const localData: Record<string, unknown> = {};
 	const remembered = createRememberedWebMcpGrants({
@@ -1954,6 +1975,37 @@ test("the popup lists Web MCP session and remembered grants and revokes one or a
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
 	expect(await remembered.list()).toEqual([]);
 	expect(Object.keys(sessionData)).toEqual([`pwExtSites:${FIRST.sessionId}`]);
+});
+
+test("the popup lists remembered site grants and Revoke removes only that one", async () => {
+	const sites = memorySiteGrants();
+	await sites.add({ scope: "all", site: "https://example.com", phi: true });
+	await sites.add({ scope: "group", groupKey: "g1", site: "https://example.com" });
+	const stores = webMcpStores();
+	const { api, getOnMessage } = bootWithStored([], { rememberedSiteGrants: sites, rememberedWebMcpGrants: stores.remembered });
+	Object.assign(api.storage.session, stores.session);
+	await settle();
+	const listener = getOnMessage();
+	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
+	const send = (message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			if (!listener?.(message, popup, resolve)) resolve(undefined);
+		});
+
+	expect(await send({ type: MSG.webmcpGrantsRequest })).toEqual({
+		grants: expect.arrayContaining([
+			{ kind: "site", scope: "all", site: "https://example.com", phi: true, expiresAt: expect.any(Number) },
+			{ kind: "site", scope: "group", groupKey: "g1", site: "https://example.com", phi: false, expiresAt: expect.any(Number) },
+		]),
+	});
+	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "site", scope: "group", site: "https://example.com" } })).toEqual({
+		ok: false,
+		error: "Unknown Web MCP grant.",
+	});
+	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "site", scope: "all", site: "https://example.com" } })).toEqual({ ok: true });
+	expect(await sites.list()).toEqual([expect.objectContaining({ scope: "group", groupKey: "g1" })]);
+	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+	expect(await sites.list()).toEqual([]);
 });
 
 test("Web MCP grant messages from any sender but this extension's popup and options pages do nothing", async () => {

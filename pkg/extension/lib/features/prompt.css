@@ -1,4 +1,4 @@
-@import "./options/style.css";
+@import "../../entrypoints/options/style.css";
 
 .dgpop {
 	max-width: none;
