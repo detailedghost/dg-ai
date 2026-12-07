@@ -94,8 +94,9 @@ function isPidAlive(pid: number): boolean {
 	}
 }
 
-function clearSentinels(dir: string): void {
-	for (const name of STALE_SENTINELS) rmSync(join(dir, name), { force: true });
+function clearSentinels(dir: string, keep?: string): void {
+	for (const name of STALE_SENTINELS)
+		if (name !== keep) rmSync(join(dir, name), { force: true });
 }
 
 function bumpReloadToken(dir: string): void {
@@ -162,7 +163,7 @@ function stopSession(state: UiState): void {
 	if (isPidAlive(state.pid)) terminate(state.pid);
 	for (const path of [statePathFor(state.name), state.htmlPath])
 		rmSync(path, { force: true });
-	clearSentinels(state.sentinelDir);
+	clearSentinels(state.sentinelDir, ".claimed");
 }
 
 function finish(result: WaitResult, state: UiState): number {

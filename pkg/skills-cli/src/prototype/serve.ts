@@ -204,8 +204,7 @@ function recordDecision(
 	return recorded(target);
 }
 
-const LOOPBACK_ORIGINS = ["localhost", "127.0.0.1", "[::1]"];
-const LOOPBACK_HOSTS = new Set(LOOPBACK_ORIGINS);
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 function hostName(hostHeader: string): string {
 	const trimmed = hostHeader.trim().toLowerCase();
@@ -216,7 +215,8 @@ function hostName(hostHeader: string): string {
 
 function rejectCrossSite(req: Request, port: number): Response | undefined {
 	const origin = req.headers.get("origin");
-	if (origin !== null && !LOOPBACK_ORIGINS.some((name) => origin === `http://${name}:${port}`))
+	const name = hostName(req.headers.get("host") ?? "");
+	if (origin !== null && origin !== `http://${name}:${port}`)
 		return Response.json({ error: "Forbidden origin" }, { status: 403 });
 	const site = req.headers.get("sec-fetch-site");
 	if (site === null ? origin === null : site !== "same-origin" && site !== "none")

@@ -187,6 +187,13 @@ describe("prototype ui", () => {
 		expect(await exited(session.pid)).toBe(true);
 		expect(readState("solo")).toBeUndefined();
 		expect(existsSync(join(session.sentinelDir, ".selection"))).toBe(false);
+		const status = JSON.parse(
+			(await cli(["status", "solo", "--json"], session.cwd).done).stdout,
+		);
+		expect(status).toMatchObject({
+			status: "B",
+			claimed: { status: "ok", variant: "B", notes: "" },
+		});
 	});
 
 	test("a reject keeps the server for the next round, which reuses it and clears stale decisions", async () => {

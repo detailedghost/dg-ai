@@ -10,7 +10,7 @@
 		"source": "plugins/dg/skills/proto",
 		"files": {
 			"SKILL.md": "eb54ac155c384c1894ab12bb1b359f280d53815ad78bb68f321eedd05e914793",
-			"references/local-ui.md": "a3e019df21b6edf81d42629c0e370aeeaf2836118dc0d14294f9816710a7e8e8",
+			"references/local-ui.md": "2251fd9c80747fec852a7e1b045cd38dfa7915181be273b159b0f66a37da6ea5",
 			"references/local-plan.md": "53d599bc1f3c5622550f3b3af7952a4f35620c9592ce4d3f234e2c95015747c0",
 			"references/local-logic.md": "4d6194bcc6ecec93c8ee1182a7407875bb69446065978dbdd9610aac751e39cf"
 		}

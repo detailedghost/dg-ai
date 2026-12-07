@@ -37,6 +37,7 @@ function mount(reply: (url: string) => Reply, extraBody = "") {
 	};
 	return {
 		document,
+		Event: window.Event,
 		sent,
 		reloads: () => reloads,
 		window: window as unknown as {
@@ -179,9 +180,9 @@ describe("decision client", () => {
 			() => "network-error",
 			`<form action="/prototype-decision"><input name="variant" value="A"><button type="submit">Send</button></form>`,
 		);
-		page.document.dispatchEvent(new (page.window as unknown as { Event: typeof Event }).Event("DOMContentLoaded"));
-		const form = page.document.querySelector("form") as unknown as HTMLFormElement;
-		form.dispatchEvent(new (page.window as unknown as { Event: typeof Event }).Event("submit", { cancelable: true }));
+		page.document.dispatchEvent(new page.Event("DOMContentLoaded"));
+		const form = page.document.querySelector("form");
+		form?.dispatchEvent(new page.Event("submit", { cancelable: true }));
 		await new Promise((r) => setTimeout(r, 10));
 		expect(banner(page.document as unknown as Document)).not.toBeNull();
 		expect(page.document.getElementById("_proto_overlay")).toBeNull();

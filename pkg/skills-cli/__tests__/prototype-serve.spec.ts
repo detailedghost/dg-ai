@@ -284,6 +284,7 @@ describe("prototype serve", () => {
 					headers: {
 						"Content-Type": "application/json; charset=utf-8",
 						"Sec-Fetch-Site": "none",
+						Host: `${host}:${new URL(url).port}`,
 						Origin: `http://${host}:${new URL(url).port}`,
 					},
 					body: JSON.stringify({ action: "confirm", variant: "A" }),
@@ -418,6 +419,14 @@ describe("prototype serve", () => {
 				"Sec-Fetch-Site": "same-origin",
 			});
 			expect(response.status).toBe(200);
+		});
+
+		test("refuses an origin that names a different loopback host than Host", async () => {
+			const response = await send("127.0.0.1:PORT", {
+				Origin: "http://localhost:PORT",
+				"Sec-Fetch-Site": "same-origin",
+			});
+			expect(response.status).toBe(403);
 		});
 
 		test("refuses a foreign origin", async () => {
