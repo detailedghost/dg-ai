@@ -50,6 +50,7 @@ export function createClient(options: ClientOptions) {
 		const attempts = method === "GET" ? retries + 1 : 1;
 		for (let attempt = 1; ; attempt++) {
 			let response: Response | undefined;
+			let text: string | undefined;
 			try {
 				response = await send(url, {
 					method,
@@ -62,11 +63,11 @@ export function createClient(options: ClientOptions) {
 					},
 					...(body === undefined ? {} : { body: JSON.stringify(body) }),
 				});
+				if (response.ok) text = await response.text();
 			} catch {
 				response = undefined;
 			}
-			if (response?.ok) {
-				const text = await response.text();
+			if (response?.ok && text !== undefined) {
 				if (text.trim() === "") return undefined;
 				try {
 					return JSON.parse(text);

@@ -55,6 +55,54 @@ describe("clockout client errors", () => {
 		await expect(client.getUser()).rejects.toThrow("Clockify GET /user failed with a network error");
 	});
 
+	test("a GET retries when the body stream drops after the headers", async () => {
+		let calls = 0;
+		const client = createClient({
+			baseUrl: "https://api.clockify.me/api/v1",
+			apiKey: API_KEY,
+			retryDelayMs: 0,
+			fetch: async () => {
+				calls += 1;
+				if (calls === 1)
+					return new Response(
+						new ReadableStream({
+							start(controller) {
+								controller.error(new Error(`dropped ${API_KEY}`));
+							},
+						}),
+					);
+				return new Response(JSON.stringify({ id: "u", activeWorkspace: "w" }));
+			},
+		});
+
+		await expect(client.getUser()).resolves.toEqual({ id: "u", activeWorkspace: "w" });
+		expect(calls).toBe(2);
+	});
+
+	test("a POST whose body stream drops is not retried and hides the cause", async () => {
+		let calls = 0;
+		const client = createClient({
+			baseUrl: "https://api.clockify.me/api/v1",
+			apiKey: API_KEY,
+			retryDelayMs: 0,
+			fetch: async () => {
+				calls += 1;
+				return new Response(
+					new ReadableStream({
+						start(controller) {
+							controller.error(new Error(`dropped ${API_KEY}`));
+						},
+					}),
+				);
+			},
+		});
+
+		const error = await client.createTimeEntry("w", { start: "a", end: "b", projectId: "p" }).catch((caught: Error) => caught);
+		expect(error).toBeInstanceOf(Error);
+		expect((error as Error).message).toBe("Clockify POST /workspaces/:id/time-entries failed with a network error");
+		expect(calls).toBe(1);
+	});
+
 	test("refuses a base URL that is not https", () => {
 		expect(() => createClient({ baseUrl: "http://api.clockify.me/api/v1", apiKey: API_KEY })).toThrow("https");
 	});
