@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.6.1 (2026-12-07)
+
+### Fixes
+
+- fix(extension): compare the page location, not document.URL, to detect a page change ([#286](https://github.com/detailedghost/dg-ai/pull/286))
+
 ## v9.6.0 (2026-12-07)
 
 ### Features
