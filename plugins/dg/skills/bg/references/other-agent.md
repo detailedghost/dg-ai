@@ -12,7 +12,7 @@ No Agent or Workflow tool exists, so detach a shell job through the CLI. It star
 
 - **A, shell command:** background it directly, for example `dg bg run 'npx nx test web'`.
 
-- **B, agentic task:** background a proxy delegation to a real coding backend. Write the task to a file first, so quotes and `$` in it never reach the shell:
+- **B, one-shot agentic task:** background a proxy delegation to a real coding backend. Write the task to a file first, so quotes and `$` in it never reach the shell:
 
   ```sh
   dg bg run 'dg proxy <backend> --prompt-file "<task-file>"'
@@ -22,4 +22,4 @@ No Agent or Workflow tool exists, so detach a shell job through the CLI. It star
 
   `dg proxy` on its own **blocks the caller until the backend finishes**. It streams to a log, but the invoking process waits. That is why it must be wrapped in `dg bg run` to run in the background. Another route: run `dg proxy <backend> --plan --prompt-file "<task-file>"` and execute the quoted `command` it prints.
 
-- **C, multi-agent orchestration:** not available outside Claude Code. Split the work into independent `dg bg run` jobs (launch several, each checkable by id), or run the steps inline. Do not fake an orchestrator.
+- **C, multi-step work:** no Workflow outside Claude Code. Run the steps inline, or as separate `dg bg run` jobs (launch several, each checkable by id). Do not fake an orchestrator.
