@@ -17,7 +17,7 @@ export type PwExtWebMcpResult =
 /** Self-contained MAIN-world hook that records console.warn and console.error from its first call on; it returns raw, bounded entries. */
 export function pwExtConsoleHook(expectUrl?: string): { entries: string[] } | { error: string } {
 	try {
-		if (expectUrl !== undefined && document.URL !== expectUrl)
+		if (expectUrl !== undefined && (document.location?.href ?? document.URL) !== expectUrl)
 			return { error: "The page changed; nothing was done. Retry." };
 		const MAX_ENTRIES = 50;
 		const RAW_MAX = 2000;
@@ -86,7 +86,7 @@ export async function pwExtWebMcp(
 	const OUTPUT_MAX = 100_000;
 	const ENCODED_MAX = 140_000;
 	const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max)}…` : value);
-	const changed = () => expectUrl !== undefined && document.URL !== expectUrl;
+	const changed = () => expectUrl !== undefined && (document.location?.href ?? document.URL) !== expectUrl;
 	const CHANGED = { error: "The page changed; nothing was done. Retry." };
 	const withTimeout = async <T,>(work: Promise<T>, ms: number, what: string): Promise<T> => {
 		let timer: ReturnType<typeof setTimeout> | undefined;

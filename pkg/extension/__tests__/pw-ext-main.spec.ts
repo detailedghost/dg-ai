@@ -321,6 +321,20 @@ describe("review round 3 hardening", () => {
 		expect(executed).toEqual([]);
 	});
 
+	it("compares the page location when a proxy overrides document.URL", async () => {
+		Object.defineProperty(window.document, "URL", { configurable: true, value: "https://app.example.test/" });
+		window.happyDOM.setURL("https://app.example.test.proxy.test/");
+		Object.defineProperty(window.document, "modelContext", {
+			configurable: true,
+			value: { getTools: async () => [{ name: "t", description: "d" }], executeTool: async () => "x" },
+		});
+		expect(await pwExtWebMcp({ kind: "tools" }, "https://app.example.test.proxy.test/")).toEqual({
+			api: "modelContext",
+			tools: [expect.objectContaining({ name: "t" })],
+		});
+		expect(pwExtConsoleHook("https://app.example.test.proxy.test/")).toEqual({ entries: [] });
+	});
+
 	it("times out discovery that never answers", async () => {
 		Object.defineProperty(window.document, "modelContext", {
 			configurable: true,

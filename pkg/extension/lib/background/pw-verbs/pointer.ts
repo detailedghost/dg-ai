@@ -99,7 +99,7 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 		return { el: doc.elementFromPoint(at.x, at.y) ?? doc.body, at };
 	};
 
-	if (typeof expectUrl === "string" && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	if (typeof expectUrl === "string" && (doc.location?.href ?? doc.URL) !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 
 	switch (action.kind) {
 		case "hover": {

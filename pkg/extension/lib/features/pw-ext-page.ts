@@ -1034,7 +1034,7 @@ export function pwExtPageAction(
 		return { started: true, entries: [] };
 	};
 
-	if (typeof expectUrl === "string" && doc.URL !== expectUrl)
+	if (typeof expectUrl === "string" && (doc.location?.href ?? doc.URL) !== expectUrl)
 		return {
 			error: "The page changed; nothing was done. Retry.",
 		};

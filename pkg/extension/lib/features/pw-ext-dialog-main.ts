@@ -28,7 +28,7 @@ export function pwExtDialogs(
 	owner?: number,
 ): PwExtDialogState | { error: string } {
 	try {
-		if (expectUrl !== undefined && document.URL !== expectUrl)
+		if (expectUrl !== undefined && (document.location?.href ?? document.URL) !== expectUrl)
 			return { error: "The page changed; nothing was done. Retry." };
 		const MAX_DIALOGS = 10;
 		const TEXT_MAX = 2000;

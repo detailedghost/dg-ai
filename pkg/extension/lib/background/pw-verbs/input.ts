@@ -264,7 +264,7 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		return { detail: down ? `pressed ${key} down on ${label}` : `released ${key} on ${label}` };
 	};
 
-	if (typeof expectUrl === "string" && doc.URL !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
+	if (typeof expectUrl === "string" && (doc.location?.href ?? doc.URL) !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	switch (action.kind) {
 		case "check":
 			return setChecked(action.target, true);
