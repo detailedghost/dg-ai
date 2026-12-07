@@ -159,6 +159,7 @@ export type SessionPresence = "cli" | "gone" | "idle";
 export type SessionSummary = {
 	sessionId: string;
 	agentIdentity: string;
+	friendlyName?: string;
 	role: SessionRole;
 	workset?: string;
 	presence?: SessionPresence;
@@ -443,6 +444,11 @@ function validateSessionSummary(value: unknown, path: string): SessionSummary {
 		nonEmpty: true,
 	});
 	requireRole(value.role, `${path}.role`);
+	if (value.friendlyName !== undefined) {
+		requireString(value.friendlyName, `${path}.friendlyName`, {
+			nonEmpty: true,
+		});
+	}
 	if (value.workset !== undefined) {
 		requireString(value.workset, `${path}.workset`, { nonEmpty: true });
 	}
@@ -980,7 +986,16 @@ export type SessionBootstrap = {
 	sessionId: string;
 	token: string;
 	agentIdentity: string;
+	friendlyName?: string;
 };
+
+/** The name people see for a session: its friendly name, else its agent identity. */
+export function agentDisplayName(session: {
+	agentIdentity: string;
+	friendlyName?: string;
+}): string {
+	return session.friendlyName ?? session.agentIdentity;
+}
 
 export function validateDaemonHandle(value: unknown): DaemonHandle {
 	requireRecord(value, "daemon handle");
@@ -1021,6 +1036,11 @@ export function validateSessionBootstrap(value: unknown): SessionBootstrap {
 	requireString(value.agentIdentity, "session bootstrap.agentIdentity", {
 		nonEmpty: true,
 	});
+	if (value.friendlyName !== undefined) {
+		requireString(value.friendlyName, "session bootstrap.friendlyName", {
+			nonEmpty: true,
+		});
+	}
 	return value as SessionBootstrap;
 }
 

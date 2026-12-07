@@ -42,6 +42,7 @@ export type SessionTokenRecord = {
 	token: string;
 	cwd: string;
 	agentIdentity: string;
+	friendlyName?: string;
 	role?: "agent" | "orchestrator";
 };
 
@@ -64,6 +65,7 @@ export type SessionIdentityRecord = {
 	sessionId: string;
 	cwd: string;
 	agentIdentity: string;
+	friendlyName?: string;
 };
 
 /** Plaintext identity rows from the daemon database. Tokens stay encrypted and are not read here. */
@@ -79,16 +81,25 @@ export function readSessionIdentities(dbPath: string): SessionIdentityRecord[] {
 		if (!names.has("cwd") || !names.has("agent_identity") || !names.has("state")) {
 			return [];
 		}
+		const nameColumn = names.has("friendly_name")
+			? "friendly_name"
+			: "NULL AS friendly_name";
 		const rows = db
 			.query(
-				`SELECT id, cwd, agent_identity FROM sessions
+				`SELECT id, cwd, agent_identity, ${nameColumn} FROM sessions
 				 WHERE state = 'active' AND cwd IS NOT NULL AND agent_identity IS NOT NULL`,
 			)
-			.all() as { id: string; cwd: string; agent_identity: string }[];
+			.all() as {
+			id: string;
+			cwd: string;
+			agent_identity: string;
+			friendly_name: string | null;
+		}[];
 		return rows.map((row) => ({
 			sessionId: row.id,
 			cwd: row.cwd,
 			agentIdentity: row.agent_identity,
+			...(row.friendly_name ? { friendlyName: row.friendly_name } : {}),
 		}));
 	} catch {
 		return [];
@@ -125,6 +136,9 @@ export function readSessionFiles(sessionsDir: string): SessionTokenRecord[] {
 						token: value.token,
 						cwd: value.cwd,
 						agentIdentity: value.agentIdentity,
+						...(typeof value.friendlyName === "string" && value.friendlyName !== ""
+							? { friendlyName: value.friendlyName }
+							: {}),
 						...(role === undefined ? {} : { role }),
 					},
 				];
@@ -139,7 +153,10 @@ export function readSessionFiles(sessionsDir: string): SessionTokenRecord[] {
 function describeCandidates(records: SessionTokenRecord[]): string {
 	if (records.length === 0) return "  (none)";
 	return records
-		.map((record) => `  ${record.sessionId}  ${record.cwd}`)
+		.map(
+			(record) =>
+				`  ${[record.sessionId, record.friendlyName, record.cwd].filter(Boolean).join("  ")}`,
+		)
 		.join("\n");
 }
 
@@ -148,6 +165,17 @@ export class SessionResolutionError extends DgCliError {
 		super(message);
 		this.name = "SessionResolutionError";
 	}
+}
+
+/** Finds a session by id, else by friendly name. */
+export function findSessionByRef<T extends { sessionId: string; friendlyName?: string }>(
+	records: readonly T[],
+	ref: string,
+): T | undefined {
+	return (
+		records.find((record) => record.sessionId === ref) ??
+		records.find((record) => record.friendlyName === ref)
+	);
 }
 
 export function sessionsForCwd(
@@ -177,7 +205,7 @@ export function selectSoleSession(
 		);
 	}
 	throw new SessionResolutionError(
-		`cannot resolve a session for cwd ${cwd}: found ${matches.length} sessions; pass --session <id> or set DG_SESSION_ID. Matching sessions:\n${describeCandidates(matches)}`,
+		`cannot resolve a session for cwd ${cwd}: found ${matches.length} sessions; pass --session <id or name> or set DG_SESSION_ID. Matching sessions:\n${describeCandidates(matches)}`,
 	);
 }
 

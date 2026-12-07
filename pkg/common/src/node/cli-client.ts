@@ -12,6 +12,7 @@ import { readOwnerToken } from "./owner-token";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
 import { loopbackHostHeader, readPidFile, requireMatchingProtocol } from "./pidfile";
 import {
+	findSessionByRef,
 	readSessionFiles,
 	selectSoleSession,
 	type SessionTokenRecord,
@@ -83,17 +84,20 @@ async function fetchLocalSessions(
 				token,
 				cwd: record.cwd,
 				agentIdentity: record.agentIdentity,
+				...(typeof record.friendlyName === "string" && record.friendlyName !== ""
+					? { friendlyName: record.friendlyName }
+					: {}),
 			},
 		];
 	});
 }
 
-/** Resolves an explicit session or the sole cwd match, requiring a live daemon and compatible protocol. */
+/** Resolves an explicit session id or friendly name, or the sole cwd match, requiring a live daemon and compatible protocol. */
 export async function resolveCliSession(
 	explicitSessionId?: string,
 	paths: DgPaths = resolveDgPaths(),
 	env: NodeJS.ProcessEnv = process.env,
-): Promise<ResolvedSession & { agentIdentity: string }> {
+): Promise<ResolvedSession & { agentIdentity: string; friendlyName?: string }> {
 	const handle = readPidFile(paths);
 	if (!handle) throw new DgCliError("no live dg daemon pid file was found");
 	requireMatchingProtocol(
@@ -113,7 +117,7 @@ export async function resolveCliSession(
 	const chosen =
 		requestedSessionId === undefined
 			? selectSoleSession(records)
-			: records.find((record) => record.sessionId === requestedSessionId);
+			: findSessionByRef(records, requestedSessionId);
 	if (!chosen) {
 		throw new DgCliError(
 			`no usable session ${requestedSessionId} is registered on the daemon.`,
@@ -135,6 +139,7 @@ export async function resolveCliSession(
 		sessionId: chosen.sessionId,
 		token,
 		agentIdentity: chosen.agentIdentity,
+		...(chosen.friendlyName === undefined ? {} : { friendlyName: chosen.friendlyName }),
 	};
 }
 

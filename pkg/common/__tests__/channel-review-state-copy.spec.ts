@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { CURRENT_SCHEMA_VERSION, openDaemonDatabase, SCHEMA_STEPS } from "@dg/common/daemon-db";
 import { ForwardOnlyVersionError, readSchemaVersion, resolveDgPaths, runMigrations } from "@dg/common/node";
 
+const DROP_STEP_VERSION = 15;
 const homes: string[] = [];
 afterEach(() => {
 	for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
@@ -89,7 +90,7 @@ const devState = {
 describe("channel-review state copy at the drop step", () => {
 	test("writes one import-shaped copy for each env with mode 0600 and drops the channel-review objects", () => {
 		const paths = freshPaths();
-		const old = oldDatabase(paths, CURRENT_SCHEMA_VERSION - 1);
+		const old = oldDatabase(paths, DROP_STEP_VERSION - 1);
 		insertState(old, "dev", devState, 7, "2026-11-02T00:00:00.000Z");
 		insertState(old, "prod", { lastEventIds: { "chat-2": "event-1" } }, 1, "2026-11-03T00:00:00.000Z");
 		old.run("INSERT INTO sessions (id, created_at) VALUES (?, ?)", ["session-kept", "2026-01-01T00:00:00.000Z"]);
@@ -128,7 +129,7 @@ describe("channel-review state copy at the drop step", () => {
 
 	test("keeps the import key order and fills the defaults of an older state shape", () => {
 		const paths = freshPaths();
-		const old = oldDatabase(paths, CURRENT_SCHEMA_VERSION - 1);
+		const old = oldDatabase(paths, DROP_STEP_VERSION - 1);
 		insertState(old, "prod", { lastEventIds: { "chat-2": "event-1" } }, 1, "2026-11-03T00:00:00.000Z");
 		old.close(true);
 		openDaemonDatabase(paths).close(true);
@@ -149,7 +150,7 @@ describe("channel-review state copy at the drop step", () => {
 
 	test("copies a handled entry that is not an object as a bare message id", () => {
 		const paths = freshPaths();
-		const old = oldDatabase(paths, CURRENT_SCHEMA_VERSION - 1);
+		const old = oldDatabase(paths, DROP_STEP_VERSION - 1);
 		insertState(old, "dev", { handled: { "m-1": null, "m-2": "done" } }, 1, "2026-11-03T00:00:00.000Z");
 		old.close(true);
 		openDaemonDatabase(paths).close(true);
@@ -187,14 +188,14 @@ describe("channel-review state copy at the drop step", () => {
 		expect(copyFiles(fresh)).toEqual([]);
 
 		const empty = freshPaths();
-		oldDatabase(empty, CURRENT_SCHEMA_VERSION - 1).close(true);
+		oldDatabase(empty, DROP_STEP_VERSION - 1).close(true);
 		openDaemonDatabase(empty).close(true);
 		expect(copyFiles(empty)).toEqual([]);
 	});
 
 	test("a second open at the current version writes no file and leaves the copy unchanged", () => {
 		const paths = freshPaths();
-		const old = oldDatabase(paths, CURRENT_SCHEMA_VERSION - 1);
+		const old = oldDatabase(paths, DROP_STEP_VERSION - 1);
 		insertState(old, "dev", devState, 7, "2026-11-02T00:00:00.000Z");
 		old.close(true);
 		openDaemonDatabase(paths).close(true);
@@ -211,14 +212,14 @@ describe("channel-review state copy at the drop step", () => {
 		"fails the open with the copy path when the copy cannot be written and keeps the row",
 		() => {
 			const paths = freshPaths();
-			const old = oldDatabase(paths, CURRENT_SCHEMA_VERSION - 1);
+			const old = oldDatabase(paths, DROP_STEP_VERSION - 1);
 			insertState(old, "dev", devState, 7, "2026-11-02T00:00:00.000Z");
 			old.close(true);
 			mkdirSync(copyPath(paths, "dev"));
 
 			expect(() => openDaemonDatabase(paths)).toThrow(copyPath(paths, "dev"));
 			const raw = new Database(paths.dbPath, { readonly: true });
-			expect(readSchemaVersion(raw)).toBe(CURRENT_SCHEMA_VERSION - 1);
+			expect(readSchemaVersion(raw)).toBe(DROP_STEP_VERSION - 1);
 			expect(raw.query("SELECT count(*) AS n FROM channel_review_state").get()).toEqual({ n: 1 });
 			raw.close(true);
 		},
@@ -226,7 +227,7 @@ describe("channel-review state copy at the drop step", () => {
 
 	test("two opens at the same time give one set of copies and one migration", async () => {
 		const paths = freshPaths();
-		const old = oldDatabase(paths, CURRENT_SCHEMA_VERSION - 1);
+		const old = oldDatabase(paths, DROP_STEP_VERSION - 1);
 		insertState(old, "dev", devState, 7, "2026-11-02T00:00:00.000Z");
 		insertState(old, "prod", { lastEventIds: {} }, 1, "2026-11-03T00:00:00.000Z");
 		old.close(true);
@@ -257,7 +258,7 @@ describe("channel-review state copy at the drop step", () => {
 
 	test("the first open leaves the pid file of the old channel-review daemon as it was", () => {
 		const paths = freshPaths();
-		const old = oldDatabase(paths, CURRENT_SCHEMA_VERSION - 1);
+		const old = oldDatabase(paths, DROP_STEP_VERSION - 1);
 		insertState(old, "dev", devState, 7, "2026-11-02T00:00:00.000Z");
 		old.close(true);
 		const pidDir = join(paths.stateDir, "channel-review");
