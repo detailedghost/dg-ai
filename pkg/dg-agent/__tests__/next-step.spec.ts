@@ -10,6 +10,12 @@ describe("startNotice", () => {
 		);
 	});
 
+	it("names the paired agent by its friendly name when it has one", () => {
+		expect(
+			startNotice({ agentIdentity: "claude-js", friendlyName: "amber-otter", sessionId: SESSION }, true),
+		).toBe("Paired amber-otter (11111111) with the browser extension.");
+	});
+
 	it("points at the installer when no extension is linked", () => {
 		expect(startNotice({ agentIdentity: "claude-js", sessionId: SESSION }, false)).toBe(
 			"No browser extension is connected. Install it with: dg install",

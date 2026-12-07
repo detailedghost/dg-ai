@@ -7,6 +7,7 @@ import {
 	DgCliError,
 	EXIT_PROTOCOL_MISMATCH,
 	OWNER_TOKEN_HEADER,
+	type SessionBootstrap,
 	type SessionRole,
 	validateSessionBootstrap,
 } from "@dg/common";
@@ -153,7 +154,7 @@ export async function cmdStart(
 		},
 	);
 	console.error(startNotice(bootstrap, extensionLinked));
-	printSession(bootstrap.sessionId, targetPort, extensionLinked, options);
+	printSession(bootstrap, targetPort, extensionLinked, options);
 	if (options.open) {
 		const code = await mintPageCode(bootstrap);
 		await openUrlOrHint(buildCodeUrl(targetPort, code), seams);
@@ -161,13 +162,20 @@ export async function cmdStart(
 }
 
 function printSession(
-	sessionId: string,
+	{ sessionId, friendlyName }: SessionBootstrap,
 	port: number,
 	extensionLinked: boolean,
 	options: StartOptions,
 ): void {
 	if (options.json) {
-		console.log(JSON.stringify({ sessionId, port, extensionLinked }));
+		console.log(
+			JSON.stringify({
+				sessionId,
+				...(friendlyName === undefined ? {} : { friendlyName }),
+				port,
+				extensionLinked,
+			}),
+		);
 		return;
 	}
 	if (options.printSessionId) console.log(sessionId);

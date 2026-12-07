@@ -155,7 +155,7 @@ export function registerRecvCommand(
 export function registerAgentCommands(program: Command): void {
 	program.option(
 		"-s, --session <id>",
-		"session id (otherwise resolve the sole realpath-matching cwd session)",
+		"session id or friendly name (otherwise resolve the sole realpath-matching cwd session)",
 	);
 
 	registerOverwatchCommands(program.command("overwatch"), {

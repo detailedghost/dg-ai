@@ -110,13 +110,14 @@ describe("dg agent start output", () => {
 		]);
 	});
 
-	it("prints one JSON object with sessionId, port, and extensionLinked and no url", async () => {
+	it("prints one JSON object with sessionId, friendlyName, port, and extensionLinked and no url", async () => {
 		const { logs } = await runStart({ json: true });
 
 		expect(logs).toHaveLength(1);
 		const payload = JSON.parse(logs[0]) as Record<string, unknown>;
 		expect(Object.keys(payload).sort()).toEqual([
 			"extensionLinked",
+			"friendlyName",
 			"port",
 			"sessionId",
 		]);
