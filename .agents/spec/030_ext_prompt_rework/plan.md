@@ -4,7 +4,7 @@ feature_snake_case: ext_prompt_rework
 date: "2026-12-07"
 version: "1.0"
 status: draft
-current_slice: 1
+current_slice: 2
 pr_strategy: single
 slices:
   - id: 1
@@ -79,23 +79,23 @@ Build the approved prototype N for the extension's site-allow and approval promp
 ### Slice 2 — prompt-pages
 
 #### Engineering
-- [ ] One plain-DOM builder prompt-page.ts using lib/features/dom.ts: header, details, option cards with radio dots, scrolling middle, pinned footer with Scope and Remember selects, Rule line, Confirm or Deny with matching ink shadow
-- [ ] Deny state: agent-error preview, reason textarea, quick-pick chips; duration controls hidden
-- [ ] Approve page: Args as a key/value block with Show all; no duration controls when the request offers none
-- [ ] Window sizes 480x600 (site allow, daemon-link.ts) and 460x560 (approval.ts)
-- [ ] Theme through existing style.css variables; prompt.css holds only what style.css lacks
+- [x] One plain-DOM builder prompt-page.ts using lib/features/dom.ts: header, details, option cards with radio dots, scrolling middle, pinned footer with Scope and Remember selects, Rule line, Confirm or Deny with matching ink shadow
+- [x] Deny state: agent-error preview, reason textarea, quick-pick chips; duration controls hidden
+- [x] Approve page: Args as a key/value block with Show all; no duration controls when the request offers none
+- [x] Window sizes 480x600 (site allow, daemon-link.ts) and 460x560 (approval.ts)
+- [x] Theme through existing style.css variables; prompt.css holds only what style.css lacks
 
 #### Testing Criteria
 ##### Contracts
-- [ ] ### Contracts
-- [ ] Each page sends exactly the slice 1 answer shape
-- [ ] Deny hides the duration controls
-- [ ] A disabled combo cannot be sent
-- [ ] No button has focus on open
-- [ ] The gone state still shows for an answered or expired request
+- [x] ### Contracts
+- [x] Each page sends exactly the slice 1 answer shape
+- [x] Deny hides the duration controls
+- [x] A disabled combo cannot be sent
+- [x] No button has focus on open
+- [x] The gone state still shows for an answered or expired request
 
 #### Acceptance Criteria
-- [ ] Given the site prompt, when the person picks Allow (PHI), All agent sessions and 30 days and clicks Confirm, then the background receives {choice phi, scope all, remember 30d}
+- [x] Given the site prompt, when the person picks Allow (PHI), All agent sessions and 30 days and clicks Confirm, then the background receives {choice phi, scope all, remember 30d}
 
 ### Slice 3 — revoke-docs-adr
 
@@ -114,12 +114,18 @@ Build the approved prototype N for the extension's site-allow and approval promp
 
 ## Slice Summaries
 - (slice 1) grant-model: grant-store.ts (signed v2 store, v1 Web MCP entries still verify, shared session grants), site and Web MCP check order session, shared, group, all with PHI carry-over, new answer shape {choice, scope, remember, reason?}, groupAvailable and durations flags, deny reason suffix. Pages adapted minimally. 2778 bun tests pass, tsc clean.
+- (slice 2) prompt-pages: prompt-page.ts is the one DOM builder (cards with radio rings, scrolling middle, pinned footer with Scope and Remember selects, rule line, matching Confirm and Deny); site-allow and approve pages rebuilt on it with prompt.css; deny state with agent-error preview, reason box and three chips; Args key/value block with Show all; window sizes 480x600 and 460x560; reason wired into values, unmask, password fill and trusted input deny texts. 2823 bun tests pass, tsc clean, build compiles.
 
 ## Agent Notes
 - (slice 1) ApprovalChoice.scope is optional (default session); requestSiteAllow and requestWebMcpApproval now return {answer, reason?}; SiteAllowAnswer is that object and SiteAllowOutcome is the old string union.
 - (slice 1) Site grants use storage.local key siteRemembered and IndexedDB nonce db dg-site-grants (createIdbGrantNonces dbName arg); the webmcp wrapper revoke(grant) removes the tool grant at every scope, group included.
 - (slice 1) Approve page remember checkbox maps to scope all + 30d (today's behavior); slice 2 replaces it with the four-combo controls and reads groupAvailable and durations from the request.
 - (slice 1) Only the site refusal and the Web MCP deny text carry the deny reason; values, unmask, password fill and trusted input deny texts are unchanged.
+- (slice 2) Ratified: this session plus 30 days with no group key allows this session only and stores nothing; the page shows that combo disabled and cannot send it.
+- (slice 2) Ratified: the deny reason box shows on all approvals, so values, unmask, password fill and trusted input deny texts take the reason through denyReasonSuffix; those approvals still offer no Scope or Remember.
+- (slice 2) Ratified: a phi answer on the approve page counts as deny.
+- (slice 2) ApprovalRequest lost the remember label and gained denyText; SiteAllowRequest gained named. The page shows base deny text plus denyReasonSuffix; pw-ext builds the same base text.
+- (slice 2) WXT emits entrypoints/prompt.css as an extra unlisted asset (assets/prompt.css) next to the hashed copy the pages load.
 
 ## Issues Remediation
 
