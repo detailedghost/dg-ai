@@ -28,6 +28,7 @@ const allowAllSites: SessionControl = {
 	parkSites: async () => undefined,
 	adoptSites: async () => undefined,
 	dropKeptSites: async () => undefined,
+	dropSite: async () => undefined,
 };
 import {
 	createFakeBrowser,

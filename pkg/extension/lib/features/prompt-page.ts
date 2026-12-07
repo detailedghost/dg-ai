@@ -227,8 +227,10 @@ export function buildPromptPage(
 	const rule = element(doc, "p", "rule");
 	choices.append(twoCol, rule);
 
-	const confirm = button(doc, "btn act act-ok", "Confirm", () => send());
-	const deny = button(doc, "btn act act-deny", "Deny", () => send());
+	const confirm = button(doc, "btn act act-ok", "Confirm", () => {
+		if (choice !== "deny") send(choice);
+	});
+	const deny = button(doc, "btn act act-deny", "Deny", () => send("deny"));
 	pin.append(choices, confirm, deny);
 
 	const keptOnlyForGroup = () => scope === "session" && remember === "30d" && !view.groupAvailable;
@@ -283,16 +285,16 @@ export function buildPromptPage(
 		render();
 	});
 
-	function send() {
+	function send(given: CardChoice) {
 		if (sent) return;
-		if (choice !== "deny" && keptOnlyForGroup()) return;
+		if (given !== "deny" && keptOnlyForGroup()) return;
 		sent = true;
 		confirm.disabled = true;
 		deny.disabled = true;
-		const kept = choice !== "deny" && view.durations;
-		const note = choice === "deny" ? reason.value.trim() : "";
+		const kept = given !== "deny" && view.durations;
+		const note = given === "deny" ? reason.value.trim() : "";
 		onAnswer({
-			choice,
+			choice: given,
 			scope: kept ? scope : "session",
 			remember: kept ? remember : "session",
 			...(note === "" ? {} : { reason: note }),

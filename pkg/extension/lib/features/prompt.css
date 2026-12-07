@@ -179,6 +179,10 @@
 	background: var(--panel);
 }
 
+.dgpop [hidden] {
+	display: none !important;
+}
+
 .dgpop .act {
 	display: block;
 	width: 100%;

@@ -99,6 +99,7 @@ describe("requestWebMcpApproval", () => {
 			{
 				title: "Allow dg_outlook_delete on live.com?",
 				origin: ORIGIN,
+				sessionId: "s1",
 				denyText: "The user denied dg_outlook_delete in the browser.",
 				lines: [
 					"Agent: claude-orchestrator",

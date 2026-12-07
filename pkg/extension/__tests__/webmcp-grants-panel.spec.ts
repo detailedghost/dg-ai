@@ -57,6 +57,19 @@ function revokeAllButton(container: HTMLElement): HTMLElement {
 }
 
 describe("options Web MCP grants panel", () => {
+	it("shows a shared grant with its all-sessions scope and sends it unchanged on revoke", async () => {
+		const shared: WebMcpGrantView = { kind: "shared", target: "site", sessionId: "abcdef123456", site: "https://example.com", phi: true };
+		const { container, sent } = mount([shared]);
+		await settle();
+		expect(container.textContent).toContain("Site access");
+		expect(container.textContent).toContain("all sessions, until");
+		expect(container.textContent).toContain("PHI yes");
+		const revoke = container.querySelector('[aria-label^="Revoke Site access on example.com"]') as unknown as HTMLElement;
+		revoke.click();
+		await settle();
+		expect(sent).toContainEqual({ type: MSG.webmcpRevoke, grant: shared });
+	});
+
 	it("names an area grant by its area and sends the grant key unchanged on revoke", async () => {
 		const area: WebMcpGrantView = { kind: "session", sessionId: "abcdef123456", site: "https://live.com", tool: "area:mail" };
 		const { container, sent } = mount([area]);

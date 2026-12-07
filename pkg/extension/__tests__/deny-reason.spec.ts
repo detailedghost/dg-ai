@@ -23,4 +23,21 @@ describe("denyReasonSuffix", () => {
 		const suffix = denyReasonSuffix("x".repeat(1_000));
 		expect(suffix).toBe(` Reason from the user: "${"x".repeat(REASON_MAX_CHARS)}"`);
 	});
+
+	it("shows line and paragraph separators as escapes", () => {
+		const suffix = denyReasonSuffix("a\u2028b\u2029c");
+		expect(suffix).toContain("\\u2028");
+		expect(suffix).toContain("\\u2029");
+		expect(suffix).not.toMatch(/[\u2028\u2029]/);
+	});
+
+	it("clips before escaping so an escape is never cut", () => {
+		const suffix = denyReasonSuffix(`${"x".repeat(REASON_MAX_CHARS - 1)}\u202e`);
+		expect(suffix).toBe(` Reason from the user: "${"x".repeat(REASON_MAX_CHARS - 1)}\\u202e"`);
+	});
+
+	it("clips by code points so a surrogate pair is never cut", () => {
+		const reason = "😀".repeat(REASON_MAX_CHARS + 5);
+		expect(denyReasonSuffix(reason)).toBe(` Reason from the user: "${"😀".repeat(REASON_MAX_CHARS)}"`);
+	});
 });

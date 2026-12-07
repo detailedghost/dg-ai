@@ -80,6 +80,8 @@ export function createSiteAllow({
 }) {
 	const pending = new Map<string, Pending>();
 	const asking = new Map<string, Promise<SiteAllowAnswer>>();
+	const epochs = new Map<string, number>();
+	const epochOf = (sessionId: string) => epochs.get(sessionId) ?? 0;
 
 	windows.onRemoved((windowId) => {
 		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve({ answer: "closed" });
@@ -150,11 +152,13 @@ export function createSiteAllow({
 	}
 
 	async function ask({ sessionId, siteKey, named }: SiteAllowRequest): Promise<SiteAllowAnswer> {
+		const epoch = epochOf(sessionId);
 		const groupKey = await grants?.groupKeyOf(sessionId);
 		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
+		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
 		const answer = await admit(sessionId, siteKey, decision.phi);
-		if (answer === "allow") await keep(sessionId, siteKey, decision, groupKey);
+		if (answer === "allow" && epochOf(sessionId) === epoch) await keep(sessionId, siteKey, decision, groupKey);
 		return { answer };
 	}
 
@@ -190,7 +194,10 @@ export function createSiteAllow({
 
 		async assertCaptureAllowed(sessionId: string, url: string): Promise<void> {
 			const { key } = siteOf(url);
-			if ((await storage.session.get(phiKey(sessionId, key)))[phiKey(sessionId, key)] === true)
+			if (
+				(await storage.session.get(phiKey(sessionId, key)))[phiKey(sessionId, key)] === true ||
+				(await grantedBefore(sessionId, key))?.phi === true
+			)
 				throw new PhiCaptureRefusedError(key);
 		},
 
@@ -203,6 +210,8 @@ export function createSiteAllow({
 		},
 
 		async forget(sessionId: string): Promise<void> {
+			epochs.set(sessionId, epochOf(sessionId) + 1);
+			for (const entry of [...pending.values()]) if (entry.request.sessionId === sessionId) entry.resolve({ answer: "closed" });
 			const prefix = phiPrefix(sessionId);
 			const keys = Object.keys(await storage.session.get(null)).filter((key) => key.startsWith(prefix));
 			await Promise.all(keys.map((key) => storage.session.remove(key)));

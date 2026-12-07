@@ -2,7 +2,7 @@ import { describeError } from "@dg/common";
 import { type AnswerScope, type GrantAnswer, parseGrantAnswer } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
 
-/** durations says Scope and Remember choices are offered at all; groupAvailable says this session for 30 days has a group key to keep it under; denyText is what the agent is told on a Deny, before any reason. */
+/** sessionId ties the request to its agent session, so the request closes when that session ends; durations says Scope and Remember choices are offered at all; groupAvailable says this session for 30 days has a group key to keep it under; denyText is what the agent is told on a Deny, before any reason. */
 export type ApprovalRequest = {
 	title: string;
 	origin: string;
@@ -10,6 +10,7 @@ export type ApprovalRequest = {
 	durations?: boolean;
 	denyText?: string;
 	groupAvailable?: boolean;
+	sessionId?: string;
 };
 /** deny is a Deny click; closed is the approval window closed with no answer; unopened is a window that could not open. */
 export type ApprovalAnswer = "allow" | "deny" | "closed" | "timeout" | "unopened";
@@ -124,6 +125,11 @@ export function createApprovals({
 			return (await ask(request)).answer;
 		},
 
+		/** Closes the open requests of a session that ended. */
+		closeSession(sessionId: string): void {
+			for (const [id, entry] of [...pending]) if (entry.request.sessionId === sessionId) settle(id, "closed");
+		},
+
 		/** What the approval page shows; undefined once answered or expired. */
 		show(id: string): ApprovalRequest | undefined {
 			return pending.get(id)?.request;
@@ -146,6 +152,11 @@ export function browserApprovals(): Approvals {
 		windows: popupWindows(browser as unknown as PopupWindowApi),
 	});
 	return shared;
+}
+
+/** Closes the shared queue's open requests of an ended session; does nothing before the queue exists. */
+export function closeApprovalSession(sessionId: string): void {
+	shared?.closeSession(sessionId);
 }
 
 /** Answers the approval page: only the extension's own approval page may read or answer a request. */

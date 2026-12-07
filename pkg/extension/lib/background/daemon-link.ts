@@ -67,7 +67,7 @@ import { createGrantStore, createSharedGrants, type GrantStore } from "./grant-s
 import { createWebMcpSigner } from "./webmcp-signing";
 import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
-import { type PopupWindowApi, popupWindows } from "./approval";
+import { closeApprovalSession, type PopupWindowApi, popupWindows } from "./approval";
 import { createSessionControl } from "./session-control";
 import { createSiteAllow, type SiteAllow } from "./site-allow-prompt";
 import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-banner";
@@ -576,7 +576,12 @@ export function registerDaemonLink(
 
 	async function answerWebMcpGrants(payload: Record<string, unknown>): Promise<unknown> {
 		if (payload.type === MSG.webmcpRevokeAll) {
-			await Promise.all([webmcpGrants.forgetAll(), rememberedWebMcpGrants.forgetAll(), rememberedSiteGrants.forgetAll()]);
+			await Promise.all([
+				webmcpGrants.forgetAll(),
+				rememberedWebMcpGrants.forgetAll(),
+				rememberedSiteGrants.forgetAll(),
+				sharedGrants.clear(),
+			]);
 			return { ok: true };
 		}
 		if (payload.type === MSG.webmcpRevoke) {
@@ -586,21 +591,43 @@ export function registerDaemonLink(
 				if (scope === "all") await rememberedSiteGrants.revoke({ scope, site });
 				else if (scope === "group" && typeof groupKey === "string") await rememberedSiteGrants.revoke({ scope, groupKey, site });
 				else return { ok: false, error: "Unknown Web MCP grant." };
+				await sessionControl.dropSite(site, scope === "group" ? (groupKey as string) : undefined);
+				return { ok: true };
+			}
+			if (kind === "shared") {
+				const { target } = (payload.grant ?? {}) as Record<string, unknown>;
+				if (target === "site") {
+					await sharedGrants.remove({ kind: "site", site });
+					await sessionControl.dropSite(site);
+				} else if (target === "tool" && typeof tool === "string") await sharedGrants.remove({ kind: "tool", site, tool });
+				else return { ok: false, error: "Unknown Web MCP grant." };
 				return { ok: true };
 			}
 			if (typeof tool !== "string") return { ok: false, error: "Unknown Web MCP grant." };
 			if (kind === "remembered") await rememberedWebMcpGrants.revoke({ site, tool });
-			else if (kind === "session" && typeof sessionId === "string") await webmcpGrants.revoke(sessionId, { site, tool });
+			else if (kind === "session" && typeof sessionId === "string") {
+				await webmcpGrants.revoke(sessionId, { site, tool });
+				await sharedGrants.remove({ kind: "tool", site, tool }, sessionId);
+			}
 			else return { ok: false, error: "Unknown Web MCP grant." };
 			return { ok: true };
 		}
-		const [held, remembered, sites] = await Promise.all([
+		const [held, remembered, sites, shared] = await Promise.all([
 			webmcpGrants.list(),
 			rememberedWebMcpGrants.list(),
 			rememberedSiteGrants.list(),
+			sharedGrants.list(),
 		]);
 		const grants: WebMcpGrantView[] = [
 			...held.map((grant) => ({ kind: "session" as const, ...grant })),
+			...shared.map(({ sessionId, grant: { kind, site, tool, phi } }) => ({
+				kind: "shared" as const,
+				target: kind,
+				sessionId,
+				site,
+				...(tool === undefined ? {} : { tool }),
+				...(phi === true ? { phi } : {}),
+			})),
 			...remembered.map(({ site, tool, expiresAt }) => ({ kind: "remembered" as const, site, tool, expiresAt })),
 			...sites.map(({ scope, groupKey, site, phi, expiresAt }) => ({
 				kind: "site" as const,
@@ -706,6 +733,7 @@ export function registerDaemonLink(
 			() => sharedGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
 			() => siteAllow.forget(sessionId),
+			() => closeApprovalSession(sessionId),
 			() => pwExtRelay.forget(sessionId),
 		].map((cleanup) => Promise.resolve().then(cleanup).catch(logCleanupError));
 		return Promise.allSettled(cleanups);

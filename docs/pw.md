@@ -237,6 +237,8 @@ Rules:
   follow the Allow.
 - A remembered or shared Allow (PHI) keeps the PHI flag. A new session that
   uses the grant has no prompt, and it still refuses page reads on that site.
+  If any matching grant carries the PHI flag, the site is PHI for every session
+  it covers, even a session that allowed the site without PHI.
 
 ### Scope and Remember
 
@@ -259,11 +261,13 @@ error text with the reason added in quotes. The extension removes control
 characters, cuts the reason at 300 characters and escapes it. With no reason,
 the text does not change. Every approval takes a reason.
 
-To revoke a remembered site grant, open the grants panel in the toolbar popup
+To revoke a remembered or shared site grant, open the grants panel in the toolbar popup
 or in Options. Each row shows the site, its scope (this folder and agent group,
-or all sessions), PHI yes or no, and the expiry date. Revoke removes the grant.
-The next request for that site opens the prompt again. Revoke all clears every
-remembered grant. A Stop clears the grants of that session.
+or all sessions), PHI yes or no, and the expiry date. A shared grant shows
+"all sessions, until <session> ends". Revoke removes the grant and takes the
+site off the allowed lists of the live sessions it covers and off the kept
+site list of its group. The next request for that site opens the prompt again.
+Revoke all clears every remembered and shared grant. A Stop clears the grants of that session.
 - `pw.phi_sites` in `config.toml` flags sites for good, so no one has to tick
   the checkbox each session. It holds site keys such as `https://ehr.example.org`:
   a scheme, a registrable domain and any non-default port. A listed site and its

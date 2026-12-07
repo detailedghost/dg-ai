@@ -312,8 +312,8 @@ describe("site grants by scope and duration", () => {
 	const settle = () => Bun.sleep(25);
 	const DAY_MS = 24 * 60 * 60 * 1000;
 
-	function grantSetup() {
-		const base = setup();
+	function grantSetup(options: Parameters<typeof setup>[0] = {}) {
+		const base = setup(options);
 		const local: Record<string, unknown> = {};
 		const storage = {
 			...base.storage,
@@ -337,8 +337,15 @@ describe("site grants by scope and duration", () => {
 		const groups = new Map<string, string>();
 		const grants = { shared, remembered, groupKeyOf: async (sessionId: string) => groups.get(sessionId) };
 		let ids = 0;
+		const control = {
+			allowed: base.control.allowed,
+			allow: async (sessionId: string, siteKey: string) => {
+				options.onAllow?.(base.storage);
+				return base.control.allow(sessionId, siteKey);
+			},
+		};
 		const allow = createSiteAllow({
-			control: base.control,
+			control,
 			storage: base.storage,
 			windows: { open: async () => 700, close: async () => undefined, onRemoved: () => undefined },
 			pageUrl: (path) => `chrome-extension://dg${path}`,
@@ -461,6 +468,58 @@ describe("site grants by scope and duration", () => {
 		await s.ask("s1", answerOf("all", "30d"));
 		await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
 		await expect(s.allow.assertCaptureAllowed("s2", `${SITE}/x`)).resolves.toBeUndefined();
+	});
+
+	it("refuses page data on a site a session allowed without PHI once an all-sessions PHI grant exists", async () => {
+		const s = grantSetup();
+		await s.ask("s1", answerOf("session", "session"));
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/x`)).resolves.toBeUndefined();
+		await s.ask("s2", answerOf("all", "30d", "phi"));
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/x`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		await expect(s.allow.assertCaptureAllowed("s1", "https://other.test/x")).resolves.toBeUndefined();
+	});
+
+	it("refuses page data for a shared PHI grant and for a group PHI grant of the session's group only", async () => {
+		const s = grantSetup();
+		s.groups.set("s1", "g");
+		s.groups.set("s3", "other");
+		await s.ask("s1", answerOf("session", "30d", "phi"));
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/x`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		await expect(s.allow.assertCaptureAllowed("s3", `${SITE}/x`)).resolves.toBeUndefined();
+	});
+
+	it("keeps PHI when a group grant without it and an all-sessions grant with it both exist", async () => {
+		const s = grantSetup();
+		s.groups.set("s1", "G");
+		s.groups.set("s2", "G");
+		await s.ask("s1", answerOf("session", "30d"));
+		await s.ask("s3", answerOf("all", "30d", "phi"));
+		await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await expect(s.allow.assertCaptureAllowed("s2", `${SITE}/x`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+	});
+
+	it("closes an open prompt when its session ends and leaves no grant when the Allow arrives late", async () => {
+		const s = grantSetup();
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		await s.allow.forget("s1");
+		s.allow.answer("g1", answerOf("all", "session"));
+		expect(await pending).toEqual({ answer: "closed" });
+		expect(await s.shared.list()).toEqual([]);
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+	});
+
+	it("keeps no grant when the session ends while an Allow is being applied", async () => {
+		let ending: Promise<void> | undefined;
+		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
+		const s = grantSetup({ onAllow: () => void (ending = holder.allow?.forget("s1")) });
+		holder.allow = s.allow;
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		s.allow.answer("g1", answerOf("all", "session"));
+		await pending;
+		await ending;
+		expect(await s.shared.list()).toEqual([]);
 	});
 
 	it("tells the page that this session for 30 days is unavailable without a group key", async () => {

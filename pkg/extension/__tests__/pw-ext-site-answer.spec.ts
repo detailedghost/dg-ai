@@ -92,7 +92,7 @@ describe("pw --ext adds the person's reason to a site refusal", () => {
 		const text = errorOf(await h.run({ verb: "snapshot" }));
 
 		expect(text).toContain("a\\u202e");
-		expect(text.split('Reason from the user: "')[1]?.slice(0, -1)).toHaveLength(300);
+		expect(text.split('Reason from the user: "')[1]?.slice(0, -1)).toBe(`a\\u202e${"b".repeat(298)}`);
 	});
 
 	it("repeats the reason on the next verb of the same denied wave", async () => {

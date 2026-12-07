@@ -159,8 +159,8 @@ only agent tabs.
 ## Revoke
 
 The toolbar popup has a "Web MCP grants" section. It lists each active session
-grant (session, site, tool) and each remembered grant (site, tool, expiry
-date), with a Revoke button per grant and a Revoke all button. A mail area
+grant (session, site, tool), each shared grant (all sessions, until the
+granting session ends) and each remembered grant (site, tool, expiry date), with a Revoke button per grant and a Revoke all button. A mail area
 grant shows as "mail (list and search)", and a mail-body area grant shows as
 "mail-body (read message bodies)". The Options MCP tab has the same list. Only
 the extension's own popup and Options pages can list or revoke grants.

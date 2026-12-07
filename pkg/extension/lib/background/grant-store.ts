@@ -176,13 +176,15 @@ export function createGrantStore({
 	});
 
 	return {
-		/** The live grant covering the query: the group's own grant first, then one for all sessions. */
+		/** The live grant covering the query: the group's own first, then one for all sessions; phi holds if any covering grant has it. */
 		async find({ site, tool, groupKey }: GrantQuery): Promise<GrantRecord | undefined> {
 			const held = (await live()).filter((entry) => entry.site === site && entry.tool === tool);
-			const match =
-				(groupKey === undefined ? undefined : held.find((entry) => entry.scope === "group" && entry.groupKey === groupKey)) ??
-				held.find((entry) => entry.scope === "all");
-			return match === undefined ? undefined : view(match);
+			const covering = held.filter(
+				(entry) => entry.scope === "all" || (entry.scope === "group" && groupKey !== undefined && entry.groupKey === groupKey),
+			);
+			const match = covering.find((entry) => entry.scope === "group") ?? covering[0];
+			if (match === undefined) return undefined;
+			return view(covering.some((entry) => entry.phi === true) ? { ...match, phi: true } : match);
 		},
 
 		add(subject: Omit<GrantSubject, "kind">): Promise<void> {
@@ -249,6 +251,14 @@ export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
 		return Array.isArray(stored) ? stored.filter(isShared) : [];
 	}
 
+	async function listAll(): Promise<Array<{ sessionId: string; grant: SharedGrant }>> {
+		return Object.entries(await storage.session.get(null)).flatMap(([key, value]) =>
+			key.startsWith(SHARED_PREFIX) && Array.isArray(value)
+				? value.filter(isShared).map((grant) => ({ sessionId: key.slice(SHARED_PREFIX.length), grant }))
+				: [],
+		);
+	}
+
 	return {
 		add(sessionId: string, grant: SharedGrant): Promise<void> {
 			return enqueue(async () => {
@@ -265,11 +275,36 @@ export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
 		},
 
 		async find(query: { kind: GrantKind; site: string; tool?: string }): Promise<SharedGrant | undefined> {
-			const all = await storage.session.get(null);
-			return Object.entries(all)
-				.filter(([key, value]) => key.startsWith(SHARED_PREFIX) && Array.isArray(value))
-				.flatMap(([, value]) => (value as unknown[]).filter(isShared))
-				.find((grant) => grant.kind === query.kind && grant.site === query.site && grant.tool === query.tool);
+			const matches = (await listAll()).filter(
+				({ grant }) => grant.kind === query.kind && grant.site === query.site && grant.tool === query.tool,
+			);
+			const first = matches[0]?.grant;
+			if (first === undefined) return undefined;
+			return matches.some(({ grant }) => grant.phi === true) ? { ...first, phi: true } : first;
+		},
+
+		/** Every shared grant with the session that made it. */
+		list: listAll,
+
+		/** Removes the matching grant from every session that holds it, or from one session when given. */
+		remove(query: { kind: GrantKind; site: string; tool?: string }, onlySessionId?: string): Promise<void> {
+			return enqueue(async () => {
+				for (const { sessionId } of (await listAll()).filter((entry) => onlySessionId === undefined || entry.sessionId === onlySessionId)) {
+					const held = await read(sessionId);
+					const kept = held.filter(
+						(grant) => !(grant.kind === query.kind && grant.site === query.site && grant.tool === query.tool),
+					);
+					if (kept.length !== held.length) await storage.session.set({ [keyOf(sessionId)]: kept });
+				}
+			});
+		},
+
+		/** Removes every shared grant. */
+		clear(): Promise<void> {
+			return enqueue(async () => {
+				for (const key of Object.keys(await storage.session.get(null)))
+					if (key.startsWith(SHARED_PREFIX)) await storage.session.remove(key);
+			});
 		},
 
 		/** Drops the grants a session made once it ends. */

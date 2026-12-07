@@ -1982,6 +1982,7 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	await sites.add({ scope: "all", site: "https://example.com", phi: true });
 	await sites.add({ scope: "group", groupKey: "g1", site: "https://example.com" });
 	const stores = webMcpStores();
+	stores.sessionData[`pwExtSites:${FIRST.sessionId}`] = ["https://example.com", "https://example.test"];
 	const { api, getOnMessage } = bootWithStored([], { rememberedSiteGrants: sites, rememberedWebMcpGrants: stores.remembered });
 	Object.assign(api.storage.session, stores.session);
 	await settle();
@@ -2004,8 +2005,48 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	});
 	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "site", scope: "all", site: "https://example.com" } })).toEqual({ ok: true });
 	expect(await sites.list()).toEqual([expect.objectContaining({ scope: "group", groupKey: "g1" })]);
+	expect(stores.sessionData[`pwExtSites:${FIRST.sessionId}`]).toEqual(["https://example.test"]);
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
 	expect(await sites.list()).toEqual([]);
+});
+
+test("the popup lists shared grants and revokes them; revoking the session tool grant removes the shared one", async () => {
+	const stores = webMcpStores();
+	stores.sessionData[`sharedGrants:${FIRST.sessionId}`] = [
+		{ kind: "site", site: "https://example.test", phi: true },
+		{ kind: "tool", site: "https://live.com", tool: "dg_outlook_move" },
+	];
+	stores.sessionData[`sharedGrants:${SECOND.sessionId}`] = [{ kind: "tool", site: "https://live.com", tool: "dg_outlook_move" }];
+	const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: stores.remembered });
+	Object.assign(api.storage.session, stores.session);
+	await settle();
+	const listener = getOnMessage();
+	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
+	const send = (message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			if (!listener?.(message, popup, resolve)) resolve(undefined);
+		});
+
+	expect(await send({ type: MSG.webmcpGrantsRequest })).toEqual({
+		grants: expect.arrayContaining([
+			{ kind: "shared", target: "site", sessionId: FIRST.sessionId, site: "https://example.test", phi: true },
+			{ kind: "shared", target: "tool", sessionId: FIRST.sessionId, site: "https://live.com", tool: "dg_outlook_move" },
+			{ kind: "shared", target: "tool", sessionId: SECOND.sessionId, site: "https://live.com", tool: "dg_outlook_move" },
+		]),
+	});
+	await send({
+		type: MSG.webmcpRevoke,
+		grant: { kind: "session", sessionId: FIRST.sessionId, site: "https://live.com", tool: "dg_outlook_move" },
+	});
+	expect(stores.sessionData[`sharedGrants:${FIRST.sessionId}`]).toEqual([{ kind: "site", site: "https://example.test", phi: true }]);
+	expect(stores.sessionData[`sharedGrants:${SECOND.sessionId}`]).toHaveLength(1);
+	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "shared", target: "site", site: "https://example.test" } })).toEqual({
+		ok: true,
+	});
+	expect(stores.sessionData[`sharedGrants:${FIRST.sessionId}`]).toEqual([]);
+	expect(stores.sessionData[`pwExtSites:${FIRST.sessionId}`]).toEqual([]);
+	await send({ type: MSG.webmcpRevokeAll });
+	expect(Object.keys(stores.sessionData).filter((key) => key.startsWith("sharedGrants:"))).toEqual([]);
 });
 
 test("Web MCP grant messages from any sender but this extension's popup and options pages do nothing", async () => {

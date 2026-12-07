@@ -226,6 +226,7 @@ export async function requestWebMcpApproval({
 	const ask = () =>
 		approvals.ask({
 			title: `Allow ${tool} on ${site.name}?`,
+			sessionId,
 			origin,
 			lines: [
 				`Agent: ${agentIdentity}`,

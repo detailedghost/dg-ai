@@ -47,6 +47,14 @@ function setup(kind: "site" | "tool" = "site") {
 const stored = (storage: ReturnType<typeof memoryStorage>) => storage.local.data.test as Record<string, unknown>[];
 
 describe("grant store", () => {
+	it("keeps PHI when a group grant without it and an all-sessions grant with it both cover the query", async () => {
+		const { store } = setup();
+		await store.add({ scope: "group", groupKey: "G", site: SITE });
+		await store.add({ scope: "all", site: SITE, phi: true });
+		expect((await store.find({ site: SITE, groupKey: "G" }))?.phi).toBe(true);
+		expect((await store.find({ site: SITE, groupKey: "other" }))?.phi).toBe(true);
+	});
+
 	it("finds a grant for all sessions from any group key", async () => {
 		const { store } = setup();
 		await store.add({ scope: "all", site: SITE });
@@ -169,6 +177,25 @@ describe("grant store", () => {
 });
 
 describe("shared grants", () => {
+	it("keeps PHI when any session shared the same site with it", async () => {
+		const shared = createSharedGrants({ storage: memoryStorage() });
+		await shared.add("A", { kind: "site", site: SITE });
+		await shared.add("C", { kind: "site", site: SITE, phi: true });
+		expect((await shared.find({ kind: "site", site: SITE }))?.phi).toBe(true);
+	});
+
+	it("lists, removes and clears grants across sessions", async () => {
+		const shared = createSharedGrants({ storage: memoryStorage() });
+		await shared.add("A", { kind: "site", site: SITE });
+		await shared.add("B", { kind: "tool", site: SITE, tool: "send" });
+		await shared.add("B", { kind: "site", site: SITE });
+		expect(await shared.list()).toHaveLength(3);
+		await shared.remove({ kind: "site", site: SITE });
+		expect(await shared.list()).toEqual([{ sessionId: "B", grant: { kind: "tool", site: SITE, tool: "send" } }]);
+		await shared.clear();
+		expect(await shared.list()).toEqual([]);
+	});
+
 	it("is seen by any session until the granting session forgets it", async () => {
 		const storage = memoryStorage();
 		const shared = createSharedGrants({ storage });

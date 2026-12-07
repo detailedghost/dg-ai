@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "bun:test";
 import { openPrompt, restorePromptGlobals } from "./utils/prompt-page-harness";
 
@@ -151,5 +152,17 @@ describe("site allow page", () => {
 		expect(page.query<HTMLElement>("#gone").hidden).toBe(false);
 		expect(page.doc.querySelector(".act")).toBeNull();
 		await page.close();
+	});
+
+	it("sends deny when Deny is clicked while Allow is still selected", async () => {
+		const page = await openPrompt("site-allow", REQUEST);
+		await page.click(".act-deny");
+		expect(page.sent.at(-1)).toEqual(answer(page.id, { choice: "deny", scope: "session", remember: "session" }));
+		await page.close();
+	});
+
+	it("keeps hidden elements hidden even under the button display rule", () => {
+		const css = readFileSync(new URL("../lib/features/prompt.css", import.meta.url), "utf8");
+		expect(css).toMatch(/\.dgpop \[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
 	});
 });

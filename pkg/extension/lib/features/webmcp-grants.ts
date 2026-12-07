@@ -27,6 +27,19 @@ export function parseWebMcpGrants(reply: unknown): WebMcpGrantView[] {
 					expiresAt: grant.expiresAt,
 				},
 			];
+		if (grant.kind === "shared" && typeof grant.sessionId === "string" && (grant.target === "site" || grant.target === "tool")) {
+			if (grant.target === "tool" && typeof grant.tool !== "string") return [];
+			return [
+				{
+					kind: "shared",
+					target: grant.target,
+					sessionId: grant.sessionId,
+					site: grant.site,
+					...(typeof grant.tool === "string" ? { tool: grant.tool } : {}),
+					...(grant.phi === true ? { phi: true } : {}),
+				},
+			];
+		}
 		if (typeof grant.tool !== "string") return [];
 		if (grant.kind === "session" && typeof grant.sessionId === "string")
 			return [{ kind: "session", sessionId: grant.sessionId, site: grant.site, tool: grant.tool }];
@@ -49,14 +62,24 @@ export function webMcpGrantRow(
 	const row = element(doc, "div", "drive");
 	const line = element(doc, "div", "row");
 	const identity = element(doc, "div", "grow");
+	const isSite = grant.kind === "site" || (grant.kind === "shared" && grant.target === "site");
 	const who =
 		grant.kind === "session"
 			? sessionLabel(grant.sessionId)
-			: `Remembered until ${new Date(grant.expiresAt).toISOString().slice(0, 10)}`;
+			: grant.kind === "shared"
+				? "Shared grant"
+				: `Remembered until ${new Date(grant.expiresAt).toISOString().slice(0, 10)}`;
 	const scope =
-		grant.kind === "session" ? "this session" : grant.kind === "site" ? SITE_SCOPE_LABELS[grant.scope] : "30 days";
-	const label = grant.kind === "site" ? "Site access" : grantLabel(grant.tool);
-	const detail = grant.kind === "site" ? `${scope} · PHI ${grant.phi ? "yes" : "no"}` : scope;
+		grant.kind === "session"
+			? "this session"
+			: grant.kind === "shared"
+				? `all sessions, until ${sessionLabel(grant.sessionId)} ends`
+				: grant.kind === "site"
+					? SITE_SCOPE_LABELS[grant.scope]
+					: "30 days";
+	const label = grant.kind === "site" || isSite ? "Site access" : grantLabel(grant.tool as string);
+	const phi = grant.kind === "site" || grant.kind === "shared" ? grant.phi === true : false;
+	const detail = isSite ? `${scope} · PHI ${phi ? "yes" : "no"}` : scope;
 	identity.append(element(doc, "b", "", label), element(doc, "div", "mono", `${siteName(grant.site)} · ${detail}`));
 	identity.append(element(doc, "div", "mono", who));
 	const revoke = button(doc, "btn btn-sm", "Revoke", () => {

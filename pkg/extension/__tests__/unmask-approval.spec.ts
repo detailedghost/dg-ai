@@ -124,6 +124,20 @@ describe("approvals", () => {
 		expect(await denied).toEqual({ answer: "deny", remember: false, scope: "session", reason: "wrong tab" });
 	});
 
+	it("closes only the open requests of a session that ended, and ignores a late answer", async () => {
+		const w = fakeWindows();
+		let next = 0;
+		const approvals = createApprovals({ windows: w.windows, pageUrl: (p) => p, newId: () => `id${++next}` });
+		const dead = approvals.ask({ ...REQUEST, sessionId: "s1", durations: true });
+		const alive = approvals.ask({ ...REQUEST, sessionId: "s2" });
+		await Bun.sleep(0);
+		approvals.closeSession("s1");
+		approvals.answer("id1", { choice: "allow", scope: "all", remember: "session" });
+		expect((await dead).answer).toBe("closed");
+		approvals.answer("id2", ALLOW);
+		expect((await alive).answer).toBe("allow");
+	});
+
 	it("treats a phi choice on an approval as a deny", async () => {
 		const w = fakeWindows();
 		const approvals = createApprovals({ windows: w.windows, pageUrl: (p) => p, newId: () => "id1" });
