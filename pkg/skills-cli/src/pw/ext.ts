@@ -307,7 +307,7 @@ Write verbs (they change the page):
                           browser asks you first, and the agent never holds or sees the value
   press <key>             press a key on the focused element, such as Enter, Escape, Tab, ArrowDown, Backspace,
                           a or Shift+Tab; Enter in a form field submits the form when the page does not handle it
-  upload <ref|selector> <file>  set one file on a file input (https pages only)
+  upload <ref|selector> <file>  set one file on a file input, or drop or paste it on a drop zone or text field (https pages only)
   go-back                 go back one entry in the tab's history
   go-forward              go forward one entry in the tab's history
   reload                  reload the tab
