@@ -51,6 +51,11 @@ internal static partial class ImageFiles
         }
     }
 
+    public static string? NameFor(string sha256, string? type) =>
+        ExtensionOf(type) is { } extension && NamePattern().IsMatch($"{sha256}.{extension}")
+            ? $"{sha256}.{extension}"
+            : null;
+
     private static string? ExtensionOf(string? type) =>
         type switch
         {

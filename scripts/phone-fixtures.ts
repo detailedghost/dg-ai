@@ -8,6 +8,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { getEventHash, getPublicKey, nip17, nip19, nip44 } from "nostr-tools";
 import { dbFixtureFiles } from "./phone-db-fixtures";
+import { filesFixtureFiles } from "./phone-files-fixtures";
 import { hookFixtureFiles } from "./phone-hook-fixtures";
 import { receiveFixtureFiles } from "./phone-receive-fixtures";
 import { relayFixtureFiles } from "./phone-relay-fixtures";
@@ -820,6 +821,7 @@ export async function fixtureFiles(): Promise<Record<string, string>> {
 		...relayFixtureFiles(),
 		...(await receiveFixtureFiles()),
 		...(await hookFixtureFiles()),
+		...(await filesFixtureFiles()),
 	};
 }
 

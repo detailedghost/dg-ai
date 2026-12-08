@@ -7,8 +7,11 @@ using Dg.Phone.Crypto;
 
 namespace Dg.Phone.Keys;
 
-public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? options = null)
-    : ICredentialStore
+public sealed class GrantCredentialStore(
+    DgPaths paths,
+    GrantStoreOptions? options = null,
+    string prefix = KeyStore.GrantPrefix
+) : ICredentialStore
 {
     internal const int MaxReplyBytes = 1 << 20;
 
@@ -22,25 +25,42 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
     public async ValueTask<string?> GetAsync(string name, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(name);
+        using var reply = await ExchangeAsync("get", name, cancellationToken);
+        return ReadValue(reply.RootElement);
+    }
+
+    public async ValueTask<IReadOnlyList<string>> ListNamesAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        using var reply = await ExchangeAsync("list", null, cancellationToken);
+        return ReadNames(reply.RootElement);
+    }
+
+    private async ValueTask<JsonDocument> ExchangeAsync(
+        string operation,
+        string? name,
+        CancellationToken cancellationToken
+    )
+    {
         var token = ReadToken();
         if (token.Length == 0 || Encoding.UTF8.GetByteCount(token) > MaxTokenBytes)
             throw new GrantStoreException(
                 "credentials CLI request.grant.token must be a string of at most 128 bytes"
             );
-        var credential = name.ToLowerInvariant();
-        if (!SecretRef.IsValidName(credential))
+        var credential = name?.ToLowerInvariant();
+        if (credential is not null && !SecretRef.IsValidName(credential))
             throw new GrantStoreException(NameRule);
         var requestId = Guid.NewGuid().ToString();
         using var socket = await ConnectAsync(token, cancellationToken);
         try
         {
-            using var reply = await RequestAsync(
+            return await RequestAsync(
                 socket,
-                Frame(requestId, credential, token),
+                Frame(requestId, operation, credential, token),
                 requestId,
                 cancellationToken
             );
-            return ReadValue(reply.RootElement);
         }
         finally
         {
@@ -52,13 +72,12 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
     {
         try
         {
-            return File.ReadAllText(Path.Join(paths.GrantsDir, $"{KeyStore.GrantPrefix}.token"))
-                .Trim();
+            return File.ReadAllText(Path.Join(paths.GrantsDir, $"{prefix}.token")).Trim();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new GrantStoreException(
-                $"no credential grant for {KeyStore.GrantPrefix}; run dg credentials grant {KeyStore.GrantPrefix}"
+                $"no credential grant for {prefix}; run dg credentials grant {prefix}"
             );
         }
     }
@@ -72,7 +91,7 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
             throw new GrantStoreException(NotRunning);
         var socket = new ClientWebSocket();
         socket.Options.Proxy = null;
-        socket.Options.SetRequestHeader("X-Dg-Grant-Prefix", KeyStore.GrantPrefix);
+        socket.Options.SetRequestHeader("X-Dg-Grant-Prefix", prefix);
         socket.Options.SetRequestHeader("X-Dg-Grant-Token", token);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_options.Connect);
@@ -88,7 +107,7 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
             cancellationToken.ThrowIfCancellationRequested();
             throw await IsLiveAsync(handle, cancellationToken)
                 ? new GrantStoreException(
-                    $"dg daemon refused the credential grant for {KeyStore.GrantPrefix}; run dg credentials grant {KeyStore.GrantPrefix} to rotate it"
+                    $"dg daemon refused the credential grant for {prefix}; run dg credentials grant {prefix} to rotate it"
                 )
                 : new GrantStoreException(NotRunning);
         }
@@ -156,7 +175,7 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
         }
     }
 
-    private static string? ReadValue(JsonElement reply)
+    private static void CheckReply(JsonElement reply)
     {
         if (reply.GetProperty("type").GetString() == "error")
             throw new GrantStoreException(
@@ -170,6 +189,11 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
                     ? text
                     : "Credential request failed."
             );
+    }
+
+    private static string? ReadValue(JsonElement reply)
+    {
+        CheckReply(reply);
         if (
             !reply.TryGetProperty("value", out var record)
             || record.ValueKind != JsonValueKind.Object
@@ -181,6 +205,24 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
             : throw new GrantStoreException(
                 "the dg daemon answered with a credential that has no value"
             );
+    }
+
+    private static List<string> ReadNames(JsonElement reply)
+    {
+        CheckReply(reply);
+        List<string> names = [];
+        if (!reply.TryGetProperty("value", out var list) || list.ValueKind != JsonValueKind.Array)
+            return names;
+        foreach (var entry in list.EnumerateArray())
+        {
+            if (
+                entry.ValueKind == JsonValueKind.Object
+                && entry.TryGetProperty("name", out var name)
+                && name.ValueKind == JsonValueKind.String
+            )
+                names.Add(name.GetString()!);
+        }
+        return names;
     }
 
     private static bool IsReply(JsonElement value, string requestId)
@@ -198,14 +240,18 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
             && ok.ValueKind is JsonValueKind.True or JsonValueKind.False;
     }
 
-    private static string Frame(string requestId, string name, string token)
+    private string Frame(string requestId, string operation, string? name, string token)
     {
         var builder = new StringBuilder("{\"type\":\"cli-credentials-request\",\"requestId\":");
         EventId.AppendString(builder, requestId);
-        builder.Append(",\"operation\":\"get\",\"name\":");
-        EventId.AppendString(builder, name);
+        builder.Append(",\"operation\":\"").Append(operation).Append('"');
+        if (name is not null)
+        {
+            builder.Append(",\"name\":");
+            EventId.AppendString(builder, name);
+        }
         builder.Append(",\"grant\":{\"prefix\":");
-        EventId.AppendString(builder, KeyStore.GrantPrefix);
+        EventId.AppendString(builder, prefix);
         builder.Append(",\"token\":");
         EventId.AppendString(builder, token);
         return builder.Append("}}").ToString();

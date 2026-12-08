@@ -33,7 +33,7 @@ public static class LockClaim
         var link = seams?.Link ?? LockHardLink.Create;
         var log = seams?.Log ?? WriteStderr;
         var time = seams?.Time ?? TimeProvider.System;
-        PidFile.EnsurePrivateDir(paths.PhoneRoot);
+        Files.PrivateFile.EnsureDir(paths.PhoneRoot);
         var path = PathIn(paths);
         var temp = $"{path}.{pid}.claim";
         WritePrivate(temp, pid.ToString(CultureInfo.InvariantCulture));
@@ -242,7 +242,7 @@ public static class LockClaim
         }
         try
         {
-            using var stream = new FileStream(path, PrivateOptions(FileMode.CreateNew));
+            using var stream = new FileStream(path, Files.PrivateFile.Options(FileMode.CreateNew));
             stream.Write(
                 System.Text.Encoding.ASCII.GetBytes(pid.ToString(CultureInfo.InvariantCulture))
             );
@@ -256,21 +256,8 @@ public static class LockClaim
 
     private static void WritePrivate(string path, string content)
     {
-        using var stream = new FileStream(path, PrivateOptions(FileMode.Create));
+        using var stream = new FileStream(path, Files.PrivateFile.Options(FileMode.Create));
         stream.Write(System.Text.Encoding.ASCII.GetBytes(content));
-    }
-
-    private static FileStreamOptions PrivateOptions(FileMode mode)
-    {
-        var options = new FileStreamOptions
-        {
-            Mode = mode,
-            Access = FileAccess.Write,
-            Share = FileShare.None,
-        };
-        if (!OperatingSystem.IsWindows())
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return options;
     }
 
     private static string? ReadRaw(string path)

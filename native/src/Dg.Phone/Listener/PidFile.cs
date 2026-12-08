@@ -89,7 +89,7 @@ public static class PidFile
     public static void Write(DgPaths paths, PidRecord record)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        EnsurePrivateDir(paths.PhoneRoot);
+        Files.PrivateFile.EnsureDir(paths.PhoneRoot);
         var path = PathIn(paths);
         var temp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid()}.tmp";
         try
@@ -112,19 +112,6 @@ public static class PidFile
             File.Delete(PathIn(paths));
         }
         catch (DirectoryNotFoundException) { }
-    }
-
-    internal static void EnsurePrivateDir(string path)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(path);
-            return;
-        }
-        const UnixFileMode mode =
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        Directory.CreateDirectory(path, mode);
-        File.SetUnixFileMode(path, mode);
     }
 
     private static long RoundSeconds(long milliseconds) =>

@@ -1,0 +1,217 @@
+{
+	"source": "wormholeAsset, WORMHOLE_PINS, WORMHOLE_CODE_PATTERN and formatWormholeBytes from pkg/dg-agent/src/phone/wormhole.ts",
+	"version": "1.0.8",
+	"pins": {
+		"wormhole-william-darwin-amd64": "104db5d55bf08989bec53911cf66805806f5eb6133550a5046c6202741d60bdd",
+		"wormhole-william-darwin-arm64": "2d1204a1cf6f3f73e16965b90aa6682cab28eae3d5411c4094a9b7e4b650a70c",
+		"wormhole-william-freebsd-amd64": "8b4a3a9c8eca7d1f911832387ccf19c146e37032eeedb8b643a724c8140a5aad",
+		"wormhole-william-linux-amd64": "a6e501a9f3555617d980d8de49fb2f91783c27cfd875cb42a1ac5cf8fc11205d",
+		"wormhole-william-linux-arm5": "b1e889bcfe28b25c7170d0f0fe291344435a73dfd4311681bc36d6642db9a2e0",
+		"wormhole-william-linux-arm6": "e2565b8f20cab5bf2b50d695356d01a27d2443115b5fafd87c238ffcbd90f084",
+		"wormhole-william-linux-arm64": "d1b727288bda91463e35e0312c102d35a95c77eb638aa6567eb6f2cc6f2759e8",
+		"wormhole-william-linux-arm7": "fafa84260572e00bc46d179b4857195c54ade365b7bf80669dc40dc8a6ab86ed",
+		"wormhole-william-netbsd-amd64": "81ca17d38f9fe26569c45d997ee123993a1f0784fbe1576f7187175b5711bba6",
+		"wormhole-william-windows-386.exe": "a924c37a8a255d6a1d4ae949bcec2c30502f5f08d268b06002f63b91384ac742",
+		"wormhole-william-windows-amd64.exe": "3070dfb895630fc01b4deabeffc3574681bb63f1dbd82f959aa663a6e09891fe",
+		"wormhole-william-windows-arm64.exe": "2576d9448ea07d8faef8ac506492f6aa07ae9a011c734554c1ff15992b5d5250"
+	},
+	"assets": [
+		{
+			"platform": "linux",
+			"arch": "x64",
+			"asset": "wormhole-william-linux-amd64"
+		},
+		{
+			"platform": "linux",
+			"arch": "arm64",
+			"asset": "wormhole-william-linux-arm64"
+		},
+		{
+			"platform": "darwin",
+			"arch": "x64",
+			"asset": "wormhole-william-darwin-amd64"
+		},
+		{
+			"platform": "darwin",
+			"arch": "arm64",
+			"asset": "wormhole-william-darwin-arm64"
+		},
+		{
+			"platform": "win32",
+			"arch": "x64",
+			"asset": "wormhole-william-windows-amd64.exe"
+		},
+		{
+			"platform": "win32",
+			"arch": "arm64",
+			"asset": "wormhole-william-windows-arm64.exe"
+		},
+		{
+			"platform": "linux",
+			"arch": "arm",
+			"asset": null
+		},
+		{
+			"platform": "freebsd",
+			"arch": "x64",
+			"asset": null
+		},
+		{
+			"platform": "win32",
+			"arch": "ia32",
+			"asset": null
+		}
+	],
+	"codes": [
+		{
+			"code": "1-abcdefghijklmnopqrst",
+			"valid": true
+		},
+		{
+			"code": "12345678-abcdefghijklmnopqrstuvwxyz234567abcd",
+			"valid": true
+		},
+		{
+			"code": "1234567890123456-abcdefghijklmnopqrstuvwxyz234567",
+			"valid": true
+		},
+		{
+			"code": "12345678-abcdefghijklmnopqrs",
+			"valid": false
+		},
+		{
+			"code": "12345678-ABCDEFGHIJKLMNOPQRST",
+			"valid": false
+		},
+		{
+			"code": "12345678-abcdefghijklmnopqrst1",
+			"valid": false
+		},
+		{
+			"code": "12345678abcdefghijklmnopqrst",
+			"valid": false
+		},
+		{
+			"code": "-abcdefghijklmnopqrst",
+			"valid": false
+		},
+		{
+			"code": "12345678-abcdefghijklmnopqrstuvwxyz234567abcdefghi",
+			"valid": false
+		},
+		{
+			"code": "12345678-abcdefghijklmnopqrst\n",
+			"valid": false
+		},
+		{
+			"code": "12345678-abcdefghijklmnopqrst ",
+			"valid": false
+		},
+		{
+			"code": "12345678-abcdefghijklmnopqrst-x",
+			"valid": false
+		},
+		{
+			"code": "",
+			"valid": false
+		}
+	],
+	"sizes": [
+		{
+			"bytes": 0,
+			"text": "0 B"
+		},
+		{
+			"bytes": 1,
+			"text": "1 B"
+		},
+		{
+			"bytes": 999,
+			"text": "999 B"
+		},
+		{
+			"bytes": 1000,
+			"text": "1.0 kB"
+		},
+		{
+			"bytes": 1049,
+			"text": "1.0 kB"
+		},
+		{
+			"bytes": 1050,
+			"text": "1.1 kB"
+		},
+		{
+			"bytes": 1051,
+			"text": "1.1 kB"
+		},
+		{
+			"bytes": 1099,
+			"text": "1.1 kB"
+		},
+		{
+			"bytes": 1100,
+			"text": "1.1 kB"
+		},
+		{
+			"bytes": 1250,
+			"text": "1.2 kB"
+		},
+		{
+			"bytes": 1500,
+			"text": "1.5 kB"
+		},
+		{
+			"bytes": 1750,
+			"text": "1.8 kB"
+		},
+		{
+			"bytes": 2000,
+			"text": "2.0 kB"
+		},
+		{
+			"bytes": 12345,
+			"text": "12.3 kB"
+		},
+		{
+			"bytes": 999949,
+			"text": "999.9 kB"
+		},
+		{
+			"bytes": 999950,
+			"text": "1000.0 kB"
+		},
+		{
+			"bytes": 1000000,
+			"text": "1.0 MB"
+		},
+		{
+			"bytes": 1250000,
+			"text": "1.2 MB"
+		},
+		{
+			"bytes": 5242880,
+			"text": "5.2 MB"
+		},
+		{
+			"bytes": 20971520,
+			"text": "21.0 MB"
+		},
+		{
+			"bytes": 123456789,
+			"text": "123.5 MB"
+		},
+		{
+			"bytes": 1500000000,
+			"text": "1.5 GB"
+		},
+		{
+			"bytes": 1099511627777,
+			"text": "1.1 TB"
+		},
+		{
+			"bytes": 1125899906842624,
+			"text": "1.1 PB"
+		}
+	]
+}
