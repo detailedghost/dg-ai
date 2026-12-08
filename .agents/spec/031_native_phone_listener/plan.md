@@ -4,7 +4,7 @@ feature_snake_case: native_phone_listener
 date: "2026-12-08"
 version: "1.0"
 status: draft
-current_slice: 4
+current_slice: 5
 pr_strategy: single
 slices:
   - id: 1
@@ -222,6 +222,7 @@ Open for slice 6: ship the libe_sqlite3 sidecar, stamp the native binary version
 Slice 4 (relay): Dg.Phone.Relay adds RelayPool over ClientWebSocket (REQ, EVENT, EOSE, OK, CLOSED, wrap signature check on arrival, ping, 10/10/10/20/20/30/60 s reconnect that resubscribes with since) and RelayLoop (8 s catch-up in rumor-time order, cursor writes, jittered 2-5 min round-robin self-probe that resubscribes and catches up on a miss). Dg.Phone.Tests has 182 relay tests over an in-process fake relay and a fake clock; relay/since.json and relay/liveness.json come from the real since.ts and livenessDelayMs.
 For slice 5: implement IInboxPipeline and ICatchUpSession. AdmitLive must return Known for own probes, and admission must be idempotent per wrap id, because a resubscribe can deliver one wrap both live and in catch-up (same as the TypeScript listener). AdmitPasses is ported but has no production caller until then.
 Open: Dg.Cli does not reference Dg.Phone yet, so the CLI AOT publish does not compile this code. A scratch NativeAOT console that reached the pool, loop, probe and publisher had no IL warnings and ran.
+Slice 5 (receive): Dg.Phone/Receive holds admission, threads, presence receipts and pings, and roster apply and push behind IInboxPipeline. 7 Bun runListener scenarios and rules.json pin rows, sends and log lines. PHI vault, agent discovery, hook and file requests stay closed seams for slice 6.
 
 ## Agent Notes
 
