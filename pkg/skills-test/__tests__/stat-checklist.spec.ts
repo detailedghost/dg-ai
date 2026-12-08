@@ -1,14 +1,11 @@
 /**
  * Black-box checks for `dg-skills stat`: the POSIX table actually parses with
- * `awk`, the plain view is actually ASCII, and the plain view survives a
- * real run through `marked` with the structure it is supposed to have
- * (nested ordered lists, task-list checkboxes).
+ * `awk`, and the plain board view is actually ASCII.
  */
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { marked } from "marked";
 import { sessionEnv } from "../../skills-cli/__tests__/session-env";
 import { readRepoFile, REPO_ROOT } from "./test-support";
 
@@ -125,37 +122,34 @@ describe("dg-skills stat checklist", () => {
 	test("--plain is a usable alias for -p", async () => {
 		await withRoot(async (env) => {
 			await runCli(["stat", "add", "x"], env);
+			await runCli(["stat", "checklist", "-p"], env);
 			const short = await runCli(["stat", "checklist", "-p"], env);
 			const long = await runCli(["stat", "checklist", "--plain"], env);
-			expect(long.out).toBe(short.out);
+			const body = (out: string) => out.split("\n").slice(1).join("\n");
+			expect(body(long.out)).toBe(body(short.out));
 		});
 	});
-
-	test("-p renders through marked as <ol> task-list items, matching the stored order", async () => {
+	test("-p prints the board blocks in ASCII", async () => {
 		await withRoot(async (env) => {
-			await runCli(["stat", "add", "Phone feature to PR", "--status", "running"], env);
+			await runCli(["stat", "add", "café ünïcode ☕"], env);
 			await runCli(["stat", "add", "Slice 6"], env);
 			await runCli(["stat", "done", "Slice 6"], env);
 			const { out } = await runCli(["stat", "checklist", "-p"], env);
-			const body = out.split("\n\n")[0] ?? out;
-			const html = marked.parse(body, { gfm: true }) as string;
-			expect(html).toContain("<ol>");
-			const checkboxes = [...html.matchAll(/<input ([^>]*)type="checkbox">/g)];
-			expect(checkboxes).toHaveLength(2);
-			expect(checkboxes.filter(([, attrs]) => attrs.includes("checked"))).toHaveLength(1);
+			expect(out).toMatch(/^This session - .+ - started \d\d:\d\d\n/);
+			expect(out).toContain("NEXT (agent's plan, in order)\n  1 queued 1 caf? ?n?code ?");
+			expect(out).toContain("SINCE YOU LAST LOOKED (never)");
+			expect([...out].every((ch) => (ch.codePointAt(0) ?? 0) < 0x80)).toBe(true);
 		});
 	});
-
-	test("default and -p views put exactly one blank line before the Total line", async () => {
+	test("no view prints you are here, Total: or critical path", async () => {
 		await withRoot(async (env) => {
 			await runCli(["stat", "add", "Phone feature to PR", "--status", "running", "--eta", "~1 hr"], env);
-			const emoji = await runCli(["stat", "checklist"], env);
-			expect(emoji.out).toMatch(/Phone feature to PR \[~1 hr\]  ← you are here\n\nTotal: /);
-			const plain = await runCli(["stat", "checklist", "-p"], env);
-			expect(plain.out).toMatch(/Phone feature to PR \[~1 hr\]  <- you are here\n\n# Total: /);
+			for (const flag of [[], ["-p"], ["-l"]]) {
+				const { out } = await runCli(["stat", "checklist", ...flag], env);
+				expect(out).not.toMatch(/you are here|Total:|critical path/);
+			}
 		});
 	});
-
 	test("an empty checklist reports one line on every view, and --json carries no file into existence", async () => {
 		await withRoot(async (env) => {
 			const emoji = await runCli(["stat", "checklist"], env);
@@ -203,7 +197,7 @@ describe("dg-skills stat checklist", () => {
 			await runCli(["stat", "done", "a"], env);
 			await runCli(["stat", "status", "a", "queued"], env);
 			const { out } = await runCli(["stat", "checklist"], env);
-			expect(out.split("\n").filter(Boolean)).toEqual(["1. ⏳ a  ← you are here", "2. ⏳ b", "Total: unknown"]);
+			expect(out).toContain("NEXT (agent's plan, in order)\n  1 ⏳ 1 a\n  2 ⏳ 2 b\n");
 		});
 	});
 });

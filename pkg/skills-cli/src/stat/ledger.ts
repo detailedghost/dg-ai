@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { sanitizeText } from "./checklist";
 import { withWrite } from "./ledger-db";
-import type { Item, ItemKind, ItemStatus, Session } from "./model";
+import { type Item, type ItemKind, type ItemStatus, sanitizeText, type Session } from "./model";
 import { resolveRef } from "./resolve-ref";
 
 export interface WriteContext {
@@ -306,4 +305,10 @@ export function setPinned(db: Database, ctx: WriteContext, ref: string, pinned: 
 		db.query("UPDATE items SET pinned = ?, updated_at = ? WHERE id = ?").run(pinned ? 1 : 0, ctx.now, item.id);
 		return reread(db, ctx.sessionId, item.id);
 	});
+}
+
+export function markSeen(db: Database, sessionId: string, now: number): void {
+	try {
+		db.query("UPDATE sessions SET last_seen_at = ? WHERE id = ?").run(now, sessionId);
+	} catch {}
 }

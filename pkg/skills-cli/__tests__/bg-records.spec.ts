@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { listJobs, matchesSession, type JobMeta } from "../src/bg/records";
 import { sessionEnv } from "./session-env";
 import { bgWorld, until } from "./bg-fixtures";
+import { CLI_ENTRY, runCli } from "./module-call";
+import { shellCommand } from "@dg/common/node";
 
 setDefaultTimeout(60_000);
 
@@ -153,4 +155,18 @@ describe("dg bg session stamp", () => {
 			expect(meta.session).toBe("s1");
 		}
 	});
+
+	test("a job started in s1 that runs dg stat add puts the item in s1 and shows as a bg row while it runs", async () => {
+		const cwd = world.dir();
+		const add = shellCommand([process.execPath, "run", CLI_ENTRY, "stat", "add", "from the job"]);
+		const job = await world.launch(`${add} && sleep 20`, cwd, [], sessionEnv("s1"));
+		const view = () => runCli([process.execPath, "run", CLI_ENTRY], ["stat", "checklist"], { cwd, env: world.env(sessionEnv("s1")) });
+		const out = await until(async () => (await view()).stdout, (text) => text.includes("from the job"), 20_000);
+		expect(out).toContain("  1 ⏳ 1 from the job");
+		expect(out).toMatch(/\n  bg 🔄    bg        \S.{0,59} · \d+ m\n/);
+		const other = await runCli([process.execPath, "run", CLI_ENTRY], ["stat", "checklist"], { cwd, env: world.env(sessionEnv("s2")) });
+		expect(other.stdout).not.toContain("bg 🔄");
+		await world.bg(["cancel", job.id], cwd);
+	});
 });
+

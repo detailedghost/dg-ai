@@ -333,3 +333,109 @@ describe("dg stat session repo", () => {
 		});
 	});
 });
+
+describe("dg stat views and log", () => {
+	const seen = (root: string, id: string) => {
+		const db = new Database(dbPath(root));
+		const row = db.query("SELECT last_seen_at AS seen FROM sessions WHERE id = ?").get(id) as { seen: number | null };
+		db.close();
+		return row.seen;
+	};
+
+	test("the default view and --plain set last_seen_at; --long and --json leave it", async () => {
+		await withRoot(async (root) => {
+			const env = baseEnv(root, "s1");
+			await stat(["add", "A"], env, root);
+			await stat(["checklist", "--json"], env, root);
+			await stat(["checklist", "--long"], env, root);
+			expect(seen(root, "s1")).toBeNull();
+			await stat(["checklist"], env, root);
+			const first = seen(root, "s1");
+			expect(first).not.toBeNull();
+			await Bun.sleep(5);
+			await stat(["checklist", "--plain"], env, root);
+			expect((seen(root, "s1") ?? 0) > (first ?? 0)).toBe(true);
+		});
+	});
+
+	test("a second default view has no SINCE block; --json between views does not reset it", async () => {
+		await withRoot(async (root) => {
+			const env = baseEnv(root, "s1");
+			await stat(["add", "A"], env, root);
+			const first = (await stat(["checklist"], env, root)).stdout;
+			expect(first).toContain("SINCE YOU LAST LOOKED (never)");
+			await stat(["checklist", "--json"], env, root);
+			const second = (await stat(["checklist"], env, root)).stdout;
+			expect(second).not.toContain("SINCE");
+		});
+	});
+
+	test("checklist --session and log --session read another session; unknown ids exit 1", async () => {
+		await withRoot(async (root) => {
+			await stat(["add", "old work", "--ask", "Approve", "--reply", "ok", "--blocking"], baseEnv(root, "old"), root);
+			const env = baseEnv(root, "new");
+			const board = await stat(["checklist", "--session", "old"], env, root);
+			expect(board.exitCode).toBe(0);
+			expect(board.stdout).toContain("  1 👉 Approve");
+			expect(board.stdout.trimEnd().split("\n").at(-1)).toBe('Reply: ok · full day: dg stat log --session old');
+			const log = await stat(["log", "--session", "old"], env, root);
+			expect(log.stdout).toMatch(/^\d\d:\d\d ➕ 1 old work\n$/);
+			const missing = await stat(["checklist", "--session", "nope"], env, root);
+			expect(missing.exitCode).toBe(1);
+			expect(missing.stderr).toContain('checklist: no session "nope" in the ledger');
+			const missingLog = await stat(["log", "--session", "nope"], env, root);
+			expect(missingLog.exitCode).toBe(1);
+			expect(missingLog.stderr).toContain('log: no session "nope" in the ledger');
+		});
+	});
+
+	test("a new session shows the older line and loses it once the ask is answered", async () => {
+		await withRoot(async (root) => {
+			await stat(["add", "old work", "--ask", "Approve", "--reply", "ok", "--blocking"], baseEnv(root, "old"), root);
+			await Bun.sleep(5);
+			const env = baseEnv(root, "new");
+			await stat(["add", "mine"], env, root);
+			const before = (await stat(["checklist"], env, root)).stdout;
+			expect(before.trimEnd().split("\n").at(-1)).toBe(
+				"Older sessions in this repo: 1 open ask(s) you must act on · dg stat checklist --session old · close with dg stat answer <ask id> --session old",
+			);
+			expect((await stat(["answer", "1", "--session", "old"], env, root)).exitCode).toBe(0);
+			expect((await stat(["checklist"], env, root)).stdout).not.toContain("Older sessions");
+		});
+	});
+
+	test("log is read-only and prints No events yet. for a session with none", async () => {
+		await withRoot(async (root) => {
+			const env = baseEnv(root, "s1");
+			await stat(["add", "A"], env, root);
+			await stat(["log"], env, root);
+			expect(seen(root, "s1")).toBeNull();
+			const none = await stat(["log"], baseEnv(root, "s2"), root);
+			expect(none.stdout).toBe("No events yet.\n");
+			const noSession = await stat(["log"], baseEnv(root), root);
+			expect(noSession.exitCode).toBe(0);
+			expect(noSession.stdout).toBe("");
+			expect(noSession.stderr).toContain("stat: no session id; nothing to show");
+		});
+	});
+
+	test("--long prints the id in ORDER and done rows first", async () => {
+		await withRoot(async (root) => {
+			const env = baseEnv(root, "s1");
+			await stat(["add", "first"], env, root);
+			await stat(["add", "second"], env, root);
+			await stat(["done", "2"], env, root);
+			const rows = (await stat(["checklist", "--long"], env, root)).stdout.trim().split("\n").slice(1);
+			expect(rows.map((r) => r.split("\t").slice(0, 3).join(" "))).toEqual(["2 - done", "1 agent queued"]);
+			await stat(["done", "1"], env, root);
+			expect((await json(root, env)).open).toEqual([]);
+		});
+	});
+
+	test("a session row with no items prints No checklist yet", async () => {
+		await withRoot(async (root) => {
+			expect((await stat(["checklist"], baseEnv(root, "s1"), root)).stdout).toBe('No checklist yet. Add one with: dg stat add "<text>"\n');
+		});
+	});
+});
+

@@ -151,3 +151,7 @@ export interface LedgerEvent {
 	seq: number | null;
 	text: string;
 }
+
+export function sanitizeText(text: string): string {
+	return text.replace(/[\t\r\n\u2028\u2029]+/g, " ").trim();
+}

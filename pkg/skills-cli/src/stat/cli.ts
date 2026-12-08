@@ -5,13 +5,14 @@ import { ForwardOnlyVersionError, projectRoot } from "@dg/common/node";
 import type { Command } from "commander";
 import { die, EXIT } from "../utils/legacy-command";
 import { runSubtree } from "../utils/lazy-command";
-import { renderEmoji, renderLong, renderPlain } from "./checklist";
+import { listJobs } from "../bg/records";
 import {
 	addItem,
 	answerAsk,
 	type AskInput,
 	listItems,
 	markDone,
+	markSeen,
 	readSession,
 	setAsk,
 	setLegacyAsk,
@@ -33,6 +34,10 @@ import {
 	emptyModel,
 } from "./model";
 import { emptyJson, projectJson, toLegacyModel } from "./project-json";
+import { noChecklistLine, renderEmoji, renderLog } from "./render-emoji";
+import { renderLong } from "./render-long";
+import { renderPlain } from "./render-plain";
+import { assembleView, readEvents } from "./view";
 
 const NEWER_DB = "stat: stat.db was written by a newer dg; run dg upgrade";
 const LEGACY_ASK = ["blocked-user", "needs-user"] as const;
@@ -117,26 +122,19 @@ function askInput(options: { ask?: string; reply?: string; blocking?: boolean })
 	return { action: options.ask, reply: options.reply, blocking: !!options.blocking };
 }
 
-type LedgerRead =
+type Opened =
 	| { kind: "no-session" }
 	| { kind: "newer" }
-	| { kind: "ok"; sessionId: string; session: ReturnType<typeof readSession>; items: Item[] };
+	| { kind: "ok"; sessionId: string; db: Database | null };
 
-function readLedger(): LedgerRead {
-	const sessionId = resolveSession(process.env)?.id;
+function openForRead(explicit: string | undefined): Opened {
+	const sessionId = explicit ?? resolveSession(process.env)?.id;
 	if (!sessionId) return { kind: "no-session" };
-	let db: Database | null;
 	try {
-		db = openLedger("read");
+		return { kind: "ok", sessionId, db: openLedger("read") };
 	} catch (err) {
 		if (err instanceof ForwardOnlyVersionError) return { kind: "newer" };
 		throw err;
-	}
-	if (!db) return { kind: "ok", sessionId, session: null, items: [] };
-	try {
-		return { kind: "ok", sessionId, session: readSession(db, sessionId), items: listItems(db, sessionId) };
-	} finally {
-		db.close();
 	}
 }
 
@@ -151,34 +149,83 @@ export function registerStat(program: Command): void {
 	stat
 		.command("checklist")
 		.description(
-			"Print this session's ledger: emoji view by default, --long for a POSIX table, --plain for ASCII/GFM, --json for data",
+			"Print this session's ledger as board F, --plain for ASCII, --long for a POSIX table, --json for data",
 		)
 		.option("-l, --long", "print a POSIX tab-separated table instead")
-		.option("-p, --plain", "print an ASCII, GitHub-flavored-markdown view instead")
+		.option("-p, --plain", "print the board in ASCII instead")
 		.option("--json", "print the ledger as JSON instead")
-		.action((options: { long?: boolean; plain?: boolean; json?: boolean }) => {
+		.option("--session <id>", "show this session instead of the current one")
+		.action((options: { long?: boolean; plain?: boolean; json?: boolean; session?: string }) => {
 			const picked = [options.long, options.plain, options.json].filter(Boolean).length;
 			if (picked > 1) throw new Error("checklist: pass only one of --long, --plain, --json");
-			const read = readLedger();
-			if (read.kind === "no-session") {
+			const explicit = sessionArg(options.session);
+			const opened = openForRead(explicit);
+			if (opened.kind === "no-session") {
 				process.stderr.write("stat: no session id; nothing to show\n");
 				if (options.json) printJson(emptyJson({ kind: "no-session" }));
-				else if (options.long) process.stdout.write(renderLong(emptyModel()).split("\n")[0] + "\n# stat: no session id; nothing to show\n");
+				else if (options.long) process.stdout.write(`${renderLong(emptyModel()).split("\n")[0]}\n# stat: no session id; nothing to show\n`);
 				return;
 			}
-			if (read.kind === "newer") {
+			if (opened.kind === "newer") {
 				process.stderr.write(`${NEWER_DB}\n`);
 				if (options.json) printJson(emptyJson({ kind: "stat-db-newer" }));
 				return;
 			}
-			if (options.json) {
-				printJson(read.session ? projectJson(read.session, read.items) : emptyJson({ sessionId: read.sessionId }));
+			const { sessionId, db } = opened;
+			try {
+				const session = db ? readSession(db, sessionId) : null;
+				if (explicit !== undefined && !session) throw new Error(`checklist: no session "${sessionId}" in the ledger`);
+				const items = db && session ? listItems(db, sessionId) : [];
+				if (options.json) {
+					printJson(session ? projectJson(session, items) : emptyJson({ sessionId }));
+					return;
+				}
+				if (options.long) {
+					process.stdout.write(renderLong(session ? toLegacyModel(items) : emptyModel()));
+					return;
+				}
+				const now = Date.now();
+				const cwd = process.cwd();
+				const view = db
+					? assembleView(db, sessionId, now, listJobs({ session: sessionId }), () => projectRoot(cwd))
+					: null;
+				const board = { session: explicit };
+				const text = view
+					? options.plain
+						? renderPlain(view, now, board)
+						: renderEmoji(view, now, board)
+					: `${noChecklistLine()}\n`;
+				process.stdout.write(text);
+				if (db && session) markSeen(db, sessionId, now);
+			} finally {
+				db?.close();
+			}
+		});
+
+	stat
+		.command("log")
+		.description("Print every event of this session's ledger, oldest first; read-only")
+		.option("--session <id>", "show this session instead of the current one")
+		.action((options: { session?: string }) => {
+			const explicit = sessionArg(options.session);
+			const opened = openForRead(explicit);
+			if (opened.kind === "no-session") {
+				process.stderr.write("stat: no session id; nothing to show\n");
 				return;
 			}
-			const model = read.session ? toLegacyModel(read.items) : emptyModel();
-			if (options.long) process.stdout.write(renderLong(model));
-			else if (options.plain) process.stdout.write(renderPlain(model));
-			else process.stdout.write(renderEmoji(model));
+			if (opened.kind === "newer") {
+				process.stderr.write(`${NEWER_DB}\n`);
+				return;
+			}
+			const { sessionId, db } = opened;
+			try {
+				const session = db ? readSession(db, sessionId) : null;
+				if (explicit !== undefined && !session) throw new Error(`log: no session "${sessionId}" in the ledger`);
+				const events = db && session ? readEvents(db, sessionId, null) : [];
+				process.stdout.write(renderLog(events, Date.now()));
+			} finally {
+				db?.close();
+			}
 		});
 
 	stat

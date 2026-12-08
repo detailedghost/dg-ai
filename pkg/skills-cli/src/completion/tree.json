@@ -1767,7 +1767,7 @@
 			"commands": [
 				{
 					"name": "checklist",
-					"description": "Print this session's ledger: emoji view by default, --long for a POSIX table, --plain for ASCII/GFM, --json for data",
+					"description": "Print this session's ledger as board F, --plain for ASCII, --long for a POSIX table, --json for data",
 					"options": [
 						{
 							"flags": [
@@ -1781,13 +1781,33 @@
 								"--plain",
 								"-p"
 							],
-							"description": "print an ASCII, GitHub-flavored-markdown view instead"
+							"description": "print the board in ASCII instead"
 						},
 						{
 							"flags": [
 								"--json"
 							],
 							"description": "print the ledger as JSON instead"
+						},
+						{
+							"flags": [
+								"--session"
+							],
+							"description": "show this session instead of the current one",
+							"value": "any"
+						}
+					]
+				},
+				{
+					"name": "log",
+					"description": "Print every event of this session's ledger, oldest first; read-only",
+					"options": [
+						{
+							"flags": [
+								"--session"
+							],
+							"description": "show this session instead of the current one",
+							"value": "any"
 						}
 					]
 				},
