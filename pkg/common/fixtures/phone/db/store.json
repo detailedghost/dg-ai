@@ -3688,6 +3688,379 @@
 			}
 		},
 		{
+			"name": "number-key-defaults-once-and-persists",
+			"steps": [
+				{
+					"op": "getKey",
+					"args": {
+						"id": "default"
+					},
+					"result": null
+				},
+				{
+					"op": "numberKeyId",
+					"args": {},
+					"result": "default"
+				},
+				{
+					"op": "numberKeyId",
+					"args": {},
+					"result": "default"
+				},
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "number_key",
+						"json": "\"other\""
+					},
+					"result": "default"
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [
+					{
+						"key": "number_key",
+						"value": "\"default\""
+					}
+				],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "number-key-saved-id-wins-over-the-default",
+			"steps": [
+				{
+					"op": "set",
+					"args": {
+						"key": "number_key",
+						"json": "\"work\""
+					}
+				},
+				{
+					"op": "numberKeyId",
+					"args": {},
+					"result": "work"
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [
+					{
+						"key": "number_key",
+						"value": "\"work\""
+					}
+				],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "setting-written-once-keeps-the-first-writer",
+			"steps": [
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "relays",
+						"json": "[\"wss://a.example\"]"
+					},
+					"result": [
+						"wss://a.example"
+					]
+				},
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "relays",
+						"json": "[\"wss://b.example\"]"
+					},
+					"result": [
+						"wss://a.example"
+					]
+				},
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "files",
+						"json": "true"
+					},
+					"result": true
+				},
+				{
+					"op": "set",
+					"args": {
+						"key": "files",
+						"json": "false"
+					}
+				},
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "files",
+						"json": "true"
+					},
+					"result": false
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [
+					{
+						"key": "relays",
+						"value": "[\"wss://a.example\"]"
+					},
+					{
+						"key": "files",
+						"value": "false"
+					}
+				],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "key-rows-put-ensure-and-move-to-the-store",
+			"steps": [
+				{
+					"op": "putKey",
+					"args": {
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0
+					}
+				},
+				{
+					"op": "getKey",
+					"args": {
+						"id": "default"
+					},
+					"result": {
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000010
+					}
+				},
+				{
+					"op": "putKey",
+					"args": {
+						"id": "default",
+						"nsec": "nsec12qc2hnj3u6ngxx4zn59m70ufcprrayag9atq8xksr95pwp6uygeqkxenm3",
+						"in_store": 0
+					}
+				},
+				{
+					"op": "ensureKeyRow",
+					"args": {
+						"id": "work",
+						"nsec": "nsec1um95ddp6gshgsvqmh2lavtsgcqvudpc6g9falynw2gw2q504fmvstafc4g",
+						"in_store": 0
+					},
+					"result": {
+						"id": "work",
+						"nsec": "nsec1um95ddp6gshgsvqmh2lavtsgcqvudpc6g9falynw2gw2q504fmvstafc4g",
+						"in_store": 0,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "ensureKeyRow",
+					"args": {
+						"id": "work",
+						"nsec": "nsec1jlmtaq7j3h4z5h7es5mncwx7k5jp0yh2hs7y892c8aqlu2fcwm8szljde0",
+						"in_store": 0
+					},
+					"result": {
+						"id": "work",
+						"nsec": "nsec1um95ddp6gshgsvqmh2lavtsgcqvudpc6g9falynw2gw2q504fmvstafc4g",
+						"in_store": 0,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "ensureKeyRow",
+					"args": {
+						"id": "moved",
+						"nsec": null,
+						"in_store": 1
+					},
+					"result": {
+						"id": "moved",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "markKeyInStore",
+					"args": {
+						"id": "work",
+						"sk": "97f6be83d28dea2a5fd985373c38deb5241792eabc3c4395583f41fe293876cf"
+					},
+					"result": false
+				},
+				{
+					"op": "markKeyInStore",
+					"args": {
+						"id": "work",
+						"sk": "e6cb46b43a442e88301bbabfd62e08c019c6871a4153df926e521ca051f54ed9"
+					},
+					"result": true
+				},
+				{
+					"op": "getKey",
+					"args": {
+						"id": "work"
+					},
+					"result": {
+						"id": "work",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "markKeyInStore",
+					"args": {
+						"id": "agent-new",
+						"sk": "5eabf08ddcfe11867882365c303b6cb6cc05b9d9a1bca2647389c55584273f51"
+					},
+					"result": true
+				},
+				{
+					"op": "markKeyInStore",
+					"args": {
+						"id": "moved",
+						"sk": "7db63cd4ad66b57763cce9fdb407ffdb8b89c3e58f383031b8199716099ecbb8"
+					},
+					"result": true
+				},
+				{
+					"op": "ensureKeyRow",
+					"args": {
+						"id": "work",
+						"nsec": "nsec1k83cf96un6u0r52e272sst9kgj3zs4ge6cpxv5u7apzyr3wx9t9sq9phqr",
+						"in_store": 0
+					},
+					"result": {
+						"id": "work",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "getKey",
+					"args": {
+						"id": "no-such-key"
+					},
+					"result": null
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec12qc2hnj3u6ngxx4zn59m70ufcprrayag9atq8xksr95pwp6uygeqkxenm3",
+						"in_store": 0,
+						"created_at": 1800000000
+					},
+					{
+						"id": "work",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					},
+					{
+						"id": "moved",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					},
+					{
+						"id": "agent-new",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
 			"name": "threads-and-held-rooms",
 			"steps": [
 				{

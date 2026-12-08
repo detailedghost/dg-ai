@@ -8,6 +8,7 @@ import { getPublicKey, nip19 } from "nostr-tools";
 import type { DgPaths } from "@dg/common/node";
 import { type Direction, PhoneDb } from "../pkg/dg-agent/src/phone/db";
 import { adoptListenerPid, isListenerArgs, keyFingerprint, listenerPidRecord } from "../pkg/dg-agent/src/phone/listener";
+import { markKeyInStore } from "../pkg/dg-agent/src/phone/keys";
 import * as store from "../pkg/dg-agent/src/phone/store";
 import { DG_AGENT_PACKAGE_VERSION } from "../pkg/dg-agent/src/version";
 
@@ -29,6 +30,7 @@ const text = (a: Args, key: string): string => a[key] as string;
 const num = (a: Args, key: string): number => a[key] as number;
 const maybe = (a: Args, key: string): string | null | undefined => a[key] as string | null | undefined;
 const list = (a: Args, key: string): string[] => a[key] as string[];
+const secretOf = (a: Args, key: string): Uint8Array => Uint8Array.from(Buffer.from(text(a, key), "hex"));
 
 const raw = (db: PhoneDb): Database => (db as unknown as { db: Database }).db;
 
@@ -149,6 +151,12 @@ const OPS: Record<string, (ctx: Ctx, a: Args) => unknown> = {
 	notePhoneDrift: ({ db }, a) => store.notePhoneDrift(db, text(a, "token"), text(a, "text"), num(a, "now")),
 	addPhoneNotice: ({ db }, a) => store.addPhoneNotice(db, text(a, "text"), num(a, "now")),
 	set: ({ db }, a) => db.set(text(a, "key"), JSON.parse(text(a, "json"))),
+	setOnce: ({ db }, a) => db.setOnce(text(a, "key"), JSON.parse(text(a, "json"))),
+	numberKeyId: ({ db }) => store.numberKeyId(db),
+	getKey: ({ db }, a) => db.getKey(text(a, "id")) ?? null,
+	putKey: ({ db }, a) => db.putKey({ id: text(a, "id"), nsec: maybe(a, "nsec") ?? null, in_store: num(a, "in_store") }),
+	ensureKeyRow: ({ db }, a) => db.ensureKeyRow(text(a, "id"), () => ({ nsec: maybe(a, "nsec") ?? null, in_store: num(a, "in_store") })),
+	markKeyInStore: ({ db }, a) => markKeyInStore(db, text(a, "id"), secretOf(a, "sk")),
 };
 
 function dumpTables(db: PhoneDb): Record<string, Json[]> {
@@ -207,6 +215,9 @@ const keySeed = (id: string, inStore = 0) =>
 		inStore,
 		createdAt: START,
 	});
+
+const seedSecret = (label: string): string => seedHex(`phone:db:key:${label}`);
+const seedNsec = (label: string): string => nip19.nsecEncode(Uint8Array.from(Buffer.from(seedSecret(label), "hex")));
 
 const NPUB = (name: string): string => `npub1${name}`;
 const contact = (name: string, over: Args = {}): Args => ({
@@ -435,6 +446,53 @@ function settingsCases(): Case[] {
 	];
 }
 
+function keyCases(): Case[] {
+	return [
+		{
+			name: "number-key-defaults-once-and-persists",
+			steps: [
+				step("getKey", { id: "default" }),
+				step("numberKeyId"),
+				step("numberKeyId"),
+				step("setOnce", { key: "number_key", json: '"other"' }),
+			],
+		},
+		{
+			name: "number-key-saved-id-wins-over-the-default",
+			steps: [step("set", { key: "number_key", json: '"work"' }), step("numberKeyId")],
+		},
+		{
+			name: "setting-written-once-keeps-the-first-writer",
+			steps: [
+				step("setOnce", { key: "relays", json: '["wss://a.example"]' }),
+				step("setOnce", { key: "relays", json: '["wss://b.example"]' }),
+				step("setOnce", { key: "files", json: "true" }),
+				step("set", { key: "files", json: "false" }),
+				step("setOnce", { key: "files", json: "true" }),
+			],
+		},
+		{
+			name: "key-rows-put-ensure-and-move-to-the-store",
+			steps: [
+				step("putKey", { id: "default", nsec: seedNsec("default"), in_store: 0 }),
+				step("getKey", { id: "default" }),
+				step("clock", { now: START + 10 }),
+				step("putKey", { id: "default", nsec: seedNsec("default-replaced"), in_store: 0 }),
+				step("ensureKeyRow", { id: "work", nsec: seedNsec("work"), in_store: 0 }),
+				step("ensureKeyRow", { id: "work", nsec: seedNsec("work-other"), in_store: 0 }),
+				step("ensureKeyRow", { id: "moved", nsec: null, in_store: 1 }),
+				step("markKeyInStore", { id: "work", sk: seedSecret("work-other") }),
+				step("markKeyInStore", { id: "work", sk: seedSecret("work") }),
+				step("getKey", { id: "work" }),
+				step("markKeyInStore", { id: "agent-new", sk: seedSecret("agent-new") }),
+				step("markKeyInStore", { id: "moved", sk: seedSecret("anything") }),
+				step("ensureKeyRow", { id: "work", nsec: seedNsec("work-third"), in_store: 0 }),
+				step("getKey", { id: "no-such-key" }),
+			],
+		},
+	];
+}
+
 function threadCases(): Case[] {
 	const pending = (id: string, room: string, over: Args = {}): Args => ({
 		rumor_id: id,
@@ -582,7 +640,7 @@ function imageCases(): Case[] {
 }
 
 function dbCases(): Case[] {
-	return [...messageCases(), ...contactCases(), ...settingsCases(), ...threadCases(), ...imageCases()];
+	return [...messageCases(), ...contactCases(), ...settingsCases(), ...keyCases(), ...threadCases(), ...imageCases()];
 }
 
 function schemaFixture() {

@@ -242,6 +242,24 @@ public sealed class PhoneDbFixtureTests
             case "set":
                 db.SetJson(Str(a, "key"), Str(a, "json"));
                 return null;
+            case "setOnce":
+                using (var stored = JsonDocument.Parse(db.SetOnce(Str(a, "key"), Str(a, "json"))))
+                    return stored.RootElement.Clone();
+            case "numberKeyId":
+                return PhoneStore.NumberKeyId(db);
+            case "getKey":
+                return db.GetKey(Str(a, "id"));
+            case "putKey":
+                db.PutKey(new KeyWrite(Str(a, "id"), OptStr(a, "nsec"), Int(a, "in_store")));
+                return null;
+            case "ensureKeyRow":
+                return db.EnsureKeyRow(Str(a, "id"), () => (OptStr(a, "nsec"), Int(a, "in_store")));
+            case "markKeyInStore":
+                return PhoneStore.MarkKeyInStore(
+                    db,
+                    Str(a, "id"),
+                    Convert.FromHexString(Str(a, "sk"))
+                );
             default:
                 throw new InvalidOperationException(
                     $"the fixture names an op the test does not run: {op}"
@@ -310,6 +328,20 @@ public sealed class PhoneDbFixtureTests
                     break;
                 case string text:
                     writer.WriteStringValue(text);
+                    break;
+                case JsonElement element:
+                    element.WriteTo(writer);
+                    break;
+                case KeyRow key:
+                    writer.WriteStartObject();
+                    writer.WriteString("id", key.Id);
+                    if (key.Nsec is null)
+                        writer.WriteNull("nsec");
+                    else
+                        writer.WriteString("nsec", key.Nsec);
+                    writer.WriteNumber("in_store", key.InStore);
+                    writer.WriteNumber("created_at", key.CreatedAt);
+                    writer.WriteEndObject();
                     break;
                 case HeldRoster held:
                     writer.WriteStartObject();

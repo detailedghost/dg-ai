@@ -174,6 +174,19 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
         Assert.Null(_daemon.Frame);
     }
 
+    [Fact]
+    public async Task GetAsync_InvalidNameAndOversizedToken_ReportsTheTokenFirst()
+    {
+        WriteGrant(new string('t', 129));
+        WritePid();
+
+        Assert.Equal(
+            "credentials CLI request.grant.token must be a string of at most 128 bytes",
+            await Failure("has space")
+        );
+        Assert.Null(_daemon.Frame);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("-leading-dash")]
@@ -205,6 +218,37 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
             WritePid(raw: raw);
 
         Assert.Equal("dg daemon is not running; start it with dg agent start", await Failure());
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("65536")]
+    [InlineData("70000")]
+    [InlineData("1e9")]
+    [InlineData("8080.5")]
+    public async Task GetAsync_DaemonPortThatIsNotAValidPort_SaysTheDaemonIsNotRunning(string port)
+    {
+        WriteGrant();
+        WritePid(
+            raw: $$$"""{"pid":1,"port":{{{port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
+        );
+
+        Assert.Equal("dg daemon is not running; start it with dg agent start", await Failure());
+    }
+
+    [Fact]
+    public async Task GetAsync_FractionalDaemonPort_IsNotTruncatedToALiveDaemon()
+    {
+        WriteGrant();
+        WritePid(
+            raw: $$$"""{"pid":1,"port":{{{_daemon.Port}}}.5,"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
+        );
+        _daemon.Replies = frame =>
+            [Ok(frame, """{"value":"nsec1abc","meta":{},"updatedAt":"now"}""")];
+
+        Assert.Equal("dg daemon is not running; start it with dg agent start", await Failure());
+        Assert.Null(_daemon.Frame);
     }
 
     [Fact]
@@ -257,6 +301,33 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
         _daemon.NeverReply = true;
 
         Assert.Equal("dg daemon did not answer the CLI request", await Failure());
+    }
+
+    [Fact]
+    public async Task GetAsync_ReplyOverTheCap_FailsInsteadOfBufferingIt()
+    {
+        WriteGrant();
+        WritePid();
+        _daemon.Replies = _ => [new string('x', GrantCredentialStore.MaxReplyBytes + 1)];
+
+        Assert.Equal("the dg daemon CLI connection failed", await Failure());
+    }
+
+    [Fact]
+    public async Task GetAsync_LargeReplyUnderTheCap_ArrivesWhole()
+    {
+        WriteGrant();
+        WritePid();
+        var padding = new string('p', 100_000);
+        _daemon.Replies = frame =>
+            [
+                Ok(
+                    frame,
+                    $$"""{"value":"nsec1abc","meta":{"pad":"{{padding}}"},"updatedAt":"now"}"""
+                ),
+            ];
+
+        Assert.Equal("nsec1abc", await Get());
     }
 
     [Fact]

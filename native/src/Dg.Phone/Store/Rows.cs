@@ -2,6 +2,8 @@ namespace Dg.Phone.Store;
 
 public sealed record KeyRow(string Id, string? Nsec, long InStore, long CreatedAt);
 
+public sealed record KeyWrite(string Id, string? Nsec, long InStore);
+
 public sealed record ContactRow(
     string Npub,
     string Handle,

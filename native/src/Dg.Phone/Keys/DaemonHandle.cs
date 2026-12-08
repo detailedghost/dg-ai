@@ -5,6 +5,8 @@ namespace Dg.Phone.Keys;
 
 internal sealed record DaemonHandle(int Port, string InstanceId)
 {
+    private const double MaxPort = 65535;
+
     public static bool TryRead(string path, [NotNullWhen(true)] out DaemonHandle? handle)
     {
         handle = null;
@@ -17,6 +19,8 @@ internal sealed record DaemonHandle(int Port, string InstanceId)
                 || root.TryGetProperty("token", out _)
                 || !Number(root, "pid", out _)
                 || !Number(root, "port", out var port)
+                || !double.IsInteger(port)
+                || port is < 1 or > MaxPort
                 || !root.TryGetProperty("instanceId", out var instance)
                 || instance.ValueKind != JsonValueKind.String
                 || string.IsNullOrEmpty(instance.GetString())

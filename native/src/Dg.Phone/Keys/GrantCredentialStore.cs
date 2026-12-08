@@ -10,6 +10,8 @@ namespace Dg.Phone.Keys;
 public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? options = null)
     : ICredentialStore
 {
+    internal const int MaxReplyBytes = 1 << 20;
+
     private const int MaxTokenBytes = 128;
     private const string NameRule =
         "credential name must be 1 to 128 letters, digits, dots, underscores, slashes or hyphens, starting with a letter or digit";
@@ -21,13 +23,13 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
     {
         ArgumentNullException.ThrowIfNull(name);
         var token = ReadToken();
-        var credential = name.ToLowerInvariant();
-        if (!SecretRef.IsValidName(credential))
-            throw new GrantStoreException(NameRule);
         if (token.Length == 0 || Encoding.UTF8.GetByteCount(token) > MaxTokenBytes)
             throw new GrantStoreException(
                 "credentials CLI request.grant.token must be a string of at most 128 bytes"
             );
+        var credential = name.ToLowerInvariant();
+        if (!SecretRef.IsValidName(credential))
+            throw new GrantStoreException(NameRule);
         var requestId = Guid.NewGuid().ToString();
         using var socket = await ConnectAsync(token, cancellationToken);
         try
@@ -120,6 +122,8 @@ public sealed class GrantCredentialStore(DgPaths paths, GrantStoreOptions? optio
                     received = await socket.ReceiveAsync(buffer.AsMemory(), timeout.Token);
                     if (received.MessageType == WebSocketMessageType.Close)
                         throw new GrantStoreException("dg daemon closed the CLI connection");
+                    if (message.Length + received.Count > MaxReplyBytes)
+                        throw new GrantStoreException("the dg daemon CLI connection failed");
                     message.Write(buffer, 0, received.Count);
                 } while (!received.EndOfMessage);
                 if (received.MessageType != WebSocketMessageType.Text)

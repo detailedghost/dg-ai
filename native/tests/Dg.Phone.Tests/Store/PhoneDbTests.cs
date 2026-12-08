@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
 using Dg.Phone.Store;
 
 namespace Dg.Phone.Tests.Store;
@@ -26,6 +28,17 @@ public sealed class PhoneDbTests : IDisposable
         Directory.CreateDirectory(Folder(folder));
         var path = Path.Combine(Folder(folder), name);
         File.WriteAllText(path, "bytes");
+        File.SetLastWriteTimeUtc(path, DateTime.UnixEpoch.AddSeconds(Start - ageSeconds));
+        return path;
+    }
+
+    private string Fifo(string folder, string name, long ageSeconds)
+    {
+        Directory.CreateDirectory(Folder(folder));
+        var path = Path.Combine(Folder(folder), name);
+        using var process = Process.Start(new ProcessStartInfo("mkfifo", [path]))!;
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
         File.SetLastWriteTimeUtc(path, DateTime.UnixEpoch.AddSeconds(Start - ageSeconds));
         return path;
     }
@@ -302,6 +315,55 @@ public sealed class PhoneDbTests : IDisposable
         Assert.Equal("keep", File.ReadAllText(target));
         Assert.NotNull(new FileInfo(link).LinkTarget);
         Assert.Empty(_db.OutboxRecipients(Sha));
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void PruneMessages_NamedPipeInTheFolders_IsNeverRemoved()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "named pipes made by mkfifo");
+        var old = PhoneDb.MessageTtlSeconds + 1;
+        var outbox = Fifo(PhoneDb.OutboxDir, $"{Sha}.123.tmp", old);
+        var files = Fifo(PhoneDb.FilesDir, "notes.txt", old);
+        var vault = Fifo(PhoneDb.VaultDir, "stray", old);
+
+        _db.PruneMessages();
+
+        Assert.True(File.Exists(outbox));
+        Assert.True(File.Exists(files));
+        Assert.True(File.Exists(vault));
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void PruneMessages_FolderThatCannotBeRead_IsSkippedInsteadOfFailingTheOpen()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "a privileged process reads any folder");
+        var old = PhoneDb.MessageTtlSeconds + 1;
+        var stale = new[]
+        {
+            Place(PhoneDb.OutboxDir, $"{Sha}.123.tmp", old),
+            Place(PhoneDb.FilesDir, "notes.txt", old),
+            Place(PhoneDb.VaultDir, "stray", old),
+        };
+        string[] folders = [PhoneDb.OutboxDir, PhoneDb.FilesDir, PhoneDb.VaultDir];
+        foreach (var folder in folders)
+            File.SetUnixFileMode(Folder(folder), UnixFileMode.None);
+        try
+        {
+            _db.PruneMessages();
+        }
+        finally
+        {
+            foreach (var folder in folders)
+                File.SetUnixFileMode(
+                    Folder(folder),
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                );
+        }
+
+        Assert.All(stale, path => Assert.True(File.Exists(path)));
     }
 
     [Fact]

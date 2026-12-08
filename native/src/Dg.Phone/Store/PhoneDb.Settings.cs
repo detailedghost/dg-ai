@@ -15,4 +15,14 @@ public sealed partial class PhoneDb
             ("$key", key),
             ("$value", json)
         );
+
+    public string SetOnce(string key, string json)
+    {
+        Run(
+            "INSERT OR IGNORE INTO settings (key, value) VALUES ($key, $value)",
+            ("$key", key),
+            ("$value", json)
+        );
+        return GetJson(key)!;
+    }
 }

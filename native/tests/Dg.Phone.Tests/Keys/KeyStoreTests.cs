@@ -4,6 +4,7 @@ using Dg.Core.Credentials;
 using Dg.Phone.Crypto;
 using Dg.Phone.Keys;
 using Dg.Phone.Store;
+using Dg.Phone.Tests.Listener;
 using Dg.Phone.Tests.Store;
 
 namespace Dg.Phone.Tests.Keys;
@@ -150,6 +151,41 @@ public sealed class KeyStoreTests : IDisposable
         );
     }
 
+    [Theory]
+    [InlineData("70000")]
+    [InlineData("-1")]
+    [InlineData("8080.5")]
+    public async Task LoadAsync_DaemonPidFileWithAnInvalidPort_SaysTheStoreIsNotRunning(string port)
+    {
+        var root = Directory.CreateTempSubdirectory("dg-phone-keys-").FullName;
+        try
+        {
+            var paths = PidTestPaths.In(root);
+            Directory.CreateDirectory(paths.GrantsDir);
+            Directory.CreateDirectory(paths.DaemonDir);
+            File.WriteAllText(Path.Combine(paths.GrantsDir, "phone-friend.token"), "grant-token\n");
+            File.WriteAllText(
+                paths.PidPath,
+                $$$"""{"pid":1,"port":{{{port}}},"instanceId":"x","versions":{"package":"9.7.0","protocol":1}}"""
+            );
+            StoreKey("default");
+            var keys = new KeyStore(_db, new GrantCredentialStore(paths));
+
+            var thrown = await Assert.ThrowsAsync<KeyException>(async () =>
+                await keys.LoadAsync("default", TestContext.Current.CancellationToken)
+            );
+
+            Assert.Equal(
+                "your phone key is in the dg credential store, which is not reachable: dg daemon is not running; start it with dg agent start",
+                thrown.Message
+            );
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task LoadAsync_FileRowWithABadNsec_FailsNamingTheKeyId()
     {
@@ -219,11 +255,15 @@ public sealed class KeyStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task LoadNumberKeyAsync_NoNumberKeySetting_IsNull()
+    public async Task LoadNumberKeyAsync_NoNumberKeySetting_LoadsTheDefaultKeyAndSavesTheSetting()
     {
-        FileKey("default", Secret("file"));
+        var secret = Secret("file");
+        FileKey("default", secret);
 
-        Assert.Null(await _keys.LoadNumberKeyAsync(TestContext.Current.CancellationToken));
+        var loaded = await _keys.LoadNumberKeyAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(secret, loaded!.Secret);
+        Assert.Equal("\"default\"", _db.GetJson("number_key"));
     }
 
     [Fact]

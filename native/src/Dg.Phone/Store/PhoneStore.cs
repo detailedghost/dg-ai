@@ -3,7 +3,7 @@ using Dg.Phone.Crypto;
 
 namespace Dg.Phone.Store;
 
-public sealed record NumberRecord(string Secret, string As, long? RotatedAt);
+public sealed record NumberRecord(string? Secret, string As, long? RotatedAt);
 
 public sealed record ContactRecord(
     string Npub,
@@ -29,6 +29,7 @@ public sealed record InviteRecord(
 public static class PhoneStore
 {
     public const string FallbackSelfName = "dg";
+    public const string DefaultNumberKeyId = "default";
     public const string PublishConfirmSetting = "publish_confirm_ms";
 
     private const string NumberSetting = "number";
@@ -52,11 +53,12 @@ public static class PhoneStore
         using var document = System.Text.Json.JsonDocument.Parse(json);
         var root = document.RootElement;
         return new NumberRecord(
-            Property(root, "secret") ?? "",
+            Property(root, "secret"),
             Property(root, "as") ?? FallbackSelfName,
             root.TryGetProperty("rotatedAt", out var rotated)
             && rotated.ValueKind == System.Text.Json.JsonValueKind.Number
-                ? rotated.GetInt64()
+            && rotated.TryGetInt64(out var rotatedAt)
+                ? rotatedAt
                 : null
         );
     }
@@ -105,7 +107,24 @@ public static class PhoneStore
     }
 
     public static string? NumberKeyId(PhoneDb db) =>
-        SettingsJson.ReadString(db.GetJson(NumberKeySetting));
+        SettingsJson.ReadString(db.GetJson(NumberKeySetting))
+        ?? SettingsJson.ReadString(
+            db.SetOnce(NumberKeySetting, SettingsJson.Quote(DefaultNumberKeyId))
+        );
+
+    public static bool MarkKeyInStore(PhoneDb db, string id, ReadOnlySpan<byte> secret)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(id);
+        var nsec = Nip19.EncodeNsec(secret);
+        return db.Transaction(() =>
+        {
+            if (db.GetKey(id) is { Nsec: { } held } && held != nsec)
+                return false;
+            db.PutKey(new KeyWrite(id, null, 1));
+            return true;
+        });
+    }
 
     public static long ReadCursor(PhoneDb db) =>
         SettingsJson.ReadLong(db.GetJson(CursorSetting)) ?? 0;

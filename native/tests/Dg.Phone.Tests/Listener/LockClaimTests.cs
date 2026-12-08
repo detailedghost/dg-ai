@@ -29,6 +29,8 @@ public sealed class LockClaimTests : IDisposable
 
     private static LinkResult CannotLink(string existing, string link) => LinkResult.Failed;
 
+    private static LinkResult AlwaysExists(string existing, string link) => LinkResult.Exists;
+
     private static int ExitedChildPid()
     {
         using var child = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "exit 0"]))!;
@@ -169,6 +171,47 @@ public sealed class LockClaimTests : IDisposable
             ],
             _log
         );
+    }
+
+    [Fact]
+    public void Claim_LockThatNeverExistsWhenInspected_IsTreatedAsStaleNotUnreadable()
+    {
+        var claimed = LockClaim.Claim(
+            Paths(),
+            5150,
+            Seams(_ => HolderVerdict.Foreign, AlwaysExists)
+        );
+
+        Assert.False(claimed);
+        Assert.Equal(["phone: listener claim lost; pid 5150 is exiting"], _log);
+        Assert.False(File.Exists(LockPath()));
+    }
+
+    [Fact]
+    public void Claim_LockDeletedBetweenTheLinkAndTheInspection_ClaimsOnTheNextAttempt()
+    {
+        WriteLock("4242\n", ageSeconds: 5);
+        var calls = 0;
+
+        var claimed = LockClaim.Claim(
+            Paths(),
+            5150,
+            Seams(
+                _ => HolderVerdict.Ours,
+                (existing, link) =>
+                {
+                    if (calls++ > 0)
+                        return LockHardLink.Create(existing, link);
+                    File.Delete(link);
+                    return LinkResult.Exists;
+                }
+            )
+        );
+
+        Assert.True(claimed);
+        Assert.Equal(2, calls);
+        Assert.Equal("5150", File.ReadAllText(LockPath()));
+        Assert.Empty(_log);
     }
 
     [Fact]

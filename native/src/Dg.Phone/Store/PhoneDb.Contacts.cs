@@ -26,6 +26,41 @@ public sealed partial class PhoneDb
             : null;
     }
 
+    public void PutKey(KeyWrite row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        Run(
+            """
+            INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)
+            ON CONFLICT(id) DO UPDATE SET nsec = $nsec, in_store = $inStore
+            """,
+            ("$id", row.Id),
+            ("$nsec", row.Nsec),
+            ("$inStore", row.InStore),
+            ("$createdAt", Now)
+        );
+    }
+
+    public KeyRow EnsureKeyRow(string id, Func<(string? Nsec, long InStore)> makeDefault)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(makeDefault);
+        return Transaction(() =>
+        {
+            if (GetKey(id) is { } existing)
+                return existing;
+            var (nsec, inStore) = makeDefault();
+            Run(
+                "INSERT OR IGNORE INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+                ("$id", id),
+                ("$nsec", nsec),
+                ("$inStore", inStore),
+                ("$createdAt", Now)
+            );
+            return GetKey(id)!;
+        });
+    }
+
     public List<string> ListKeyIds()
     {
         using var command = Command("SELECT id FROM keys ORDER BY id");

@@ -285,9 +285,12 @@ public static class LockClaim
         }
     }
 
-    private static double AgeMs(string path, TimeProvider time) =>
-        time.GetUtcNow().ToUnixTimeMilliseconds()
-        - new DateTimeOffset(File.GetLastWriteTimeUtc(path)).ToUnixTimeMilliseconds();
+    private static double AgeMs(string path, TimeProvider time)
+    {
+        _ = File.GetAttributes(path);
+        return time.GetUtcNow().ToUnixTimeMilliseconds()
+            - new DateTimeOffset(File.GetLastWriteTimeUtc(path)).ToUnixTimeMilliseconds();
+    }
 
     private static void DeleteQuietly(string path)
     {

@@ -43,7 +43,8 @@ public sealed class PhoneStoreTests : IDisposable
             ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"],
             PhoneStore.ReadRelays(_db)
         );
-        Assert.Null(PhoneStore.NumberKeyId(_db));
+        Assert.Equal("default", PhoneStore.NumberKeyId(_db));
+        Assert.Equal("\"default\"", _db.GetJson("number_key"));
         Assert.Equal(0, PhoneStore.ReadCursor(_db));
         Assert.Equal(0, PhoneStore.ReadAdmissionEpoch(_db));
         Assert.Null(PhoneStore.ReadPublishConfirm(_db));
@@ -58,6 +59,28 @@ public sealed class PhoneStoreTests : IDisposable
 
         _db.SetJson("number", """{"secret":"cd","as":"other"}""");
         Assert.Equal(new NumberRecord("cd", "other", null), PhoneStore.ReadNumber(_db));
+    }
+
+    [Theory]
+    [InlineData("""{"as":"agent"}""")]
+    [InlineData("""{"secret":7,"as":"agent"}""")]
+    [InlineData("""{"secret":null,"as":"agent"}""")]
+    public void ReadNumber_RowWithoutAStringSecret_HasANullSecret(string json)
+    {
+        _db.SetJson("number", json);
+
+        var number = PhoneStore.ReadNumber(_db);
+
+        Assert.Null(number!.Secret);
+        Assert.Equal("agent", number.As);
+    }
+
+    [Fact]
+    public void ReadNumber_RotatedAtThatIsNotAnInteger_IsLeftOutInsteadOfThrowing()
+    {
+        _db.SetJson("number", """{"secret":"ab","as":"agent","rotatedAt":1.5}""");
+
+        Assert.Null(PhoneStore.ReadNumber(_db)!.RotatedAt);
     }
 
     [Fact]

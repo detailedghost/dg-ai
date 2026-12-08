@@ -14,3 +14,5 @@
 - [2026-12-07] A new daemon schema step breaks any spec that opens "CURRENT_SCHEMA_VERSION - 1"; pin the step number a spec is about.
 - [2026-12-08] nostr-tools unwrapEvent checks the wrap kind, the seal kind, id and signature, and rumor.pubkey equals seal.pubkey; it never checks the wrap signature or the rumor id. Nip59.Unwrap in C# does the same; the wrap signature check belongs to the relay layer.
 - [2026-12-08] A C# builder that draws random keys and nonces needs an internal overload that takes fixed seeds. scripts/phone-fixtures.ts replays the nostr-tools steps with the same seeds, so a C# test compares bytes with the golden wrap.
+- [2026-12-08] .NET never sets FileAttributes.Device on Unix and UnixFileMode has no type bits, so a FIFO looks like a normal FileInfo; read the type with statx (Linux) or lstat (macOS), as RegularFiles does.
+- [2026-12-08] File.GetLastWriteTimeUtc returns 1601-01-01 for a missing file instead of throwing; call File.GetAttributes first when Bun's statSync ENOENT path must match.

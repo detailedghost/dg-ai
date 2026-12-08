@@ -170,11 +170,14 @@ public sealed partial class PhoneDb
         {
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
             {
-                if (entry is FileInfo { LinkTarget: null } file)
+                if (entry is FileInfo file && RegularFiles.Is(file))
                     files.Add(file);
             }
         }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
         return files;
     }
 
