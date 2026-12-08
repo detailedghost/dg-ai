@@ -15,9 +15,11 @@ internal sealed class PhoneDbHarness : IDisposable
 {
     public const long Start = 1_800_000_000;
 
-    public PhoneDbHarness(long userVersion = PhoneDb.SchemaVersion, bool wal = false)
+    public PhoneDbHarness(long userVersion = PhoneDb.SchemaVersion, bool wal = false, string? dir = null)
     {
-        Dir = Directory.CreateTempSubdirectory("dg-phone-db-").FullName;
+        Dir = dir is null
+            ? Directory.CreateTempSubdirectory("dg-phone-db-").FullName
+            : Directory.CreateDirectory(dir).FullName;
         Build(userVersion, wal);
     }
 

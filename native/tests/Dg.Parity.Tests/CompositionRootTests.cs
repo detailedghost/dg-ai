@@ -25,6 +25,8 @@ public sealed class CompositionRootTests
             { "plugin verify x", "plugin verify" },
             { "plugin enable x", "plugin enable" },
             { "plugin disable x", "plugin disable" },
+            { "agent phone listen", "agent phone listen" },
+            { "agent phone listen --on-message hook --on-message-timeout 5", "agent phone listen" },
         };
 
     [Theory]
@@ -43,6 +45,10 @@ public sealed class CompositionRootTests
     [InlineData("hooks list")]
     [InlineData("plugin add ./x")]
     [InlineData("stat")]
+    [InlineData("agent phone")]
+    [InlineData("agent phone number")]
+    [InlineData("agent phone open")]
+    [InlineData("phone listen")]
     [InlineData("--help")]
     [InlineData("")]
     public void Resolve_EverythingElse_IsCoreWithArgvUnchanged(string argv)

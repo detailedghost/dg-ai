@@ -50,6 +50,8 @@ internal sealed class FrontDoorHost
         if (Environment.GetEnvironmentVariable("DG_PARITY_FRONT") is { Length: > 0 } published)
         {
             File.Copy(published, front);
+            foreach (var sidecar in Directory.GetFiles(Path.GetDirectoryName(published)!, "*e_sqlite3*"))
+                File.Copy(sidecar, Path.Combine(directory, Path.GetFileName(sidecar)), overwrite: true);
         }
         else
         {
@@ -57,6 +59,7 @@ internal sealed class FrontDoorHost
                 File.Copy(file, Path.Combine(directory, Path.GetFileName(file)), overwrite: true);
             foreach (var name in Runtime)
                 File.Copy(Path.Combine(AppContext.BaseDirectory, name), Path.Combine(directory, name), overwrite: true);
+            CopyTree(Path.Combine(AppContext.BaseDirectory, "runtimes"), Path.Combine(directory, "runtimes"));
         }
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(front, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -67,6 +70,18 @@ internal sealed class FrontDoorHost
             File.SetUnixFileMode(core, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         return front;
+    }
+
+    private static void CopyTree(string source, string target)
+    {
+        if (!Directory.Exists(source))
+            return;
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var destination = Path.Combine(target, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination, overwrite: true);
+        }
     }
 
     private static string FindRepoRoot()

@@ -384,6 +384,11 @@ jobs:
               exit 1
             fi
           done
+          listen_help="$(DG_PHONE_NATIVE=0 "./pair/dg${ext}" agent phone listen --help)"
+          if ! grep -q -- "--on-message" <<<"$listen_help"; then
+            echo "::error::DG_PHONE_NATIVE=0 must reach dg-core for agent phone listen, got: ${listen_help}"
+            exit 1
+          fi
           if [ "${RUNNER_OS}" != Windows ]; then
             mkdir -p layout/bin/0.0.0 layout/launcher
             cp pair/dg pair/dg-core layout/bin/0.0.0/

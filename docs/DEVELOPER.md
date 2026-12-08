@@ -412,7 +412,7 @@ dotnet publish src/Dg.Cli -r <rid> -c Release -p:Version=<version>
 `win-arm64`. NativeAOT does not cross-compile across operating systems, so
 publish on the platform you target. The binary lands in
 `src/Dg.Cli/bin/Release/net11.0/<rid>/publish/dg` (`dg.exe` on Windows).
-`-p:Version` sets what `dg --version` prints. A release build is about 4.7 MB.
+`-p:Version` sets what `dg --version` prints. A release build is about 9.6 MB.
 Run it with `./dg --version`.
 
 The build treats warnings as errors, so a trim or AOT warning (`IL2xxx` or

@@ -1,0 +1,146 @@
+using System.Runtime.InteropServices;
+using Dg.Core.Abstractions;
+using Dg.Core.Output;
+using Dg.Core.Paths;
+using Dg.Phone.Hook;
+using Dg.Phone.Keys;
+using Dg.Phone.Receive;
+using Dg.Phone.Relay;
+using Dg.Phone.Store;
+using Dg.Phone.Vault;
+using Microsoft.Data.Sqlite;
+
+namespace Dg.Phone.Listener;
+
+public sealed class PhoneListenCommand(string version) : ICommand
+{
+    public string Name => "agent phone listen";
+
+    public async ValueTask<int> RunAsync(ReadOnlyMemory<string> args, CancellationToken ct)
+    {
+        var env = ProcessEnvironment.Capture();
+        if (!PhoneGate.IsNative(env) || ListenArgs.Parse(args.Span) is not { } parsed)
+            return ExitCodes.NotNative;
+        if (parsed.DgHome is { } home)
+        {
+            env["DG_HOME"] = home;
+            Environment.SetEnvironmentVariable("DG_HOME", home);
+        }
+        var resolved = DgPaths.Resolve(DgPathSeams.Current(env));
+        if (!resolved.IsOk)
+            return ExitCodes.NotNative;
+        var paths = resolved.Value!;
+        var opened = OpenDb(paths);
+        if (opened is null)
+            return ExitCodes.NotNative;
+        using var db = opened;
+        if (!Eligible(db, paths))
+            return ExitCodes.NotNative;
+        var keys = new KeyStore(db, new GrantCredentialStore(paths));
+        if (!await NumberKeyReadableAsync(keys, ct))
+            return ExitCodes.NotNative;
+        var options = new ListenerOptions
+        {
+            Paths = paths,
+            Db = db,
+            Keys = keys,
+            Time = TimeProvider.System,
+            Pid = Environment.ProcessId,
+            Version = version,
+            CreatePool = static () => new RelayPool(TimeProvider.System),
+            Hook = parsed.Hook,
+            VaultGrant = new GrantCredentialStore(paths, null, VaultNames.GrantPrefix),
+            ConfirmEnv = env.GetValueOrDefault(PublishConfirm.EnvName),
+        };
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var signals = new Signals(stop);
+        try
+        {
+            await new ListenerRunner(options).RunAsync(stop.Token);
+            return 0;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            OutputWriter.Err.WriteLine($"phone: {e.Message}");
+            return 1;
+        }
+    }
+
+    private static async ValueTask<bool> NumberKeyReadableAsync(IKeySource keys, CancellationToken ct)
+    {
+        try
+        {
+            return await keys.LoadNumberKeyAsync(ct) is not null;
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return false;
+        }
+    }
+
+    internal static PhoneDb? OpenDb(DgPaths paths)
+    {
+        try
+        {
+            return PhoneDb.Open(paths, TimeProvider.System) is Opened opened ? opened.Db : null;
+        }
+        catch (Exception e)
+            when (e is DllNotFoundException
+                    or TypeInitializationException
+                    or SqliteException
+                    or IOException
+                    or UnauthorizedAccessException
+                    or InvalidOperationException
+            )
+        {
+            return null;
+        }
+    }
+
+    internal static bool Eligible(PhoneDb db, DgPaths paths)
+    {
+        if (PidFile.LivePid(paths) is { } running && running != Environment.ProcessId)
+            return false;
+        if (PhoneStore.ReadRosterOn(db))
+            return false;
+        return db.GetJson("number_key") is not null
+            && PhoneStore.NumberKeyId(db) is { } id
+            && db.GetKey(id) is { Nsec: null, InStore: 1 };
+    }
+
+    private sealed class Signals : IDisposable
+    {
+        private readonly List<PosixSignalRegistration> _registrations;
+
+        public Signals(CancellationTokenSource stop)
+        {
+            _registrations =
+            [
+                PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Cancel(context, stop)),
+                PosixSignalRegistration.Create(PosixSignal.SIGINT, context => Cancel(context, stop)),
+            ];
+            try
+            {
+                _registrations.Add(
+                    PosixSignalRegistration.Create(
+                        PosixSignal.SIGHUP,
+                        static context => context.Cancel = true
+                    )
+                );
+            }
+            catch (PlatformNotSupportedException) { }
+        }
+
+        public void Dispose()
+        {
+            foreach (var registration in _registrations)
+                registration.Dispose();
+        }
+
+        private static void Cancel(PosixSignalContext context, CancellationTokenSource stop)
+        {
+            context.Cancel = true;
+            stop.Cancel();
+        }
+    }
+}

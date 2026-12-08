@@ -3,6 +3,7 @@ using Dg.Config;
 using Dg.Core.Abstractions;
 using Dg.Hooks;
 using Dg.Hooks.Engine;
+using Dg.Phone;
 using Dg.Plugins;
 using Dg.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +20,7 @@ internal static class CompositionRoot
             sp.GetRequiredService<HookEngine>,
             sp.GetServices<IHook>
         ));
-        services.AddHooks().AddConfig().AddRouting().AddPlugins();
+        services.AddHooks().AddConfig().AddRouting().AddPlugins().AddPhone(VersionCommand.Current());
         return services.BuildServiceProvider();
     }
 }

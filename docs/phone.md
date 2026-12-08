@@ -260,6 +260,27 @@ rest of that run; the next listener start, and the listener's own
 30-minute sweep, each give it one more try. A message is never delivered
 twice on success.
 
+### The native listener
+
+`dg agent phone listen` runs as C# NativeAOT code by default. It holds about 22 MB
+of RSS, where the Bun listener holds 43 to 55 MB. It reads and writes the same
+`phone.db`, pid file, vault files and `--on-message` hook contract as the Bun
+listener, so you can switch between them at any time.
+
+To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` in
+`config.toml`, or set `DG_FRONT=0`. The env var wins over the config key.
+
+`dg` also falls back to the Bun listener, with no message, when any of these holds:
+
+- `phone.db` is missing, is not schema version 10, or the `libe_sqlite3` library next to `dg` does not load.
+- The number key is missing, is kept in a file, or cannot be read through the daemon grant.
+- Roster exchange is on, which is the default. Agent discovery is not ported yet.
+- Another live listener already has a pid file.
+- The arguments are anything but `--on-message <exe> [args...]`, `--on-message-timeout <seconds>` and `--dg-home <dir>`.
+
+`bun scripts/native-ram-budget.ts --dg <dg>` measures the listener against a stub
+daemon and a stub relay, next to the front door cases.
+
 Session push — a Claude Code session receiving messages directly into its
 own messaging socket — is **not supported**. The live spike behind this
 redesign posted both as an own-child sender and as a non-child sender, with

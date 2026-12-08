@@ -18,5 +18,6 @@
     <ProjectReference Include="../Dg.Completion/Dg.Completion.csproj" />
     <ProjectReference Include="../Dg.Routing/Dg.Routing.csproj" />
     <ProjectReference Include="../Dg.Plugins/Dg.Plugins.csproj" />
+    <ProjectReference Include="../Dg.Phone/Dg.Phone.csproj" />
   </ItemGroup>
 </Project>

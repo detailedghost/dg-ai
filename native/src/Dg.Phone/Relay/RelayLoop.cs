@@ -14,8 +14,8 @@ public sealed partial class RelayLoop : IAsyncDisposable
     private readonly Action<string> _log;
     private readonly BoundedIdSet _delivered = new(Seen.IdLimit);
     private readonly CancellationTokenSource _stop = new();
-    private readonly IReadOnlyList<KeyEntry> _keys;
-    private readonly IReadOnlyList<string> _relays;
+    private IReadOnlyList<KeyEntry> _keys;
+    private IReadOnlyList<string> _relays;
     private IRelaySubscription? _sub;
     private Seen _seen;
     private bool _fetched;
@@ -32,6 +32,24 @@ public sealed partial class RelayLoop : IAsyncDisposable
         _keys = options.Keys;
         _relays = options.Relays;
         _seen = new Seen(PhoneStore.ReadCursor(options.Db), []);
+    }
+
+    public IReadOnlyList<KeyEntry> Keys
+    {
+        get
+        {
+            lock (_gate)
+                return _keys;
+        }
+    }
+
+    public IReadOnlyList<string> Relays
+    {
+        get
+        {
+            lock (_gate)
+                return _relays;
+        }
     }
 
     public Seen Seen
@@ -101,6 +119,51 @@ public sealed partial class RelayLoop : IAsyncDisposable
             _sub?.Close();
             OpenSubscription();
         }
+    }
+
+    public void Rekey(IReadOnlyList<KeyEntry> keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        lock (_gate)
+        {
+            _sub?.Close();
+            _sub = null;
+            if (_stopped)
+                return;
+            _keys = keys;
+            OpenSubscription();
+        }
+    }
+
+    public async ValueTask RetargetAsync(
+        IReadOnlyList<string> wanted,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(wanted);
+        await FetchAsync(wanted, cancellationToken);
+        List<string> dropped = [];
+        lock (_gate)
+        {
+            if (_stopped)
+                return;
+            foreach (var relay in _relays)
+            {
+                if (!wanted.Contains(relay))
+                    dropped.Add(relay);
+            }
+            _relays = wanted;
+            _sub?.Close();
+            _sub = null;
+        }
+        _options.Pool.Close(dropped);
+        lock (_gate)
+        {
+            if (_stopped)
+                return;
+            OpenSubscription();
+        }
+        await CatchUpAsync(wanted, cancellationToken);
     }
 
     public async ValueTask<bool> RunExclusiveAsync(

@@ -104,6 +104,27 @@ public static class PidFile
         }
     }
 
+    public static int? LivePid(DgPaths paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(PathIn(paths)));
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && document.RootElement.TryGetProperty("pid", out var value)
+                && value.ValueKind == System.Text.Json.JsonValueKind.Number
+                && value.TryGetInt32(out var pid)
+                && pid > 0
+                && LockHolder.ProcessAlive(pid)
+                ? pid
+                : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     public static void Remove(DgPaths paths)
     {
         ArgumentNullException.ThrowIfNull(paths);

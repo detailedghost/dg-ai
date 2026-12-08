@@ -16,3 +16,7 @@
 - [2026-12-08] A C# builder that draws random keys and nonces needs an internal overload that takes fixed seeds. scripts/phone-fixtures.ts replays the nostr-tools steps with the same seeds, so a C# test compares bytes with the golden wrap.
 - [2026-12-08] .NET never sets FileAttributes.Device on Unix and UnixFileMode has no type bits, so a FIFO looks like a normal FileInfo; read the type with statx (Linux) or lstat (macOS), as RegularFiles does.
 - [2026-12-08] File.GetLastWriteTimeUtc returns 1601-01-01 for a missing file instead of throwing; call File.GetAttributes first when Bun's statSync ENOENT path must match.
+- [2026-12-08] NativeAOT front door RSS follows binary size, not the code path: the 4.6 MB to 9.6 MB growth from the phone listener added 3.7 MB of RSS and 1.2 ms to `dg --version`. Measure `scripts/native-ram-budget.ts` before adding a package that pulls in HttpClient, SslStream or Process.
+- [2026-12-08] A single-flight `_running ??= RunAsync()` breaks when RunAsync completes synchronously; the field is assigned after it is already null again. Use a TaskCompletionSource, or `Task.Yield` plus an `_active` flag.
+- [2026-12-08] `PhoneDb.AddMessage` prunes files in `files/` that no message row references. A test that writes a staged file must add the message row first.
+- [2026-12-08] SQLitePCLRaw ships `libe_sqlite3` only as a shared library, so the native dg needs it beside the binary. Catch DllNotFoundException and TypeInitializationException at the open and answer NotNative so the front door falls back to Bun.

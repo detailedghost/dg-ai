@@ -1050,6 +1050,8 @@ describe("the release builds the C# front door on six native runners", () => {
 		expect(downloads).toContain("front-door-${{ matrix.front }}");
 		expect(runs).toContain("dg-core");
 		expect(runs).toContain("DG_FRONT=0");
+		expect(runs).toContain("DG_PHONE_NATIVE=0");
+		expect(runs).toContain("agent phone listen --help");
 		expect(smoke.strategy?.matrix?.include?.map((entry) => entry.front).sort()).toEqual([...FRONT_RIDS].sort());
 	});
 });

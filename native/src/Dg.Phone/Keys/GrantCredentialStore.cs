@@ -4,6 +4,7 @@ using System.Text.Json;
 using Dg.Core.Credentials;
 using Dg.Core.Paths;
 using Dg.Phone.Crypto;
+using Dg.Phone.Vault;
 
 namespace Dg.Phone.Keys;
 
@@ -11,7 +12,7 @@ public sealed class GrantCredentialStore(
     DgPaths paths,
     GrantStoreOptions? options = null,
     string prefix = KeyStore.GrantPrefix
-) : ICredentialStore
+) : ICredentialStore, IVaultGrant
 {
     internal const int MaxReplyBytes = 1 << 20;
 
