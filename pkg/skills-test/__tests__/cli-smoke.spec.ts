@@ -3,6 +3,7 @@
  * skills invoke. Runs the source entrypoint via bun (the compiled binary isn't
  * present in CI), which exercises the same command graph the release compiles.
  */
+import { sessionEnv } from "../../skills-cli/__tests__/session-env";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -232,6 +233,7 @@ describe("dg-skills CLI", () => {
 				HOME: root,
 				AI_SCRATCH_DIR: join(root, "scratch"),
 				AI_STATE_DIR: join(root, "state"),
+				...sessionEnv("smoke"),
 			};
 			const added = await runCli(
 				["stat", "add", "Phone feature to PR", "--status", "running", "--eta", "~1 hr"],

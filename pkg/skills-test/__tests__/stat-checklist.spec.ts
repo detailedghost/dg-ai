@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { marked } from "marked";
+import { sessionEnv } from "../../skills-cli/__tests__/session-env";
 import { readRepoFile, REPO_ROOT } from "./test-support";
 
 setDefaultTimeout(20_000);
@@ -46,6 +47,7 @@ function withEnv(root: string): Record<string, string> {
 		HOME: root,
 		AI_SCRATCH_DIR: join(root, "scratch"),
 		AI_STATE_DIR: join(root, "state"),
+		...sessionEnv("t1"),
 	};
 }
 
@@ -61,7 +63,6 @@ async function withRoot<T>(run: (env: Record<string, string>) => Promise<T>): Pr
 describe("dg-skills stat checklist", () => {
 	test("-l output parses cleanly with POSIX awk -F '\\t': one NF across every non-# line", async () => {
 		await withRoot(async (env) => {
-			await runCli(["stat", "add", "Phone feature to PR", "--status", "running", "--eta", "~1 hr"], env);
 			await runCli(["stat", "add", "Fix the flaky listener test", "--status", "running", "--under", "1"], env);
 			await runCli(["stat", "add", "Approve the Wave 6/7 PR batch", "--status", "blocked-user"], env);
 			const { code, out } = await runCli(["stat", "checklist", "-l"], env);
@@ -69,7 +70,7 @@ describe("dg-skills stat checklist", () => {
 			const nfLines = (await runAwk(["-F", "\t", "!/^#/ {print NF}"], out)).trim().split("\n");
 			expect(new Set(nfLines)).toEqual(new Set(["7"]));
 			const statusColumn = await runAwk(["-F", "\t", "!/^#/ && NR>1 {print $3}"], out);
-			expect(statusColumn.trim().split("\n")).toEqual(["running", "running", "blocked-user"]);
+			expect(statusColumn.trim().split("\n")).toEqual(["running", "blocked-user"]);
 		});
 	});
 
@@ -83,37 +84,23 @@ describe("dg-skills stat checklist", () => {
 		});
 	});
 
-	test("add --under takes the number the checklist shows, not the stored position", async () => {
+	test("add --under is ignored and stores a plain item with the next id", async () => {
 		await withRoot(async (env) => {
 			await runCli(["stat", "add", "sign", "--status", "needs-user"], env);
-			await runCli(["stat", "add", "short", "--status", "running", "--eta", "<5 min"], env);
 			const added = await runCli(["stat", "add", "kid", "--under", "1"], env);
-			expect(JSON.parse(added.out)).toMatchObject({ order: "1.1", text: "kid" });
-			const { out } = await runCli(["stat", "checklist", "-p"], env);
-			expect(out.split("\n").slice(0, 5)).toEqual([
-				"1. [ ] running: short [<5 min]  <- you are here",
-				"   1. [ ] queued: kid",
-				"",
-				"Off the critical path:",
-				"2. [ ] needs-user: sign",
-			]);
+			expect(JSON.parse(added.out)).toMatchObject({ order: "2", id: 2, text: "kid" });
+			expect(added.err).toContain("stat add: --under is ignored");
 		});
 	});
-
-	test("add --at exits non-zero and writes nothing when the position is unreachable", async () => {
+	test("add --at is ignored and the item keeps the order of its id", async () => {
 		await withRoot(async (env) => {
 			await runCli(["stat", "add", "Build it", "--status", "running"], env);
-			const before = await runCli(["stat", "checklist", "-p"], env);
-			const failed = await runCli(["stat", "add", "Sign it", "--status", "needs-user", "--at", "1"], env);
-			expect(failed.code).not.toBe(0);
-			expect(failed.err).toContain(
-				"add: --at 1 is not reachable; the item would land at position 2 because needs-user and parked items sit after the plan",
-			);
-			const after = await runCli(["stat", "checklist", "-p"], env);
-			expect(after.out).toBe(before.out);
+			const added = await runCli(["stat", "add", "Sign it", "--at", "1"], env);
+			expect(added.code).toBe(0);
+			expect(added.err).toContain("stat add: --at is ignored");
+			expect(JSON.parse(added.out)).toMatchObject({ id: 2 });
 		});
 	});
-
 	test("--long is a usable alias for -l", async () => {
 		await withRoot(async (env) => {
 			await runCli(["stat", "add", "x"], env);
@@ -144,10 +131,9 @@ describe("dg-skills stat checklist", () => {
 		});
 	});
 
-	test("-p renders through marked as nested <ol> task-list items, matching the stored order", async () => {
+	test("-p renders through marked as <ol> task-list items, matching the stored order", async () => {
 		await withRoot(async (env) => {
 			await runCli(["stat", "add", "Phone feature to PR", "--status", "running"], env);
-			await runCli(["stat", "add", "Fix the flaky listener test", "--status", "running", "--under", "1"], env);
 			await runCli(["stat", "add", "Slice 6"], env);
 			await runCli(["stat", "done", "Slice 6"], env);
 			const { out } = await runCli(["stat", "checklist", "-p"], env);
@@ -155,10 +141,8 @@ describe("dg-skills stat checklist", () => {
 			const html = marked.parse(body, { gfm: true }) as string;
 			expect(html).toContain("<ol>");
 			const checkboxes = [...html.matchAll(/<input ([^>]*)type="checkbox">/g)];
-			expect(checkboxes).toHaveLength(3);
+			expect(checkboxes).toHaveLength(2);
 			expect(checkboxes.filter(([, attrs]) => attrs.includes("checked"))).toHaveLength(1);
-			const nestedOl = /<li><input[^>]*>[^<]*<ol>/.test(html);
-			expect(nestedOl).toBe(true);
 		});
 	});
 
@@ -177,7 +161,7 @@ describe("dg-skills stat checklist", () => {
 			const emoji = await runCli(["stat", "checklist"], env);
 			expect(emoji.out).toBe('No checklist yet. Add one with: dg stat add "<text>"\n');
 			const json = await runCli(["stat", "checklist", "--json"], env);
-			expect(JSON.parse(json.out)).toEqual({ open: [], done: [], total: null });
+			expect(JSON.parse(json.out)).toEqual({ open: [], done: [], total: null, session: { id: "t1", repo: null, startedAt: null, lastSeenAt: null } });
 			const after = await runCli(["stat", "checklist"], env);
 			expect(after.out).toBe(emoji.out);
 		});
@@ -202,19 +186,6 @@ describe("dg-skills stat checklist", () => {
 		});
 	});
 
-	test("-p nests a child under parent 10, where a 3-space indent would be a sibling", async () => {
-		await withRoot(async (env) => {
-			for (let i = 1; i <= 9; i++) await runCli(["stat", "add", `item ${i}`], env);
-			await runCli(["stat", "add", "parent ten"], env);
-			await runCli(["stat", "add", "nested child", "--under", "10"], env);
-			const { out } = await runCli(["stat", "checklist", "-p"], env);
-			const body = out.split("\n\n")[0] ?? out;
-			const html = marked.parse(body, { gfm: true }) as string;
-			expect(html).toContain("nested child");
-			expect(/<li><input[^>]*>[^<]*parent ten<ol>/.test(html)).toBe(true);
-		});
-	});
-
 	test("SKILL.md prefixes the --long cleanup summary with #", () => {
 		const skill = readRepoFile("plugins/dg/skills/stat/SKILL.md");
 		expect(skill).toContain(
@@ -225,14 +196,14 @@ describe("dg-skills stat checklist", () => {
 		);
 	});
 
-	test("status reopens a done item at the end of the open list and keeps the checklist file's numbering fresh", async () => {
+	test("status reopens a done item at its id position", async () => {
 		await withRoot(async (env) => {
 			await runCli(["stat", "add", "a"], env);
 			await runCli(["stat", "add", "b"], env);
 			await runCli(["stat", "done", "a"], env);
 			await runCli(["stat", "status", "a", "queued"], env);
 			const { out } = await runCli(["stat", "checklist"], env);
-			expect(out.split("\n").filter(Boolean)).toEqual(["1. ⏳ b  ← you are here", "2. ⏳ a", "Total: unknown"]);
+			expect(out.split("\n").filter(Boolean)).toEqual(["1. ⏳ a  ← you are here", "2. ⏳ b", "Total: unknown"]);
 		});
 	});
 });
