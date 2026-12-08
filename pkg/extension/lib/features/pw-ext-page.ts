@@ -436,13 +436,38 @@ export function pwExtPageAction(
 
 	const GET_BY = /^getBy(Role|Text|Label|Placeholder|AltText|Title|TestId)\(\s*(['"])((?:\\.|(?!\2).)*)\2\s*(?:,\s*\{([^{}]*)\}\s*)?\)(?:\.(first|last)\(\)|\.nth\((\d+)\))?$/;
 
+	const LABELLED = "input,select,textarea,meter,output,progress,[aria-label],[aria-labelledby],[contenteditable='true']";
+
 	const byLocator = (target: string): Element[] | undefined => {
 		const parsed = GET_BY.exec(target.trim());
 		if (!parsed) return undefined;
 		const [, kind, , rawValue, options = "", edge, nth] = parsed;
 		const value = (rawValue as string).replace(/\\(.)/g, "$1");
-		const nameOption = /\bname\s*:\s*(['"])((?:\\.|(?!\1).)*)\1/.exec(options)?.[2]?.replace(/\\(.)/g, "$1");
-		const exact = /\bexact\s*:\s*true\b/.test(options);
+		let nameOption: string | undefined;
+		let exact = false;
+		const optionPattern = /^\s*(?:name\s*:\s*(['"])((?:\\.|(?!\1).)*)\1|exact\s*:\s*(true|false))\s*(?:,|$)/;
+		for (let rest = options; rest.trim() !== ""; ) {
+			const option = optionPattern.exec(rest);
+			if (!option) return undefined;
+			if (option[3] === undefined) nameOption = (option[2] as string).replace(/\\(.)/g, "$1");
+			else exact = option[3] === "true";
+			rest = rest.slice(option[0].length);
+		}
+		const plainText = (root: Element): string => {
+			const parts: string[] = [];
+			const visit = (node: Node): void => {
+				if (node.nodeType === 3) parts.push(node.nodeValue ?? "");
+				else if (node.nodeType === 1 && !SKIP_TAGS.has((node as Element).tagName) && !isSecret(node as Element))
+					for (const child of Array.from(node.childNodes)) visit(child);
+			};
+			visit(root);
+			return parts.join("");
+		};
+		const fullName = (el: Element, r: string): string => {
+			const label = labelText(el);
+			if (label.trim()) return label;
+			return ["textbox", "searchbox", "combobox", "checkbox", "radio"].includes(r) ? "" : plainText(el);
+		};
 		const norm = (text: string): string => text.replace(/\s+/g, " ").trim();
 		const matches = (text: string | null | undefined, wanted: string): boolean => {
 			if (text === null || text === undefined) return false;
@@ -453,10 +478,10 @@ export function pwExtPageAction(
 			switch (kind) {
 				case "Role": {
 					if (role(el) !== value || hidden(el)) return false;
-					return nameOption === undefined || matches(name(el, value), nameOption);
+					return nameOption === undefined || matches(fullName(el, value), nameOption);
 				}
 				case "Label":
-					return el.tagName !== "LABEL" && matches(labelText(el), value);
+					return el.matches(LABELLED) && matches(labelText(el), value);
 				case "Placeholder":
 					return matches(el.getAttribute("placeholder"), value);
 				case "AltText":
@@ -466,7 +491,7 @@ export function pwExtPageAction(
 				case "TestId":
 					return el.getAttribute("data-testid") === value;
 				default:
-					return !SKIP_TAGS.has(el.tagName) && matches(el.textContent, value) && matches(safeText(el), value);
+					return !SKIP_TAGS.has(el.tagName) && matches(el.textContent, value) && matches(plainText(el), value);
 			}
 		});
 		const narrowed = kind === "Text" ? found.filter((el) => !found.some((other) => other !== el && el.contains(other))) : found;
@@ -803,7 +828,9 @@ export function pwExtPageAction(
 			input.dispatchEvent(new scope.Event("change", { bubbles: true }));
 			return { detail: `uploaded ${fileName} to ${describe(el)}` };
 		}
-		const editable = el.matches("textarea,input,[contenteditable='true'],[role='textbox']");
+		const editable =
+			el.matches("textarea,[contenteditable='true'],[role='textbox']") ||
+			(el.tagName === "INPUT" && TEXT_INPUTS.has(input.type.toLowerCase()));
 		if (editable) {
 			el.dispatchEvent(
 				new scope.ClipboardEvent("paste", { bubbles: true, cancelable: true, composed: true, clipboardData: transfer }),

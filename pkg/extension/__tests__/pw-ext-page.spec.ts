@@ -881,6 +881,15 @@ describe("upload", () => {
 		expect(pasted).toBe("clip.mp4");
 	});
 
+	it("drops the file on an input of type button, not pastes it", () => {
+		page(`<div id="zone"><input id="b" type="button" value="Add"></div>`);
+		const seen: string[] = [];
+		el<HTMLElement>("#zone").addEventListener("drop", () => seen.push("drop"));
+		el<HTMLElement>("#zone").addEventListener("paste", () => seen.push("paste"));
+		pwExtPageAction({ kind: "upload", target: "#b", base64: "aGk=", fileName: "a.txt", fileType: "text/plain" });
+		expect(seen).toEqual(["drop"]);
+	});
+
 	it("finds the target of an upload by a getBy locator", () => {
 		page(`<div id="zone"><button>Add files</button><button>Other</button></div>`);
 		let dropped = false;
@@ -933,6 +942,27 @@ describe("getBy locators", () => {
 		expect(count("getByRole('button').first()").detail).toContain("Save draft");
 		expect(count("getByRole('button').last()").detail).toContain('button "Save"');
 		expect(count("getByRole('button').nth(1)").detail).toContain('button "Save"');
+	});
+
+	it("refuses an option it cannot honor, so a constraint is never dropped", () => {
+		expect(count("getByRole('button', { name: /Save/ })").error).toContain("not a supported getBy locator");
+		expect(count("getByRole('button', { level: 2 })").error).toContain("not a supported getBy locator");
+	});
+
+	it("matches a name longer than the 80 characters a snapshot shows", () => {
+		const long = "x".repeat(120);
+		page(`<button>${long}</button>`);
+		expect(count(`getByRole('button', { name: '${long}', exact: true })`).detail).toContain("matches 1 element");
+	});
+
+	it("matches a label on the control, not on a span inside the label", () => {
+		page("<label><span>Email</span><input></label>");
+		expect(count("getByLabel('Email')").detail).toContain("matches 1 element");
+	});
+
+	it("matches text split across inline elements", () => {
+		page("<button>Up<span>load</span></button>");
+		expect(count("getByText('Upload')").detail).toContain("matches 1 element");
 	});
 
 	it("names an unsupported locator instead of treating it as CSS", () => {
