@@ -15,7 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { isRecord } from "@dg/common";
+import { resolveSession, sanitizeSessionId } from "@dg/common";
 import {
 	isAlive,
 	isPathInside,
@@ -23,7 +23,6 @@ import {
 	scratchPath,
 	selfCommand,
 	shellCommand,
-	statePath,
 	stateRoot,
 	withBinOnPath,
 	writeFileAtomic,
@@ -31,48 +30,31 @@ import {
 import { BACKENDS } from "../proxy/backends";
 import { emitJson } from "../utils/json";
 import { type CommandSpec, die, EXIT } from "../utils/legacy-command";
+import {
+	deriveState,
+	JOB_ID_PATTERN,
+	type JobKind,
+	type JobMeta,
+	type JobPaths,
+	type JobState,
+	jobPaths,
+	listJobs,
+	matchesSession,
+	metaFileNames,
+	processIdentity,
+	readMetaFile,
+	readPid,
+	recordedPidAlive,
+} from "./records";
+
+export type { JobFilter, JobMeta, JobPaths, JobState } from "./records";
+export { jobFiles, listJobs, processIdentity, readPid } from "./records";
 
 const LOCK_ABANDONED_MS = 60_000;
 const LOCK_TIMEOUT_MS = 5000;
 const LOCK_POLL_MS = 20;
 const TERM_GRACE_MS = 2000;
 const TERM_POLL_MS = 50;
-const JOB_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
-
-type JobKind = "shell" | "proxy";
-
-export interface JobMeta {
-	id: string;
-	command: string;
-	cwd: string;
-	startedAt: string;
-	logFile: string;
-	statusFile: string;
-	pidFile: string;
-	launcherPid: number;
-	kind: JobKind;
-	proxyBackend?: string;
-	noShell?: boolean;
-}
-
-export interface JobState extends JobMeta {
-	state: "running" | "done" | "unknown" | "canceled";
-	exitCode: number | null;
-	pendingUpdate: string | null;
-	drainOutput: string | null;
-}
-
-export interface JobPaths {
-	logFile: string;
-	statusFile: string;
-	pidFile: string;
-	metaFile: string;
-	pendingFile: string;
-	canceledFile: string;
-	drainFile: string;
-	identityFile: string;
-}
-
 export const bgSpec: CommandSpec = {
 	name: "bg",
 	description: "Detached background-job primitive for the /bg skill.",
@@ -85,13 +67,13 @@ export const bgSpec: CommandSpec = {
 		list: {
 			description:
 				"Print all known background jobs with derived state, optionally only those started in or below a directory",
-			args: ["[--cwd <dir>]"],
+			args: ["[--cwd <dir>]", "[--session <id>]"],
 			run: cmdList,
 		},
 		prune: {
 			description:
 				"Remove finished jobs whose cwd is inside <dir> (both roots); reports live ones",
-			args: ["--cwd <dir>"],
+			args: ["--cwd <dir>", "[--session <id>]"],
 			run: cmdPrune,
 		},
 		status: {
@@ -271,43 +253,34 @@ function isDirectory(dir: string): boolean {
 	}
 }
 
-function metaFileNames(dir: string): string[] {
-	try {
-		return readdirSync(dir).filter((f) => f.endsWith(".meta.json"));
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-		throw error;
-	}
-}
-
-/** Every known job with its derived state, newest first. */
-export function listJobs(): JobState[] {
-	const dir = path.join(stateRoot(), "bg");
-	return metaFileNames(dir)
-		.map((f) => readMetaFile(path.join(dir, f)))
-		.filter((meta): meta is JobMeta => meta !== null)
-		.map(deriveState)
-		.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+function extractSession(args: string[]): [string | undefined, string[]] {
+	const idx = args.indexOf("--session");
+	if (idx === -1) return [undefined, args];
+	const value = args[idx + 1];
+	if (!value || value.startsWith("-")) die("--session requires a session id", EXIT.USAGE);
+	return [sanitizeSessionId(value), args.filter((_, i) => i !== idx && i !== idx + 1)];
 }
 
 async function cmdList(args: string[]): Promise<void> {
-	const unknown = args.findIndex((arg, i) => arg !== "--cwd" && args[i - 1] !== "--cwd");
-	if (unknown !== -1) die(`unknown list flag: ${args[unknown]}`, EXIT.USAGE);
-	const [cwd] = extractCwd(args);
-	const jobs = listJobs();
+	const [session, rest] = extractSession(args);
+	const unknown = rest.findIndex((arg, i) => arg !== "--cwd" && rest[i - 1] !== "--cwd");
+	if (unknown !== -1) die(`unknown list flag: ${rest[unknown]}`, EXIT.USAGE);
+	const [cwd] = extractCwd(rest);
+	const jobs = listJobs(session === undefined ? {} : { session });
 	if (cwd === undefined) return emitJson({ jobs });
 	const target = realOrResolved(cwd);
 	emitJson({ jobs: jobs.filter((job) => isPathInside(realOrResolved(job.cwd), target)) });
 }
 
 async function cmdPrune(args: string[]): Promise<void> {
+	const [session, rest] = extractSession(args);
 	let target: string | undefined;
-	for (let i = 0; i < args.length; i++) {
-		if (args[i] === "--cwd") {
-			target = args[++i];
+	for (let i = 0; i < rest.length; i++) {
+		if (rest[i] === "--cwd") {
+			target = rest[++i];
 			continue;
 		}
-		die(`unknown prune flag: ${args[i]}`, EXIT.USAGE);
+		die(`unknown prune flag: ${rest[i]}`, EXIT.USAGE);
 	}
 	if (!target) die("usage: prune --cwd <dir>", EXIT.USAGE);
 	target = path.resolve(target);
@@ -321,7 +294,8 @@ async function cmdPrune(args: string[]): Promise<void> {
 		if (
 			!meta ||
 			!JOB_ID_PATTERN.test(meta.id) ||
-			!isPathInside(meta.cwd, target)
+			!isPathInside(meta.cwd, target) ||
+			!matchesSession(meta, session)
 		)
 			continue;
 		const state = deriveState(meta);
@@ -469,7 +443,9 @@ async function launchJob(
 	cwd: string,
 	backend?: string,
 	noShell = false,
+	sessionOverride?: string,
 ): Promise<JobState> {
+	const session = sessionOverride ?? resolveSession(process.env)?.id;
 	const id = `${Date.now()}-${randSuffix()}`;
 	const paths = jobPaths(id);
 	const proxyBackend = backend ?? parseProxyBackend(command);
@@ -483,6 +459,7 @@ async function launchJob(
 				...process.env,
 				PATH: withBinOnPath(process.env.PATH),
 				...(noShell ? { DG_PROXY_NO_SHELL: "1" } : {}),
+				...(session ? { DG_STAT_SESSION_ID: session } : {}),
 			},
 			detached: true,
 			stdio: ["pipe", "ignore", "ignore"],
@@ -509,6 +486,7 @@ async function launchJob(
 		kind,
 		proxyBackend,
 		...(noShell ? { noShell } : {}),
+		...(session ? { session } : {}),
 	};
 	try {
 		const identity = processIdentity(pid);
@@ -600,7 +578,7 @@ async function resumeSession(
 		...carriedFlags(meta.command),
 	];
 	const resumeCmd = shellCommand(selfCommand(["proxy", ...args]));
-	const job = await launchJob(resumeCmd, meta.cwd, backend, meta.noShell === true);
+	const job = await launchJob(resumeCmd, meta.cwd, backend, meta.noShell === true, typeof meta.session === "string" ? meta.session : undefined);
 	rmSync(paths.pendingFile, { force: true });
 	return {
 		result: "resumed",
@@ -638,114 +616,6 @@ function extractSessionId(logFile: string): string | null {
 		} catch {}
 	}
 	return null;
-}
-
-function deriveState(meta: JobMeta): JobState {
-	const paths = jobPaths(meta.id);
-	const pendingUpdate = existsSync(paths.pendingFile)
-		? readFileSync(paths.pendingFile, "utf8").trim() || null
-		: null;
-	const drainOutput = existsSync(paths.drainFile)
-		? readFileSync(paths.drainFile, "utf8").trim() || null
-		: null;
-	const base = { ...meta, pendingUpdate, drainOutput };
-
-	if (existsSync(paths.canceledFile))
-		return { ...base, state: "canceled", exitCode: null };
-	if (existsSync(paths.statusFile)) {
-		const raw = readFileSync(paths.statusFile, "utf8").trim();
-		const code = raw === "" ? Number.NaN : Number.parseInt(raw, 10);
-		return {
-			...base,
-			state: "done",
-			exitCode: Number.isNaN(code) ? null : code,
-		};
-	}
-	const pid = readPid(meta);
-	if (pid !== null && isAlive(pid))
-		return { ...base, state: "running", exitCode: null };
-	return { ...base, state: "unknown", exitCode: null };
-}
-
-export function readPid(meta: JobMeta): number | null {
-	try {
-		const raw = readFileSync(jobPaths(meta.id).pidFile, "utf8").trim();
-		if (!/^[0-9]+$/.test(raw)) return null;
-		const pid = Number(raw);
-		if (
-			!Number.isSafeInteger(pid) ||
-			pid <= 1 ||
-			pid === process.pid ||
-			pid === process.ppid
-		)
-			return null;
-		const identityFile = jobPaths(meta.id).identityFile;
-		const recorded = JSON.parse(readFileSync(identityFile, "utf8")) as {
-			pid: number;
-			started?: string;
-		};
-		if (recorded.pid !== pid) return null;
-		if (
-			recorded.started !== undefined &&
-			(typeof recorded.started !== "string" ||
-				!/^[0-9A-Za-z: ]+$/.test(recorded.started))
-		)
-			return null;
-		if (!recorded.started || recorded.started !== processIdentity(pid)?.started)
-			return null;
-		return pid;
-	} catch {
-		return null;
-	}
-}
-
-export function processIdentity(
-	pid: number,
-): { group: number; started: string } | null {
-	return process.platform === "linux" ? procIdentity(pid) : psIdentity(pid);
-}
-
-function procIdentity(pid: number): { group: number; started: string } | null {
-	try {
-		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-		const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-		const group = Number(fields[2]);
-		const started = fields[19];
-		if (
-			!Number.isSafeInteger(group) ||
-			group <= 0 ||
-			!/^[0-9]+$/.test(started ?? "")
-		)
-			return null;
-		return { group, started };
-	} catch {
-		return null;
-	}
-}
-
-function psIdentity(pid: number): { group: number; started: string } | null {
-	if (!Number.isSafeInteger(pid) || pid <= 0) return null;
-	const result = spawnSync(
-		"ps",
-		["-o", "pgid=", "-o", "lstart=", "-p", String(pid)],
-		{ encoding: "utf8", env: { ...process.env, LC_ALL: "C" } },
-	);
-	if (result.status !== 0) return null;
-	const match = /^\s*([0-9]+)\s+(\S.*?)\s*$/.exec(result.stdout);
-	if (!match) return null;
-	const group = Number(match[1]);
-	if (!Number.isSafeInteger(group) || group <= 0) return null;
-	return { group, started: match[2].replace(/\s+/g, " ") };
-}
-
-function recordedPidAlive(meta: JobMeta): boolean {
-	try {
-		const raw = readFileSync(jobPaths(meta.id).pidFile, "utf8").trim();
-		const pid = Number(raw);
-		return /^[0-9]+$/.test(raw) && pid > 1 && isAlive(pid);
-	} catch {
-		return false;
-	}
 }
 
 export async function terminateGroup(pid: number): Promise<string> {
@@ -847,53 +717,10 @@ function shellWords(command: string): string[] {
 	return words;
 }
 
-export function jobFiles(
-	id: string,
-	dirs: { state: string; scratch: string },
-): JobPaths {
-	const p = (suffix: string) => path.join(dirs.state, `${id}.${suffix}`);
-	const ephemeral = (suffix: string) =>
-		path.join(dirs.scratch, `${id}.${suffix}`);
-	return {
-		logFile: p("log"),
-		statusFile: p("status"),
-		pidFile: ephemeral("pid"),
-		identityFile: ephemeral("identity.json"),
-		metaFile: p("meta.json"),
-		pendingFile: p("pending"),
-		canceledFile: p("canceled"),
-		drainFile: p("drain.log"),
-	};
-}
-
-function jobPaths(id: string): JobPaths {
-	const name = `${id}.log`;
-	return jobFiles(id, {
-		state: path.dirname(statePath("bg", name, { cwdScope: false })),
-		scratch: path.dirname(scratchPath("bg", name, { cwdScope: false })),
-	});
-}
-
 function loadMeta(id: string | undefined): JobMeta | null {
 	if (!id) return null;
 	assertJobId(id);
 	return readMetaFile(jobPaths(id).metaFile);
-}
-
-function readMetaFile(file: string): JobMeta | null {
-	try {
-		const meta: unknown = JSON.parse(readFileSync(file, "utf8"));
-		if (
-			!isRecord(meta) ||
-			typeof meta.id !== "string" ||
-			!JOB_ID_PATTERN.test(meta.id) ||
-			typeof meta.cwd !== "string"
-		)
-			return null;
-		return meta as unknown as JobMeta;
-	} catch {
-		return null;
-	}
 }
 
 function appendPending(id: string, context: string): string {

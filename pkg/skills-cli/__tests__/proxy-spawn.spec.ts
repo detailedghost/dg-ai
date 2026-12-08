@@ -265,3 +265,35 @@ describe("runBackend", () => {
 		});
 	}
 });
+
+describe("runBackend session pass-down", () => {
+	test("passes DG_STAT_SESSION_ID when a session resolves", async () => {
+		const saved = process.env.CLAUDE_CODE_SESSION_ID;
+		const savedOuter = process.env.DG_STAT_SESSION_ID;
+		process.env.CLAUDE_CODE_SESSION_ID = "s1";
+		delete process.env.DG_STAT_SESSION_ID;
+		try {
+			const { calls } = stubSpawn({ stdout: "" });
+			await runBackend("codex", makeBackend(), { prompt: "hi" });
+			const opts = calls[0]?.[1] as { env?: Record<string, string> };
+			expect(opts.env?.DG_STAT_SESSION_ID).toBe("s1");
+		} finally {
+			if (saved === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
+			else process.env.CLAUDE_CODE_SESSION_ID = saved;
+			if (savedOuter !== undefined) process.env.DG_STAT_SESSION_ID = savedOuter;
+		}
+	});
+
+	test("gives no env option when no session resolves", async () => {
+		const names = ["DG_STAT_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CODEX_THREAD_ID"];
+		const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+		for (const n of names) delete process.env[n];
+		try {
+			const { calls } = stubSpawn({ stdout: "" });
+			await runBackend("codex", makeBackend(), { prompt: "hi" });
+			expect((calls[0]?.[1] as { env?: unknown }).env).toBeUndefined();
+		} finally {
+			for (const n of names) if (saved[n] !== undefined) process.env[n] = saved[n];
+		}
+	});
+});
