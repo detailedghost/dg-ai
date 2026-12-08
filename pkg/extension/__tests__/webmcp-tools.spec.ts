@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { BUILT_IN_SCRIPTS, WEBMCP_REMEMBER_DAYS, WEBMCP_TOOL_CLASSES, type WebMcpScriptRecord } from "@dg/common";
+import { BUILT_IN_SCRIPTS, WEBMCP_TOOL_CLASSES, type WebMcpScriptRecord } from "@dg/common";
+import { REMEMBER_DAYS } from "@/lib/background/grant-store";
 import type { WebMcpGrantView } from "@dg/pages/chat-messages";
 import {
 	CLASS_HELP,
@@ -99,6 +100,13 @@ describe("grantsOf", () => {
 		expect(grantsOf(OUTLOOK.matches, tools, [mailArea, move, elsewhere, otherTool])).toEqual([mailArea, move]);
 	});
 
+	it("keeps a site grant on a script whose site it covers", () => {
+		const site: WebMcpGrantView = { kind: "site", scope: "all", site: "https://live.com", phi: false, expiresAt: 1 };
+		const tools = scriptTools(builtIn(OUTLOOK.id));
+		expect(grantsOf(OUTLOOK.matches, tools, [site])).toEqual([site]);
+		expect(grantsOf(thirdParty.matches, [], [site])).toEqual([]);
+	});
+
 	it("keeps no grant for a script with no tools", () => {
 		expect(grantsOf(thirdParty.matches, [], [mailArea, move])).toEqual([]);
 	});
@@ -115,6 +123,13 @@ describe("describeGrant", () => {
 		expect(text).toContain("until the agent's MCP session ends");
 	});
 
+	it("describes a remembered site grant with its scope, PHI and expiry", () => {
+		const text = describeGrant({ kind: "site", scope: "group", groupKey: "g", site: "https://live.com", phi: true, expiresAt: Date.UTC(2026, 11, 13) }, tools);
+		expect(text).toContain("this folder and agent group");
+		expect(text).toContain("PHI");
+		expect(text).toContain("2026-12-13");
+	});
+
 	it("says a calendar write that sends invitations still asks every time", () => {
 		const grant: WebMcpGrantView = { kind: "session", sessionId: "s", site: "https://live.com", tool: "dg_outlook_calendar_create" };
 		expect(describeGrant(grant, [])).toContain("sends invitations asks every time");
@@ -124,7 +139,7 @@ describe("describeGrant", () => {
 	it("states the remember period and the expiry date of a remembered grant", () => {
 		const text = describeGrant({ kind: "remembered", site: "https://live.com", tool: "dg_outlook_move", expiresAt: Date.UTC(2026, 11, 13) }, tools);
 		expect(text).toContain("dg_outlook_move");
-		expect(text).toContain(`${WEBMCP_REMEMBER_DAYS} days`);
+		expect(text).toContain(`${REMEMBER_DAYS} days`);
 		expect(text).toContain("2026-12-13");
 		expect(text).toContain("every agent session");
 	});
@@ -134,7 +149,7 @@ describe("class help", () => {
 	it("explains each class once, in the order read, area, session, each", () => {
 		expect(CLASS_ORDER).toEqual(["read", "area", "session", "each"]);
 		for (const cls of CLASS_ORDER) expect(CLASS_HELP[cls].length).toBeGreaterThan(10);
-		expect(CLASS_HELP.area).toContain(`${WEBMCP_REMEMBER_DAYS} days`);
+		expect(CLASS_HELP.area).toContain(`${REMEMBER_DAYS} days`);
 		expect(CLASS_HELP.each).toContain("every time");
 	});
 });

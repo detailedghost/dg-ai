@@ -7,7 +7,7 @@ const AREA_LABELS: Record<string, string> = {
 	"area:calendar": "calendar (list and search events)",
 	"area:calendar-body": "calendar-body (read event details)",
 };
-const SITE_SCOPE_LABELS = { group: "this folder and agent group", all: "all sessions" } as const;
+export const SITE_SCOPE_LABELS = { group: "this folder and agent group", all: "all sessions" } as const;
 export const grantLabel = (tool: string) =>
 	Object.hasOwn(AREA_LABELS, tool) ? (AREA_LABELS[tool] as string) : tool.startsWith("area:") ? `${tool.slice("area:".length)} (area)` : tool;
 

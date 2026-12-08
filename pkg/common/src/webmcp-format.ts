@@ -3,7 +3,6 @@ import { fail, requireFiniteNumber, requireOneOf, requireRecord, requireString }
 export const WEBMCP_SCRIPT_MAX_BYTES = 262_144;
 export const WEBMCP_MAX_SCRIPTS = 20;
 export const WEBMCP_MAX_MATCHES = 10;
-export const WEBMCP_REMEMBER_DAYS = 30;
 export const WEBMCP_ORIGIN_MAX_CHARS = 2048;
 
 export const WEBMCP_SCRIPT_SOURCES = ["built-in", "paste", "file", "link"] as const;

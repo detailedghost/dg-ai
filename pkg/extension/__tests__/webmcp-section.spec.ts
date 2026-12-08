@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { BUILT_IN_SCRIPTS, WEBMCP_MAX_SCRIPTS, WEBMCP_REMEMBER_DAYS } from "@dg/common";
+import { REMEMBER_DAYS } from "@/lib/background/grant-store";
+import { BUILT_IN_SCRIPTS, WEBMCP_MAX_SCRIPTS } from "@dg/common";
 import { MSG, type WebMcpGrantView } from "@dg/pages/chat-messages";
 import { Window } from "happy-dom";
 import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
@@ -79,7 +80,7 @@ async function mount({
 				if (message.type === MSG.connectionRequest) return { sessions: [] };
 				if (message.type === MSG.webmcpRevoke) {
 					const target = message.grant as WebMcpGrantView;
-					grants = grants.filter((grant) => !(grant.site === target.site && grant.tool === target.tool));
+					grants = grants.filter((grant) => !(JSON.stringify(grant) === JSON.stringify(target)));
 					return { ok: true };
 				}
 				return await handleWebMcpRequest(scripts, message, seams);
@@ -184,7 +185,7 @@ describe("Web MCP section", () => {
 		const legend = row.querySelector("details") as unknown as HTMLDetailsElement;
 		expect(legend.open).toBe(false);
 		expect(legend.querySelector("summary")?.textContent).toBe("What do the approval badges mean?");
-		expect(container.textContent).toContain(`${WEBMCP_REMEMBER_DAYS} days`);
+		expect(container.textContent).toContain(`${REMEMBER_DAYS} days`);
 	});
 
 	it("shows a grant under its script with an info button that opens the plain description", async () => {
@@ -201,7 +202,7 @@ describe("Web MCP section", () => {
 		expect(info.getAttribute("aria-expanded")).toBe("true");
 		expect(bubble.hidden).toBe(false);
 		expect(bubble.textContent).toContain("dg_outlook_list");
-		expect(bubble.textContent).toContain(`${WEBMCP_REMEMBER_DAYS} days`);
+		expect(bubble.textContent).toContain(`${REMEMBER_DAYS} days`);
 		expect(bubble.textContent).toContain("2026-12-20");
 	});
 

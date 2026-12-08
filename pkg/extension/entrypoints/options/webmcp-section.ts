@@ -3,12 +3,13 @@ import { MSG, type PairingSession, type WebMcpGrantView } from "@dg/pages/chat-m
 import { WEBMCP_MESSAGES, type WebMcpReply, type WebMcpScriptRow } from "@/lib/background/webmcp-scripts";
 import { button, element } from "@/lib/features/dom";
 import { agentLabel, parseSessions } from "@/lib/features/pairing-sessions";
-import { grantLabel, parseWebMcpGrants, siteName } from "@/lib/features/webmcp-grants";
+import { grantLabel, parseWebMcpGrants, SITE_SCOPE_LABELS, siteName } from "@/lib/features/webmcp-grants";
 import {
 	CLASS_HELP,
 	CLASS_ORDER,
 	describeGrant,
 	grantsOf,
+	grantTool,
 	hostSummary,
 	scriptTools,
 	type WebMcpToolView,
@@ -98,11 +99,15 @@ export function mountWebMcpSection(
 	}
 
 	function grantLine(grant: WebMcpGrantView, tools: readonly WebMcpToolView[]): HTMLElement {
-		const label = grantLabel(grant.tool);
+		const key = grantTool(grant);
+		const label = key === undefined ? "Site access" : grantLabel(key);
 		const who =
 			grant.kind === "session"
 				? agentLabel(sessions, grant.sessionId)
-				: `remembered, ${Math.max(1, Math.ceil((grant.expiresAt - Date.now()) / DAY_MS))} days left`;
+				: grant.kind === "shared"
+					? `all sessions, until ${agentLabel(sessions, grant.sessionId)} ends`
+					: `remembered, ${Math.max(1, Math.ceil((grant.expiresAt - Date.now()) / DAY_MS))} days left`;
+		const detail = grant.kind === "site" ? `${SITE_SCOPE_LABELS[grant.scope]} · PHI ${grant.phi ? "yes" : "no"} · ${who}` : who;
 		const bubbleId = `pw-info-${infoCount++}`;
 		const bubble = element(doc, "div", "pw-bubble", describeGrant(grant, tools));
 		bubble.id = bubbleId;
@@ -120,7 +125,7 @@ export function mountWebMcpSection(
 		const identity = element(doc, "div", "grow");
 		const title = element(doc, "b", "", label);
 		title.append(" ", info);
-		identity.append(title, element(doc, "div", "mono", `${siteName(grant.site)} · ${who}`), bubble);
+		identity.append(title, element(doc, "div", "mono", `${siteName(grant.site)} · ${detail}`), bubble);
 		const line = element(doc, "div", "pw-grant");
 		line.setAttribute("data-testid", "grant");
 		line.append(identity, revoke);

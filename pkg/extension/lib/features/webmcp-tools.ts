@@ -2,13 +2,13 @@ import {
 	approvalClassOf,
 	BUILT_IN_SCRIPTS,
 	declaredToolNames,
-	WEBMCP_REMEMBER_DAYS,
 	WEBMCP_TOOL_AREAS,
 	WEBMCP_TOOL_CLASSES,
 	type WebMcpApprovalClass,
 	type WebMcpScriptRecord,
 } from "@dg/common";
 import type { WebMcpGrantView } from "@dg/pages/chat-messages";
+import { REMEMBER_DAYS } from "../background/grant-store";
 
 export type WebMcpToolView = { name: string; cls: WebMcpApprovalClass; area?: string };
 
@@ -16,8 +16,8 @@ export const CLASS_ORDER = ["read", "area", "session", "each"] as const satisfie
 
 export const CLASS_HELP: Record<WebMcpApprovalClass, string> = {
 	read: "Runs without asking. Never stored as a grant.",
-	area: `One Allow covers every tool in the same area on that site, until the agent's MCP session ends. You can remember it for ${WEBMCP_REMEMBER_DAYS} days instead.`,
-	session: `Allow lets the agent use that tool on that site until its MCP session ends. You can remember it for ${WEBMCP_REMEMBER_DAYS} days instead.`,
+	area: `One Allow covers every tool in the same area on that site, until the agent's MCP session ends. You can remember it for ${REMEMBER_DAYS} days instead.`,
+	session: `Allow lets the agent use that tool on that site until its MCP session ends. You can remember it for ${REMEMBER_DAYS} days instead.`,
 	each: "Asks every time. Never stored as a grant.",
 };
 
@@ -80,28 +80,44 @@ export function siteCoversPattern(site: string, pattern: string): boolean {
 	return key.protocol === scheme && (host === key.hostname || host.endsWith(`.${key.hostname}`));
 }
 
+/** The tool or area key a grant names; a site grant names none. */
+export function grantTool(grant: WebMcpGrantView): string | undefined {
+	return grant.kind === "site" || (grant.kind === "shared" && grant.target === "site") ? undefined : grant.tool;
+}
+
 export function grantsOf(matches: readonly string[], tools: readonly WebMcpToolView[], grants: readonly WebMcpGrantView[]): WebMcpGrantView[] {
 	return grants.filter((grant) => {
 		if (!matches.some((pattern) => siteCoversPattern(grant.site, pattern))) return false;
-		const area = grant.tool.startsWith("area:") ? grant.tool.slice("area:".length) : undefined;
-		return tools.some((tool) => (area === undefined ? tool.name === grant.tool : tool.area === area));
+		const key = grantTool(grant);
+		if (key === undefined) return tools.length > 0;
+		const area = key.startsWith("area:") ? key.slice("area:".length) : undefined;
+		return tools.some((tool) => (area === undefined ? tool.name === key : tool.area === area));
 	});
 }
 
 const isoDate = (at: number) => new Date(at).toISOString().slice(0, 10);
 
+const SITE_WHO = { group: "this folder and agent group", all: "every agent session" } as const;
+
 /** Plain words for what a grant lets an agent do, and when it ends. */
 export function describeGrant(grant: WebMcpGrantView, tools: readonly WebMcpToolView[]): string {
-	const area = grant.tool.startsWith("area:") ? grant.tool.slice("area:".length) : undefined;
+	const key = grantTool(grant);
+	if (key === undefined) {
+		const phi = grant.kind === "site" ? grant.phi : grant.kind === "shared" && grant.phi === true;
+		const what = `Lets the agent use this site without asking${phi ? ", including pages with PHI" : ""}.`;
+		if (grant.kind === "site") return `${what} Covers ${SITE_WHO[grant.scope]}. Kept until ${isoDate(grant.expiresAt)}, ${REMEMBER_DAYS} days from approval, unless you revoke it.`;
+		return `${what} Covers every agent session. Holds until the agent's MCP session ends.`;
+	}
+	const area = key.startsWith("area:") ? key.slice("area:".length) : undefined;
 	const base =
 		area === undefined
-			? `Lets the agent run ${grant.tool} on this site without asking.`
+			? `Lets the agent run ${key} on this site without asking.`
 			: `Lets the agent run ${tools.filter((tool) => tool.area === area).map((tool) => tool.name).join(", ")} on this site without asking. Other areas ask on their own.`;
-	const invites = area === undefined && approvalClassOf(grant.tool, undefined, { sendInvitations: true }) !== approvalClassOf(grant.tool);
+	const invites = area === undefined && approvalClassOf(key, undefined, { sendInvitations: true }) !== approvalClassOf(key);
 	const what = `${base}${invites ? " A call that sends invitations asks every time." : ""}`;
-	return grant.kind === "session"
-		? `${what} Holds until the agent's MCP session ends.`
-		: `${what} Kept until ${isoDate(grant.expiresAt)}, ${WEBMCP_REMEMBER_DAYS} days from approval, for every agent session, unless you revoke it.`;
+	return grant.kind === "remembered"
+		? `${what} Kept until ${isoDate(grant.expiresAt)}, ${REMEMBER_DAYS} days from approval, for every agent session, unless you revoke it.`
+		: `${what} Holds until the agent's MCP session ends.`;
 }
 
 export function hostSummary(matches: readonly string[]): string {
