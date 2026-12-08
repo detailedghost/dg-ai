@@ -43,6 +43,9 @@ describe("DAEMON_PATTERN", () => {
 			true,
 		);
 		expect(matches('/home/me/.dg/bin/dg skills pw daemon {"name":"x"}')).toBe(true);
+		expect(
+			matches('/home/me/.local/share/dg/bin/9.5.0/dg-core skills pw daemon {"name":"x"}'),
+		).toBe(true);
 		expect(matches('/home/me/.bun/bin/bun /opt/dg/dg.js skills pw daemon {"name":"x"}')).toBe(true);
 		expect(
 			matches(

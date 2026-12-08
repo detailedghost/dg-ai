@@ -59,6 +59,18 @@ describe("isDaemonOf", () => {
 		).toBe(true);
 	});
 
+	test("accepts the dg-core command line with the skills word", () => {
+		expect(
+			isDaemonOf(record, [
+				"/home/u/.local/share/dg/bin/9.5.0/dg-core",
+				"skills",
+				"pw",
+				"daemon",
+				SPEC,
+			]),
+		).toBe(true);
+	});
+
 	test("rejects a daemon spec carrying another session key", () => {
 		const cmdline = [
 			"/usr/bin/bun",
