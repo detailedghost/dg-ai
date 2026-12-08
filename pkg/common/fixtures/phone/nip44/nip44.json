@@ -162,6 +162,18 @@
 		{
 			"length": 100000,
 			"padded": 114688
+		},
+		{
+			"length": 536870913,
+			"padded": 671088640
+		},
+		{
+			"length": 1073741823,
+			"padded": 1073741824
+		},
+		{
+			"length": 1073741824,
+			"padded": 1073741824
 		}
 	],
 	"encryptDecrypt": [
@@ -334,6 +346,164 @@
 			"note": "padded block longer than the declared length allows",
 			"payload": "AuoAvcYmi/uYfiPbx4SdtdEOI5crawU2R04hGI9todMPFckBIHn9W6VAfomG322BQetghTjR36z5dtpazzyuIpwAfeBDODOxMC2PwYdK4l+Ew+ikzuAJ6/7L786YBQIFE9Ew70I=",
 			"reason": "invalid padding"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "extended prefix declares a length below 65536",
+			"payload": "AvDoBDR5950pbdm9606u0MJp8Ljqykz3bArcmbdJoDE8fizQwkAw6qJ6U2i4XTPmvAnQ/5YEq42vo1VLTRMheJtuJpEsL1nWdKdRu+qxVbZVyMoaglEojjrZpVF5ZiMDL8zR2aAT89WA8RmCB+9T+z/d8D/k0oc3FYWlU6FIe/AhgOhocc1rQkAc1J3TKnX6GJ976cueNX3p2wgOtRafdFujzHsYxXtudu0t9twTKXt2koWkt9q+",
+			"reason": "invalid padding"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "extended prefix declares 4294967295 bytes",
+			"payload": "AmwwVsKC4w+c0KpM6OdP54BoH9WXjNiKnfwvbIdQ/Qgwpk1uzH+rWRrDoehub/UsocIsBJe5w/LDdjIrxxbpTxGHzrYkKNDnD9KJGE5eLHDa6eTPPQE8/svmOEJowzNBidxH2aY=",
+			"reason": "invalid padding"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "extended prefix declares 1073741825 bytes",
+			"payload": "AjFrwlvxIRYYhs0CTE/YP4pincnqCgXAGbGRUVbs4aGCPH26R0yxm3FfijUD4cRSidA0sXSVl/32d4NGPryNDwPMPp+CKTwcE2F6HTymXFWJvNjiGsY+HpWB/X+rA7wDgoe6h+c=",
+			"reason": "invalid padding"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "decodes to 98 bytes behind a 132 character payload",
+			"payload": "AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			"reason": "invalid payload length"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "space inside the payload",
+			"payload": "AmJeMoKbO/dAY03IYrLg4xEFzBMX/oL1lGw/1jhc ziVRV5lxBjqhKUF4rfCBCQFgm6el/QhON5YQXNxDzAS6DHOn1SLGLDdAJMkehzNfVqhDhku4AmSqn2c5uWHk3KyDT1bE",
+			"reason": "invalid base64"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "tab inside the payload",
+			"payload": "AmJeMoKbO/dAY03IYrLg4xEFzBMX/oL1lGw/1jhc\tziVRV5lxBjqhKUF4rfCBCQFgm6el/QhON5YQXNxDzAS6DHOn1SLGLDdAJMkehzNfVqhDhku4AmSqn2c5uWHk3KyDT1bE",
+			"reason": "invalid base64"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "line feed inside the payload",
+			"payload": "AmJeMoKbO/dAY03IYrLg4xEFzBMX/oL1lGw/1jhc\nziVRV5lxBjqhKUF4rfCBCQFgm6el/QhON5YQXNxDzAS6DHOn1SLGLDdAJMkehzNfVqhDhku4AmSqn2c5uWHk3KyDT1bE",
+			"reason": "invalid base64"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "carriage return inside the payload",
+			"payload": "AmJeMoKbO/dAY03IYrLg4xEFzBMX/oL1lGw/1jhc\rziVRV5lxBjqhKUF4rfCBCQFgm6el/QhON5YQXNxDzAS6DHOn1SLGLDdAJMkehzNfVqhDhku4AmSqn2c5uWHk3KyDT1bE",
+			"reason": "invalid base64"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "trailing line feed",
+			"payload": "AmJeMoKbO/dAY03IYrLg4xEFzBMX/oL1lGw/1jhcziVRV5lxBjqhKUF4rfCBCQFgm6el/QhON5YQXNxDzAS6DHOn1SLGLDdAJMkehzNfVqhDhku4AmSqn2c5uWHk3KyDT1bE\n",
+			"reason": "invalid base64"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "padding character inside the payload",
+			"payload": "AmJeMoKbO/dAY03IYrLg4xEFzBMX/oL1lGw/1jhc=iVRV5lxBjqhKUF4rfCBCQFgm6el/QhON5YQXNxDzAS6DHOn1SLGLDdAJMkehzNfVqhDhku4AmSqn2c5uWHk3KyDT1bE",
+			"reason": "invalid base64"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "three padding characters",
+			"payload": "ApphgFZubXfcjdT6AGBXvxGGLKGAfUxQexzKV+ITjfphNeAW6fbWpsqAubAqmqTGnasSPrAGWb3JtTvP9ag2tpWeSVz1/lFW5EYm8+7AVw7LEnk+p7paHMzhGUr/RvdOrPoeBDjv26nPNxZBCZUxmaEvsm2TRQEEEkziFWOuIhm2rYOCYsJml3D3rMmZVn9SC1UNE7XEyeDa9KvZvRIW+zLa8Q===",
+			"reason": "invalid base64"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "non-zero spare bits behind one padding character",
+			"payload": "ApphgFZubXfcjdT6AGBXvxGGLKGAfUxQexzKV+ITjfphNZEW6fbWpsqAubAqmqTGnasSPrAGWb3JtTvP9ag2tpWeSVyNhikunD5ei5a4L3azagFG38IiZLSZYTKHPo821IJm/yROMeWXKP2lHwT3DOCtwgSJ6aBNrCfVFm6b8Mn/hil=",
+			"reason": "invalid base64"
+		},
+		{
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"note": "non-zero spare bits behind two padding characters",
+			"payload": "ApphgFZubXfcjdT6AGBXvxGGLKGAfUxQexzKV+ITjfphNeAW6fbWpsqAubAqmqTGnasSPrAGWb3JtTvP9ag2tpWeSVz1/lFW5EYm8+7AVw7LEnk+p7paHMzhGUr/RvdOrPoeBDjv26nPNxZBCZUxmaEvsm2TRQEEEkziFWOuIhm2rYOCYsJml3D3rMmZVn9SC1UNE7XEyeDa9KvZvRIW+zLa8R==",
+			"reason": "invalid base64"
+		}
+	],
+	"utf8Decode": [
+		{
+			"note": "leading BOM is removed",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "Av21Ya3dUIWLwlyOKBYokAe5fsm1z4LEzuLeP2/z3ij9ANukotOnCrxjUd012R49Sv9jqjpzbpJDu2s2G8nZNpWyRXEN0Y3GpZMdTjt7mbYda3xujnldv9zK00LOkLl7TBqm",
+			"expectedUtf8": "68656c6c6f"
+		},
+		{
+			"note": "only the first of two BOMs is removed",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "ArkBGtFhRExvbp+0qtaG7+Z6og8qKFcOne/53fNL/cPRDWMKNi9nT7ILejvxzv1jI3FKHkvyuRzBjVB+KqqvtZ8TbpBGhX2E1xPrcCbgjlyvgwKpymJ/bJf0NCO523Z3UMv8",
+			"expectedUtf8": "efbbbf78"
+		},
+		{
+			"note": "a lone BOM decodes to the empty string",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "ArUBfwh4FwWBWi5ufdYRRq7fcc4vTpq+m02PG4DxNltd/HyxDTB8Ur3sbJQT2eKZNi4CpiOIjE+QfTXTktD3dLO+2GJquhPIFTXbdY/w8o9nn45jUX5YkzFcMfZgN+3QkCb5",
+			"expectedUtf8": ""
+		},
+		{
+			"note": "BOM before a JSON object",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "AmKz3F4biTZhbbOVjntWY/rkPkmhatfqSvBAXjRHT0BDT6j+fKLAjKD0RtwPCjD6yS9D+MxQFxHX+lKuCZSyPc001mRZt61THsyuXNp/3/4VbA1UKKYpvyQ8c8l2314aHfzU",
+			"expectedUtf8": "7b226b696e64223a31347d"
+		},
+		{
+			"note": "BOM after the first character is kept",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "AkyyPFUTtiW7LnjAqciC5ZrPkiVQ75/A+egmht/qTEiL5SbzVQJjH1h/40GDPki12U6eE7nnC1IPgqzG03WGNWuzq6MOFHlJwspaX0HN64Eej9XeOuHwUtsbmrqQK9gKidnX",
+			"expectedUtf8": "61efbbbf62"
+		},
+		{
+			"note": "lone 0xFF byte",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "AgRt+HbhW2ppKrQ+TvZj0EmJLnvaI38dLkHXwoBv/zLvXUrWsHa+BM3mns+Y3XpsC5wztnzxaK76be7UA3COorgOSBGedx/hMchyPT1tISyi71G+NCAy4KKhxMw8QWN8Vy5v",
+			"expectedUtf8": "61efbfbd62"
+		},
+		{
+			"note": "invalid two-byte sequence",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "Al2EV+nX9PbEIekpUVNRG+CW6Op2barkLUd/WKAl6sItLRBVtm+2rmQc3fCVilCvzoNzGc8jO2710XM24hLFBaMQCTz8Yw2drMQSh2Ka0xzW6d8/SG/KwQ3xIVGoOU7/TjZP",
+			"expectedUtf8": "61efbfbd2862"
+		},
+		{
+			"note": "truncated three-byte sequence",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "AolzvKb3UYvAiXkiCvZmLTQgKW6sHqQjZRMF8psX+TuTL/camctOvCB8aHkwaETrRObcObMYwRV4hoxGs4onxRFLm1aw9oZ1bifdJEbY3YjR/mtCq2vtHooVdjH5VYok2mao",
+			"expectedUtf8": "61efbfbd6362"
+		},
+		{
+			"note": "encoded surrogate",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "AqtOCTL+ojLqJwGZ8qzVce0bsr9JbBRo4f0kNpfMDPWVEeIXzYj8++U4RmfhhsMrohe5gKKTE26KmOaqCdTKStmGWx9HhZYlIcUeVD2t+5FaxidPy8SFSKWK3jFzMx+Ab2Rm",
+			"expectedUtf8": "61efbfbdefbfbdefbfbd62"
+		},
+		{
+			"note": "truncated four-byte sequence at the end",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "AhIFNqcNSWGfr1o6c2cpEj4j1v1pGL5Cucep7GAOjasL12w+902LTfKhhuSwBHFfW56d69zH6gnmxbaS5wv6t7Ky1+QQm/Mvr9cEfrokFpj9+jr84vtE6I7t6xBpaUZ8MTTc",
+			"expectedUtf8": "6162efbfbd"
+		},
+		{
+			"note": "code point above U+10FFFF",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "AoiRzhdGUkM931z4rJN1pB6LuNZwvr5YdEN70OU8PDwxg8+OJizb+ZqHd4YA8FSqs5wlehUNTqkoiv3PVPoXgMja82kshB83WM0Oxm/p8aJMrzM2zTT1De3p6lV1va7FDdi7",
+			"expectedUtf8": "61efbfbdefbfbdefbfbdefbfbd62"
+		},
+		{
+			"note": "overlong encoding",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "AsXAOqCTmy16zrH+jw3N8PkIf96JjA8PDgScK3XNbrxKeCdlp8cQt7Krs/eDHu89CfsxFcMnMoZFOJxfzmLtlF9scrXpE0ejT7+gG9H3qe76UvVho/GhlqUKDlxVD+LvDdfW",
+			"expectedUtf8": "61efbfbdefbfbd62"
+		},
+		{
+			"note": "BOM followed by an invalid byte",
+			"conversationKey": "c9392339865c56d2e626aa9fa5dc59c0251c2d002ae89c116f107ff4f8e35c6f",
+			"payload": "At4agtMlmYqQGL4YIFU0c4DAPCjA50pfr8xCs1aMvRUJtI+CXXvBZCuW8ZPI9tQsnlWv0/infgKLtad4EUBZj8IzQAAB6pipt5hl+ZUSvkE0fMLFojPmK/SdcYGvTjwmszJe",
+			"expectedUtf8": "efbfbd62"
 		}
 	]
 }

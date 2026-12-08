@@ -5,7 +5,8 @@ namespace Dg.Phone.Crypto;
 public static class Nip19
 {
     private const string Charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-    private static ReadOnlySpan<uint> Generator => [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+    private static ReadOnlySpan<uint> Generator =>
+        [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
 
     public static string EncodeNsec(ReadOnlySpan<byte> secretKey) => Encode("nsec", secretKey);
 
@@ -88,7 +89,13 @@ public static class Nip19
         return chk;
     }
 
-    private static bool ConvertBits(ReadOnlySpan<byte> data, int from, int to, bool pad, Span<byte> output)
+    private static bool ConvertBits(
+        ReadOnlySpan<byte> data,
+        int from,
+        int to,
+        bool pad,
+        Span<byte> output
+    )
     {
         var accumulator = 0;
         var bits = 0;

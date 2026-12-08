@@ -5,7 +5,9 @@ public sealed class ChaCha20Tests
     [Fact]
     public void Xor_Rfc8439Section242_MatchesPublishedCiphertextPrefix()
     {
-        var key = Convert.FromHexString("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+        var key = Convert.FromHexString(
+            "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        );
         var nonce = Convert.FromHexString("000000000000004a00000000");
         var plaintext =
             "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."u8.ToArray();
@@ -38,7 +40,13 @@ public sealed class ChaCha20Tests
             var plaintext = row.Bytes("plaintext");
             var output = new byte[plaintext.Length];
 
-            ChaCha20.Xor(row.Bytes("key"), row.Bytes("nonce"), row.GetProperty("counter").GetUInt32(), plaintext, output);
+            ChaCha20.Xor(
+                row.Bytes("key"),
+                row.Bytes("nonce"),
+                row.GetProperty("counter").GetUInt32(),
+                plaintext,
+                output
+            );
 
             Assert.Equal(row.Text("ciphertext"), Convert.ToHexStringLower(output));
         }
@@ -50,7 +58,8 @@ public sealed class ChaCha20Tests
         var key = new byte[32];
         key[0] = 9;
         var nonce = new byte[12];
-        var data = "in place round trip across several blocks, longer than one sixty four byte block for sure"u8.ToArray();
+        var data =
+            "in place round trip across several blocks, longer than one sixty four byte block for sure"u8.ToArray();
         var original = data.ToArray();
 
         ChaCha20.Xor(key, nonce, 7, data, data);
@@ -67,6 +76,8 @@ public sealed class ChaCha20Tests
     {
         var buffer = new byte[4];
 
-        Assert.Throws<ArgumentException>(() => ChaCha20.Xor(new byte[keyLength], new byte[nonceLength], 0, buffer, buffer));
+        Assert.Throws<ArgumentException>(() =>
+            ChaCha20.Xor(new byte[keyLength], new byte[nonceLength], 0, buffer, buffer)
+        );
     }
 }

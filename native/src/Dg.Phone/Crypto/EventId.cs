@@ -85,7 +85,8 @@ public static class EventId
                 case < ' ':
                     AppendEscape(builder, c);
                     break;
-                case >= '\ud800' and <= '\udbff'
+                case >= '\ud800'
+                and <= '\udbff'
                     when i + 1 < value.Length && value[i + 1] is >= '\udc00' and <= '\udfff':
                     builder.Append(c).Append(value[++i]);
                     break;
@@ -101,5 +102,7 @@ public static class EventId
     }
 
     private static void AppendEscape(StringBuilder builder, char c) =>
-        builder.Append("\\u").Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+        builder
+            .Append("\\u")
+            .Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
 }

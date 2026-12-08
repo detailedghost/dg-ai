@@ -1,4 +1,3 @@
-
 namespace Dg.Phone.Tests.Crypto;
 
 public sealed class EventIdTests
@@ -11,7 +10,10 @@ public sealed class EventIdTests
         {
             var tags = row.GetProperty("tags")
                 .EnumerateArray()
-                .Select(tag => (IReadOnlyList<string>)tag.EnumerateArray().Select(item => item.GetString()!).ToArray())
+                .Select(tag =>
+                    (IReadOnlyList<string>)
+                        tag.EnumerateArray().Select(item => item.GetString()!).ToArray()
+                )
                 .ToArray();
 
             var id = EventId.Compute(
@@ -24,7 +26,11 @@ public sealed class EventIdTests
 
             Assert.Equal(row.Text("id"), id);
             Assert.True(
-                Schnorr.Verify(Convert.FromHexString(row.Text("sig")), Convert.FromHexString(id), row.Bytes("pubkey"))
+                Schnorr.Verify(
+                    Convert.FromHexString(row.Text("sig")),
+                    Convert.FromHexString(id),
+                    row.Bytes("pubkey")
+                )
             );
         }
     }
@@ -54,9 +60,15 @@ public sealed class EventIdTests
     [Fact]
     public void Serialize_TagsAndEmptyTag_UsesCompactArrays()
     {
-        IReadOnlyList<IReadOnlyList<string>> tags = [["p", "x"], []];
+        IReadOnlyList<IReadOnlyList<string>> tags =
+        [
+            ["p", "x"],
+            [],
+        ];
 
-        Assert.Equal("[0,\"k\",1,2,[[\"p\",\"x\"],[]],\"c\"]", EventId.Serialize("k", 1, 2, tags, "c"));
+        Assert.Equal(
+            "[0,\"k\",1,2,[[\"p\",\"x\"],[]],\"c\"]",
+            EventId.Serialize("k", 1, 2, tags, "c")
+        );
     }
-
 }

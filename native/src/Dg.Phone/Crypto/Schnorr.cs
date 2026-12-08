@@ -25,7 +25,11 @@ public static class Schnorr
         return Sign(message, secretKey, aux);
     }
 
-    public static byte[] Sign(ReadOnlySpan<byte> message, ReadOnlySpan<byte> secretKey, ReadOnlySpan<byte> aux)
+    public static byte[] Sign(
+        ReadOnlySpan<byte> message,
+        ReadOnlySpan<byte> secretKey,
+        ReadOnlySpan<byte> aux
+    )
     {
         if (message.Length != MessageSize || aux.Length != 32)
             throw new NostrCryptoException(NostrCryptoException.InvalidSignature);
@@ -36,7 +40,11 @@ public static class Schnorr
         return result;
     }
 
-    public static bool Verify(ReadOnlySpan<byte> signature, ReadOnlySpan<byte> message, ReadOnlySpan<byte> publicKey) =>
+    public static bool Verify(
+        ReadOnlySpan<byte> signature,
+        ReadOnlySpan<byte> message,
+        ReadOnlySpan<byte> publicKey
+    ) =>
         signature.Length == SignatureSize
         && message.Length == MessageSize
         && ECXOnlyPubKey.TryCreate(publicKey, out var key)
@@ -44,7 +52,7 @@ public static class Schnorr
         && key.SigVerifyBIP340(parsed, message);
 
     private static ECPrivKey LoadSecret(ReadOnlySpan<byte> secretKey) =>
-        ECPrivKey.TryCreate(secretKey, out var secret)
+        secretKey.Length == SecretKeySize && ECPrivKey.TryCreate(secretKey, out var secret)
             ? secret
             : throw new NostrCryptoException(NostrCryptoException.InvalidKey);
 }

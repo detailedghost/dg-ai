@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,15 +12,26 @@ public static class Nip44
 {
     public const int ConversationKeySize = 32;
     public const int NonceSize = 32;
+    public const int MaxPlaintextSize = 1 << 30;
     private const int MacSize = 32;
     private const int MinPayloadChars = 132;
     private const int MinDataBytes = 99;
     private const int ExtendedPrefixThreshold = 65536;
+    private static readonly SearchValues<char> Base64Chars = SearchValues.Create(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
+    );
     private static ReadOnlySpan<byte> Salt => "nip44-v2"u8;
 
-    public static byte[] GetConversationKey(ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> publicKeyX)
+    public static byte[] GetConversationKey(
+        ReadOnlySpan<byte> privateKey,
+        ReadOnlySpan<byte> publicKeyX
+    )
     {
-        if (publicKeyX.Length != 32 || !ECPrivKey.TryCreate(privateKey, out var secret))
+        if (
+            privateKey.Length != Schnorr.SecretKeySize
+            || publicKeyX.Length != Schnorr.PublicKeySize
+            || !ECPrivKey.TryCreate(privateKey, out var secret)
+        )
             throw new NostrCryptoException(NostrCryptoException.InvalidKey);
         using (secret)
         {
@@ -41,6 +53,7 @@ public static class Nip44
     public static int CalcPaddedLength(int length)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(length, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, MaxPlaintextSize);
         if (length <= 32)
             return 32;
         var nextPower = 1 << (32 - int.LeadingZeroCount(length - 1));
@@ -55,12 +68,16 @@ public static class Nip44
         return Encrypt(plaintext, conversationKey, nonce);
     }
 
-    public static string Encrypt(string plaintext, ReadOnlySpan<byte> conversationKey, ReadOnlySpan<byte> nonce)
+    public static string Encrypt(
+        string plaintext,
+        ReadOnlySpan<byte> conversationKey,
+        ReadOnlySpan<byte> nonce
+    )
     {
         ArgumentNullException.ThrowIfNull(plaintext);
         ValidateKeys(conversationKey, nonce);
         var byteCount = Encoding.UTF8.GetByteCount(plaintext);
-        if (byteCount < 1)
+        if (byteCount < 1 || byteCount > MaxPlaintextSize)
             throw new NostrCryptoException(NostrCryptoException.InvalidPlaintextSize);
 
         var prefixLength = byteCount >= ExtendedPrefixThreshold ? 6 : 2;
@@ -95,6 +112,8 @@ public static class Nip44
         if (payload[0] == '#')
             throw new NostrCryptoException(NostrCryptoException.UnknownVersion);
 
+        if (payload.AsSpan().ContainsAnyExcept(Base64Chars))
+            throw new NostrCryptoException(NostrCryptoException.InvalidBase64);
         var data = new byte[(payload.Length * 3 / 4) + 3];
         if (!Convert.TryFromBase64String(payload, data, out var written))
             throw new NostrCryptoException(NostrCryptoException.InvalidBase64);
@@ -135,20 +154,19 @@ public static class Nip44
             throw new NostrCryptoException(NostrCryptoException.InvalidKey);
     }
 
-    private static void DeriveMessageKeys(ReadOnlySpan<byte> conversationKey, ReadOnlySpan<byte> nonce, Span<byte> keys) =>
-        HKDF.Expand(HashAlgorithmName.SHA256, conversationKey, keys, nonce);
+    private static void DeriveMessageKeys(
+        ReadOnlySpan<byte> conversationKey,
+        ReadOnlySpan<byte> nonce,
+        Span<byte> keys
+    ) => HKDF.Expand(HashAlgorithmName.SHA256, conversationKey, keys, nonce);
 
     private static string Unpad(ReadOnlySpan<byte> padded)
     {
-        if (padded.Length < 2)
-            throw new NostrCryptoException(NostrCryptoException.InvalidPadding);
         int length;
         int prefix;
         var first = BinaryPrimitives.ReadUInt16BigEndian(padded);
         if (first == 0)
         {
-            if (padded.Length < 6)
-                throw new NostrCryptoException(NostrCryptoException.InvalidPadding);
             var extended = BinaryPrimitives.ReadUInt32BigEndian(padded[2..]);
             if (extended < ExtendedPrefixThreshold || extended > int.MaxValue)
                 throw new NostrCryptoException(NostrCryptoException.InvalidPadding);
@@ -160,8 +178,15 @@ public static class Nip44
             length = first;
             prefix = 2;
         }
-        if (length < 1 || padded.Length - prefix < length || padded.Length != prefix + CalcPaddedLength(length))
+        if (
+            length < 1
+            || padded.Length - prefix < length
+            || padded.Length != prefix + CalcPaddedLength(length)
+        )
             throw new NostrCryptoException(NostrCryptoException.InvalidPadding);
-        return Encoding.UTF8.GetString(padded.Slice(prefix, length));
+        var text = padded.Slice(prefix, length);
+        if (text.StartsWith(Encoding.UTF8.Preamble))
+            text = text[Encoding.UTF8.Preamble.Length..];
+        return Encoding.UTF8.GetString(text);
     }
 }
