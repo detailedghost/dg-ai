@@ -69,6 +69,7 @@ describe("dg-skills CLI", () => {
 			"sniff",
 			"format",
 			"standup",
+			"clockout",
 			"skill",
 			"doctor",
 			"db",

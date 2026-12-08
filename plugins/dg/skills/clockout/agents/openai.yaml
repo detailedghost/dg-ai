@@ -1,0 +1,5 @@
+---
+interface:
+  display_name: Clockout
+  short_description: Plan, apply, verify and submit a weekly timesheet
+  default_prompt: Use $clockout to plan this week's timesheet from my calendar and GitHub activity, then wait for my approval before writing anything.

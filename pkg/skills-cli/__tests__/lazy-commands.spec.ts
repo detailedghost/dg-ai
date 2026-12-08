@@ -52,6 +52,7 @@ const GOLDEN_COMMANDS = [
 	"sniff",
 	"format",
 	"standup",
+	"clockout",
 	"plugin",
 	"skill",
 	"ssms",
