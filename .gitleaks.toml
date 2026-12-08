@@ -182,3 +182,13 @@ paths = [
   '''(?:^|/)pkg/skills-cli/__tests__/clockout-fixtures\.ts$''',
 ]
 regexes = ['''^test-key-0123456789abcdef$''']
+
+[[allowlists]]
+description = "Deterministic NIP-44 and NIP-59 test keys that scripts/phone-fixtures.ts derives from public labels"
+condition = "AND"
+regexTarget = "secret"
+paths = [
+  '''(?:^|/)pkg/common/fixtures/phone/.+\.json$''',
+  '''(?:^|/)scripts/phone-fixtures\.ts$''',
+]
+regexes = ['''^[0-9a-f]{64}$''']
