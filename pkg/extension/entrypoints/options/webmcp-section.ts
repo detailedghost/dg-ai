@@ -241,7 +241,10 @@ export function mountWebMcpSection(
 		return item;
 	}
 
+	let renders = 0;
+
 	async function render(): Promise<void> {
+		const generation = ++renders;
 		const records = await call<WebMcpScriptRow[]>({ type: WEBMCP_MESSAGES.list });
 		const loaded = await Promise.all(
 			records.map(async (record): Promise<Loaded> => ({
@@ -249,15 +252,21 @@ export function mountWebMcpSection(
 				code: record.source === "built-in" ? undefined : await call<string | undefined>({ type: WEBMCP_MESSAGES.code, id: record.id }),
 			})),
 		);
+		let nextGrants: WebMcpGrantView[] = [];
+		let nextSessions = sessions;
+		let failure: unknown;
 		try {
 			const reply = (await request({ type: MSG.webmcpGrantsRequest })) as WebMcpReply | undefined;
 			if (reply && "ok" in reply && !reply.ok) throw new Error(reply.error);
-			grants = parseWebMcpGrants(reply);
-			sessions = parseSessions(await request({ type: MSG.connectionRequest }).catch(() => undefined));
+			nextGrants = parseWebMcpGrants(reply);
+			nextSessions = parseSessions(await request({ type: MSG.connectionRequest }).catch(() => undefined));
 		} catch (error) {
-			grants = [];
-			failStatus(status, describeError(error));
+			failure = error;
 		}
+		if (generation !== renders) return;
+		grants = nextGrants;
+		sessions = nextSessions;
+		if (failure !== undefined) failStatus(status, describeError(failure));
 		const added = records.filter((record) => record.source !== "built-in").length;
 		count.textContent = `Scripts that give agents tools on a site. ${added} of ${WEBMCP_MAX_SCRIPTS} added scripts.`;
 		list.replaceChildren(...loaded.map(row));

@@ -59,8 +59,9 @@ async function mount({
 	available = true,
 	grants: initialGrants = [],
 	grantsFail,
+	grantsHold,
 	seams = {},
-}: { available?: boolean; grants?: WebMcpGrantView[]; grantsFail?: string; seams?: WebMcpRequestSeams } = {}) {
+}: { available?: boolean; grants?: WebMcpGrantView[]; grantsFail?: string; grantsHold?: { next?: Promise<void> }; seams?: WebMcpRequestSeams } = {}) {
 	const window = new Window();
 	windows.add(window);
 	const document = window.document as unknown as Document;
@@ -74,6 +75,13 @@ async function mount({
 		available,
 		request: async (message) => {
 			messages.push(message);
+			if (message.type === MSG.webmcpGrantsRequest && grantsHold?.next !== undefined) {
+				const snapshot = grants;
+				const gate = grantsHold.next;
+				grantsHold.next = undefined;
+				await gate;
+				return { grants: snapshot };
+			}
 			inFlight++;
 			try {
 				if (message.type === MSG.webmcpGrantsRequest) return grantsFail === undefined ? { grants } : { ok: false, error: grantsFail };
@@ -214,6 +222,22 @@ describe("Web MCP section", () => {
 		expect(messages.find((message) => message.type === MSG.webmcpRevoke)?.grant).toEqual(moveGrant);
 		expect(q('[data-testid="grant"]')).toBeNull();
 		expect(q(`[data-testid="script-${id}"]`).textContent).toContain("No grants");
+	});
+
+	it("keeps the newer view when an older refresh ends last", async () => {
+		const hold: { next?: Promise<void> } = {};
+		const { q, click, window } = await mount({ grants: [moveGrant], grantsHold: hold });
+		const id = BUILT_IN_SCRIPTS[0].id;
+		await click(q(`[data-testid="script-${id}"] .pw-name`));
+		let release: () => void = () => {};
+		hold.next = new Promise<void>((resolve) => (release = resolve));
+		window.dispatchEvent(new window.Event("focus"));
+		await settle();
+		await click(q('[aria-label^="Revoke dg_outlook_move on live.com"]'));
+		expect(q('[data-testid="grant"]')).toBeNull();
+		release();
+		await settle();
+		expect(q('[data-testid="grant"]')).toBeNull();
 	});
 
 	it("shows the error and not an empty grant list when the grant lookup fails", async () => {
@@ -493,6 +517,7 @@ describe("Web MCP section, add from a link", () => {
 		expect(review.textContent).toContain(await sha(CODE));
 		expect(review.textContent).toContain("dg_notion_clip");
 		expect(ctx.q<HTMLTextAreaElement>('[aria-label="Sites"]').value).toBe("https://www.notion.so/*");
+		expect(ctx.q<HTMLElement>('[data-testid="link-code"]').textContent).toBe(CODE);
 		expect(ctx.writes()).toEqual([]);
 	});
 

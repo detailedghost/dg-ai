@@ -263,7 +263,11 @@ export function createAddDialog(
 		row("Tools", tools);
 		const review = element(doc, "div", "pw-review");
 		review.setAttribute("data-testid", "link-review");
-		review.append(field("Name", name), detail, field("Runs on (editable)", sites));
+		const code = element(doc, "pre", "field mb-2 overflow-auto", fetched.code);
+		code.setAttribute("data-testid", "link-code");
+		code.tabIndex = 0;
+		code.setAttribute("aria-label", "Fetched code");
+		review.append(field("Name", name), detail, field("Runs on (editable)", sites), element(doc, "h4", "lbl", "Review the code before you approve"), code);
 		if (fetched.movedToHost !== undefined) {
 			const moved = element(doc, "p", "status err", `The link moved to another host: ${fetched.movedToHost}. Check that you trust it before you approve.`);
 			moved.setAttribute("data-testid", "link-moved");

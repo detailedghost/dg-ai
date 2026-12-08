@@ -105,6 +105,7 @@ approve it again.
    - the address that served it, and a warning if a redirect moved it to
      another host
    - the `dg_` tool names it found, with their approval class
+   - the full code it fetched, so you can read it before you approve
 4. Select **Approve and store**. The script is stored as a copy with its link
    as its origin, and it starts to run.
 
