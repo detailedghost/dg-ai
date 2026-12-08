@@ -37,6 +37,7 @@ import { registerSniff } from "./commands/sniff";
 import { registerSsms } from "./commands/ssms";
 import { registerSpec } from "./commands/spec";
 import { registerStandup } from "./commands/standup";
+import { registerClockout } from "./commands/clockout";
 import { registerStash } from "./commands/stash";
 import { registerStat } from "./commands/stat";
 import { registerTestLive } from "./commands/test-live";
@@ -86,6 +87,7 @@ export function registerAll(program: Command): void {
 	registerSniff(program);
 	registerFormat(program);
 	registerStandup(program);
+	registerClockout(program);
 	registerPlugin(program);
 	registerSkill(program);
 	registerSsms(program);

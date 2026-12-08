@@ -63,6 +63,8 @@ describe("dg-skills __complete", () => {
 	test("completes commands, nested commands, and the pw --ext verbs", () => {
 		expect(complete("st")).toEqual(["stash", "stat", "standup"]);
 		expect(complete("stat", "ch")).toEqual(["checklist"]);
+		expect(complete("clock")).toEqual(["clockout"]);
+		expect(complete("clockout", "")).toEqual(["week", "inspect", "preview", "apply", "verify", "submit"]);
 		expect(complete("credentials", "re")).toEqual(["revoke"]);
 		expect(complete("pw", "--ext", "sn")).toEqual(["snapshot"]);
 		expect(complete("pw", "--ext", "--tab", "42", "sn")).toEqual(["snapshot"]);

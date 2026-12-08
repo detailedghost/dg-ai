@@ -2003,6 +2003,118 @@
 			]
 		},
 		{
+			"name": "clockout",
+			"description": "Plan, apply, verify and submit a weekly Clockify timesheet as JSON",
+			"commands": [
+				{
+					"name": "week",
+					"description": "Print the last completed Monday-Friday week",
+					"options": [
+						{
+							"flags": [
+								"--today"
+							],
+							"description": "treat this date as today",
+							"value": "any"
+						}
+					]
+				},
+				{
+					"name": "inspect",
+					"description": "Print existing entries, relevant projects and history patterns",
+					"options": [
+						{
+							"flags": [
+								"--week"
+							],
+							"description": "Monday of the week (default: last completed week)",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--history-days"
+							],
+							"description": "days of history before the week, 0-93 (default: 90)",
+							"value": "any"
+						}
+					]
+				},
+				{
+					"name": "preview",
+					"description": "Check a plan against live data without writing",
+					"options": [
+						{
+							"flags": [
+								"--plan"
+							],
+							"description": "plan JSON file",
+							"value": "path"
+						}
+					]
+				},
+				{
+					"name": "apply",
+					"description": "Write a plan to Clockify, then verify the week",
+					"options": [
+						{
+							"flags": [
+								"--plan"
+							],
+							"description": "plan JSON file",
+							"value": "path"
+						},
+						{
+							"flags": [
+								"--confirm"
+							],
+							"description": "required to write"
+						}
+					]
+				},
+				{
+					"name": "verify",
+					"description": "Print the hours per weekday and whether each is exactly 8h",
+					"options": [
+						{
+							"flags": [
+								"--week"
+							],
+							"description": "Monday of the week",
+							"value": "any"
+						}
+					]
+				},
+				{
+					"name": "submit",
+					"description": "Submit an exact week for approval",
+					"options": [
+						{
+							"flags": [
+								"--week"
+							],
+							"description": "Monday of the week",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--confirm"
+							],
+							"description": "required to submit"
+						}
+					]
+				}
+			],
+			"options": [
+				{
+					"flags": [
+						"--time-zone"
+					],
+					"description": "time zone override (default: plugins.clockout.settings.time_zone, then the system zone)",
+					"value": "any"
+				}
+			]
+		},
+		{
 			"name": "plugin",
 			"description": "Install, pin and approve skill plugins",
 			"commands": [
