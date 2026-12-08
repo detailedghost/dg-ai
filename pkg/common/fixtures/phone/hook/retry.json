@@ -1,0 +1,98 @@
+{
+	"source": "nextOnMessageRetryDelayMs, ON_MESSAGE_MAX_ATTEMPTS and parseOnMessageTimeoutSeconds from pkg/dg-agent/src/phone/push.ts",
+	"maxAttempts": 5,
+	"defaultTimeoutSeconds": 30,
+	"delaysMs": [
+		5000,
+		30000,
+		120000,
+		300000,
+		300000,
+		300000,
+		300000,
+		300000,
+		300000
+	],
+	"timeouts": [
+		{
+			"value": "30",
+			"seconds": 30
+		},
+		{
+			"value": "5",
+			"seconds": 5
+		},
+		{
+			"value": "0.5",
+			"seconds": 0.5
+		},
+		{
+			"value": "1.5",
+			"seconds": 1.5
+		},
+		{
+			"value": "7.25",
+			"seconds": 7.25
+		},
+		{
+			"value": "0",
+			"seconds": null
+		},
+		{
+			"value": "-1",
+			"seconds": null
+		},
+		{
+			"value": "abc",
+			"seconds": null
+		},
+		{
+			"value": "",
+			"seconds": null
+		},
+		{
+			"value": " 5 ",
+			"seconds": 5
+		},
+		{
+			"value": "0x10",
+			"seconds": 16
+		},
+		{
+			"value": "1e2",
+			"seconds": 100
+		},
+		{
+			"value": "Infinity",
+			"seconds": null
+		},
+		{
+			"value": "NaN",
+			"seconds": null
+		},
+		{
+			"value": "5s",
+			"seconds": null
+		},
+		{
+			"value": "+5",
+			"seconds": 5
+		},
+		{
+			"value": ".5",
+			"seconds": 0.5
+		},
+		{
+			"value": "5.",
+			"seconds": 5
+		},
+		{
+			"value": "00012",
+			"seconds": 12
+		},
+		{
+			"value": null,
+			"seconds": 30
+		}
+	]
+}

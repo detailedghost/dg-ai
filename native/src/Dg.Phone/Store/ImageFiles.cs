@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Dg.Phone.Store;
 
+internal readonly record struct ImageFileRef(string Sha256, string Type, long Size, string Name);
+
 internal static partial class ImageFiles
 {
     private const long MaxSafeInteger = 9_007_199_254_740_991;
@@ -16,7 +18,9 @@ internal static partial class ImageFiles
     [GeneratedRegex(@"^[0-9a-f]{32}\.view\.(?:png|jpg|webp)\z")]
     public static partial Regex VaultViewPattern();
 
-    public static string? NameOf(string? fileJson)
+    public static string? NameOf(string? fileJson) => Read(fileJson)?.Name;
+
+    public static ImageFileRef? Read(string? fileJson)
     {
         if (fileJson is null)
             return null;
@@ -37,7 +41,9 @@ internal static partial class ImageFiles
             )
                 return null;
             var name = $"{sha.GetString()}.{extension}";
-            return NamePattern().IsMatch(name) ? name : null;
+            return NamePattern().IsMatch(name)
+                ? new ImageFileRef(sha.GetString()!, type.GetString()!, (long)size.GetDouble(), name)
+                : null;
         }
         catch (JsonException)
         {
