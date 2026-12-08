@@ -131,6 +131,13 @@ Expect `exact` to be `true`.
 - Check: The day's entries in `inspect`.
 - Fix: Plan fewer minutes for that day, or fix the existing entries in Clockify.
 
+### `An entry on the weekend YYYY-MM-DD falls inside the approval period` and `An entry that starts on YYYY-MM-DD crosses local midnight`
+
+- Severity: Medium
+- Meaning: The weekly approval period covers Monday to Sunday. Weekend time or a midnight-crossing entry would make the real total differ from the weekday totals.
+- Check: The entries on that date in Clockify.
+- Fix: Move or split the entry in Clockify, then run again.
+
 ### `A running timer that started on YYYY-MM-DD blocks this week. Stop it in Clockify first.`
 
 - Severity: Medium

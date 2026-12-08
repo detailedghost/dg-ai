@@ -101,7 +101,7 @@ describe("clockout preview", () => {
 	test("buckets existing entries by start date in the effective zone", async () => {
 		const state = backend({
 			entries: [
-				entry("late-mon", "2026-03-10T03:30:00Z", "2026-03-10T04:30:00Z"),
+				entry("late-mon", "2026-03-10T03:00:00Z", "2026-03-10T04:00:00Z"),
 				entry("tue", "2026-03-10T14:00:00Z", "2026-03-10T15:00:00Z"),
 			],
 		});
@@ -118,7 +118,7 @@ describe("clockout preview", () => {
 		const query = state.calls.find((call) => call.path.endsWith("/time-entries"))?.query;
 
 		expect(query?.get("start")).toBe("2026-03-02T05:00:00Z");
-		expect(query?.get("end")).toBe("2026-03-14T04:00:00Z");
+		expect(query?.get("end")).toBe("2026-03-16T04:00:00Z");
 	});
 });
 
@@ -164,6 +164,27 @@ describe("clockout apply", () => {
 		expect(printed.remaining.map((item) => item.date)).toEqual(["2026-03-11", "2026-03-12", "2026-03-13"]);
 		expect(posted(state)).toHaveLength(3);
 		expect(state.calls.some((call) => call.method === "DELETE")).toBe(false);
+	});
+});
+
+describe("clockout write recovery", () => {
+	test("prints every created entry when the verification read fails", async () => {
+		const state = backend({ failEntriesAfterWrite: 500 });
+		const { error, out } = await attempt("apply", { plan: writePlan(root, exactPlan()), confirm: true }, root, { state });
+		const printed = out[0] as { created: unknown[]; verificationError: string };
+
+		expect(printed.created).toHaveLength(5);
+		expect(printed.verificationError).toBeString();
+		expect(error?.message).toContain("verification");
+		expect(posted(state)).toHaveLength(5);
+	});
+
+	test("keeps a successful submit when the follow-up pending lookup fails", async () => {
+		const state = backend({ entries: fullWeek(), submitBodyless: true, failApprovalsAfterSubmit: 500 });
+		const { error, out } = await attempt("submit", { week: WEEK, confirm: true }, root, { state });
+
+		expect(error).toBeUndefined();
+		expect(out[0]).toMatchObject({ submitted: true, approval: { state: "UNKNOWN" } });
 	});
 });
 
@@ -227,6 +248,28 @@ describe("clockout submit", () => {
 		const { error } = await attempt("submit", { week: WEEK, confirm: true }, root, { state });
 
 		expect(error?.message).toContain("Clockify refused the submit with status 400");
+	});
+
+	test("refuses weekend time that would push the approval period past 40h", async () => {
+		const state = backend({ entries: [...fullWeek(), entry("sat", "2026-03-14T10:00:00Z", "2026-03-14T13:00:00Z")] });
+		const { error } = await attempt("submit", { week: WEEK, confirm: true }, root, { state });
+
+		expect(error?.message).toContain("weekend");
+		expect(posted(state)).toEqual([]);
+	});
+
+	test("refuses an existing entry that crosses local midnight", async () => {
+		const crossing = [
+			entry("x", "2026-03-09T09:00:00Z", "2026-03-09T15:00:00Z"),
+			entry("y", "2026-03-09T23:00:00Z", "2026-03-10T01:00:00Z"),
+			entry("z", "2026-03-10T09:00:00Z", "2026-03-10T17:00:00Z"),
+			...fullWeek().slice(2),
+		];
+		const state = backend({ entries: crossing });
+		const { error } = await attempt("submit", { week: WEEK, confirm: true }, root, { state });
+
+		expect(error?.message).toContain("midnight");
+		expect(posted(state)).toEqual([]);
 	});
 
 	test("requires --week", async () => {

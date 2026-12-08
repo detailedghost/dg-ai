@@ -106,7 +106,7 @@ async function loadEntries(session: Session, fromDate: string, week: WeekRange):
 	const { client, workspaceId, userId, timeZone } = session;
 	const range = {
 		start: isoSeconds(zonedDateTimeToUtc(fromDate, "00:00", timeZone)),
-		end: isoSeconds(zonedDateTimeToUtc(addDays(week.weekEnd, 1), "00:00", timeZone)),
+		end: isoSeconds(zonedDateTimeToUtc(addDays(week.weekEnd, 3), "00:00", timeZone)),
 	};
 	const listed = await client.listTimeEntries(workspaceId, userId, range);
 	const running = await client.listRunningEntries(workspaceId, userId);
@@ -122,6 +122,16 @@ async function loadEntries(session: Session, fromDate: string, week: WeekRange):
 		existing.push(converted);
 	}
 	return existing;
+}
+
+function assertCleanWeek(week: WeekRange, timeZone: string, existing: ExistingEntry[]): void {
+	for (const entry of existing) {
+		if (entry.date < week.weekStart || entry.date > addDays(week.weekEnd, 2)) continue;
+		if (entry.date > week.weekEnd)
+			throw new DgCliError(`An entry on the weekend ${entry.date} falls inside the approval period. Remove or move it in Clockify first.`);
+		if (dateInTimeZone(new Date(entry.end.getTime() - 1), timeZone) !== entry.date)
+			throw new DgCliError(`An entry that starts on ${entry.date} crosses local midnight. Split it in Clockify first.`);
+	}
 }
 
 async function resolveLines(session: Session, plan: Plan): Promise<ResolvedEntry[]> {
@@ -154,6 +164,7 @@ async function resolveLines(session: Session, plan: Plan): Promise<ResolvedEntry
 async function planWeek(session: Session, plan: Plan) {
 	const week = weekForMonday(plan.weekStart);
 	const existing = await loadEntries(session, week.weekStart, week);
+	assertCleanWeek(week, session.timeZone, existing);
 	const lines = await resolveLines(session, plan);
 	const scheduled = schedule(week, session.timeZone, existing, lines);
 	const totals = totalsFor(week, existing, scheduled);
@@ -173,6 +184,7 @@ const entryView = (entry: ScheduledEntry) => ({
 
 async function verifyWeek(session: Session, week: WeekRange) {
 	const existing = await loadEntries(session, week.weekStart, week);
+	assertCleanWeek(week, session.timeZone, existing);
 	const totals = totalsFor(week, existing);
 	const days = totals.map((day) => ({
 		date: day.date,
@@ -272,8 +284,10 @@ async function submit(session: Session, week: WeekRange) {
 	try {
 		const response = await client.submitTimesheet(workspaceId, { period: "WEEKLY", periodStart: isoSeconds(periodStart) });
 		let state = approvalState(response);
-		if (state === "UNKNOWN" && hasBlockingApproval(await client.listApprovalRequests(workspaceId, "PENDING"), userId, periodStart))
-			state = "PENDING";
+		if (state === "UNKNOWN") {
+			const pending = await client.listApprovalRequests(workspaceId, "PENDING").catch(() => []);
+			if (hasBlockingApproval(pending, userId, periodStart)) state = "PENDING";
+		}
 		return { submitted: true, week, approval: { state } };
 	} catch (error) {
 		if (error instanceof ClockifyError && error.status !== undefined && error.status >= 400 && error.status < 500)
@@ -305,7 +319,14 @@ async function apply(session: Session, plan: Plan, print: (value: unknown) => vo
 		}
 		created.push(entryView(entry));
 	}
-	const { result } = await verifyWeek(session, weekForMonday(plan.weekStart));
+	let result: Awaited<ReturnType<typeof verifyWeek>>["result"];
+	try {
+		({ result } = await verifyWeek(session, weekForMonday(plan.weekStart)));
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		print({ created, verificationError: reason });
+		throw new DgCliError(`apply wrote all ${created.length} entries but verification failed: ${reason}. Run verify before applying again.`);
+	}
 	print({ created, verification: result });
 	if (!result.exact) throw new DgCliError("apply finished but the week is not exactly 8h per weekday. Run verify and review the week in Clockify.");
 }

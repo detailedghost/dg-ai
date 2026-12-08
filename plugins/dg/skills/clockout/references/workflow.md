@@ -4,7 +4,7 @@
 
 1. A week named in the conversation wins. Turn it into its Monday. Run `dg clockout inspect --week <monday>` to read it.
 2. Otherwise run `dg clockout week`. Use its `weekStart` as the Monday.
-3. Run `dg clockout inspect --week <monday> --history-days 90`. Then run `dg clockout verify --week <monday>`. If it prints `exact: true`, or the user says the week was submitted, the week is done. The rounded `dailyTotals` in `inspect` are not proof. Say so. Show the dates of the week before. Plan that week. Never switch weeks silently.
+3. Run `dg clockout inspect --week <monday> --history-days 90`. Then run `dg clockout verify --week <monday>`. If it prints `exact: true`, the hours are complete: add no entries. Then run `dg clockout submit` only when the user asks to submit it. If the user says the week was submitted, the week is done. The rounded `dailyTotals` in `inspect` are not proof. Say so. Show the dates of the week before. Plan that week. Never switch weeks silently.
 4. Put the time zone before the subcommand when the user names one: `dg clockout --time-zone <zone> week`. Without it, the CLI uses `plugins.clockout.settings.time_zone`, then the system zone.
 
 `dg clockout week` prints `weekStart`, `weekEnd`, `dates` and `timeZone`.

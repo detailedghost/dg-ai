@@ -23,6 +23,8 @@ export type Backend = {
 	failGet: Record<string, number>;
 	failPostAt: number | undefined;
 	failSubmit: number | undefined;
+	failEntriesAfterWrite: number | undefined;
+	failApprovalsAfterSubmit: number | undefined;
 	submitBodyless: boolean;
 	calls: Call[];
 };
@@ -40,6 +42,8 @@ export function backend(overrides: Partial<Backend> = {}): Backend {
 		failGet: {},
 		failPostAt: undefined,
 		failSubmit: undefined,
+		failEntriesAfterWrite: undefined,
+		failApprovalsAfterSubmit: undefined,
 		submitBodyless: false,
 		calls: [],
 		...overrides,
@@ -50,6 +54,7 @@ const json = (body: unknown, status = 200): Response => new Response(JSON.string
 
 export function fakeFetch(state: Backend): NonNullable<ClockoutDeps["fetch"]> {
 	let posts = 0;
+	let submitted = false;
 	return async (url, init) => {
 		const parsed = new URL(url);
 		const path = parsed.pathname.replace(/^\/api\/v1/, "");
@@ -65,9 +70,12 @@ export function fakeFetch(state: Backend): NonNullable<ClockoutDeps["fetch"]> {
 		});
 		const failing = state.failGet[path];
 		if (method === "GET" && failing) return json({ message: `secret ${API_KEY}` }, failing);
+		if (method === "GET" && state.failEntriesAfterWrite && posts > 0 && path.endsWith("/time-entries")) return json({ message: "later" }, state.failEntriesAfterWrite);
+		if (method === "GET" && state.failApprovalsAfterSubmit && submitted && path.endsWith("/approval-requests")) return json({ message: "later" }, state.failApprovalsAfterSubmit);
 		if (method === "POST") {
 			if (path.endsWith("/approval-requests/TIMESHEET")) {
 				if (state.failSubmit) return json({ message: "no" }, state.failSubmit);
+				submitted = true;
 				if (state.submitBodyless) {
 					const body = state.calls.at(-1)?.body as { periodStart: string };
 					state.approvals.PENDING.push({ approvalRequest: { owner: { userId: USER }, dateRange: { start: body.periodStart }, status: { state: "PENDING" } } });
