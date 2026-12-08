@@ -69,7 +69,7 @@ public sealed class DailyPruneOrderTests : IDisposable
 
         await job.RunAsync(false, CancellationToken.None);
 
-        var lastState = events.FindLastIndex(e => e.StartsWith("log removed", StringComparison.Ordinal) && e.Contains("/state/", StringComparison.Ordinal));
+        var lastState = events.FindLastIndex(e => e.StartsWith("log removed", StringComparison.Ordinal) && e.Contains(state, StringComparison.Ordinal));
         var summary = events.FindIndex(e => e == "log stat prune: removed 1 session(s), 0 event(s), 0 item(s)");
         var statCall = events.FindIndex(e => e.StartsWith("call ", StringComparison.Ordinal) && e.EndsWith("stat prune", StringComparison.Ordinal));
         var worktreeCall = events.FindIndex(e => e.StartsWith("call ", StringComparison.Ordinal) && e.EndsWith("worktree prune", StringComparison.Ordinal));

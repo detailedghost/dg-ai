@@ -143,7 +143,9 @@ async function withJobLock(
 				staged = false;
 				break;
 			} catch (error) {
-				if (!existsSync(file)) throw error;
+				const code = (error as NodeJS.ErrnoException).code ?? "";
+				if (!["ENOTEMPTY", "EEXIST"].includes(code) && !existsSync(file))
+					throw error;
 			}
 			if (Date.now() >= deadline)
 				throw new Error(`Background job ${id} is busy; retry the operation`);
