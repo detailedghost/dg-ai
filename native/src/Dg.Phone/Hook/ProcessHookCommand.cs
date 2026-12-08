@@ -13,6 +13,7 @@ public sealed class ProcessHookCommand : IHookCommand
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(stdin);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(target.TimeoutMs));
         var info = new ProcessStartInfo(target.Argv[0])
         {
             RedirectStandardInput = true,
@@ -40,7 +41,6 @@ public sealed class ProcessHookCommand : IHookCommand
                 process.StandardError.BaseStream.CopyToAsync(Stream.Null),
             ];
             var write = WriteAsync(process, stdin);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(target.TimeoutMs));
             try
             {
                 await process.WaitForExitAsync(timeout.Token);

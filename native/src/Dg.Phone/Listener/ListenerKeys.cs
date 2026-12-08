@@ -5,6 +5,8 @@ namespace Dg.Phone.Listener;
 
 internal static class ListenerKeys
 {
+    private const string KeyChanged = "key changed";
+
     public static string Fingerprint(IReadOnlyList<KeyEntry> keys)
     {
         List<KeyPub> pubs = new(keys.Count);
@@ -36,20 +38,30 @@ internal static class ListenerKeys
         IReadOnlySet<string> previouslyUnreadable
     )
     {
-        Dictionary<string, string> before = new(StringComparer.Ordinal);
+        Dictionary<string, string> before = new(previous.Count, StringComparer.Ordinal);
         foreach (var key in previous)
             before[key.Id] = key.Pub;
-        HashSet<string> nextIds = new(StringComparer.Ordinal);
+        HashSet<string> nextIds = new(next.Count, StringComparer.Ordinal);
         foreach (var key in next)
             nextIds.Add(key.Id);
-        var removed = previous.Any(key => !nextIds.Contains(key.Id));
-        var pubChanged = next.Any(key => before.TryGetValue(key.Id, out var pub) && pub != key.Pub);
-        var added = next.Where(key => !before.ContainsKey(key.Id)).ToList();
-        return !removed
-            && !pubChanged
-            && added.Count > 0
-            && added.All(key => previouslyUnreadable.Contains(key.Id))
-            ? "a key became readable"
-            : "key changed";
+        foreach (var key in previous)
+        {
+            if (!nextIds.Contains(key.Id))
+                return KeyChanged;
+        }
+        var added = 0;
+        foreach (var key in next)
+        {
+            if (before.TryGetValue(key.Id, out var pub))
+            {
+                if (pub != key.Pub)
+                    return KeyChanged;
+            }
+            else if (previouslyUnreadable.Contains(key.Id))
+                added++;
+            else
+                return KeyChanged;
+        }
+        return added > 0 ? "a key became readable" : KeyChanged;
     }
 }

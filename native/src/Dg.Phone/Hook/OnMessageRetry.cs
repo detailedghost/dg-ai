@@ -6,6 +6,7 @@ public static class OnMessageRetry
 {
     public const int MaxAttempts = 5;
     public const double DefaultTimeoutSeconds = 30;
+    public const double MaxTimeoutSeconds = int.MaxValue / 1000.0;
 
     private static readonly long[] DelaysMs = [5_000, 30_000, 120_000, 300_000];
 
@@ -27,7 +28,7 @@ public static class OnMessageRetry
         }
         return double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out seconds)
             && seconds > 0
-            && double.IsFinite(seconds);
+            && seconds <= MaxTimeoutSeconds;
     }
 
     public static long TimeoutMs(double seconds) =>

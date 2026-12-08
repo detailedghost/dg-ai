@@ -12,7 +12,6 @@ public sealed partial class FileRequestHandler : IDisposable
 
     private const long SeenSeconds = 60 * 60;
     private const int SendQueueDepth = 4;
-    private const long DaySeconds = 24 * 60 * 60;
 
     private readonly Lock _gate = new();
     private readonly PhoneDb _db;
@@ -21,7 +20,7 @@ public sealed partial class FileRequestHandler : IDisposable
     private readonly TimeProvider _time;
     private readonly ReplayGuard _seen = new(SeenSeconds, SeenLimit);
     private readonly HashSet<string> _open = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<long>> _started = new(StringComparer.Ordinal);
+    private readonly DailyStarts _started = new();
     private readonly Queue<SendJob> _queue = new();
     private readonly CancellationTokenSource _stop = new();
     private Task _running = Task.CompletedTask;
@@ -101,7 +100,7 @@ public sealed partial class FileRequestHandler : IDisposable
             return null;
         if (
             _db.OutboxKeyId(x) != request.KeyId
-            || !_db.OutboxRecipients(x).Contains(request.From, StringComparer.Ordinal)
+            || !_db.OutboxRecipients(x).Contains(request.From)
         )
             return null;
         var file = Path.Join(_phoneRoot, PhoneDb.OutboxDir, x);
@@ -111,13 +110,8 @@ public sealed partial class FileRequestHandler : IDisposable
         var slot = $"{request.From}:{x}";
         if (_open.Contains(slot) || _queue.Count >= SendQueueDepth)
             return null;
-        var recent = _started.TryGetValue(request.From, out var list)
-            ? list.Where(at => at > now - DaySeconds).ToList()
-            : [];
-        if (recent.Count >= DailyRequestCap)
+        if (!_started.TryStart(request.From, now))
             return null;
-        recent.Add(now);
-        _started[request.From] = recent;
         _seen.Add(idKey, now);
         _seen.Add(codeKey, now);
         _open.Add(slot);

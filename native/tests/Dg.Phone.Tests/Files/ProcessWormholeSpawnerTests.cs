@@ -88,4 +88,30 @@ public sealed class ProcessWormholeSpawnerTests : IDisposable
 
         Assert.Equal(3, exit);
     }
+
+    [Fact]
+    public async Task Start_ProgramMissing_ReturnsAChildThatExitedWithoutACode()
+    {
+        using var child = ProcessWormholeSpawner.Instance.Start(
+            new WormholeStart(Path.Join(_dir, "no-such-wormhole"), ["receive"], null, "linux")
+        );
+        child.Pump(static _ => { });
+        child.Write("1-abc\n");
+        child.Kill();
+
+        Assert.Null(await child.ExitedAsync.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Start_WorkingDirectoryMissing_ReturnsAChildThatExitedWithoutACode()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "needs a POSIX shell");
+        var path = Script("exit 0");
+
+        using var child = ProcessWormholeSpawner.Instance.Start(
+            new WormholeStart(path, [], Path.Join(_dir, "no-such-dir"), "linux")
+        );
+
+        Assert.Null(await child.ExitedAsync.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
 }

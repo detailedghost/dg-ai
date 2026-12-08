@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 
@@ -55,7 +56,29 @@ public sealed class ProcessWormholeSpawner : IWormholeSpawner
                     info.Environment[name] = value;
             }
         }
-        return new ProcessChild(Process.Start(info) ?? throw new IOException("wormhole did not start"));
+        try
+        {
+            return new ProcessChild(Process.Start(info) ?? throw new IOException("wormhole did not start"));
+        }
+        catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException)
+        {
+            return NeverStartedChild.Instance;
+        }
+    }
+
+    private sealed class NeverStartedChild : IWormholeChild
+    {
+        public static NeverStartedChild Instance { get; } = new();
+
+        public Task<int?> ExitedAsync { get; } = Task.FromResult<int?>(null);
+
+        public void Pump(Action<string> onOutput) { }
+
+        public void Write(string text) { }
+
+        public void Kill() { }
+
+        public void Dispose() { }
     }
 
     private sealed class ProcessChild : IWormholeChild
@@ -93,7 +116,7 @@ public sealed class ProcessWormholeSpawner : IWormholeSpawner
                 if (!_process.HasExited)
                     _process.Kill(entireProcessTree: true);
             }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
         }
 
         public void Dispose() => _process.Dispose();

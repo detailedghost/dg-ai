@@ -64,6 +64,24 @@ public sealed class ImageReceiverTests : IDisposable
     }
 
     [Fact]
+    public async Task Wake_WormholeCannotBeExecuted_DefersTheFetchInsteadOfFailingIt()
+    {
+        var image = FilesRig.Image();
+        _rig.Pending("m1", image);
+        _rig.Wormhole = new WormholeClient(
+            _rig.Root,
+            _rig.Fake.Options() with { Spawner = ProcessWormholeSpawner.Instance }
+        );
+        using var receiver = _rig.Receiver();
+
+        await RunAsync(receiver);
+
+        var row = Assert.Single(_rig.Db.ImageFetches());
+        Assert.Equal((1L, FilesRig.Start + 60), (row.Attempts, row.NextAt));
+        Assert.Equal("[image pending]", _rig.Row("m1").Text);
+    }
+
+    [Fact]
     public async Task Wake_NextRetryWouldPassTheDeadline_StoresSenderOffline()
     {
         var image = FilesRig.Image();

@@ -135,7 +135,7 @@ public sealed partial class RelayLoop : IAsyncDisposable
         }
     }
 
-    public async ValueTask RetargetAsync(
+    public async ValueTask<bool> TrySwitchRelaysAsync(
         IReadOnlyList<string> wanted,
         CancellationToken cancellationToken
     )
@@ -146,10 +146,10 @@ public sealed partial class RelayLoop : IAsyncDisposable
         lock (_gate)
         {
             if (_stopped)
-                return;
+                return false;
             foreach (var relay in _relays)
             {
-                if (!wanted.Contains(relay))
+                if (!RelayLists.Contains(wanted, relay))
                     dropped.Add(relay);
             }
             _relays = wanted;
@@ -160,10 +160,10 @@ public sealed partial class RelayLoop : IAsyncDisposable
         lock (_gate)
         {
             if (_stopped)
-                return;
+                return false;
             OpenSubscription();
         }
-        await CatchUpAsync(wanted, cancellationToken);
+        return true;
     }
 
     public async ValueTask<bool> RunExclusiveAsync(

@@ -43,6 +43,14 @@ public sealed class ListenArgsTests
     }
 
     [Fact]
+    public void Parse_LargestTimeoutTheTimerAccepts_IsStillNative()
+    {
+        var parsed = ListenArgs.Parse(["--on-message", "hook", "--on-message-timeout", "2147483"]);
+
+        Assert.Equal(2_147_483_000, parsed!.Hook!.TimeoutMs);
+    }
+
+    [Fact]
     public void Parse_DgHome_IsKept()
     {
         var parsed = ListenArgs.Parse(["--dg-home", "/tmp/home", "--on-message", "hook"]);
@@ -68,6 +76,9 @@ public sealed class ListenArgsTests
     [InlineData("--on-message-timeout", "abc")]
     [InlineData("--on-message-timeout", "-5")]
     [InlineData("--on-message-timeout", "5", "--on-message-timeout", "6")]
+    [InlineData("--on-message-timeout", "2147484")]
+    [InlineData("--on-message-timeout", "4294968")]
+    [InlineData("--on-message-timeout", "99999999999999999999")]
     [InlineData("--dg-home")]
     [InlineData("--dg-home", "")]
     [InlineData("--dg-home", "a", "--dg-home", "b")]

@@ -54,6 +54,20 @@ public sealed class ProcessHookCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_TimeoutALongTimerCannotHold_ThrowsBeforeSpawningAnything()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "sh scripts");
+        var marker = Path.Combine(_dir, "spawned");
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await _command.RunAsync(new HookTarget(["sh", "-c", "touch \"$0\"", marker], 5_000_000_000), "{}")
+        );
+
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
     public async Task RunAsync_NeverReadsStdinAndExitsEarly_StillReturnsTheExitStatus()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "sh scripts");

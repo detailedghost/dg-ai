@@ -30,7 +30,9 @@ Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is t
   vault key refresh, and a presence beat every 4 to 6 minutes.
 - Image transfer uses wormhole-william v1.0.8 pinned by SHA-256 and rehashed before each use. The child gets an
   empty environment.
-- SQLite ships as the `libe_sqlite3` sidecar next to `dg`. A missing sidecar is a `NotNative` fallback, not an error.
+- SQLite is the `libe_sqlite3` library next to `dg`. The native CI publish keeps it beside the binary. Release assets
+  do not ship it yet, so a release front door runs the Bun listener until they do. A missing library is a
+  `NotNative` fallback, not an error.
 - The size budget moves from 4.66 MB to 9.72 MB. The front door cases gain about 3.7 MB of RSS because the
   runtime relocates the larger binary at start. Both rise with `Budget-Increase:` lines. A `listener` case with
   a stub daemon and stub relay gates the listener's RSS and start time.

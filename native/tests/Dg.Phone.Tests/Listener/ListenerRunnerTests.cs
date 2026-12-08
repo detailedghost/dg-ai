@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Dg.Phone.Listener;
+using Dg.Phone.Nostr;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Receive;
 using Dg.Phone.Tests.Store;
@@ -158,6 +159,35 @@ public sealed class ListenerRunnerTests : IDisposable
 
         Assert.True(_rig.Pool.Queried.Count > before);
         Assert.Contains(_rig.Pool.Closed, static relays => relays.Contains("wss://relay.example"));
+    }
+
+    [Fact]
+    public async Task RunAsync_CatchUpAfterARelayChangeFails_DoesNotRetargetAgainOnTheNextTick()
+    {
+        await StartedAsync();
+        PhoneStore.AddContact(
+            _rig.Db,
+            new ContactRecord(_rig.Peer.Npub, "alice", ["wss://other.example"], "default", ListenerRig.Start, "accept", null, null, null)
+        );
+        _rig.Db.SetJson("relays", "[\"wss://other.example\"]");
+        PhoneStore.BumpAdmissionEpoch(_rig.Db);
+        var queries = 0;
+        _rig.Pool.OnQuery = (_, _, _) =>
+            Interlocked.Increment(ref queries) == 2
+                ? throw new IOException("relay down")
+                : ValueTask.FromResult<IReadOnlyList<NostrEvent>>([]);
+        var before = _rig.Pool.Queried.Count;
+
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await _rig.WaitUntilAsync(() => Volatile.Read(ref queries) == 2);
+        await _rig.WaitUntilAsync(() => _rig.Pool.Closed.Any(static relays => relays.Contains("wss://relay.example")));
+        var settled = _rig.Pool.Queried.Count;
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+
+        Assert.True(settled > before);
+        Assert.Equal(settled, _rig.Pool.Queried.Count);
+        Assert.Equal(2, Volatile.Read(ref queries));
     }
 
     [Fact]

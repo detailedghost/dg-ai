@@ -31,7 +31,6 @@ public sealed class ImageReceiver : IDisposable
     public const long RetryBaseSeconds = 60;
 
     private const long RetryMaxSeconds = 60 * 60;
-    private const long DaySeconds = 24 * 60 * 60;
     private const string VaultUnavailable = "vault unavailable";
 
     private static readonly string[] Types = [ImageCodec.Png, ImageCodec.Jpeg, ImageCodec.Webp];
@@ -40,7 +39,7 @@ public sealed class ImageReceiver : IDisposable
     private readonly ImageReceiverOptions _options;
     private readonly string _dir;
     private readonly CancellationTokenSource _stop = new();
-    private readonly Dictionary<string, List<long>> _started = new(StringComparer.Ordinal);
+    private readonly DailyStarts _started = new();
     private Task _running = Task.CompletedTask;
     private bool _active;
     private bool _again;
@@ -150,7 +149,7 @@ public sealed class ImageReceiver : IDisposable
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                        if (_stop.IsCancellationRequested)
+                if (_stop.IsCancellationRequested)
                     return;
                 Fail(due, "fetch failed");
             }
@@ -218,16 +217,24 @@ public sealed class ImageReceiver : IDisposable
     private static string Terminal(string reason) =>
         reason == FetchReason.TooLarge ? "too large" : "fetch failed";
 
-    private bool WithinDailyCap(string sender, long now)
+    private KeyEntry? FindKey(string id)
     {
-        var recent = _started.TryGetValue(sender, out var list)
-            ? list.Where(at => at > now - DaySeconds).ToList()
-            : [];
-        if (recent.Count >= FileRequestHandler.DailyRequestCap)
-            return false;
-        recent.Add(now);
-        _started[sender] = recent;
-        return true;
+        foreach (var entry in _options.Keys())
+        {
+            if (entry.Id == id)
+                return entry;
+        }
+        return null;
+    }
+
+    private ImageFetchRow? FindFetch(string messageId)
+    {
+        foreach (var candidate in _options.Db.ImageFetches())
+        {
+            if (candidate.MessageId == messageId)
+                return candidate;
+        }
+        return null;
     }
 
     private static string StoredFileJson(string sha256, string type, long size)
@@ -273,7 +280,7 @@ public sealed class ImageReceiver : IDisposable
             Finish(row, ImageText.Image, copy);
             return;
         }
-        if (row.Attempts == 0 && !WithinDailyCap(row.Sender, now))
+        if (row.Attempts == 0 && !_started.TryStart(row.Sender, now))
         {
             Fail(row, "daily limit");
             return;
@@ -289,7 +296,7 @@ public sealed class ImageReceiver : IDisposable
             Fail(row, "storage full");
             return;
         }
-        var key = _options.Keys().FirstOrDefault(entry => entry.Id == row.KeyId);
+        var key = FindKey(row.KeyId);
         if (key is null)
         {
             Defer(row, now, FetchReason.RequestNotSent);
@@ -307,7 +314,7 @@ public sealed class ImageReceiver : IDisposable
         );
         if (_stop.IsCancellationRequested)
             return;
-        var live = _options.Db.ImageFetches().Find(candidate => candidate.MessageId == row.MessageId);
+        var live = FindFetch(row.MessageId);
         if (live is null)
             return;
         if (Now() >= live.Deadline)

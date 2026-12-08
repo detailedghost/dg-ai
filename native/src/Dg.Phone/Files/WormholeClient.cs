@@ -217,7 +217,7 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
         using var poll = new Timer(
             _ =>
             {
-                if (ReceiveStorage.DirBytes(dir) > size)
+                if (Oversize(dir, size))
                     Fail(FetchReason.TooLarge);
             },
             null,
@@ -244,6 +244,18 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
         if (ReceiveStorage.DirBytes(dir) > size)
             return FileFetch.Fail(FetchReason.TooLarge);
         return ReadReceived(dir, x, size);
+    }
+
+    internal static bool Oversize(string dir, long size)
+    {
+        try
+        {
+            return ReceiveStorage.DirBytes(dir) > size;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static FileFetch ReadReceived(string dir, string x, long size)

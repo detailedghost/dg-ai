@@ -348,12 +348,16 @@ public sealed class ListenerRunner(ListenerOptions options)
         {
             var epoch = PhoneStore.ReadAdmissionEpoch(_o.Db);
             var wanted = PhoneStore.SubscriptionRelays(_o.Db);
-            if (epoch == _replayedEpoch && wanted.SequenceEqual(_relays))
+            if (epoch == _replayedEpoch && RelayLists.Same(wanted, _relays))
                 return;
-            await _loop!.RetargetAsync(wanted, cancellationToken);
+            var loop = _loop!;
+            if (!await loop.TrySwitchRelaysAsync(wanted, cancellationToken))
+                return;
             _replayedEpoch = epoch;
             _relays = wanted;
-            WritePid();
+            await loop.CatchUpAsync(wanted, cancellationToken);
+            if (!_stopToken.IsCancellationRequested)
+                WritePid();
         }
 
         private void WritePid()

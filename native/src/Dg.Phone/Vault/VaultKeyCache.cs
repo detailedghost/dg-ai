@@ -65,7 +65,7 @@ public sealed class VaultKeyCache(IVaultKeys keys, TimeProvider time)
             var current = KeyPeriods.Of(Now());
             lock (_gate)
             {
-                foreach (var period in _held.Keys.ToArray())
+                foreach (var period in _held.Keys)
                 {
                     if (string.CompareOrdinal(period, current) < 0)
                         _held.Remove(period);

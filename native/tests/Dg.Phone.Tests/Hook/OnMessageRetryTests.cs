@@ -65,6 +65,27 @@ public sealed class OnMessageRetryTests
     }
 
     [Theory]
+    [InlineData("2147484")]
+    [InlineData("4294968")]
+    [InlineData("99999999999999999999")]
+    public void TryParseTimeoutSeconds_MoreThanATimerCanWait_IsLeftToBun(string value)
+    {
+        Assert.False(OnMessageRetry.TryParseTimeoutSeconds(value, out _));
+    }
+
+    [Fact]
+    public void TryParseTimeoutSeconds_DigitStringTooLongForADouble_IsLeftToBun()
+    {
+        Assert.False(OnMessageRetry.TryParseTimeoutSeconds(new string('9', 400), out _));
+    }
+
+    [Fact]
+    public void TimeoutMs_LargestAcceptedSeconds_FitsAnInt32()
+    {
+        Assert.True(OnMessageRetry.TimeoutMs(OnMessageRetry.MaxTimeoutSeconds) <= int.MaxValue);
+    }
+
+    [Theory]
     [InlineData(30, 30_000)]
     [InlineData(0.5, 500)]
     [InlineData(7.25, 7_250)]

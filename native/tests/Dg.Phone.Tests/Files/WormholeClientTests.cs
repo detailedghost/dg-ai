@@ -305,4 +305,44 @@ public sealed class WormholeClientTests : IDisposable
 
         Assert.Equal(SendOutcome.Timeout, await pending);
     }
+
+    [Fact]
+    public async Task ReceiveAsync_BinaryCannotBeExecuted_ReportsNoTransferLikeBun()
+    {
+        var (cipher, x) = Payload();
+        var client = new WormholeClient(_root, _fake.Options() with { Spawner = ProcessWormholeSpawner.Instance });
+
+        var result = await client.ReceiveAsync("1-abc", x, cipher.Length, TestContext.Current.CancellationToken);
+
+        Assert.False(result.Ok);
+        Assert.Equal(FetchReason.NoTransfer, result.Reason);
+    }
+
+    [Fact]
+    public async Task SendAsync_BinaryCannotBeExecuted_Fails()
+    {
+        var client = new WormholeClient(_root, _fake.Options() with { Spawner = ProcessWormholeSpawner.Instance });
+
+        var outcome = await client.SendAsync("1-abc", "x", TestContext.Current.CancellationToken);
+
+        Assert.Equal(SendOutcome.Failed, outcome);
+    }
+
+    [Fact]
+    public void Oversize_DirectoryAlreadyRemoved_IsFalseInsteadOfThrowing()
+    {
+        var gone = Path.Join(_root, "gone");
+
+        Assert.False(WormholeClient.Oversize(gone, 1));
+    }
+
+    [Fact]
+    public async Task Oversize_EntriesAgainstTheLimit_ComparesTheirBytes()
+    {
+        var dir = Directory.CreateDirectory(Path.Join(_root, "inbox")).FullName;
+        await File.WriteAllBytesAsync(Path.Join(dir, "chunk"), new byte[10], TestContext.Current.CancellationToken);
+
+        Assert.True(WormholeClient.Oversize(dir, 9));
+        Assert.False(WormholeClient.Oversize(dir, 10));
+    }
 }
