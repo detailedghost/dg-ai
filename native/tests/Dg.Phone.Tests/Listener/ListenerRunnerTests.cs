@@ -218,6 +218,31 @@ public sealed class ListenerRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_SweepFailsOnce_LogsItAndPrunesAndRefreshesTheVaultOnTheNextTick()
+    {
+        using var rig = new ListenerRig(hook: false);
+        rig.Start_();
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
+        rig.Db.AddMessage(PhoneDbHarness.Message("old-phi", ListenerRig.Start - 100, rig.Peer.Npub));
+        PhoneDbHarness.Seed(
+            rig.Db,
+            "UPDATE messages SET phi = 1, received_at = $at WHERE id = 'old-phi'",
+            ("$at", ListenerRig.Start - PhoneDb.PhiTtlSeconds - 100)
+        );
+        PhoneDbHarness.Seed(rig.Db, "ALTER TABLE pending_threads RENAME TO pending_threads_off");
+
+        rig.Time.Advance(ListenerOptions.StuckRetryInterval);
+        await rig.WaitUntilAsync(() => rig.Logged(static line => line.StartsWith("phone: sweep failed: ", StringComparison.Ordinal)));
+        var reads = rig.Vault.GrantReads;
+        PhoneDbHarness.Seed(rig.Db, "ALTER TABLE pending_threads_off RENAME TO pending_threads");
+        rig.Time.Advance(ListenerOptions.StuckRetryInterval);
+        await rig.WaitUntilAsync(() => rig.Count("SELECT COUNT(*) AS n FROM messages WHERE id = 'old-phi'") == 0);
+        await rig.WaitUntilAsync(() => rig.Vault.GrantReads > reads);
+
+        await rig.StopAsync();
+    }
+
+    [Fact]
     public async Task RunAsync_StopDuringTheFirstCatchUp_ReleasesTheLockWithoutServing()
     {
         var gate = new TaskCompletionSource();

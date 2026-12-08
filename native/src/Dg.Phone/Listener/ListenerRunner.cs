@@ -32,6 +32,7 @@ public sealed class ListenerRunner(ListenerOptions options)
     {
         private readonly ListenerOptions _o;
         private readonly CancellationToken _stopToken;
+        private readonly Action<string> _log;
         private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Lock _gate = new();
         private IReadOnlyList<KeyEntry> _keys = [];
@@ -54,6 +55,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         {
             _o = options;
             _stopToken = stop;
+            _log = options.Log ?? WriteStderr;
             stop.Register(() => _stopped.TrySetResult());
         }
 
@@ -130,6 +132,8 @@ public sealed class ListenerRunner(ListenerOptions options)
             await Task.WhenAll(workers);
         }
 
+        private static void WriteStderr(string line) => OutputWriter.Err.WriteLine(line);
+
         private VaultKeyCache? _vaultCache;
 
         private long Now() => _o.Time.GetUtcNow().ToUnixTimeSeconds();
@@ -189,7 +193,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     Keys = _o.Keys,
                     CreatePool = _o.CreatePool,
                     ConfirmEnv = _o.ConfirmEnv,
-                    WriteErr = _o.Log ?? (line => OutputWriter.Err.WriteLine(line)),
+                    WriteErr = _log,
                 }
             );
             _pipeline = new InboxPipeline(
@@ -252,7 +256,16 @@ public sealed class ListenerRunner(ListenerOptions options)
             try
             {
                 while (await timer.WaitForNextTickAsync(token))
-                    work();
+                {
+                    try
+                    {
+                        work();
+                    }
+                    catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+                    {
+                        _log($"phone: sweep failed: {e.Message}");
+                    }
+                }
             }
             catch (OperationCanceledException) { }
         }

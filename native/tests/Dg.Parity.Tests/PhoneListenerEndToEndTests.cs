@@ -29,23 +29,7 @@ public sealed class PhoneListenerEndToEndTests
         );
         sandbox.Materialize(entry);
         var env = sandbox.Env(entry, host, "echo");
-        var seed = await SeedAsync(host, sandbox, env, stub.Url);
-        stub.Nsec = seed.Nsec;
-        stub.Wrap = seed.WrapJson;
-        var seams = new Dictionary<string, string?>(env.Select(static e => new KeyValuePair<string, string?>(e.Key, e.Value)));
-        var paths = DgPaths.Resolve(DgPathSeams.Current(seams)).Value!;
-        Directory.CreateDirectory(Path.GetDirectoryName(paths.PidPath)!);
-        await File.WriteAllTextAsync(
-            paths.PidPath,
-            $$$"""{"pid":{{{Environment.ProcessId}}},"port":{{{stub.Port}}},"instanceId":"e2e","versions":{"package":"0.0.0","protocol":1}}""",
-            TestContext.Current.CancellationToken
-        );
-        Directory.CreateDirectory(paths.SessionsDir);
-        await File.WriteAllTextAsync(
-            Path.Combine(paths.SessionsDir, $"{SessionId}.json"),
-            $$$"""{"sessionId":"{{{SessionId}}}","token":"{{{SessionToken}}}","cwd":{{{Quote(sandbox.WorkingDirectory(entry))}}},"agentIdentity":"agent"}""",
-            TestContext.Current.CancellationToken
-        );
+        var (seed, paths) = await PrepareAsync(host, sandbox, entry, env, stub);
         var startedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var capture = Path.Combine(sandbox.Root, "captured");
         var info = new ProcessStartInfo(host.WithCore)
@@ -109,6 +93,60 @@ public sealed class PhoneListenerEndToEndTests
         Assert.Equal("", await stderr);
     }
 
+    [Fact]
+    public async Task Run_PhoneListenOnADefaultPhoneDb_RunsDgCoreWithTheArgvUnchanged()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the fake dg-core is a POSIX script");
+        var host = FrontDoorHost.Shared;
+        using var sandbox = new Sandbox();
+        await using var stub = new StubRelayDaemon();
+        var entry = new ParityCase(
+            "phone-listen-default-roster",
+            [],
+            Env: new Dictionary<string, string> { ["DG_BUILD_VERSION"] = Version }
+        );
+        sandbox.Materialize(entry);
+        var env = sandbox.Env(entry, host, "echo");
+        var (_, paths) = await PrepareAsync(host, sandbox, entry, env, stub, rosterDefault: true);
+        string[] argv = ["agent", "phone", "listen", "--on-message", "true"];
+
+        var run = await Proc.RunAsync(host.WithCore, argv, env, sandbox.WorkingDirectory(entry), "");
+
+        Assert.StartsWith($"core argv:{string.Concat(argv.Select(a => $" [{a}]"))}\n", run.Stdout, StringComparison.Ordinal);
+        Assert.Equal("", run.Stderr);
+        Assert.True(File.Exists(sandbox.CoreLog), "the front door did not run dg-core");
+        Assert.False(File.Exists(Path.Combine(paths.PhoneRoot, "listener.pid")));
+    }
+
+    private static async Task<(Seed Seed, DgPaths Paths)> PrepareAsync(
+        FrontDoorHost host,
+        Sandbox sandbox,
+        ParityCase entry,
+        Dictionary<string, string> env,
+        StubRelayDaemon stub,
+        bool rosterDefault = false
+    )
+    {
+        var seed = await SeedAsync(host, sandbox, env, stub.Url, rosterDefault);
+        stub.Nsec = seed.Nsec;
+        stub.Wrap = seed.WrapJson;
+        var seams = new Dictionary<string, string?>(env.Select(static e => new KeyValuePair<string, string?>(e.Key, e.Value)));
+        var paths = DgPaths.Resolve(DgPathSeams.Current(seams)).Value!;
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.PidPath)!);
+        await File.WriteAllTextAsync(
+            paths.PidPath,
+            $$$"""{"pid":{{{Environment.ProcessId}}},"port":{{{stub.Port}}},"instanceId":"e2e","versions":{"package":"0.0.0","protocol":1}}""",
+            TestContext.Current.CancellationToken
+        );
+        Directory.CreateDirectory(paths.SessionsDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(paths.SessionsDir, $"{SessionId}.json"),
+            $$$"""{"sessionId":"{{{SessionId}}}","token":"{{{SessionToken}}}","cwd":{{{Quote(sandbox.WorkingDirectory(entry))}}},"agentIdentity":"agent"}""",
+            TestContext.Current.CancellationToken
+        );
+        return (seed, paths);
+    }
+
     private static void AssertVaultKeysMadeThroughTheSession(IReadOnlyList<StubRequest> requests, long startedAt)
     {
         var sets = requests.Where(static r => r.Operation == "set").ToList();
@@ -151,12 +189,12 @@ public sealed class PhoneListenerEndToEndTests
         return done();
     }
 
-    private static async Task<Seed> SeedAsync(FrontDoorHost host, Sandbox sandbox, Dictionary<string, string> env, string relayUrl)
+    private static async Task<Seed> SeedAsync(FrontDoorHost host, Sandbox sandbox, Dictionary<string, string> env, string relayUrl, bool rosterDefault = false)
     {
         var script = Path.Combine(host.RepoRoot, "scripts", "phone-listen-e2e-seed.ts");
         var run = await Proc.RunAsync(
             host.Bun,
-            [script, env["DG_HOME"], relayUrl],
+            rosterDefault ? [script, env["DG_HOME"], relayUrl, "--roster-default"] : [script, env["DG_HOME"], relayUrl],
             new Dictionary<string, string>
             {
                 ["PATH"] = env["PATH"],

@@ -71,6 +71,7 @@ internal sealed class ListenerRig : IDisposable
     public const string RelayUrl = "wss://relay.example";
 
     private readonly string _root = Directory.CreateTempSubdirectory("dg-phone-listener-").FullName;
+    private readonly Lock _logGate = new();
     private readonly PhoneDbHarness _harness;
     private readonly bool _vaultSession;
     private CancellationTokenSource? _stop;
@@ -145,6 +146,12 @@ internal sealed class ListenerRig : IDisposable
 
     public Task? Running => _run;
 
+    public bool Logged(Func<string, bool> match)
+    {
+        lock (_logGate)
+            return Logs.Any(match);
+    }
+
     public LockSeams? Seams { get; set; }
 
     public ListenerOptions Options(int pid = 4242) =>
@@ -164,9 +171,15 @@ internal sealed class ListenerRig : IDisposable
             Wormhole = Fake.Options(),
             Liveness = new LivenessOptions { Random = () => 0 },
             Presence = new PresenceGap { Random = () => 0 },
-            Log = Logs.Add,
+            Log = WriteLog,
             LockSeams = Seams,
         };
+
+    private void WriteLog(string line)
+    {
+        lock (_logGate)
+            Logs.Add(line);
+    }
 
     public void Start_(int pid = 4242)
     {

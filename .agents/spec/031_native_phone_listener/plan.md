@@ -204,13 +204,13 @@ Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeA
 #### Testing Criteria
 ##### Contracts
 - [ ] ### Contracts
-- [ ] dg agent phone listen runs the C# listener by default and dg-core when DG_PHONE_NATIVE=0, [phone] native = false, or DG_FRONT=0
+- [ ] dg agent phone listen runs the C# listener when roster exchange is off and libe_sqlite3 loads beside dg, and dg-core when DG_PHONE_NATIVE=0, [phone] native = false, DG_FRONT=0, roster exchange is on (the default), or any other NotNative condition. Not met as "by default": a default install and a release install run dg-core (see Open after slice 6)
 - [ ] The hook gets the same stdin JSON as the Bun hook for each fixture message; failure backoff and the 5 attempt stop match
 - [ ] Native and Bun listeners write the same rows for the same fixture events (parity)
 - [ ] Route parity test passes with the new route
 
 #### Acceptance Criteria
-- [ ] On a real install, phone open starts the C# listener, a message arrives and is shown by voicemail, and a receipt goes back
+- [ ] On an install with roster exchange off and libe_sqlite3 beside dg, phone open starts the C# listener, a message arrives and is shown by voicemail, and a receipt goes back. Not met on a default or release install (see Open after slice 6)
 
 ## Slice Summaries
 Slice 1 (crypto): Dg.Phone and Dg.Phone.Tests added. ChaCha20, NIP-44 v2, BIP-340 Schnorr, event id and bech32 pass 36 tests against fixtures in pkg/common/fixtures/phone/nip44. scripts/phone-fixtures.ts --check guards them. NativeAOT publish had no IL warnings with Dg.Phone referenced.
@@ -223,9 +223,10 @@ Slice 4 (relay): Dg.Phone.Relay adds RelayPool over ClientWebSocket (REQ, EVENT,
 For slice 5: implement IInboxPipeline and ICatchUpSession. AdmitLive must return Known for own probes, and admission must be idempotent per wrap id, because a resubscribe can deliver one wrap both live and in catch-up (same as the TypeScript listener). AdmitPasses is ported but has no production caller until then.
 Open: Dg.Cli does not reference Dg.Phone yet, so the CLI AOT publish does not compile this code. A scratch NativeAOT console that reached the pool, loop, probe and publisher had no IL warnings and ran.
 Slice 5 (receive): Dg.Phone/Receive holds admission, threads, presence receipts and pings, and roster apply and push behind IInboxPipeline. 7 Bun runListener scenarios and rules.json pin rows, sends and log lines. PHI vault, agent discovery, hook and file requests stay closed seams for slice 6.
-Slice 6 (hook-files-route): hook runner, wormhole image transfer, PHI vault and the listener runner now run natively. dg agent phone listen is native by default behind DG_PHONE_NATIVE, [phone] native and DG_FRONT, and falls back to dg-core on any unmet precondition (non-strict argv, no v10 phone.db or SQLite library, no store key, roster on, another live listener).
+Slice 6 (hook-files-route): hook runner, wormhole image transfer, PHI vault and the listener runner now run natively. dg agent phone listen runs natively behind DG_PHONE_NATIVE, [phone] native and DG_FRONT when every precondition holds, and falls back to dg-core on any unmet one (non-strict argv, no v10 phone.db or SQLite library, no store key, roster on, another live listener). Roster exchange is on by default and agent discovery is not ported, so a default install runs dg-core.
 The native listener measures 22.2 MB peak RSS and 44 ms to ready. dg grows from 4,630,152 to 9,620,768 bytes and the front door gains 3.7 MB RSS and about 1.2 ms; budgets are raised with Budget-Increase lines.
 native.yml gates the fixtures and the listener RAM and routing cases, release.yml smokes the opt-out, and ADR 0066 links ADR 0058.
+Open after slice 6: the native listener does not run on a default install or a release install. Roster exchange is on by default and needs agent discovery (names.ts, the roster.ts discovery and the agent key creation), which is not ported. Release assets ship dg-front-<rid> as one file with no libe_sqlite3, so the open falls back to dg-core; shipping the sidecar changes bootstrap.sh, release-patches.yml, the installer and SHA256SUMS. A release smoke that proves native listen starts needs that sidecar. Until both land, the "by default" contract and the real-install acceptance stay unmet.
 
 ## Agent Notes
 

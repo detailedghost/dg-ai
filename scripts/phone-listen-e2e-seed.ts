@@ -38,7 +38,7 @@ async function expectedPayloadsFor(messageId: string, at: number, aliceNpub: str
 	}
 }
 
-export async function seedE2e(dgHome: string, relayUrl: string, now: number): Promise<E2eSeed> {
+export async function seedE2e(dgHome: string, relayUrl: string, now: number, rosterDefault = false): Promise<E2eSeed> {
 	const me = party("e2e:me");
 	const alice = party("e2e:alice");
 	const aliceNpub = nip19.npubEncode(alice.pub);
@@ -48,6 +48,7 @@ export async function seedE2e(dgHome: string, relayUrl: string, now: number): Pr
 	const paths = resolveDgPaths({ env });
 	const db = PhoneDb.open(paths, () => now);
 	try {
+		if (rosterDefault) db.unset("roster");
 		addContact(db, { npub: aliceNpub, handle: "alice", relays: [relayUrl], keyId: "default", addedAt: now, via: "accept" });
 	} finally {
 		db.close();
@@ -65,7 +66,7 @@ export async function seedE2e(dgHome: string, relayUrl: string, now: number): Pr
 }
 
 if (import.meta.main) {
-	const [dgHome, relayUrl] = process.argv.slice(2);
-	if (!dgHome || !relayUrl) throw new Error("usage: phone-listen-e2e-seed.ts <dg-home> <relay-url>");
-	process.stdout.write(`${JSON.stringify(await seedE2e(dgHome, relayUrl, Math.floor(Date.now() / 1000)))}\n`);
+	const [dgHome, relayUrl, flag] = process.argv.slice(2);
+	if (!dgHome || !relayUrl) throw new Error("usage: phone-listen-e2e-seed.ts <dg-home> <relay-url> [--roster-default]");
+	process.stdout.write(`${JSON.stringify(await seedE2e(dgHome, relayUrl, Math.floor(Date.now() / 1000), flag === "--roster-default"))}\n`);
 }
