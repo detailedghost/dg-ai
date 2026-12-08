@@ -1,0 +1,29 @@
+{
+	"source": "sqlite_master of a database the Bun PhoneDb created and migrated to its newest schema; C# never migrates, so its tests build a database from these statements",
+	"userVersion": 10,
+	"statements": [
+		"CREATE TABLE keys (\n\t\t\t\tid TEXT PRIMARY KEY,\n\t\t\t\tnsec TEXT,\n\t\t\t\tin_store INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tcreated_at INTEGER NOT NULL\n\t\t\t) STRICT",
+		"CREATE TABLE contacts (\n\t\t\t\tnpub TEXT PRIMARY KEY,\n\t\t\t\thandle TEXT NOT NULL UNIQUE,\n\t\t\t\trelays TEXT NOT NULL,\n\t\t\t\tkey_id TEXT NOT NULL REFERENCES keys(id),\n\t\t\t\tadded_at INTEGER NOT NULL,\n\t\t\t\tvia TEXT NOT NULL\n\t\t\t, last_seen INTEGER, origin_npub TEXT, runtime TEXT) STRICT",
+		"CREATE TABLE invites (\n\t\t\t\tsecret TEXT PRIMARY KEY,\n\t\t\t\texpires_at INTEGER NOT NULL,\n\t\t\t\tas_name TEXT NOT NULL,\n\t\t\t\tname TEXT,\n\t\t\t\tkey_id TEXT NOT NULL REFERENCES keys(id)\n\t\t\t, relays TEXT NOT NULL DEFAULT '[]') STRICT",
+		"CREATE TABLE messages (\n\t\t\t\tid TEXT PRIMARY KEY,\n\t\t\t\tdirection TEXT NOT NULL CHECK (direction IN ('in', 'out')),\n\t\t\t\tts INTEGER NOT NULL,\n\t\t\t\tsender TEXT NOT NULL,\n\t\t\t\tcontact TEXT NOT NULL,\n\t\t\t\ttext TEXT NOT NULL,\n\t\t\t\tcall INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tread_at INTEGER,\n\t\t\t\tattempts INTEGER NOT NULL DEFAULT 0\n\t\t\t, thread_id TEXT REFERENCES threads(id), file TEXT, phi INTEGER NOT NULL DEFAULT 0, received_at INTEGER NOT NULL DEFAULT 0, delivered_at INTEGER, ext TEXT, peer_ext TEXT) STRICT",
+		"CREATE INDEX idx_messages_ts ON messages(ts)",
+		"CREATE INDEX idx_messages_unread ON messages(ts) WHERE direction = 'in' AND read_at IS NULL",
+		"CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+		"CREATE TABLE threads (\n\t\t\tid TEXT PRIMARY KEY,\n\t\t\thandle TEXT NOT NULL UNIQUE,\n\t\t\tsubject TEXT NOT NULL,\n\t\t\tkey_id TEXT NOT NULL REFERENCES keys(id),\n\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\tvia TEXT NOT NULL\n\t\t) STRICT",
+		"CREATE TABLE thread_members (\n\t\t\tthread_id TEXT NOT NULL REFERENCES threads(id),\n\t\t\tnpub TEXT NOT NULL,\n\t\t\tPRIMARY KEY (thread_id, npub)\n\t\t) STRICT",
+		"CREATE TABLE pending_threads (\n\t\t\trumor_id TEXT PRIMARY KEY,\n\t\t\troom_id TEXT NOT NULL,\n\t\t\tsender TEXT NOT NULL,\n\t\t\tmembers TEXT NOT NULL,\n\t\t\tsubject TEXT,\n\t\t\ttext TEXT NOT NULL,\n\t\t\tts INTEGER NOT NULL,\n\t\t\tnoticed INTEGER NOT NULL DEFAULT 0,\n\t\t\treceived_at INTEGER NOT NULL DEFAULT 0\n\t\t, phi INTEGER NOT NULL DEFAULT 0) STRICT",
+		"CREATE INDEX idx_messages_thread ON messages(thread_id)",
+		"CREATE TABLE outbox (\n\t\t\t\tsha256 TEXT PRIMARY KEY,\n\t\t\t\tkey_id TEXT NOT NULL,\n\t\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\t\tphi INTEGER NOT NULL DEFAULT 0\n\t\t\t) STRICT",
+		"CREATE TABLE outbox_recipients (\n\t\t\t\tsha256 TEXT NOT NULL REFERENCES outbox(sha256) ON DELETE CASCADE,\n\t\t\t\tpubkey TEXT NOT NULL,\n\t\t\t\tPRIMARY KEY (sha256, pubkey)\n\t\t\t) STRICT",
+		"CREATE TABLE image_fetches (\n\t\t\t\tmessage_id TEXT PRIMARY KEY,\n\t\t\t\tsender TEXT NOT NULL,\n\t\t\t\tkey_id TEXT NOT NULL,\n\t\t\t\tx TEXT NOT NULL,\n\t\t\t\tox TEXT NOT NULL,\n\t\t\t\tsize INTEGER NOT NULL,\n\t\t\t\tkey TEXT NOT NULL,\n\t\t\t\tnonce TEXT NOT NULL,\n\t\t\t\tattempts INTEGER NOT NULL DEFAULT 0,\n\t\t\t\tnext_at INTEGER NOT NULL,\n\t\t\t\tdeadline INTEGER NOT NULL\n\t\t\t) STRICT",
+		"CREATE TABLE expired_ids (\n\t\t\t\tid TEXT PRIMARY KEY,\n\t\t\t\texpires_at INTEGER NOT NULL\n\t\t\t) STRICT",
+		"CREATE TABLE pings (\n\t\t\t\tid TEXT PRIMARY KEY,\n\t\t\t\tcontact TEXT NOT NULL,\n\t\t\t\tsender TEXT NOT NULL,\n\t\t\t\tsent_at INTEGER NOT NULL,\n\t\t\t\tdelivered_at INTEGER,\n\t\t\t\tbusy_at INTEGER\n\t\t\t) STRICT",
+		"CREATE TABLE early_receipts (\n\t\t\t\tid TEXT NOT NULL,\n\t\t\t\tsigner TEXT NOT NULL,\n\t\t\t\trecipient TEXT NOT NULL,\n\t\t\t\tat INTEGER NOT NULL,\n\t\t\t\tPRIMARY KEY (id, signer)\n\t\t\t) STRICT",
+		"CREATE TABLE vault_items (\n\t\t\t\tid TEXT PRIMARY KEY,\n\t\t\t\tname TEXT NOT NULL UNIQUE,\n\t\t\t\tsender TEXT NOT NULL,\n\t\t\t\ttype TEXT NOT NULL,\n\t\t\t\tsize INTEGER NOT NULL,\n\t\t\t\tkey_period TEXT NOT NULL,\n\t\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\t\texpires_at INTEGER NOT NULL\n\t\t\t, ext TEXT) STRICT",
+		"CREATE TABLE ext_reads (\n\t\t\t\tmessage_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,\n\t\t\t\text TEXT NOT NULL,\n\t\t\t\tread_at INTEGER NOT NULL,\n\t\t\t\tPRIMARY KEY (message_id, ext)\n\t\t\t) STRICT",
+		"CREATE TABLE contact_exts (\n\t\t\t\tnpub TEXT NOT NULL REFERENCES contacts(npub) ON DELETE CASCADE,\n\t\t\t\text TEXT NOT NULL,\n\t\t\t\tlast_seen INTEGER NOT NULL,\n\t\t\t\tPRIMARY KEY (npub, ext)\n\t\t\t) STRICT",
+		"CREATE TABLE identities (\n\t\t\t\thandle TEXT PRIMARY KEY,\n\t\t\t\tkey_id TEXT NOT NULL,\n\t\t\t\truntime TEXT NOT NULL\n\t\t\t) STRICT",
+		"CREATE TABLE roster_sent (\n\t\t\t\tnpub TEXT PRIMARY KEY,\n\t\t\t\thash TEXT NOT NULL,\n\t\t\t\tat INTEGER NOT NULL\n\t\t\t) STRICT",
+		"CREATE TABLE roster_held (\n\t\t\t\tnpub TEXT PRIMARY KEY,\n\t\t\t\tbody TEXT NOT NULL,\n\t\t\t\tintent TEXT NOT NULL,\n\t\t\t\tat INTEGER NOT NULL\n\t\t\t) STRICT"
+	]
+}

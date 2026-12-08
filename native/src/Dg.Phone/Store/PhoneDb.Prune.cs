@@ -1,0 +1,192 @@
+namespace Dg.Phone.Store;
+
+public sealed partial class PhoneDb
+{
+    private const long TmpGraceSeconds = 60;
+    private const long VaultViewGraceSeconds = 60 * 60;
+    private const string ExpiredMessages = "ts < $cutoff OR (phi = 1 AND received_at < $phiCutoff)";
+
+    public void PruneMessages()
+    {
+        var now = Now;
+        var cutoff = now - MessageTtlSeconds;
+        var phiCutoff = now - PhiTtlSeconds;
+        var pendingBefore = Count("SELECT COUNT(*) FROM pending_threads");
+        var doomed = FileNames(
+            $"SELECT file FROM messages WHERE file IS NOT NULL AND direction = 'in' AND ({ExpiredMessages})",
+            ("$cutoff", cutoff),
+            ("$phiCutoff", phiCutoff)
+        );
+        var tombstoneUntil = now + MessageTtlSeconds + LookbackSeconds;
+        Run("DELETE FROM expired_ids WHERE expires_at <= $now", ("$now", now));
+        Run(
+            "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT id, $until FROM messages WHERE phi = 1 AND received_at < $phiCutoff",
+            ("$until", tombstoneUntil),
+            ("$phiCutoff", phiCutoff)
+        );
+        Run(
+            "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT rumor_id, $until FROM pending_threads WHERE phi = 1 AND received_at < $phiCutoff",
+            ("$until", tombstoneUntil),
+            ("$phiCutoff", phiCutoff)
+        );
+        Run(
+            $"DELETE FROM messages WHERE {ExpiredMessages}",
+            ("$cutoff", cutoff),
+            ("$phiCutoff", phiCutoff)
+        );
+        Run("DELETE FROM image_fetches WHERE message_id NOT IN (SELECT id FROM messages)");
+        Run("DELETE FROM pings WHERE sent_at < $cutoff", ("$cutoff", cutoff));
+        Run("DELETE FROM early_receipts WHERE at < $early", ("$early", now - EarlyReceiptSeconds));
+        Run(
+            "DELETE FROM pending_threads WHERE received_at < $cutoff OR (phi = 1 AND received_at < $phiCutoff)",
+            ("$cutoff", cutoff),
+            ("$phiCutoff", phiCutoff)
+        );
+        if (Count("SELECT COUNT(*) FROM pending_threads") != pendingBefore)
+            SyncHeldNotice();
+        PruneOutbox(cutoff, phiCutoff);
+        PruneFiles(doomed, phiCutoff, now);
+        PruneVault(now);
+    }
+
+    private void PruneVault(long now)
+    {
+        var folder = Path.Join(_dir, VaultDir);
+        List<string> expired = [];
+        using (
+            var command = Command(
+                "SELECT id FROM vault_items WHERE expires_at <= $now",
+                ("$now", now)
+            )
+        )
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+                expired.Add(reader.GetString(0));
+        }
+        foreach (var id in expired)
+        {
+            RemoveVaultItem(id);
+            Remove(Path.Join(folder, id));
+        }
+        foreach (var file in FilesIn(folder))
+        {
+            var name = file.Name;
+            var age = now - ModifiedSeconds(file);
+            var stale = ImageFiles.VaultViewPattern().IsMatch(name)
+                ? age > VaultViewGraceSeconds
+                : age > TmpGraceSeconds
+                    && !(
+                        ImageFiles.VaultIdPattern().IsMatch(name)
+                        && Exists("SELECT 1 FROM vault_items WHERE id = $id", ("$id", name))
+                    );
+            if (stale)
+                Remove(file.FullName);
+        }
+    }
+
+    private void PruneOutbox(long cutoff, long phiCutoff)
+    {
+        HashSet<string> expired = [];
+        using (
+            var command = Command(
+                "SELECT sha256 FROM outbox WHERE created_at < $cutoff OR (phi = 1 AND created_at < $phiCutoff)",
+                ("$cutoff", cutoff),
+                ("$phiCutoff", phiCutoff)
+            )
+        )
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+                expired.Add(reader.GetString(0));
+        }
+        Transaction(() =>
+        {
+            foreach (var sha in expired)
+                RemoveOutbox(sha);
+        });
+        foreach (var file in FilesIn(Path.Join(_dir, OutboxDir)))
+        {
+            var stale =
+                expired.Contains(file.Name)
+                || (
+                    !Exists("SELECT 1 FROM outbox WHERE sha256 = $sha", ("$sha", file.Name))
+                    && ModifiedSeconds(file) < phiCutoff
+                );
+            if (stale)
+                Remove(file.FullName);
+        }
+    }
+
+    private void PruneFiles(HashSet<string> doomed, long phiCutoff, long now)
+    {
+        var folder = Path.Join(_dir, FilesDir);
+        var files = FilesIn(folder);
+        if (files.Count == 0)
+            return;
+        var referenced = FileNames(
+            "SELECT file FROM messages WHERE file IS NOT NULL AND direction = 'in'"
+        );
+        var tmpCutoff = now - TmpGraceSeconds;
+        foreach (var file in files)
+        {
+            var name = file.Name;
+            var age = ModifiedSeconds(file);
+            var stale = name.EndsWith(".tmp", StringComparison.Ordinal)
+                ? age < tmpCutoff
+                : !referenced.Contains(name)
+                    && (
+                        doomed.Contains(name)
+                        || !ImageFiles.NamePattern().IsMatch(name)
+                        || age < phiCutoff
+                    );
+            if (stale)
+                Remove(file.FullName);
+        }
+    }
+
+    private HashSet<string> FileNames(
+        string sql,
+        params ReadOnlySpan<(string Name, object? Value)> args
+    )
+    {
+        HashSet<string> names = [];
+        using var command = Command(sql, args);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (ImageFiles.NameOf(reader.GetString(0)) is { } name)
+                names.Add(name);
+        }
+        return names;
+    }
+
+    private static List<FileInfo> FilesIn(string folder)
+    {
+        List<FileInfo> files = [];
+        if (!Directory.Exists(folder))
+            return files;
+        try
+        {
+            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+            {
+                if (entry is FileInfo { LinkTarget: null } file)
+                    files.Add(file);
+            }
+        }
+        catch (IOException) { }
+        return files;
+    }
+
+    private static void Remove(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException) { }
+    }
+
+    private static double ModifiedSeconds(FileInfo file) =>
+        new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeMilliseconds() / 1000.0;
+}

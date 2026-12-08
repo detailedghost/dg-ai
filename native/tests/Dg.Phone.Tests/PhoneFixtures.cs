@@ -9,24 +9,24 @@ internal static class PhoneFixtures
     public static JsonDocument Load(string name) =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, name)));
 
-    public static TheoryData<string> RowNames(string file, string array)
+    public static TheoryData<string> RowNames(string file, string array, string key = "name")
     {
         using var document = Load(file);
         var names = new TheoryData<string>();
         foreach (var row in document.RootElement.GetProperty(array).EnumerateArray())
-            names.Add(row.Text("name"));
+            names.Add(row.Text(key));
         return names;
     }
 
-    public static JsonElement Row(string file, string array, string name)
+    public static JsonElement Row(string file, string array, string name, string key = "name")
     {
         using var document = Load(file);
         foreach (var row in document.RootElement.GetProperty(array).EnumerateArray())
         {
-            if (row.Text("name") == name)
+            if (row.Text(key) == name)
                 return row.Clone();
         }
-        throw new KeyNotFoundException($"{file} has no row named {name}");
+        throw new KeyNotFoundException($"{file} has no row with {key} {name}");
     }
 
     public static byte[] Bytes(this JsonElement element, string property) =>

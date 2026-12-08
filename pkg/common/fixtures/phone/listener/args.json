@@ -1,0 +1,111 @@
+{
+	"source": "isListenerArgs of the Bun listener over command lines, including the line the C# listener runs under",
+	"rows": [
+		{
+			"args": [
+				"/usr/local/bin/dg",
+				"agent",
+				"phone",
+				"listen"
+			],
+			"note": "the C# listener's own command line",
+			"isListener": true
+		},
+		{
+			"args": [
+				"/usr/local/bin/dg",
+				"agent",
+				"phone",
+				"listen",
+				"--on-message",
+				"notify-send",
+				"--on-message-timeout",
+				"7"
+			],
+			"note": "the C# listener with a hook",
+			"isListener": true
+		},
+		{
+			"args": [
+				"dg-agent",
+				"phone",
+				"listen"
+			],
+			"note": "the Bun listener",
+			"isListener": true
+		},
+		{
+			"args": [
+				"dg-agent",
+				"phone",
+				"__run"
+			],
+			"note": "the old verb",
+			"isListener": true
+		},
+		{
+			"args": [
+				"dg-agent",
+				"phone-friend",
+				"__run"
+			],
+			"note": "the legacy phone-friend process",
+			"isListener": true
+		},
+		{
+			"args": [
+				"dg-agent",
+				"phone",
+				"number"
+			],
+			"note": "another phone verb",
+			"isListener": false
+		},
+		{
+			"args": [
+				"dg",
+				"agent",
+				"phone",
+				"open"
+			],
+			"note": "open, not listen",
+			"isListener": false
+		},
+		{
+			"args": [
+				"bash",
+				"-c",
+				"echo listen phone"
+			],
+			"note": "any process whose words include both",
+			"isListener": false
+		},
+		{
+			"args": [
+				"listen"
+			],
+			"note": "listen alone",
+			"isListener": false
+		},
+		{
+			"args": [
+				"phone"
+			],
+			"note": "phone alone",
+			"isListener": false
+		},
+		{
+			"args": [],
+			"note": "no words",
+			"isListener": false
+		},
+		{
+			"args": [
+				"Phone",
+				"Listen"
+			],
+			"note": "case matters",
+			"isListener": false
+		}
+	]
+}

@@ -1,0 +1,59 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Dg.Phone.Store;
+
+internal static partial class ImageFiles
+{
+    private const long MaxSafeInteger = 9_007_199_254_740_991;
+
+    [GeneratedRegex(@"^[0-9a-f]{64}\.(?:png|jpg|webp)\z")]
+    public static partial Regex NamePattern();
+
+    [GeneratedRegex(@"^[0-9a-f]{32}\z")]
+    public static partial Regex VaultIdPattern();
+
+    [GeneratedRegex(@"^[0-9a-f]{32}\.view\.(?:png|jpg|webp)\z")]
+    public static partial Regex VaultViewPattern();
+
+    public static string? NameOf(string? fileJson)
+    {
+        if (fileJson is null)
+            return null;
+        try
+        {
+            using var document = JsonDocument.Parse(fileJson);
+            var root = document.RootElement;
+            if (
+                root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("sha256", out var sha)
+                || sha.ValueKind != JsonValueKind.String
+                || !root.TryGetProperty("type", out var type)
+                || type.ValueKind != JsonValueKind.String
+                || ExtensionOf(type.GetString()) is not { } extension
+                || !root.TryGetProperty("size", out var size)
+                || size.ValueKind != JsonValueKind.Number
+                || !IsSafeInteger(size.GetDouble())
+            )
+                return null;
+            var name = $"{sha.GetString()}.{extension}";
+            return NamePattern().IsMatch(name) ? name : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ExtensionOf(string? type) =>
+        type switch
+        {
+            "image/png" => "png",
+            "image/jpeg" => "jpg",
+            "image/webp" => "webp",
+            _ => null,
+        };
+
+    private static bool IsSafeInteger(double value) =>
+        double.IsFinite(value) && Math.Floor(value) == value && Math.Abs(value) <= MaxSafeInteger;
+}
