@@ -4,7 +4,7 @@ feature_snake_case: native_phone_listener
 date: "2026-12-08"
 version: "1.0"
 status: draft
-current_slice: 0
+current_slice: 1
 pr_strategy: single
 slices:
   - id: 1
@@ -213,6 +213,7 @@ Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeA
 - [ ] On a real install, phone open starts the C# listener, a message arrives and is shown by voicemail, and a receipt goes back
 
 ## Slice Summaries
+Slice 1 (crypto): Dg.Phone and Dg.Phone.Tests added. ChaCha20, NIP-44 v2, BIP-340 Schnorr, event id and bech32 pass 36 tests against fixtures in pkg/common/fixtures/phone/nip44. scripts/phone-fixtures.ts --check guards them. NativeAOT publish had no IL warnings with Dg.Phone referenced.
 
 ## Agent Notes
 
