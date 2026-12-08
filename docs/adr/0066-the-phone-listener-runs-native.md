@@ -1,4 +1,4 @@
-# The phone listener runs natively behind DG_PHONE_NATIVE with a Bun fallback
+# The phone listener runs native
 
 Status: Accepted (implemented in spec `031_native_phone_listener`)
 Date: 2026-12-08
@@ -21,7 +21,7 @@ Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is t
   the same order as `front.enabled`.
 - The native command answers `NotNative` and the front door execs dg-core when any of these holds:
   the argv is outside the strict `--on-message`, `--on-message-timeout`, `--dg-home` grammar;
-  `phone.db` is missing, is not schema version 10 or cannot load SQLite; the number key is missing, is kept in a
+  `phone.db` is missing (also the state while a legacy phone-friend conversion is pending), is not schema version 10 or cannot load SQLite; the number key is missing, is kept in a
   file or cannot be read through the daemon grant; roster exchange is on (agent discovery stays in Bun);
   or another live listener holds a pid file (stale-listener restart stays in Bun).
 - The hook runner keeps the Bun contract: the same stdin JSON, the same 5 s, 30 s, 2 min and 5 min backoff and

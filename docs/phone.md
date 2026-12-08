@@ -281,7 +281,7 @@ To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` i
 
 `dg` also falls back to the Bun listener, with no message, when any of these holds:
 
-- `phone.db` is missing, is not schema version 10, or the `libe_sqlite3` library next to `dg` does not load.
+- `phone.db` is missing, is not schema version 10, or the `libe_sqlite3` library next to `dg` does not load. A missing `phone.db` includes the state where a legacy phone-friend directory still waits for conversion; [Migration](#migration-and-the-phone-friend-alias) converts it, then the native listener can run.
 - The number key is missing, is kept in a file, or cannot be read through the daemon grant.
 - Roster exchange is on, which is the default. Agent discovery is not ported yet.
 - Another live listener already has a pid file.
