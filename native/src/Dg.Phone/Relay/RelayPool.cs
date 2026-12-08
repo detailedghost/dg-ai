@@ -224,14 +224,9 @@ public sealed class RelayPool(TimeProvider time) : IRelayPool, IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
-        var started = time.GetTimestamp();
         var (connection, failure) = await OpenAsync(key, RelayTimings.Connect, cancellationToken);
         if (connection is null)
             return new PublishAck(false, $"connection failure: {failure}");
-        return await connection.PublishAsync(
-            value,
-            confirm - time.GetElapsedTime(started),
-            cancellationToken
-        );
+        return await connection.PublishAsync(value, confirm, cancellationToken);
     }
 }

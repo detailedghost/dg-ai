@@ -23,6 +23,8 @@ internal readonly record struct RelayFrame(
     string Reason
 )
 {
+    private const string UndecodableReason = "�";
+
     private static readonly JsonWriterOptions WriterOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -55,7 +57,7 @@ internal readonly record struct RelayFrame(
             frame = new RelayFrame(FrameKind.Unknown, "", null, false, "");
             return true;
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             frame = default;
             return false;
@@ -148,6 +150,17 @@ internal readonly record struct RelayFrame(
         return true;
     }
 
-    private static string ReadReason(ref Utf8JsonReader reader) =>
-        reader.Read() && reader.TokenType == JsonTokenType.String ? reader.GetString()! : "";
+    private static string ReadReason(ref Utf8JsonReader reader)
+    {
+        if (!reader.Read() || reader.TokenType != JsonTokenType.String)
+            return "";
+        try
+        {
+            return reader.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            return UndecodableReason;
+        }
+    }
 }

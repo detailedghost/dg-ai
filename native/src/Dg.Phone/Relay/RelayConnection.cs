@@ -125,7 +125,7 @@ internal sealed partial class RelayConnection(
 
     public async Task<PublishAck> PublishAsync(
         NostrEvent value,
-        TimeSpan remaining,
+        TimeSpan confirm,
         CancellationToken cancellationToken
     )
     {
@@ -149,7 +149,7 @@ internal sealed partial class RelayConnection(
         try
         {
             return await ack.Task.WaitAsync(
-                remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero,
+                confirm > TimeSpan.Zero ? confirm : TimeSpan.Zero,
                 time,
                 cancellationToken
             );
@@ -244,6 +244,11 @@ internal sealed partial class RelayConnection(
     {
         if (--_operations > 0 || _dead)
             return;
+        ArmIdle();
+    }
+
+    private void ArmIdle()
+    {
         _idle?.Dispose();
         _idle = time.CreateTimer(
             static state => ((RelayConnection)state!).OnIdle(),
@@ -345,6 +350,8 @@ internal sealed partial class RelayConnection(
                 )
             );
             Track(Task.Run(() => PingLoopAsync(generation, life.Token), CancellationToken.None));
+            if (_operations == 0)
+                ArmIdle();
             return null;
         }
     }

@@ -93,6 +93,7 @@ internal sealed partial class RelayConnection
                         or OperationCanceledException
                         or IOException
                         or ObjectDisposedException
+                        or InvalidOperationException
             ) { }
         finally
         {

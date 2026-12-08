@@ -89,6 +89,46 @@ public sealed class RelayFrameTests
     public void TryParse_MalformedFrame_ReturnsFalse(string json) =>
         Assert.False(Parse(json, out _));
 
+    [Theory]
+    [InlineData("""["EOSE","\ud800"]""")]
+    [InlineData("""["OK","\udc00",true,"x"]""")]
+    [InlineData("""["CLOSED","\ud800"]""")]
+    [InlineData("""["EVENT","\ud800",{"id":"a"}]""")]
+    [InlineData(
+        """["EVENT","s",{"id":"a","pubkey":"b","created_at":1,"kind":1,"tags":[],"content":"\ud800"}]"""
+    )]
+    public void TryParse_UnpairedSurrogateEscape_ReturnsFalseWithoutThrowing(string json) =>
+        Assert.False(Parse(json, out _));
+
+    [Fact]
+    public void TryParse_InvalidUtf8InAString_ReturnsFalseWithoutThrowing() =>
+        Assert.False(RelayFrame.TryParse([.. "[\"EOSE\",\""u8, 0xFF, .. "\"]"u8], out _));
+
+    [Theory]
+    [InlineData("""["OK","abc",true,"\ud800"]""", true)]
+    [InlineData("""["OK","abc",false,"\udc00"]""", false)]
+    public void TryParse_OkWithUnpairedSurrogateReason_KeepsTheFlagAndReplacesTheReason(
+        string json,
+        bool accepted
+    )
+    {
+        Assert.True(Parse(json, out var frame));
+
+        Assert.Equal(FrameKind.Ok, frame.Kind);
+        Assert.Equal(accepted, frame.Accepted);
+        Assert.Equal("\uFFFD", frame.Reason);
+    }
+
+    [Fact]
+    public void TryParse_ClosedWithUnpairedSurrogateReason_KeepsTheIdAndReplacesTheReason()
+    {
+        Assert.True(Parse("""["CLOSED","s","\ud800"]""", out var frame));
+
+        Assert.Equal(FrameKind.Closed, frame.Kind);
+        Assert.Equal("s", frame.Id);
+        Assert.Equal("\uFFFD", frame.Reason);
+    }
+
     [Fact]
     public void Req_Filter_WritesTheThreeElementArray() =>
         Assert.Equal(

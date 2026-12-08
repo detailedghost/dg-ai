@@ -57,6 +57,8 @@ internal sealed class FakeRelay : IAsyncDisposable
 
     public bool SendUnfiltered { get; set; }
 
+    public TaskCompletionSource? HoldHandshake { get; set; }
+
     public OkMode Ok { get; set; }
 
     public string RejectReason { get; set; } = "blocked";
@@ -111,6 +113,15 @@ internal sealed class FakeRelay : IAsyncDisposable
     {
         Store(value);
         Broadcast(value);
+    }
+
+    public async Task InjectAsync(string text)
+    {
+        Peer[] peers;
+        lock (_gate)
+            peers = [.. _peers];
+        foreach (var peer in peers)
+            await peer.SendAsync(text);
     }
 
     public void DropAll()
@@ -187,6 +198,8 @@ internal sealed class FakeRelay : IAsyncDisposable
                 context.Response.Close();
                 return;
             }
+            if (HoldHandshake is { } hold)
+                await hold.Task;
             var accepted = await context.AcceptWebSocketAsync(null);
             var peer = new Peer(accepted.WebSocket, context, Interlocked.Increment(ref _accepted));
             lock (_gate)

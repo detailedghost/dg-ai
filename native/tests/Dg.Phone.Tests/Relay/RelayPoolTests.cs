@@ -254,6 +254,58 @@ public sealed class RelayPoolTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task PublishAsync_SlowDial_StartsTheConfirmWindowOnceTheSocketIsOpen()
+    {
+        _relay.Ok = OkMode.Silent;
+        _relay.HoldHandshake = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        var confirm = TimeSpan.FromSeconds(3);
+        var value = Wrapped();
+        var publishing = _pool
+            .PublishAsync([_relay.Url], value, confirm, TestContext.Current.CancellationToken)
+            .AsTask();
+        await _time.WaitForTimerAsync(RelayTimings.Connect);
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        _relay.HoldHandshake.SetResult();
+        await _relay.WaitUntilAsync(() => _relay.PublishedIds.Count == 1, "the EVENT frame");
+        await _time.WaitForTimerAsync(confirm);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await _relay.InjectAsync($"[\"OK\",\"{value.Id}\",true,\"\"]");
+
+        var acks = await publishing.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.Current.CancellationToken
+        );
+        Assert.Equal([new PublishAck(true)], acks);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task PublishAsync_RelayRejectsWithAnUnpairedSurrogateReason_ReportsTheRejection()
+    {
+        _relay.Ok = OkMode.Silent;
+        var value = Wrapped();
+        var publishing = _pool
+            .PublishAsync(
+                [_relay.Url],
+                value,
+                TimeSpan.FromSeconds(10),
+                TestContext.Current.CancellationToken
+            )
+            .AsTask();
+        await _relay.WaitUntilAsync(() => _relay.PublishedIds.Count == 1, "the EVENT frame");
+
+        await _relay.InjectAsync($"[\"OK\",\"{value.Id}\",false,\"\\ud800\"]");
+
+        var acks = await publishing.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.Current.CancellationToken
+        );
+        Assert.Equal([new PublishAck(false, "\uFFFD")], acks);
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task PublishAsync_UnreachableRelay_ReportsAConnectionFailure()
     {
         var dead = new FakeRelay();
@@ -368,6 +420,29 @@ public sealed class RelayPoolTests : IAsyncLifetime
 
         Assert.Equal([first.Id!, second.Id!], ids);
         Assert.Equal(1, _relay.Accepted);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Subscribe_RelaySendsUnpairedSurrogateFrames_KeepsTheSocketAndDisposesCleanly()
+    {
+        using var _ = new Closer(Subscribe());
+        await SubscribedAsync();
+
+        await _relay.InjectAsync("""["EOSE","\ud800"]""");
+        await _relay.InjectAsync("""["OK","\udc00",true,"x"]""");
+        await _relay.InjectAsync("""["EVENT","\ud800",{"id":"a"}]""");
+        await _relay.InjectAsync("""["CLOSED","\ud800","x"]""");
+        var good = Wrapped();
+        _relay.Push(good);
+        await GotAsync(1);
+
+        Assert.Equal([good.Id], _got.Select(item => item.Id));
+        Assert.Equal(1, _relay.Accepted);
+        await _pool
+            .DisposeAsync()
+            .AsTask()
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await _relay.WaitUntilAsync(() => _relay.Open == 0, "the socket to close");
     }
 
     [Fact(Timeout = 30_000)]
@@ -517,6 +592,31 @@ public sealed class RelayPoolTests : IAsyncLifetime
         _time.Advance(Idle);
 
         await _relay.WaitUntilAsync(() => _relay.Open == 0, "the idle socket to close");
+        Assert.Equal(0, _pool.Connections);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Idle_DialCanceledBeforeItOpens_ClosesTheOrphanedConnection()
+    {
+        _relay.HoldHandshake = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        using var cancel = new CancellationTokenSource();
+        var query = _pool
+            .QueryAsync([_relay.Url], Inbox(), TimeSpan.FromSeconds(2), cancel.Token)
+            .AsTask();
+        await _time.WaitForTimerAsync(RelayTimings.Connect);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            query.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)
+        );
+
+        _relay.HoldHandshake.SetResult();
+        await _relay.WaitUntilAsync(() => _relay.Open == 1, "the orphaned dial to open");
+        await _time.WaitForTimerAsync(Idle);
+        _time.Advance(Idle);
+
+        await _relay.WaitUntilAsync(() => _relay.Open == 0, "the orphaned socket to close");
         Assert.Equal(0, _pool.Connections);
     }
 
