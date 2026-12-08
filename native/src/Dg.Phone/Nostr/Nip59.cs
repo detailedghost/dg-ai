@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Dg.Phone.Crypto;
@@ -7,8 +6,6 @@ namespace Dg.Phone.Nostr;
 
 public static class Nip59
 {
-    private static readonly SearchValues<char> LowerHex = SearchValues.Create("0123456789abcdef");
-
     public static KeyEntry? PickKey(NostrEvent wrap, IReadOnlyList<KeyEntry> keys)
     {
         ArgumentNullException.ThrowIfNull(wrap);
@@ -38,7 +35,7 @@ public static class Nip59
             return UnwrapResult.Rejected(UnwrapRejection.SealMalformed);
         if (seal.Kind != NostrKinds.Seal)
             return UnwrapResult.Rejected(UnwrapRejection.SealKind);
-        if (!HasValidSignature(seal))
+        if (!EventSignature.IsValid(seal))
             return UnwrapResult.Rejected(UnwrapRejection.SealSignature);
         if (!TryDecrypt(seal.Content, key.Secret, seal.Pubkey, out var rumorJson))
             return UnwrapResult.Rejected(UnwrapRejection.SealDecrypt);
@@ -89,33 +86,6 @@ public static class Nip59
             if (conversation is not null)
                 CryptographicOperations.ZeroMemory(conversation);
         }
-    }
-
-    private static bool HasValidSignature(NostrEvent seal)
-    {
-        if (
-            seal.Id is null
-            || seal.Sig is null
-            || seal.Pubkey.Length != Schnorr.PublicKeySize * 2
-            || seal.Pubkey.AsSpan().ContainsAnyExcept(LowerHex)
-        )
-            return false;
-        var id = EventId.Compute(
-            seal.Pubkey,
-            seal.CreatedAt,
-            seal.Kind,
-            seal.Tags,
-            seal.Content
-        );
-        if (!string.Equals(id, seal.Id, StringComparison.Ordinal))
-            return false;
-        Span<byte> signature = stackalloc byte[Schnorr.SignatureSize];
-        Span<byte> message = stackalloc byte[Schnorr.MessageSize];
-        Span<byte> publicKey = stackalloc byte[Schnorr.PublicKeySize];
-        return Hex.TryDecode(seal.Sig, signature)
-            && Hex.TryDecode(id, message)
-            && Hex.TryDecode(seal.Pubkey, publicKey)
-            && Schnorr.Verify(signature, message, publicKey);
     }
 
     private static bool IsPresenceBeat(NostrEvent rumor)

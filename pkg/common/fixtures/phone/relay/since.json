@@ -1,0 +1,51 @@
+{
+	"source": "relaySince from pkg/dg-agent/src/phone/since.ts with the listener lookback and message ttl",
+	"lookbackSeconds": 172800,
+	"ttlSeconds": 604800,
+	"marginSeconds": 3600,
+	"rows": [
+		{
+			"name": "cursor-zero-falls-to-ttl",
+			"cursor": 0,
+			"now": 1800000000,
+			"since": 1799395200
+		},
+		{
+			"name": "recent-cursor",
+			"cursor": 1799999990,
+			"now": 1800000000,
+			"since": 1799823590
+		},
+		{
+			"name": "cursor-at-lookback-edge",
+			"cursor": 1799823600,
+			"now": 1800000000,
+			"since": 1799647200
+		},
+		{
+			"name": "cursor-older-than-ttl",
+			"cursor": 1799390200,
+			"now": 1800000000,
+			"since": 1799395200
+		},
+		{
+			"name": "cursor-ahead-of-clock",
+			"cursor": 1800001000,
+			"now": 1800000000,
+			"since": 1799824600
+		},
+		{
+			"name": "tiny-clock-never-negative",
+			"cursor": 5,
+			"now": 100,
+			"since": 0
+		},
+		{
+			"name": "zero-margin",
+			"cursor": 1799999990,
+			"now": 1800000000,
+			"margin": 0,
+			"since": 1799827190
+		}
+	]
+}
