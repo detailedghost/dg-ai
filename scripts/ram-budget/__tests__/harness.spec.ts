@@ -87,3 +87,67 @@ describe.skipIf(process.platform !== "linux")("ram-budget long-running cases", (
 		expect(sample?.peak).toBeGreaterThan(0);
 	});
 });
+
+describe.skipIf(process.platform === "win32")("ram-budget case setup and teardown", () => {
+	function statRun(opts: { failSamples?: boolean; extra?: string[]; only?: string } = {}) {
+		const log = join(dir, `stat-calls-${Math.random().toString(36).slice(2)}.log`);
+		const counter = `${log}.n`;
+		const stub = join(dir, `stat-dg-${Math.random().toString(36).slice(2)}`);
+		writeFileSync(
+			stub,
+			[
+				"#!/bin/sh",
+				`printf '%s|%s\\n' "$*" "$CLAUDE_CODE_SESSION_ID" >> '${log}'`,
+				'case "$1 $2" in',
+				'  "bg run") echo \'{"id":"job-1"}\' ;;',
+				'  "bg status") echo \'{"state":"canceled"}\' ;;',
+				'  "stat checklist")',
+				`    n=$(cat '${counter}' 2>/dev/null || echo 0); echo $((n + 1)) > '${counter}'`,
+				`    ${opts.failSamples ? 'if [ "$n" -ge 1 ]; then kill -9 $PPID; fi' : ":"} ;;`,
+				"esac",
+				"",
+			].join("\n"),
+		);
+		chmodSync(stub, 0o755);
+		const budgets = join(dir, "budgets-stat.json");
+		writeFileSync(budgets, JSON.stringify({ version: 1, cases: { "stat checklist": { peakMB: 64 }, version: { peakMB: 64 } } }));
+		const run = Bun.spawnSync(
+			[process.execPath, SCRIPT, "--dg", stub, "--budgets", budgets, "--only", opts.only ?? "stat checklist", "--runs", "2", ...(opts.extra ?? [])],
+			{ stdout: "pipe", stderr: "pipe" },
+		);
+		let calls: string[] = [];
+		try {
+			calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean);
+		} catch {}
+		return { code: run.exitCode, stdout: run.stdout.toString(), calls };
+	}
+
+	test("setup seeds once before the samples and teardown cancels the bg job", () => {
+		const { calls } = statRun();
+		const adds = calls.filter((c) => c.startsWith("stat add "));
+		expect(adds).toHaveLength(6);
+		const firstSample = calls.findIndex((c, i) => i > calls.indexOf("stat checklist|ram-budget") && c.startsWith("stat checklist"));
+		expect(calls.lastIndexOf(adds.at(-1) as string)).toBeLessThan(firstSample);
+		expect(calls.filter((c) => c.startsWith("bg run "))).toHaveLength(1);
+		expect(calls.at(-2)).toBe("bg cancel job-1|ram-budget");
+		expect(calls.at(-1)).toBe("bg status job-1|ram-budget");
+	});
+
+	test("the case env wins over --env", () => {
+		const { calls } = statRun({ extra: ["--env", "CLAUDE_CODE_SESSION_ID=other"] });
+		expect(calls.length).toBeGreaterThan(0);
+		expect(calls.every((c) => c.endsWith("|ram-budget"))).toBe(true);
+	});
+
+	test("teardown runs once after a sample throws", () => {
+		const { calls, stdout } = statRun({ failSamples: true });
+		expect(stdout).toContain("stat checklist\tFAILED");
+		expect(calls.filter((c) => c.startsWith("bg cancel "))).toHaveLength(1);
+	});
+
+	test("setup does not run for a case that --only leaves out", () => {
+		const { calls } = statRun({ only: "version" });
+		expect(calls.some((c) => c.startsWith("stat add"))).toBe(false);
+		expect(calls.some((c) => c.startsWith("bg run"))).toBe(false);
+	});
+});

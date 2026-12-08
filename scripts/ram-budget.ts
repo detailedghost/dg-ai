@@ -160,14 +160,66 @@ async function median(run: () => Promise<Sample>, runs: number): Promise<Sample>
 	return summarize(samples);
 }
 
-type CommandOpts = { cwd?: (ctx: Ctx) => string; stdin?: string };
+type CommandOpts<T = unknown> = {
+	cwd?: (ctx: Ctx) => string;
+	stdin?: string;
+	env?: Record<string, string>;
+	setup?: (ctx: Ctx) => T | Promise<T>;
+	teardown?: (ctx: Ctx, state: T) => void | Promise<void>;
+};
 
-function command(name: string, args: string[], opts: CommandOpts = {}): Case {
+function command<T = unknown>(name: string, args: string[], opts: CommandOpts<T> = {}): Case {
 	const runs = BUDGETS.cases[name]?.msBudget === undefined ? RUNS : Math.max(RUNS, LATENCY_RUNS);
 	return {
 		name,
-		measure: (ctx) => median(() => once(ctx.dg, args, ctx, { cwd: opts.cwd?.(ctx), stdin: opts.stdin }), runs),
+		measure: async (base) => {
+			const ctx = opts.env ? { ...base, env: { ...base.env, ...opts.env } } : base;
+			const state = (await opts.setup?.(ctx)) as T;
+			try {
+				return await median(() => once(ctx.dg, args, ctx, { cwd: opts.cwd?.(ctx), stdin: opts.stdin }), runs);
+			} finally {
+				await opts.teardown?.(ctx, state);
+			}
+		},
 	};
+}
+
+function runDg(ctx: Ctx, args: string[]): string {
+	const result = spawnSync(ctx.dg, args, { cwd: ctx.work, env: ctx.env, encoding: "utf8" });
+	if (result.status !== 0) {
+		throw new Error(`seed command dg ${args.join(" ")} exited ${result.status}: ${(result.stderr ?? "").trim()}`);
+	}
+	return result.stdout ?? "";
+}
+
+const STAT_SEED: string[][] = [
+	["stat", "add", "running one", "--status", "running"],
+	["stat", "add", "running two", "--status", "running"],
+	["stat", "add", "queued one"],
+	["stat", "add", "queued two"],
+	["stat", "add", "blocking ask", "--ask", "Reload the extension", "--reply", "go", "--blocking"],
+	["stat", "add", "optional ask", "--ask", "Pick a design", "--reply", "ok"],
+];
+
+function seedStatLedger(ctx: Ctx): { jobId: string } {
+	for (const args of STAT_SEED) runDg(ctx, args);
+	const job = JSON.parse(runDg(ctx, ["bg", "run", "sleep 120"]) || "{}") as { id?: string };
+	if (!job.id) throw new Error("seed command dg bg run printed no job id");
+	try {
+		runDg(ctx, ["stat", "checklist"]);
+	} catch (error) {
+		stopSeedJob(ctx, { jobId: job.id });
+		throw error;
+	}
+	return { jobId: job.id };
+}
+
+function stopSeedJob(ctx: Ctx, state: { jobId: string } | undefined): void {
+	if (!state?.jobId) return;
+	spawnSync(ctx.dg, ["bg", "cancel", state.jobId], { cwd: ctx.work, env: ctx.env });
+	const status = spawnSync(ctx.dg, ["bg", "status", state.jobId], { cwd: ctx.work, env: ctx.env, encoding: "utf8" });
+	const job = JSON.parse(status.stdout || "{}") as { state?: string };
+	if (job.state === "running") throw new Error(`seed bg job ${state.jobId} is still running after cancel`);
 }
 
 async function serve(
@@ -325,7 +377,11 @@ const CASES: Case[] = [
 	command("help", ["--help"]),
 	command("completion zsh", ["completion", "zsh"]),
 	command("config path", ["config", "path"]),
-	command("stat checklist", ["stat", "checklist"]),
+	command("stat checklist", ["stat", "checklist"], {
+		env: { CLAUDE_CODE_SESSION_ID: "ram-budget" },
+		setup: seedStatLedger,
+		teardown: stopSeedJob,
+	}),
 	command("job --help", ["job", "--help"]),
 	command("pw --help", ["pw", "--help"]),
 	command("db --help", ["db", "--help"]),

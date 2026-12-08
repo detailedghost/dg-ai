@@ -92,6 +92,8 @@ describe("reexecWithoutJit", () => {
 		[["phone", "status"]],
 		[["dg-agent", "phone", "listen"]],
 		[["daemon", "serve"]],
+		[["stat", "add", "task"]],
+		[["dg-skills", "stat", "done", "task"]],
 	])("re-executes dg %p with the JIT off and a marker", async (argv) => {
 		const { calls, execve } = recorder();
 		await reexecWithoutJit(argv, { PATH: "/bin" }, execve);
@@ -103,8 +105,6 @@ describe("reexecWithoutJit", () => {
 	test.each([
 		[["jot", "kick"]],
 		[["skills", "jot", "kick-take", "x"]],
-		[["stat", "add", "task"]],
-		[["dg-skills", "stat", "done", "task"]],
 		[["install"]],
 		[["update"]],
 		[["upgrade"]],
