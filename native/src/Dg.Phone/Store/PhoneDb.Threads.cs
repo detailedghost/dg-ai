@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Store;
@@ -9,10 +10,13 @@ public sealed partial class PhoneDb
     private const string PendingColumns =
         "rumor_id, room_id, sender, members, subject, text, ts, noticed, received_at, phi";
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public ThreadRow? GetThread(string id) => QueryThread("id = $value", id);
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public ThreadRow? GetThreadByHandle(string handle) => QueryThread("handle = $value", handle);
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void InsertThread(ThreadRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -30,6 +34,7 @@ public sealed partial class PhoneDb
         );
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void InsertThreadMember(string threadId, string npub) =>
         Run(
             "INSERT INTO thread_members (thread_id, npub) VALUES ($threadId, $npub)",
@@ -37,6 +42,7 @@ public sealed partial class PhoneDb
             ("$npub", npub)
         );
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool InsertPending(PendingThreadWrite row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -59,6 +65,7 @@ public sealed partial class PhoneDb
             ) > 0;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public PendingThreadRow? PendingByRumor(string rumorId)
     {
         using var command = Command(
@@ -69,6 +76,7 @@ public sealed partial class PhoneDb
         return reader.Read() ? ReadPending(reader) : null;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<PendingThreadRow> ListPending()
     {
         using var command = Command(
@@ -81,6 +89,7 @@ public sealed partial class PhoneDb
         return rows;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void DeletePending(IReadOnlyList<string> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -88,6 +97,7 @@ public sealed partial class PhoneDb
             Run("DELETE FROM pending_threads WHERE rumor_id = $id", ("$id", ids[i]));
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public HeldNotice? ReadHeldNotice()
     {
         using var command = Command(
@@ -97,6 +107,7 @@ public sealed partial class PhoneDb
         return reader.Read() ? new HeldNotice(reader.GetString(0), reader.GetInt64(1)) : null;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void SyncHeldNotice()
     {
         var rooms = Count("SELECT COUNT(DISTINCT room_id) FROM pending_threads");
@@ -108,6 +119,7 @@ public sealed partial class PhoneDb
         UpsertHeldNotice(rooms == 1 ? "1 held group" : $"{rooms} held groups");
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void UpsertHeldNotice(string text)
     {
         Run(

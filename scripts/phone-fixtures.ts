@@ -8,13 +8,14 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { getEventHash, getPublicKey, nip17, nip19, nip44 } from "nostr-tools";
 import { dbFixtureFiles } from "./phone-db-fixtures";
+import { receiveFixtureFiles } from "./phone-receive-fixtures";
 import { relayFixtureFiles } from "./phone-relay-fixtures";
 
 export const FIXTURE_DIR = join(import.meta.dir, "..", "pkg", "common", "fixtures", "phone");
 
-const seed = (label: string): Uint8Array => sha256(utf8ToBytes(label));
-const hex = (label: string): string => bytesToHex(seed(label));
-const pubOf = (sec: string): string => getPublicKey(hexToBytes(sec));
+export const seed = (label: string): Uint8Array => sha256(utf8ToBytes(label));
+export const hex = (label: string): string => bytesToHex(seed(label));
+export const pubOf = (sec: string): string => getPublicKey(hexToBytes(sec));
 
 const ZERO_64 = "00".repeat(64);
 const COUNT_KEY = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, "0")).join("");
@@ -421,10 +422,10 @@ function bech32Vectors() {
 	};
 }
 
-type Tags = string[][];
-type Draft = { kind: number; content: string; tags: Tags };
-type SignedEvent = { kind: number; content: string; created_at: number; tags: Tags; pubkey: string; id: string; sig: string };
-type Seeds = {
+export type Tags = string[][];
+export type Draft = { kind: number; content: string; tags: Tags };
+export type SignedEvent = { kind: number; content: string; created_at: number; tags: Tags; pubkey: string; id: string; sig: string };
+export type Seeds = {
 	wrapSecret: string;
 	sealNonce: string;
 	sealAux: string;
@@ -434,10 +435,10 @@ type Seeds = {
 	sealAt: number;
 	wrapAt: number;
 };
-type Party = { secret: string; pub: string };
+export type Party = { secret: string; pub: string };
 
 const WRAP_BASE_AT = 1_800_000_000;
-const KIND_SEAL = 13;
+export const KIND_SEAL = 13;
 const KIND_GIFT_WRAP = 1059;
 const KIND_EPHEMERAL_WRAP = 21059;
 const KIND_CHAT = 14;
@@ -452,7 +453,7 @@ const NOT_ADDRESSED = "not addressed to a loaded key";
 const COULD_NOT_OPEN = "could not open the wrap";
 const NOT_CHAT = "not a chat message";
 
-const party = (name: string): Party => {
+export const party = (name: string): Party => {
 	const secret = hex(`phone:wrap:party:${name}`);
 	return { secret, pub: pubOf(secret) };
 };
@@ -469,7 +470,7 @@ const conversation = (secret: string, pub: string): Uint8Array => nip44.v2.utils
 const encryptWith = (plaintext: string, secret: string, pub: string, nonce: string): string =>
 	nip44.v2.encrypt(plaintext, conversation(secret, pub), hexToBytes(nonce));
 
-const hashOf = (event: { pubkey: string; created_at: number; kind: number; tags: unknown; content: string }): string =>
+export const hashOf = (event: { pubkey: string; created_at: number; kind: number; tags: unknown; content: string }): string =>
 	bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]))));
 
 function signed(
@@ -483,7 +484,7 @@ function signed(
 	return { ...event, id, sig: bytesToHex(schnorr.sign(hexToBytes(id), hexToBytes(secret), hexToBytes(aux))) };
 }
 
-function rumorOf(draft: Draft, secret: string, at: number): Record<string, unknown> {
+export function rumorOf(draft: Draft, secret: string, at: number): Record<string, unknown> {
 	const rumor: Record<string, unknown> = { created_at: at, content: "", tags: [] };
 	Object.assign(rumor, draft);
 	rumor.pubkey = pubOf(secret);
@@ -491,14 +492,14 @@ function rumorOf(draft: Draft, secret: string, at: number): Record<string, unkno
 	return rumor;
 }
 
-const sealOf = (rumorText: string, sender: Party, recipientPub: string, seeds: Seeds): SignedEvent =>
+export const sealOf = (rumorText: string, sender: Party, recipientPub: string, seeds: Seeds): SignedEvent =>
 	signed(
 		{ kind: KIND_SEAL, content: encryptWith(rumorText, sender.secret, recipientPub, seeds.sealNonce), created_at: seeds.sealAt, tags: [] },
 		sender.secret,
 		seeds.sealAux,
 	);
 
-function wrapOf(sealText: string, recipientPub: string, seeds: Seeds, opts: { kind?: number; tags?: Tags; encryptTo?: string } = {}): SignedEvent {
+export function wrapOf(sealText: string, recipientPub: string, seeds: Seeds, opts: { kind?: number; tags?: Tags; encryptTo?: string } = {}): SignedEvent {
 	return signed(
 		{
 			kind: opts.kind ?? KIND_GIFT_WRAP,
@@ -511,7 +512,7 @@ function wrapOf(sealText: string, recipientPub: string, seeds: Seeds, opts: { ki
 	);
 }
 
-function seedsFor(label: string, index: number, ephemeral: boolean): Seeds {
+export function seedsFor(label: string, index: number, ephemeral: boolean): Seeds {
 	const rumorAt = WRAP_BASE_AT + index * 1000;
 	const part = (name: string): string => hex(`phone:wrap:${label}:${name}`);
 	return {
@@ -804,7 +805,7 @@ function buildVectors() {
 	};
 }
 
-export function fixtureFiles(): Record<string, string> {
+export async function fixtureFiles(): Promise<Record<string, string>> {
 	const render = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
 	return {
 		"nip44/chacha20.json": render(chachaVectors()),
@@ -816,6 +817,7 @@ export function fixtureFiles(): Record<string, string> {
 		"wraps/build.json": render(buildVectors()),
 		...dbFixtureFiles(),
 		...relayFixtureFiles(),
+		...(await receiveFixtureFiles()),
 	};
 }
 
@@ -829,7 +831,7 @@ export function staleFiles(dir: string, files: Record<string, string>): string[]
 }
 
 if (import.meta.main) {
-	const files = fixtureFiles();
+	const files = await fixtureFiles();
 	if (process.argv.includes("--check")) {
 		const stale = staleFiles(FIXTURE_DIR, files);
 		if (stale.length > 0) {

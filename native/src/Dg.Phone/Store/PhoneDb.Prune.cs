@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Dg.Phone.Store;
 
 public sealed partial class PhoneDb
@@ -6,6 +8,7 @@ public sealed partial class PhoneDb
     private const long VaultViewGraceSeconds = 60 * 60;
     private const string ExpiredMessages = "ts < $cutoff OR (phi = 1 AND received_at < $phiCutoff)";
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void PruneMessages()
     {
         var now = Now;

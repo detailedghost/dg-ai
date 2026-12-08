@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Dg.Core.Paths;
 using Microsoft.Data.Sqlite;
 
@@ -83,6 +84,7 @@ public sealed partial class PhoneDb : IDisposable
 
     public void Dispose() => _connection.Dispose();
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public T Transaction<T>(Func<T> work)
     {
         ArgumentNullException.ThrowIfNull(work);
@@ -127,6 +129,7 @@ public sealed partial class PhoneDb : IDisposable
         }
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void Transaction(Action work)
     {
         ArgumentNullException.ThrowIfNull(work);

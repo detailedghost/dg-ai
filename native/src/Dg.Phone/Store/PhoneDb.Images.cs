@@ -1,9 +1,11 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Store;
 
 public sealed partial class PhoneDb
 {
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void AddImageFetch(ImageFetchWrite row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -25,6 +27,7 @@ public sealed partial class PhoneDb
         );
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<ImageFetchRow> ImageFetches()
     {
         using var command = Command(
@@ -51,14 +54,17 @@ public sealed partial class PhoneDb
         return rows;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool HasPlainImage(string ox) =>
         Exists(
             "SELECT 1 FROM messages WHERE direction = 'in' AND phi = 0 AND file IS NOT NULL AND json_extract(file, '$.sha256') = $ox LIMIT 1",
             ("$ox", ox)
         );
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public long PendingImageCount() => Count("SELECT COUNT(*) AS n FROM image_fetches");
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void RetryImageFetchesFrom(string sender, long now) =>
         Run(
             "UPDATE image_fetches SET next_at = $now WHERE sender = $sender AND next_at > $now",
@@ -66,6 +72,7 @@ public sealed partial class PhoneDb
             ("$now", now)
         );
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void DeferImageFetch(string id, long attempts, long nextAt) =>
         Run(
             "UPDATE image_fetches SET attempts = $attempts, next_at = $nextAt WHERE message_id = $id",
@@ -74,6 +81,7 @@ public sealed partial class PhoneDb
             ("$nextAt", nextAt)
         );
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void FinishImage(string id, string text, string? file) =>
         Transaction(() =>
         {
@@ -87,6 +95,7 @@ public sealed partial class PhoneDb
             Run("DELETE FROM ext_reads WHERE message_id = $id", ("$id", id));
         });
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public string? OutboxKeyId(string sha256)
     {
         using var command = Command(
@@ -97,6 +106,7 @@ public sealed partial class PhoneDb
         return reader.Read() ? reader.GetString(0) : null;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<string> OutboxRecipients(string sha256)
     {
         using var command = Command(
@@ -110,6 +120,7 @@ public sealed partial class PhoneDb
         return pubkeys;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool AddVaultItem(VaultItemRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -130,9 +141,11 @@ public sealed partial class PhoneDb
             ) > 0;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool VaultNameTaken(string name) =>
         Exists("SELECT 1 FROM vault_items WHERE name = $name", ("$name", name.ToLowerInvariant()));
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void RemoveVaultItem(string id) =>
         Run("DELETE FROM vault_items WHERE id = $id", ("$id", id));
 

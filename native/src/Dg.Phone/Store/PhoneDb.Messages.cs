@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Store;
@@ -9,6 +10,7 @@ public sealed partial class PhoneDb
     private const string MessageColumns =
         "id, direction, ts, sender, contact, text, call, read_at, attempts, thread_id, file, phi, received_at, delivered_at, ext, peer_ext";
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool AddMessage(MessageWrite message)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -40,6 +42,7 @@ public sealed partial class PhoneDb
         return changes > 0;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public MessageRow? GetMessage(string id)
     {
         using var command = Command(
@@ -50,6 +53,7 @@ public sealed partial class PhoneDb
         return reader.Read() ? ReadMessage(reader) : null;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void MarkRead(IReadOnlyList<string> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -64,6 +68,7 @@ public sealed partial class PhoneDb
         });
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public MessageRow? NextDeliverable(long cap)
     {
         using var command = Command(
@@ -77,6 +82,7 @@ public sealed partial class PhoneDb
         return reader.Read() ? ReadMessage(reader) : null;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<MessageRow> StuckMessages(long cap)
     {
         using var command = Command(
@@ -93,6 +99,7 @@ public sealed partial class PhoneDb
         return rows;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public long BumpAttempts(string id) =>
         Transaction(() =>
         {
@@ -105,6 +112,7 @@ public sealed partial class PhoneDb
             return reader.Read() ? reader.GetInt64(0) : 0;
         });
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool MarkDelivered(string id, string signer, string to, long at)
     {
         if (ApplyDelivered(id, signer, to, at))
@@ -130,6 +138,7 @@ public sealed partial class PhoneDb
         return false;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool MarkBusy(string id, string signer, string to, long at) =>
         Run(
             "UPDATE pings SET busy_at = $at WHERE id = $id AND delivered_at IS NULL AND busy_at IS NULL AND contact = $signer AND sender = $to",

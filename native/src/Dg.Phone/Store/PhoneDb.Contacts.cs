@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Store;
@@ -9,6 +10,7 @@ public sealed partial class PhoneDb
     private const string ContactColumns =
         "npub, handle, relays, key_id, added_at, via, last_seen, origin_npub, runtime";
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public KeyRow? GetKey(string id)
     {
         using var command = Command(
@@ -26,6 +28,7 @@ public sealed partial class PhoneDb
             : null;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void PutKey(KeyWrite row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -41,6 +44,7 @@ public sealed partial class PhoneDb
         );
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public KeyRow EnsureKeyRow(string id, Func<(string? Nsec, long InStore)> makeDefault)
     {
         ArgumentNullException.ThrowIfNull(id);
@@ -61,6 +65,7 @@ public sealed partial class PhoneDb
         });
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<string> ListKeyIds()
     {
         using var command = Command("SELECT id FROM keys ORDER BY id");
@@ -71,10 +76,13 @@ public sealed partial class PhoneDb
         return ids;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public ContactRow? GetContactByNpub(string npub) => QueryContact("npub = $value", npub);
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public ContactRow? GetContactByHandle(string handle) => QueryContact("handle = $value", handle);
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<ContactRow> ListContacts()
     {
         using var command = Command($"SELECT {ContactColumns} FROM contacts ORDER BY handle");
@@ -85,6 +93,7 @@ public sealed partial class PhoneDb
         return rows;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool InsertContact(ContactWrite row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -105,6 +114,7 @@ public sealed partial class PhoneDb
             ) > 0;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void PutContact(ContactWrite row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -126,6 +136,7 @@ public sealed partial class PhoneDb
         );
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void SetContactKeyId(string npub, string keyId) =>
         Run(
             "UPDATE contacts SET key_id = $keyId WHERE npub = $npub",
@@ -133,6 +144,7 @@ public sealed partial class PhoneDb
             ("$npub", npub)
         );
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public long? TouchLastSeen(string npub, long at) =>
         Transaction(() =>
         {
@@ -153,9 +165,11 @@ public sealed partial class PhoneDb
             return before;
         });
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void RemoveContact(string npub) =>
         Run("DELETE FROM contacts WHERE npub = $npub", ("$npub", npub));
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void TouchContactExt(string npub, string ext, long at) =>
         Transaction(() =>
         {
@@ -175,6 +189,7 @@ public sealed partial class PhoneDb
             );
         });
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void PutIdentity(string handle, string keyId, string runtime) =>
         Run(
             """
@@ -186,6 +201,7 @@ public sealed partial class PhoneDb
             ("$runtime", runtime)
         );
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<IdentityRow> ListIdentities()
     {
         using var command = Command(
@@ -198,6 +214,7 @@ public sealed partial class PhoneDb
         return rows;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<string> IdentityHandlesByAge()
     {
         using var command = Command("SELECT handle FROM identities ORDER BY rowid");
@@ -208,9 +225,11 @@ public sealed partial class PhoneDb
         return handles;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void RemoveIdentity(string handle) =>
         Run("DELETE FROM identities WHERE handle = $handle", ("$handle", handle));
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public string? ReadRosterSent(string npub)
     {
         using var command = Command(
@@ -221,6 +240,7 @@ public sealed partial class PhoneDb
         return reader.Read() ? reader.GetString(0) : null;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void WriteRosterSent(string npub, string hash) =>
         Run(
             """
@@ -232,9 +252,11 @@ public sealed partial class PhoneDb
             ("$at", Now)
         );
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void ClearRosterSent(string npub) =>
         Run("DELETE FROM roster_sent WHERE npub = $npub", ("$npub", npub));
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void HoldRoster(string npub, string body, string intent) =>
         Transaction(() =>
         {
@@ -257,6 +279,7 @@ public sealed partial class PhoneDb
             );
         });
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public HeldRoster? TakeHeldRoster(string npub)
     {
         HeldRoster? held;
@@ -274,6 +297,7 @@ public sealed partial class PhoneDb
         return held;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<InviteRow> ListLiveInvites()
     {
         using var command = Command(
@@ -296,6 +320,7 @@ public sealed partial class PhoneDb
         return rows;
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool ConsumeInvite(string secret) =>
         Run(
             "DELETE FROM invites WHERE secret = $secret AND expires_at > $now",
