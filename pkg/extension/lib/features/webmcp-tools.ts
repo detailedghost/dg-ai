@@ -65,7 +65,7 @@ export function scriptTools(record: WebMcpScriptRecord, code?: string): WebMcpTo
 	return code === undefined ? [] : declaredTools(record.matches, code);
 }
 
-/** True when a grant's site key (scheme and registrable domain) covers the host of a match pattern. */
+/** True when a grant's site key covers the host of a match pattern, or a wildcard pattern covers the site key's host. */
 export function siteCoversPattern(site: string, pattern: string): boolean {
 	const found = PATTERN.exec(pattern);
 	if (!found) return false;
@@ -77,7 +77,8 @@ export function siteCoversPattern(site: string, pattern: string): boolean {
 	}
 	const scheme = `${found[1]}:`;
 	const host = found[3]?.replace(/:\d+$/, "") ?? "";
-	return key.protocol === scheme && (host === key.hostname || host.endsWith(`.${key.hostname}`));
+	if (key.protocol !== scheme) return false;
+	return host === key.hostname || host.endsWith(`.${key.hostname}`) || (found[2] !== undefined && key.hostname.endsWith(`.${host}`));
 }
 
 /** The tool or area key a grant names; a site grant names none. */
@@ -89,7 +90,7 @@ export function grantsOf(matches: readonly string[], tools: readonly WebMcpToolV
 	return grants.filter((grant) => {
 		if (!matches.some((pattern) => siteCoversPattern(grant.site, pattern))) return false;
 		const key = grantTool(grant);
-		if (key === undefined) return tools.length > 0;
+		if (key === undefined) return true;
 		const area = key.startsWith("area:") ? key.slice("area:".length) : undefined;
 		return tools.some((tool) => (area === undefined ? tool.name === key : tool.area === area));
 	});

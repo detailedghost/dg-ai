@@ -84,6 +84,10 @@ describe("siteCoversPattern", () => {
 		["https://outlook.live.com.mcas.ms", "https://outlook.live.com.mcas.ms/*", true],
 		["https://outlook.live.com.mcas.ms", "https://outlook.office.com.mcas.ms/*", false],
 		["https://live.com:8443", "https://outlook.live.com/*", true],
+		["https://outlook.office.com.mcas.ms", "https://*.office.com.mcas.ms/*", true],
+		["https://outlook.office.com.mcas.ms", "https://office.com.mcas.ms/*", false],
+		["https://example.co.uk", "https://*.co.uk/*", true],
+		["https://example.co.uk", "https://co.uk/*", false],
 	])("site %s against %s is %s", (site, pattern, expected) => {
 		expect(siteCoversPattern(site, pattern)).toBe(expected);
 	});
@@ -107,8 +111,13 @@ describe("grantsOf", () => {
 		expect(grantsOf(thirdParty.matches, [], [site])).toEqual([]);
 	});
 
-	it("keeps no grant for a script with no tools", () => {
+	it("keeps no tool grant for a script with no tools", () => {
 		expect(grantsOf(thirdParty.matches, [], [mailArea, move])).toEqual([]);
+	});
+
+	it("keeps a site grant on a script whose code declares no tool names", () => {
+		const site: WebMcpGrantView = { kind: "site", scope: "all", site: "https://notion.so", phi: false, expiresAt: 1 };
+		expect(grantsOf(thirdParty.matches, [], [site])).toEqual([site]);
 	});
 });
 
