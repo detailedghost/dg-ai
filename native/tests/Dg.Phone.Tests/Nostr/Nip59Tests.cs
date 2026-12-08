@@ -2,7 +2,7 @@ using Dg.Phone.Nostr;
 
 namespace Dg.Phone.Tests.Nostr;
 
-public sealed class UnwrapTests
+public sealed class Nip59Tests
 {
     public static TheoryData<string> ValidNames =>
         PhoneFixtures.RowNames(WrapFixtures.UnwrapFile, "valid");
@@ -10,14 +10,18 @@ public sealed class UnwrapTests
     public static TheoryData<string> RejectNames =>
         PhoneFixtures.RowNames(WrapFixtures.UnwrapFile, "reject");
 
+    private static NostrEvent Golden(string array, string name) =>
+        WrapFixtures.Event(
+            PhoneFixtures.Row(WrapFixtures.UnwrapFile, array, name).GetProperty("wrap")
+        );
+
     [Theory]
     [MemberData(nameof(ValidNames))]
     public void Unwrap_ValidGoldenWrap_ReturnsTheRumorNostrToolsProduced(string name)
     {
         var row = PhoneFixtures.Row(WrapFixtures.UnwrapFile, "valid", name);
-        var wrap = WrapFixtures.Event(row.GetProperty("wrap"));
 
-        var result = Nip59.Unwrap(wrap, WrapFixtures.Keys());
+        var result = Nip59.Unwrap(Golden("valid", name), WrapFixtures.Keys());
 
         Assert.Equal(UnwrapRejection.None, result.Rejection);
         Assert.Equal(row.Text("keyId"), result.Key?.Id);
@@ -29,9 +33,8 @@ public sealed class UnwrapTests
     public void Unwrap_InvalidGoldenWrap_RejectsWithTheNamedCause(string name)
     {
         var row = PhoneFixtures.Row(WrapFixtures.UnwrapFile, "reject", name);
-        var wrap = WrapFixtures.Event(row.GetProperty("wrap"));
 
-        var result = Nip59.Unwrap(wrap, WrapFixtures.Keys());
+        var result = Nip59.Unwrap(Golden("reject", name), WrapFixtures.Keys());
 
         Assert.Equal(row.Text("cause"), result.Rejection.ToName());
         Assert.Null(result.Rumor);
@@ -59,8 +62,7 @@ public sealed class UnwrapTests
     [Fact]
     public void PickKey_WrapAddressedToTheSecondKey_ReturnsThatKeyAndNothingElse()
     {
-        var row = PhoneFixtures.Row(WrapFixtures.UnwrapFile, "valid", "chat-to-second-key");
-        var wrap = WrapFixtures.Event(row.GetProperty("wrap"));
+        var wrap = Golden("valid", "chat-to-second-key");
         var keys = WrapFixtures.Keys();
 
         Assert.Equal("work", Nip59.PickKey(wrap, keys)?.Id);
@@ -71,8 +73,7 @@ public sealed class UnwrapTests
     [Fact]
     public void Unwrap_NoHeldKeyMatchesTheTag_RejectsBeforeAnyDecrypt()
     {
-        var row = PhoneFixtures.Row(WrapFixtures.UnwrapFile, "valid", "chat-direct");
-        var wrap = WrapFixtures.Event(row.GetProperty("wrap"));
+        var wrap = Golden("valid", "chat-direct");
         var unusable = new KeyEntry("broken", new string('a', 64), [1, 2, 3]);
 
         var result = Nip59.Unwrap(wrap, [unusable]);
@@ -83,8 +84,7 @@ public sealed class UnwrapTests
     [Fact]
     public void Unwrap_MatchingKeyWithAShortSecret_RejectsWithoutThrowing()
     {
-        var row = PhoneFixtures.Row(WrapFixtures.UnwrapFile, "valid", "chat-direct");
-        var wrap = WrapFixtures.Event(row.GetProperty("wrap"));
+        var wrap = Golden("valid", "chat-direct");
         var held = WrapFixtures.Keys()[0];
 
         var result = Nip59.Unwrap(wrap, [held with { Secret = [1, 2, 3] }]);
@@ -95,8 +95,7 @@ public sealed class UnwrapTests
     [Fact]
     public void Unwrap_NullArguments_Throw()
     {
-        var row = PhoneFixtures.Row(WrapFixtures.UnwrapFile, "valid", "chat-direct");
-        var wrap = WrapFixtures.Event(row.GetProperty("wrap"));
+        var wrap = Golden("valid", "chat-direct");
 
         Assert.Throws<ArgumentNullException>(() => Nip59.Unwrap(null!, WrapFixtures.Keys()));
         Assert.Throws<ArgumentNullException>(() => Nip59.Unwrap(wrap, null!));

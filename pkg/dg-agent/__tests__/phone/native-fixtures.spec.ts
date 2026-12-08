@@ -65,8 +65,7 @@ describe("native wrap fixtures: reject rows", () => {
 		it(`${row.name} is dropped as "${row.dropReason}"`, () => {
 			const result = classifyIncoming(row.wrap, keys, gate(), 1_800_000_000);
 
-			expect(outcomeOf(result)).toBe(`drop: ${row.dropReason}`);
-			if ("drop" in result) expect(result.drop.id).toBe(row.wrap.id);
+			expect(result).toMatchObject({ drop: { id: row.wrap.id, reason: row.dropReason } });
 		});
 	}
 

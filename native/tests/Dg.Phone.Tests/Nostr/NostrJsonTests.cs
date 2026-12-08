@@ -194,17 +194,34 @@ public sealed class NostrJsonTests
         Assert.False(NostrJson.TryParse(json, out _));
     }
 
-    [Theory]
-    [InlineData("id")]
-    [InlineData("sig")]
-    public void TryParse_MissingOrNonStringIdAndSig_ReadAsNull(string field)
+    [Fact]
+    public void TryParse_MissingId_ReadsNullIdAndKeepsSig()
     {
-        foreach (var json in new[] { Event(omit: field), Event(overrides: $"\"{field}\":5") })
-        {
-            var parsed = Read(json);
+        var parsed = Read(Event(omit: "id"));
 
-            Assert.Null(field == "id" ? parsed.Id : parsed.Sig);
-        }
+        Assert.Null(parsed.Id);
+        Assert.Equal("ef", parsed.Sig);
+    }
+
+    [Fact]
+    public void TryParse_MissingSig_ReadsNullSigAndKeepsId()
+    {
+        var parsed = Read(Event(omit: "sig"));
+
+        Assert.Null(parsed.Sig);
+        Assert.Equal("cd", parsed.Id);
+    }
+
+    [Fact]
+    public void TryParse_NonStringId_ReadsNullId()
+    {
+        Assert.Null(Read(Event(overrides: "\"id\":5")).Id);
+    }
+
+    [Fact]
+    public void TryParse_NonStringSig_ReadsNullSig()
+    {
+        Assert.Null(Read(Event(overrides: "\"sig\":{\"a\":[1]}")).Sig);
     }
 
     [Fact]
