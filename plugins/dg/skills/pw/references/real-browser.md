@@ -122,7 +122,8 @@ group, until the human hands you a tab from the extension popup.
   browser instead: a read-only `dg_` tool runs at once, a `session` tool asks
   once per session, site and tool (the human can also remember it for 30 days),
   and any other tool asks every time. Stop does not revoke a Web MCP grant; the
-  human revokes those in the toolbar popup.
+  human revokes those in the toolbar popup. To add a script that gives a site
+  `dg_` tools, see `docs/webmcp-scripts.md`.
 - On Outlook on the web (also behind the `.mcas.ms` proxy) `tools` lists mail
   tools (`dg_outlook_list`, `_search`, `_read`, `_draft`, `_reply` and more) and
   calendar tools: `dg_outlook_calendar_list`, `_search` and `_read` read; `_create`

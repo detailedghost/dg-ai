@@ -38,6 +38,9 @@ revoke.
 - pw --ext snapshot, click and the other browser-control verbs still work only
   in the agent's own tab group. They are refused on your other tabs.
 
+To write a script, or to install one from a paste, a file or a link, see
+[Write and install Web MCP scripts](webmcp-scripts.md).
+
 ## Approvals
 
 The pw --ext site allowlist does not gate Web MCP. Each tool has an approval
@@ -181,8 +184,10 @@ The toolbar popup has a "Web MCP grants" section. It lists each active session
 grant (session, site, tool), each shared grant (all sessions, until the
 granting session ends) and each remembered grant (site, tool, expiry date), with a Revoke button per grant and a Revoke all button. Revoke all also clears the plain site allows of every session and the kept group lists, so running agents ask again. A mail area
 grant shows as "mail (list and search)", and a mail-body area grant shows as
-"mail-body (read message bodies)". The Options MCP tab has the same list. Only
-the extension's own popup and Options pages can list or revoke grants.
+"mail-body (read message bodies)". In the Options MCP tab, each script row
+lists the grants for its own tools and sites, with an info button that says in
+plain words what the grant allows, and a Revoke button. Only the extension's
+own popup and Options pages can list or revoke grants.
 
 pw --ext Stop, on the banner or in the toolbar popup, ends browser control
 and the Web MCP calls of that dg session, also `dg mcp` calls on your own

@@ -41,7 +41,7 @@ describe("slim settings page", () => {
 
 		for (const id of [
 			"assetDirectoryPanel",
-			"webmcpScriptsPanel",
+			"webmcpSection",
 			"color",
 			"narration",
 			"voice",
@@ -171,11 +171,11 @@ describe("settings tabs", () => {
 		}
 	});
 
-	it("keeps the Web MCP scripts panel only in the MCP tab", () => {
+	it("keeps the Web MCP section only in the MCP tab", () => {
 		const { document } = tabbedPage();
 		const mcp = document.getElementById("panel-mcp") as Element;
 
-		expect(mcp.querySelector("#webmcpScriptsPanel")).not.toBeNull();
+		expect(mcp.querySelector("#webmcpSection")).not.toBeNull();
 		for (const id of ["color", "assetDirectoryPanel", "narration", "testTts"]) {
 			expect(mcp.querySelector(`#${id}`), id).toBeNull();
 		}
