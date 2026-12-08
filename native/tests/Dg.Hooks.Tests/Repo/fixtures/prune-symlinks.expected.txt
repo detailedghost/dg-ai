@@ -3,6 +3,7 @@
 --- stdout
 --- stderr
 --- calls
+call: stat prune (cwd=)
 --- stamp
 absent
 --- log

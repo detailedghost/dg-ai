@@ -26,7 +26,7 @@ exists.
 | `pr-prose` | PreToolUse | Bash | `claude`, `codex`, `opencode` | Blocks a PR or MR body that does not read as plain English. |
 | `pr-confirm` | PreToolUse | Bash | `claude` | Asks before a PR or MR is created. Codex reports an `ask` decision as a hook failure and runs the command anyway, so this hook is Claude only. |
 | `spec-plan-lint` | PostToolUse | Edit, Write, MultiEdit | `claude`, `codex`, `opencode` | Validates a spec `plan.md` after it is written. |
-| `daily-prune` | SessionStart | none | `claude`, `codex` | Once a day, removes scratch and state past TTL and merged clean worktrees. |
+| `daily-prune` | SessionStart | none | `claude`, `codex` | Once a day, removes scratch and state past TTL, stat ledger rows older than 30 days, and merged clean worktrees. |
 
 | `strip-ai-coauthors` | git `commit-msg` | none | git | Removes AI `Co-Authored-By` trailers (Claude, Codex, Grok, Copilot, Gemini, and similar) from commit messages. Setting `enabled`: `on` or `off`, default `off`. |
 

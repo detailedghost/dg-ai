@@ -172,7 +172,7 @@ function tree(root: string): string[] {
 function scripted(rules: Rule[], calls: string[], root: string): CommandRunner {
 	return async (argv, opts) => {
 		const from = argv.findIndex(
-			(a, k) => k > 0 && (a === "spec" || a === "worktree"),
+			(a, k) => k > 0 && (a === "spec" || a === "worktree" || a === "stat"),
 		);
 		const tail = argv.slice(from);
 		calls.push(`call: ${tail.join(" ")} (cwd=${opts?.cwd ?? ""})`.replaceAll(root, "<ROOT>"));

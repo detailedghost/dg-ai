@@ -81,9 +81,9 @@ internal static partial class WorktreePruner
         }
     }
 
-    private static string LastLine(string stderr)
+    internal static string LastLine(string text)
     {
-        var text = stderr.Trim();
+        text = text.Trim();
         return Ansi().Replace(text[(text.LastIndexOf('\n') + 1)..], "");
     }
 

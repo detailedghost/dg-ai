@@ -55,6 +55,7 @@ internal sealed class DailyPruneJob(
                 return ValueTask.CompletedTask;
             }
         );
+        await Phase(ctx, "stat prune", () => PruneStatLedgerAsync(ctx, runner, ct));
         await Phase(ctx, "worktree prune", () => WorktreePruner.PruneAsync(worktreeRoot, ctx, runner, ct));
         await Phase(
             ctx,
@@ -74,6 +75,24 @@ internal sealed class DailyPruneJob(
         var logDir = Path.Join(scratch, "hooks");
         Directory.CreateDirectory(logDir);
         await File.WriteAllTextAsync(Path.Join(logDir, "daily-prune.log"), $"{string.Join('\n', lines)}\n", ct);
+    }
+
+    private static async ValueTask PruneStatLedgerAsync(PruneContext ctx, ICommandRunner runner, CancellationToken ct)
+    {
+        if (ctx.DryRun)
+        {
+            ctx.Log("would prune stat ledger");
+            return;
+        }
+        var result = await runner.RunAsync(SelfCommand.Of("stat", "prune"), null, ct);
+        if (result.Status != 0)
+        {
+            ctx.Log($"stat prune failed: {WorktreePruner.LastLine(result.Stderr)}");
+            return;
+        }
+        var summary = WorktreePruner.LastLine(result.Stdout);
+        if (summary.Length > 0)
+            ctx.Log(summary);
     }
 
     private static async ValueTask Phase(PruneContext ctx, string name, Func<ValueTask> work)

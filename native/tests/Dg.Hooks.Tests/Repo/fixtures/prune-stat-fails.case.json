@@ -1,0 +1,22 @@
+{
+  "hook": "daily-prune",
+  "args": [
+    "--now"
+  ],
+  "entries": [
+    {
+      "path": "state/stat/stat.db",
+      "ageDays": 1
+    }
+  ],
+  "runner": [
+    {
+      "match": [
+        "stat",
+        "prune"
+      ],
+      "status": 1,
+      "stderr": "first\nlast \u001b[1mline\u001b[0m\n"
+    }
+  ]
+}

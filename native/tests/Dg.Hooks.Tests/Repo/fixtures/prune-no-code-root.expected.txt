@@ -3,6 +3,7 @@
 --- stdout
 --- stderr
 --- calls
+call: stat prune (cwd=)
 call: worktree prune (cwd=<ROOT>/code/alpha)
 call: worktree remove dirty-one (cwd=<ROOT>/code/alpha)
 call: worktree remove merged-clean (cwd=<ROOT>/code/alpha)

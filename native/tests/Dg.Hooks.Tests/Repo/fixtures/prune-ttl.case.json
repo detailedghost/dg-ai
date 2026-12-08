@@ -107,6 +107,18 @@
     {
       "path": "state/empty-tool/aaaaaaaa/old.txt",
       "ageDays": 50
+    },
+    {
+      "path": "state/stat/stat.db",
+      "ageDays": 90
+    },
+    {
+      "path": "state/stat/stat.db-wal",
+      "ageDays": 90
+    },
+    {
+      "path": "state/stat/aaaaaaaa/checklist.md",
+      "ageDays": 90
     }
   ]
 }
