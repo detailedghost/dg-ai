@@ -1,0 +1,123 @@
+{
+	"source": "ids from nostr-tools getEventHash; signatures from @noble/curves schnorr with fixed aux",
+	"secretKey": "ca297d871f8b0fc3a941538acb6726eee79c615443bc550f2c4be54a9869fdba",
+	"events": [
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700000000,
+			"kind": 1,
+			"tags": [],
+			"content": "",
+			"id": "7788d106a46208f9e721198e3a1a301ba9e733c1bc13f30b107e8ddbc030f337",
+			"sig": "efd16dd4358912c7f470911bcc4bf6a238266a3843c4e5c87629787521c3d49af2c4e77842d090a0d4df4093e29c5f9784459898689cb2c9b3b9951ba24ddf04"
+		},
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700007919,
+			"kind": 14,
+			"tags": [
+				[
+					"p",
+					"1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0"
+				]
+			],
+			"content": "plain",
+			"id": "be9f4f08c3a83c3cd0a7d51d3179bb4a6455d8fcaed6bb42c26ea2c4c3faba4c",
+			"sig": "a239ed7fd81535a568b921b6bc216e1631737058512ba82880284ed4871c46659cdba9ebe20026bd8596751e31a74f254c691c1391358045fe4efd86e1af995e"
+		},
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700015838,
+			"kind": 1059,
+			"tags": [
+				[
+					"e",
+					"xxxxxxxxxx",
+					"wss://relay.example",
+					"root"
+				],
+				[
+					"t",
+					"tag \"q\"  "
+				]
+			],
+			"content": "with \"quotes\" and \\ backslash",
+			"id": "ce2140cd739890c7565187376dc73c454a7eaa52887cb64ffc089f0b8c10540a",
+			"sig": "4c240adadd24ecbdac806378dbf4208885eef54142eec45d5e1ea220af6328749080fe51f5b2eb9a73bbb991ca7300686d34ebc8b02c03596d734457da764f43"
+		},
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700023757,
+			"kind": 1,
+			"tags": [
+				[]
+			],
+			"content": "tab\there\nnewline\rreturn\bbackspace\fformfeed",
+			"id": "0e5b42eb979d3c5d62f3281626c34cba0ae5dd4d9bb7850f22a6bc852232516f",
+			"sig": "63d72e3e7d96cfe7f299ababeebc9d44b1157914e9ac0a06595d16d2156ae683933c3f19cde3921bef339052e092d4346f4a87bd2a8a105899aa68e95eed9f16"
+		},
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700031676,
+			"kind": 14,
+			"tags": [],
+			"content": "control\u0000\u0001\u001f",
+			"id": "382669e3f2105b100a5dffa6985a9dc2ba7d25245b2f6d1ea819d233dfeddb60",
+			"sig": "08692c9f0109a33397c0fb5c6d0e9fee9b119ffd8ad6e05897fd79f07e79798b644e8a1e639a3709bb26022ed13ea6761fd6cf98803f597f32bf3ae2045aec79"
+		},
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700039595,
+			"kind": 1059,
+			"tags": [
+				[
+					"p",
+					"1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0"
+				]
+			],
+			"content": "line separator paragraph",
+			"id": "8fe8cf367b244f4a40fefd7c88c2fe8a2a0d749106e128ec3b34278bb5de056a",
+			"sig": "ae57465dbd31601ede5c12906b2f18e986f76be67db3e747bed4f76eb5c07c997e0a1880a74b27ece049d727743f310dedfd7a707d872e0fdc17ce9c179202d9"
+		},
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700047514,
+			"kind": 1,
+			"tags": [
+				[
+					"e",
+					"xxxxxxxxxx",
+					"wss://relay.example",
+					"root"
+				],
+				[
+					"t",
+					"tag \"q\"  "
+				]
+			],
+			"content": "<script>alert('&')</script> /slash/",
+			"id": "2864f97425d9f414ebcb29e768d1ffd1259762609c51f9fa0eceba85c5568f96",
+			"sig": "637b7a2dcaeca5387742c1e44781f96850c4dab7d6771af480fa98cfb66404348a07d709978fce6cdee737cef62b441b9572a19d38b25eea6a7d57a1e468f7b9"
+		},
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700055433,
+			"kind": 14,
+			"tags": [
+				[]
+			],
+			"content": "café こんにちは 💩 👨‍👩",
+			"id": "c201ac06f197e3b382545ffe8a644225b179c43f80364ea0103c087dd57d0b22",
+			"sig": "06dc5c9e235a6afc2552be11ff6b73bfda404afbda6c93103d91dc8d731c1f6a05265c2b272535a8af38c3cf0171360b7636513696049df88d33f9cfeb8a7e72"
+		},
+		{
+			"pubkey": "1c3aaefae4575a11f659fe698f03114af5dca269450dcdfc45127524fdab56a0",
+			"created_at": 1700063352,
+			"kind": 1059,
+			"tags": [],
+			"content": "{\"nested\":[1,2,3],\"k\":\"v\"}",
+			"id": "310152c9c6bc93f133cfc23c9bed75881779e084e1297ed913197739a22f77c2",
+			"sig": "046c89d353398aeea1a942aa2f331f16f1b2585ff0548457188b20c43ed382a3e5e850b8d426c73566db5fda791ea8e0e4017258e93ab94695b4d5bebbf3ccda"
+		}
+	]
+}

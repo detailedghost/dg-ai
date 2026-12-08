@@ -1,0 +1,23 @@
+{
+	"source": "nostr-tools nip19",
+	"keys": [
+		{
+			"secretKey": "370030707d04202da987acfc72af2fd49980d5dd95283be1909c6620edc11eea",
+			"publicKey": "e8452fd79414e0ccc3907b3c13e289e1a0239c49df84af129159671accd7c811",
+			"nsec": "nsec1xuqrquraqsszm2v84n789te06jvcp4waj55rhcvsn3nzpmwprm4q7v3ggr",
+			"npub": "npub1apzjl4u5znsvesus0v7p8c5fuxsz88zfm7z27y53t9n34nxheqgsldtam5"
+		},
+		{
+			"secretKey": "75f2935a0feedcc9a1ed1e94a74bd5a097dd6ca3bc444d7ab2f921a2cdf2b653",
+			"publicKey": "b00816d6dbb8f1dc705978fa2ebcaea6a27f5cf0b9815937027da865fe749637",
+			"nsec": "nsec1whefxks0amwvng0dr622wj745zta6m9rh3zy674jlys69n0jkefsxk5ds5",
+			"npub": "npub1kqypd4kmhrcacuze0raza09w56387h8shxq4jdcz0k5xtln5jcmsgc0sjj"
+		},
+		{
+			"secretKey": "43e58f4d7671ec318ec68e78446fad63fb31a1c33e27320f3b39abd9e3cb8a74",
+			"publicKey": "166b6f9fbbba39d0560ae6a0c66911a07c94ff9e3ed35fb4645d5cb24666e57d",
+			"nsec": "nsec1g0jc7ntkw8krrrkx3euygmadv0anrgwr8cnnyrem8x4anc7t3f6qf6k42s",
+			"npub": "npub1ze4kl8amhguaq4s2u6svv6g35p7fflu78mf4ldryt4wty3nxu47sh4l325"
+		}
+	]
+}

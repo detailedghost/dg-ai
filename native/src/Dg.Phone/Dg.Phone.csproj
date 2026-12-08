@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dg.Phone.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="NBitcoin.Secp256k1" />
+  </ItemGroup>
+</Project>
