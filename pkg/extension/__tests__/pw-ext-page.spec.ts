@@ -829,21 +829,137 @@ describe("upload", () => {
 		expect(events).toEqual(["input", "change"]);
 	});
 
+	it.each([`<input id="f" type="file" disabled>`, `<button id="f" disabled>x</button>`])(
+		"refuses a disabled target: %s",
+		(html) => {
+			page(html);
+			expect(
+				pwExtPageAction({ kind: "upload", target: "#f", base64: "aGk=", fileName: "a.txt", fileType: "text/plain" }),
+			).toEqual({ error: expect.stringContaining("disabled") });
+		},
+	);
+
+	it("drops the file on a target without a file input, so a drop zone around it receives it", () => {
+		page(`<div id="zone"><button id="b">Paste, drop, or click to add files</button></div>`);
+		const seen: string[] = [];
+		let dropped: string | undefined;
+		for (const type of ["dragenter", "dragover", "drop"])
+			el<HTMLElement>("#zone").addEventListener(type, (event) => {
+				seen.push(type);
+				if (type === "drop") dropped = (event as DragEvent).dataTransfer?.files[0]?.name;
+			});
+		const result = pwExtPageAction({
+			kind: "upload",
+			target: "#b",
+			base64: Buffer.from("hello").toString("base64"),
+			fileName: "clip.mp4",
+			fileType: "video/mp4",
+		});
+		expect(result).toEqual({ detail: expect.stringContaining("dropped clip.mp4") });
+		expect(seen).toEqual(["dragenter", "dragover", "drop"]);
+		expect(dropped).toBe("clip.mp4");
+	});
+
+	it("pastes the file into a textarea and does not also drop it", () => {
+		page(`<textarea id="t" aria-label="Comment"></textarea>`);
+		const seen: string[] = [];
+		let pasted: string | undefined;
+		for (const type of ["dragenter", "dragover", "drop", "paste"])
+			el<HTMLElement>("#t").addEventListener(type, (event) => {
+				seen.push(type);
+				if (type === "paste") pasted = (event as ClipboardEvent).clipboardData?.files[0]?.name;
+			});
+		const result = pwExtPageAction({
+			kind: "upload",
+			target: "#t",
+			base64: Buffer.from("hello").toString("base64"),
+			fileName: "clip.mp4",
+			fileType: "video/mp4",
+		});
+		expect(result).toEqual({ detail: expect.stringContaining("pasted clip.mp4") });
+		expect(seen).toEqual(["paste"]);
+		expect(pasted).toBe("clip.mp4");
+	});
+
+	it("finds the target of an upload by a getBy locator", () => {
+		page(`<div id="zone"><button>Add files</button><button>Other</button></div>`);
+		let dropped = false;
+		el<HTMLElement>("#zone").addEventListener("drop", () => (dropped = true));
+		const result = pwExtPageAction({
+			kind: "upload",
+			target: "getByRole('button', { name: 'Add files' })",
+			base64: "aGk=",
+			fileName: "a.txt",
+			fileType: "text/plain",
+		});
+		expect(result).toEqual({ detail: expect.stringContaining("dropped a.txt") });
+		expect(dropped).toBe(true);
+	});
+});
+
+describe("getBy locators", () => {
+	const count = (target: string) => pwExtPageAction({ kind: "count", target }) as { detail?: string; error?: string };
+
+	beforeEach(() => {
+		page(`
+			<label for="e">Email</label><input id="e" placeholder="you@here" data-testid="mail">
+			<span title="Close it">x</span><button>Save draft</button>
+			<button>Save</button>
+			<img alt="Logo mark" src="x.png">
+			<p>Hello <b>world</b></p>
+		`);
+	});
+
+	it("matches by role and name, as a substring unless exact", () => {
+		expect(count("getByRole('button', { name: 'Save' })").detail).toContain("matches 2 elements");
+		expect(count("getByRole('button', { name: 'Save', exact: true })").detail).toContain("matches 1 element\n");
+		expect(count('getByRole("button")').detail).toContain("matches 2 elements");
+	});
+
 	it.each([
-		`<input id="f" type="text">`,
-		`<button id="f">x</button>`,
-		`<input id="f" type="file" disabled>`,
-	])("refuses a target that is not an enabled file input: %s", (html) => {
-		page(html);
-		expect(
-			pwExtPageAction({
-				kind: "upload",
-				target: "#f",
-				base64: "aGk=",
-				fileName: "a.txt",
-				fileType: "text/plain",
-			}),
-		).toEqual({ error: expect.stringContaining("file input") });
+		["getByLabel('Email')", 1],
+		["getByPlaceholder('you@')", 1],
+		["getByAltText('logo')", 1],
+		["getByTitle('Close')", 1],
+		["getByTestId('mail')", 1],
+		["getByTestId('mai')", 0],
+		["getByText('world')", 1],
+		["getByText('Save', { exact: true })", 1],
+	])("%s matches %i", (target, matches) => {
+		expect(count(target).detail?.split("\n")[0]).toMatch(new RegExp(`matches ${matches} element`));
+	});
+
+	it("narrows with first, last and nth", () => {
+		expect(count("getByRole('button').first()").detail).toContain("Save draft");
+		expect(count("getByRole('button').last()").detail).toContain('button "Save"');
+		expect(count("getByRole('button').nth(1)").detail).toContain('button "Save"');
+	});
+
+	it("names an unsupported locator instead of treating it as CSS", () => {
+		expect(count("getByRole(foo)").error).toContain("not a supported getBy locator");
+		expect(count("getByNothing('x')").error).toContain("not a supported getBy locator");
+	});
+});
+
+describe("snapshot failure", () => {
+	it("names the page error when the walk throws", () => {
+		page("<button>Go</button>");
+		Object.defineProperty(window.document.body, "children", {
+			get() {
+				throw new TypeError("boom");
+			},
+		});
+		expect(pwExtPageAction({ kind: "snapshot" })).toEqual({
+			error: expect.stringContaining("TypeError: boom"),
+		});
+	});
+
+	it("survives a form whose input named id hides the id of the form", () => {
+		page(`<form id="f"><input name="id" aria-label="Key"><button>Go</button></form>`);
+		Object.defineProperty(el<HTMLElement>("#f"), "id", { value: {} });
+		const result = pwExtPageAction({ kind: "snapshot" });
+		if (!("tree" in result)) throw new Error(JSON.stringify(result));
+		expect(result.tree).toContain('- button "Go"');
 	});
 });
 

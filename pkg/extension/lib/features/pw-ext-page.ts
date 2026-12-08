@@ -190,9 +190,10 @@ export function pwExtPageAction(
 				.join(" ");
 		const aria = el.getAttribute("aria-label");
 		if (aria) return aria;
-		if (el.id) {
+		const ownId = el.getAttribute("id");
+		if (ownId) {
 			const label = doc.querySelector(
-				`label[for="${el.id.replace(/["\\]/g, "\\$&")}"]`,
+				`label[for="${ownId.replace(/["\\]/g, "\\$&")}"]`,
 			);
 			if (label) return safeText(label);
 		}
@@ -433,7 +434,53 @@ export function pwExtPageAction(
 			node.shadowRoot ? [...Array.from(node.shadowRoot.querySelectorAll("*")), ...shadowElements(node.shadowRoot)] : [],
 		);
 
+	const GET_BY = /^getBy(Role|Text|Label|Placeholder|AltText|Title|TestId)\(\s*(['"])((?:\\.|(?!\2).)*)\2\s*(?:,\s*\{([^{}]*)\}\s*)?\)(?:\.(first|last)\(\)|\.nth\((\d+)\))?$/;
+
+	const byLocator = (target: string): Element[] | undefined => {
+		const parsed = GET_BY.exec(target.trim());
+		if (!parsed) return undefined;
+		const [, kind, , rawValue, options = "", edge, nth] = parsed;
+		const value = (rawValue as string).replace(/\\(.)/g, "$1");
+		const nameOption = /\bname\s*:\s*(['"])((?:\\.|(?!\1).)*)\1/.exec(options)?.[2]?.replace(/\\(.)/g, "$1");
+		const exact = /\bexact\s*:\s*true\b/.test(options);
+		const norm = (text: string): string => text.replace(/\s+/g, " ").trim();
+		const matches = (text: string | null | undefined, wanted: string): boolean => {
+			if (text === null || text === undefined) return false;
+			return exact ? norm(text) === norm(wanted) : norm(text).toLowerCase().includes(norm(wanted).toLowerCase());
+		};
+		const all = [...Array.from(doc.querySelectorAll("*")), ...shadowElements(doc)];
+		const found = all.filter((el) => {
+			switch (kind) {
+				case "Role": {
+					if (role(el) !== value || hidden(el)) return false;
+					return nameOption === undefined || matches(name(el, value), nameOption);
+				}
+				case "Label":
+					return el.tagName !== "LABEL" && matches(labelText(el), value);
+				case "Placeholder":
+					return matches(el.getAttribute("placeholder"), value);
+				case "AltText":
+					return matches(el.getAttribute("alt"), value);
+				case "Title":
+					return matches(el.getAttribute("title"), value);
+				case "TestId":
+					return el.getAttribute("data-testid") === value;
+				default:
+					return !SKIP_TAGS.has(el.tagName) && matches(el.textContent, value) && matches(safeText(el), value);
+			}
+		});
+		const narrowed = kind === "Text" ? found.filter((el) => !found.some((other) => other !== el && el.contains(other))) : found;
+		if (edge === "first") return narrowed.slice(0, 1);
+		if (edge === "last") return narrowed.slice(-1);
+		if (nth !== undefined) return narrowed.slice(Number(nth), Number(nth) + 1);
+		return narrowed;
+	};
+
 	const candidates = (target: string): Element[] | string => {
+		if (target.startsWith("getBy")) {
+			const found = byLocator(target);
+			return found ?? `${target} is not a supported getBy locator. Use getByRole, getByText, getByLabel, getByPlaceholder, getByAltText, getByTitle or getByTestId with a quoted string, then optionally .first(), .last() or .nth(n).`;
+		}
 		if (/^e\d+$/.test(target)) {
 			const found = (win[REFS] as Map<string, Element> | undefined)?.get(target);
 			if (!found || !found.isConnected)
@@ -742,19 +789,34 @@ export function pwExtPageAction(
 	): PwExtPageResult => {
 		const el = resolve(target);
 		if (typeof el === "string") return { error: el };
-		const input = el as HTMLInputElement;
-		if (el.tagName !== "INPUT" || input.type.toLowerCase() !== "file" || input.disabled)
-			return { error: `${describe(el)} is not an enabled file input.` };
+		if ((el as HTMLInputElement).disabled) return { error: `${describe(el)} is disabled.` };
 		const binary = atob(base64);
 		const bytes = new Uint8Array(binary.length);
 		for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 		const scope = win as unknown as typeof globalThis;
 		const transfer = new scope.DataTransfer();
 		transfer.items.add(new scope.File([bytes], fileName, { type: fileType }));
-		input.files = transfer.files;
-		input.dispatchEvent(new scope.Event("input", { bubbles: true }));
-		input.dispatchEvent(new scope.Event("change", { bubbles: true }));
-		return { detail: `uploaded ${fileName} to ${describe(el)}` };
+		const input = el as HTMLInputElement;
+		if (el.tagName === "INPUT" && input.type.toLowerCase() === "file") {
+			input.files = transfer.files;
+			input.dispatchEvent(new scope.Event("input", { bubbles: true }));
+			input.dispatchEvent(new scope.Event("change", { bubbles: true }));
+			return { detail: `uploaded ${fileName} to ${describe(el)}` };
+		}
+		const editable = el.matches("textarea,input,[contenteditable='true'],[role='textbox']");
+		if (editable) {
+			el.dispatchEvent(
+				new scope.ClipboardEvent("paste", { bubbles: true, cancelable: true, composed: true, clipboardData: transfer }),
+			);
+			return { detail: `pasted ${fileName} into ${describe(el)}` };
+		}
+		(el as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+		for (const type of ["dragenter", "dragover", "drop"]) {
+			const event = new scope.DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer: transfer });
+			if (!event.dataTransfer) Object.defineProperty(event, "dataTransfer", { value: transfer });
+			el.dispatchEvent(event);
+		}
+		return { detail: `dropped ${fileName} on ${describe(el)}` };
 	};
 
 	const FOCUSABLE = "a[href],button,input,select,textarea,summary,iframe,[contenteditable='true'],[tabindex]";
@@ -1067,6 +1129,14 @@ export function pwExtPageAction(
 				return consoleCapture();
 		}
 	};
-	const outcome = run();
-	return outcome instanceof Promise ? outcome.then(sanitize) : sanitize(outcome);
+	const failure = (error: unknown): PwExtPageResult =>
+		sanitize({
+			error: `The page script threw ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}. Nothing more ran.`,
+		});
+	try {
+		const outcome = run();
+		return outcome instanceof Promise ? outcome.then(sanitize, failure) : sanitize(outcome);
+	} catch (error) {
+		return failure(error);
+	}
 }

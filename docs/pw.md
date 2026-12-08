@@ -146,7 +146,7 @@ Three ways remove a kept group:
 | `selection` | read | Selected text |
 | `console` | read | Errors, and console warnings and errors after the first call |
 | `tools` | read | Web MCP bridge: WebMCP tools the page exposes: name, description, input schema |
-| `count <ref or selector>` | read | How many elements match, with tag, type, id and name for each. An id or name that looks like a generated id shows as `[redacted]`. Test a selector with it before `click`, `fill` or `upload` |
+| `count <ref or selector>` | read | How many elements match, with tag, type, id and name for each. An id or name that looks like a generated id shows as `[redacted]`. Test a selector with it before `click`, `fill` or `upload`. A target can also be `getByRole`, `getByText`, `getByLabel`, `getByPlaceholder`, `getByAltText`, `getByTitle` or `getByTestId` with a quoted string and optional `.first()`, `.last()` or `.nth(n)` |
 | `storage [local\|session] [--keys] [--key <k>] [--values]` | read | Keys of the page's localStorage or sessionStorage with type, length and JSON key structure. `--values` shows values after the site Allow; tokens and secrets stay masked |
 | `fetch <path\|url> [--method M] [--json <body>\|--body-stdin] [--header Name:Value]... [--auth page] [--values]` | write | Sends one request from the agent tab to its own origin with the page's cookies. Output has the response shape like `network`. `--auth page` adds the page's own sign-in headers, which the agent never sees |
 | `credential save <name> --from cookie:<n>\|header:<n>\|local:<k>\|session:<k> [--path a.b]` | write | Copies one sign-in value of the site into the dg credential store as `pw/<site>/<name>`. The value is never shown. Use it with `dg credentials exec` |
@@ -166,7 +166,7 @@ Three ways remove a kept group:
 | `click`, `dblclick`, `hover` with `--trusted --at <x>,<y>`; `mousewheel <dx> <dy> --trusted --at <x>,<y>` | write | Aims real input at a point instead of an element, in CSS pixels of the top viewport, for a control the page draws with no addressable element. `--at` needs `--trusted` and takes no ref or selector. The reply names what is at the point (tag, id, role and label only). A point outside the viewport, or over an iframe, frame, object or embed, is refused, and so is the untargeted wheel when its point is over one. The point is tested again before every command. `screenshot` prints the scale between its image pixels and these CSS pixels |
 | `trusted --off` | write | Ends the trusted-input approvals of the tab group |
 | `unmask [--minutes N]` | write | Asks you for a time-boxed unmask of the selected tab's origin. `N` is 1 to 60, default 15. `unmask --off` ends it |
-| `upload <ref or selector> <file>` | write | Sets one file on a file input |
+| `upload <ref or selector> <file>` | write | Sets one file on a file input. On a drop zone or a text field it drops or pastes the file instead |
 | `call <tool> <json-args>` | write | Web MCP bridge: runs one WebMCP tool of the page under Web MCP approvals |
 | `dialog` | write | Shows the page's last `alert`, `confirm` or `prompt`, how it was answered, and the answer set for the next one |
 | `dialog accept [--text <answer>]` | write | Accepts the next dialog on the page. `--text` is the answer a `prompt` gets |
