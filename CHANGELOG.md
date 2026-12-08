@@ -1,5 +1,16 @@
 # Changelog
 
+## v9.9.0 (2026-12-08)
+
+### Features
+
+- feat(clockout): add /dg:clockout weekly timesheet skill and dg clockout CLI ([#281](https://github.com/detailedghost/dg-ai/pull/281))
+
+### Fixes
+
+- fix(pw): recognize the dg-core daemon command line ([#293](https://github.com/detailedghost/dg-ai/pull/293))
+- fix(extension): upload to drop zones and accept getBy targets in pw --ext ([#292](https://github.com/detailedghost/dg-ai/pull/292))
+
 ## v9.8.0 (2026-12-08)
 
 ### Features
