@@ -12,3 +12,5 @@
 - [2026-12-04] wl-copy and xclip fork a holder that keeps the pipes open, so run them through runCapture, which returns on exit, never on pipe close.
 - [2026-12-07] agentIdentity is the routing and group-key name; friendlyName is the per-session display name. Show agentDisplayName(x) to people and never key storage on it.
 - [2026-12-07] A new daemon schema step breaks any spec that opens "CURRENT_SCHEMA_VERSION - 1"; pin the step number a spec is about.
+- [2026-12-08] nostr-tools unwrapEvent checks the wrap kind, the seal kind, id and signature, and rumor.pubkey equals seal.pubkey; it never checks the wrap signature or the rumor id. Nip59.Unwrap in C# does the same; the wrap signature check belongs to the relay layer.
+- [2026-12-08] A C# builder that draws random keys and nonces needs an internal overload that takes fixed seeds. scripts/phone-fixtures.ts replays the nostr-tools steps with the same seeds, so a C# test compares bytes with the golden wrap.

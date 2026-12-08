@@ -5,7 +5,7 @@ public sealed class EventIdTests
     [Fact]
     public void Compute_FixtureEvents_MatchNostrToolsAndVerifySignature()
     {
-        using var document = PhoneFixtures.Load("events.json");
+        using var document = PhoneFixtures.Load("nip44/events.json");
         foreach (var row in document.RootElement.GetProperty("events").EnumerateArray())
         {
             var tags = row.GetProperty("tags")

@@ -34,7 +34,7 @@ public sealed class ChaCha20Tests
     [Fact]
     public void Xor_AllFixtureCases_MatchNobleCiphers()
     {
-        using var document = PhoneFixtures.Load("chacha20.json");
+        using var document = PhoneFixtures.Load("nip44/chacha20.json");
         foreach (var row in document.RootElement.GetProperty("cases").EnumerateArray())
         {
             var plaintext = row.Bytes("plaintext");

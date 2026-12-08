@@ -33,7 +33,19 @@ public static class EventId
         var builder = new StringBuilder(content.Length + 128);
         builder.Append("[0,");
         AppendString(builder, pubkey);
-        builder.Append(',').Append(createdAt).Append(',').Append(kind).Append(",[");
+        builder.Append(',').Append(createdAt).Append(',').Append(kind).Append(',');
+        AppendTags(builder, tags);
+        builder.Append(',');
+        AppendString(builder, content);
+        return builder.Append(']').ToString();
+    }
+
+    internal static void AppendTags(
+        StringBuilder builder,
+        IReadOnlyList<IReadOnlyList<string>> tags
+    )
+    {
+        builder.Append('[');
         for (var i = 0; i < tags.Count; i++)
         {
             if (i > 0)
@@ -48,12 +60,10 @@ public static class EventId
             }
             builder.Append(']');
         }
-        builder.Append("],");
-        AppendString(builder, content);
-        return builder.Append(']').ToString();
+        builder.Append(']');
     }
 
-    private static void AppendString(StringBuilder builder, string value)
+    internal static void AppendString(StringBuilder builder, string value)
     {
         builder.Append('"');
         for (var i = 0; i < value.Length; i++)

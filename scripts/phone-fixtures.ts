@@ -1,14 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { chacha20 } from "@noble/ciphers/chacha.js";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { expand } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
-import { getEventHash, getPublicKey, nip19, nip44 } from "nostr-tools";
+import { getEventHash, getPublicKey, nip17, nip19, nip44 } from "nostr-tools";
 
-export const FIXTURE_DIR = join(import.meta.dir, "..", "pkg", "common", "fixtures", "phone", "nip44");
+export const FIXTURE_DIR = join(import.meta.dir, "..", "pkg", "common", "fixtures", "phone");
 
 const seed = (label: string): Uint8Array => sha256(utf8ToBytes(label));
 const hex = (label: string): string => bytesToHex(seed(label));
@@ -419,14 +419,399 @@ function bech32Vectors() {
 	};
 }
 
+type Tags = string[][];
+type Draft = { kind: number; content: string; tags: Tags };
+type SignedEvent = { kind: number; content: string; created_at: number; tags: Tags; pubkey: string; id: string; sig: string };
+type Seeds = {
+	wrapSecret: string;
+	sealNonce: string;
+	sealAux: string;
+	wrapNonce: string;
+	wrapAux: string;
+	rumorAt: number;
+	sealAt: number;
+	wrapAt: number;
+};
+type Party = { secret: string; pub: string };
+
+const WRAP_BASE_AT = 1_800_000_000;
+const KIND_SEAL = 13;
+const KIND_GIFT_WRAP = 1059;
+const KIND_EPHEMERAL_WRAP = 21059;
+const KIND_CHAT = 14;
+const KIND_FILE_REQUEST = 25015;
+const KIND_RECEIPT = 25016;
+const KIND_PRESENCE = 25017;
+const KIND_ROSTER = 25018;
+const ACK_TAG = "dg-ack";
+const BUSY_TAG = "dg-busy";
+const PROBE_TOPIC = "dg-probe";
+const NOT_ADDRESSED = "not addressed to a loaded key";
+const COULD_NOT_OPEN = "could not open the wrap";
+const NOT_CHAT = "not a chat message";
+
+const party = (name: string): Party => {
+	const secret = hex(`phone:wrap:party:${name}`);
+	return { secret, pub: pubOf(secret) };
+};
+const ALICE = party("alice");
+const BOB = party("bob");
+const CAROL = party("carol");
+const MALLORY = party("mallory");
+const HELD_KEYS = [
+	{ id: "default", secretKey: BOB.secret, publicKey: BOB.pub },
+	{ id: "work", secretKey: CAROL.secret, publicKey: CAROL.pub },
+];
+
+const conversation = (secret: string, pub: string): Uint8Array => nip44.v2.utils.getConversationKey(hexToBytes(secret), pub);
+const encryptWith = (plaintext: string, secret: string, pub: string, nonce: string): string =>
+	nip44.v2.encrypt(plaintext, conversation(secret, pub), hexToBytes(nonce));
+
+const hashOf = (event: { pubkey: string; created_at: number; kind: number; tags: unknown; content: string }): string =>
+	bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]))));
+
+function signed(
+	template: { kind: number; content: string; created_at: number; tags: Tags },
+	secret: string,
+	aux: string,
+	pubkey: string = pubOf(secret),
+): SignedEvent {
+	const event = { ...template, pubkey };
+	const id = hashOf(event);
+	return { ...event, id, sig: bytesToHex(schnorr.sign(hexToBytes(id), hexToBytes(secret), hexToBytes(aux))) };
+}
+
+function rumorOf(draft: Draft, secret: string, at: number): Record<string, unknown> {
+	const rumor: Record<string, unknown> = { created_at: at, content: "", tags: [] };
+	Object.assign(rumor, draft);
+	rumor.pubkey = pubOf(secret);
+	rumor.id = hashOf(rumor as never);
+	return rumor;
+}
+
+const sealOf = (rumorText: string, sender: Party, recipientPub: string, seeds: Seeds): SignedEvent =>
+	signed(
+		{ kind: KIND_SEAL, content: encryptWith(rumorText, sender.secret, recipientPub, seeds.sealNonce), created_at: seeds.sealAt, tags: [] },
+		sender.secret,
+		seeds.sealAux,
+	);
+
+function wrapOf(sealText: string, recipientPub: string, seeds: Seeds, opts: { kind?: number; tags?: Tags; encryptTo?: string } = {}): SignedEvent {
+	return signed(
+		{
+			kind: opts.kind ?? KIND_GIFT_WRAP,
+			content: encryptWith(sealText, seeds.wrapSecret, opts.encryptTo ?? recipientPub, seeds.wrapNonce),
+			created_at: seeds.wrapAt,
+			tags: opts.tags ?? [["p", recipientPub]],
+		},
+		seeds.wrapSecret,
+		seeds.wrapAux,
+	);
+}
+
+function seedsFor(label: string, index: number, ephemeral: boolean): Seeds {
+	const rumorAt = WRAP_BASE_AT + index * 1000;
+	const part = (name: string): string => hex(`phone:wrap:${label}:${name}`);
+	return {
+		wrapSecret: part("wrap-secret"),
+		sealNonce: part("seal-nonce"),
+		sealAux: part("seal-aux"),
+		wrapNonce: part("wrap-nonce"),
+		wrapAux: part("wrap-aux"),
+		rumorAt,
+		sealAt: rumorAt - 40_000 - index,
+		wrapAt: ephemeral ? rumorAt : rumorAt - 90_000 - index,
+	};
+}
+
+const openLikeListener = (wrap: object, secret: string) => {
+	const event = (wrap as { kind: number }).kind === KIND_EPHEMERAL_WRAP ? { ...wrap, kind: KIND_GIFT_WRAP } : wrap;
+	return nip17.unwrapEvent(event as never, hexToBytes(secret));
+};
+
+const flipHex = (value: string): string => `${(Number.parseInt(value[0] ?? "0", 16) ^ 1).toString(16)}${value.slice(1)}`;
+
+function flipPayloadByte(payload: string, index: number): string {
+	const raw = Buffer.from(payload, "base64");
+	raw[index < 0 ? raw.length + index : index] ^= 1;
+	return raw.toString("base64");
+}
+
+type Parts = ReturnType<typeof partsOf>;
+
+function partsOf(
+	label: string,
+	index: number,
+	opts: { sender?: Party; recipient?: Party; kind?: number; content?: string; tags?: Tags; ephemeral?: boolean } = {},
+) {
+	const sender = opts.sender ?? ALICE;
+	const recipient = opts.recipient ?? BOB;
+	const ephemeral = opts.ephemeral ?? false;
+	const seeds = seedsFor(label, index, ephemeral);
+	const rumor = rumorOf(
+		{ kind: opts.kind ?? KIND_CHAT, content: opts.content ?? `message ${label}`, tags: [["p", recipient.pub], ...(opts.tags ?? [])] },
+		sender.secret,
+		seeds.rumorAt,
+	);
+	const rumorText = JSON.stringify(rumor);
+	const seal = sealOf(rumorText, sender, recipient.pub, seeds);
+	const sealText = JSON.stringify(seal);
+	const wrapKind = ephemeral ? KIND_EPHEMERAL_WRAP : KIND_GIFT_WRAP;
+	const wrap = wrapOf(sealText, recipient.pub, seeds, { kind: wrapKind });
+	return { sender, recipient, ephemeral, wrapKind, seeds, rumor, rumorText, seal, sealText, wrap };
+}
+
+const withRumorText = (base: Parts, text: string): SignedEvent =>
+	wrapOf(JSON.stringify(sealOf(text, base.sender, base.recipient.pub, base.seeds)), base.recipient.pub, base.seeds, { kind: base.wrapKind });
+
+const withSealText = (base: Parts, text: string): SignedEvent => wrapOf(text, base.recipient.pub, base.seeds, { kind: base.wrapKind });
+
+const resign = (base: Parts, patch: { kind?: number; content?: string; tags?: Tags }, pubkey?: string): SignedEvent =>
+	signed(
+		{ kind: KIND_SEAL, content: base.seal.content, created_at: base.seal.created_at, tags: [], ...patch },
+		base.sender.secret,
+		base.seeds.sealAux,
+		pubkey,
+	);
+
+const without = (event: object, key: string): object => Object.fromEntries(Object.entries(event).filter(([name]) => name !== key));
+
+const isBeat = (rumor: { kind: number; tags: Tags }): boolean => rumor.kind === KIND_PRESENCE && !rumor.tags.some((tag) => tag[0] === ACK_TAG);
+
+const UPSTREAM_PREFIX: Record<string, string> = {
+	"wrap-kind": "unexpected wrap kind",
+	"seal-kind": "unexpected seal kind",
+	"seal-signature": "seal signature is invalid",
+	"rumor-pubkey": "does not match seal pubkey",
+};
+
+function assertRejected(name: string, cause: string, wrap: object): void {
+	const firstP = (wrap as { tags: Tags }).tags.find((tag) => tag[0] === "p")?.[1];
+	if (cause === "no-matching-key") {
+		if (HELD_KEYS.some((key) => key.publicKey === firstP)) throw new Error(`reject row ${name} addresses a held key`);
+		return;
+	}
+	if (cause === "not-presence-beat") {
+		if (isBeat(openLikeListener(wrap, BOB.secret) as never)) throw new Error(`reject row ${name} carries a beat`);
+		return;
+	}
+	let message = "";
+	try {
+		openLikeListener(wrap, BOB.secret);
+	} catch (error) {
+		message = error instanceof Error ? error.message : String(error);
+	}
+	if (message === "") throw new Error(`nostr-tools opened reject row ${name}`);
+	const prefix = UPSTREAM_PREFIX[cause];
+	if (prefix !== undefined && !message.includes(prefix)) throw new Error(`nostr-tools gave "${message}" for ${name}, expected "${prefix}"`);
+}
+
+function unwrapVectors() {
+	let counter = 0;
+	const make = (label: string, opts: Parameters<typeof partsOf>[2] = {}): Parts => partsOf(label, counter++, opts);
+
+	const valid: { name: string; keyId: string; outcome: string; wrap: object; rumor: unknown }[] = [];
+	const addValid = (name: string, keyId: string, outcome: string, wrap: object, rumorText: string, recipient: Party = BOB) => {
+		const expected = JSON.parse(rumorText);
+		if (JSON.stringify(openLikeListener(wrap, recipient.secret)) !== JSON.stringify(expected)) {
+			throw new Error(`nostr-tools opened valid row ${name} differently than expected`);
+		}
+		valid.push({ name, keyId, outcome, wrap, rumor: expected });
+	};
+	const addPlain = (name: string, outcome: string, opts: Parameters<typeof partsOf>[2] = {}) => {
+		const base = make(name, opts);
+		addValid(name, opts.recipient === CAROL ? "work" : "default", outcome, base.wrap, base.rumorText, opts.recipient ?? BOB);
+		return base;
+	};
+
+	addPlain("chat-direct", "admitted", { content: "hello bob" });
+	addPlain("chat-to-second-key", "admitted", { recipient: CAROL, content: "hello carol" });
+	TRICKY_CONTENT.forEach((content, i) => addPlain(`chat-content-${i}`, "admitted", { content }));
+	addPlain("chat-3000-characters", "admitted", { content: "m".repeat(3000) });
+	addPlain("receipt-two-ids", "control", { kind: KIND_RECEIPT, content: "", tags: [["e", "a".repeat(64)], ["e", "b".repeat(64)]] });
+	addPlain("receipt-busy", "control", { kind: KIND_RECEIPT, content: "", tags: [["e", "c".repeat(64)], [BUSY_TAG, "1"]] });
+	addPlain("roster", "control", {
+		kind: KIND_ROSTER,
+		content: "",
+		tags: [["dg-roster", "hello"], ["dg-agents", JSON.stringify({ agents: [{ id: "a", name: "agent" }] })]],
+	});
+	addPlain("file-request", "control", { kind: KIND_FILE_REQUEST, content: "", tags: [["x", "d".repeat(64)], ["code", "7-guitar-hello"]] });
+	addPlain("ping-with-ack", "control", { kind: KIND_PRESENCE, content: "", tags: [[ACK_TAG]] });
+	addPlain("beat-in-gift-wrap", "control", { kind: KIND_PRESENCE, content: "" });
+	addPlain("beat-ephemeral", "control", { kind: KIND_PRESENCE, content: "", ephemeral: true });
+	addPlain("probe-from-own-key", "probe", {
+		sender: BOB,
+		content: PROBE_TOPIC,
+		tags: [["t", PROBE_TOPIC]],
+	});
+
+	const noId = make("rumor-without-id");
+	addValid("rumor-without-id", "default", "admitted", withRumorText(noId, JSON.stringify(without(noId.rumor, "id"))), JSON.stringify(without(noId.rumor, "id")));
+	const wrongId = make("rumor-with-wrong-id");
+	const wrongIdText = JSON.stringify({ ...wrongId.rumor, id: "0".repeat(64) });
+	addValid("rumor-with-wrong-id", "default", "admitted", withRumorText(wrongId, wrongIdText), wrongIdText);
+	const extra = make("rumor-with-extra-properties");
+	const extraText = JSON.stringify({ ...extra.rumor, sig: "ff".repeat(64), extra: { nested: [1, 2] } });
+	addValid("rumor-with-extra-properties", "default", "admitted", withRumorText(extra, extraText), extraText);
+	const numbers = make("rumor-with-number-forms");
+	const numbersText = numbers.rumorText.replace(`"created_at":${numbers.seeds.rumorAt}`, `"created_at":${numbers.seeds.rumorAt}.0`).replace('"kind":14', '"kind":1.4e1');
+	if (numbersText === numbers.rumorText) throw new Error("number forms row did not change the rumor text");
+	addValid("rumor-with-number-forms", "default", "admitted", withRumorText(numbers, numbersText), numbersText);
+
+	const sealTags = make("seal-with-tags");
+	const taggedSeal = resign(sealTags, { tags: [["x", "y"]] });
+	addValid("seal-with-tags", "default", "admitted", withSealText(sealTags, JSON.stringify(taggedSeal)), sealTags.rumorText);
+	const unsigned = make("wrap-signature-not-checked");
+	addValid(
+		"wrap-signature-not-checked",
+		"default",
+		"admitted",
+		{ ...unsigned.wrap, id: "11".repeat(32), sig: "00".repeat(64) },
+		unsigned.rumorText,
+	);
+	const upper = make("wrap-pubkey-uppercase");
+	addValid("wrap-pubkey-uppercase", "default", "admitted", { ...upper.wrap, pubkey: upper.wrap.pubkey.toUpperCase() }, upper.rumorText);
+
+	const reject: { name: string; cause: string; dropReason: string; wrap: object }[] = [];
+	const addReject = (name: string, cause: string, dropReason: string, wrap: object) => {
+		assertRejected(name, cause, wrap);
+		reject.push({ name, cause, dropReason, wrap });
+	};
+	const wrapRow = (name: string, cause: string, dropReason: string, mutate: (base: Parts) => object, opts: Parameters<typeof partsOf>[2] = {}) => {
+		const base = make(name, opts);
+		addReject(name, cause, dropReason, mutate(base));
+	};
+
+	wrapRow("no-p-tag", "no-matching-key", NOT_ADDRESSED, (b) => ({ ...b.wrap, tags: [] }));
+	wrapRow("p-tag-for-another-key", "no-matching-key", NOT_ADDRESSED, (b) => ({ ...b.wrap, tags: [["p", MALLORY.pub]] }));
+	wrapRow("p-tag-without-value", "no-matching-key", NOT_ADDRESSED, (b) => ({ ...b.wrap, tags: [["p"]] }));
+	wrapRow("second-p-tag-is-ours", "no-matching-key", NOT_ADDRESSED, (b) => ({ ...b.wrap, tags: [["p", MALLORY.pub], ["p", BOB.pub]] }));
+	wrapRow("no-p-tag-checked-before-kind", "no-matching-key", NOT_ADDRESSED, (b) => ({ ...b.wrap, kind: 1060, tags: [] }));
+	wrapRow("wrap-kind-1060", "wrap-kind", COULD_NOT_OPEN, (b) => wrapOf(b.sealText, BOB.pub, b.seeds, { kind: 1060 }));
+	wrapRow("wrap-kind-1", "wrap-kind", COULD_NOT_OPEN, (b) => wrapOf(b.sealText, BOB.pub, b.seeds, { kind: 1 }));
+	wrapRow("wrap-kind-checked-before-decrypt", "wrap-kind", COULD_NOT_OPEN, (b) => ({ ...b.wrap, kind: 1060, content: "garbage" }));
+	wrapRow("wrap-content-garbage", "wrap-decrypt", COULD_NOT_OPEN, (b) => ({ ...b.wrap, content: "not a payload" }));
+	wrapRow("wrap-content-mac-flipped", "wrap-decrypt", COULD_NOT_OPEN, (b) => ({ ...b.wrap, content: flipPayloadByte(b.wrap.content, -1) }));
+	wrapRow("wrap-content-with-space", "wrap-decrypt", COULD_NOT_OPEN, (b) => ({ ...b.wrap, content: `${b.wrap.content.slice(0, 40)} ${b.wrap.content.slice(40)}` }));
+	wrapRow("wrap-encrypted-to-another-key", "wrap-decrypt", COULD_NOT_OPEN, (b) => wrapOf(b.sealText, BOB.pub, b.seeds, { encryptTo: CAROL.pub }));
+	wrapRow("wrap-pubkey-not-hex", "wrap-decrypt", COULD_NOT_OPEN, (b) => ({ ...b.wrap, pubkey: "zz".repeat(32) }));
+	wrapRow("wrap-pubkey-off-curve", "wrap-decrypt", COULD_NOT_OPEN, (b) => ({ ...b.wrap, pubkey: "ff".repeat(32) }));
+	wrapRow("wrap-pubkey-short", "wrap-decrypt", COULD_NOT_OPEN, (b) => ({ ...b.wrap, pubkey: b.wrap.pubkey.slice(0, 62) }));
+
+	wrapRow("seal-plaintext-null", "seal-malformed", COULD_NOT_OPEN, (b) => withSealText(b, "null"));
+	wrapRow("seal-plaintext-array", "seal-malformed", COULD_NOT_OPEN, (b) => withSealText(b, "[]"));
+	wrapRow("seal-plaintext-not-json", "seal-malformed", COULD_NOT_OPEN, (b) => withSealText(b, "{not json"));
+	wrapRow("seal-kind-missing", "seal-malformed", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify(without(b.seal, "kind"))));
+	wrapRow("seal-pubkey-missing", "seal-malformed", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify(without(b.seal, "pubkey"))));
+	wrapRow("seal-tags-non-string", "seal-malformed", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify(resign(b, { tags: [[1]] as never }))));
+	wrapRow("seal-kind-14", "seal-kind", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify(resign(b, { kind: KIND_CHAT }))));
+	wrapRow("seal-kind-checked-before-signature", "seal-kind", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify({ ...b.seal, kind: KIND_CHAT })));
+	wrapRow("seal-id-altered", "seal-signature", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify({ ...b.seal, id: flipHex(b.seal.id) })));
+	wrapRow("seal-id-missing", "seal-signature", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify(without(b.seal, "id"))));
+	wrapRow("seal-sig-altered", "seal-signature", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify({ ...b.seal, sig: flipHex(b.seal.sig) })));
+	wrapRow("seal-sig-short", "seal-signature", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify({ ...b.seal, sig: b.seal.sig.slice(0, 126) })));
+	wrapRow("seal-sig-not-hex", "seal-signature", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify({ ...b.seal, sig: "zz".repeat(64) })));
+	wrapRow("seal-sig-missing", "seal-signature", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify(without(b.seal, "sig"))));
+	wrapRow("seal-pubkey-uppercase", "seal-signature", COULD_NOT_OPEN, (b) =>
+		withSealText(b, JSON.stringify(resign(b, {}, b.seal.pubkey.toUpperCase()))),
+	);
+	wrapRow("seal-signed-by-another-key", "seal-signature", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify(resign(b, {}, MALLORY.pub))));
+	wrapRow("seal-content-not-nip44", "seal-decrypt", COULD_NOT_OPEN, (b) => withSealText(b, JSON.stringify(resign(b, { content: "plain text" }))));
+	wrapRow("seal-content-for-another-key", "seal-decrypt", COULD_NOT_OPEN, (b) =>
+		withSealText(b, JSON.stringify(resign(b, { content: encryptWith(b.rumorText, ALICE.secret, CAROL.pub, b.seeds.sealNonce) }))),
+	);
+
+	wrapRow("rumor-plaintext-null", "rumor-malformed", COULD_NOT_OPEN, (b) => withRumorText(b, "null"));
+	wrapRow("rumor-plaintext-string", "rumor-malformed", COULD_NOT_OPEN, (b) => withRumorText(b, '"x"'));
+	wrapRow("rumor-pubkey-missing", "rumor-malformed", COULD_NOT_OPEN, (b) => withRumorText(b, JSON.stringify(without(b.rumor, "pubkey"))));
+	wrapRow("rumor-pubkey-of-another-sender", "rumor-pubkey", COULD_NOT_OPEN, (b) =>
+		withRumorText(b, JSON.stringify({ ...b.rumor, pubkey: MALLORY.pub })),
+	);
+	wrapRow("rumor-pubkey-uppercase", "rumor-pubkey", COULD_NOT_OPEN, (b) =>
+		withRumorText(b, JSON.stringify({ ...b.rumor, pubkey: ALICE.pub.toUpperCase() })),
+	);
+
+	wrapRow("ephemeral-chat-rumor", "not-presence-beat", NOT_CHAT, (b) => b.wrap, { ephemeral: true, kind: KIND_CHAT });
+	wrapRow("ephemeral-ping-with-ack", "not-presence-beat", NOT_CHAT, (b) => b.wrap, { ephemeral: true, kind: KIND_PRESENCE, tags: [[ACK_TAG]], content: "" });
+	wrapRow("ephemeral-receipt", "not-presence-beat", NOT_CHAT, (b) => b.wrap, { ephemeral: true, kind: KIND_RECEIPT, content: "", tags: [["e", "a".repeat(64)]] });
+	wrapRow("ephemeral-content-garbage", "wrap-decrypt", COULD_NOT_OPEN, (b) => ({ ...b.wrap, content: "garbage" }), {
+		ephemeral: true,
+		kind: KIND_PRESENCE,
+		content: "",
+	});
+	wrapRow("ephemeral-rumor-pubkey-mismatch", "rumor-pubkey", COULD_NOT_OPEN, (b) => withRumorText(b, JSON.stringify({ ...b.rumor, pubkey: MALLORY.pub })), {
+		ephemeral: true,
+		kind: KIND_PRESENCE,
+		content: "",
+	});
+
+	return {
+		source:
+			"hand-assembled NIP-59 wraps with fixed keys, nonces and aux values; every valid row opens in nostr-tools 2.26.1 and every reject row fails there or is dropped before decrypt",
+		keys: HELD_KEYS,
+		senders: { alice: ALICE.pub, mallory: MALLORY.pub },
+		valid,
+		reject,
+	};
+}
+
+function buildVectors() {
+	const cases: { name: string; sender: Party; recipient: Party; draft: Draft; ephemeral: boolean }[] = [
+		{ name: "chat", sender: ALICE, recipient: BOB, draft: { kind: KIND_CHAT, content: "hello bob", tags: [] }, ephemeral: false },
+		{ name: "chat-tricky-content", sender: ALICE, recipient: BOB, draft: { kind: KIND_CHAT, content: TRICKY_CONTENT.join(""), tags: [] }, ephemeral: false },
+		{
+			name: "receipt-busy",
+			sender: BOB,
+			recipient: ALICE,
+			draft: { kind: KIND_RECEIPT, content: "", tags: [["e", "a".repeat(64)], ["e", "b".repeat(64)], [BUSY_TAG, "1"]] },
+			ephemeral: false,
+		},
+		{
+			name: "roster-large",
+			sender: BOB,
+			recipient: ALICE,
+			draft: { kind: KIND_ROSTER, content: "", tags: [["dg-roster", "hello"], ["dg-agents", "r".repeat(66_000)]] },
+			ephemeral: false,
+		},
+		{ name: "probe", sender: BOB, recipient: BOB, draft: { kind: KIND_CHAT, content: PROBE_TOPIC, tags: [["t", PROBE_TOPIC]] }, ephemeral: false },
+		{ name: "beat-ephemeral", sender: BOB, recipient: ALICE, draft: { kind: KIND_PRESENCE, content: "", tags: [] }, ephemeral: true },
+	];
+	const rows = cases.map((item, index) => {
+		const seeds = seedsFor(`build:${item.name}`, 200 + index, item.ephemeral);
+		const rumor = rumorOf({ ...item.draft, tags: [["p", item.recipient.pub], ...item.draft.tags] }, item.sender.secret, seeds.rumorAt);
+		const seal = sealOf(JSON.stringify(rumor), item.sender, item.recipient.pub, seeds);
+		const wrap = wrapOf(JSON.stringify(seal), item.recipient.pub, seeds, { kind: item.ephemeral ? KIND_EPHEMERAL_WRAP : KIND_GIFT_WRAP });
+		if (JSON.stringify(openLikeListener(wrap, item.recipient.secret)) !== JSON.stringify(rumor)) {
+			throw new Error(`nostr-tools opened build row ${item.name} differently than expected`);
+		}
+		return {
+			name: item.name,
+			senderSecret: item.sender.secret,
+			recipientSecret: item.recipient.secret,
+			recipientPub: item.recipient.pub,
+			ephemeral: item.ephemeral,
+			draft: item.draft,
+			seeds,
+			wrapJson: JSON.stringify(wrap),
+		};
+	});
+	return {
+		source:
+			"the NIP-59 steps of nostr-tools 2.26.1 replayed with fixed keys, nonces, aux values and timestamps; C# must produce wrapJson byte for byte",
+		rows,
+	};
+}
+
 export function fixtureFiles(): Record<string, string> {
 	const render = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
 	return {
-		"chacha20.json": render(chachaVectors()),
-		"nip44.json": render(nip44Vectors()),
-		"events.json": render(eventVectors()),
-		"bip340.json": render(bip340Vectors()),
-		"bech32.json": render(bech32Vectors()),
+		"nip44/chacha20.json": render(chachaVectors()),
+		"nip44/nip44.json": render(nip44Vectors()),
+		"nip44/events.json": render(eventVectors()),
+		"nip44/bip340.json": render(bip340Vectors()),
+		"nip44/bech32.json": render(bech32Vectors()),
+		"wraps/unwrap.json": render(unwrapVectors()),
+		"wraps/build.json": render(buildVectors()),
 	};
 }
 
@@ -449,8 +834,10 @@ if (import.meta.main) {
 		}
 		console.log(`phone fixtures up to date (${Object.keys(files).length} files)`);
 	} else {
-		mkdirSync(FIXTURE_DIR, { recursive: true });
-		for (const [name, content] of Object.entries(files)) writeFileSync(join(FIXTURE_DIR, name), content);
+		for (const [name, content] of Object.entries(files)) {
+			mkdirSync(dirname(join(FIXTURE_DIR, name)), { recursive: true });
+			writeFileSync(join(FIXTURE_DIR, name), content);
+		}
 		console.log(`wrote ${Object.keys(files).length} files to ${FIXTURE_DIR}`);
 	}
 }

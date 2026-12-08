@@ -5,7 +5,7 @@ namespace Dg.Phone.Tests.Crypto;
 
 public sealed class Nip44Tests
 {
-    private static System.Text.Json.JsonDocument Load() => PhoneFixtures.Load("nip44.json");
+    private static System.Text.Json.JsonDocument Load() => PhoneFixtures.Load("nip44/nip44.json");
 
     [Fact]
     public void GetConversationKey_AllVectors_MatchAndAreSymmetric()

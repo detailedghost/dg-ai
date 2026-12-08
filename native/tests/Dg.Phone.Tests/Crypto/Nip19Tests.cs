@@ -5,7 +5,7 @@ public sealed class Nip19Tests
     [Fact]
     public void EncodeAndDecode_AllVectors_MatchNostrTools()
     {
-        using var document = PhoneFixtures.Load("bech32.json");
+        using var document = PhoneFixtures.Load("nip44/bech32.json");
         foreach (var row in document.RootElement.GetProperty("keys").EnumerateArray())
         {
             var secret = row.Bytes("secretKey");
@@ -21,7 +21,7 @@ public sealed class Nip19Tests
     [Fact]
     public void Decode_UpperCase_Accepted()
     {
-        using var document = PhoneFixtures.Load("bech32.json");
+        using var document = PhoneFixtures.Load("nip44/bech32.json");
         var row = document.RootElement.GetProperty("keys")[0];
 
         Assert.Equal(row.Bytes("publicKey"), Nip19.DecodeNpub(row.Text("npub").ToUpperInvariant()));
@@ -30,7 +30,7 @@ public sealed class Nip19Tests
     [Fact]
     public void Decode_BadInput_Throws()
     {
-        using var document = PhoneFixtures.Load("bech32.json");
+        using var document = PhoneFixtures.Load("nip44/bech32.json");
         var row = document.RootElement.GetProperty("keys")[0];
         var npub = row.Text("npub");
         var corrupted = npub[..^1] + (npub[^1] == 'q' ? 'p' : 'q');

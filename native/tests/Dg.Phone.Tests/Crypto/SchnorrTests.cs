@@ -9,7 +9,7 @@ public sealed class SchnorrTests
     [Fact]
     public void Sign_FixedAux_MatchesVectorsAndPublicKeys()
     {
-        using var document = PhoneFixtures.Load("bip340.json");
+        using var document = PhoneFixtures.Load("nip44/bip340.json");
         foreach (var row in document.RootElement.GetProperty("sign").EnumerateArray())
         {
             var secret = row.Bytes("secretKey");
@@ -27,7 +27,7 @@ public sealed class SchnorrTests
     [Fact]
     public void Verify_AllVectors_AcceptsValidAndRejectsAltered()
     {
-        using var document = PhoneFixtures.Load("bip340.json");
+        using var document = PhoneFixtures.Load("nip44/bip340.json");
         foreach (var row in document.RootElement.GetProperty("verify").EnumerateArray())
         {
             var expected = row.GetProperty("valid").GetBoolean();
