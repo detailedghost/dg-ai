@@ -1,0 +1,227 @@
+---
+feature: "C# stage 2, part 1: the phone listener in C#"
+feature_snake_case: native_phone_listener
+date: "2026-12-08"
+version: "1.0"
+status: draft
+current_slice: 0
+pr_strategy: single
+slices:
+  - id: 1
+    name: "crypto"
+    depends_on: []
+    files: ["native/Dg.slnx", "native/Directory.Packages.props", "native/src/Dg.Phone/Dg.Phone.csproj", "native/src/Dg.Phone/Crypto/**", "native/tests/Dg.Phone.Tests/Dg.Phone.Tests.csproj", "native/tests/Dg.Phone.Tests/Crypto/**", "scripts/phone-fixtures.ts", "pkg/common/fixtures/phone/nip44/**"]
+    agents:
+      primary: dg:csharp
+      confidence: high
+      qa:
+        - dg:security
+  - id: 2
+    name: "wrap"
+    depends_on: [1]
+    files: ["native/src/Dg.Phone/Nostr/**", "native/tests/Dg.Phone.Tests/Nostr/**", "pkg/common/fixtures/phone/wraps/**", "pkg/dg-agent/__tests__/phone/native-fixtures.spec.ts", "scripts/phone-fixtures.ts"]
+    agents:
+      primary: dg:csharp
+      confidence: high
+      qa:
+        - dg:security
+  - id: 3
+    name: "store-keys-pid"
+    depends_on: [2]
+    files: ["native/src/Dg.Phone/Store/**", "native/src/Dg.Phone/Keys/**", "native/src/Dg.Phone/Listener/Pid*.cs", "native/src/Dg.Phone/Listener/Lock*.cs", "native/tests/Dg.Phone.Tests/Store/**", "native/tests/Dg.Phone.Tests/Keys/**", "native/tests/Dg.Phone.Tests/Listener/Pid*.cs", "native/tests/Dg.Phone.Tests/Listener/Lock*.cs", "pkg/common/fixtures/phone/db/**", "native/Directory.Packages.props", "native/src/Dg.Phone/Dg.Phone.csproj", "scripts/phone-fixtures.ts"]
+    agents:
+      primary: dg:csharp
+      confidence: high
+      qa:
+        - dg:dba
+  - id: 4
+    name: "relay"
+    depends_on: [3]
+    files: ["native/src/Dg.Phone/Relay/**", "native/tests/Dg.Phone.Tests/Relay/**"]
+    agents:
+      primary: dg:csharp
+      confidence: high
+      qa:
+        - dg:qa-perf
+  - id: 5
+    name: "receive"
+    depends_on: [4]
+    files: ["native/src/Dg.Phone/Receive/**", "native/tests/Dg.Phone.Tests/Receive/**"]
+    agents:
+      primary: dg:csharp
+      confidence: high
+      qa:
+        - dg:qa-code
+        - dg:security
+  - id: 6
+    name: "hook-files-route"
+    depends_on: [5]
+    files: ["native/src/Dg.Phone/Hook/**", "native/src/Dg.Phone/Files/**", "native/src/Dg.Phone/Vault/**", "native/src/Dg.Phone/Listener/**", "native/src/Dg.Phone/PhoneServiceCollectionExtensions.cs", "native/src/Dg.Cli/**", "native/tests/Dg.Phone.Tests/Hook/**", "native/tests/Dg.Phone.Tests/Files/**", "native/tests/Dg.Phone.Tests/Listener/**", "native/tests/Dg.Parity.Tests/**", "native/tests/Dg.Routing.Tests/**", "native/budgets/**", "scripts/native-routes.ts", "scripts/native-ram-budget.ts", ".github/workflows/native.yml", ".github/workflows/release.yml", "docs/phone*.md", "docs/adr/**", ".agents/decisions/**"]
+    agents:
+      primary: dg:csharp
+      confidence: high
+      qa:
+        - dg:qa-code
+        - dg:qa-devops
+execution:
+  profile: balance
+permissions:
+  run_commands: true
+  git_push: true
+  gh_pr_create: true
+  auto_cleanup_worktree: true
+  slice_commits: true
+  housekeeping_commit: true
+---
+
+# C# stage 2, part 1: the phone listener in C#
+
+## Purpose
+Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeAOT under native/src/Dg.Phone, routed by the front door on by default with a Bun fallback. This cuts the listener RAM from 43-55 MB to about 12-19 MB. It is the first part of stage 2 of the staged C# port (spec 027, ADR 0058); the daemon follows in later bundles.
+
+## Scope
+### Included
+- Relay loop: subscription kinds 1059 and 21059, catch-up, cursor, ping, reconnect backoff, jittered probe and resubscribe
+- NIP-44 v2, NIP-59 and NIP-17 receive with schnorr checks; hand-written ChaCha20 (RFC 8439)
+- Admission (contacts, number secret, invites, key move), threads (classify, hold, drop, caps), notices
+- phone.db writes at schema v10 only; listener.pid and listener.lock; key and admission watch
+- Receipts, ping answers, presence beats, rosters, image fetch and serve, vault key refresh
+- The --on-message hook runner and the 30-minute sweep
+- Gate: DG_PHONE_NATIVE=0 or [phone] native = false routes to the Bun listener; NotNative fallback when phone.db is not v10 or a legacy migration is pending
+- Shared golden fixtures in pkg/common/fixtures/phone made by scripts/phone-fixtures.ts with --check
+- CI on 6 RIDs, listener RAM budget gates, release smoke for the opt-out, docs and ADR 0066
+### Excluded
+- Every other phone command (say, text, invite, accept, open, status and the rest)
+- The daemon
+- Any phone.db schema change
+- Any wire format change
+
+### Slice 1 — crypto
+
+#### Engineering
+- [ ] Create Dg.Phone and Dg.Phone.Tests projects, add them to Dg.slnx, add NBitcoin.Secp256k1 4.0.4 to central packages
+- [ ] ChaCha20 per RFC 8439 with its test vectors
+- [ ] NIP-44 v2 conversation key (ECDH + HKDF-SHA256), message keys, padding, encrypt and decrypt with HMAC-SHA256
+- [ ] Schnorr sign and verify (BIP-340), event id hashing (canonical JSON array), bech32 nsec and npub
+- [ ] scripts/phone-fixtures.ts with --check writes pkg/common/fixtures/phone/nip44 vectors from nostr-tools and the upstream NIP-44 vector set
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] Nip44.Decrypt(conversationKey, payload) returns the plaintext for every valid vector
+- [ ] Nip44.Encrypt with a fixed nonce gives the vector payload byte for byte
+- [ ] A bad MAC, an unknown version byte, or bad padding throws NostrCryptoException with a fixed reason string
+- [ ] ChaCha20 matches RFC 8439 section 2.4.2 and A.2 vectors
+- [ ] Schnorr verify accepts BIP-340 vectors and rejects altered ones; event id matches nostr-tools getEventHash for fixture events
+- [ ] bun scripts/phone-fixtures.ts --check exits 0 on committed fixtures and 1 when a fixture is stale
+
+#### Acceptance Criteria
+- [ ] dotnet test passes for Dg.Phone.Tests on linux-x64 and the NativeAOT publish has no IL warnings
+
+### Slice 2 — wrap
+
+#### Engineering
+- [ ] Event model with STJ source generation; NIP-59 unwrap (kind 1059, 21059 relabel for beats only), seal kind 13 with signature check, rumor.pubkey == seal.pubkey
+- [ ] Key pick by the wrap p tag before any decrypt
+- [ ] NIP-59 wrap and seal for the send paths the listener uses (receipts, beats, probe, roster, ping answers)
+- [ ] Fixture script writes golden wraps for valid cases and each reject reason
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] Unwrap(wrap, keys) returns the same rumor JSON nostr-tools produced for each valid golden wrap
+- [ ] Each invalid golden wrap is rejected with its named reason
+- [ ] A wrap made by C# (fixture) unwraps in nostr-tools in native-fixtures.spec.ts
+
+#### Acceptance Criteria
+- [ ] Golden wraps round-trip in both directions between C# and nostr-tools
+
+### Slice 3 — store-keys-pid
+
+#### Engineering
+- [ ] Microsoft.Data.Sqlite 11.0.0: open phone.db with WAL, synchronous NORMAL, foreign_keys, busy_timeout 5000, secure_delete; refuse user_version other than 10 with a NotNative signal
+- [ ] Typed writers for every table the listener writes, settings stored as JSON
+- [ ] IKeySource: file nsec rows, and the credential store over the daemon /cli WebSocket with the phone-friend.token grant
+- [ ] listener.pid JSON with the same fields; listener.lock claim by hard link with exclusive-create fallback and stale takeover
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] For each db fixture input, the rows C# writes equal the rows the Bun store writes
+- [ ] A phone.db with user_version 9 or 11 yields NotNative and writes nothing
+- [ ] The pid file C# writes is accepted by Bun isListenerArgs and the drift check (no stale flag for the same version and keys)
+- [ ] A second claim exits; a stale lock from a dead pid is taken over
+
+#### Acceptance Criteria
+- [ ] Bun phone status reads a C#-written pid file as a live, not stale listener
+
+### Slice 4 — relay
+
+#### Engineering
+- [ ] IRelayPool over ClientWebSocket: REQ, EVENT, EOSE, OK, CLOSED; wrap signature check on arrival
+- [ ] Ping, reconnect backoff 10/10/10/20/20/30/60 s, resubscribe with since
+- [ ] Subscription filter kinds 1059 and 21059, p tags of every own key, since = max(0, cursor - 2d - 1h, now - 7d)
+- [ ] Catch-up query with 8 s wait, rumor-time sort, multi-pass admit; cursor written after each batch and live event
+- [ ] Jittered 2-5 min self-probe to one relay, round robin, 3 s wait, resubscribe and catch-up on a miss
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] Against an in-process fake relay: catch-up delivers stored events once, in rumor-time order
+- [ ] A dropped socket reconnects on the backoff schedule and resubscribes with since
+- [ ] A probe that is accepted but not echoed triggers resubscribe and catch-up; logs heartbeat, resubscribe or probe-failed with no message text
+
+#### Acceptance Criteria
+- [ ] The relay loop runs against the fake relay with no leaked sockets or threads
+
+### Slice 5 — receive
+
+#### Engineering
+- [ ] Admission: 7 day and 5 minute window, known contact, number secret with key move, live invite consumed, constant-time compare, rumor kinds 14, 15, 25015-25018
+- [ ] Threads: classify, 16 member cap, drop and hold rules, held caps 5 per sender and 50 total, held notice row, #slug handle
+- [ ] Local notice rows, last_seen, contact markers
+- [ ] Receipts kind 25016 (up to 32 e tags), ping answer rate limit 10 then 10 busy per minute, presence beats to 16 contacts with 21059 reject filter, roster 25018 replies, offers and flush
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] Each behavior named in listener.spec.ts, receive.spec.ts, thread-live.spec.ts, presence.spec.ts and roster.spec.ts has a C# test with the same rows and the same sends
+- [ ] A stranger without a secret is dropped; a stranger with a live invite becomes a contact and the invite is consumed
+
+#### Acceptance Criteria
+- [ ] The receive pipeline writes the same phone.db rows as Bun for the shared fixture events
+
+### Slice 6 — hook-files-route
+
+#### Engineering
+- [ ] Hook runner: oldest unread first, skip sender phone and pending image rows, stdin JSON shapes for direct and thread messages, 30 s default timeout, backoff 5/30/120/300 s, 5 attempts
+- [ ] 30-minute sweep (stuck hooks, prune, vault refresh), 5 s key and admission watch
+- [ ] Image fetch and serve through wormhole-william with AES-256-GCM and sha256 checks; vault period key refresh
+- [ ] Register agent phone listen through AddPhone(); gate DG_PHONE_NATIVE and [phone] native; NotNative fallback cases
+- [ ] Parity tests through FrontDoorHost; native.yml phone tests on 6 RIDs and listener RAM gates; release.yml smoke for DG_PHONE_NATIVE=0; size budget increase with a Budget-Increase line
+- [ ] Docs and ADR 0066 linked to 0058
+
+#### Testing Criteria
+##### Contracts
+- [ ] ### Contracts
+- [ ] dg agent phone listen runs the C# listener by default and dg-core when DG_PHONE_NATIVE=0, [phone] native = false, or DG_FRONT=0
+- [ ] The hook gets the same stdin JSON as the Bun hook for each fixture message; failure backoff and the 5 attempt stop match
+- [ ] Native and Bun listeners write the same rows for the same fixture events (parity)
+- [ ] Route parity test passes with the new route
+
+#### Acceptance Criteria
+- [ ] On a real install, phone open starts the C# listener, a message arrives and is shown by voicemail, and a receipt goes back
+
+## Slice Summaries
+
+## Agent Notes
+
+## Issues Remediation
+
+## Code Structure
+
+New projects native/src/Dg.Phone and native/tests/Dg.Phone.Tests. Packages: NBitcoin.Secp256k1 4.0.4 (ECDH, schnorr), Microsoft.Data.Sqlite 11.0.0. ChaCha20 hand-written per RFC 8439 (R14); HKDF and HMAC from System.Security.Cryptography. The command registers through AddPhone() in CompositionRoot.cs as the words 'agent phone listen'; Route picks it up from DI. Reuse Dg.Core DgPaths, ProcessEnvironment, OutputWriter, HookProcess, and Dg.Config for the gate. Test seams: IRelayPool (fake like fake-pool.ts), IClock, IKeySource. Shared golden fixtures in pkg/common/fixtures/phone made by scripts/phone-fixtures.ts with --check; Bun specs and C# tests both read them. NotNative fallback when phone.db user_version is not 10 or a legacy phone-friend migration is pending, so C# never migrates phone.db. Gate: DG_PHONE_NATIVE=0 or [phone] native = false, same precedence as front.enabled.
+
+## Runbook
+
+none - no new operational procedure; the DG_PHONE_NATIVE opt-out is documented in the phone docs.
