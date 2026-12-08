@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { privateRootChild, scratchRoot, stateRoot } from "@dg/common/node";
+import { harnessSessionId, sanitizeSessionId } from "@dg/common";
 import { applyPatchInputs } from "./adapters/codex-apply-patch";
 import { hookSetting } from "./config";
 import { additionalContextJson, readStdinJson } from "./io";
@@ -59,23 +60,17 @@ function contextFor(
 	};
 }
 
-const sanitize = (raw: string) => raw.replace(/[^A-Za-z0-9_-]/g, "_");
-
 /** Session id the hook-comment-disable skill names its marker with: Claude env vars only, else NOSESSION. */
 function markerSession(env: HookEnv): string {
-	return sanitize(
+	return sanitizeSessionId(
 		env["CLAUDE_CODE_SESSION_ID"] || env["CLAUDE_SESSION_ID"] || "NOSESSION",
 	);
 }
 
 function sessionOf(env: HookEnv, fromInput: string | undefined): string {
-	const raw =
-		env["CLAUDE_CODE_SESSION_ID"] ||
-		env["CLAUDE_SESSION_ID"] ||
-		env["CODEX_THREAD_ID"] ||
-		fromInput ||
-		"NOSESSION";
-	return sanitize(raw);
+	return (
+		harnessSessionId(env) ?? sanitizeSessionId(fromInput || "NOSESSION")
+	);
 }
 
 const DEFAULT_EXTERNAL_TIMEOUT_MS = 2_000;
