@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.8.0 (2026-12-08)
+
+### Features
+
+- feat(extension): redesign the Options Web MCP section with add-from-link ([#290](https://github.com/detailedghost/dg-ai/pull/290))
+
 ## v9.7.0 (2026-12-07)
 
 ### Features
