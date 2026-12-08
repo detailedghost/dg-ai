@@ -4,7 +4,7 @@ feature_snake_case: native_phone_listener
 date: "2026-12-08"
 version: "1.0"
 status: draft
-current_slice: 3
+current_slice: 4
 pr_strategy: single
 slices:
   - id: 1
@@ -219,6 +219,9 @@ wraps/unwrap.json holds 27 valid and 43 reject golden rows, run through the real
 Slice 3 (store-keys-pid): Dg.Phone now holds PhoneDb (Microsoft.Data.Sqlite, user_version gate returns NotNative before any write), PhoneStore, KeyStore plus GrantCredentialStore over the daemon /cli socket, PidFile, and LockClaim with hard-link claim and stale takeover.
 Golden fixtures in pkg/common/fixtures/phone/{db,listener} come from the real Bun store and pid builder; C# replays them row for row, and a new Bun spec reads the C# pid shape as a live, not stale listener.
 Open for slice 6: ship the libe_sqlite3 sidecar, stamp the native binary version so the pid version matches Bun, and fall back to Bun when a number key row is missing.
+Slice 4 (relay): Dg.Phone.Relay adds RelayPool over ClientWebSocket (REQ, EVENT, EOSE, OK, CLOSED, wrap signature check on arrival, ping, 10/10/10/20/20/30/60 s reconnect that resubscribes with since) and RelayLoop (8 s catch-up in rumor-time order, cursor writes, jittered 2-5 min round-robin self-probe that resubscribes and catches up on a miss). Dg.Phone.Tests has 182 relay tests over an in-process fake relay and a fake clock; relay/since.json and relay/liveness.json come from the real since.ts and livenessDelayMs.
+For slice 5: implement IInboxPipeline and ICatchUpSession. AdmitLive must return Known for own probes, and admission must be idempotent per wrap id, because a resubscribe can deliver one wrap both live and in catch-up (same as the TypeScript listener). AdmitPasses is ported but has no production caller until then.
+Open: Dg.Cli does not reference Dg.Phone yet, so the CLI AOT publish does not compile this code. A scratch NativeAOT console that reached the pool, loop, probe and publisher had no IL warnings and ran.
 
 ## Agent Notes
 
