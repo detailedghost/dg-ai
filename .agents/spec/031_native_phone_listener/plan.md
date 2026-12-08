@@ -4,7 +4,7 @@ feature_snake_case: native_phone_listener
 date: "2026-12-08"
 version: "1.0"
 status: draft
-current_slice: 5
+current_slice: 6
 pr_strategy: single
 slices:
   - id: 1
@@ -223,6 +223,9 @@ Slice 4 (relay): Dg.Phone.Relay adds RelayPool over ClientWebSocket (REQ, EVENT,
 For slice 5: implement IInboxPipeline and ICatchUpSession. AdmitLive must return Known for own probes, and admission must be idempotent per wrap id, because a resubscribe can deliver one wrap both live and in catch-up (same as the TypeScript listener). AdmitPasses is ported but has no production caller until then.
 Open: Dg.Cli does not reference Dg.Phone yet, so the CLI AOT publish does not compile this code. A scratch NativeAOT console that reached the pool, loop, probe and publisher had no IL warnings and ran.
 Slice 5 (receive): Dg.Phone/Receive holds admission, threads, presence receipts and pings, and roster apply and push behind IInboxPipeline. 7 Bun runListener scenarios and rules.json pin rows, sends and log lines. PHI vault, agent discovery, hook and file requests stay closed seams for slice 6.
+Slice 6 (hook-files-route): hook runner, wormhole image transfer, PHI vault and the listener runner now run natively. dg agent phone listen is native by default behind DG_PHONE_NATIVE, [phone] native and DG_FRONT, and falls back to dg-core on any unmet precondition (non-strict argv, no v10 phone.db or SQLite library, no store key, roster on, another live listener).
+The native listener measures 22.2 MB peak RSS and 44 ms to ready. dg grows from 4,630,152 to 9,620,768 bytes and the front door gains 3.7 MB RSS and about 1.2 ms; budgets are raised with Budget-Increase lines.
+native.yml gates the fixtures and the listener RAM and routing cases, release.yml smokes the opt-out, and ADR 0066 links ADR 0058.
 
 ## Agent Notes
 
