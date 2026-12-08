@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
+using Dg.Core.Paths;
 using Dg.Hooks.Shared;
 
 namespace Dg.Hooks.Tests.Text;
@@ -126,7 +127,7 @@ internal sealed class TextFixtureCase
         }
     }
 
-    private static string? HostBinary(string bin) => HookProcess.Which(bin, HookEnvironment.Process().Values);
+    private static string? HostBinary(string bin) => ExecutableLookup.Which(bin, HookEnvironment.Process().Values);
 
     private static string CreateRoot()
     {

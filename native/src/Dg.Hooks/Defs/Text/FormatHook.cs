@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Dg.Core.Paths;
 using Dg.Hooks.Engine;
 using Dg.Hooks.Shared;
 
@@ -127,7 +128,7 @@ internal sealed class FormatHook(TextHookIo? injected = null) : IHook
                 Missing.Add(bin);
         }
 
-        private string? Which(string bin) => HookProcess.Which(bin, Env);
+        private string? Which(string bin) => ExecutableLookup.Which(bin, Env);
 
         private bool Have(string bin)
         {

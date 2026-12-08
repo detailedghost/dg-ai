@@ -33,6 +33,7 @@ internal sealed partial class RelayConnection(
     private Task<string?>? _dial;
     private ITimer? _idle;
     private int _generation;
+    private int _generationSources;
     private int _attempts;
     private int _operations;
     private int _serial;
@@ -41,6 +42,8 @@ internal sealed partial class RelayConnection(
     private bool _reconnecting;
 
     public string Key { get; } = key;
+
+    internal int LiveGenerationSources => Volatile.Read(ref _generationSources);
 
     public bool IsDead
     {
@@ -192,10 +195,11 @@ internal sealed partial class RelayConnection(
             _idle?.Dispose();
             _idle = null;
             generation = _generationLife;
+            _generationLife = null;
             wake = _reconnectWake;
         }
         onEnded(this);
-        generation?.Cancel();
+        RetireGeneration(generation);
         wake?.Cancel();
         _life.Cancel();
         socket?.Abort();
@@ -324,6 +328,8 @@ internal sealed partial class RelayConnection(
             _socket = socket;
             _open = true;
             var life = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
+            var generationToken = life.Token;
+            Interlocked.Increment(ref _generationSources);
             _generationLife = life;
             var outbound = Channel.CreateUnbounded<byte[]>(
                 new UnboundedChannelOptions { SingleReader = true }
@@ -345,11 +351,13 @@ internal sealed partial class RelayConnection(
             Track(Task.Run(() => ReadLoopAsync(socket, generation), CancellationToken.None));
             Track(
                 Task.Run(
-                    () => WriteLoopAsync(socket, outbound.Reader, life.Token),
+                    () => WriteLoopAsync(socket, outbound.Reader, generationToken),
                     CancellationToken.None
                 )
             );
-            Track(Task.Run(() => PingLoopAsync(generation, life.Token), CancellationToken.None));
+            Track(
+                Task.Run(() => PingLoopAsync(generation, generationToken), CancellationToken.None)
+            );
             if (_operations == 0)
                 ArmIdle();
             return null;
@@ -369,13 +377,29 @@ internal sealed partial class RelayConnection(
             _outbound?.Writer.TryComplete();
             _outbound = null;
             life = _generationLife;
+            _generationLife = null;
             reconnect = !_dead && (HasPersistentSubs() || _acks.Count > 0);
         }
-        life?.Cancel();
+        RetireGeneration(life);
         if (reconnect)
             StartReconnect();
         else
             Shutdown(Closed);
+    }
+
+    private void RetireGeneration(CancellationTokenSource? life)
+    {
+        if (life is null)
+            return;
+        try
+        {
+            life.Cancel();
+        }
+        finally
+        {
+            life.Dispose();
+            Interlocked.Decrement(ref _generationSources);
+        }
     }
 
     private bool HasPersistentSubs()

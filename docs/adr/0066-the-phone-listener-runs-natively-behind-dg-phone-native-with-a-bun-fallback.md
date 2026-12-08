@@ -46,6 +46,9 @@ Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is t
 ## Consequences
 
 - A running listener uses about 22 MB of RSS, not 43 to 55 MB.
+- The planned 12 to 19 MB goal is missed. The floor is the linked code, OpenSSL, `libe_sqlite3` and the heap.
+  Registering the command lazily did not lower the front door cost, because that cost comes from linking
+  `Dg.Phone`. Only a separate listener executable would.
 - Every front door call pays about 1.2 ms and 3.7 MB more, hook runs included.
 - Roster-on installs, the default, keep the Bun listener until agent discovery moves.
 - The release assets must ship the sidecar before the native listener reaches users.

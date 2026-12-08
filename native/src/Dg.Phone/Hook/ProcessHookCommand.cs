@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using Dg.Core.Paths;
 
 namespace Dg.Phone.Hook;
 
@@ -14,7 +15,9 @@ public sealed class ProcessHookCommand : IHookCommand
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(stdin);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(target.TimeoutMs));
-        var info = new ProcessStartInfo(target.Argv[0])
+        if (ExecutableLookup.Which(target.Argv[0]) is not { } program)
+            return false;
+        var info = new ProcessStartInfo(Path.GetFullPath(program))
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,

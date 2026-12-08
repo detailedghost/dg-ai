@@ -159,6 +159,26 @@ public sealed class ImageReceiverTests : IDisposable
     }
 
     [Fact]
+    public async Task Wake_StoredCopyIsAFifo_IsNotReportedAsAStoredImage()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "needs mkfifo");
+        var image = FilesRig.Image();
+        _rig.Db.AddMessage(
+            new Dg.Phone.Store.MessageWrite("old", "in", FilesRig.Start, _rig.Peer.Npub, _rig.Peer.Npub, "[image]", 0, File: FileJson(image))
+        );
+        _rig.Pending("m1", image);
+        _rig.Pool.Ack = static (_, _) => ValueTask.FromResult(new Dg.Phone.Relay.PublishAck(false, "blocked"));
+        var dir = Directory.CreateDirectory(Path.Join(_rig.Root, "files")).FullName;
+        Fifo.Make(Path.Join(dir, $"{image.Ox}.png"));
+        using var receiver = _rig.Receiver();
+
+        await RunAsync(receiver);
+
+        Assert.Equal("[image pending]", _rig.Row("m1").Text);
+        Assert.Equal(1, Assert.Single(_rig.Db.ImageFetches()).Attempts);
+    }
+
+    [Fact]
     public async Task Wake_FilesDirectoryOverTheCap_StoresStorageFullWithoutARequest()
     {
         var image = FilesRig.Image();

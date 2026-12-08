@@ -1,4 +1,5 @@
 using System.Text;
+using Dg.Core.Paths;
 using Dg.Hooks.Engine;
 using Dg.Hooks.Shared;
 
@@ -58,7 +59,7 @@ internal sealed class PrProseHook(PrHookHost host) : IHook
     {
         var findings = PrBodyScanner.Scan(body, host.Number("HOOK_PR_PROSE_MAX_SENTENCE", 40));
         var hint = "";
-        if (HookProcess.Which("vale", host.Env) is null)
+        if (ExecutableLookup.Which("vale", host.Env) is null)
         {
             hint = ValeHint;
         }

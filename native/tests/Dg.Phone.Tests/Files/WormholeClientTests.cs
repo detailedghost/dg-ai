@@ -59,6 +59,20 @@ public sealed class WormholeClientTests : IDisposable
     }
 
     [Fact]
+    public async Task EnsureAsync_PinnedPathIsAFifo_ReplacesItWithoutReadingIt()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "needs mkfifo");
+        Directory.CreateDirectory(Path.Join(_root, "tools"));
+        Fifo.Make(BinaryPath);
+
+        var path = await Task
+            .Run(() => Client().EnsureAsync(TestContext.Current.CancellationToken).AsTask())
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(_fake.Binary, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task EnsureAsync_DownloadFailsItsPin_ThrowsAndLeavesNothing()
     {
         _fake.Download = static () =>

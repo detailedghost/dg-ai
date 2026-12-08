@@ -21,7 +21,6 @@ public sealed record ProcessWords(IReadOnlyList<string> Words) : AProcessArgs;
 public static partial class LockHolder
 {
     private const int PosixPermission = 1;
-    private const int LookupTimeoutMs = 2000;
 
     public static bool IsListenerArgs(IReadOnlyList<string> args)
     {
@@ -136,36 +135,10 @@ public static partial class LockHolder
         }
     }
 
-    private static AProcessArgs Lookup(string program, string[] arguments)
-    {
-        try
-        {
-            var info = new ProcessStartInfo(program)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            foreach (var argument in arguments)
-                info.ArgumentList.Add(argument);
-            using var process = Process.Start(info);
-            if (process is null)
-                return new ProcessUnknown();
-            var output = process.StandardOutput.ReadToEndAsync();
-            if (!process.WaitForExit(LookupTimeoutMs))
-            {
-                process.Kill();
-                return new ProcessUnknown();
-            }
-            return FromLookupText(process.ExitCode, output.GetAwaiter().GetResult());
-        }
-        catch (Exception e)
-            when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return new ProcessUnknown();
-        }
-    }
+    internal static AProcessArgs Lookup(string program, string[] arguments) =>
+        SystemTool.Capture(program, arguments) is { } text
+            ? FromLookupText(0, text)
+            : new ProcessUnknown();
 
     private static string? ReadProcStat(int pid)
     {

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Dg.Phone.Store;
 using Dg.Phone.Vault;
 
 namespace Dg.Phone.Files;
@@ -282,7 +283,7 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
     private static bool MatchesPin(string path, string pin)
     {
         var info = new FileInfo(path);
-        return info.Exists && info.LinkTarget is null && Hash(File.ReadAllBytes(path)) == pin;
+        return info.Exists && RegularFiles.Is(info) && Hash(File.ReadAllBytes(path)) == pin;
     }
 
     private async ValueTask<HttpResponseMessage> FollowAsync(

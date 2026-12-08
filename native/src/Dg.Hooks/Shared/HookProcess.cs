@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.Text;
+using Dg.Core.Paths;
 
 namespace Dg.Hooks.Shared;
 
@@ -12,29 +13,7 @@ internal static class HookProcess
     private const int TextFileBusy = 26;
     private const int StartAttempts = 5;
     internal const int DrainMs = 1000;
-    private static readonly string[] WindowsExtensions = [".exe", ".cmd", ".bat", ".com"];
     private const string TruncatedNote = "\n[output truncated]\n";
-
-    public static string? Which(string bin, IReadOnlyDictionary<string, string?> env)
-    {
-        if (bin.Contains('/', StringComparison.Ordinal))
-            return IsExecutable(bin) ? bin : null;
-        if (!env.TryGetValue("PATH", out var path) || string.IsNullOrEmpty(path))
-            return null;
-        foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var candidate = Path.Combine(dir, bin);
-            if (OperatingSystem.IsWindows())
-            {
-                foreach (var extension in WindowsExtensions)
-                    if (File.Exists(candidate + extension))
-                        return candidate + extension;
-            }
-            if (IsExecutable(candidate))
-                return candidate;
-        }
-        return null;
-    }
 
     private static async Task<Process> StartAsync(ProcessStartInfo start, CancellationToken ct)
     {
@@ -59,7 +38,7 @@ internal static class HookProcess
         CancellationToken ct
     )
     {
-        var program = Which(argv[0], env);
+        var program = ExecutableLookup.Which(argv[0], env);
         if (program is null)
             return new CommandResult(127, "", $"Executable not found in $PATH: \"{argv[0]}\"");
 
@@ -177,15 +156,5 @@ internal static class HookProcess
         }
         var text = Encoding.UTF8.GetString(kept.GetBuffer(), 0, (int)kept.Length);
         return (truncated ? text + TruncatedNote : text, truncated);
-    }
-
-    private static bool IsExecutable(string path)
-    {
-        if (!File.Exists(path))
-            return false;
-        if (OperatingSystem.IsWindows())
-            return true;
-        const UnixFileMode anyExecute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-        return (File.GetUnixFileMode(path) & anyExecute) != 0;
     }
 }

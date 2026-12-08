@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -122,17 +121,11 @@ internal static class FileLock
             }
             if (OperatingSystem.IsWindows())
                 return null;
-            var info = new ProcessStartInfo("ps", ["-o", "lstart=", "-p", pid.ToString(System.Globalization.CultureInfo.InvariantCulture)])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            using var ps = Process.Start(info);
-            if (ps is null || !ps.WaitForExit(2000) || ps.ExitCode != 0)
-                return null;
-            var text = ps.StandardOutput.ReadToEnd().Trim();
-            return text.Length > 0 ? text : null;
+            var text = SystemTool.Capture(
+                "ps",
+                ["-o", "lstart=", "-p", pid.ToString(System.Globalization.CultureInfo.InvariantCulture)]
+            )?.Trim();
+            return string.IsNullOrEmpty(text) ? null : text;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {

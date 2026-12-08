@@ -105,7 +105,7 @@ public sealed partial class FileRequestHandler : IDisposable
             return null;
         var file = Path.Join(_phoneRoot, PhoneDb.OutboxDir, x);
         var info = new FileInfo(file);
-        if (!info.Exists || info.LinkTarget is not null)
+        if (!info.Exists || !RegularFiles.Is(info))
             return null;
         var slot = $"{request.From}:{x}";
         if (_open.Contains(slot) || _queue.Count >= SendQueueDepth)

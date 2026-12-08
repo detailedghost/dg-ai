@@ -256,7 +256,7 @@ public sealed class ImageReceiver : IDisposable
             if (name is null)
                 continue;
             var info = new FileInfo(Path.Join(_dir, name));
-            if (info.Exists && info.LinkTarget is null)
+            if (info.Exists && RegularFiles.Is(info))
                 return StoredFileJson(ox, type, info.Length);
         }
         return null;

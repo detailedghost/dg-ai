@@ -149,6 +149,21 @@ public sealed class FileRequestHandlerTests : IDisposable
         Assert.Empty(_rig.Fake.Runs);
     }
 
+    [Fact]
+    public async Task Handle_OutboxEntryIsAFifo_IsDropped()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "needs mkfifo");
+        var path = Path.Join(_rig.Root, "outbox", _x);
+        File.Delete(path);
+        Fifo.Make(path);
+        using var handler = Handler();
+
+        handler.Handle(Request());
+        await SentAsync(handler).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Empty(_rig.Fake.Runs);
+    }
+
     [Theory]
     [InlineData("1-short")]
     [InlineData("12345678-ABCDEFGHIJKLMNOPQRST")]
