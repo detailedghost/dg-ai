@@ -254,6 +254,38 @@ public sealed class RelayPoolTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task PublishAsync_SocketDropsBeforeTheOk_ReportsTheRelayAsUnconfirmed()
+    {
+        _relay.Ok = OkMode.Drop;
+        var confirm = TimeSpan.FromSeconds(5);
+        var publishing = RelayPublisher
+            .PublishAsync(
+                _pool,
+                [_relay.Url],
+                Wrapped(),
+                new PublishOptions { ConfirmMs = 5000, ConfirmById = false },
+                _time,
+                TestContext.Current.CancellationToken
+            )
+            .AsTask();
+        await _relay.WaitUntilAsync(() => _relay.PublishedIds.Count == 1, "the EVENT frame");
+        await _time.WaitForTimerAsync(Backoff10);
+
+        _time.Advance(confirm);
+
+        var report = await publishing.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.Current.CancellationToken
+        );
+        Assert.Equal(
+            [new RelayResult(_relay.Url, RelayStatus.Unconfirmed, "timeout")],
+            report.Results
+        );
+        Assert.Empty(report.Failed);
+        Assert.True(report.ShouldSaveOutgoing);
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task PublishAsync_SlowDial_StartsTheConfirmWindowOnceTheSocketIsOpen()
     {
         _relay.Ok = OkMode.Silent;

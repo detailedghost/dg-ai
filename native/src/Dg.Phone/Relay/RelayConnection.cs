@@ -369,7 +369,7 @@ internal sealed partial class RelayConnection(
             _outbound?.Writer.TryComplete();
             _outbound = null;
             life = _generationLife;
-            reconnect = !_dead && HasPersistentSubs();
+            reconnect = !_dead && (HasPersistentSubs() || _acks.Count > 0);
         }
         life?.Cancel();
         if (reconnect)

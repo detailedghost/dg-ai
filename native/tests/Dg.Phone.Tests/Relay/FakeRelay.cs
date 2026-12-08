@@ -14,6 +14,7 @@ internal enum OkMode
     Accept,
     Reject,
     Silent,
+    Drop,
 }
 
 internal sealed record RecordedReq(int Connection, string SubId, RelayFilter Filter);
@@ -130,10 +131,7 @@ internal sealed class FakeRelay : IAsyncDisposable
         lock (_gate)
             peers = [.. _peers];
         foreach (var peer in peers)
-        {
-            peer.Socket.Abort();
-            peer.Context.Response.Abort();
-        }
+            peer.Abort();
     }
 
     public async Task WaitUntilAsync(Func<bool> condition, string what)
@@ -308,6 +306,9 @@ internal sealed class FakeRelay : IAsyncDisposable
         {
             case OkMode.Silent:
                 return;
+            case OkMode.Drop:
+                peer.Abort();
+                return;
             case OkMode.Reject:
                 await peer.SendAsync(
                     $"[\"OK\",\"{value.Id}\",false,{SettingsJson.Quote(RejectReason)}]"
@@ -392,6 +393,12 @@ internal sealed class FakeRelay : IAsyncDisposable
         public int Index { get; } = index;
 
         public Dictionary<string, RelayFilter> Subs { get; } = [];
+
+        public void Abort()
+        {
+            Socket.Abort();
+            Context.Response.Abort();
+        }
 
         public async Task SendAsync(string text)
         {
