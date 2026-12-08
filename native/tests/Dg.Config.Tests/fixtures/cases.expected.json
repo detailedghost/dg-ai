@@ -28,6 +28,20 @@
 		"file": "[front]\nenabled = false\n"
 	},
 	{
+		"name": "get-phone-native-default",
+		"stdout": "true\n",
+		"stderr": "",
+		"exit": 0,
+		"file": null
+	},
+	{
+		"name": "get-phone-native-false",
+		"stdout": "false\n",
+		"stderr": "",
+		"exit": 0,
+		"file": "[phone]\nnative = false\n"
+	},
+	{
 		"name": "get-cli-only-default",
 		"stdout": "false\n",
 		"stderr": "",

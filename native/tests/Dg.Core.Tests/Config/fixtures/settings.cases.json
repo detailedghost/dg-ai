@@ -204,5 +204,39 @@
     "env": {
       "DG_FRONT": "1"
     }
+  },
+  {
+    "name": "phone-native-default",
+    "type": "bool",
+    "key": "phone.native",
+    "toml": "",
+    "env": {}
+  },
+  {
+    "name": "phone-native-toml-false",
+    "type": "bool",
+    "key": "phone.native",
+    "toml": "[phone]\nnative = false\n",
+    "env": {}
+  },
+  {
+    "name": "phone-native-env-beats-toml",
+    "type": "bool",
+    "key": "phone.native",
+    "toml": "[phone]\nnative = true\n",
+    "envVar": "DG_PHONE_NATIVE",
+    "env": {
+      "DG_PHONE_NATIVE": "0"
+    }
+  },
+  {
+    "name": "phone-native-env-on-beats-toml",
+    "type": "bool",
+    "key": "phone.native",
+    "toml": "[phone]\nnative = false\n",
+    "envVar": "DG_PHONE_NATIVE",
+    "env": {
+      "DG_PHONE_NATIVE": "1"
+    }
   }
 ]
