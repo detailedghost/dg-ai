@@ -39,13 +39,14 @@ describe("migrateChecklist", () => {
 		);
 	});
 
-	test("a second migration on the same day replaces the migrated file", () => {
+	test("a second migration on the same day keeps the first migrated file", () => {
 		const dir = bucket();
 		writeFileSync(join(dir, "checklist.md"), "first");
 		migrateChecklist(NOW, root);
 		writeFileSync(join(dir, "checklist.md"), "second");
-		expect(() => migrateChecklist(NOW, root)).not.toThrow();
-		expect(readFileSync(join(dir, `checklist.migrated-${localDate(new Date(NOW))}.md`), "utf8")).toBe("second");
+		expect(() => migrateChecklist(NOW + 1, root)).not.toThrow();
+		expect(readFileSync(join(dir, `checklist.migrated-${localDate(new Date(NOW))}.md`), "utf8")).toBe("first");
+		expect(readFileSync(join(dir, `checklist.migrated-${localDate(new Date(NOW + 1))}-${NOW + 1}.md`), "utf8")).toBe("second");
 	});
 
 	test("does nothing when checklist.md is missing", () => {
