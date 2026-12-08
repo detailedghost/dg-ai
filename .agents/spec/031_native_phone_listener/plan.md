@@ -4,7 +4,7 @@ feature_snake_case: native_phone_listener
 date: "2026-12-08"
 version: "1.0"
 status: draft
-current_slice: 1
+current_slice: 2
 pr_strategy: single
 slices:
   - id: 1
@@ -214,6 +214,8 @@ Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeA
 
 ## Slice Summaries
 Slice 1 (crypto): Dg.Phone and Dg.Phone.Tests added. ChaCha20, NIP-44 v2, BIP-340 Schnorr, event id and bech32 pass 36 tests against fixtures in pkg/common/fixtures/phone/nip44. scripts/phone-fixtures.ts --check guards them. NativeAOT publish had no IL warnings with Dg.Phone referenced.
+Slice 2 (wrap): Dg.Phone.Nostr adds NostrEvent (STJ source generation, a JSON.parse-like reader, a writer in JSON.stringify key order), Nip59.PickKey and Unwrap (named rejections, kind 21059 opens beats only), and GiftWrapper for receipts, beats, probe, rosters and ping answers. Dg.Phone.Tests has 219 tests (157 new).
+wraps/unwrap.json holds 27 valid and 43 reject golden rows, run through the real classifyIncoming by native-fixtures.spec.ts. wraps/build.json holds six wraps that C# reproduces byte for byte from fixed seeds. A NativeAOT publish of an app that uses the code had no IL warnings.
 
 ## Agent Notes
 
