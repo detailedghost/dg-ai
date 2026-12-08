@@ -1464,6 +1464,8 @@ DI choice: the full container, with explicit registrations, ValidateOnBuild off,
 | 3f | erd, prototype, verify server, demo server, channel-review | + 2-4 MB | - | same | ~6-10 eng-weeks |
 | Switch | Bun core becomes an on-demand sidecar | C# dg 8-20 MB; download 4-8 MB zstd; sidecar about 31 MB zstd once | - | - | ~2 eng-weeks |
 
+Stage 3a note: the `stat` port needs SQLite parity with `stat.db` (one schema version for both runtimes and a parity fixture on one database file); see [ADR 0066](../../../docs/adr/0066-the-stat-ledger-is-one-sqlite-file-per-user.md).
+
 Bun sidecar until the end: pw --local (Playwright), Snowflake (Snowflake.Data is not AOT-safe), verify capture and demo recording (Playwright). The extension relay moves to C# in stage 2 through the written relay contract, and the extension itself stays TypeScript and Bun.
 
 ### CI build cost (runner minutes per release)

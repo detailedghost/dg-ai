@@ -41,6 +41,7 @@ Managing a launched CLI job, for other agents (see [references/job-management.md
 - `dg bg cancel <id>` (alias `dg bg kill <id>`) stops a running background job.
 - `dg bg update <id> '<context>'` feeds more context into an in-flight or finished agentic job.
 - `dg bg prune --cwd <dir>` drops the records of finished jobs for a directory tree. `/dg:cls` calls it when it removes a worktree. Live jobs are reported, never killed.
+- A job keeps the session that started it. `dg bg list --session <id>` lists only that session's jobs.
 
 ## The decision (runtime-independent)
 
