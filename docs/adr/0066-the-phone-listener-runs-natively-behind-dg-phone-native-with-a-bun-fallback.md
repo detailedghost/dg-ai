@@ -28,6 +28,12 @@ Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is t
   a stop after 5 attempts.
 - The listener is one process: a 5 s key and admission watch, a 30 minute sweep for stuck hooks, pruning and
   vault key refresh, and a presence beat every 4 to 6 minutes.
+- The vault key refresh uses a dg CLI session the way the Bun listener does. Each time it must make or delete a
+  period key, it resolves `DG_SESSION_ID`, else the one session registered for its working directory, and
+  talks to the daemon over that session. It makes this week's and next week's key and deletes keys 48 hours past
+  their period. With no session, the refresh reads keys through the `phone-vault` grant only: it makes and
+  deletes nothing, and received PHI is stored as "vault unavailable" until a key exists. A key that cannot be read
+  or is malformed is never overwritten.
 - Image transfer uses wormhole-william v1.0.8 pinned by SHA-256 and rehashed before each use. The child gets an
   empty environment.
 - SQLite is the `libe_sqlite3` library next to `dg`. The native CI publish keeps it beside the binary. Release assets

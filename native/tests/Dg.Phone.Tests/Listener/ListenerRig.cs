@@ -72,32 +72,48 @@ internal sealed class ListenerRig : IDisposable
 
     private readonly string _root = Directory.CreateTempSubdirectory("dg-phone-listener-").FullName;
     private readonly PhoneDbHarness _harness;
+    private readonly bool _vaultSession;
     private CancellationTokenSource? _stop;
     private Task? _run;
 
-    public ListenerRig(bool roster = false, bool hook = true)
+    public ListenerRig(
+        bool roster = false,
+        bool hook = true,
+        bool vaultKeys = true,
+        bool vaultSession = false,
+        Person? me = null,
+        string relay = RelayUrl,
+        bool seedPeer = true
+    )
     {
         Paths = PidTestPaths.In(_root);
         _harness = new PhoneDbHarness(dir: Paths.PhoneRoot);
         Db = PhoneDb.OpenAt(_harness.DbPath, _harness.Dir, Time) is Opened opened
             ? opened.Db
             : throw new InvalidOperationException("db did not open");
-        Me = Person.New();
+        Me = me ?? Person.New();
         Peer = Person.New();
         PhoneDbHarness.SeedKey(Db, "default", Start);
         Db.SetJson("number", """{"secret":"number-secret-0001","as":"me"}""");
         Db.SetJson("number_key", "\"default\"");
-        Db.SetJson("relays", $"[\"{RelayUrl}\"]");
+        Db.SetJson("relays", $"[\"{relay}\"]");
         if (!roster)
             Db.SetJson("roster", "false");
         Keys.Set("default", Me.Secret);
-        PhoneStore.AddContact(
-            Db,
-            new ContactRecord(Peer.Npub, "alice", [RelayUrl], "default", Start, "accept", null, null, null)
-        );
-        PhoneStore.BumpAdmissionEpoch(Db);
-        foreach (var offset in (ReadOnlySpan<int>)[0, 1])
-            Vault.Store[$"phone-vault/{KeyPeriods.Of(Start, offset)}"] = new string('7', 64);
+        if (seedPeer)
+        {
+            PhoneStore.AddContact(
+                Db,
+                new ContactRecord(Peer.Npub, "alice", [relay], "default", Start, "accept", null, null, null)
+            );
+            PhoneStore.BumpAdmissionEpoch(Db);
+        }
+        if (vaultKeys)
+        {
+            foreach (var offset in (ReadOnlySpan<int>)[0, 1])
+                Vault.Store[$"phone-vault/{KeyPeriods.Of(Start, offset)}"] = new string('7', 64);
+        }
+        _vaultSession = vaultSession;
         HookCommand = new FakeHookCommand();
         HookEnabled = hook;
         Fake.Receive = FakeReceiveMode.Ok;
@@ -144,6 +160,7 @@ internal sealed class ListenerRig : IDisposable
             Hook = HookEnabled ? new HookTarget(["hook"], 2000) : null,
             HookCommand = HookCommand,
             VaultGrant = Vault,
+            VaultSession = _vaultSession ? Vault : null,
             Wormhole = Fake.Options(),
             Liveness = new LivenessOptions { Random = () => 0 },
             Presence = new PresenceGap { Random = () => 0 },

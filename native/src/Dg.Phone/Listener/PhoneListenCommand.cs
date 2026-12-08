@@ -50,6 +50,7 @@ public sealed class PhoneListenCommand(string version) : ICommand
             CreatePool = static () => new RelayPool(TimeProvider.System),
             Hook = parsed.Hook,
             VaultGrant = new GrantCredentialStore(paths, null, VaultNames.GrantPrefix),
+            VaultSession = new SessionCredentialClient(paths, env),
             ConfirmEnv = env.GetValueOrDefault(PublishConfirm.EnvName),
         };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);

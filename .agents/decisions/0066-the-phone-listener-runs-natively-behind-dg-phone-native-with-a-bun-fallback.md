@@ -9,3 +9,4 @@ covers: ["native/src/Dg.Phone/**","native/tests/Dg.Phone.Tests/**","native/budge
 - Return `NotNative` when the number key is missing, kept in a file or unreadable, when roster is on, or when another live listener exists.
 - Keep the hook stdin JSON, the 5 s, 30 s, 2 min, 5 min backoff and the 5-attempt stop identical to Bun.
 - Never raise `native/budgets/*.json` without a `Budget-Increase:` line. The `listener` RAM case must stay in `native-ram-budget.ts`.
+- Resolve the dg CLI session on every vault key make or delete, as `resolveCliSession` does. Never make a period key when a read failed or the stored value is malformed.

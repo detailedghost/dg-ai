@@ -146,7 +146,7 @@ public sealed class ListenerRunner(ListenerOptions options)
             var pool = _pool!;
             var root = _o.Paths.PhoneRoot;
             _vaultCache = new VaultKeyCache(
-                new DaemonVaultKeys(_o.VaultGrant, null, root),
+                new DaemonVaultKeys(_o.VaultGrant, _o.VaultSession, root),
                 _o.Time
             );
             _hook = _o.Hook is { } target

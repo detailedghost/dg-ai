@@ -1,0 +1,52 @@
+{
+	"source": "createCredentialClient from @dg/common/node with a session, against a stub CLI socket: the upgrade headers and the cli-credentials-request frame the Bun vault sends for get, set, grant and delete; the request id is replaced by @requestId@",
+	"requestId": "@requestId@",
+	"sessionId": "fixture-session",
+	"token": "fixture-session-token",
+	"rows": [
+		{
+			"operation": "get",
+			"name": "Phone-Vault/2027-W02",
+			"value": null,
+			"prefix": null,
+			"headers": {
+				"X-Dg-Session-Id": "fixture-session",
+				"X-Dg-Session-Token": "fixture-session-token"
+			},
+			"frame": "{\"type\":\"cli-credentials-request\",\"requestId\":\"@requestId@\",\"operation\":\"get\",\"name\":\"phone-vault/2027-w02\"}"
+		},
+		{
+			"operation": "set",
+			"name": "phone-vault/2027-w02",
+			"value": "abababababababababababababababababababababababababababababababab",
+			"prefix": null,
+			"headers": {
+				"X-Dg-Session-Id": "fixture-session",
+				"X-Dg-Session-Token": "fixture-session-token"
+			},
+			"frame": "{\"type\":\"cli-credentials-request\",\"requestId\":\"@requestId@\",\"operation\":\"set\",\"name\":\"phone-vault/2027-w02\",\"value\":\"abababababababababababababababababababababababababababababababab\",\"meta\":{\"createdBy\":\"dg phone vault\"}}"
+		},
+		{
+			"operation": "grant",
+			"name": null,
+			"value": null,
+			"prefix": "phone-vault",
+			"headers": {
+				"X-Dg-Session-Id": "fixture-session",
+				"X-Dg-Session-Token": "fixture-session-token"
+			},
+			"frame": "{\"type\":\"cli-credentials-request\",\"requestId\":\"@requestId@\",\"operation\":\"grant\",\"prefix\":\"phone-vault\"}"
+		},
+		{
+			"operation": "delete",
+			"name": "phone-vault/2027-w02",
+			"value": null,
+			"prefix": null,
+			"headers": {
+				"X-Dg-Session-Id": "fixture-session",
+				"X-Dg-Session-Token": "fixture-session-token"
+			},
+			"frame": "{\"type\":\"cli-credentials-request\",\"requestId\":\"@requestId@\",\"operation\":\"delete\",\"name\":\"phone-vault/2027-w02\"}"
+		}
+	]
+}

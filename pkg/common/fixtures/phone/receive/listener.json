@@ -568,7 +568,37 @@
 							"last_seen": 1799999980
 						}
 					],
-					"early_receipts": []
+					"early_receipts": [],
+					"settings": [
+						{
+							"key": "admission_epoch",
+							"value": "4"
+						},
+						{
+							"key": "cursor",
+							"value": "1800000000"
+						},
+						{
+							"key": "files",
+							"value": "false"
+						},
+						{
+							"key": "number",
+							"value": "{\"secret\":\"number-secret-0001\",\"as\":\"me\"}"
+						},
+						{
+							"key": "number_key",
+							"value": "\"default\""
+						},
+						{
+							"key": "relays",
+							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster",
+							"value": "false"
+						}
+					]
 				},
 				"epochDelta": 1,
 				"logs": [
@@ -1268,7 +1298,37 @@
 					],
 					"image_fetches": [],
 					"contact_exts": [],
-					"early_receipts": []
+					"early_receipts": [],
+					"settings": [
+						{
+							"key": "admission_epoch",
+							"value": "2"
+						},
+						{
+							"key": "cursor",
+							"value": "1800000000"
+						},
+						{
+							"key": "files",
+							"value": "false"
+						},
+						{
+							"key": "number",
+							"value": "{\"secret\":\"number-secret-0001\",\"as\":\"me\"}"
+						},
+						{
+							"key": "number_key",
+							"value": "\"default\""
+						},
+						{
+							"key": "relays",
+							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster",
+							"value": "false"
+						}
+					]
 				},
 				"epochDelta": 0,
 				"logs": [
@@ -1732,7 +1792,37 @@
 						}
 					],
 					"contact_exts": [],
-					"early_receipts": []
+					"early_receipts": [],
+					"settings": [
+						{
+							"key": "admission_epoch",
+							"value": "2"
+						},
+						{
+							"key": "cursor",
+							"value": "1800000000"
+						},
+						{
+							"key": "files",
+							"value": "true"
+						},
+						{
+							"key": "number",
+							"value": "{\"secret\":\"number-secret-0001\",\"as\":\"me\"}"
+						},
+						{
+							"key": "number_key",
+							"value": "\"default\""
+						},
+						{
+							"key": "relays",
+							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster",
+							"value": "false"
+						}
+					]
 				},
 				"epochDelta": 0,
 				"logs": [
@@ -2966,7 +3056,37 @@
 						}
 					],
 					"contact_exts": [],
-					"early_receipts": []
+					"early_receipts": [],
+					"settings": [
+						{
+							"key": "admission_epoch",
+							"value": "2"
+						},
+						{
+							"key": "cursor",
+							"value": "1800000000"
+						},
+						{
+							"key": "files",
+							"value": "true"
+						},
+						{
+							"key": "number",
+							"value": "{\"secret\":\"number-secret-0001\",\"as\":\"me\"}"
+						},
+						{
+							"key": "number_key",
+							"value": "\"default\""
+						},
+						{
+							"key": "relays",
+							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster",
+							"value": "false"
+						}
+					]
 				},
 				"epochDelta": 0,
 				"logs": [],
@@ -3665,7 +3785,37 @@
 					],
 					"image_fetches": [],
 					"contact_exts": [],
-					"early_receipts": []
+					"early_receipts": [],
+					"settings": [
+						{
+							"key": "admission_epoch",
+							"value": "4"
+						},
+						{
+							"key": "cursor",
+							"value": "1800000000"
+						},
+						{
+							"key": "files",
+							"value": "false"
+						},
+						{
+							"key": "number",
+							"value": "{\"secret\":\"number-secret-0001\",\"as\":\"me\"}"
+						},
+						{
+							"key": "number_key",
+							"value": "\"default\""
+						},
+						{
+							"key": "relays",
+							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster",
+							"value": "false"
+						}
+					]
 				},
 				"epochDelta": 1,
 				"logs": [
@@ -4222,7 +4372,37 @@
 					],
 					"image_fetches": [],
 					"contact_exts": [],
-					"early_receipts": []
+					"early_receipts": [],
+					"settings": [
+						{
+							"key": "admission_epoch",
+							"value": "4"
+						},
+						{
+							"key": "cursor",
+							"value": "1800000000"
+						},
+						{
+							"key": "files",
+							"value": "false"
+						},
+						{
+							"key": "number",
+							"value": "{\"secret\":\"number-secret-0001\",\"as\":\"me\"}"
+						},
+						{
+							"key": "number_key",
+							"value": "\"default\""
+						},
+						{
+							"key": "relays",
+							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster",
+							"value": "false"
+						}
+					]
 				},
 				"epochDelta": 1,
 				"logs": [
@@ -4713,7 +4893,37 @@
 					"pending_threads": [],
 					"image_fetches": [],
 					"contact_exts": [],
-					"early_receipts": []
+					"early_receipts": [],
+					"settings": [
+						{
+							"key": "admission_epoch",
+							"value": "2"
+						},
+						{
+							"key": "cursor",
+							"value": "1800000000"
+						},
+						{
+							"key": "files",
+							"value": "false"
+						},
+						{
+							"key": "number",
+							"value": "{\"secret\":\"number-secret-0001\",\"as\":\"me\"}"
+						},
+						{
+							"key": "number_key",
+							"value": "\"default\""
+						},
+						{
+							"key": "relays",
+							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster",
+							"value": "false"
+						}
+					]
 				},
 				"epochDelta": 0,
 				"logs": [],

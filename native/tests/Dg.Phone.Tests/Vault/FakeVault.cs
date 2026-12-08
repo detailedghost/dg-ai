@@ -18,6 +18,10 @@ internal sealed class FakeVault : IVaultGrant, IVaultSession
 
     public bool ListFails { get; set; }
 
+    public bool SessionReadFails { get; set; }
+
+    public bool SessionDown { get; set; }
+
     public Func<string, Exception?>? SetFault { get; set; }
 
     public int GrantReads { get; private set; }
@@ -47,6 +51,8 @@ internal sealed class FakeVault : IVaultGrant, IVaultSession
     {
         lock (_gate)
         {
+            if (SessionDown)
+                throw new IOException("no dg session");
             if (SetFault?.Invoke(name) is { } fault)
                 throw fault;
             Store[name] = value;
@@ -59,6 +65,8 @@ internal sealed class FakeVault : IVaultGrant, IVaultSession
     {
         lock (_gate)
         {
+            if (SessionDown)
+                throw new IOException("no dg session");
             Grants.Add(prefix);
             GrantMissing = false;
         }
@@ -69,6 +77,8 @@ internal sealed class FakeVault : IVaultGrant, IVaultSession
     {
         lock (_gate)
         {
+            if (SessionDown)
+                throw new IOException("no dg session");
             Deleted.Add(name);
             return ValueTask.FromResult(Store.Remove(name));
         }
@@ -77,6 +87,10 @@ internal sealed class FakeVault : IVaultGrant, IVaultSession
     ValueTask<string?> IVaultSession.GetAsync(string name, CancellationToken cancellationToken)
     {
         lock (_gate)
+        {
+            if (SessionReadFails || SessionDown)
+                throw new IOException("session read failed");
             return ValueTask.FromResult(Store.TryGetValue(name, out var value) ? value : null);
+        }
     }
 }

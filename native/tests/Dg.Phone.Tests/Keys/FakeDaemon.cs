@@ -35,6 +35,12 @@ internal sealed class FakeDaemon : IAsyncDisposable
 
     public bool NeverReply { get; set; }
 
+    public Func<string, (int Status, string Body)>? LocalSessions { get; set; }
+
+    public bool LocalHangs { get; set; }
+
+    public List<(string Query, string? Owner)> LocalRequests { get; } = [];
+
     public Func<JsonElement, string[]> Replies { get; set; } = _ => [];
 
     public Dictionary<string, string> Headers { get; } = [];
@@ -84,6 +90,21 @@ internal sealed class FakeDaemon : IAsyncDisposable
                 context.Response.StatusCode = Healthy ? 200 : 503;
                 var body = Encoding.UTF8.GetBytes($"{{\"instanceId\":\"{InstanceId}\"}}");
                 await context.Response.OutputStream.WriteAsync(body);
+                context.Response.Close();
+                return;
+            }
+            if (context.Request.Url?.AbsolutePath == "/sessions/local")
+            {
+                lock (LocalRequests)
+                    LocalRequests.Add((context.Request.Url.Query, context.Request.Headers["X-Dg-Owner-Token"]));
+                if (LocalHangs)
+                {
+                    await Task.Delay(Timeout.Infinite, _stop.Token);
+                    return;
+                }
+                var (status, text) = LocalSessions?.Invoke(context.Request.Url.Query) ?? (404, "");
+                context.Response.StatusCode = status;
+                await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(text));
                 context.Response.Close();
                 return;
             }

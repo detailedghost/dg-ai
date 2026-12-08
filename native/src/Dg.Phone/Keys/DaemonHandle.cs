@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Dg.Phone.Keys;
 
-internal sealed record DaemonHandle(int Port, string InstanceId)
+internal sealed record DaemonHandle(int Port, string InstanceId, double Protocol)
 {
     private const double MaxPort = 65535;
 
@@ -28,10 +28,10 @@ internal sealed record DaemonHandle(int Port, string InstanceId)
                 || versions.ValueKind != JsonValueKind.Object
                 || !versions.TryGetProperty("package", out var package)
                 || package.ValueKind != JsonValueKind.String
-                || !Number(versions, "protocol", out _)
+                || !Number(versions, "protocol", out var protocol)
             )
                 return false;
-            handle = new DaemonHandle((int)port, instance.GetString()!);
+            handle = new DaemonHandle((int)port, instance.GetString()!, protocol);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

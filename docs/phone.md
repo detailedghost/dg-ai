@@ -267,6 +267,10 @@ of RSS, where the Bun listener holds 43 to 55 MB. It reads and writes the same
 `phone.db`, pid file, vault files and `--on-message` hook contract as the Bun
 listener, so you can switch between them at any time.
 
+Like the Bun listener, the native listener makes this week's and next week's vault key, and deletes expired ones,
+through a dg session: `DG_SESSION_ID`, else the one session registered for its working directory. It looks the
+session up again each time, so a session that starts later is used. With no session it only reads keys.
+
 To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` in
 `config.toml`, or set `DG_FRONT=0`. The env var wins over the config key.
 

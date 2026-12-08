@@ -1,3 +1,4 @@
+using Dg.Phone.Keys;
 using Dg.Phone.Vault;
 
 namespace Dg.Phone.Tests.Vault;
@@ -67,12 +68,47 @@ public sealed class DaemonVaultKeysTests : IDisposable
         Assert.Empty(_vault.Writes);
     }
 
-    [Fact]
-    public async Task EnsureAsync_StoredValueIsNotAKey_GivesNull()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnsureAsync_StoredValueIsNotAKey_ThrowsAndOverwritesNothing(bool session)
     {
         _vault.Store[Name] = "not-a-key";
 
-        Assert.Null(await Keys(session: false).EnsureAsync(Period, CancellationToken.None));
+        await Assert.ThrowsAsync<KeyException>(async () =>
+            await Keys(session).EnsureAsync(Period, CancellationToken.None)
+        );
+
+        Assert.Empty(_vault.Writes);
+        Assert.Equal("not-a-key", _vault.Store[Name]);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_GrantAndSessionReadsBothFail_ThrowsAndMakesNoKey()
+    {
+        _vault.Store[Name] = new string('3', 64);
+        _vault.GrantMissing = true;
+        _vault.SessionReadFails = true;
+
+        await Assert.ThrowsAsync<IOException>(async () =>
+            await Keys().EnsureAsync(Period, CancellationToken.None)
+        );
+
+        Assert.Empty(_vault.Writes);
+        Assert.Empty(_vault.Grants);
+        Assert.Equal(new string('3', 64), _vault.Store[Name]);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_GrantReadFailsAndThereIsNoSession_Throws()
+    {
+        _vault.GrantMissing = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await Keys(session: false).EnsureAsync(Period, CancellationToken.None)
+        );
+
+        Assert.Empty(_vault.Writes);
     }
 
     [Fact]

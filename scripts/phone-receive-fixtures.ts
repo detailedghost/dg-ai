@@ -266,6 +266,7 @@ const TABLES: [string, string][] = [
 	["image_fetches", "SELECT message_id, sender, key_id, x, ox, size, key, nonce, deadline FROM image_fetches ORDER BY message_id"],
 	["contact_exts", "SELECT * FROM contact_exts ORDER BY npub, ext"],
 	["early_receipts", "SELECT * FROM early_receipts ORDER BY id, signer"],
+	["settings", "SELECT key, value FROM settings ORDER BY key"],
 ];
 
 function pubName(pub: string): string {

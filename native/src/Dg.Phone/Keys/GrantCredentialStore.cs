@@ -14,11 +14,7 @@ public sealed class GrantCredentialStore(
     string prefix = KeyStore.GrantPrefix
 ) : ICredentialStore, IVaultGrant
 {
-    internal const int MaxReplyBytes = 1 << 20;
-
     private const int MaxTokenBytes = 128;
-    private const string NameRule =
-        "credential name must be 1 to 128 letters, digits, dots, underscores, slashes or hyphens, starting with a letter or digit";
     private const string NotRunning = "dg daemon is not running; start it with dg agent start";
 
     private readonly GrantStoreOptions _options = options ?? GrantStoreOptions.Default;
@@ -27,7 +23,7 @@ public sealed class GrantCredentialStore(
     {
         ArgumentNullException.ThrowIfNull(name);
         using var reply = await ExchangeAsync("get", name, cancellationToken);
-        return ReadValue(reply.RootElement);
+        return CredentialWire.ReadValue(reply.RootElement);
     }
 
     public async ValueTask<IReadOnlyList<string>> ListNamesAsync(
@@ -49,23 +45,23 @@ public sealed class GrantCredentialStore(
             throw new GrantStoreException(
                 "credentials CLI request.grant.token must be a string of at most 128 bytes"
             );
-        var credential = name?.ToLowerInvariant();
-        if (credential is not null && !SecretRef.IsValidName(credential))
-            throw new GrantStoreException(NameRule);
+        var credential = name is null ? null : CredentialWire.NormalizeName(name);
         var requestId = Guid.NewGuid().ToString();
         using var socket = await ConnectAsync(token, cancellationToken);
         try
         {
-            return await RequestAsync(
+            return await CredentialWire.RequestAsync(
                 socket,
                 Frame(requestId, operation, credential, token),
                 requestId,
+                null,
+                _options.Request,
                 cancellationToken
             );
         }
         finally
         {
-            await CloseAsync(socket);
+            await CredentialWire.CloseAsync(socket);
         }
     }
 
@@ -114,103 +110,9 @@ public sealed class GrantCredentialStore(
         }
     }
 
-    private async Task<JsonDocument> RequestAsync(
-        ClientWebSocket socket,
-        string frame,
-        string requestId,
-        CancellationToken cancellationToken
-    )
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_options.Request);
-        try
-        {
-            await socket.SendAsync(
-                Encoding.UTF8.GetBytes(frame),
-                WebSocketMessageType.Text,
-                true,
-                timeout.Token
-            );
-            var buffer = new byte[8192];
-            using var message = new MemoryStream();
-            for (; ; )
-            {
-                message.SetLength(0);
-                ValueWebSocketReceiveResult received;
-                do
-                {
-                    received = await socket.ReceiveAsync(buffer.AsMemory(), timeout.Token);
-                    if (received.MessageType == WebSocketMessageType.Close)
-                        throw new GrantStoreException("dg daemon closed the CLI connection");
-                    if (message.Length + received.Count > MaxReplyBytes)
-                        throw new GrantStoreException("the dg daemon CLI connection failed");
-                    message.Write(buffer, 0, received.Count);
-                } while (!received.EndOfMessage);
-                if (received.MessageType != WebSocketMessageType.Text)
-                    continue;
-                JsonDocument document;
-                try
-                {
-                    document = JsonDocument.Parse(message.ToArray());
-                }
-                catch (JsonException)
-                {
-                    continue;
-                }
-                if (IsReply(document.RootElement, requestId))
-                    return document;
-                document.Dispose();
-            }
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new GrantStoreException("dg daemon did not answer the CLI request");
-        }
-        catch (WebSocketException e)
-        {
-            throw new GrantStoreException(
-                e.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely
-                    ? "dg daemon closed the CLI connection"
-                    : "the dg daemon CLI connection failed"
-            );
-        }
-    }
-
-    private static void CheckReply(JsonElement reply)
-    {
-        if (reply.GetProperty("type").GetString() == "error")
-            throw new GrantStoreException(
-                "This dg daemon cannot serve credentials. Run dg install, then restart the daemon."
-            );
-        if (!reply.GetProperty("ok").GetBoolean())
-            throw new GrantStoreException(
-                reply.TryGetProperty("error", out var error)
-                && error.ValueKind == JsonValueKind.String
-                && error.GetString() is { Length: > 0 } text
-                    ? text
-                    : "Credential request failed."
-            );
-    }
-
-    private static string? ReadValue(JsonElement reply)
-    {
-        CheckReply(reply);
-        if (
-            !reply.TryGetProperty("value", out var record)
-            || record.ValueKind != JsonValueKind.Object
-        )
-            return null;
-        return
-            record.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : throw new GrantStoreException(
-                "the dg daemon answered with a credential that has no value"
-            );
-    }
-
     private static List<string> ReadNames(JsonElement reply)
     {
-        CheckReply(reply);
+        CredentialWire.CheckReply(reply);
         List<string> names = [];
         if (!reply.TryGetProperty("value", out var list) || list.ValueKind != JsonValueKind.Array)
             return names;
@@ -224,21 +126,6 @@ public sealed class GrantCredentialStore(
                 names.Add(name.GetString()!);
         }
         return names;
-    }
-
-    private static bool IsReply(JsonElement value, string requestId)
-    {
-        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("type", out var type))
-            return false;
-        if (type.ValueKind == JsonValueKind.String && type.GetString() == "error")
-            return true;
-        return type.ValueKind == JsonValueKind.String
-            && type.GetString() == "cli-credentials-result"
-            && value.TryGetProperty("requestId", out var id)
-            && id.ValueKind == JsonValueKind.String
-            && id.GetString() == requestId
-            && value.TryGetProperty("ok", out var ok)
-            && ok.ValueKind is JsonValueKind.True or JsonValueKind.False;
     }
 
     private string Frame(string requestId, string operation, string? name, string token)
@@ -285,17 +172,5 @@ public sealed class GrantCredentialStore(
             cancellationToken.ThrowIfCancellationRequested();
             return false;
         }
-    }
-
-    private static async Task CloseAsync(ClientWebSocket socket)
-    {
-        if (socket.State != WebSocketState.Open)
-            return;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
-        try
-        {
-            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token);
-        }
-        catch (Exception e) when (e is WebSocketException or OperationCanceledException) { }
     }
 }

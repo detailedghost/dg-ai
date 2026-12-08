@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Dg.Phone.Keys;
 
 namespace Dg.Phone.Vault;
 
@@ -67,25 +68,21 @@ public sealed partial class DaemonVaultKeys(
     private async ValueTask<byte[]?> ReadAsync(string period, CancellationToken cancellationToken)
     {
         var name = VaultNames.KeyName(period);
+        var fallback = session;
         string? value;
         try
         {
             value = await grant.GetAsync(name, cancellationToken);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException && fallback is not null)
         {
-            if (session is null)
-                return null;
-            try
-            {
-                value = await session.GetAsync(name, cancellationToken);
-            }
-            catch (Exception inner) when (inner is not OperationCanceledException)
-            {
-                return null;
-            }
+            value = await fallback.GetAsync(name, cancellationToken);
         }
-        return value is not null && KeyPattern().IsMatch(value) ? Convert.FromHexString(value) : null;
+        if (value is null)
+            return null;
+        return KeyPattern().IsMatch(value)
+            ? Convert.FromHexString(value)
+            : throw new KeyException($"the credential {name} does not hold a vault key");
     }
 
     private async ValueTask<byte[]?> MakeAsync(string period, CancellationToken cancellationToken)

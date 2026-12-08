@@ -308,7 +308,7 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
     {
         WriteGrant();
         WritePid();
-        _daemon.Replies = _ => [new string('x', GrantCredentialStore.MaxReplyBytes + 1)];
+        _daemon.Replies = _ => [new string('x', CredentialWire.MaxReplyBytes + 1)];
 
         Assert.Equal("the dg daemon CLI connection failed", await Failure());
     }

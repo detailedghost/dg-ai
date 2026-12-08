@@ -111,6 +111,12 @@ internal sealed class FakePool : IRelayPool
         }
     }
 
+    public void DeliverUnfiltered(NostrEvent value)
+    {
+        foreach (var listener in _listeners.ToArray())
+            listener.OnEvent(value);
+    }
+
     private sealed record Listener(RelayFilter Filter, Action<NostrEvent> OnEvent);
 
     private sealed class Handle(FakePool pool, Listener listener) : IRelaySubscription

@@ -20,3 +20,5 @@
 - [2026-12-08] A single-flight `_running ??= RunAsync()` breaks when RunAsync completes synchronously; the field is assigned after it is already null again. Use a TaskCompletionSource, or `Task.Yield` plus an `_active` flag.
 - [2026-12-08] `PhoneDb.AddMessage` prunes files in `files/` that no message row references. A test that writes a staged file must add the message row first.
 - [2026-12-08] SQLitePCLRaw ships `libe_sqlite3` only as a shared library, so the native dg needs it beside the binary. Catch DllNotFoundException and TypeInitializationException at the open and answer NotNative so the front door falls back to Bun.
+- [2026-12-08] The Bun listener resolves a dg CLI session each time it makes or deletes a vault period key. The native SessionCredentialClient does the same. A key read that fails or is malformed must throw, never read as absent, or the make step overwrites a live key.
+- [2026-12-08] A phone.db message id is the wrap id, not the rumor id. Hook payload ids follow it. A real-clock test cannot reuse fixture wraps near 1_800_000_000: the listener drops them as ahead of the clock.

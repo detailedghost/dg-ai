@@ -12,6 +12,7 @@ import { filesFixtureFiles } from "./phone-files-fixtures";
 import { hookFixtureFiles } from "./phone-hook-fixtures";
 import { receiveFixtureFiles } from "./phone-receive-fixtures";
 import { relayFixtureFiles } from "./phone-relay-fixtures";
+import { sessionFixtureFiles } from "./phone-session-fixtures";
 
 export const FIXTURE_DIR = join(import.meta.dir, "..", "pkg", "common", "fixtures", "phone");
 
@@ -822,6 +823,7 @@ export async function fixtureFiles(): Promise<Record<string, string>> {
 		...(await receiveFixtureFiles()),
 		...(await hookFixtureFiles()),
 		...(await filesFixtureFiles()),
+		...(await sessionFixtureFiles()),
 	};
 }
 

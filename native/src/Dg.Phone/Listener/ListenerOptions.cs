@@ -43,6 +43,8 @@ public sealed record ListenerOptions
 
     public required IVaultGrant VaultGrant { get; init; }
 
+    public IVaultSession? VaultSession { get; init; }
+
     public WormholeOptions? Wormhole { get; init; }
 
     public LivenessOptions? Liveness { get; init; }

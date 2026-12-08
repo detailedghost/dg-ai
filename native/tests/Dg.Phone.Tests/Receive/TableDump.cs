@@ -39,6 +39,7 @@ internal static partial class TableDump
         ),
         ("contact_exts", "SELECT * FROM contact_exts ORDER BY npub, ext"),
         ("early_receipts", "SELECT * FROM early_receipts ORDER BY id, signer"),
+        ("settings", "SELECT key, value FROM settings ORDER BY key"),
     ];
 
     public static JsonObject Fixture(PhoneDb db)
