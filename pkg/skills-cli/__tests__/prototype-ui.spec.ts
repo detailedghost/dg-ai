@@ -596,9 +596,8 @@ describe("prototype ui", () => {
 		});
 		rmSync(log, { force: true });
 		const env = {
-			PATH: `${bin}:${process.env.PATH}`,
+			DG_OPEN_COMMAND: join(bin, "xdg-open"),
 			PROTOTYPE_UI_NO_OPEN: undefined,
-			WSL_DISTRO_NAME: undefined,
 		};
 		const opened = () =>
 			existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
