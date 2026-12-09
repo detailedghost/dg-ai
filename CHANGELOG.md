@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.11.0 (2026-12-09)
+
+### Features
+
+- feat(phone): run the phone listener natively in C# ([#296](https://github.com/detailedghost/dg-ai/pull/296))
+
 ## v9.10.0 (2026-12-09)
 
 ### Features
