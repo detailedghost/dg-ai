@@ -5,6 +5,9 @@
     <RootNamespace>Dg.Cli</RootNamespace>
     <PublishAot>true</PublishAot>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64'">
+    <UseLdClassicXCodeLinker>false</UseLdClassicXCodeLinker>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dg.Parity.Tests" />
   </ItemGroup>
