@@ -497,6 +497,17 @@ describe("PW_EXT_RELAY table", () => {
 		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1, { extensionVersion: "9.11.0" }).request).toEqual({ verb: "current" });
 		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1, { extensionVersion: "9.12.0-rc.1" }).request).toEqual(cli.request);
 		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1).request).toEqual({ verb: "current" });
+		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1, { extensionVersion: "10.0.0" }).request).toEqual(cli.request);
+	});
+
+	it.each([[undefined], ["not-a-version"], ["9.11.99"], ["8.0.0"], [""]])("strips step for an extension version of %s", (extensionVersion) => {
+		const cli = {
+			type: "cli-pw-ext-request" as const,
+			requestId: "r-1",
+			request: { verb: "current" as const, step: "Reading the page address" },
+		};
+
+		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1, { extensionVersion }).request).toEqual({ verb: "current" });
 	});
 
 	it("maps a browser request back to its request", () => {

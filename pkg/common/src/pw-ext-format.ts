@@ -109,7 +109,7 @@ export function isPwExtSecretTooShort(value: string): boolean {
 }
 /** First extension release that understands phiSites and reports Stop to the daemon. */
 export const PW_EXT_MIN_EXTENSION_VERSION = [8, 0, 0] as const;
-/** First extension release that accepts a step on a request; the daemon sends it nothing older. */
+/** First extension release that accepts a request step. */
 export const PW_EXT_STEP_EXTENSION_VERSION = [9, 12, 0] as const;
 
 /** One fixed browser action; the wire carries no code. */
@@ -179,7 +179,7 @@ export type PwExtRequest = {
 	height?: number;
 	/** Site keys from `[pw] phi_sites` in config.toml; the extension refuses page data verbs on them. */
 	phiSites?: string[];
-	/** A short plain-English line for what the request does, shown in the browser while it runs. */
+	/** Plain-English line shown in the browser while the request runs. */
 	step?: string;
 };
 

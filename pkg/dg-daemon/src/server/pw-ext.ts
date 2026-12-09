@@ -23,7 +23,7 @@ export function revokePwExt(deps: FrameHandlerDeps, sessionId: string): void {
 	if (deps.registry.get(sessionId)?.state === "active") revokedSessions(deps).add(sessionId);
 }
 
-/** Refuses requests of a stopped session, gives a request without a step its plain-English step, and deletes a staged upload asset once its request ends for any reason. */
+/** Refuses a stopped session's requests, fills in a missing step, and deletes staged upload assets. */
 export function pwExtRelayHooks(
 	deps: FrameHandlerDeps,
 ): RelayHooks<typeof PW_EXT_RELAY> {

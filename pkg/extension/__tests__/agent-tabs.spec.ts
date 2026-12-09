@@ -1393,6 +1393,14 @@ describe("agent tabs messages", () => {
 			}
 		});
 
+		it("refuses to list for another extension even from a page at its options URL", async () => {
+			const { list } = boot();
+
+			const listed = await list({ id: "some-other-extension", tab: { id: 1 }, url: `chrome-extension://${EXTENSION_ID}/options.html` });
+
+			expect(listed.reply).toMatchObject({ ok: false });
+		});
+
 		it("refuses a message from another extension and moves nothing", async () => {
 			const { fake, adopt, list } = boot({ tabs: [tabOf({ id: 5 })] });
 			const sender = { id: "some-other-extension" };

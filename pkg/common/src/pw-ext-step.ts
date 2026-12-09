@@ -80,7 +80,7 @@ function hostOf(url: string | undefined): string | undefined {
 	}
 }
 
-/** A short plain-English line for what a request does. It names a page host or a visible label, never a typed value. */
+/** A short plain-English line for a request, never a typed value. */
 export function pwExtStep(request: PwExtRequest): string {
 	const { verb } = request;
 	let step = PHRASES[verb];
