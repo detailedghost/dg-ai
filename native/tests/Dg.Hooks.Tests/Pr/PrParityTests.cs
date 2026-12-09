@@ -1,6 +1,5 @@
 using Dg.Hooks.Defs.Pr;
 using Dg.Hooks.Engine;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Dg.Hooks.Tests.Pr;
 
@@ -31,20 +30,10 @@ public sealed class PrParityTests
             Assert.True(File.Exists(file.Replace(".case.json", ".expected.json", StringComparison.Ordinal)), file);
     }
 
-    private sealed class FakeServices : List<ServiceDescriptor>, IServiceCollection;
-
     [Fact]
-    public void AddPrHooks_Registers_ThreeHooksWithBunIds()
+    public void Create_Returns_ThreeHooksWithBunIds()
     {
-        var services = new FakeServices();
-
-        services.AddPrHooks();
-
-        var ids = services
-            .Where(descriptor => descriptor.ServiceType == typeof(IHook))
-            .Select(descriptor => ((IHook)descriptor.ImplementationFactory!(null!)).Id)
-            .Order()
-            .ToArray();
+        var ids = PrHooksRegistration.Create().Select(static hook => hook.Id).Order().ToArray();
         Assert.Equal(["pr-confirm", "pr-prose", "strip-ai-coauthors"], ids);
     }
 }

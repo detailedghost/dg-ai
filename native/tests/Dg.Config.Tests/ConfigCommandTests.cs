@@ -1,23 +1,21 @@
 using System.Runtime.Versioning;
 using Dg.Core.Abstractions;
-using Microsoft.Extensions.DependencyInjection;
+using Dg.Core.Output;
 
 namespace Dg.Config.Tests;
 
 public sealed class ConfigCommandTests
 {
-    private sealed class FakeServices : List<ServiceDescriptor>, IServiceCollection;
-
     [Fact]
-    public void AddConfig_Registers_FourMultiWordCommands()
+    public void Create_Returns_FourMultiWordCommands()
     {
-        var services = new FakeServices();
-
-        services.AddConfig();
-
-        var names = services
-            .Where(static d => d.ServiceType == typeof(ICommand))
-            .Select(static d => ((ICommand)d.ImplementationFactory!(null!)).Name)
+        var names = ConfigCommands
+            .Create(
+                new Dictionary<string, string?>(),
+                new OutputWriter(Stream.Null),
+                new OutputWriter(Stream.Null)
+            )
+            .Select(static c => c.Name)
             .Order()
             .ToArray();
         Assert.Equal(["config doctor", "config get", "config list", "config set"], names);

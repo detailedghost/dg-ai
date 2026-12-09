@@ -3,7 +3,7 @@ using Dg.Core.Output;
 
 namespace Dg.Config;
 
-internal static class ConfigCommands
+public static class ConfigCommands
 {
     public static ICommand[] Create(
         IReadOnlyDictionary<string, string?> env,

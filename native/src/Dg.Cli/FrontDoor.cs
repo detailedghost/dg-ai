@@ -3,7 +3,6 @@ using Dg.Core.Errors;
 using Dg.Core.Output;
 using Dg.Core.Paths;
 using Dg.Routing;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Dg.Cli;
 
@@ -12,16 +11,16 @@ internal static class FrontDoor
     public static async ValueTask<int> RunAsync(string[] args, CancellationToken ct)
     {
         if (!FrontGate.IsNative(ProcessEnvironment.Capture()))
-            return new CoreLauncher(CoreLauncher.DefaultPath()).Launch(args);
+            return LaunchCore(args);
 
-        using var provider = CompositionRoot.Build();
-        var launcher = provider.GetRequiredService<CoreLauncher>();
-        if (provider.GetRequiredService<Route>().Resolve(args) is not Route.Native native)
-            return launcher.Launch(args);
+        if (CompositionRoot.BuildRoute().Resolve(args) is not Route.Native native)
+            return LaunchCore(args);
 
         var exit = await RunNativeAsync(native.Command, native.Args, ct);
-        return exit == ExitCodes.NotNative ? launcher.Launch(args) : exit;
+        return exit == ExitCodes.NotNative ? LaunchCore(args) : exit;
     }
+
+    private static int LaunchCore(string[] args) => new CoreLauncher(CoreLauncher.DefaultPath()).Launch(args);
 
     internal static async ValueTask<int> RunNativeAsync(ICommand command, ReadOnlyMemory<string> args, CancellationToken ct)
     {

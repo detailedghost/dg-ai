@@ -5,4 +5,19 @@
   <ItemGroup>
     <ProjectReference Include="../Dg.Core/Dg.Core.csproj" />
   </ItemGroup>
+  <Target Name="WriteBuildVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <BuildVersionFile>$(IntermediateOutputPath)BuildVersion.g.cs</BuildVersionFile>
+    </PropertyGroup>
+    <WriteLinesToFile
+      File="$(BuildVersionFile)"
+      Lines="namespace Dg.Routing%3B;internal static class BuildVersion { public const string Value = &quot;$(Version)&quot;%3B }"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <Compile Include="$(BuildVersionFile)" />
+      <FileWrites Include="$(BuildVersionFile)" />
+    </ItemGroup>
+  </Target>
 </Project>

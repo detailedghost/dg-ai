@@ -1,4 +1,3 @@
-using System.Reflection;
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
 
@@ -22,10 +21,7 @@ public sealed class VersionCommand(string version, OutputWriter output) : IComma
     }
 
     public static string Current() =>
-        Resolve(
-            Environment.GetEnvironmentVariable("DG_BUILD_VERSION"),
-            typeof(VersionCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-        );
+        Resolve(Environment.GetEnvironmentVariable("DG_BUILD_VERSION"), BuildVersion.Value);
 
     public ValueTask<int> RunAsync(ReadOnlyMemory<string> args, CancellationToken ct)
     {
