@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dg popup: Agents driving tabs, 5 variants</title>
+<style>
+:root{--bg:#f4f4f5;--panel:#fff;--ink:#0a0a0a;--muted:#52525b;--line:#0a0a0a;--accent:#0891b2;--accent2:#c026d3;--code-bg:#f4f4f5;--accent-ink:#0e7490;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--panel:#111;--ink:#e8e8e8;--muted:#8a8a8a;--line:#e8e8e8;--accent:#00f0ff;--accent2:#ff2bd6;--code-bg:#000;--accent-ink:var(--accent)}}
+*{box-sizing:border-box}
+html{color-scheme:light dark}
+body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--ink);font-size:14px;line-height:1.35}
+.gv-grey{--gc:#5f6368}.gv-blue{--gc:#1a73e8}.gv-red{--gc:#d93025}.gv-yellow{--gc:#a16207}.gv-green{--gc:#188038}.gv-pink{--gc:#d01884}.gv-purple{--gc:#9334e6}.gv-cyan{--gc:#007b83}.gv-orange{--gc:#c2410c}
+@media (prefers-color-scheme:dark){.gv-grey{--gc:#9aa0a6}.gv-blue{--gc:#8ab4f8}.gv-red{--gc:#f28b82}.gv-yellow{--gc:#fdd663}.gv-green{--gc:#81c995}.gv-pink{--gc:#ff8bcb}.gv-purple{--gc:#c58af9}.gv-cyan{--gc:#78d9ec}.gv-orange{--gc:#fcad70}}
+.swatch{flex:none;width:10px;height:10px;background:var(--gc)}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.neon-title{font-size:20px;font-weight:700;text-transform:uppercase;line-height:1;letter-spacing:-.01em;margin:0;background:linear-gradient(96deg,var(--ink) 16%,var(--accent));background-clip:text;-webkit-background-clip:text;color:transparent}
+.sub{font-size:12px;color:var(--muted)}
+.note{font-size:12px;margin:0 0 8px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.mono{font-family:var(--mono);font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{margin:0;cursor:pointer;border:2px solid var(--line);padding:8px 16px;min-height:40px;font:inherit;font-size:13px;text-transform:uppercase;letter-spacing:.025em;background:transparent;color:var(--ink);white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--accent);color:#000;border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn-sm{padding:3px 10px;min-height:28px;font-size:12px}
+.btn-danger:hover:not(:disabled){background:var(--accent2);border-color:var(--accent2)}
+.btn svg{width:14px;height:14px;flex:none}
+.btn.with-icon{display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--line);padding:1px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap}
+.pill::before{content:"";width:8px;height:8px;background:var(--muted)}
+.pill.on{color:var(--accent-ink);border-color:var(--accent)}
+.pill.on::before{background:var(--accent)}
+.pill.busy{color:var(--accent2);border-color:var(--accent2)}
+.pill.busy::before{background:var(--accent2)}
+.cnt{margin:0 0 8px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.tree{list-style:none;margin:0 0 0 18px;padding:0 0 0 14px;border-left:2px solid var(--accent)}
+.tree .it{position:relative;display:flex;gap:8px;padding:5px 0;font-size:13px;color:var(--accent-ink)}
+.tree .it::before{content:"";position:absolute;left:-14px;top:50%;width:12px;border-top:2px solid var(--accent)}
+.tree .it .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree .it.act{font-weight:700}
+.tree .it .mono{flex:0 1 auto;max-width:45%}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+.switcher{position:sticky;top:0;z-index:50;background:var(--panel);border-bottom:2px solid var(--line);padding:10px 16px}
+.switcher .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.switcher .keys{display:flex;gap:6px}
+.switcher .keys button{min-width:40px;min-height:36px;padding:4px 10px;font-weight:700}
+.switcher .keys button[aria-pressed="true"]{background:var(--accent);border-color:var(--line);color:#000;box-shadow:3px 3px 0 var(--accent2)}
+.switcher .spacer{flex:1}
+.switcher .caption{margin:8px 0 0;font-size:13px}
+.switcher .caption b{text-transform:uppercase;letter-spacing:.06em;color:var(--accent-ink)}
+.stage{display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 16px 64px}
+.stage .dim{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.popup{width:380px;padding:14px;border:2px solid var(--line);background:var(--bg);max-height:none}
+.variant[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.a-list{display:flex;flex-direction:column;gap:10px}
+.a-card{border:2px solid var(--line);border-left:6px solid var(--gc);background:var(--panel);padding:8px 10px}
+.a-card .tree{margin:6px 0 4px 6px}
+.a-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.a-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-head,.b-row{display:grid;grid-template-columns:10px 1fr 96px 22px 66px;align-items:center;gap:8px}
+.b-head{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 8px 4px}
+.b-list{list-style:none;margin:0;padding:0;border:2px solid var(--line);background:var(--panel)}
+.b-row{padding:6px 8px;border-bottom:1px solid var(--muted)}
+.b-row:last-child{border-bottom:0}
+.b-main{display:flex;flex-direction:column;min-width:0}
+.b-main b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-st{font-size:11px;text-transform:uppercase;letter-spacing:.06em;display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.b-st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.b-st.st-driving{color:var(--accent-ink)}.b-st.st-driving::before{background:var(--accent)}
+.b-st.st-waiting{color:var(--accent2)}.b-st.st-waiting::before{background:var(--accent2)}
+.b-n{font-family:var(--mono);font-size:12px;text-align:center}
+.b-acts{display:flex;gap:4px;justify-content:flex-end}
+.b-ic{width:28px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.b-foot{margin:6px 0 0}
+.c-wrap{display:flex;flex-direction:column;gap:12px}
+.c-sec{border:2px solid var(--line);background:var(--panel)}
+.c-hd{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:2px solid var(--line);border-top:4px solid var(--gc)}
+.c-col{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.spacer-g{flex:1}
+.c-rail{list-style:none;margin:0;padding:8px 10px 4px 22px;position:relative}
+.c-rail::before{content:"";position:absolute;left:12px;top:10px;bottom:10px;width:3px;background:var(--gc)}
+.c-rail li{position:relative;display:flex;gap:10px;padding:3px 0;font-size:13px}
+.c-rail li::before{content:"";position:absolute;left:-14px;top:8px;width:9px;height:9px;background:var(--panel);border:2px solid var(--gc)}
+.c-rail time{flex:none;width:36px;font-family:var(--mono);font-size:11px;color:var(--muted);padding-top:2px}
+.c-tab::before{background:var(--gc)!important}
+.c-tt{display:flex;flex-direction:column;min-width:0}
+.c-tt .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-tab.act .t{font-weight:700}
+.c-foot{display:flex;justify-content:flex-end;gap:8px;padding:4px 10px 8px}
+.d-list{border:2px solid var(--line);background:var(--panel)}
+.d-item{border-bottom:2px solid var(--line)}
+.d-item:last-child{border-bottom:0}
+.d-item summary{display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer;list-style:none}
+.d-item summary::-webkit-details-marker{display:none}
+.d-chev svg{width:12px;height:12px;display:block;transition:transform .12s}
+.d-item details[open] .d-chev svg{transform:rotate(90deg)}
+.d-item[data-session]{border-left:6px solid var(--gc)}
+.d-n{flex:none}
+.d-body{padding:0 10px 10px}
+.d-actions{display:flex;gap:8px;margin-top:6px}
+.e-strip{display:flex;gap:14px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
+.e-strip b{color:var(--ink);font-size:16px;margin-right:2px}
+.e-alert{border:2px solid var(--accent2);background:var(--panel);box-shadow:6px 6px 0 var(--accent2);padding:10px 12px;margin:0 6px 14px 0}
+.e-flag{display:inline-block;background:var(--accent2);color:#000;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;padding:1px 8px;margin-bottom:6px}
+.e-big{font-size:18px}
+.e-why{margin:6px 0;font-size:14px}
+.e-tab{display:flex;gap:8px;border-left:4px solid var(--gc);padding:2px 8px;background:var(--bg);font-size:13px}
+.e-tab .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.e-actions{display:flex;gap:8px;margin-top:10px}
+.e-actions .btn{flex:1}
+.e-sec{margin-top:6px}
+.e-live{border:2px solid var(--line);background:var(--panel);padding:8px 10px;margin-bottom:8px}
+.e-meter{height:4px;background:var(--bg);margin:6px 0 4px;overflow:hidden}
+.e-meter i{display:block;height:100%;width:40%;background:var(--accent);animation:sweep 1.6s linear infinite}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.e-mini{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.e-idle{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px dashed var(--muted);margin-bottom:6px}
+.e-idle .mono{display:block}
+[data-session][data-stopped="true"]{opacity:.7}
+.switcher .btn-reset{min-height:36px}
+</style>
+</head>
+<body>
+<header class="switcher">
+<div class="bar" role="group" aria-label="Variant">
+<div class="keys"><button type="button" class="btn" data-key="A" aria-pressed="false" aria-label="Variant A">A</button><button type="button" class="btn" data-key="B" aria-pressed="false" aria-label="Variant B">B</button><button type="button" class="btn" data-key="C" aria-pressed="false" aria-label="Variant C">C</button><button type="button" class="btn" data-key="D" aria-pressed="false" aria-label="Variant D">D</button><button type="button" class="btn" data-key="E" aria-pressed="false" aria-label="Variant E">E</button></div>
+<span class="spacer"></span>
+<button type="button" class="btn btn-sm btn-reset" id="reset">Reset sample data</button>
+</div>
+<p class="caption" id="caption" aria-live="polite"></p>
+</header>
+<main class="stage">
+<div class="dim">popup width 380px</div>
+<section class="variant" data-key="A" hidden aria-label="Variant A"><div class="popup" data-verify-root="agent-controls-a"><section aria-label="Agents driving tabs"><div class="cnt">Agents driving tabs</div><div class="a-list"><article class="a-card gv-blue" data-session="creepers" data-status="driving">
+<div class="row"><span class="swatch" aria-hidden="true"></span><div class="grow"><b class="a-name">Creepers</b><div class="mono">blue group, 3 tabs</div></div><span class="pill on " data-pill>Driving</span></div>
+<ul class="tree" aria-label="Tabs for Creepers"><li class="it act"><span class="t" title="Pull request #412: mailbox cleanup">Pull request #412: mailbox cleanup</span><span class="mono">github.com</span></li><li class="it"><span class="t" title="CI run 9841 for extension">CI run 9841 for extension</span><span class="mono">github.com</span></li><li class="it"><span class="t" title="Vitest config reference">Vitest config reference</span><span class="mono">vitest.dev</span></li></ul>
+<div class="a-actions"><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Creepers">Close group</button><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Creepers">Stop</button></div></article><article class="a-card gv-orange" data-session="jeepers" data-status="waiting">
+<div class="row"><span class="swatch" aria-hidden="true"></span><div class="grow"><b class="a-name">Jeepers</b><div class="mono">orange group, 1 tab</div></div><span class="pill busy " data-pill>Needs approval</span></div>
+<ul class="tree" aria-label="Tabs for Jeepers"><li class="it act"><span class="t" title="Checkout: review your order">Checkout: review your order</span><span class="mono">shop.example.com</span></li></ul>
+<div class="a-actions"><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Jeepers">Close group</button><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Jeepers">Stop</button></div></article><article class="a-card gv-green" data-session="peepers" data-status="idle">
+<div class="row"><span class="swatch" aria-hidden="true"></span><div class="grow"><b class="a-name">Peepers</b><div class="mono">green group, 2 tabs</div></div><span class="pill  " data-pill>Idle</span></div>
+<ul class="tree" aria-label="Tabs for Peepers"><li class="it act"><span class="t" title="chrome.tabGroups API reference">chrome.tabGroups API reference</span><span class="mono">developer.chrome.com</span></li><li class="it"><span class="t" title="Chrome 131 release notes">Chrome 131 release notes</span><span class="mono">developer.chrome.com</span></li></ul>
+<div class="a-actions"><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Peepers">Close group</button><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Peepers">Stop</button></div></article></div></section></div></section>
+<section class="variant" data-key="B" hidden aria-label="Variant B"><div class="popup" data-verify-root="agent-controls-b"><section aria-label="Agents driving tabs"><div class="cnt">Agents driving tabs</div><div class="b-head" aria-hidden="true"><span></span><span>Agent</span><span>Status</span><span>Tabs</span><span></span></div>
+<ul class="b-list"><li class="b-row gv-blue" data-session="creepers" data-status="driving">
+<span class="swatch" aria-hidden="true"></span>
+<span class="b-main"><b>Creepers</b><span class="mono" title="Pull request #412: mailbox cleanup">Pull request #412: mailbox cleanup</span></span>
+<span class="b-st st-driving" data-pill>Driving</span>
+<span class="b-n">3</span>
+<span class="b-acts"><button type="button" class="btn btn-sm btn-danger b-ic" data-act="stop" aria-label="Stop Creepers" title="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" fill="currentColor"/></svg></button><button type="button" class="btn btn-sm b-ic" data-act="close" aria-label="Close group Creepers" title="Close group"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" fill="none"/></svg></button></span></li><li class="b-row gv-orange" data-session="jeepers" data-status="waiting">
+<span class="swatch" aria-hidden="true"></span>
+<span class="b-main"><b>Jeepers</b><span class="mono" title="Checkout: review your order">Checkout: review your order</span></span>
+<span class="b-st st-waiting" data-pill>Needs approval</span>
+<span class="b-n">1</span>
+<span class="b-acts"><button type="button" class="btn btn-sm btn-danger b-ic" data-act="stop" aria-label="Stop Jeepers" title="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" fill="currentColor"/></svg></button><button type="button" class="btn btn-sm b-ic" data-act="close" aria-label="Close group Jeepers" title="Close group"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" fill="none"/></svg></button></span></li><li class="b-row gv-green" data-session="peepers" data-status="idle">
+<span class="swatch" aria-hidden="true"></span>
+<span class="b-main"><b>Peepers</b><span class="mono" title="chrome.tabGroups API reference">chrome.tabGroups API reference</span></span>
+<span class="b-st st-idle" data-pill>Idle</span>
+<span class="b-n">2</span>
+<span class="b-acts"><button type="button" class="btn btn-sm btn-danger b-ic" data-act="stop" aria-label="Stop Peepers" title="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" fill="currentColor"/></svg></button><button type="button" class="btn btn-sm b-ic" data-act="close" aria-label="Close group Peepers" title="Close group"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" fill="none"/></svg></button></span></li></ul>
+<p class="note b-foot">Icons: square stops the agent, cross closes its tab group.</p></section></div></section>
+<section class="variant" data-key="C" hidden aria-label="Variant C"><div class="popup" data-verify-root="agent-controls-c"><section aria-label="Agents driving tabs"><div class="cnt">Agents driving tabs, by group</div><div class="c-wrap"><article class="c-sec gv-blue" data-session="creepers" data-status="driving">
+<header class="c-hd"><span class="swatch" aria-hidden="true"></span><b>Creepers</b><span class="c-col">blue</span><span class="spacer-g"></span><span class="pill on " data-pill>Driving</span></header>
+<ol class="c-rail"><li><time>12:04</time><span>Opened pull request #412</span></li><li><time>12:06</time><span>Read failing CI run</span></li><li><time>12:09</time><span>Searching Vitest docs</span></li><li class="c-tab act"><time>tab</time><span class="c-tt"><span class="t" title="Pull request #412: mailbox cleanup">Pull request #412: mailbox cleanup</span><span class="mono">github.com</span></span></li><li class="c-tab"><time>tab</time><span class="c-tt"><span class="t" title="CI run 9841 for extension">CI run 9841 for extension</span><span class="mono">github.com</span></span></li><li class="c-tab"><time>tab</time><span class="c-tt"><span class="t" title="Vitest config reference">Vitest config reference</span><span class="mono">vitest.dev</span></span></li></ol>
+<div class="c-foot"><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Creepers">Close group</button><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Creepers">Stop</button></div></article><article class="c-sec gv-orange" data-session="jeepers" data-status="waiting">
+<header class="c-hd"><span class="swatch" aria-hidden="true"></span><b>Jeepers</b><span class="c-col">orange</span><span class="spacer-g"></span><span class="pill busy " data-pill>Needs approval</span></header>
+<ol class="c-rail"><li><time>12:01</time><span>Filled shipping form</span></li><li><time>12:03</time><span>Wants to press Place order</span></li><li class="c-tab act"><time>tab</time><span class="c-tt"><span class="t" title="Checkout: review your order">Checkout: review your order</span><span class="mono">shop.example.com</span></span></li></ol>
+<div class="c-foot"><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Jeepers">Close group</button><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Jeepers">Stop</button></div></article><article class="c-sec gv-green" data-session="peepers" data-status="idle">
+<header class="c-hd"><span class="swatch" aria-hidden="true"></span><b>Peepers</b><span class="c-col">green</span><span class="spacer-g"></span><span class="pill  " data-pill>Idle</span></header>
+<ol class="c-rail"><li><time>11:48</time><span>Read tabGroups.update</span></li><li><time>11:52</time><span>Finished, waiting for next task</span></li><li class="c-tab act"><time>tab</time><span class="c-tt"><span class="t" title="chrome.tabGroups API reference">chrome.tabGroups API reference</span><span class="mono">developer.chrome.com</span></span></li><li class="c-tab"><time>tab</time><span class="c-tt"><span class="t" title="Chrome 131 release notes">Chrome 131 release notes</span><span class="mono">developer.chrome.com</span></span></li></ol>
+<div class="c-foot"><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Peepers">Close group</button><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Peepers">Stop</button></div></article></div></section></div></section>
+<section class="variant" data-key="D" hidden aria-label="Variant D"><div class="popup" data-verify-root="agent-controls-d"><section aria-label="Agents driving tabs"><div class="cnt">Agents driving tabs</div><div class="d-list"><article class="d-item gv-blue" data-session="creepers" data-status="driving">
+<details open>
+<summary><span class="d-chev"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l6 5-6 5" stroke="currentColor" stroke-width="2" fill="none"/></svg></span><span class="swatch" aria-hidden="true"></span><b class="grow">Creepers</b><span class="mono d-n">3 tabs</span><span class="pill on " data-pill>Driving</span></summary>
+<div class="d-body"><ul class="tree" aria-label="Tabs for Creepers"><li class="it act"><span class="t" title="Pull request #412: mailbox cleanup">Pull request #412: mailbox cleanup</span><span class="mono">github.com</span></li><li class="it"><span class="t" title="CI run 9841 for extension">CI run 9841 for extension</span><span class="mono">github.com</span></li><li class="it"><span class="t" title="Vitest config reference">Vitest config reference</span><span class="mono">vitest.dev</span></li></ul><div class="d-actions"><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Creepers">Stop</button><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Creepers">Close group</button></div></div>
+</details></article><article class="d-item gv-orange" data-session="jeepers" data-status="waiting">
+<details>
+<summary><span class="d-chev"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l6 5-6 5" stroke="currentColor" stroke-width="2" fill="none"/></svg></span><span class="swatch" aria-hidden="true"></span><b class="grow">Jeepers</b><span class="mono d-n">1 tab</span><span class="pill busy " data-pill>Needs approval</span></summary>
+<div class="d-body"><ul class="tree" aria-label="Tabs for Jeepers"><li class="it act"><span class="t" title="Checkout: review your order">Checkout: review your order</span><span class="mono">shop.example.com</span></li></ul><div class="d-actions"><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Jeepers">Stop</button><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Jeepers">Close group</button></div></div>
+</details></article><article class="d-item gv-green" data-session="peepers" data-status="idle">
+<details>
+<summary><span class="d-chev"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l6 5-6 5" stroke="currentColor" stroke-width="2" fill="none"/></svg></span><span class="swatch" aria-hidden="true"></span><b class="grow">Peepers</b><span class="mono d-n">2 tabs</span><span class="pill  " data-pill>Idle</span></summary>
+<div class="d-body"><ul class="tree" aria-label="Tabs for Peepers"><li class="it act"><span class="t" title="chrome.tabGroups API reference">chrome.tabGroups API reference</span><span class="mono">developer.chrome.com</span></li><li class="it"><span class="t" title="Chrome 131 release notes">Chrome 131 release notes</span><span class="mono">developer.chrome.com</span></li></ul><div class="d-actions"><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Peepers">Stop</button><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Peepers">Close group</button></div></div>
+</details></article></div></section></div></section>
+<section class="variant" data-key="E" hidden aria-label="Variant E"><div class="popup" data-verify-root="agent-controls-e"><section aria-label="Agents driving tabs"><div class="cnt">Agents driving tabs</div>
+<div class="e-strip" aria-label="Summary"><span><b>1</b> needs you</span><span><b>1</b> driving</span><span><b>1</b> idle</span></div>
+<article class="e-alert gv-orange" data-session="jeepers" data-status="waiting">
+<div class="e-flag">Needs approval</div>
+<div class="row"><span class="swatch" aria-hidden="true"></span><b class="e-big grow">Jeepers</b><span class="mono">since 12:03</span></div>
+<p class="e-why">Wants to press Place order</p>
+<div class="e-tab"><span class="t">Checkout: review your order</span><span class="mono">shop.example.com</span></div>
+<div class="e-actions"><button type="button" class="btn btn-danger" data-act="stop" aria-label="Stop Jeepers">Stop</button><button type="button" class="btn" data-act="close" aria-label="Close group Jeepers">Close group</button></div></article>
+<div class="cnt e-sec">Driving now</div>
+<article class="e-live gv-blue" data-session="creepers" data-status="driving">
+<div class="row"><span class="swatch" aria-hidden="true"></span><b class="grow">Creepers</b><span class="pill on " data-pill>Driving</span></div>
+<div class="e-meter" aria-hidden="true"><i></i></div>
+<div class="mono e-cur">Searching Vitest docs &middot; 3 tabs</div>
+<div class="e-mini"><button type="button" class="btn btn-sm btn-danger" data-act="stop" aria-label="Stop Creepers">Stop</button><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Creepers">Close group</button></div></article>
+<div class="cnt e-sec">Idle</div>
+<div class="e-idle gv-green" data-session="peepers" data-status="idle">
+<span class="swatch" aria-hidden="true"></span><span class="grow"><b>Peepers</b> <span class="mono">2 tabs, idle since 11:52</span></span><button type="button" class="btn btn-sm" data-act="close" aria-label="Close group Peepers">Close group</button></div></section></div></section>
+</main>
+<script>
+(function(){
+var names={"A":"Compact cards: one bordered card per agent, color edge, tab tree, actions at the foot","B":"Dense list: one table row per agent, status dot, icon-only Stop and Close group","C":"Grouped by color with a timeline: each group gets a rail of activity and tabs","D":"Accordion: collapsed rows with swatch, status and count, expand for tabs and actions","E":"Status first: an approval alert on top, live agents next, idle agents last"};
+var keys=Object.keys(names);var current=keys[0];
+var buttons=Array.prototype.slice.call(document.querySelectorAll('.switcher .keys button'));
+var panels=Array.prototype.slice.call(document.querySelectorAll('.variant'));
+var caption=document.getElementById('caption');
+function show(k,focus){
+if(keys.indexOf(k)<0)k=keys[0];
+panels.forEach(function(p){p.hidden=p.dataset.key!==k});
+buttons.forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.key===k));if(focus&&b.dataset.key===k)b.focus()});
+caption.innerHTML='<b>'+k+'</b> &middot; '+names[k];
+try{history.replaceState(null,'','#'+k)}catch(_){}current=k;
+}
+buttons.forEach(function(b){b.addEventListener('click',function(){show(b.dataset.key)})});
+document.addEventListener('keydown',function(e){
+if(e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+var i=keys.indexOf(current);if(i<0)i=0;
+if(e.key==='ArrowRight'){show(keys[(i+1)%keys.length],true)}
+else if(e.key==='ArrowLeft'){show(keys[(i+keys.length-1)%keys.length],true)}
+});
+window.addEventListener('hashchange',function(){show(location.hash.slice(1))});
+show(location.hash.slice(1));
+window.__proto={show:show};
+})();
+
+(function(){
+var saved=new WeakMap();
+document.addEventListener('click',function(e){
+var b=e.target.closest('[data-act]');if(!b)return;
+var s=b.closest('[data-session]');if(!s)return;
+if(b.dataset.act==='close'){s.hidden=true;return}
+s.dataset.stopped='true';
+s.querySelectorAll('[data-pill]').forEach(function(p){
+if(!saved.has(p))saved.set(p,{c:p.className,t:p.textContent});
+p.className=p.classList.contains('b-st')?'b-st':'pill';p.textContent='Stopped';p.setAttribute('role','status');
+});
+s.querySelectorAll('[data-act="stop"]').forEach(function(x){x.disabled=true});
+});
+document.getElementById('reset').addEventListener('click',function(){
+document.querySelectorAll('[data-session]').forEach(function(s){
+s.hidden=false;delete s.dataset.stopped;
+s.querySelectorAll('[data-pill]').forEach(function(p){var v=saved.get(p);if(v){p.className=v.c;p.textContent=v.t;p.removeAttribute('role')}});
+s.querySelectorAll('[data-act="stop"]').forEach(function(x){x.disabled=false});
+});
+});
+})();
+</script>
+</body>
+</html>
