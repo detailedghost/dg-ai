@@ -1,5 +1,5 @@
 import { createSerialQueue } from "@dg/common";
-import { bannerTitle, pwExtBanner } from "@/lib/features/pw-ext-banner";
+import { ghostName, ghostStep, pwExtGhost } from "@/lib/features/pw-ext-ghost";
 import { type PwExtDialogAction, pwExtDialogs } from "@/lib/features/pw-ext-dialog-main";
 import { pwExtNetwork } from "@/lib/features/pw-ext-network-main";
 import {
@@ -14,7 +14,7 @@ import { allowedPage, mailbox } from "./tab-guards";
 /** The browser surface the dialog shim needs. */
 export type DialogShimApi = {
 	tabs: { get(tabId: number): Promise<BrowserTab> };
-	tabGroups: { get(groupId: number): Promise<{ title?: string }> };
+	tabGroups: { get(groupId: number): Promise<{ color?: string }> };
 	scripting: {
 		executeScript(details: {
 			target: { tabId: number };
@@ -55,13 +55,16 @@ function inject(
 	api: DialogShimApi,
 	tabId: number,
 	args: [PwExtDialogAction & { seal?: boolean }, string?, number?],
-	title?: string,
+	agent?: { name: string; color: string; step: string },
 ) {
-	const banner = api.scripting
+	void api.scripting
 		.executeScript({
 			target: { tabId },
-			func: pwExtBanner as never,
-			args: args[0].kind === "install" ? [true, title ?? ""] : [false],
+			func: pwExtGhost as never,
+			args:
+				args[0].kind === "install" && agent
+					? [true, agent.name, agent.color, ...(agent.step ? [agent.step] : [])]
+					: [false],
 		})
 		.catch(() => undefined);
 	return Promise.all([
@@ -79,11 +82,10 @@ function inject(
 			func: pwExtNetwork as never,
 			args,
 		}),
-		banner,
 	]);
 }
 
-/** Installs the dialog shim, the network hook and the agent banner in an agent tab and removes them from a tab that stopped being one, on each load until the tab closes, so a page restored from the back-forward cache is covered too, also after a worker restart; a removed page never takes the shim again, and a mailbox, browser or private page is never touched. */
+/** Installs or removes the dialog shim, network hook and agent ghost on an agent tab. */
 export async function syncDialogShim({
 	browserApi: api,
 	storage,
@@ -91,6 +93,7 @@ export async function syncDialogShim({
 	regrouped,
 	lock,
 	seal,
+	step,
 }: {
 	browserApi: DialogShimApi;
 	storage: AgentTabsStorage;
@@ -99,6 +102,8 @@ export async function syncDialogShim({
 	lock?: AgentTabsLock;
 	/** True when the tab's session approved this site, so the network hook may keep sign-in headers. */
 	seal?: (tab: BrowserTab) => Promise<boolean>;
+	/** The step shown for the session's request in flight. */
+	step?: (sessionId: string) => string | undefined;
 }): Promise<void> {
 	const owned = async () => {
 		const records = await lockedAgentRecords({ storage, ...(lock ? { lock } : {}) });
@@ -111,13 +116,12 @@ export async function syncDialogShim({
 	if (record) {
 		await noteDialogShim(storage, tabId);
 		const sealed = seal ? await seal(tab).catch(() => false) : false;
-		const live = (await api.tabGroups.get(record.groupId).catch(() => undefined))?.title;
-		await inject(
-			api,
-			tabId,
-			[{ kind: "install", ...(sealed ? { seal: true } : {}) }, tab.url, tab.groupId],
-			bannerTitle({ ...record, title: live?.trim() || record.title }),
-		);
+		const live = (await api.tabGroups.get(record.groupId).catch(() => undefined))?.color;
+		await inject(api, tabId, [{ kind: "install", ...(sealed ? { seal: true } : {}) }, tab.url, tab.groupId], {
+			name: ghostName(record),
+			color: live ?? record.color,
+			step: ghostStep(step?.(record.sessionId)),
+		});
 		if ((await owned()).record) return;
 	} else if (!regrouped && !(await shimmedTabs(storage)).includes(tabId)) return;
 	await inject(api, tabId, [{ kind: "remove" }]);

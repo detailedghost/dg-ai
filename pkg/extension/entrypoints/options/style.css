@@ -86,6 +86,30 @@
 		-webkit-background-clip: text;
 		color: transparent;
 	}
+	.brand {
+		display: flex;
+		align-items: center;
+		margin: 0;
+		gap: 0.45em;
+		font-size: 2.25rem;
+		line-height: 1;
+	}
+	.brand-ghost {
+		display: block;
+		flex: none;
+		width: 1.15em;
+		height: 1.15em;
+	}
+	.brand-name {
+		display: block;
+		font-weight: 300;
+		letter-spacing: -0.01em;
+		line-height: 1;
+		text-box: trim-both cap alphabetic;
+	}
+	.brand-name b {
+		font-weight: 700;
+	}
 	.sub {
 		@apply text-sm;
 		color: var(--muted);
@@ -253,3 +277,83 @@
 .pw-info[aria-expanded="true"]{background:var(--accent);color:#000}
 .pw-bubble{margin-top:.35rem;padding:.4rem .6rem;border:1px solid var(--accent);background:var(--bg);font-size:.8rem}
 @media (max-width:600px){.pw-row-main{align-items:flex-start}}
+
+.swatch {
+	flex: none;
+	width: 10px;
+	height: 10px;
+}
+.gc-grey {
+	background: #5f6368;
+}
+.gc-blue {
+	background: #1a73e8;
+}
+.gc-red {
+	background: #d93025;
+}
+.gc-yellow {
+	background: #a16207;
+}
+.gc-green {
+	background: #188038;
+}
+.gc-pink {
+	background: #d01884;
+}
+.gc-purple {
+	background: #9334e6;
+}
+.gc-cyan {
+	background: #007b83;
+}
+.gc-orange {
+	background: #c2410c;
+}
+@media (prefers-color-scheme: dark) {
+	.gc-grey {
+		background: #9aa0a6;
+	}
+	.gc-blue {
+		background: #8ab4f8;
+	}
+	.gc-red {
+		background: #f28b82;
+	}
+	.gc-yellow {
+		background: #fdd663;
+	}
+	.gc-green {
+		background: #81c995;
+	}
+	.gc-pink {
+		background: #ff8bcb;
+	}
+	.gc-purple {
+		background: #c58af9;
+	}
+	.gc-cyan {
+		background: #78d9ec;
+	}
+	.gc-orange {
+		background: #fcad70;
+	}
+}
+.sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.at-count{font-family:var(--mono);font-size:.8rem;color:var(--muted);white-space:nowrap}
+.at-group .row{flex-wrap:nowrap}
+.at-tabs{list-style:none;margin:.75rem 0 0 .5rem;padding:0 0 0 .875rem;border-left:2px solid var(--accent)}
+.at-tabs .it{position:relative;display:flex;gap:.5rem;padding:.3rem 0;font-size:.9rem}
+.at-tabs .it::before{content:"";position:absolute;left:-.875rem;top:50%;width:.75rem;border-top:2px solid var(--accent)}
+.at-tabs .it .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.at-tabs .it.act{font-weight:700}
+.at-tabs .it .mono{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

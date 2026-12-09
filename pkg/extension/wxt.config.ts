@@ -70,9 +70,7 @@ export default defineConfig({
 							extension_pages:
 								"script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
 						},
-						// 118: @scope, used to isolate planted variation CSS.
-						// Also covers the Chrome 116 service-worker WebSocket keepalive.
-						minimum_chrome_version: "118",
+						minimum_chrome_version: "133",
 					}),
 			commands: {
 				"start-demo-recording": {

@@ -3489,58 +3489,142 @@ describe("pw --ext Stop", () => {
 	});
 });
 
-describe("pw --ext agent banner", () => {
-	const bannerCalls = (h: ReturnType<typeof harness>) =>
-		h.executed().filter((call) => (call as { func?: { name?: string } }).func?.name === "pwExtBanner");
+describe("pw --ext agent ghost", () => {
+	const ghostCalls = (h: ReturnType<typeof harness>) =>
+		h.executed().filter((call) => (call as { func?: { name?: string } }).func?.name === "pwExtGhost");
 
-	it("shows the banner in the isolated world with the shim, and hides it with the shim", async () => {
+	it("shows the ghost in the isolated world with the shim, and hides it with the shim", async () => {
 		const h = harness();
 		h.fake.fireUpdated(7, { status: "loading" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		(h.fake.tabs.get(7) as FakeTab).groupId = -1;
 		h.fake.fireUpdated(7, { groupId: -1 });
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).map((call) => [call.world, call.args])).toEqual([
-			[undefined, [true, "agent · sess"]],
+		expect(ghostCalls(h).map((call) => [call.world, call.args])).toEqual([
+			[undefined, [true, IDENTITY, "blue"]],
 			[undefined, [false]],
 		]);
 	});
 
-	it("updates the strip when the person renames the agent group", async () => {
-		const h = harness();
-		h.fake.fireUpdated(7, { status: "loading" });
-		await new Promise((resolve) => setTimeout(resolve, 10));
-		h.fake.renameGroup(GROUP, "Sammy review");
-		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).map((call) => call.args)).toEqual([
-			[true, "agent · sess"],
-			[true, "Sammy review"],
-		]);
-	});
-
-	it("shows the renamed title on a new load after the rename", async () => {
+	it("names the agent by its identity, not by the group title the person may rename", async () => {
 		const h = harness();
 		h.fake.renameGroup(GROUP, "Sammy review");
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		h.fake.fireUpdated(7, { status: "complete" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).at(-1)?.args).toEqual([true, "Sammy review"]);
+		expect(ghostCalls(h).at(-1)?.args).toEqual([true, IDENTITY, "blue"]);
 	});
 
-	it("falls back to the record title when the live group title is empty", async () => {
+	it("shows the live group color when the person recolors the group", async () => {
 		const h = harness();
-		h.fake.renameGroup(GROUP, "");
-		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).at(-1)?.args).toEqual([true, "agent · sess"]);
-	});
-
-	it("shows the short session id when the group record has no title", async () => {
-		const h = harness({ record: false });
-		h.fake.seedRecord(recordOf({ sessionId: SESSION, groupId: GROUP, title: "", selectedTabId: 7 }));
-		(h.fake.groups.get(GROUP) as { title: string }).title = "";
 		h.fake.fireUpdated(7, { status: "loading" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).map((call) => call.args)).toEqual([[true, "sess"]]);
+		h.fake.recolorGroup(GROUP, "orange");
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(ghostCalls(h).map((call) => call.args)).toEqual([
+			[true, IDENTITY, "blue"],
+			[true, IDENTITY, "orange"],
+		]);
+	});
+
+	it("shows the step of the request that runs and removes the line when it ends", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot", step: "Reading the page" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const calls = ghostCalls(h).map((call) => call.args);
+		expect(calls).toContainEqual([true, IDENTITY, "blue", "Reading the page"]);
+		expect(calls.at(-1)).toEqual([true, IDENTITY, "blue"]);
+	});
+
+	const isStepCall = (details: unknown) => {
+		const call = details as { func?: { name?: string }; args: unknown[] };
+		return call.func?.name === "pwExtGhost" && call.args.length === 4;
+	};
+	const ghostStepsByTab = (h: ReturnType<typeof harness>) => {
+		const last = new Map<number, unknown>();
+		for (const call of ghostCalls(h)) last.set(call.target.tabId, call.args[3]);
+		return last;
+	};
+
+	it("runs the verb when showing the step hangs", async () => {
+		const h = harness();
+		const script = h.fake.state.script;
+		h.fake.state.script = (details) => (isStepCall(details) ? new Promise(() => undefined) : script(details));
+		const outcome = await Promise.race([
+			h.run({ verb: "tabs", step: "Listing tabs" }),
+			new Promise((resolve) => setTimeout(() => resolve("hung"), 3000)),
+		]);
+		expect(outcome).toMatchObject({ ok: true });
+	});
+
+	it("runs the verb when showing the step fails", async () => {
+		const h = harness();
+		const script = h.fake.state.script;
+		h.fake.state.script = (details) => {
+			if (isStepCall(details)) throw new Error("tab is gone");
+			return script(details);
+		};
+		expect(await h.run({ verb: "tabs", step: "Listing tabs" })).toMatchObject({ ok: true });
+	});
+
+	it("clears the step from every tab it reached when the request opens a new tab", async () => {
+		const h = harness();
+		await h.run({ verb: "new", url: "https://example.test/", step: "Opening example.test" });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		const calls = ghostCalls(h).filter((call) => call.args.length === 4);
+		expect(calls.length).toBeGreaterThan(0);
+		for (const [tabId, step] of ghostStepsByTab(h)) expect([tabId, step]).toEqual([tabId, undefined]);
+	});
+
+	it("shows the newest step still running and clears the line only when none is left", async () => {
+		const h = harness();
+		const script = h.fake.state.script;
+		let release: () => void = () => undefined;
+		let hold: Promise<void> | undefined = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let blocked = false;
+		h.fake.state.script = async (details) => {
+			const call = details as { func?: { name?: string }; world?: string };
+			if (hold && call.func?.name !== "pwExtGhost" && call.world === undefined) {
+				blocked = true;
+				await hold;
+			}
+			return script(details);
+		};
+		const first = h.run({ verb: "snapshot", step: "First step" });
+		while (!blocked) await new Promise((resolve) => setTimeout(resolve, 1));
+		hold = undefined;
+		await h.run({ verb: "snapshot", step: "Second step" });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(ghostCalls(h).at(-1)?.args).toEqual([true, IDENTITY, "blue", "First step"]);
+
+		release();
+		await first;
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(ghostCalls(h).at(-1)?.args).toEqual([true, IDENTITY, "blue"]);
+	});
+
+	it("shows no step for a request without one", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		for (const call of ghostCalls(h)) expect(call.args).toEqual([true, IDENTITY, "blue"]);
+	});
+
+	it("drops control characters from the step it shows", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot", step: "Reading\u0000 the page" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(ghostCalls(h).map((call) => call.args)).toContainEqual([true, IDENTITY, "blue", "Reading the page"]);
+	});
+
+	it("shows the short session id when the identity is empty", async () => {
+		const h = harness({ record: false });
+		h.fake.seedRecord(recordOf({ sessionId: SESSION, groupId: GROUP, agentIdentity: "", selectedTabId: 7 }));
+		h.fake.fireUpdated(7, { status: "loading" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(ghostCalls(h).map((call) => call.args)).toEqual([[true, "sess", "blue"]]);
 	});
 });
 

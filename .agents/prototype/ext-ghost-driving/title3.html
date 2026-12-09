@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dg popup: Title header, round 2</title><style>
+:root{--bg:#f4f4f5;--panel:#fff;--ink:#0a0a0a;--muted:#52525b;--line:#0a0a0a;--hair:#d4d4d8;--accent:#0891b2;--accent2:#c026d3;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--panel:#111;--ink:#e8e8e8;--muted:#8a8a8a;--line:#e8e8e8;--hair:#2a2a2a;--accent:#00f0ff;--accent2:#ff2bd6}}
+*{box-sizing:border-box}
+html{color-scheme:light dark}
+body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--ink);font-size:14px;line-height:1.35}
+.switcher{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:2px solid var(--line);padding:10px 16px}
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn{margin:0;cursor:pointer;border:2px solid var(--line);padding:6px 14px;min-height:36px;font:inherit;font-size:13px;text-transform:uppercase;letter-spacing:.025em;background:transparent;color:var(--ink)}
+.btn:hover,.btn[aria-pressed="true"]{background:var(--accent);color:#000;border-color:var(--accent)}
+.btn-sm{padding:2px 10px;min-height:26px;font-size:11px}
+.btn-danger:hover{background:var(--accent2);border-color:var(--accent2)}
+.caption{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.caption b{color:var(--ink)}
+.stage{padding:24px 16px 60px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.dim{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.gv-blue{--gc:#1a73e8}.gv-orange{--gc:#c2410c}.gv-green{--gc:#188038}
+@media (prefers-color-scheme:dark){.gv-blue{--gc:#8ab4f8}.gv-orange{--gc:#fcad70}.gv-green{--gc:#81c995}}
+.swatch{flex:none;width:10px;height:10px;background:var(--gc)}
+.popup{width:380px;background:var(--panel);border:2px solid var(--line)}
+.hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--hair)}
+.gm{width:20px;height:20px;flex:none;overflow:visible}
+.sp{flex:1}
+.nm{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#16a34a}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.ic{display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.ic:hover{color:var(--ink)}
+.ic svg{width:15px;height:15px}
+.mono{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
+.tb{padding:10px 12px;gap:10px}.tb .gm{width:22px;height:22px}
+.tc .nm{font-size:16px;font-weight:700;letter-spacing:-.02em}.tc .nm i{font-style:normal;color:var(--accent)}
+.td{flex-direction:column;gap:4px;padding:14px}.td .gm{width:26px;height:26px}.td .nm{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.18em;color:var(--muted)}
+.te .gm{width:18px;height:18px}.te .nm{font-weight:300;font-size:16px}.te .nm b{font-weight:700}
+.tf .cntx{font-size:12px;color:var(--muted)}.tf .cntx::before{content:"\00b7";margin-right:8px}
+.pbody{padding:10px 14px 14px}
+.cnt{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:6px}
+.d{display:flex;align-items:center;gap:8px;padding:7px 0 7px 8px;border-left:5px solid var(--gc);margin-bottom:6px}
+.grow{flex:1;min-width:0}
+.pill{border:2px solid var(--line);padding:0 6px;font-size:10px;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap}
+.pill.on{border-color:var(--accent)}.pill.busy{border-color:var(--accent2)}
+.brand{display:flex;align-items:center;gap:.45em;line-height:1}
+.brand .gm{display:block;width:1.15em;height:1.15em;flex:none;overflow:visible;}
+.brand .nm{display:block;font-weight:300;letter-spacing:-.01em;line-height:1}
+.brand .nm b{font-weight:700}
+.opts{width:min(760px,100%);background:var(--panel);border:2px solid var(--line);padding:32px}
+.opts .brand{font-size:34px}
+.opts .sub{margin:12px 0 0;font-size:13px;color:var(--muted)}
+.opts .tabs{display:flex;gap:4px;margin-top:24px;border-bottom:2px solid var(--line)}
+.opts .tabs span{padding:8px 14px;font-size:13px;text-transform:uppercase;letter-spacing:.025em}
+.opts .tabs span:first-child{background:var(--ink);color:var(--panel)}
+.opts .ph{height:12px;background:var(--hair);margin:18px 0 0}
+.popup .hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--hair)}
+.popup .brand{font-size:16px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#16a34a}
+.guides .brand{outline:1px dashed var(--accent2);background:linear-gradient(transparent calc(50% - .5px),var(--accent2) calc(50% - .5px),var(--accent2) calc(50% + .5px),transparent calc(50% + .5px))}
+.toggle{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="gfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset=".55" stop-color="#22d3ee"/><stop offset="1" stop-color="#6366f1"/></linearGradient>
+<symbol id="ghost" viewBox="29 29 70 70"><g class="g-body"><path class="g-shape" d="M30 98 V64 A34 34 0 0 1 98 64 V98 L89.5 88 L81 98 L72.5 88 L64 98 L55.5 88 L47 98 L38.5 88 Z" fill="url(#gfill)" stroke="#0e7490" stroke-width="2" stroke-linejoin="round"/><g class="g-eyes"><ellipse cx="54" cy="60" rx="9" ry="11" fill="#fff"/><ellipse cx="78" cy="60" rx="9" ry="11" fill="#fff"/><g class="g-pupils"><circle cx="58" cy="62" r="4.6" fill="#1e1b4b"/><circle cx="82" cy="62" r="4.6" fill="#1e1b4b"/></g></g></g></symbol>
+</defs></svg>
+<header class="switcher"><div class="bar" role="group" aria-label="Variant"></div><p class="caption" id="caption" aria-live="polite"></p></header><main class="stage"><label class="toggle"><input type="checkbox" id="guides"> Show the center line, to check the alignment</label>
+<section class="variant" data-key="Settings" hidden aria-label="Settings page"><div class="opts"><h1 class="brand"><svg class="gm" viewBox="30 30 68 68" aria-hidden="true"><use href="#ghost"/></svg><span class="nm"><b>Dee</b>Gee</span></h1><p class="sub">Local-first browser tooling. No cloud, no tracking.</p><div class="tabs"><span>General</span><span>Agents</span><span>MCP</span><span>Recording</span><span>About</span></div><div class="ph" style="width:70%"></div><div class="ph" style="width:90%"></div><div class="ph" style="width:55%"></div></div></section>
+<section class="variant" data-key="Popup" hidden aria-label="Popup"><div class="popup"><header class="hd"><span class="brand"><svg class="gm" viewBox="30 30 68 68" aria-hidden="true"><use href="#ghost"/></svg><span class="nm"><b>Dee</b>Gee</span></span><span class="sp"></span><i class="dot" title="Connected"></i></header><div class="pbody"><div class="cnt">Agents driving tabs</div><div class="d gv-blue"><span class="swatch"></span><b class="grow">Creepers</b><span class="mono">3 tabs</span><span class="pill on">Driving</span><button type="button" class="btn btn-sm btn-danger">Stop</button></div><div class="d gv-orange"><span class="swatch"></span><b class="grow">Jeepers</b><span class="mono">1 tab</span><span class="pill busy">Needs approval</span><button type="button" class="btn btn-sm btn-danger">Stop</button></div></div></div></section>
+</main><script>window.__names={"Settings":"E on the main extension page (settings): ghost and DeeGee on one center line, sized to the text","Popup":"E in the toolbar popup, same alignment at a smaller size"};document.getElementById("guides").addEventListener("change",function(e){document.body.classList.toggle("guides",e.target.checked)});</script><script>
+(function(){
+var names=window.__names;var keys=Object.keys(names);var current=keys[0];
+var bar=document.querySelector('.bar');
+keys.forEach(function(k){var b=document.createElement('button');b.type='button';b.className='btn';b.dataset.key=k;b.textContent=k;b.setAttribute('aria-label','Variant '+k);b.addEventListener('click',function(){show(k)});bar.appendChild(b)});
+var buttons=Array.prototype.slice.call(bar.querySelectorAll('button'));
+var panels=Array.prototype.slice.call(document.querySelectorAll('.variant'));
+var caption=document.getElementById('caption');
+function show(k,focus){if(keys.indexOf(k)<0)k=keys[0];panels.forEach(function(p){p.hidden=p.dataset.key!==k});buttons.forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.key===k));if(focus&&b.dataset.key===k)b.focus()});caption.innerHTML='<b>'+k+'</b> &middot; '+names[k];try{history.replaceState(null,'','#'+k)}catch(_){}current=k}
+document.addEventListener('keydown',function(e){var i=keys.indexOf(current);if(e.key==='ArrowRight')show(keys[(i+1)%keys.length],true);else if(e.key==='ArrowLeft')show(keys[(i+keys.length-1)%keys.length],true)});
+show(location.hash.slice(1));
+})();
+</script></body></html>

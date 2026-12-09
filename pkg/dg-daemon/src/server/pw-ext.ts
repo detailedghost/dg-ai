@@ -1,4 +1,4 @@
-import type { PW_EXT_RELAY } from "@dg/common";
+import { type PW_EXT_RELAY, pwExtStep } from "@dg/common";
 import { deleteStagedAsset } from "../assets/delete";
 import type { RelayHooks } from "./browser-relay";
 import type { FrameHandlerDeps } from "./frame-handlers";
@@ -23,13 +23,14 @@ export function revokePwExt(deps: FrameHandlerDeps, sessionId: string): void {
 	if (deps.registry.get(sessionId)?.state === "active") revokedSessions(deps).add(sessionId);
 }
 
-/** Refuses requests of a stopped session, and deletes a staged upload asset once its request ends for any reason. */
+/** Refuses a stopped session's requests, fills in a missing step, and deletes staged upload assets. */
 export function pwExtRelayHooks(
 	deps: FrameHandlerDeps,
 ): RelayHooks<typeof PW_EXT_RELAY> {
 	return {
 		prepare({ sessionId, cli }) {
-			return revokedSessions(deps).has(sessionId) ? { error: PW_EXT_STOPPED } : cli;
+			if (revokedSessions(deps).has(sessionId)) return { error: PW_EXT_STOPPED };
+			return { ...cli, request: { ...cli.request, step: cli.request.step ?? pwExtStep(cli.request) } };
 		},
 		settled({ cli, sessionId }) {
 			if (cli.request.verb !== "upload" || !cli.request.assetId) return;

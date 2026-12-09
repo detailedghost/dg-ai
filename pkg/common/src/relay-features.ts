@@ -19,7 +19,7 @@ import {
 	validatePwExtCliCancel,
 	validatePwExtCliRequest,
 } from "./pw-ext-format";
-import { PW_EXT_MIN_EXTENSION_VERSION } from "./pw-ext-format";
+import { PW_EXT_MIN_EXTENSION_VERSION, PW_EXT_STEP_EXTENSION_VERSION } from "./pw-ext-format";
 import { defineRelayFeature } from "./relay-format";
 
 const INBOX_VERSION_PATTERN =
@@ -37,16 +37,18 @@ const MIN_VERSION = PW_EXT_MIN_EXTENSION_VERSION.join(".");
 /** Verbs an extension must name in its handshake; older extensions drop them silently. */
 const PW_EXT_LISTED_VERBS: ReadonlySet<string> = new Set(["count", "unmask", "trusted", "pick", "dialog", "network", "storage", "fetch", "credential", "press", "webmcp-tools", "webmcp-call"]);
 
-function versionAtLeastMinimum(version: string | undefined): boolean {
+function versionAtLeast(version: string | undefined, floor: readonly number[]): boolean {
 	const match = version?.match(/^(\d+)\.(\d+)\.(\d+)(?:[+-].*)?$/);
 	if (!match) return false;
 	const actual = match.slice(1, 4).map(Number);
 	for (let i = 0; i < 3; i++) {
-		const want = PW_EXT_MIN_EXTENSION_VERSION[i] as number;
+		const want = floor[i] as number;
 		if ((actual[i] as number) !== want) return (actual[i] as number) > want;
 	}
 	return true;
 }
+
+const versionAtLeastMinimum = (version: string | undefined) => versionAtLeast(version, PW_EXT_MIN_EXTENSION_VERSION);
 
 export const INBOX_RELAY = defineRelayFeature<InboxRelayBodies>()({
 	...INBOX_WIRE,
@@ -189,7 +191,11 @@ export const PW_EXT_RELAY = defineRelayFeature<PwExtRelayBodies>()({
 	validateCliCancel: validatePwExtCliCancel,
 	caps: { pending: 16, perRequester: 2, sessionIds: 10_000 },
 	timeoutMs: (cli) => cli.timeoutMs ?? PW_EXT_DEFAULT_TIMEOUT_MS,
-	toBrowserRequest: (cli, timeoutMs) => ({ request: cli.request, timeoutMs }),
+	toBrowserRequest: (cli, timeoutMs, peer?: { extensionVersion?: string }) => {
+		const { step, ...bare } = cli.request;
+		const understood = step !== undefined && versionAtLeast(peer?.extensionVersion, PW_EXT_STEP_EXTENSION_VERSION);
+		return { request: understood ? cli.request : bare, timeoutMs };
+	},
 	fromBrowserRequest: (frame) => frame.request,
 	toCliResult: (frame) =>
 		frame.ok

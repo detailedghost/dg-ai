@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { type Browser, chromium, type Page } from "playwright-core";
-import { pwExtBanner } from "@/lib/features/pw-ext-banner";
+import { pwExtGhost } from "@/lib/features/pw-ext-ghost";
 
 setDefaultTimeout(60_000);
 
@@ -55,7 +55,7 @@ async function hitAt(page: Page, selector: string) {
 	);
 }
 
-describe.skipIf(!executablePath)("agent banner in a real page with a fixed header and a 100vh app shell", () => {
+describe.skipIf(!executablePath)("agent ghost in a real page with a fixed header and a 100vh app shell", () => {
 	let browser: Browser;
 	let page: Page;
 
@@ -82,12 +82,14 @@ describe.skipIf(!executablePath)("agent banner in a real page with a fixed heade
 		});
 	});
 
-	const show = (title: string) => page.evaluate(`(${pwExtBanner.toString()})(true, ${JSON.stringify(title)})`);
+	const show = (name: string) =>
+		page.evaluate(`(${pwExtGhost.toString()})(true, ${JSON.stringify(name)}, "blue")`);
+	const hover = () => page.locator("dg-agent-ghost").hover();
 
 	test("keeps the fixed header search, the sticky bar and the page layout clear and unchanged", async () => {
 		const before = await layout(page);
-		await show("claude-code · 3f9a");
-		expect(await page.locator("dg-agent-banner button").isVisible()).toBe(true);
+		await show("claude-code");
+		expect(await page.locator("dg-agent-ghost").isVisible()).toBe(true);
 		expect(await hitAt(page, "#search")).toBe("search");
 		expect(await hitAt(page, "#menu")).toBe("menu");
 		expect(await hitAt(page, "#reply")).toBe("reply");
@@ -96,36 +98,49 @@ describe.skipIf(!executablePath)("agent banner in a real page with a fixed heade
 		expect(await page.evaluate(() => document.activeElement?.id)).toBe("search");
 	});
 
-	test("sits in the bottom-left corner inside the viewport", async () => {
+	test("sits in the bottom-right corner inside the viewport, small enough to leave the page clear", async () => {
 		await show("x".repeat(40));
-		const box = await page.locator("dg-agent-banner").boundingBox();
+		const box = await page.locator("dg-agent-ghost").boundingBox();
 		expect(box).not.toBeNull();
 		const { x, y, width, height } = box as { x: number; y: number; width: number; height: number };
-		expect(x).toBe(12);
-		expect(y + height).toBe(720 - 12);
-		expect(width).toBeLessThanOrEqual(440);
-		expect(height).toBeLessThan(48);
-		expect(await hitAt(page, "dg-agent-banner button")).toBe("dg-agent-banner");
+		expect(x + width).toBe(1280 - 18);
+		expect(y + height).toBe(720 - 18);
+		expect(width).toBeLessThanOrEqual(48);
+		expect(height).toBeLessThanOrEqual(48);
 	});
 
-	test("keeps Stop inside a narrow viewport", async () => {
+	test("shows the bubble with Stop on hover and keeps it while the pointer moves up to Stop", async () => {
+		await show("claude-code");
+		const stop = page.locator("dg-agent-ghost button");
+		expect(await stop.isVisible()).toBe(false);
+		await hover();
+		await stop.waitFor({ state: "visible" });
+		await stop.hover();
+		expect(await stop.isVisible()).toBe(true);
+	});
+
+	test("keeps the bubble inside a narrow viewport", async () => {
 		await page.setViewportSize({ width: 320, height: 640 });
-		await show("claude-code · 3f9a");
-		const stop = await page.locator("dg-agent-banner button").boundingBox();
-		expect(stop).not.toBeNull();
-		const { x, width } = stop as { x: number; width: number };
+		await show("claude-code");
+		await hover();
+		const stop = page.locator("dg-agent-ghost button");
+		await stop.waitFor({ state: "visible" });
+		const box = await stop.boundingBox();
+		expect(box).not.toBeNull();
+		const { x, width } = box as { x: number; width: number };
 		expect(x).toBeGreaterThanOrEqual(0);
 		expect(x + width).toBeLessThanOrEqual(320);
 	});
 
 	test("a trusted Stop click sends Stop and restores the page layout exactly", async () => {
 		const before = await layout(page);
-		await show("claude-code · 3f9a");
-		await page.locator("dg-agent-banner button").click();
+		await show("claude-code");
+		await hover();
+		await page.locator("dg-agent-ghost button").click();
 		expect(await page.evaluate(() => (window as unknown as { __sent: unknown[] }).__sent)).toEqual([
 			{ type: "dg-pw-ext:stop" },
 		]);
-		expect(await page.locator("dg-agent-banner").count()).toBe(0);
+		expect(await page.locator("dg-agent-ghost").count()).toBe(0);
 		expect(await layout(page)).toEqual(before);
 	});
 });

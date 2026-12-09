@@ -8,96 +8,6 @@
 	}
 }
 
-.swatch {
-	flex: none;
-	width: 10px;
-	height: 10px;
-}
-
-.gc-grey {
-	background: #5f6368;
-}
-
-.gc-blue {
-	background: #1a73e8;
-}
-
-.gc-red {
-	background: #d93025;
-}
-
-.gc-yellow {
-	background: #a16207;
-}
-
-.gc-green {
-	background: #188038;
-}
-
-.gc-pink {
-	background: #d01884;
-}
-
-.gc-purple {
-	background: #9334e6;
-}
-
-.gc-cyan {
-	background: #007b83;
-}
-
-.gc-orange {
-	background: #c2410c;
-}
-
-@media (prefers-color-scheme: dark) {
-	.gc-grey {
-		background: #9aa0a6;
-	}
-
-	.gc-blue {
-		background: #8ab4f8;
-	}
-
-	.gc-red {
-		background: #f28b82;
-	}
-
-	.gc-yellow {
-		background: #fdd663;
-	}
-
-	.gc-green {
-		background: #81c995;
-	}
-
-	.gc-pink {
-		background: #ff8bcb;
-	}
-
-	.gc-purple {
-		background: #c58af9;
-	}
-
-	.gc-cyan {
-		background: #78d9ec;
-	}
-
-	.gc-orange {
-		background: #fcad70;
-	}
-}
-
-.sr {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	margin: -1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
-}
-
 body {
 	width: 380px;
 	max-width: none;
@@ -111,10 +21,8 @@ body {
 	line-height: 1.35;
 }
 
-.neon-title {
-	font-size: 20px;
-	letter-spacing: -0.01em;
-	margin: 0;
+.brand {
+	font-size: 16px;
 }
 
 .sub {
@@ -170,13 +78,6 @@ body {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.logo {
-	display: block;
-	flex: none;
-	width: 44px;
-	height: 44px;
 }
 
 .btn {
@@ -367,4 +268,52 @@ summary:focus-visible,
 
 .driving {
 	margin-bottom: 12px;
+}
+
+.drive-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	list-style: none;
+}
+
+.drive-head::-webkit-details-marker {
+	display: none;
+}
+
+.drive-head::before {
+	content: "\203A";
+	flex: none;
+	width: 1ch;
+	font-weight: 700;
+	transition: transform 0.12s;
+}
+
+.drive[open] > .drive-head::before {
+	transform: rotate(90deg);
+}
+
+.drive-head .swatch,
+.drive-head .tabs,
+.drive-head .pill {
+	flex: none;
+}
+
+.drive-head:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.d-body {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 6px;
+	padding-left: calc(1ch + 8px);
+}
+
+.d-body .note {
+	flex-basis: 100%;
+	margin: 0;
 }

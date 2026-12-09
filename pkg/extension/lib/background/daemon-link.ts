@@ -71,7 +71,7 @@ import { forgetAgentTabsAndShims } from "./dialog-shim";
 import { closeApprovalSession, type PopupWindowApi, popupWindows } from "./approval";
 import { createSessionControl } from "./session-control";
 import { createSiteAllow, type SiteAllow } from "./site-allow-prompt";
-import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-banner";
+import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-ghost";
 import {
 	createRelayDispatcher,
 	type RelayHandler,

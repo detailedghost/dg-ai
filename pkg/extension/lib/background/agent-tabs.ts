@@ -9,6 +9,7 @@ import {
 import { browser } from "wxt/browser";
 import { GROUP_COLORS, type GroupColor } from "@/lib/config";
 import { createPairingStore } from "./pairing-store";
+import { isOwnPageSender } from "./popup-sender";
 import { allowedPage, mailbox } from "./tab-guards";
 
 export type BrowserTab = {
@@ -963,12 +964,14 @@ export function registerAgentTabs({
 
 	async function answer(
 		message: { type: unknown },
-		sender: { id?: string; tab?: unknown },
+		sender: { id?: string; tab?: unknown; url?: string },
 	): Promise<AgentTabsReply | AgentTabAdoptReply> {
 		try {
-			if (sender.id !== browser.runtime.id || sender.tab !== undefined)
+			const settingsPage = isOwnPageSender(sender, browser.runtime.id, browser.runtime.getURL("/options.html"));
+			const listing = message.type === MSG.agentTabsRequest;
+			if (sender.id !== browser.runtime.id || (sender.tab !== undefined && !(listing && settingsPage)))
 				return { ok: false, error: "not allowed" };
-			if (message.type === MSG.agentTabsRequest)
+			if (listing)
 				return { groups: await agentTabs.groups(), parked: await agentTabs.listParked() };
 			const request = adoptRequest(message);
 			if (!request) return { ok: false, error: "invalid request" };

@@ -936,6 +936,7 @@ export function createPwExtHandler({
 
 	/** Drops what pw --ext remembers about a session that has ended. */
 	function forget(sessionId: string): void {
+		activeSteps.delete(sessionId);
 		for (const key of deniedThrough.keys()) if (key.startsWith(`${sessionId}\n`)) deniedThrough.delete(key);
 	}
 
@@ -1024,10 +1025,45 @@ export function createPwExtHandler({
 		}
 	}
 
+	type ActiveStep = { id: number; step: string; tabs: Set<number> };
+	const activeSteps = new Map<string, ActiveStep[]>();
 	const syncShim = (tabId: number, regrouped: boolean) =>
-		syncDialogShim({ browserApi: api, storage: api.storage, tabId, regrouped, seal: sealFor, ...(lock ? { lock } : {}) }).catch(
-			() => undefined,
-		);
+		syncDialogShim({
+			browserApi: api,
+			storage: api.storage,
+			tabId,
+			regrouped,
+			seal: sealFor,
+			step: (sessionId) => {
+				const running = activeSteps.get(sessionId) ?? [];
+				for (const entry of running) entry.tabs.add(tabId);
+				return running.at(-1)?.step;
+			},
+			...(lock ? { lock } : {}),
+		}).catch(() => undefined);
+
+	async function refreshSteps(sessionId: string, tabIds: Iterable<number>, aimedAt: number | "selected" | undefined): Promise<void> {
+		const targets = new Set(tabIds);
+		if (typeof aimedAt === "number") targets.add(aimedAt);
+		else if (aimedAt === "selected") {
+			const rows = await agentTabs.list({ sessionId });
+			const selected = rows.find((row) => row.selected)?.tabId;
+			if (selected !== undefined) targets.add(selected);
+		}
+		await Promise.all([...targets].map((tabId) => syncShim(tabId, false)));
+	}
+
+	function beginStep(sessionId: string, entry: ActiveStep, aimedAt?: number): void {
+		activeSteps.set(sessionId, [...(activeSteps.get(sessionId) ?? []), entry]);
+		void refreshSteps(sessionId, [], aimedAt ?? "selected").catch(() => undefined);
+	}
+
+	function endStep(sessionId: string, entry: ActiveStep): void {
+		const rest = (activeSteps.get(sessionId) ?? []).filter((other) => other !== entry);
+		if (rest.length === 0) activeSteps.delete(sessionId);
+		else activeSteps.set(sessionId, rest);
+		void refreshSteps(sessionId, entry.tabs, undefined).catch(() => undefined);
+	}
 
 	api.tabs.onUpdated.addListener((tabId, change) => {
 		const regrouped = change.groupId !== undefined;
@@ -3001,8 +3037,9 @@ export function createPwExtHandler({
 	}: Parameters<RelayHandler<typeof PW_EXT_RELAY>>[0]): Promise<PwExtResult> => {
 		let request: PwExtRequest;
 		let phiSites: readonly string[] = [];
+		let step: string | undefined;
 		try {
-			({ phiSites = [], ...request } = validatePwExtRequest(raw));
+			({ phiSites = [], step, ...request } = validatePwExtRequest(raw));
 		} catch {
 			return { ok: false, error: "Unsupported pw --ext request." };
 		}
@@ -3019,6 +3056,7 @@ export function createPwExtHandler({
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];
 		const verb = ++verbs;
+		const activeStep: ActiveStep | undefined = step === undefined ? undefined : { id: verb, step, tabs: new Set() };
 		const controller = new AbortController();
 		const relay = () => controller.abort();
 		signal?.addEventListener("abort", relay, { once: true });
@@ -3034,6 +3072,7 @@ export function createPwExtHandler({
 		const outcome = await (async (): Promise<PwExtResult> => {
 			try {
 				if (await isStopped(sessionId)) return STOPPED;
+				if (activeStep) beginStep(sessionId, activeStep, request.tabId);
 				const result = await Promise.race([execute(request, { ...context, phiSites }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return STOPPED;
 				return scrub(result, await held());
@@ -3051,11 +3090,12 @@ export function createPwExtHandler({
 			}
 		})();
 		signal?.removeEventListener("abort", relay);
+		if (activeStep) endStep(sessionId, activeStep);
 		running.delete(run);
 		if (running.size === 0) live.delete(sessionId);
 		return isHalted(sessionId) ? STOPPED : outcome;
 	};
-	/** Gives tabs a session took back from its parked group their dialog shim and banner. */
+	/** Gives tabs a session took back from its parked group their dialog shim and ghost. */
 	function adopted(tabIds: readonly number[]): void {
 		for (const tabId of tabIds) void syncShim(tabId, true);
 	}

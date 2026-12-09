@@ -448,7 +448,7 @@ export function createBrowserRelay<F extends AnyRelayFeature>({
 						sessionId,
 						protocolVersion: CHAT_PROTOCOL_VERSION,
 						requestId,
-						...feature.toBrowserRequest(cli, timeoutMs),
+						...feature.toBrowserRequest(cli, timeoutMs, { extensionVersion: extension.data.extensionVersion }),
 					}),
 				);
 			} catch {

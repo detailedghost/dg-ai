@@ -109,6 +109,8 @@ export function isPwExtSecretTooShort(value: string): boolean {
 }
 /** First extension release that understands phiSites and reports Stop to the daemon. */
 export const PW_EXT_MIN_EXTENSION_VERSION = [8, 0, 0] as const;
+/** First extension release that accepts a request step. */
+export const PW_EXT_STEP_EXTENSION_VERSION = [9, 12, 0] as const;
 
 /** One fixed browser action; the wire carries no code. */
 export type PwExtRequest = {
@@ -177,7 +179,12 @@ export type PwExtRequest = {
 	height?: number;
 	/** Site keys from `[pw] phi_sites` in config.toml; the extension refuses page data verbs on them. */
 	phiSites?: string[];
+	/** Plain-English line shown in the browser while the request runs. */
+	step?: string;
 };
+
+export { PW_EXT_MAX_STEP_CHARS, pwExtStep } from "./pw-ext-step";
+import { PW_EXT_MAX_STEP_CHARS } from "./pw-ext-step";
 
 export const PW_EXT_FETCH_MAX_BODY_BYTES = 16_384;
 export const PW_EXT_FETCH_MAX_HEADERS = 20;
@@ -305,9 +312,19 @@ function validatePhiSites(value: unknown, path: string): string[] {
 
 export function validatePwExtRequest(value: unknown): PwExtRequest {
 	requireRecord(value, "pw-ext request");
-	if (value.phiSites === undefined) return validateVerbRequest(value);
-	const { phiSites, ...rest } = value;
-	return { ...validateVerbRequest(rest), phiSites: validatePhiSites(phiSites, "pw-ext request") };
+	const { phiSites, step, ...rest } = value;
+	const verb = validateVerbRequest(rest);
+	return {
+		...verb,
+		...(step === undefined ? {} : { step: validateStep(step, "pw-ext request") }),
+		...(phiSites === undefined ? {} : { phiSites: validatePhiSites(phiSites, "pw-ext request") }),
+	};
+}
+
+function validateStep(value: unknown, path: string): string {
+	requireString(value, `${path}.step`, { nonEmpty: true });
+	if (value.length > PW_EXT_MAX_STEP_CHARS) fail(`${path}.step is too long`);
+	return value;
 }
 
 function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {

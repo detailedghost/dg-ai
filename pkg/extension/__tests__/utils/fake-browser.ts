@@ -450,6 +450,11 @@ export function createFakeBrowser(
 			if (group) group.title = title;
 			for (const fn of listeners.groupUpdated) fn({ id });
 		},
+		recolorGroup(id: number, color: string) {
+			const group = groups.get(id);
+			if (group) group.color = color;
+			for (const fn of listeners.groupUpdated) fn({ id });
+		},
 		fireUpdated(tabId: number, change: Record<string, unknown>) {
 			const tab = tabs.get(tabId);
 			for (const fn of listeners.updated) fn(tabId, change, tab ? { ...tab } : undefined);

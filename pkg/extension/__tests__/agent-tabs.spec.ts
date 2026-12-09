@@ -61,6 +61,7 @@ mock.module("wxt/browser", () => ({
 		get runtime() {
 			return {
 				id: EXTENSION_ID,
+				getURL: (path: string) => `chrome-extension://${EXTENSION_ID}/${path.replace(/^\//, "")}`,
 				onMessage: {
 					addListener: (fn: Listener) => currentListeners.add(fn),
 				},
@@ -1369,6 +1370,35 @@ describe("agent tabs messages", () => {
 			expect(listed.reply).toMatchObject({ ok: false });
 			expect(fake.raw.tabs.group).not.toHaveBeenCalled();
 			expect(fake.record(SESSION_A)).toBeUndefined();
+		});
+
+		it("lists for the settings page, which opens in a tab, but never adopts for it", async () => {
+			const { fake, adopt, list } = boot({ tabs: [tabOf({ id: 5 })] });
+			const sender = { id: EXTENSION_ID, tab: { id: 1 }, url: `chrome-extension://${EXTENSION_ID}/options.html#agents` };
+
+			const listed = await list(sender);
+			const adopted = await adopt(SESSION_A, 5, "agent", sender);
+
+			expect(listed.reply).toMatchObject({ groups: expect.any(Array) });
+			expect(adopted.reply).toMatchObject({ ok: false });
+			expect(fake.raw.tabs.group).not.toHaveBeenCalled();
+		});
+
+		it("refuses to list for another extension page or a web page in a tab", async () => {
+			const { list } = boot();
+
+			for (const url of [`chrome-extension://${EXTENSION_ID}/review.html`, "https://options.example.test/options.html"]) {
+				const listed = await list({ id: EXTENSION_ID, tab: { id: 1 }, url });
+				expect(listed.reply).toMatchObject({ ok: false });
+			}
+		});
+
+		it("refuses to list for another extension even from a page at its options URL", async () => {
+			const { list } = boot();
+
+			const listed = await list({ id: "some-other-extension", tab: { id: 1 }, url: `chrome-extension://${EXTENSION_ID}/options.html` });
+
+			expect(listed.reply).toMatchObject({ ok: false });
 		});
 
 		it("refuses a message from another extension and moves nothing", async () => {

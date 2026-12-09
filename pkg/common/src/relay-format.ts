@@ -102,7 +102,7 @@ export type RelayFeature<
 		readonly sessionIds: number;
 	};
 	timeoutMs(cli: Cli): number;
-	toBrowserRequest(cli: Cli, timeoutMs: number): Omit<Browser, "requestId">;
+	toBrowserRequest(cli: Cli, timeoutMs: number, peer?: { extensionVersion?: string }): Omit<Browser, "requestId">;
 	fromBrowserRequest(frame: Browser): unknown;
 	toCliResult(frame: Result): RelayCliResult;
 	readonly checks: readonly RelayCheck<Cli>[];
