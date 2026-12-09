@@ -6,7 +6,7 @@ import { finishLauncherLayout } from "../src/install/layout";
 import { installCompiled, versionProgramPath, writeDgLink } from "../src/install/compiled";
 import { readCurrent } from "../src/install/current";
 import { patchAssetName } from "../src/install/patch";
-import { frontDoorAssetName, frontDoorRid, frontEnabled, installLayout } from "../src/install/front-door";
+import { frontDoorAssetName, frontDoorRid, frontEnabled, installLayout, sqliteAssetName, sqliteLoadName } from "../src/install/front-door";
 import { cliLauncher } from "../src/doctor/probes";
 import { runUpdate, type UpdateDeps } from "../src/update/run";
 import { compiledAssetName, type PickedProgram, platformKey } from "../src/utils/lib";
@@ -46,6 +46,9 @@ type Served = {
 	frontSums?: "match" | "wrong" | "missing";
 	frontEncoding?: "raw" | "zst" | "gz";
 	frontUnserved?: boolean;
+	sqlite?: string;
+	sqliteSums?: "match" | "wrong" | "missing";
+	sqliteUnserved?: boolean;
 	key?: string;
 	patches?: Record<string, string | Uint8Array>;
 };
@@ -73,6 +76,11 @@ function serve(version: string, served: Served = {}) {
 		} else if (!served.frontUnserved) {
 			routes[`${base}/${frontAsset}`] = front;
 		}
+	}
+	if (served.sqlite !== undefined) {
+		const sqliteAsset = sqliteAssetName(served.key ?? KEY);
+		if (served.sqliteSums !== "missing") lines.push(`${served.sqliteSums === "wrong" ? sha256("something else") : sha256(served.sqlite)}  ${sqliteAsset}`);
+		if (!served.sqliteUnserved) routes[`${base}/${sqliteAsset}`] = served.sqlite;
 	}
 	for (const [name, body] of Object.entries(served.patches ?? {})) routes[`${base}/${name}`] = body;
 	routes[`${base}/SHA256SUMS`] = `${lines.join("\n")}\n`;
@@ -228,7 +236,7 @@ describe.skipIf(!POSIX)("a default install", () => {
 	test("prints nothing about the front door when it installs", async () => {
 		const tree = scratch("front-quiet");
 		box = tree;
-		const { picked } = serve("7.0.0");
+		const { picked } = serve("7.0.0", { sqlite: "library" });
 		const lines = await stderrOf(() => installCompiled(tree.root, picked, "linux", { env: hermeticEnv(tree) }));
 		expect(lines).toEqual([]);
 	});
@@ -369,6 +377,191 @@ describe.skipIf(!POSIX)("a front door that cannot be used leaves the Bun binary 
 
 		expect(existsSync(join(box.root, "bin", "7.0.0"))).toBe(false);
 		expect(calls.filter((url) => url.includes("dg-front-"))).toEqual([]);
+	});
+});
+
+const SQLITE_BODY = "sqlite library bytes ".repeat(300);
+
+describe("sqlite asset names", () => {
+	test("the asset is dg-sqlite-<rid>.<ext> for each of the eight Bun platform keys", () => {
+		expect(
+			Object.fromEntries(
+				["linux-x64", "linux-x64-baseline", "linux-arm64", "darwin-x64", "darwin-arm64", "windows-x64", "windows-x64-baseline", "windows-arm64"].map((key) => [key, sqliteAssetName(key)]),
+			),
+		).toEqual({
+			"linux-x64": "dg-sqlite-linux-x64.so",
+			"linux-x64-baseline": "dg-sqlite-linux-x64.so",
+			"linux-arm64": "dg-sqlite-linux-arm64.so",
+			"darwin-x64": "dg-sqlite-osx-x64.dylib",
+			"darwin-arm64": "dg-sqlite-osx-arm64.dylib",
+			"windows-x64": "dg-sqlite-win-x64.dll",
+			"windows-x64-baseline": "dg-sqlite-win-x64.dll",
+			"windows-arm64": "dg-sqlite-win-arm64.dll",
+		});
+	});
+
+	test("the load name is the one Microsoft.Data.Sqlite opens on each OS", () => {
+		expect(sqliteLoadName("linux")).toBe("libe_sqlite3.so");
+		expect(sqliteLoadName("darwin")).toBe("libe_sqlite3.dylib");
+		expect(sqliteLoadName("win32")).toBe("e_sqlite3.dll");
+	});
+});
+
+describe.skipIf(!POSIX)("the SQLite library beside the front door", () => {
+	const place = (platform: NodeJS.Platform) => sqliteLoadName(platform);
+
+	test("is verified, then placed beside dg and dg-core under its load name, with no output", async () => {
+		const tree = scratch("sqlite-placed");
+		box = tree;
+		const { picked, calls } = serve("7.0.0", { sqlite: SQLITE_BODY });
+		const lines = await stderrOf(() => installCompiled(tree.root, picked, "linux", { env: hermeticEnv(tree) }));
+		const library = join(tree.root, "bin", "7.0.0", place("linux"));
+
+		expect(lines).toEqual([]);
+		expect(versionFiles(tree.root, "7.0.0")).toEqual(["dg", "dg-core", "libe_sqlite3.so"]);
+		expect(read(library)).toBe(SQLITE_BODY);
+		expect(statSync(library).mode & 0o777).toBe(0o644);
+		expect(calls).toContain(`${RELEASE_BASE}/v7.0.0/${sqliteAssetName(KEY)}`);
+	});
+
+	test("lands under the macOS and Windows load names for those platforms", async () => {
+		for (const [key, platform, name] of [
+			["darwin-arm64", "darwin", "libe_sqlite3.dylib"],
+			["windows-x64", "win32", "e_sqlite3.dll"],
+		] as const) {
+			box = scratch(`sqlite-${platform}`);
+			const { picked } = serve("7.0.0", { key, sqlite: SQLITE_BODY });
+			await installCompiled(box.root, picked, platform, { env: hermeticEnv(box) });
+			expect(read(join(box.root, "bin", "7.0.0", name))).toBe(SQLITE_BODY);
+			restore?.();
+			box.cleanup();
+		}
+	});
+
+	const keepsFrontDoor = (tree: Scratch, lines: string[]): void => {
+		expect(versionFiles(tree.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+		expect(read(installLayout({ root: tree.root, version: "7.0.0", platform: "linux" }).dg)).toBe(frontBody("7.0.0"));
+		expect(readCurrent(tree.root, "bin")).toBe("7.0.0");
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("SQLite library was not installed");
+		expect(lines[0]).not.toContain("front door");
+	};
+
+	test("a library whose sha256 does not match is never placed and the install goes on", async () => {
+		const tree = scratch("sqlite-bad-sum");
+		box = tree;
+		const { picked } = serve("7.0.0", { sqlite: SQLITE_BODY, sqliteSums: "wrong" });
+		const lines = await stderrOf(() => installCompiled(tree.root, picked, "linux", { env: hermeticEnv(tree) }));
+
+		keepsFrontDoor(tree, lines);
+		expect(lines[0]).toContain("checksum mismatch");
+	});
+
+	test("a library with no SHA256SUMS entry is never placed and the install goes on", async () => {
+		const tree = scratch("sqlite-no-sum");
+		box = tree;
+		const { picked } = serve("7.0.0", { sqlite: SQLITE_BODY, sqliteSums: "missing" });
+		keepsFrontDoor(tree, await stderrOf(() => installCompiled(tree.root, picked, "linux", { env: hermeticEnv(tree) })));
+	});
+
+	test("a library that cannot be downloaded leaves the front door in place", async () => {
+		const tree = scratch("sqlite-unserved");
+		box = tree;
+		const { picked } = serve("7.0.0", { sqlite: SQLITE_BODY, sqliteUnserved: true });
+		keepsFrontDoor(tree, await stderrOf(() => installCompiled(tree.root, picked, "linux", { env: hermeticEnv(tree) })));
+	});
+
+	test("a release from before the library keeps the front door and says so once", async () => {
+		const tree = scratch("sqlite-old-release");
+		box = tree;
+		const { picked, calls } = serve("7.0.0");
+		keepsFrontDoor(tree, await stderrOf(() => installCompiled(tree.root, picked, "linux", { env: hermeticEnv(tree) })));
+		expect(calls.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
+	});
+
+	test("a front door that fails its check gets no library download", async () => {
+		const tree = scratch("sqlite-front-fails");
+		box = tree;
+		const { picked, calls } = serve("7.0.0", { front: frontBody("7.0.0", { exit: 3 }), sqlite: SQLITE_BODY });
+		await stderrOf(() => installCompiled(tree.root, picked, "linux", { env: hermeticEnv(tree) }));
+
+		expect(versionFiles(tree.root, "7.0.0")).toEqual(["dg"]);
+		expect(calls.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
+	});
+
+	test("DG_FRONT=0 downloads no library", async () => {
+		const tree = scratch("sqlite-front-off");
+		box = tree;
+		const { picked, calls } = serve("7.0.0", { sqlite: SQLITE_BODY });
+		await installCompiled(tree.root, picked, "linux", { env: hermeticEnv(tree, { DG_FRONT: "0" }) });
+
+		expect(versionFiles(tree.root, "7.0.0")).toEqual(["dg"]);
+		expect(calls.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
+	});
+
+	test("an update installs the new version's library and leaves the old version's own", async () => {
+		box = scratch("sqlite-update");
+		const env = hermeticEnv(box);
+		await installCompiled(box.root, serve("7.0.0", { sqlite: "old library" }).picked, "linux", { env });
+		restore?.();
+		await installCompiled(box.root, serve("7.1.0", { sqlite: SQLITE_BODY }).picked, "linux", { env });
+
+		expect(read(join(box.root, "bin", "7.1.0", "libe_sqlite3.so"))).toBe(SQLITE_BODY);
+		expect(read(join(box.root, "bin", "7.0.0", "libe_sqlite3.so"))).toBe("old library");
+	});
+});
+
+describe.skipIf(!POSIX)("writeDgLink links the SQLite library beside dg.exe on Windows", () => {
+	const dll = "e_sqlite3.dll";
+	const seed = (tree: Scratch, version: string, withLibrary: boolean): void => {
+		const dir = join(tree.root, "bin", version);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "dg.exe"), `MZ front ${version}`);
+		writeFileSync(join(dir, "dg-core.exe"), `MZ core ${version}`);
+		if (withLibrary) writeFileSync(join(dir, dll), `library ${version}`);
+	};
+
+	test("hard links it next to dg.exe and dg-core.exe, and moves the link on an update", () => {
+		const tree = scratch("sqlite-win-link");
+		box = tree;
+		const bin = join(tree.directory, "bin");
+		seed(tree, "7.0.0", true);
+		seed(tree, "7.1.0", true);
+
+		writeDgLink(bin, tree.root, "7.0.0", "win32");
+		writeDgLink(bin, tree.root, "7.1.0", "win32");
+
+		expect(statSync(join(bin, dll)).ino).toBe(statSync(join(tree.root, "bin", "7.1.0", dll)).ino);
+		expect(readdirSync(bin).filter((name) => !name.endsWith(".old")).sort()).toEqual(["dg-core.exe", "dg.exe", dll]);
+	});
+
+	test("removes a link of its own when the new version has no library", () => {
+		const tree = scratch("sqlite-win-unlink");
+		box = tree;
+		const bin = join(tree.directory, "bin");
+		seed(tree, "7.0.0", true);
+		seed(tree, "7.1.0", false);
+
+		writeDgLink(bin, tree.root, "7.0.0", "win32");
+		writeDgLink(bin, tree.root, "7.1.0", "win32");
+
+		expect(existsSync(join(bin, dll))).toBe(false);
+	});
+
+	test("keeps an e_sqlite3.dll that dg did not write, with a warning", () => {
+		const tree = scratch("sqlite-win-foreign");
+		box = tree;
+		const bin = join(tree.directory, "bin");
+		seed(tree, "7.0.0", true);
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(join(bin, dll), "someone else's library");
+		const warnings: string[] = [];
+
+		writeDgLink(bin, tree.root, "7.0.0", "win32", (line) => void warnings.push(line));
+
+		expect(read(join(bin, dll))).toBe("someone else's library");
+		expect(warnings).toHaveLength(1);
+		expect(warnings[0]).toContain(dll);
 	});
 });
 
@@ -639,10 +832,18 @@ function frontFixture(tree: string, name: string, body: string): string {
 const bootstrapFront = (asset: string, opts: { exit?: number; printed?: string; marker?: boolean } = {}): string =>
 	`#!/bin/sh\nif [ "\${1:-}" = "--version" ]; then ${opts.marker ? 'echo ran >> "$STUBDIR/front-ran"; ' : ""}${opts.exit ? `exit ${opts.exit}` : `echo "${opts.printed ?? BOOTSTRAP_VERSION}"; exit 0`}; fi\nprintf 'FAKE_DG %s\\n' "${asset}"\nfor arg in "$@"; do printf 'FAKE_ARG %s\\n' "$arg"; done\n`;
 
+type SqliteServed = { asset: string; body?: string; sum?: "match" | "wrong"; unserved?: boolean };
+
 async function bootstrapWithFront(
-	options: Parameters<typeof runBootstrap>[0] & { front?: string | null; frontSum?: "match" | "wrong"; asset?: string; frontGz?: boolean } = {},
+	options: Parameters<typeof runBootstrap>[0] & {
+		front?: string | null;
+		frontSum?: "match" | "wrong";
+		asset?: string;
+		frontGz?: boolean;
+		sqlite?: SqliteServed;
+	} = {},
 ) {
-	const { front = bootstrapFront("dg-front-linux-x64"), frontSum = "match", asset = "dg-front-linux-x64", frontGz = false, ...rest } = options;
+	const { front = bootstrapFront("dg-front-linux-x64"), frontSum = "match", asset = "dg-front-linux-x64", frontGz = false, sqlite, ...rest } = options;
 	const stage = scratch("bootstrap-front-files");
 	box = stage;
 	const serveMap: Record<string, string> = {};
@@ -658,6 +859,11 @@ async function bootstrapWithFront(
 		} else {
 			serveMap[asset] = frontFixture(stage.directory, asset, front);
 		}
+	}
+	if (sqlite) {
+		const body = sqlite.body ?? SQLITE_BODY;
+		extra[sqlite.asset] = sqlite.sum === "wrong" ? "0".repeat(64) : hashOf(body);
+		if (!sqlite.unserved) serveMap[sqlite.asset] = frontFixture(stage.directory, sqlite.asset, body);
 	}
 	return runBootstrap({
 		...rest,
@@ -787,6 +993,66 @@ posixBootstrap("bootstrap.sh falls back to the Bun binary at dg", () => {
 	});
 });
 
+const sqliteLines = (stderr: string): string[] => stderr.split("\n").filter((line) => line.includes("SQLite library"));
+
+posixBootstrap("bootstrap.sh places the SQLite library beside the front door", () => {
+	for (const [label, options, asset, name] of [
+		["linux x64", { os: "Linux", arch: "x86_64" }, "dg-sqlite-linux-x64.so", "libe_sqlite3.so"],
+		["linux x64 without avx2", { os: "Linux", arch: "x86_64", avx2: false }, "dg-sqlite-linux-x64.so", "libe_sqlite3.so"],
+		["linux arm64", { os: "Linux", arch: "aarch64" }, "dg-sqlite-linux-arm64.so", "libe_sqlite3.so"],
+		["macOS x64", { os: "Darwin", arch: "x86_64" }, "dg-sqlite-osx-x64.dylib", "libe_sqlite3.dylib"],
+		["macOS arm64", { os: "Darwin", arch: "arm64" }, "dg-sqlite-osx-arm64.dylib", "libe_sqlite3.dylib"],
+	] as const) {
+		test(`${label} fetches ${asset} and places it as ${name}`, async () => {
+			const front = options.os === "Darwin" ? `dg-front-osx-${options.arch === "arm64" ? "arm64" : "x64"}` : `dg-front-linux-${options.arch === "aarch64" ? "arm64" : "x64"}`;
+			const run = await bootstrapWithFront({ ...options, asset: front, front: bootstrapFront(front), sqlite: { asset } });
+
+			expect(run.code, run.stderr).toBe(0);
+			expect(readdirSync(versionDirOf(run)).sort()).toEqual(["dg", "dg-core", name]);
+			expect(read(join(versionDirOf(run), name))).toBe(SQLITE_BODY);
+			expect(statSync(join(versionDirOf(run), name)).mode & 0o777).toBe(0o644);
+			expect(sqliteLines(run.stderr)).toEqual([]);
+		});
+	}
+
+	const expectFrontOnly = (run: Awaited<ReturnType<typeof bootstrapWithFront>>, reason: string): void => {
+		expect(run.code, run.stderr).toBe(0);
+		expect(readdirSync(versionDirOf(run)).sort()).toEqual(["dg", "dg-core"]);
+		expect(read(join(versionDirOf(run), "dg"))).toContain("dg-front-linux-x64");
+		expect(programRun(run.stdout)?.asset).toBe("dg-front-linux-x64");
+		expect(noFrontDoorLines(run.stderr)).toEqual([]);
+		expect(sqliteLines(run.stderr)).toHaveLength(1);
+		expect(run.stderr).toContain(reason);
+	};
+
+	test("a library whose sha256 does not match is not placed and the install finishes", async () => {
+		expectFrontOnly(await bootstrapWithFront({ sqlite: { asset: "dg-sqlite-linux-x64.so", sum: "wrong" } }), "checksum mismatch");
+	});
+
+	test("a library that cannot be downloaded is not placed and the install finishes", async () => {
+		expectFrontOnly(await bootstrapWithFront({ sqlite: { asset: "dg-sqlite-linux-x64.so", unserved: true } }), "could not download");
+	});
+
+	test("a release with no library asset finishes with one line", async () => {
+		expectFrontOnly(await bootstrapWithFront(), "has no dg-sqlite-linux-x64.so");
+	});
+
+	test("a front door that fails its check gets no library request", async () => {
+		const run = await bootstrapWithFront({ front: bootstrapFront("dg-front-linux-x64", { exit: 3 }), sqlite: { asset: "dg-sqlite-linux-x64.so" } });
+
+		expect(run.code, run.stderr).toBe(0);
+		expect(readdirSync(versionDirOf(run))).toEqual(["dg"]);
+		expect(run.requests.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
+	});
+
+	test("DG_FRONT=0 requests no library", async () => {
+		const run = await bootstrapWithFront({ env: { DG_FRONT: "0" }, sqlite: { asset: "dg-sqlite-linux-x64.so" } });
+
+		expect(readdirSync(versionDirOf(run))).toEqual(["dg"]);
+		expect(run.requests.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
+	});
+});
+
 describe("bootstrap.ps1 places the front door at dg.exe by default", () => {
 	const script = readFileSync(join(import.meta.dir, "..", "bootstrap.ps1"), "utf8");
 	const at = (needle: string): number => script.indexOf(needle);
@@ -813,5 +1079,23 @@ describe("bootstrap.ps1 places the front door at dg.exe by default", () => {
 
 	test("a missing asset, a failed download or a failed start keeps the Bun binary with one line and never throws", () => {
 		expect(script).toMatch(/Write-Host "dg: the front door was not installed/);
+	});
+
+	test("fetches dg-sqlite-win-<arch>.dll only after the front door runs, and checks its sha256 before it copies it", () => {
+		expect(script).toContain('"dg-sqlite-win-$arch.dll"');
+		expect(at("$script:frontInstalled = $true")).toBeGreaterThan(at("Test-DgFrontVersion $dg $Version"));
+		expect(script).toContain("if ($script:frontInstalled) { Install-DgSqliteLibrary");
+		expect(at("Assert-DgSha256 $downloaded $Name $expected")).toBeGreaterThan(at("function Install-DgSqliteLibrary"));
+		expect(at("Copy-Item -LiteralPath $downloaded -Destination $target")).toBeGreaterThan(at("Assert-DgSha256 $downloaded $Name $expected"));
+	});
+
+	test("a missing, unverified or unplaceable library keeps the front door with one line and never throws", () => {
+		expect(script).toMatch(/Write-Host "dg: the SQLite library was not installed/);
+		expect(script).toContain("catch { Write-DgSqliteNote");
+	});
+
+	test("hard links e_sqlite3.dll next to dg.exe and removes a stale link", () => {
+		expect(script).toContain("Set-DgSqliteLink $binDir $dgHome $versionDir");
+		expect(script).toMatch(/\.e_sqlite3\.dll\.\*\.old/);
 	});
 });

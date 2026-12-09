@@ -342,10 +342,64 @@ function Install-DgFrontDoor {
 	try {
 		Copy-Item -LiteralPath $frontDownloaded -Destination $dg
 		if (-not (Test-DgFrontVersion $dg $Version)) { throw "did not run and report $Version" }
+		$script:frontInstalled = $true
 	} catch {
 		Move-Item -LiteralPath $core -Destination $dg -Force
 		Write-DgFrontNote "$Name $($_.Exception.Message)"
 	}
+}
+
+function Write-DgSqliteNote([string]$Reason) {
+	Write-Host "dg: the SQLite library was not installed ($Reason); the phone listener runs on Bun"
+}
+
+function Install-DgSqliteLibrary {
+	param($Release, [string]$Work, [string]$SumsPath, [string]$Stage, [string]$Name, [string]$Version)
+	$expected = Get-DgSumsEntry $SumsPath $Name
+	if (-not $expected) { Write-DgSqliteNote "v$Version has no $Name"; return }
+	Write-Host "Downloading $Name..."
+	$downloaded = Join-Path $Work $Name
+	try { Save-DgAsset $Release $Name $downloaded } catch { Write-DgSqliteNote "could not download $Name"; return }
+	try { Assert-DgSha256 $downloaded $Name $expected } catch { Write-DgSqliteNote ($_.Exception.Message -replace '^dg: ', ''); return }
+	$target = Join-Path $Stage "e_sqlite3.dll"
+	try { Copy-Item -LiteralPath $downloaded -Destination $target } catch {
+		Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+		Write-DgSqliteNote "could not place $Name"
+	}
+}
+
+function Set-DgSqliteLink {
+	param([string]$BinDir, [string]$DgHome, [string]$VersionDir)
+	$dest = Join-Path $BinDir "e_sqlite3.dll"
+	$source = Join-Path $VersionDir "e_sqlite3.dll"
+	Get-ChildItem -LiteralPath $BinDir -Filter ".e_sqlite3.dll.*.old" -Force -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+	$wanted = Test-Path -LiteralPath $source -PathType Leaf
+	$aside = $null
+	if (Test-Path -LiteralPath $dest) {
+		$have = Get-DgSha256 $dest
+		$ours = $false
+		foreach ($known in Get-ChildItem -LiteralPath (Join-Path $DgHome "bin") -Directory -Force -ErrorAction SilentlyContinue) {
+			$candidate = Join-Path $known.FullName "e_sqlite3.dll"
+			if ($known.Name -match '^\d+\.\d+\.\d+$' -and (Test-Path -LiteralPath $candidate -PathType Leaf) -and (Get-DgSha256 $candidate) -eq $have) { $ours = $true; break }
+		}
+		if (-not $ours) {
+			if ($wanted) { Write-Host "dg: kept $dest; it is not a dg file. Remove it or rename it, then run the bootstrap again" }
+			return
+		}
+		$aside = Join-Path $BinDir (".e_sqlite3.dll." + [guid]::NewGuid().ToString("N").Substring(0, 8) + ".old")
+		Rename-Item -LiteralPath $dest -NewName (Split-Path -Leaf $aside)
+	}
+	if (-not $wanted) {
+		if ($aside) { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
+		return
+	}
+	try {
+		New-Item -ItemType HardLink -Path $dest -Target $source | Out-Null
+	} catch {
+		if ($aside) { Rename-Item -LiteralPath $aside -NewName "e_sqlite3.dll" }
+		throw
+	}
+	if ($aside) { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
 }
 
 function Test-DgAvx2 {
@@ -396,6 +450,7 @@ $platform = "windows-$arch"
 if ($platform -eq "windows-x64" -and -not (Test-DgAvx2)) { $platform = "windows-x64-baseline" }
 $asset = "dg-$platform.exe"
 $frontAsset = "dg-front-win-$arch.exe"
+$sqliteAsset = "dg-sqlite-win-$arch.dll"
 
 function Test-DgLauncher {
 	param([string]$Path)
@@ -464,7 +519,9 @@ try {
 		if ($LASTEXITCODE -ne 0) { throw "dg: the downloaded $asset did not run" }
 		$first = ("$reported".Trim() -split '\s+')[0]
 		if ($first -ne $releaseVersion) { throw "dg: $asset reports '$first', expected $releaseVersion" }
+		$script:frontInstalled = $false
 		if (Test-DgFrontWanted) { Install-DgFrontDoor $rel $work $sumsPath $stage $frontAsset $releaseVersion }
+		if ($script:frontInstalled) { Install-DgSqliteLibrary $rel $work $sumsPath $stage $sqliteAsset $releaseVersion }
 		if (Test-Path -LiteralPath $versionDir) { Remove-Item -Recurse -Force $versionDir }
 		Move-Item -LiteralPath $stage -Destination $versionDir
 		$stage = $null
@@ -534,6 +591,10 @@ try {
 		} elseif (Test-Path -LiteralPath $coreExe) {
 			try { Remove-Item -LiteralPath $coreExe -Force } catch { Rename-Item -LiteralPath $coreExe -NewName (".dg-core.exe." + [guid]::NewGuid().ToString("N").Substring(0, 8) + ".old") }
 		}
+	}
+
+	if ($owned) {
+		try { Set-DgSqliteLink $binDir $dgHome $versionDir } catch { Write-DgSqliteNote "could not link e_sqlite3.dll beside dg.exe: $($_.Exception.Message)" }
 	}
 
 	$oldDgCmd = Join-Path $binDir "dg.cmd"

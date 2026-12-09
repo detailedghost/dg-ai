@@ -20,7 +20,17 @@ import { compiledProgramPath, PROGRAM_NAMES } from "@dg/common/node/program";
 import { decodeProgram, expectedSha256, type PickedProgram, rawAssetName, UA, verifyReleaseAsset } from "../utils/lib";
 import { linkCurrent, programExeName, readCurrent, VERSION_DIR } from "./current";
 import { isDgLauncher } from "./dg-launcher";
-import { coreExeName, frontDoorSkipped, frontEnabled, hasFrontDoor, installLayout, pickFrontDoor } from "./front-door";
+import {
+	coreExeName,
+	fetchSqliteLibrary,
+	frontDoorSkipped,
+	frontEnabled,
+	hasFrontDoor,
+	installLayout,
+	pickFrontDoor,
+	sqliteLoadName,
+	sqliteSkipped,
+} from "./front-door";
 import { applyPatch, patchAssetName } from "./patch";
 
 /** `<root>/bin/<version>/dg[.exe]`. */
@@ -126,9 +136,20 @@ async function addFrontDoor(staging: string, release: PickedProgram, platform: N
 			renameSync(core, dg);
 			throw err;
 		}
+		await addSqliteLibrary(staging, release, platform);
 	} catch (err) {
 		rmSync(candidate, { force: true });
 		warnOnStderr(frontDoorSkipped(err instanceof Error ? err.message : String(err)));
+	}
+}
+
+async function addSqliteLibrary(staging: string, release: PickedProgram, platform: NodeJS.Platform): Promise<void> {
+	const library = join(staging, sqliteLoadName(platform));
+	try {
+		writeFileSync(library, await fetchSqliteLibrary(release), { mode: 0o644 });
+	} catch (err) {
+		rmSync(library, { force: true });
+		warnOnStderr(sqliteSkipped(err instanceof Error ? err.message : String(err)));
 	}
 }
 
@@ -190,7 +211,7 @@ export function isOwnedLauncher(path: string, root: string, platform: NodeJS.Pla
 	return danglingLink(path) || isDgLauncher(path, platform, root);
 }
 
-const ASIDE_PREFIXES = [".dg.exe.", ".dg-core.exe."];
+const ASIDE_PREFIXES = [".dg.exe.", ".dg-core.exe.", `.${sqliteLoadName("win32")}.`];
 
 function sweepAside(binDir: string): void {
 	let names: string[];
@@ -225,13 +246,13 @@ function hardLinkOver(dest: string, source: string): void {
 	}
 }
 
-function hardLinksIntoCore(path: string, root: string): boolean {
+function hardLinksIntoVersions(path: string, root: string, name: string): boolean {
 	try {
 		const { ino, dev } = statSync(path, { bigint: true });
 		const bin = join(root, "bin");
-		return readdirSync(bin).some((name) => {
-			const installed = join(bin, name, coreExeName("win32"));
-			if (!VERSION_DIR.test(name) || !existsSync(installed)) return false;
+		return readdirSync(bin).some((version) => {
+			const installed = join(bin, version, name);
+			if (!VERSION_DIR.test(version) || !existsSync(installed)) return false;
 			const other = statSync(installed, { bigint: true });
 			return other.ino === ino && other.dev === dev;
 		});
@@ -240,11 +261,11 @@ function hardLinksIntoCore(path: string, root: string): boolean {
 	}
 }
 
-function linkCoreWindows(binDir: string, root: string, version: string, warn: (line: string) => void): void {
-	const dest = join(binDir, coreExeName("win32"));
-	const source = installLayout({ root, version, platform: "win32" }).dgCore;
+function linkBesideWindows(binDir: string, root: string, version: string, name: string, warn: (line: string) => void): void {
+	const dest = join(binDir, name);
+	const source = join(root, "bin", version, name);
 	const wanted = existsSync(source);
-	if (present(dest) && !hardLinksIntoCore(dest, root)) {
+	if (present(dest) && !hardLinksIntoVersions(dest, root, name)) {
 		if (wanted) warn(`dg: kept ${dest}; it is not a dg launcher. Remove it or rename it, then run dg install again`);
 		return;
 	}
@@ -276,7 +297,8 @@ export function writeDgLink(
 	if (platform === "win32") {
 		sweepAside(binDir);
 		hardLinkOver(dest, versionProgramPath(root, version, platform));
-		linkCoreWindows(binDir, root, version, warn);
+		linkBesideWindows(binDir, root, version, coreExeName("win32"), warn);
+		linkBesideWindows(binDir, root, version, sqliteLoadName("win32"), warn);
 		return;
 	}
 	const staged = join(binDir, `.dg.${process.pid}.tmp`);

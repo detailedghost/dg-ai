@@ -563,6 +563,44 @@ probe_front() {
   [ "$(awk 'NR == 1 { print $1 }' "$out")" = "${VERSION}" ]
 }
 
+sqlite_asset_name() {
+  case "${platform}" in
+    darwin-*) printf 'dg-sqlite-osx-%s.dylib' "${platform#darwin-}" ;;
+    *) printf 'dg-sqlite-%s.so' "${platform%-baseline}" ;;
+  esac
+}
+
+sqlite_load_name() {
+  case "${platform}" in
+    darwin-*) printf 'libe_sqlite3.dylib' ;;
+    *) printf 'libe_sqlite3.so' ;;
+  esac
+}
+
+sqlite_note() {
+  echo "dg: the SQLite library was not installed ($1); the phone listener runs on Bun" >&2
+}
+
+install_sqlite_library() {
+  sqlite_asset=$(sqlite_asset_name)
+  sqlite_expected=$(sums_entry "${sqlite_asset}")
+  [ -n "${sqlite_expected}" ] || { sqlite_note "v${VERSION} has no ${sqlite_asset}"; return 0; }
+  sqlite_url=$(asset_url "${sqlite_asset}")
+  [ -n "${sqlite_url}" ] || { sqlite_note "no ${sqlite_asset} asset in ${tag}"; return 0; }
+  echo "Downloading ${sqlite_asset}..."
+  "$CURL" -fsSL -H "User-Agent: dg-ai" -o "${WORK}/${sqlite_asset}" "${sqlite_url}" ||
+    { sqlite_note "could not download ${sqlite_asset}"; return 0; }
+  [ "$(sha256_of "${WORK}/${sqlite_asset}")" = "${sqlite_expected}" ] ||
+    { sqlite_note "checksum mismatch for ${sqlite_asset}"; return 0; }
+  sqlite_target="${stage}/$(sqlite_load_name)"
+  if cp "${WORK}/${sqlite_asset}" "${sqlite_target}" && chmod 644 "${sqlite_target}"; then
+    return 0
+  fi
+  rm -f "${sqlite_target}"
+  sqlite_note "could not place ${sqlite_asset}"
+  return 0
+}
+
 install_front_door() {
   front_asset=$(front_asset_name)
   front_expected=$(sums_entry "${front_asset}")
@@ -584,6 +622,7 @@ install_front_door() {
     { front_note "checksum mismatch for ${front_asset}"; return 0; }
   mv "${stage}/dg" "${stage}/dg-core"
   if cp "${WORK}/${front_asset}" "${stage}/dg" && chmod 755 "${stage}/dg" && probe_front "${stage}/dg"; then
+    install_sqlite_library
     return 0
   fi
   mv -f "${stage}/dg-core" "${stage}/dg"
