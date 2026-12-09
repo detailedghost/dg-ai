@@ -833,12 +833,13 @@ function withTabs(sessions: Row[], groups: Row[]): Partial<World> {
 	return { ...paired(...sessions), agentTabs: { groups } };
 }
 
+const driveTabs = (root: HTMLElement): string | undefined =>
+	root.querySelector(".drive .tabs")?.textContent ?? undefined;
+
 function treeOf(root: HTMLElement, identity: string): HTMLElement | null {
 	return cardOf(root, identity).parentElement?.querySelector("ul.tree") ?? null;
 }
 
-const tabItems = (tree: Element | null): HTMLElement[] =>
-	[...(tree?.querySelectorAll<HTMLElement>("li.it:not(.run)") ?? [])];
 
 function accessibleText(node: Element): string {
 	return [
@@ -884,130 +885,45 @@ describe("mountPopup agent tabs", () => {
 	const alpha = session({ sessionId: ALPHA_ID, agentIdentity: "alpha" });
 	const beta = session({ sessionId: BETA_ID, agentIdentity: "beta" });
 
-	test("lists each tab of a group as an li.it row with title and host, the selected one marked act", async () => {
+	test("shows no tab list on a card, however many tabs the group holds", async () => {
 		const harness = await mounted(
 			withTabs(
 				[alpha],
-				[
-					groupOf(ALPHA_ID, "blue", [
-						tabRow(11, { title: "First page" }),
-						tabRow(12, { selected: true, title: "Second page" }),
-						tabRow(13, { active: true, title: "Third page" }),
-					]),
-				],
+				[groupOf(ALPHA_ID, "blue", [tabRow(11, { title: "First page" }), tabRow(12, { selected: true })])],
 			),
 		);
 
-		const rows = tabItems(treeOf(harness.root, "alpha"));
-
-		expect(rows).toHaveLength(3);
-		expect(rows.map((row) => row.querySelector(".t")?.textContent)).toEqual([
-			"First page",
-			"Second page",
-			"Third page",
-		]);
-		expect(rows.map((row) => row.querySelector(".mono")?.textContent)).toEqual([
-			"host-11.example.test",
-			"host-12.example.test",
-			"host-13.example.test",
-		]);
-		expect(rows.map((row) => row.classList.contains("act"))).toEqual([false, true, false]);
-		expect(rows[0]?.querySelector(".t")?.getAttribute("title")).toBe("First page");
+		expect(treeOf(harness.root, "alpha")).toBeNull();
+		expect(cardOf(harness.root, "alpha").parentElement?.textContent).not.toContain("First page");
+		expect(harness.root.querySelector(".drive")?.textContent).not.toContain("First page");
 		harness.handle.destroy();
 	});
 
-	test.each([
-		["about:blank", "about:blank"],
-		["a chrome:// page", "chrome://extensions/"],
-		["no url", undefined],
-	])("shows an empty host for %s", async (_name, url) => {
-		const harness = await mounted(
-			withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11, { url })])]),
-		);
-
-		const [row] = tabItems(treeOf(harness.root, "alpha"));
-
-		expect(row?.querySelector(".t")?.textContent).toBe("Title 11");
-		expect(row?.querySelector(".mono")?.textContent ?? "").toBe("");
-		harness.handle.destroy();
-	});
-
-	test("renders tab rows first and then the run rows", async () => {
+	test("renders only the run row for an agent with one run and tabs", async () => {
 		const harness = await mounted(
 			withTabs(
 				[{ ...alpha, runs: [run({ sessionId: ALPHA_ID })] }],
-				[groupOf(ALPHA_ID, "blue", [tabRow(11), tabRow(12, { selected: true })])],
+				[groupOf(ALPHA_ID, "blue", [tabRow(11)])],
 			),
 		);
 
 		const rows = [...(treeOf(harness.root, "alpha")?.querySelectorAll("li.it") ?? [])];
 
-		expect(rows.map((row) => row.classList.contains("run"))).toEqual([false, false, true]);
-		harness.handle.destroy();
-	});
-
-	test("renders only the run row for an agent with one run and no tabs", async () => {
-		const harness = await mounted(
-			withTabs(
-				[{ ...alpha, runs: [run({ sessionId: ALPHA_ID })] }],
-				[groupOf(ALPHA_ID, "blue", [])],
-			),
-		);
-
-		const tree = treeOf(harness.root, "alpha");
-
-		expect(tabItems(tree)).toHaveLength(0);
-		expect(tree?.querySelectorAll("li.it.run")).toHaveLength(1);
+		expect(rows.map((row) => row.classList.contains("run"))).toEqual([true]);
 		expect(cardOf(harness.root, "alpha").classList.contains("nokids")).toBe(false);
 		harness.handle.destroy();
 	});
 
-	test("marks an agent with no tabs and no runs as nokids and renders no tree", async () => {
-		const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]));
+	test("marks an agent with no runs as nokids and renders no tree, with or without tabs", async () => {
+		const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
 
 		expect(cardOf(harness.root, "alpha").classList.contains("nokids")).toBe(true);
 		expect(treeOf(harness.root, "alpha")).toBeNull();
+		expect(cardOf(harness.root, "alpha").querySelector(".pill")?.textContent?.trim()).toBe("Connected");
 		harness.handle.destroy();
 	});
 
-	test("an agent with tabs is not nokids and its pill stays driven by runs only", async () => {
-		const harness = await mounted(
-			withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11, { selected: true })])]),
-		);
-
-		const card = cardOf(harness.root, "alpha");
-
-		expect(card.classList.contains("nokids")).toBe(false);
-		expect(card.querySelector(".pill")?.textContent?.trim()).toBe("Connected");
-		harness.handle.destroy();
-	});
-
-	test("renders a hostile title as text and creates no element from it", async () => {
-		const title = "<img src=x onerror=alert(1)>";
-		const harness = await mounted(
-			withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11, { title })])]),
-		);
-
-		const tree = treeOf(harness.root, "alpha");
-
-		expect(tree?.querySelector(".t")?.textContent).toBe(title);
-		expect(tree?.querySelector("img")).toBeNull();
-		harness.handle.destroy();
-	});
-
-	test("keeps the full text of a 120-character title in the title attribute", async () => {
-		const title = "w".repeat(120);
-		const harness = await mounted(
-			withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11, { title })])]),
-		);
-
-		const cell = treeOf(harness.root, "alpha")?.querySelector(".t");
-
-		expect(cell?.getAttribute("title")).toBe(title);
-		harness.handle.destroy();
-	});
-
-	test("the title cell shrinks and ellipsizes in the stylesheet", () => {
+	test("the run title cell shrinks and ellipsizes in the stylesheet", () => {
 		const rules = [...popupCss.matchAll(/([^{}]+)\{([^}]*)\}/g)]
 			.filter(([, selector]) => /\.tree[^,]*\.t\b/.test(selector as string))
 			.map(([, , body]) => body)
@@ -1018,23 +934,6 @@ describe("mountPopup agent tabs", () => {
 		expect(rules).toMatch(/overflow:\s*hidden/);
 	});
 
-	test("renders every tab and run row and marks the selected tab", async () => {
-		const tabs = Array.from({ length: 7 }, (_, i) => tabRow(20 + i, { selected: i === 6 }));
-		const busy = session({ sessionId: ALPHA_ID, agentIdentity: "alpha", runs: [run({ sessionId: ALPHA_ID })] });
-		const harness = await mounted(withTabs([busy], [groupOf(ALPHA_ID, "blue", tabs)]));
-
-		const tree = treeOf(harness.root, "alpha");
-		const rows = tabItems(tree);
-
-		expect(rows).toHaveLength(7);
-		expect(rows.map((row) => row.classList.contains("act"))).toEqual([
-			false, false, false, false, false, false, true,
-		]);
-		expect(rows[6]?.getAttribute("aria-current")).toBe("true");
-		expect(tree?.querySelectorAll("li.run")).toHaveLength(1);
-		harness.handle.destroy();
-	});
-
 	test("the tree scrolls inside a max height in the stylesheet", () => {
 		const rules = [...popupCss.matchAll(/([^{}]+)\{([^}]*)\}/g)]
 			.filter(([, selector]) => (selector as string).trim() === ".tree")
@@ -1043,39 +942,6 @@ describe("mountPopup agent tabs", () => {
 
 		expect(rules).toMatch(/max-height:\s*\d+px/);
 		expect(rules).toMatch(/overflow-y:\s*auto/);
-	});
-
-	test.each([
-		["a file tab", "file:///tmp/notes.txt", ""],
-		["a chrome page", "chrome://settings/", ""],
-		["a blank page", "about:blank", ""],
-		["an ftp tab", "ftp://files.example.test/a", "files.example.test"],
-		["an unparsable url", "not a url", ""],
-	])("renders the host of %s", async (_name, url, host) => {
-		const harness = await mounted(
-			withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11, { url })])]),
-		);
-
-		expect(treeOf(harness.root, "alpha")?.querySelector(".mono")?.textContent).toBe(host);
-		harness.handle.destroy();
-	});
-
-	test("shows each agent only its own tabs", async () => {
-		const harness = await mounted(
-			withTabs(
-				[alpha, beta],
-				[
-					groupOf(ALPHA_ID, "blue", [tabRow(11, { title: "alpha tab" })]),
-					groupOf(BETA_ID, "red", [tabRow(21, { title: "beta tab" })]),
-				],
-			),
-		);
-
-		expect(treeOf(harness.root, "alpha")?.textContent).toContain("alpha tab");
-		expect(treeOf(harness.root, "alpha")?.textContent).not.toContain("beta tab");
-		expect(treeOf(harness.root, "beta")?.textContent).toContain("beta tab");
-		expect(treeOf(harness.root, "beta")?.textContent).not.toContain("alpha tab");
-		harness.handle.destroy();
 	});
 
 	describe("group color", () => {
@@ -1337,7 +1203,7 @@ describe("mountPopup agent tabs", () => {
 	describe("live update", () => {
 		test("a tick issues both requests and renders once the pair has answered", async () => {
 			jest.useFakeTimers();
-			const harness = boot(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11, { title: "old" })])]));
+			const harness = boot(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
 			await harness.handle.ready;
 			await flush();
 			const connections = harness.sent(MSG.connectionRequest).length;
@@ -1348,7 +1214,7 @@ describe("mountPopup agent tabs", () => {
 			});
 			harness.world.connection = paired({ ...alpha, runs: [run({ sessionId: ALPHA_ID })] })
 				.connection as Row;
-			harness.world.agentTabs = { groups: [groupOf(ALPHA_ID, "blue", [tabRow(11, { title: "new" })])] };
+			harness.world.agentTabs = { groups: [groupOf(ALPHA_ID, "blue", [tabRow(11), tabRow(12)])] };
 
 			jest.advanceTimersByTime(2000);
 			await flush();
@@ -1356,14 +1222,13 @@ describe("mountPopup agent tabs", () => {
 			expect(harness.sent(MSG.connectionRequest).length).toBe(connections + 1);
 			expect(harness.sent(MSG.agentTabsRequest).length).toBe(lists + 1);
 			expect(cardOf(harness.root, "alpha").querySelector(".pill")?.textContent?.trim()).toBe("Connected");
-			expect(treeOf(harness.root, "alpha")?.textContent).toContain("old");
+			expect(driveTabs(harness.root)).toBe("1 tab");
 
 			release();
 			await flush();
 
 			expect(cardOf(harness.root, "alpha").querySelector(".pill")?.textContent?.trim()).toBe("Working");
-			expect(treeOf(harness.root, "alpha")?.textContent).toContain("new");
-			expect(treeOf(harness.root, "alpha")?.textContent).not.toContain("old");
+			expect(driveTabs(harness.root)).toBe("2 tabs");
 			harness.handle.destroy();
 		});
 
@@ -1385,13 +1250,13 @@ describe("mountPopup agent tabs", () => {
 
 			expect(trigger?.getAttribute("aria-expanded")).toBe("true");
 			expect(harness.root.querySelector("[role='menu']")).toBe(panel);
-			expect(tabItems(treeOf(harness.root, "alpha"))).toHaveLength(2);
+			expect(driveTabs(harness.root)).toBe("2 tabs");
 			harness.handle.destroy();
 		});
 
-		test("a rejected agentTabsRequest keeps the previous tab rows while the pills still update", async () => {
+		test("a rejected agentTabsRequest keeps the previous tab count while the pills still update", async () => {
 			jest.useFakeTimers();
-			const harness = boot(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11, { title: "kept" })])]));
+			const harness = boot(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
 			await harness.handle.ready;
 			await flush();
 			harness.world.tabsFail = true;
@@ -1401,7 +1266,7 @@ describe("mountPopup agent tabs", () => {
 			jest.advanceTimersByTime(2000);
 			await flush();
 
-			expect(treeOf(harness.root, "alpha")?.textContent).toContain("kept");
+			expect(driveTabs(harness.root)).toBe("1 tab");
 			expect(cardOf(harness.root, "alpha").querySelector(".pill")?.textContent?.trim()).toBe("Working");
 			harness.handle.destroy();
 		});
@@ -1413,7 +1278,7 @@ describe("mountPopup agent tabs", () => {
 				release = resolve;
 			});
 			const harness = boot({
-				...withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11, { title: "ghost tab" })])]),
+				...withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]),
 				holdTabs: hold,
 			});
 			harness.handle.destroy();
@@ -1421,7 +1286,7 @@ describe("mountPopup agent tabs", () => {
 			release();
 			await flush();
 
-			expect(harness.root.textContent).not.toContain("ghost tab");
+			expect(harness.root.querySelectorAll(".drive")).toHaveLength(0);
 			expect(harness.root.querySelectorAll(".ag")).toHaveLength(0);
 		});
 
@@ -1458,7 +1323,7 @@ describe("mountPopup agent tabs", () => {
 
 			expect(harness.sent(MSG.connectionRequest).length).toBeGreaterThan(connections);
 			expect(harness.sent(MSG.agentTabsRequest).length).toBeGreaterThan(lists);
-			expect(treeOf(harness.root, "alpha")?.textContent).toContain("adopted");
+			expect(driveTabs(harness.root)).toBe("1 tab");
 			harness.handle.destroy();
 		});
 	});
@@ -1554,6 +1419,43 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 		harness.handle.destroy();
 	});
 
+	test("shows each driving session as an accordion row: swatch, name, tab count and status, with Stop inside", async () => {
+		const harness = await mounted(
+			withTabs([alpha], [groupOf(ALPHA_ID, "orange", [tabRow(11), tabRow(12), tabRow(13)])]),
+		);
+
+		const row = driving(harness.root)?.querySelector<HTMLDetailsElement>("details.drive");
+		const summary = row?.querySelector("summary");
+
+		expect(row?.open).toBe(true);
+		expect(summary?.querySelector(".swatch")?.classList.contains("gc-orange")).toBe(true);
+		expect(summary?.querySelector(".swatch")?.getAttribute("aria-hidden")).toBe("true");
+		expect(summary?.querySelector("b")?.textContent).toBe(ALPHA);
+		expect(summary?.querySelector(".tabs")?.textContent).toBe("3 tabs");
+		expect(summary?.querySelector(".pill")?.textContent).toBe("Driving");
+		expect(row?.querySelector(".d-body")?.contains(stopButton(harness.root, ALPHA))).toBe(true);
+		expect(summary?.contains(stopButton(harness.root, ALPHA))).toBe(false);
+		expect(row?.querySelector("li")).toBeNull();
+		harness.handle.destroy();
+	});
+
+	test("keeps the swatch color and the open state of a row across a refresh", async () => {
+		const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
+		const row = driving(harness.root)?.querySelector<HTMLDetailsElement>("details.drive");
+		if (row) row.open = false;
+		harness.world.agentTabs = { groups: [groupOf(ALPHA_ID, "red", [tabRow(11)])] };
+
+		stopButton(harness.root, ALPHA)?.click();
+		await settle();
+		await settle();
+
+		const same = driving(harness.root)?.querySelector<HTMLDetailsElement>("details.drive");
+		expect(same).toBe(row as HTMLDetailsElement);
+		expect(same?.open).toBe(false);
+		expect(same?.querySelector(".swatch")?.classList.contains("gc-red")).toBe(true);
+		harness.handle.destroy();
+	});
+
 	test("names a driving session that is no longer paired by its short id, also in the empty state", async () => {
 		const harness = await mounted(withTabs([], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
 
@@ -1585,7 +1487,7 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 		expect(harness.sent(MSG.pwExtStop)).toEqual([{ type: MSG.pwExtStop, sessionId: ALPHA_ID }]);
 		const row = driving(harness.root)?.querySelector(".drive");
 		expect(row?.querySelector("b")?.textContent).toBe(ALPHA);
-		expect(row?.querySelector("[role='status']")?.textContent).toBe("Stopped");
+		expect(row?.querySelector("summary [role='status']")?.textContent).toBe("Stopped");
 		expect(stopButton(harness.root, ALPHA)).toBeNull();
 		harness.handle.destroy();
 	});
@@ -1691,10 +1593,10 @@ describe("popup kept tab groups", () => {
 	test("lists each kept group with its title, tab count, age and a Close group button", async () => {
 		const harness = await mounted(withKept([keptGroup]));
 
-		const row = kept(harness.root)?.querySelector(".drive");
-		expect(row?.querySelector("b")?.textContent).toBe("claude · repo");
-		expect(row?.querySelector(".tabs")?.textContent).toBe("2 tabs · 3 days ago");
-		expect(closeButton(harness.root, "claude · repo")).not.toBeNull();
+		const row = kept(harness.root)?.querySelector("details.drive");
+		expect(row?.querySelector("summary b")?.textContent).toBe("claude · repo");
+		expect(row?.querySelector("summary .tabs")?.textContent).toBe("2 tabs · 3 days ago");
+		expect(row?.querySelector(".d-body")?.contains(closeButton(harness.root, "claude · repo"))).toBe(true);
 		harness.handle.destroy();
 	});
 

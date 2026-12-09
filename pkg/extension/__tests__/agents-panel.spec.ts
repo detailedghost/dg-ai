@@ -76,6 +76,50 @@ describe("settings Agents tab", () => {
 		handle.destroy();
 	});
 
+	it.each([
+		["a file tab", "file:///tmp/notes.txt", ""],
+		["a chrome page", "chrome://settings/", ""],
+		["a blank page", "about:blank", ""],
+		["an ftp tab", "ftp://files.example.test/a", "files.example.test"],
+		["an unparsable url", "not a url", ""],
+	])("renders the host of %s", async (_name, url, host) => {
+		const { container, handle } = mounted({ sessions: [], groups: [group(ALPHA_ID, "blue", [tab(11, { url })])] });
+		await handle.ready;
+
+		expect(container.querySelector(".at-tabs .mono")?.textContent).toBe(host);
+		handle.destroy();
+	});
+
+	it("renders a hostile title as text and creates no element from it, keeping long titles whole in the title attribute", async () => {
+		const hostile = "<img src=x onerror=alert(1)>";
+		const long = "w".repeat(120);
+		const { container, handle } = mounted({
+			sessions: [],
+			groups: [group(ALPHA_ID, "blue", [tab(11, { title: hostile }), tab(12, { title: long })])],
+		});
+		await handle.ready;
+
+		const cells = [...container.querySelectorAll(".at-tabs .t")];
+
+		expect(cells[0]?.textContent).toBe(hostile);
+		expect(container.querySelector(".at-tabs img")).toBeNull();
+		expect(cells[1]?.getAttribute("title")).toBe(long);
+		handle.destroy();
+	});
+
+	it("renders every tab of a long group and marks only the selected one", async () => {
+		const tabs = Array.from({ length: 7 }, (_, i) => tab(20 + i, { selected: i === 6 }));
+		const { container, handle } = mounted({ sessions: [], groups: [group(ALPHA_ID, "blue", tabs)] });
+		await handle.ready;
+
+		const rows = [...container.querySelectorAll<HTMLElement>(".at-tabs li.it")];
+
+		expect(rows).toHaveLength(7);
+		expect(rows.filter((row) => row.classList.contains("act"))).toHaveLength(1);
+		expect(rows[6]?.getAttribute("aria-current")).toBe("true");
+		handle.destroy();
+	});
+
 	it("names each group by its agent, shows its color and counts its tabs", async () => {
 		const world = {
 			sessions: [sessionOf(ALPHA_ID, "alpha"), sessionOf(BETA_ID, "beta")],

@@ -1,8 +1,6 @@
 import { allowedPage, mailbox } from "@/lib/background/tab-guards";
-import type { GroupColor } from "@/lib/config";
 import { videoRecordingSupported } from "@/lib/features/demo-recorder";
 import {
-	type AgentTabView,
 	BLOCKED_TAB_ERROR,
 	type KeptGroupView,
 	MSG,
@@ -13,7 +11,7 @@ import {
 	type WebMcpGrantView,
 } from "@dg/pages/chat-messages";
 import { browser } from "wxt/browser";
-import { GROUP_SWATCH, type GroupView, parseGroups, renderTabItems } from "./agent-groups";
+import { GROUP_SWATCH, type GroupView, parseGroups } from "./agent-groups";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
@@ -43,6 +41,8 @@ const PILLS = {
 	working: { label: "Working", variant: "busy" },
 	connected: { label: "Connected", variant: "on" },
 	idle: { label: "Idle", variant: "" },
+	driving: { label: "Driving", variant: "on" },
+	stopped: { label: "Stopped", variant: "" },
 } as const;
 
 
@@ -94,10 +94,12 @@ type OpenMenu = { trigger: HTMLButtonElement; panel: HTMLElement };
 
 type DriveView = {
 	row: HTMLElement;
+	body: HTMLElement;
+	swatch: HTMLElement;
 	name: HTMLElement;
 	tabs: HTMLElement;
+	pill: HTMLElement;
 	stop: HTMLButtonElement;
-	status?: HTMLElement;
 	error?: HTMLElement;
 };
 
@@ -106,6 +108,19 @@ function setText(node: HTMLElement, text: string): void {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function accordionRow(
+	doc: Document,
+	summaryChildren: readonly HTMLElement[],
+): { row: HTMLDetailsElement; body: HTMLElement } {
+	const row = element(doc, "details", "drive");
+	row.open = true;
+	const summary = element(doc, "summary", "drive-head");
+	summary.append(...summaryChildren);
+	const body = element(doc, "div", "d-body");
+	row.append(summary, body);
+	return { row, body };
+}
 
 function parseKept(reply: unknown): KeptGroupView[] {
 	const list = (reply as { parked?: unknown } | undefined)?.parked;
@@ -378,7 +393,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		if (!view.error) {
 			view.error = element(doc, "p", "note err");
 			view.error.setAttribute("role", "status");
-			view.row.append(view.error);
+			view.body.append(view.error);
 		}
 		setText(view.error, text);
 	}
@@ -398,22 +413,25 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	}
 
 	function createDriveView(sessionId: string): DriveView {
-		const row = element(doc, "div", "drive");
-		const name = element(doc, "b");
-		const tabs = element(doc, "div", "mono tabs");
-		const identity = element(doc, "div", "grow");
-		identity.append(name, tabs);
-		const line = element(doc, "div", "row");
+		const swatch = element(doc, "span", "swatch");
+		swatch.setAttribute("aria-hidden", "true");
+		const name = element(doc, "b", "grow");
+		const tabs = element(doc, "span", "mono tabs");
+		const pill = element(doc, "span", "pill on", PILLS.driving.label);
+		pill.setAttribute("role", "status");
+		const { row, body } = accordionRow(doc, [swatch, name, tabs, pill]);
 		const view: DriveView = {
 			row,
+			body,
+			swatch,
 			name,
 			tabs,
+			pill,
 			stop: button(doc, "btn btn-sm btn-danger", "Stop", () => {
 				void stopSession(sessionId, view);
 			}),
 		};
-		line.append(identity, view.stop);
-		row.append(line);
+		body.append(view.stop);
 		return view;
 	}
 
@@ -421,19 +439,16 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const label = driveLabel(sessionId);
 		setText(view.name, label);
 		view.stop.setAttribute("aria-label", `Stop ${label}`);
+		const color = groups.get(sessionId)?.color;
+		if (color !== undefined) view.swatch.className = `swatch ${GROUP_SWATCH[color]}`;
 		const isStopped = count === 0;
 		setText(view.tabs, isStopped ? "" : `${count} tab${count === 1 ? "" : "s"}`);
 		view.tabs.hidden = isStopped;
-		if (!isStopped) {
-			view.status?.replaceWith(view.stop);
-			view.status = undefined;
-			return;
-		}
-		if (!view.status) {
-			view.status = element(doc, "span", "pill", "Stopped");
-			view.status.setAttribute("role", "status");
-			view.stop.replaceWith(view.status);
-		}
+		const { label: status, variant } = isStopped ? PILLS.stopped : PILLS.driving;
+		view.pill.className = `pill ${variant}`.trim();
+		setText(view.pill, status);
+		if (isStopped) view.stop.remove();
+		else if (!view.stop.isConnected) view.body.prepend(view.stop);
 	}
 
 	function showDriving(): void {
@@ -480,22 +495,19 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	}
 
 	function keptRow(group: KeptGroupView): HTMLElement {
-		const row = element(doc, "div", "drive");
-		const identity = element(doc, "div", "grow");
-		identity.append(
-			element(doc, "b", "", group.title),
-			element(doc, "div", "mono tabs", `${group.tabs} tab${group.tabs === 1 ? "" : "s"} · ${keptAge(group.parkedAt, now())}`),
-		);
+		const age = `${group.tabs} tab${group.tabs === 1 ? "" : "s"} · ${keptAge(group.parkedAt, now())}`;
+		const { row, body } = accordionRow(doc, [
+			element(doc, "b", "grow", group.title),
+			element(doc, "span", "mono tabs", age),
+		]);
 		const close = button(doc, "btn btn-sm btn-danger", "Close group", () => void closeKept(group.groupKey, close));
 		close.setAttribute("aria-label", `Close group ${group.title}`);
-		const line = element(doc, "div", "row");
-		line.append(identity, close);
-		row.append(line);
+		body.append(close);
 		const error = keptErrors.get(group.groupKey);
 		if (error !== undefined) {
 			const note = element(doc, "p", "note err", error);
 			note.setAttribute("role", "status");
-			row.append(note);
+			body.append(note);
 		}
 		return row;
 	}
@@ -682,10 +694,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		} else {
 			setText(view.colorName, "");
 		}
-		const rows = [
-			...renderTabItems(group?.tabs ?? [], doc),
-			...renderAgentItems(session, { doc, now }),
-		];
+		const rows = renderAgentItems(session, { doc, now });
 		view.card.classList.toggle("nokids", rows.length === 0);
 		if (rows.length === 0) {
 			view.tree?.remove();
