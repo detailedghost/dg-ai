@@ -75,6 +75,7 @@ export function ownerFor(status: Status): Owner | null {
 }
 
 export interface ChecklistItem {
+	seq?: number;
 	text: string;
 	status: Status;
 	eta?: EtaBucket;
@@ -92,4 +93,65 @@ export function emptyModel(): ChecklistModel {
 
 export function isEmptyModel(model: ChecklistModel): boolean {
 	return model.open.length === 0 && model.done.length === 0;
+}
+
+export type ItemKind = "task" | "agent" | "workflow";
+
+export type ItemStatus = "queued" | "running" | "parked" | "failed" | "done";
+
+export const ITEM_KINDS: readonly ItemKind[] = ["task", "agent", "workflow"];
+
+export const ITEM_STATUSES: readonly ItemStatus[] = [
+	"queued",
+	"running",
+	"parked",
+	"failed",
+	"done",
+];
+
+export interface Ask {
+	action: string;
+	reply: string | null;
+	blocking: boolean;
+	at: number | null;
+}
+
+export interface Session {
+	id: string;
+	repo: string;
+	startedAt: number;
+	lastActivityAt: number;
+	lastSeenAt: number | null;
+	nextSeq: number;
+}
+
+export interface Item {
+	id: number;
+	sessionId: string;
+	seq: number;
+	kind: ItemKind;
+	text: string;
+	status: ItemStatus;
+	statusAt: number;
+	eta: string | null;
+	ref: string | null;
+	ask: Ask | null;
+	pinned: boolean;
+	after: number[];
+	createdAt: number;
+	updatedAt: number;
+	doneAt: number | null;
+}
+
+export interface LedgerEvent {
+	id: number;
+	sessionId: string;
+	at: number;
+	kind: string;
+	seq: number | null;
+	text: string;
+}
+
+export function sanitizeText(text: string): string {
+	return text.replace(/[\t\r\n\u2028\u2029]+/g, " ").trim();
 }

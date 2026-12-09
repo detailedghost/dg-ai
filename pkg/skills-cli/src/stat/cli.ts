@@ -1,24 +1,47 @@
 import path from "node:path";
-import { oneOf, parseFlag, parseOptionalFlag, wholeNumber } from "@dg/common";
+import type { Database } from "bun:sqlite";
+import { oneOf, parseFlag, parseOptionalFlag, resolveSession, sanitizeSessionId, wholeNumber } from "@dg/common";
+import { ForwardOnlyVersionError, projectRoot } from "@dg/common/node";
 import type { Command } from "commander";
+import { die, EXIT } from "../utils/legacy-command";
+import { runSubtree } from "../utils/lazy-command";
+import { listJobs } from "../bg/records";
 import {
 	addItem,
-	checklistPath,
+	answerAsk,
+	type AskInput,
+	listItems,
+	markDone,
+	markSeen,
+	readSession,
+	setAsk,
+	setLegacyAsk,
+	setPinned,
+	setStatus,
+	type WriteContext,
+} from "./ledger";
+import { openLedger } from "./ledger-db";
+import { pruneLedger, pruneLine } from "./ledger-prune";
+import { migrateChecklist } from "./migrate-checklist";
+import {
 	ETA_BUCKETS,
 	type EtaBucket,
-	markDone,
-	readChecklist,
-	renderEmoji,
-	renderJsonModel,
-	renderLong,
-	renderPlain,
-	setStatus,
-	textAtLabel,
-	type Status,
-	STATUSES,
-	updateChecklist,
-} from "./index";
-import { runSubtree } from "../utils/lazy-command";
+	type Item,
+	ITEM_KINDS,
+	ITEM_STATUSES,
+	type ItemKind,
+	type ItemStatus,
+	emptyModel,
+} from "./model";
+import { emptyJson, projectJson, toLegacyModel } from "./project-json";
+import { noChecklistLine, renderEmoji, renderLog } from "./render-emoji";
+import { renderLong } from "./render-long";
+import { renderPlain } from "./render-plain";
+import { assembleView, readEvents } from "./view";
+
+const NEWER_DB = "stat: stat.db was written by a newer dg; run dg upgrade";
+const LEGACY_ASK = ["blocked-user", "needs-user"] as const;
+const STATUS_NAMES = [...ITEM_STATUSES, ...LEGACY_ASK];
 
 function minutes(value: string | undefined, name: string, fallback: number): number {
 	return parseOptionalFlag(wholeNumber(0), value, name) ?? fallback;
@@ -28,156 +51,350 @@ function collectPid(value: string, previous: number[] = []): number[] {
 	return [...previous, parseFlag(wholeNumber(2), value, "--pid")];
 }
 
+function collect(value: string, previous: string[] = []): string[] {
+	return [...previous, value];
+}
+
 function parseEta(value: string): EtaBucket {
 	return parseFlag(oneOf(ETA_BUCKETS), value, "--eta");
 }
 
-function parseStatusArg(value: string): Status {
-	return parseFlag(oneOf(STATUSES), value, "status");
+function parseStatusName(value: string): ItemStatus | (typeof LEGACY_ASK)[number] {
+	return parseFlag(oneOf(STATUS_NAMES), value, "status");
 }
 
-function reportMatchFailure(
-	verb: string,
-	match: string,
-	candidates: { label: string; text: string }[],
-): never {
-	if (candidates.length === 0) {
-		throw new Error(`${verb}: no checklist item matches "${match}"`);
+function printJson(value: unknown): void {
+	console.log(JSON.stringify(value));
+}
+
+function noSession(): void {
+	printJson({ kind: "no-session" });
+	process.stderr.write("stat: no session id; nothing was written\n");
+}
+
+function newerDb(): void {
+	printJson({ kind: "stat-db-newer" });
+	process.stderr.write(`${NEWER_DB}\n`);
+}
+
+function sessionArg(value: string | undefined): string | undefined {
+	if (value === undefined) return undefined;
+	if (value === "") die("--session requires a session id", EXIT.USAGE);
+	return sanitizeSessionId(value);
+}
+
+function writeContext(sessionId: string): WriteContext {
+	const cwd = process.cwd();
+	return { sessionId, now: Date.now(), repo: () => projectRoot(cwd) };
+}
+
+function runWrite(
+	explicitSession: string | undefined,
+	write: (db: Database, ctx: WriteContext) => void,
+): void {
+	const sessionId = explicitSession ?? resolveSession(process.env)?.id;
+	if (!sessionId) return noSession();
+	let db: Database;
+	try {
+		db = openLedger("write");
+	} catch (err) {
+		if (err instanceof ForwardOnlyVersionError) return newerDb();
+		throw err;
 	}
-	const list = candidates.map((c) => `  ${c.label} ${c.text}`).join("\n");
-	throw new Error(
-		`${verb}: "${match}" matches ${candidates.length} items; be more specific:\n${list}`,
-	);
+	try {
+		const ctx = writeContext(sessionId);
+		migrateChecklist(ctx.now);
+		write(db, ctx);
+	} finally {
+		db.close();
+	}
 }
 
-/** Registers the checklist that /dg:stat renders by default, plus --long, --plain and --json views. */
+function itemLine(kind: string, item: Item, extra: Record<string, unknown> = {}): void {
+	printJson({ kind, ...extra, id: item.seq });
+}
+
+function askInput(options: { ask?: string; reply?: string; blocking?: boolean }): AskInput | undefined {
+	if (options.ask !== undefined && options.reply === undefined) die("--ask requires --reply", EXIT.USAGE);
+	if (options.reply !== undefined && options.ask === undefined) die("--reply requires --ask", EXIT.USAGE);
+	if (options.blocking && options.ask === undefined) die("--blocking requires --ask", EXIT.USAGE);
+	if (options.ask === undefined || options.reply === undefined) return undefined;
+	return { action: options.ask, reply: options.reply, blocking: !!options.blocking };
+}
+
+type Opened =
+	| { kind: "no-session" }
+	| { kind: "newer" }
+	| { kind: "ok"; sessionId: string; db: Database | null };
+
+function openForRead(explicit: string | undefined): Opened {
+	const sessionId = explicit ?? resolveSession(process.env)?.id;
+	if (!sessionId) return { kind: "no-session" };
+	try {
+		return { kind: "ok", sessionId, db: openLedger("read") };
+	} catch (err) {
+		if (err instanceof ForwardOnlyVersionError) return { kind: "newer" };
+		throw err;
+	}
+}
+
+/** Registers the per-session ledger that /dg:stat renders by default, plus --long, --plain and --json views. */
 export function registerStat(program: Command): void {
 	const stat = program
 		.command("stat")
 		.description(
-			"Track a priority-ordered checklist of agent and user work, for /dg:stat",
+			"Track this session's ledger of agent and user work, for /dg:stat",
 		);
 
 	stat
 		.command("checklist")
 		.description(
-			"Print the checklist: emoji view by default, --long for a POSIX table, --plain for ASCII/GFM, --json for data",
+			"Print this session's ledger as board F, --plain for ASCII, --long for a POSIX table, --json for data",
 		)
 		.option("-l, --long", "print a POSIX tab-separated table instead")
-		.option("-p, --plain", "print an ASCII, GitHub-flavored-markdown view instead")
-		.option("--json", "print the checklist as JSON instead")
-		.action((options: { long?: boolean; plain?: boolean; json?: boolean }) => {
+		.option("-p, --plain", "print the board in ASCII instead")
+		.option("--json", "print the ledger as JSON instead")
+		.option("--session <id>", "show this session instead of the current one")
+		.action((options: { long?: boolean; plain?: boolean; json?: boolean; session?: string }) => {
 			const picked = [options.long, options.plain, options.json].filter(Boolean).length;
 			if (picked > 1) throw new Error("checklist: pass only one of --long, --plain, --json");
-			const model = readChecklist(checklistPath());
-			if (options.json) console.log(JSON.stringify(renderJsonModel(model)));
-			else if (options.long) process.stdout.write(renderLong(model));
-			else if (options.plain) process.stdout.write(renderPlain(model));
-			else process.stdout.write(renderEmoji(model));
+			const explicit = sessionArg(options.session);
+			const opened = openForRead(explicit);
+			if (opened.kind === "no-session") {
+				process.stderr.write("stat: no session id; nothing to show\n");
+				if (options.json) printJson(emptyJson({ kind: "no-session" }));
+				else if (options.long) process.stdout.write(`${renderLong(emptyModel()).split("\n")[0]}\n# stat: no session id; nothing to show\n`);
+				return;
+			}
+			if (opened.kind === "newer") {
+				process.stderr.write(`${NEWER_DB}\n`);
+				if (options.json) printJson(emptyJson({ kind: "stat-db-newer" }));
+				return;
+			}
+			const { sessionId, db } = opened;
+			try {
+				const session = db ? readSession(db, sessionId) : null;
+				if (explicit !== undefined && !session) throw new Error(`checklist: no session "${sessionId}" in the ledger`);
+				const items = db && session ? listItems(db, sessionId) : [];
+				if (options.json) {
+					printJson(session ? projectJson(session, items) : emptyJson({ sessionId }));
+					return;
+				}
+				if (options.long) {
+					process.stdout.write(renderLong(session ? toLegacyModel(items) : emptyModel()));
+					return;
+				}
+				const now = Date.now();
+				const cwd = process.cwd();
+				const view = db
+					? assembleView(db, sessionId, now, listJobs({ session: sessionId }), () => projectRoot(cwd))
+					: null;
+				const board = { session: explicit };
+				const text = view
+					? options.plain
+						? renderPlain(view, now, board)
+						: renderEmoji(view, now, board)
+					: `${noChecklistLine()}\n`;
+				process.stdout.write(text);
+				if (db && session) markSeen(db, sessionId, now);
+			} finally {
+				db?.close();
+			}
+		});
+
+	stat
+		.command("log")
+		.description("Print every event of this session's ledger, oldest first; read-only")
+		.option("--session <id>", "show this session instead of the current one")
+		.action((options: { session?: string }) => {
+			const explicit = sessionArg(options.session);
+			const opened = openForRead(explicit);
+			if (opened.kind === "no-session") {
+				process.stderr.write("stat: no session id; nothing to show\n");
+				return;
+			}
+			if (opened.kind === "newer") {
+				process.stderr.write(`${NEWER_DB}\n`);
+				return;
+			}
+			const { sessionId, db } = opened;
+			try {
+				const session = db ? readSession(db, sessionId) : null;
+				if (explicit !== undefined && !session) throw new Error(`log: no session "${sessionId}" in the ledger`);
+				const events = db && session ? readEvents(db, sessionId, null) : [];
+				process.stdout.write(renderLog(events, Date.now()));
+			} finally {
+				db?.close();
+			}
 		});
 
 	stat
 		.command("add")
-		.description("Append (or place) a new open checklist item")
+		.description("Add a new item to this session's ledger")
 		.argument("<text>", "item text")
-		.option(
-			"--status <name>",
-			`one of ${STATUSES.filter((s) => s !== "done").join(", ")} (default queued)`,
-		)
+		.option("--kind <kind>", `one of ${ITEM_KINDS.join(", ")} (default task)`)
+		.option("--ref <id>", "external id of the agent, workflow or job this item tracks")
+		.option("--after <ref>", "an item this one waits on (id or text); repeat for more", collect)
+		.option("--ask <action>", "what the user must or can do; needs --reply")
+		.option("--reply <word>", "the reply word that answers the ask")
+		.option("--blocking", "the ask blocks work (YOU MUST); without it the ask is optional (YOU CAN)")
 		.option("--eta <bucket>", `one of ${ETA_BUCKETS.join(", ")}`)
-		.option("--at <n>", "position by the number shown, counted from the first open item (default: end); fails if the item would land elsewhere")
-		.option("--under <nOrMatch>", "add as a sub-item of this open top-level item")
+		.option("--status <name>", `one of ${STATUS_NAMES.filter((s) => s !== "done").join(", ")} (default queued)`)
+		.option("--at <n>", "ignored; kept for one release")
+		.option("--under <nOrMatch>", "ignored; kept for one release")
 		.action(
-			async (
+			(
 				text: string,
-				options: { status?: string; eta?: string; at?: string; under?: string },
+				options: {
+					kind?: string;
+					ref?: string;
+					after?: string[];
+					ask?: string;
+					reply?: string;
+					blocking?: boolean;
+					eta?: string;
+					status?: string;
+					at?: string;
+					under?: string;
+				},
 			) => {
 				if (options.status === "done") {
-					throw new Error(
-						'add: use "stat done <match>" to mark an item done, not --status done',
-					);
+					throw new Error('add: use "stat done <ref>" to mark an item done, not --status done');
 				}
-				if (options.at !== undefined && options.under !== undefined) {
-					throw new Error("add: pass only one of --at or --under");
+				const legacy = options.status === "blocked-user" || options.status === "needs-user";
+				if (legacy && options.ask !== undefined) {
+					die("add: pass only one of --ask or --status blocked-user|needs-user", EXIT.USAGE);
 				}
-				const status = options.status ? parseStatusArg(options.status) : undefined;
+				const ask = askInput(options);
+				const kind = options.kind ? (parseFlag(oneOf(ITEM_KINDS), options.kind, "--kind") as ItemKind) : undefined;
+				const parsed = options.status ? parseStatusName(options.status) : undefined;
 				const eta = options.eta ? parseEta(options.eta) : undefined;
-				const at = parseOptionalFlag(wholeNumber(1), options.at, "add: --at");
-				const path = checklistPath();
-				const result = await updateChecklist(path, (model) => {
-					const added = addItem(model, text, { status, eta, at, under: options.under });
-					if (!added.ok && "placement" in added) {
-						throw new Error(
-							`add: --at ${added.placement.wanted} is not reachable; the item would land at position ${added.placement.landsAt} because needs-user and parked items sit after the plan`,
-						);
-					}
-					if (!added.ok) reportMatchFailure("add", options.under ?? "", added.candidates);
-					return added;
+				if (options.at !== undefined) process.stderr.write("stat add: --at is ignored; items keep the order of their ids\n");
+				if (options.under !== undefined) process.stderr.write("stat add: --under is ignored; sub-items are gone and this is a plain item\n");
+				runWrite(undefined, (db, ctx) => {
+					const item = addItem(db, ctx, {
+						text,
+						kind,
+						ref: options.ref,
+						eta,
+						status: legacy || parsed === undefined ? undefined : (parsed as ItemStatus),
+						ask: legacy ? { action: text, reply: null, blocking: options.status === "blocked-user" } : ask,
+						after: options.after,
+					});
+					printJson({ kind: "checklist-item-added", order: String(item.seq), id: item.seq, text: item.text });
 				});
-				console.log(
-					JSON.stringify({
-						kind: "checklist-item-added",
-						order: result.label,
-						text: textAtLabel(result.model, result.label),
-					}),
-				);
 			},
 		);
 
 	stat
 		.command("done")
-		.description("Mark the one unfinished item matching <match> as done")
-		.argument("<match>", "case-insensitive substring of the item text")
-		.action(async (match: string) => {
-			const path = checklistPath();
-			const result = await updateChecklist(path, (model) => {
-				const marked = markDone(model, match);
-				if (!marked.ok) reportMatchFailure("done", match, marked.candidates);
-				return marked;
+		.description("Mark one item done")
+		.argument("<ref>", "item id (7 or #7) or a case-insensitive substring of its text")
+		.option("--session <id>", "act on this session instead of the current one")
+		.action((ref: string, options: { session?: string }) => {
+			const explicit = sessionArg(options.session);
+			runWrite(explicit, (db, ctx) => {
+				const item = markDone(db, ctx, ref, { requireSession: explicit !== undefined });
+				printJson({ kind: "checklist-item-done", order: String(item.seq), id: item.seq });
 			});
-			console.log(JSON.stringify({ kind: "checklist-item-done", order: result.label }));
 		});
 
 	stat
 		.command("status")
-		.description(
-			"Change an item's status (and optionally its ETA); setting a done item's status away from done reopens it",
-		)
-		.argument("<match>", "case-insensitive substring of the item text")
-		.argument("<name>", `one of ${STATUSES.join(", ")}`)
+		.description("Change an item's status (and optionally its ETA); a status other than done reopens a done item")
+		.argument("<ref>", "item id (7 or #7) or a case-insensitive substring of its text")
+		.argument("<name>", `one of ${STATUS_NAMES.join(", ")}`)
 		.option("--eta <bucket>", `one of ${ETA_BUCKETS.join(", ")}`)
-		.action(async (match: string, name: string, options: { eta?: string }) => {
-			const status = parseStatusArg(name);
+		.action((ref: string, name: string, options: { eta?: string }) => {
+			const status = parseStatusName(name);
 			const eta = options.eta ? parseEta(options.eta) : undefined;
-			const path = checklistPath();
-			const result = await updateChecklist(path, (model) => {
-				const updated = setStatus(model, match, status, eta);
-				if (!updated.ok) reportMatchFailure("status", match, updated.candidates);
-				return updated;
+			runWrite(undefined, (db, ctx) => {
+				const item =
+					status === "blocked-user" || status === "needs-user"
+						? setLegacyAsk(db, ctx, ref, status === "blocked-user")
+						: setStatus(db, ctx, ref, status, eta);
+				printJson({ kind: "checklist-item-status", order: String(item.seq), id: item.seq, status });
 			});
-			console.log(
-				JSON.stringify({ kind: "checklist-item-status", order: result.label, status }),
-			);
+		});
+
+	stat
+		.command("ask")
+		.description("Put an ask to the user on an item: --blocking for YOU MUST, else YOU CAN")
+		.argument("<ref>", "item id (7 or #7) or a case-insensitive substring of its text")
+		.option("--ask <action>", "what the user must or can do")
+		.option("--reply <word>", "the reply word that answers the ask")
+		.option("--blocking", "the ask blocks work")
+		.action((ref: string, options: { ask?: string; reply?: string; blocking?: boolean }) => {
+			if (options.ask === undefined) die("ask: --ask <action> is required", EXIT.USAGE);
+			const ask = askInput(options) as AskInput;
+			runWrite(undefined, (db, ctx) => {
+				const item = setAsk(db, ctx, ref, ask);
+				itemLine("checklist-item-asked", item, { blocking: ask.blocking });
+			});
+		});
+
+	stat
+		.command("answer")
+		.description("Clear the open ask of an item once the user has acted")
+		.argument("<ref>", "item id (7 or #7) or a case-insensitive substring of its text")
+		.option("--session <id>", "act on this session instead of the current one")
+		.action((ref: string, options: { session?: string }) => {
+			const explicit = sessionArg(options.session);
+			runWrite(explicit, (db, ctx) => {
+				itemLine("checklist-item-answered", answerAsk(db, ctx, ref, { requireSession: explicit !== undefined }));
+			});
+		});
+
+	for (const [verb, pinned] of [["pin", true], ["unpin", false]] as const) {
+		stat
+			.command(verb)
+			.description(pinned ? "Star an item (only on the user's word)" : "Remove the star from an item")
+			.argument("<ref>", "item id (7 or #7) or a case-insensitive substring of its text")
+			.action((ref: string) => {
+				runWrite(undefined, (db, ctx) => {
+					itemLine(`checklist-item-${verb}ned`, setPinned(db, ctx, ref, pinned));
+				});
+			});
+	}
+
+	stat
+		.command("prune")
+		.description("Delete ledger data older than 30 days: idle sessions whole, old done items and events")
+		.option("--dry-run", "report what would be removed and remove nothing")
+		.option("--json", "print the report as JSON")
+		.action((options: { dryRun?: boolean; json?: boolean }) => {
+			const dryRun = !!options.dryRun;
+			let db: Database | null;
+			try {
+				db = openLedger("read");
+			} catch (err) {
+				if (!(err instanceof ForwardOnlyVersionError)) throw err;
+				process.stderr.write(`${NEWER_DB}\n`);
+				if (options.json) printJson({ kind: "stat-db-newer" });
+				else console.log("stat prune: skipped; stat.db was written by a newer dg");
+				return;
+			}
+			const counts = db
+				? (() => {
+						try {
+							return pruneLedger(db, Date.now(), dryRun);
+						} finally {
+							db.close();
+						}
+					})()
+				: { sessions: 0, events: 0, items: 0 };
+			if (options.json) printJson({ kind: "stat-prune", dryRun, ...counts });
+			else console.log(pruneLine(counts, dryRun));
 		});
 
 	stat
 		.command("archive")
-		.description(
-			"Move every done item, with its sub-items, from the checklist into checklist-archive.md beside it",
-		)
-		.option("--dry-run", "report what would move and write nothing")
+		.description("Does nothing; kept for one release")
+		.option("--dry-run", "ignored")
 		.option("--json", "print the report as JSON")
-		.action(async (options: { dryRun?: boolean; json?: boolean }) => {
-			const { archiveDone } = await import("./archive");
-			const report = await archiveDone(checklistPath(), !!options.dryRun);
-			if (options.json) {
-				console.log(JSON.stringify(report));
-				return;
-			}
-			const verb = options.dryRun ? "Would archive" : "Archived";
-			console.log(
-				`${verb} ${report.moved} done item(s); ${report.openChildren} open sub-item(s) went with a done parent. Archive: ${report.archive}`,
-			);
+		.action((options: { json?: boolean }) => {
+			process.stderr.write("stat archive: nothing to do; the ledger drops old rows after 30 days\n");
+			if (options.json) printJson({ kind: "checklist-archive", moved: 0, openChildren: 0, archive: null });
 		});
 
 	registerReap(stat);

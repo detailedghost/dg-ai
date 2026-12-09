@@ -10,8 +10,8 @@ Collect every open question in this conversation. Ask them one at a time. Each o
 First run: the block installs the CLI when it is missing. It prints an upgrade hint when the CLI is too old. Each Bash call works alone:
 
 ```bash
-dg stat --help >/dev/null 2>&1 ||
-  "${DG_HOME:-$HOME/.local}/bin/dg" stat --help >/dev/null 2>&1 ||
+dg stat prune --dry-run >/dev/null 2>&1 ||
+  "${DG_HOME:-$HOME/.local}/bin/dg" stat prune --dry-run >/dev/null 2>&1 ||
   { { dg --version >/dev/null 2>&1 || "${DG_HOME:-$HOME/.local}/bin/dg" --version >/dev/null 2>&1; } && echo "run dg upgrade"; } ||
   curl -fsSL https://github.com/detailedghost/dg-ai/releases/latest/download/bootstrap.sh | sh -s -- --cli-only
 ```
@@ -20,7 +20,7 @@ Call `dg` in every later step. If `dg` alone does not answer, also after the boo
 
 If a step fails, run dg doctor stat.
 
-**Usage:** `/dg:walk` (all open questions) · `/dg:walk <filter>` (only questions that match the topic word, for example `/dg:walk dg`) · `/dg:walk stat` (the open user items on the stat checklist)
+**Usage:** `/dg:walk` (all open questions) · `/dg:walk <filter>` (only questions that match the topic word, for example `/dg:walk dg`) · `/dg:walk stat` (the open asks of this session's stat list)
 
 ## 1. Collect
 
@@ -36,7 +36,7 @@ Drop a question when:
 - The user already answered it, even in passing.
 - Later work made it moot.
 
-With the word `stat`, collect only the open user items from `dg stat checklist --json`. Take every item in `open` and `done` (and their `children`) whose `owner` is `user`; a done parent can still hold unfinished user sub-items. Treat each as one question, with `blocked-user` items first. Skip the scan above.
+With the word `stat`, collect only the open asks from `dg stat checklist --json`. Take every item in `open` whose `ask` is not null; do not read `done`. Treat each as one question, blocking asks (`ask.blocking`) first, and show its reply word when it has one. After the user answers, the main loop runs `dg stat answer <id>`, also for an ask with no reply word. Skip the scan above.
 
 Merge duplicates. With a filter other than `stat`, keep only questions that match the topic word; `stat` is a source, not a topic, so it never filters the collected items.
 

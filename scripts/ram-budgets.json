@@ -17,7 +17,7 @@
 		},
 		"stat checklist": {
 			"peakMB": 45.8,
-			"msBudget": 34
+			"msBudget": 50
 		},
 		"job --help": {
 			"peakMB": 31

@@ -4,6 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
+import { resolveSession } from "@dg/common";
 import { scratchDir } from "@dg/common/node";
 import type { Backend, BuildArgsInput } from "./backends/types";
 
@@ -35,10 +36,12 @@ export async function runBackend(
 		);
 	const logFile = `${proxyDir()}/${Date.now()}-${randomUUID()}-${backendName}.jsonl`;
 	writeFileSync(logFile, "", { flag: "wx", mode: 0o600 });
+	const session = resolveSession(process.env)?.id;
 	const proc = Bun.spawn([backend.bin, ...args], {
 		cwd: input.cwd ?? process.cwd(),
 		stdout: "pipe",
 		stderr: "pipe",
+		...(session ? { env: { ...process.env, DG_STAT_SESSION_ID: session } } : {}),
 	});
 
 	// Stream stdout to the log file as chunks arrive so the run is observable live

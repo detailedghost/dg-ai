@@ -1767,7 +1767,7 @@
 			"commands": [
 				{
 					"name": "checklist",
-					"description": "Print the checklist: emoji view by default, --long for a POSIX table, --plain for ASCII/GFM, --json for data",
+					"description": "Print this session's ledger as board F, --plain for ASCII, --long for a POSIX table, --json for data",
 					"options": [
 						{
 							"flags": [
@@ -1781,57 +1781,127 @@
 								"--plain",
 								"-p"
 							],
-							"description": "print an ASCII, GitHub-flavored-markdown view instead"
+							"description": "print the board in ASCII instead"
 						},
 						{
 							"flags": [
 								"--json"
 							],
-							"description": "print the checklist as JSON instead"
+							"description": "print the ledger as JSON instead"
+						},
+						{
+							"flags": [
+								"--session"
+							],
+							"description": "show this session instead of the current one",
+							"value": "any"
+						}
+					]
+				},
+				{
+					"name": "log",
+					"description": "Print every event of this session's ledger, oldest first; read-only",
+					"options": [
+						{
+							"flags": [
+								"--session"
+							],
+							"description": "show this session instead of the current one",
+							"value": "any"
 						}
 					]
 				},
 				{
 					"name": "add",
-					"description": "Append (or place) a new open checklist item",
+					"description": "Add a new item to this session's ledger",
 					"options": [
 						{
 							"flags": [
-								"--status"
+								"--kind"
 							],
-							"description": "one of queued, running, blocked-user, needs-user, parked, failed (default queued)",
+							"description": "one of task, agent, workflow (default task)",
 							"value": "any"
+						},
+						{
+							"flags": [
+								"--ref"
+							],
+							"description": "external id of the agent, workflow or job this item tracks",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--after"
+							],
+							"description": "an item this one waits on (id or text); repeat for more",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--ask"
+							],
+							"description": "what the user must or can do; needs --reply",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--reply"
+							],
+							"description": "the reply word that answers the ask",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--blocking"
+							],
+							"description": "the ask blocks work (YOU MUST); without it the ask is optional (YOU CAN)"
 						},
 						{
 							"flags": [
 								"--eta"
 							],
 							"description": "one of <5 min, ~15 min, ~30 min, ~1 hr, >1 hr, unknown",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--status"
+							],
+							"description": "one of queued, running, parked, failed, blocked-user, needs-user (default queued)",
 							"value": "any"
 						},
 						{
 							"flags": [
 								"--at"
 							],
-							"description": "position by the number shown, counted from the first open item (default: end); fails if the item would land elsewhere",
+							"description": "ignored; kept for one release",
 							"value": "any"
 						},
 						{
 							"flags": [
 								"--under"
 							],
-							"description": "add as a sub-item of this open top-level item",
+							"description": "ignored; kept for one release",
 							"value": "any"
 						}
 					]
 				},
 				{
 					"name": "done",
-					"description": "Mark the one unfinished item matching <match> as done"
+					"description": "Mark one item done",
+					"options": [
+						{
+							"flags": [
+								"--session"
+							],
+							"description": "act on this session instead of the current one",
+							"value": "any"
+						}
+					]
 				},
 				{
 					"name": "status",
-					"description": "Change an item's status (and optionally its ETA); setting a done item's status away from done reopens it",
+					"description": "Change an item's status (and optionally its ETA); a status other than done reopens a done item",
 					"options": [
 						{
 							"flags": [
@@ -1843,14 +1913,79 @@
 					]
 				},
 				{
-					"name": "archive",
-					"description": "Move every done item, with its sub-items, from the checklist into checklist-archive.md beside it",
+					"name": "ask",
+					"description": "Put an ask to the user on an item: --blocking for YOU MUST, else YOU CAN",
+					"options": [
+						{
+							"flags": [
+								"--ask"
+							],
+							"description": "what the user must or can do",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--reply"
+							],
+							"description": "the reply word that answers the ask",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--blocking"
+							],
+							"description": "the ask blocks work"
+						}
+					]
+				},
+				{
+					"name": "answer",
+					"description": "Clear the open ask of an item once the user has acted",
+					"options": [
+						{
+							"flags": [
+								"--session"
+							],
+							"description": "act on this session instead of the current one",
+							"value": "any"
+						}
+					]
+				},
+				{
+					"name": "pin",
+					"description": "Star an item (only on the user's word)"
+				},
+				{
+					"name": "unpin",
+					"description": "Remove the star from an item"
+				},
+				{
+					"name": "prune",
+					"description": "Delete ledger data older than 30 days: idle sessions whole, old done items and events",
 					"options": [
 						{
 							"flags": [
 								"--dry-run"
 							],
-							"description": "report what would move and write nothing"
+							"description": "report what would be removed and remove nothing"
+						},
+						{
+							"flags": [
+								"--json"
+							],
+							"description": "print the report as JSON"
+						}
+					]
+				},
+				{
+					"name": "archive",
+					"description": "Does nothing; kept for one release",
+					"options": [
+						{
+							"flags": [
+								"--dry-run"
+							],
+							"description": "ignored"
 						},
 						{
 							"flags": [

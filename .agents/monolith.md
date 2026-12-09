@@ -14,6 +14,7 @@
 | **Tab group** | A browser-native group created from marked tabs sharing one name. _src:_ pkg/extension/lib/features/tab-grouping.ts |
 | **Guided tour** | A reviewed sequence of spotlights, navigation, and actions played on a live page. (avoid: demo) _src:_ plugins/dg/skills/demo/SKILL.md |
 | **Tour plan** | A durable Markdown description that compiles into a runnable tour script. (avoid: plan) _src:_ pkg/common/src/plan-format.ts |
+| **Session key** | The id of the agent session that owns a stat ledger: the first non-empty of DG_STAT_SESSION_ID, CLAUDE_CODE_SESSION_ID, CLAUDE_SESSION_ID, CODEX_THREAD_ID. _src:_ pkg/common/src/session-id.ts |
 
 ## Naming Conventions
 
@@ -54,6 +55,7 @@ Additional low-frequency terms live in [domain references](references/domain.md)
 ## Flagged Ambiguities
 
 - **Plan** means either **Tour plan** or **ProtoPlan**. Name the exact form.
+- **Session** means a daemon chat session, a pw browser session or the agent session of the stat ledger (**Session key**). Name the kind.
 - **Selected** means previewed; **approved** means an approving **Verdict** exists. Keep those states distinct.
 - **Recording** can mean active capture, pending IndexedDB data, or **Recording bundle**. Name the stage.
 - **Cleanup** removes temporary prototype files but preserves the **Prototype answer**. Say temporary cleanup.

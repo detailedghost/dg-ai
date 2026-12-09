@@ -24,7 +24,7 @@ const KEEP_JIT = "DG_JIT";
 
 type Execve = (file: string, args: string[], env: Record<string, string | undefined>) => void;
 
-const FFI_COMMANDS: ReadonlySet<string> = new Set(["jot", "stat", "install", "update", "upgrade", "extension"]);
+const FFI_COMMANDS: ReadonlySet<string> = new Set(["jot", "install", "update", "upgrade", "extension"]);
 const GROUP_WORDS: ReadonlySet<string> = new Set(["dg", "skills", "dg-skills"]);
 
 function commandWords(argv: readonly string[]): string[] {

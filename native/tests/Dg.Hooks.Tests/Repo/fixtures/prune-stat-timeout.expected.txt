@@ -1,0 +1,26 @@
+--- exit
+0
+--- stdout
+--- stderr
+--- calls
+call: stat prune (cwd=)
+--- stamp
+absent
+--- log
+daily-prune <NOW>
+stat prune failed: 
+--- logfile
+daily-prune <NOW>
+stat prune failed:
+--- tree
+code/
+home/
+outside/
+scratch/
+scratch/hooks/
+scratch/hooks/daily-prune.log
+state/
+state/stat/
+state/stat/stat.db
+xdg/
+--- pruned

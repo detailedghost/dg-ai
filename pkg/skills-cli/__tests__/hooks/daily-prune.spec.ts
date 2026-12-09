@@ -27,8 +27,11 @@ import {
 	mainReposFor,
 	type PruneOptions,
 	pruneAgents,
+	lastLine,
 	pruneRoot,
+	pruneStatLedger,
 	pruneWorktrees,
+	SKIP,
 	runNow,
 	SCRATCH_TTL_MS,
 	STATE_TTL_MS,
@@ -864,3 +867,96 @@ describe("runNow root safety", () => {
 		},
 	);
 });
+
+describe("stat prune phase", () => {
+	function statOpts(dryRun: boolean, result: { status: number; stdout?: string; stderr?: string } | Error) {
+		const lines: string[] = [];
+		const calls: Recorded[] = [];
+		const o: PruneOptions = {
+			now: NOW,
+			dryRun,
+			log: (l) => lines.push(l),
+			run: async (argv, x) => {
+				calls.push({ argv, cwd: x?.cwd });
+				if (result instanceof Error) throw result;
+				return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+			},
+		};
+		return { o, lines, calls };
+	}
+
+	test("SKIP keeps stat/stat.db and its WAL files but not a bucket", () => {
+		const skipped = (rel: string) => SKIP.some((glob) => glob.match(rel));
+		expect(["stat/stat.db", "stat/stat.db-wal", "stat/stat.db-shm"].map(skipped)).toEqual([true, true, true]);
+		expect(skipped("stat/aaaaaaaa")).toBe(false);
+	});
+
+	test("status 0 logs the last stdout line only, with no cwd", async () => {
+		const { o, lines, calls } = statOpts(false, { status: 0, stdout: "noise\nstat prune: removed 2 session(s), 5 event(s), 3 item(s)\n" });
+		await pruneStatLedger(o);
+		expect(lines).toEqual(["stat prune: removed 2 session(s), 5 event(s), 3 item(s)"]);
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.argv.slice(-2)).toEqual(["stat", "prune"]);
+		expect(calls[0]?.cwd).toBeUndefined();
+	});
+
+	test("status 0 with empty stdout logs nothing", async () => {
+		const { o, lines } = statOpts(false, { status: 0, stdout: "" });
+		await pruneStatLedger(o);
+		expect(lines).toEqual([]);
+	});
+
+	test("a failure logs the last stderr line without ANSI codes, or an empty detail", async () => {
+		const failed = statOpts(false, { status: 1, stderr: "first\nlast \u001b[1mline\u001b[0m\n" });
+		await pruneStatLedger(failed.o);
+		expect(failed.lines).toEqual(["stat prune failed: last line"]);
+		const timeout = statOpts(false, { status: 124 });
+		await pruneStatLedger(timeout.o);
+		expect(timeout.lines).toEqual(["stat prune failed: "]);
+	});
+
+	test("dry run starts nothing and logs would prune stat ledger", async () => {
+		const { o, lines, calls } = statOpts(true, { status: 0 });
+		await pruneStatLedger(o);
+		expect(calls).toEqual([]);
+		expect(lines).toEqual(["would prune stat ledger"]);
+	});
+
+	test("lastLine trims, takes the last line and strips ANSI codes", () => {
+		expect(lastLine("a\nb \u001b[31mc\u001b[0m\n\n")).toBe("b c");
+		expect(lastLine("")).toBe("");
+	});
+
+	test("runNow runs stat prune after state prune and before worktree prune, and a throwing runner is caught", async () => {
+		const base = tmp("prune-stat-order-");
+		const state = join(base, "state");
+		const oldState = join(state, "tool", "bbbbbbbb");
+		file(join(oldState, "f"), STATE_TTL_MS + DAY);
+		touch(oldState, STATE_TTL_MS + DAY);
+		const main = join(base, "main");
+		mkdirSync(join(main, ".git", "worktrees", "wt"), { recursive: true });
+		const wtRoot = join(base, "worktrees");
+		mkdirSync(join(wtRoot, "wt"), { recursive: true });
+		writeFileSync(join(wtRoot, "wt", ".git"), `gitdir: ${main}/.git/worktrees/wt\n`);
+		const env = { AI_SCRATCH_DIR: join(base, "scratch"), AI_STATE_DIR: state, DAILY_PRUNE_WORKTREE_ROOT: wtRoot };
+		const events: string[] = [];
+		const run = async (argv: string[]) => {
+			events.push(`call ${argv.slice(-2).join(" ")}`);
+			if (argv.at(-1) === "prune" && argv.at(-2) === "stat") return { status: 0, stdout: "stat prune: removed 0 session(s), 0 event(s), 0 item(s)\n", stderr: "" };
+			return { status: 1, stdout: "", stderr: "refused\n" };
+		};
+		await runNow(env, run, false, (l) => events.push(`log ${l}`));
+		const lastState = events.findLastIndex((e) => e.startsWith("log removed") && e.includes("/state/"));
+		const summary = events.indexOf("log stat prune: removed 0 session(s), 0 event(s), 0 item(s)");
+		const statCall = events.indexOf("call stat prune");
+		const worktreeCall = events.indexOf("call worktree prune");
+		expect(lastState).toBeGreaterThan(-1);
+		expect(summary).toBeGreaterThan(lastState);
+		expect(worktreeCall).toBeGreaterThan(statCall);
+		const thrown: string[] = [];
+		await runNow(env, async () => { throw new Error("spawn broke"); }, false, (l) => thrown.push(l));
+		expect(thrown).toContain("stat prune failed: spawn broke");
+		expect(thrown.some((l) => l.startsWith("worktree prune failed"))).toBe(true);
+	});
+});
+

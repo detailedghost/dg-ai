@@ -16,6 +16,7 @@ internal static class TtlPruner
         "pw/sessions",
         "pw/sock",
         "pw/log",
+        "stat/stat.db*",
     ];
 
     public static void PruneRoot(string root, double ttlMs, bool flatFiles, PruneContext ctx)

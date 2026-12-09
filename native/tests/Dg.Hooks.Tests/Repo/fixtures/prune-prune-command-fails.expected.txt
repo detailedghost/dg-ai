@@ -3,6 +3,7 @@
 --- stdout
 --- stderr
 --- calls
+call: stat prune (cwd=)
 call: worktree prune (cwd=<ROOT>/code/alpha)
 --- stamp
 absent

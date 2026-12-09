@@ -8,6 +8,7 @@ absent
 --- log
 daily-prune <NOW> dry-run
 would check 3 worktree(s) in <ROOT>/code/alpha
+would prune stat ledger
 would remove <ROOT>/code/alpha/.agents/cache/old.bin (ignored .agents file past TTL)
 would remove <ROOT>/code/alpha/.agents/scratch.txt (ignored .agents file past TTL)
 would remove <ROOT>/code/alpha/.agents/tmp/jot/keepme.md (ignored .agents file past TTL)

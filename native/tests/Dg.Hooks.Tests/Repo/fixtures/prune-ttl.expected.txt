@@ -3,6 +3,7 @@
 --- stdout
 --- stderr
 --- calls
+call: stat prune (cwd=)
 --- stamp
 90 days
 --- log
@@ -21,6 +22,7 @@ removed <ROOT>/state/codex/old.md (global entry past TTL)
 removed <ROOT>/state/empty-tool (empty tool dir)
 removed <ROOT>/state/empty-tool/aaaaaaaa (bucket past TTL)
 removed <ROOT>/state/pw/keep (global entry past TTL)
+removed <ROOT>/state/stat/aaaaaaaa (bucket past TTL)
 --- logfile
 daily-prune <NOW>
 removed <ROOT>/scratch/bg/2.log (global entry past TTL)
@@ -37,6 +39,7 @@ removed <ROOT>/state/codex/old.md (global entry past TTL)
 removed <ROOT>/state/empty-tool (empty tool dir)
 removed <ROOT>/state/empty-tool/aaaaaaaa (bucket past TTL)
 removed <ROOT>/state/pw/keep (global entry past TTL)
+removed <ROOT>/state/stat/aaaaaaaa (bucket past TTL)
 --- tree
 code/
 home/
@@ -78,6 +81,9 @@ state/hooks/daily-prune.stamp
 state/pw/
 state/pw/log/
 state/pw/log/l.txt
+state/stat/
+state/stat/stat.db
+state/stat/stat.db-wal
 xdg/
 --- pruned
 scratch/bg/2.log
@@ -100,3 +106,5 @@ state/empty-tool/aaaaaaaa/
 state/empty-tool/aaaaaaaa/old.txt
 state/pw/keep/
 state/pw/keep/old.txt
+state/stat/aaaaaaaa/
+state/stat/aaaaaaaa/checklist.md

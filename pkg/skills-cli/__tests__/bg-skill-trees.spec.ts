@@ -72,7 +72,8 @@ describe.each(["bg", "cls", "stat"])("packaged %s skill tree", (name) => {
 			.split("\n")
 			.map((line, index) => ({ line, index }))
 			.find(
-				({ line }) => /(^\s*|`)dg\s+[a-z]/.test(line) && !line.includes("--help"),
+				({ line }) =>
+					/(^\s*|`)dg\s+[a-z]/.test(line) && !line.includes("--help") && !line.includes("prune --dry-run >/dev/null"),
 			);
 		const gateLine = text.slice(0, gate).split("\n").length - 1;
 		expect(firstCall).toBeDefined();
@@ -305,9 +306,32 @@ describe("packaged stat skill", () => {
 		expect(text.replace(/\/dg:overwatch/g, "")).not.toContain("dg:overwatch");
 	});
 
-	test("never calls stat add, stat done or stat status on itself", () => {
+	test("section 4 closes finished agent rows with dg stat done and subagents read only --json", () => {
 		const text = skillText("stat");
-		expect(text).toMatch(/never calls `stat add`, `stat done`, or `stat status`/);
+		const section4 = text.slice(text.indexOf("## 4."), text.indexOf("## 5."));
+		expect(section4).toContain("dg stat done <id>");
+		expect(section4).toContain("`ref`");
+		expect(text).toMatch(/A subagent reads the list only with `dg stat checklist --json`/);
+		expect(text).toContain("dg stat pin <id>` only when the user says so");
+	});
+
+	test("the stat skill tree names the board, the log, STUCK and the older-session close command", () => {
+		const text = treeText("stat");
+		for (const phrase of ["dg stat log", "STUCK", "dg stat answer <ask id> --session <id>", "YOU MUST", "YOU CAN", "SINCE YOU LAST LOOKED"])
+			expect([phrase, text.includes(phrase)]).toEqual([phrase, true]);
+	});
+
+	test("the stat skill tree holds none of the old checklist phrases", () => {
+		const text = treeText("stat");
+		for (const pattern of [/you are here/, /critical[ -]path/, /Total:/, /stat archive/, /--under/, /--at <n>/, /never calls/, /sub-item/])
+			expect([String(pattern), pattern.test(text)]).toEqual([String(pattern), false]);
+	});
+
+	test("the walk skill probes for the ledger CLI and answers asks", () => {
+		const text = skillText("walk");
+		expect(text).toContain("dg stat prune --dry-run >/dev/null 2>&1 ||");
+		expect(text).toContain("dg stat answer <id>");
+		expect(text).not.toMatch(/children|sub-item/);
 	});
 });
 
@@ -410,6 +434,23 @@ describe("stat and cls shell blocks degrade safely", () => {
 		expect(calls).toContain("bg list");
 		expect(calls).toContain("worktree list");
 		expect(calls).toContain("stat checklist --json");
+	});
+
+	test("the stat and walk first-run blocks print run dg upgrade for a dg without the ledger", () => {
+		for (const skill of ["stat", "walk"]) {
+			const home = fixtures.tmp(`${skill}-old-dg-`);
+			const bin = join(home, ".local", "bin");
+			mkdirSync(bin, { recursive: true });
+			writeFileSync(
+				join(bin, "dg"),
+				["#!/bin/sh", 'case "$*" in', '  "stat prune --dry-run") exit 1 ;;', '  "stat answer --help") exit 0 ;;', '  "--version") echo "dg 9.7.0" ;;', "  *) exit 1 ;;", "esac", ""].join("\n"),
+			);
+			chmodSync(join(bin, "dg"), 0o755);
+			const block = fences(skillText(skill)).find(({ body }) => body.includes("bootstrap.sh"));
+			if (!block) throw new Error(`${skill} has no first-run block`);
+			const run = sh(block.body, home, home, ["/usr/bin", "/bin"]);
+			expect([skill, run.out.trim()]).toEqual([skill, "run dg upgrade"]);
+		}
 	});
 
 	test("the stat gather block still exits 0 outside a repository and when every CLI call fails", () => {

@@ -2,7 +2,8 @@
 
 - **Claude background Agent or Bash:** you are notified on completion. Meanwhile the user can ask you to poll BashOutput or report the agent's status. Relay results as they arrive.
 - **`dg bg` jobs:**
-  - `dg bg list` shows every job with derived `state`, `exitCode`, and any `pendingUpdate`. Add `--cwd <dir>` to keep only jobs started in that directory or below it. A sibling like `/repo-other` does not match `/repo`. Any other flag is a usage error.
+  - `dg bg list` shows every job with derived `state`, `exitCode`, and any `pendingUpdate`. Add `--cwd <dir>` to keep only jobs started in that directory or below it. A sibling like `/repo-other` does not match `/repo`. Add `--session <id>` to keep only jobs that session started; both flags together keep jobs that match both. Any other flag is a usage error.
+  - A job keeps the session that started it: the job JSON shows a `session` key, and the job sees it as `DG_STAT_SESSION_ID`, so its own `dg stat` calls land on that session's list. A resumed job keeps the session of its first run. A job started with no session variable has no stamp, and no `--session` filter lists it.
   - `dg bg status <id>` shows one job.
   - Read (or `tail -f`) the `logFile` for live or final output.
   - `pendingUpdate`, when not null, is context queued with `dg bg update`. It goes to the backend session once the current run finishes.
@@ -37,14 +38,14 @@ A detached process cannot take new stdin mid-run, so "update" means different th
 
 ## Workflow jobs
 
-- At launch, record the `runId` and the persisted script path: `dg stat add "<task> wf_<id>" --status running`.
+- At launch, record the `runId` and the persisted script path: `dg stat add "<task>" --kind workflow --ref wf_<id> --status running`. Section 4 of `/dg:stat` finds this row through its `ref` in `dg stat checklist --json` and marks it done when the workflow finishes.
 - Update: if the run is still going, stop it through `/workflows` and wait for its agents to exit. Resume refuses a run that is still active. Then edit the script and relaunch with `Workflow({scriptPath, resumeFromRunId})`. Unchanged prefix stages come from cache.
 - Before you diagnose an empty result, read `<session>/subagents/workflows/<runId>/journal.jsonl`.
 - Cancel through `/workflows`.
 
 ## Prune: drop a tree's finished job records
 
-`dg bg prune --cwd <dir>` removes the records of every job that is **not running** (done, canceled, or dead with no status) whose recorded `cwd` is `<dir>` or inside it. It clears both roots: the durable log, status and meta files, and the ephemeral pid file.
+`dg bg prune --cwd <dir> [--session <id>]` removes the records of every job that is **not running** (done, canceled, or dead with no status) whose recorded `cwd` is `<dir>` or inside it. It clears both roots: the durable log, status and meta files, and the ephemeral pid file.
 
 Job records are global-scope, with no per-project bucket. The scratch and state sweeps reap them only on a 30-day TTL. That is the right default for the main repo. A removed worktree's jobs become unreadable once it is gone, so `/dg:cls` prunes them at teardown.
 

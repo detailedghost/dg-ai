@@ -98,7 +98,7 @@ for line in "dg st" "dg stat ch" "dg stat " "dg demo --browser=chro"; do
 	printf '%s\\n' "\${COMPREPLY[@]}"
 done
 `;
-		expect(shell(["bash"], script)).toEqual(["stash", "stat", "standup", "checklist", "checklist", "add", "done", "status", "archive", "reap", "loops", "chrome", "chromium"]);
+		expect(shell(["bash"], script)).toEqual(["stash", "stat", "standup", "checklist", "checklist", "log", "add", "done", "status", "ask", "answer", "pin", "unpin", "prune", "archive", "reap", "loops", "chrome", "chromium"]);
 	});
 
 	test.skipIf(!which("zsh"))("zsh autoloads the file from fpath, completes stat ch to checklist, and a path flag to files", () => {

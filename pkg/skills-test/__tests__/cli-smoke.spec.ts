@@ -3,6 +3,7 @@
  * skills invoke. Runs the source entrypoint via bun (the compiled binary isn't
  * present in CI), which exercises the same command graph the release compiles.
  */
+import { sessionEnv } from "../../skills-cli/__tests__/session-env";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -232,6 +233,7 @@ describe("dg-skills CLI", () => {
 				HOME: root,
 				AI_SCRATCH_DIR: join(root, "scratch"),
 				AI_STATE_DIR: join(root, "state"),
+				...sessionEnv("smoke"),
 			};
 			const added = await runCli(
 				["stat", "add", "Phone feature to PR", "--status", "running", "--eta", "~1 hr"],
@@ -241,14 +243,12 @@ describe("dg-skills CLI", () => {
 			expect(JSON.parse(added.out)).toMatchObject({ order: "1" });
 			const checklist = await runCli(["stat", "checklist"], env);
 			expect(checklist.code).toBe(0);
-			expect(checklist.out).toBe(
-				"1. 🔄 Phone feature to PR [~1 hr]  ← you are here\n\nTotal: ~1 hr (critical path: 1 Phone feature to PR)\n",
-			);
+			expect(checklist.out).toMatch(/^This session · .+ · started \d\d:\d\d\n\nRUNNING NOW \(this session only\)\n  1 🔄    task      Phone feature to PR · 0 m\n/);
 			const done = await runCli(["stat", "done", "Phone feature"], env);
 			expect(done.code).toBe(0);
 			expect(JSON.parse(done.out)).toMatchObject({ order: "1" });
 			const after = await runCli(["stat", "checklist"], env);
-			expect(after.out).toBe("1. ✅ Phone feature to PR\n");
+			expect(after.out).toMatch(/SINCE YOU LAST LOOKED \(\d\d:\d\d\)\n  \d\d:\d\d ✅ 1 Phone feature to PR\n\nFull day: dg stat log\n$/);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

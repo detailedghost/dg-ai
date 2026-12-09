@@ -7,6 +7,7 @@
 90 days
 --- log
 daily-prune <NOW> dry-run
+would prune stat ledger
 would remove <ROOT>/scratch/bg/2.log (global entry past TTL)
 would remove <ROOT>/scratch/claude/aaaaaaaa (bucket past TTL)
 would remove <ROOT>/scratch/claude/global-old.json (global entry past TTL)
@@ -18,6 +19,7 @@ would remove <ROOT>/state/claude/handoff (global entry past TTL)
 would remove <ROOT>/state/codex/old.md (global entry past TTL)
 would remove <ROOT>/state/empty-tool/aaaaaaaa (bucket past TTL)
 would remove <ROOT>/state/pw/keep (global entry past TTL)
+would remove <ROOT>/state/stat/aaaaaaaa (bucket past TTL)
 --- logfile
 --- tree
 code/
@@ -79,5 +81,10 @@ state/pw/keep/
 state/pw/keep/old.txt
 state/pw/log/
 state/pw/log/l.txt
+state/stat/
+state/stat/aaaaaaaa/
+state/stat/aaaaaaaa/checklist.md
+state/stat/stat.db
+state/stat/stat.db-wal
 xdg/
 --- pruned

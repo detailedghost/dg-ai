@@ -25,7 +25,7 @@ public sealed partial class RepoParityTests : IDisposable
     {
         public ValueTask<CommandResult> RunAsync(IReadOnlyList<string> argv, string? cwd, CancellationToken ct)
         {
-            var tail = Tail(argv, "spec", "worktree");
+            var tail = Tail(argv, "spec", "worktree", "stat");
             lock (calls)
                 calls.Add(Normalize($"call: {string.Join(' ', tail)} (cwd={cwd ?? ""})", root));
             var rule = rules.Find(r => r.Match.Select((m, i) => i < tail.Length && tail[i] == m).All(x => x));

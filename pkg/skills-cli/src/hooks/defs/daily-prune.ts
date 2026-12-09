@@ -39,6 +39,7 @@ export const SKIP = [
 	"pw/sessions",
 	"pw/sock",
 	"pw/log",
+	"stat/stat.db*",
 ].map((pattern) => new Bun.Glob(pattern));
 export const AGENTS_KEEP = [
 	".agents/school/**",
@@ -57,6 +58,10 @@ export interface PruneOptions {
 	dryRun: boolean;
 	log: (line: string) => void;
 	run: CommandRunner;
+}
+
+export function lastLine(text: string): string {
+	return (text.trim().split("\n").pop() ?? "").replace(ANSI, "");
 }
 
 function lstatOrNull(p: string): Stats | null {
@@ -146,6 +151,21 @@ function git(args: string[], cwd: string): string | null {
 	return r.exitCode === 0 ? r.stdout.toString() : null;
 }
 
+/** Runs dg stat prune and logs its summary line, or the failure. */
+export async function pruneStatLedger(opts: PruneOptions): Promise<void> {
+	if (opts.dryRun) {
+		opts.log("would prune stat ledger");
+		return;
+	}
+	const result = await opts.run(selfCommand(["stat", "prune"]), {});
+	if (result.status !== 0) {
+		opts.log(`stat prune failed: ${lastLine(result.stderr)}`);
+		return;
+	}
+	const summary = lastLine(result.stdout);
+	if (summary) opts.log(summary);
+}
+
 /** Main repos that own a linked worktree under `worktreeRoot`. */
 export function mainReposFor(worktreeRoot: string): string[] {
 	if (!existsSync(worktreeRoot)) return [];
@@ -212,8 +232,7 @@ export async function pruneWorktrees(
 			cwd: repo,
 		});
 		if (pruned.status !== 0) {
-			const detail = pruned.stderr.trim().split("\n").pop()?.replace(ANSI, "");
-			opts.log(`worktree prune failed in ${repo}: ${detail ?? ""}`);
+			opts.log(`worktree prune failed in ${repo}: ${lastLine(pruned.stderr)}`);
 			continue;
 		}
 		const inside = linkedWorktrees(repo).filter((w) =>
@@ -223,7 +242,7 @@ export async function pruneWorktrees(
 			const r = await opts.run(selfCommand(["worktree", "remove", branch]), {
 				cwd: repo,
 			});
-			const detail = r.stderr.trim().split("\n").pop()?.replace(ANSI, "");
+			const detail = lastLine(r.stderr);
 			opts.log(
 				r.status === 0
 					? `removed worktree ${repo} ${branch}`
@@ -364,6 +383,7 @@ export async function runNow(
 		assertSafeRoot(stateRoot(env), !!env["AI_STATE_DIR"]);
 		return pruneRoot(stateRoot(env), STATE_TTL_MS, false, opts);
 	});
+	await phase("stat prune", () => pruneStatLedger(opts));
 	await phase("worktree prune", () => pruneWorktrees(worktreeRoot, opts));
 	await phase("agents prune", () =>
 		pruneAgents(

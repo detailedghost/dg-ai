@@ -1,0 +1,22 @@
+{
+  "hook": "daily-prune",
+  "args": [
+    "--now"
+  ],
+  "entries": [
+    {
+      "path": "state/stat/stat.db",
+      "ageDays": 1
+    }
+  ],
+  "runner": [
+    {
+      "match": [
+        "stat",
+        "prune"
+      ],
+      "status": 0,
+      "stdout": "noise\nstat prune: removed 2 session(s), 5 event(s), 3 item(s)\n"
+    }
+  ]
+}

@@ -27,6 +27,7 @@ export interface BgJob {
 	noShell?: boolean;
 	kind: "shell" | "proxy";
 	proxyBackend?: string;
+	session?: string;
 	state: "running" | "done" | "unknown" | "canceled";
 	exitCode: number | null;
 	pendingUpdate: string | null;
