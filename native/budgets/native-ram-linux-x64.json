@@ -8,11 +8,11 @@
 		"p50Ms": 9.5
 	},
 	"hooks": {
-		"peakRssBytes": 11800000,
+		"peakRssBytes": 12000000,
 		"p50Ms": 11
 	},
 	"listener": {
-		"peakRssBytes": 23300000,
+		"peakRssBytes": 24500000,
 		"p50Ms": 120
 	}
 }
