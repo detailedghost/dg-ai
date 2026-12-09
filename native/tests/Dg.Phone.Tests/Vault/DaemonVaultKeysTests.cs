@@ -139,8 +139,24 @@ public sealed class DaemonVaultKeysTests : IDisposable
         await Task.Delay(300, TestContext.Current.CancellationToken);
 
         Assert.False(pending.IsCompleted);
-        File.Delete(Path.Join(_root, DaemonVaultKeys.KeyLockFile));
+        await ReleaseHolderAsync(Path.Join(_root, DaemonVaultKeys.KeyLockFile));
         Assert.NotNull(await pending);
+    }
+
+    private static async Task ReleaseHolderAsync(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Delete(path);
+                return;
+            }
+            catch (IOException) when (attempt < 20)
+            {
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            }
+        }
     }
 
     [Fact]
