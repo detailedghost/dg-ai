@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.12.1 (2026-12-09)
+
+### Fixes
+
+- perf(native): drop reflection and DI from the front door startup ([#301](https://github.com/detailedghost/dg-ai/pull/301))
+
 ## v9.12.0 (2026-12-09)
 
 ### Features
