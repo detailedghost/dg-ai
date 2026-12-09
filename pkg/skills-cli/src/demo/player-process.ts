@@ -27,6 +27,7 @@ import {
 	type PlayerJob,
 	SetupRefusedError,
 	setupNeedsPerson,
+	showsWindow,
 	unsetFillVariables,
 } from "./player-job";
 import { type LaunchPick, pickLaunch } from "../pw/core/browser";
@@ -125,7 +126,7 @@ export async function launchLocal(
 	return {
 		async open(record, state) {
 			current = await chromium.launchPersistentContext(profile, {
-				headless: plan.headless,
+				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
 					: { executablePath: plan.pick.executablePath }),
@@ -150,31 +151,48 @@ async function launchWindows(
 		await import("../pw/core/windows");
 	const { chromium } = await loadCompanion("pw");
 	const profile = await windowsProfileDir("demo");
-	const windows = await startWindowsBrowser({
-		browser: plan.browser,
-		profileDir: profile,
-		headless: false,
-	});
 	let browser: Browser | undefined;
+	let visible: boolean | undefined;
+	let started = false;
 	const close = async (): Promise<void> => {
+		if (!started) return;
+		started = false;
 		await browser?.close().catch(() => undefined);
+		browser = undefined;
+		visible = undefined;
 		await closeWindowsBrowser(profile).catch(() => undefined);
 	};
+	const connect = async (show: boolean): Promise<Browser> => {
+		if (browser && visible === show) return browser;
+		await close();
+		const windows = await startWindowsBrowser({
+			browser: plan.browser,
+			profileDir: profile,
+			headless: !show,
+		});
+		started = true;
+		visible = show;
+		try {
+			browser = await chromium.connectOverCDP(windows.cdpUrl);
+		} catch (error) {
+			await close();
+			throw error;
+		}
+		return browser;
+	};
+	const open = async (record: boolean, state?: StorageState) =>
+		(await connect(showsWindow(job, record, false))).newContext({
+			viewport: VIEWPORT,
+			...(state ? { storageState: state } : {}),
+			...contextOptions(job, record),
+		});
 	try {
-		browser = await chromium.connectOverCDP(windows.cdpUrl);
-		const connected = browser;
-		const open = (record: boolean, state?: StorageState) =>
-			connected.newContext({
-				viewport: VIEWPORT,
-				...(state ? { storageState: state } : {}),
-				...contextOptions(job, record),
-			});
 		await (await open(true)).close();
-		return { open, close };
 	} catch (error) {
 		await close();
 		throw error;
 	}
+	return { open, close };
 }
 
 const DEFAULT_LAUNCHERS: Launchers = {

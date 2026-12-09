@@ -54,6 +54,8 @@ never contains the preparation. With `includeSetup: true`, setup steps become th
 leading tutorial steps. The human types credentials, MFA codes, and CAPTCHA answers.
 Never put those values in a fill action. Use `@type="$DG_DEMO_VELORA_PW"` for a password instead.
 
+Every browser step runs headless: `dg demo --verify`, the setup, and the recording. Pass `--headless` to any `dg pw open` check. A visible window opens at most once, only for a sign-in the human must type (the case below), and it closes before the recording starts. Show the finished video in the human's own browser with the OS opener, never in a Playwright window.
+
 If a setup fill names an unset variable, a headed window opens and shows
 "Type it here, then continue." The human types the value there. Then the run goes on
 after a navigation, after the human presses Enter in the field, after the field loses
