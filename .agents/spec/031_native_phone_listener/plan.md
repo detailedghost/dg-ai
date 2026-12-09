@@ -4,7 +4,7 @@ feature_snake_case: native_phone_listener
 date: "2026-12-08"
 version: "1.0"
 status: draft
-current_slice: 6
+current_slice: 7
 pr_strategy: single
 slices:
   - id: 1
@@ -62,6 +62,16 @@ slices:
       confidence: high
       qa:
         - dg:qa-code
+        - dg:qa-devops
+  - id: 7
+    name: "release-sqlite-sidecar"
+    depends_on: [6]
+    files: [".github/workflows/release.yml", "pkg/skills-cli/bootstrap.sh", "pkg/skills-cli/bootstrap.ps1", "pkg/skills-cli/src/install/**", "pkg/skills-cli/__tests__/install-front-door.spec.ts", "pkg/skills-test/__tests__/release-workflow.spec.ts", "pkg/skills-test/__tests__/native-phone-smoke.spec.ts", "scripts/native-phone-smoke.ts", "docs/phone.md", "docs/install.md", "docs/DEVELOPER.md", "docs/adr/0066-the-phone-listener-runs-native.md", ".agents/decisions/0066-the-phone-listener-runs-native.md"]
+    agents:
+      primary: dg:devops
+      confidence: high
+      qa:
+        - dg:security
         - dg:qa-devops
 execution:
   profile: balance
@@ -204,13 +214,32 @@ Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeA
 #### Testing Criteria
 ##### Contracts
 - [ ] ### Contracts
-- [ ] dg agent phone listen runs the C# listener when roster exchange is off and libe_sqlite3 loads beside dg, and dg-core when DG_PHONE_NATIVE=0, [phone] native = false, DG_FRONT=0, roster exchange is on (the default), or any other NotNative condition. Not met as "by default": a default install and a release install run dg-core (see Open after slice 6)
+- [ ] dg agent phone listen runs the C# listener when roster exchange is off and libe_sqlite3 loads beside dg, and dg-core when DG_PHONE_NATIVE=0, [phone] native = false, DG_FRONT=0, roster exchange is on (the default), or any other NotNative condition. Met for a release install with roster exchange off (slice 7). Not met as "by default": a default install runs dg-core because roster exchange is on (see Open after slice 6)
 - [ ] The hook gets the same stdin JSON as the Bun hook for each fixture message; failure backoff and the 5 attempt stop match
 - [ ] Native and Bun listeners write the same rows for the same fixture events (parity)
 - [ ] Route parity test passes with the new route
 
 #### Acceptance Criteria
-- [ ] On an install with roster exchange off and libe_sqlite3 beside dg, phone open starts the C# listener, a message arrives and is shown by voicemail, and a receipt goes back. Not met on a default or release install (see Open after slice 6)
+- [ ] On an install with roster exchange off and libe_sqlite3 beside dg, phone open starts the C# listener, a message arrives and is shown by voicemail, and a receipt goes back. Met by the slice 7 release smoke on the packaged layout when roster exchange is off. Not met on a default install (see Open after slice 6)
+
+### Slice 7 — release-sqlite-sidecar
+
+#### Engineering
+- [x] release.yml publishes the SQLite library of each RID as `dg-sqlite-<rid>.<ext>` next to `dg-front-<rid>`, uncompressed, and SHA256SUMS lists it
+- [x] bootstrap.sh, bootstrap.ps1 and the TS installer fetch it only after the front door runs, check it against SHA256SUMS and place it beside dg under its load name; a failed fetch or check prints one line and never fails the install
+- [x] On Windows the install hard links e_sqlite3.dll next to the dg.exe launcher, the way it links dg-core.exe
+- [x] Release builds carry the package version in the binary (already done by `-p:Version`; no change to release-version.ts), so listener.pid has the version Bun's drift check expects
+- [x] release.yml runs the native listener from the packaged layout with no dg-core beside it; the DG_PHONE_NATIVE=0 smoke stays
+- [x] ADR 0066 and the docs no longer say that releases run the Bun listener for lack of the library
+
+#### Testing Criteria
+##### Contracts
+- [x] A library with a wrong or missing SHA256SUMS entry, or that cannot be downloaded, is never placed and the install finishes with the front door in place
+- [x] No library is requested when the front door fails its check or DG_FRONT=0
+- [x] native-phone-smoke.ts fails when the version in listener.pid differs or when the front door falls back to dg-core, and passes on the published linux-x64 layout reached through the bin/current and launcher links
+
+#### Acceptance Criteria
+- [ ] A release install with roster exchange off starts the C# listener (needs a CI release run on all 6 RIDs)
 
 ## Slice Summaries
 Slice 1 (crypto): Dg.Phone and Dg.Phone.Tests added. ChaCha20, NIP-44 v2, BIP-340 Schnorr, event id and bech32 pass 36 tests against fixtures in pkg/common/fixtures/phone/nip44. scripts/phone-fixtures.ts --check guards them. NativeAOT publish had no IL warnings with Dg.Phone referenced.
@@ -218,7 +247,7 @@ Slice 2 (wrap): Dg.Phone.Nostr adds NostrEvent (STJ source generation, a JSON.pa
 wraps/unwrap.json holds 27 valid and 43 reject golden rows, run through the real classifyIncoming by native-fixtures.spec.ts. wraps/build.json holds six wraps that C# reproduces byte for byte from fixed seeds. A NativeAOT publish of an app that uses the code had no IL warnings.
 Slice 3 (store-keys-pid): Dg.Phone now holds PhoneDb (Microsoft.Data.Sqlite, user_version gate returns NotNative before any write), PhoneStore, KeyStore plus GrantCredentialStore over the daemon /cli socket, PidFile, and LockClaim with hard-link claim and stale takeover.
 Golden fixtures in pkg/common/fixtures/phone/{db,listener} come from the real Bun store and pid builder; C# replays them row for row, and a new Bun spec reads the C# pid shape as a live, not stale listener.
-Open for slice 6: ship the libe_sqlite3 sidecar, stamp the native binary version so the pid version matches Bun, and fall back to Bun when a number key row is missing.
+Open for slice 6: ship the libe_sqlite3 sidecar (slice 7), stamp the native binary version so the pid version matches Bun (release builds already do, via -p:Version), and fall back to Bun when a number key row is missing.
 Slice 4 (relay): Dg.Phone.Relay adds RelayPool over ClientWebSocket (REQ, EVENT, EOSE, OK, CLOSED, wrap signature check on arrival, ping, 10/10/10/20/20/30/60 s reconnect that resubscribes with since) and RelayLoop (8 s catch-up in rumor-time order, cursor writes, jittered 2-5 min round-robin self-probe that resubscribes and catches up on a miss). Dg.Phone.Tests has 182 relay tests over an in-process fake relay and a fake clock; relay/since.json and relay/liveness.json come from the real since.ts and livenessDelayMs.
 For slice 5: implement IInboxPipeline and ICatchUpSession. AdmitLive must return Known for own probes, and admission must be idempotent per wrap id, because a resubscribe can deliver one wrap both live and in catch-up (same as the TypeScript listener). AdmitPasses is ported but has no production caller until then.
 Open: Dg.Cli does not reference Dg.Phone yet, so the CLI AOT publish does not compile this code. A scratch NativeAOT console that reached the pool, loop, probe and publisher had no IL warnings and ran.
@@ -229,11 +258,18 @@ The 12 to 19 MB goal in the Purpose is missed. A ready listener against a stub r
 The suspects named in review are small: secp256k1 is 0.09 MB of code, libe_sqlite3 is 1.0 MB resident, and each relay connection holds a 16 KB read buffer. GC settings (non-concurrent, gen0 size, gen0 budget, conserve memory) moved the peak by less than 0.2 MB.
 Registering the phone command lazily left the front door at 10.8 MB, and a build without Dg.Phone measured 7.17 MB, so the front door cost comes from linking Dg.Phone, not from running AddPhone. libe_sqlite3 and OpenSSL are not loaded by dg --version.
 native.yml gates the fixtures and the listener RAM and routing cases, release.yml smokes the opt-out, and ADR 0066 links ADR 0058.
-Open after slice 6: the native listener does not run on a default install or a release install. Roster exchange is on by default and needs agent discovery (names.ts, the roster.ts discovery and the agent key creation), which is not ported. Release assets ship dg-front-<rid> as one file with no libe_sqlite3, so the open falls back to dg-core; shipping the sidecar changes bootstrap.sh, release-patches.yml, the installer and SHA256SUMS. A release smoke that proves native listen starts needs that sidecar. Until both land, the "by default" contract and the real-install acceptance stay unmet.
-Pending owner decision after the cross-slice review (no sign-off is recorded, none was given): the front door release is one file per RID today. A: keep it, accept about 3.7 MB more peak RSS on every hook call, and releases keep the Bun listener. B: a follow-up bundle with a separate dg-phone binary plus the libe_sqlite3 sidecar; it fixes both findings (the build without Dg.Phone measured 7.17 MB), it changes release.yml, release-patches.yml, bootstrap.sh, bootstrap.ps1, the TS installer and the release specs, and it needs a new ADR that supersedes 0066. C: sidecar only, which fixes the dead listener and leaves the RSS cost. D: build SQLite from its source into the front door as a static library; it fixes the dead listener with no installer change and keeps one file per RID, but it adds a C compile step on all 6 RIDs, adds size to the front door and is untested here.
+Open after slice 6: the native listener did not run on a default install or a release install. Roster exchange is on by default and needs agent discovery (names.ts, the roster.ts discovery and the agent key creation), which is not ported. Release assets shipped dg-front-<rid> as one file with no libe_sqlite3, so the open fell back to dg-core. Slice 7 ships the library, so a release install with roster exchange off now runs native; the "by default" contract stays unmet until agent discovery moves.
+Owner decision after the cross-slice review, made after slice 6: C (sidecar only, one binary, raised budgets stay), built in slice 7. The options as put to the owner: the front door release is one file per RID today. A: keep it, accept about 3.7 MB more peak RSS on every hook call, and releases keep the Bun listener. B: a follow-up bundle with a separate dg-phone binary plus the libe_sqlite3 sidecar; it fixes both findings (the build without Dg.Phone measured 7.17 MB), it changes release.yml, release-patches.yml, bootstrap.sh, bootstrap.ps1, the TS installer and the release specs, and it needs a new ADR that supersedes 0066. C: sidecar only, which fixes the dead listener and leaves the RSS cost. D: build SQLite from its source into the front door as a static library; it fixes the dead listener with no installer change and keeps one file per RID, but it adds a C compile step on all 6 RIDs, adds size to the front door and is untested here.
 Measured on linux-x64 for this review, 20 runs, one machine: dg is 9,662,992 bytes; version 10.79 MB and 3.63 ms; completion 11.27 MB and 5.16 ms; hooks 11.34 MB and 4.65 ms; listener 22.33 MB and 48 ms to ready. The review compares two p50 ceilings (hooks 6.71 to 11 ms), not two measurements. The ceilings moved 3.61 ms (version), 3.59 ms (completion) and 4.29 ms (hooks) for a stated start cost of 1.2 ms. Commit 77885caa measured version at 2.07 and then 3.3 ms against ceilings of 5.39 and 9 ms, a margin of 2.6x and then 2.7x; no master dev machine value is on record for hooks or completion, so the slack of those two ceilings is unchecked. No ceiling changed. The idle smaps split of dg hooks run (10.97 MB total) is 5.79 MB file-backed pages of dg (3.71 MB code, 1.95 MB read-only data, 0.13 MB data), 2.62 MB anonymous (hydrated data and heap) and 2.34 MB libc, libm and the loader.
 Ruled out this round: IlcDehydrate=false (binary 13.1 MB, version 12.39 MB, completion 12.79 MB, hooks 12.73 MB, listener 23.9 MB, so worse); OptimizationPreference=Size is already set; SQLitePCLRaw.lib.e_sqlite3 2.1.11 ships a static e_sqlite3.a only for browser-wasm, so a desktop static link means compiling SQLite from source (option D). Dg.Phone really uses the rooted ClientWebSocket, ProcessStartInfo and SqliteConnection, so none of them is unused.
-Verified on linux-x64: the published dg copied alone, with no libe_sqlite3, in an otherwise eligible home exits 127 with the dg-core line and does not crash. native-ram-budget.ts runs that scenario ("no SQLite library beside dg") in native.yml on Linux and macOS; it skips every fallback check on Windows, so the missing e_sqlite3.dll path on win-x64 and win-arm64 has no test. A release smoke that asserts native listen does not fall back must wait for the sidecar decision, because it would fail every release today.
+Verified on linux-x64: the published dg copied alone, with no libe_sqlite3, in an otherwise eligible home exits 127 with the dg-core line and does not crash. native-ram-budget.ts runs that scenario ("no SQLite library beside dg") in native.yml on Linux and macOS; it skips every fallback check on Windows, so the missing e_sqlite3.dll path on win-x64 and win-arm64 has no test. A release smoke that asserts native listen does not fall back had to wait for the sidecar; slice 7 adds it.
+
+Slice 7 (release-sqlite-sidecar): the owner kept one `dg` binary and the raised budgets, and chose to ship `libe_sqlite3` per RID now. release.yml names it `dg-sqlite-<rid>.so|.dylib|.dll` beside `dg-front-<rid>`; it is not compressed, and SHA256SUMS covers it because the checksum step runs over all of dist. release-patches.yml needed no change: it only builds `.zpatch` files from the `.zst` programs, and the library is not patched.
+bootstrap.sh, bootstrap.ps1 and `installCompiled` fetch it only after the front door passes its version check, check it against SHA256SUMS (no entry means no download), and place it beside dg as `libe_sqlite3.so`, `libe_sqlite3.dylib` or `e_sqlite3.dll`. Any failure prints one line, keeps the front door and finishes the install, so the Bun listener keeps working. On Windows `writeDgLink` and bootstrap.ps1 hard link `e_sqlite3.dll` next to the `dg.exe` launcher, because the loader looks beside the process path.
+Version stamp: already done. release.yml publishes with `-p:Version="$VERSION"`, `VersionCommand.Current()` feeds the pid file, and a publish with `-p:Version=9.9.9` wrote `"version":"9.9.9"` in listener.pid. release-version.ts is unchanged.
+`scripts/native-phone-smoke.ts` runs in build-front on all 6 RIDs. It lays out `bin/<v>/dg` plus the library with no dg-core, reaches it through `bin/current` and a launcher link (hard links on Windows), seeds a v10 phone.db and the stubs, and fails unless listener.pid appears with the release version and the launched process id and the listener exits 0 on SIGTERM. On Linux and macOS a control run without the library must exit 127 with the dg-core line. Verified locally on linux-x64 with a real NativeAOT publish; the other 5 RIDs and the workflow run only in CI.
+No budget moves in this slice, so it carries no new Budget-Increase line.
+Still open: a default install runs dg-core because roster exchange is on by default and agent discovery is not ported (next bundle). The owner decision A to D above is closed: C, with one binary.
 
 ## Agent Notes
 
