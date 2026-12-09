@@ -13,12 +13,12 @@ import {
 	type WebMcpGrantView,
 } from "@dg/pages/chat-messages";
 import { browser } from "wxt/browser";
+import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
 import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
-const LOGO_PIXELS = "44";
 const BACKGROUND_UNREACHABLE =
 	"DeeGee is not responding. Close and reopen this popup.";
 const DAEMON_DOWN = "Daemon not running. Run dg agent start.";
@@ -274,12 +274,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 
 	const sub = element(doc, "div", "sub");
 	const title = element(doc, "div", "grow");
-	title.append(element(doc, "h1", "neon-title", "DeeGee"), sub);
-	const logo = element(doc, "img", "logo");
-	logo.setAttribute("src", "/icon/48.png");
-	logo.setAttribute("width", LOGO_PIXELS);
-	logo.setAttribute("height", LOGO_PIXELS);
-	logo.setAttribute("alt", "DeeGee ghost logo");
+	title.append(brandMark(doc), sub);
 	const menuHost = element(doc, "div", "menu-host");
 	const header = element(doc, "div", "row head");
 	const body = element(doc, "div", "body");
@@ -407,7 +402,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 				: []),
 		]),
 	);
-	header.append(logo, title, menuHost);
+	header.append(title, menuHost);
 	root.replaceChildren(header, body);
 
 	function showCardError(view: CardView, text: string | undefined): void {

@@ -54,6 +54,13 @@ describe("slim settings page", () => {
 		expect(document.body.textContent).toContain("Test narration");
 	});
 
+	it("mounts the ghost brand mark in the header instead of a PNG logo", () => {
+		const { document } = settingsDocument();
+
+		expect(document.getElementById("brand")).not.toBeNull();
+		expect(document.querySelector("header img")).toBeNull();
+	});
+
 	it("has no pairing panel, theme toggle or nav landmark", () => {
 		const { html, document } = settingsDocument();
 

@@ -111,10 +111,8 @@ body {
 	line-height: 1.35;
 }
 
-.neon-title {
-	font-size: 20px;
-	letter-spacing: -0.01em;
-	margin: 0;
+.brand {
+	font-size: 16px;
 }
 
 .sub {
@@ -170,13 +168,6 @@ body {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.logo {
-	display: block;
-	flex: none;
-	width: 44px;
-	height: 44px;
 }
 
 .btn {

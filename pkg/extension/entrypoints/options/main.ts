@@ -16,6 +16,7 @@ import {
 	VOICES,
 	voiceLabel,
 } from "@/lib/config";
+import { brandMark } from "@/lib/features/brand";
 import { failStatus, flashStatus } from "@/lib/ui-helpers";
 import { loadKokoro } from "@/utils/kokoro";
 import { userScriptsAvailable } from "@/lib/background/webmcp-scripts";
@@ -192,6 +193,8 @@ mountAssetDirectoryPanel($<HTMLElement>("assetDirectoryPanel"), {
 mountWebMcpSection($<HTMLElement>("webmcpSection"), {
 	available: userScriptsAvailable(),
 });
+
+$<HTMLElement>("brand").replaceChildren(brandMark(document));
 
 mountTabs($<HTMLElement>("tabs"), { fallback: "general" });
 

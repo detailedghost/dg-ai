@@ -220,20 +220,17 @@ function supportVideo(on: boolean): void {
 	);
 }
 
-describe("mountPopup header and icon", () => {
+describe("mountPopup header", () => {
 	test.each([
 		["empty", {}, "no agents"],
 		["daemon down", { port: undefined }, "daemon down"],
 		["paired", paired(session()), "pairing"],
-	])("the %s state shows the 44 px icon, the DeeGee title and the sub line", async (_name, world, sub) => {
+	])("the %s state shows the ghost brand mark and the sub line", async (_name, world, sub) => {
 		const { root, handle } = await mounted(world as Partial<World>);
 
-		const icon = root.querySelector("img");
-		expect(icon?.getAttribute("src")?.endsWith("/icon/48.png")).toBe(true);
-		expect(icon?.getAttribute("width")).toBe("44");
-		expect(icon?.getAttribute("height")).toBe("44");
-		expect(icon?.getAttribute("alt")?.length).toBeGreaterThan(0);
-		expect(root.querySelector(".neon-title")?.textContent).toContain("DeeGee");
+		expect(root.querySelector("h1.brand")?.textContent).toBe("DeeGee");
+		expect(root.querySelector("h1.brand svg.brand-ghost")).not.toBeNull();
+		expect(root.querySelector("img")).toBeNull();
 		expect(root.querySelector(".sub")?.textContent?.trim()).toBe(sub);
 		handle.destroy();
 	});
@@ -254,7 +251,7 @@ describe("mountPopup empty state", () => {
 		const { root, handle } = await mounted();
 
 		expect(root.textContent).not.toMatch(/\d{6}/);
-		expect(root.querySelector("svg")).toBeNull();
+		expect(root.querySelector(".body svg")).toBeNull();
 		expect(root.querySelector("input")).toBeNull();
 		expect(root.querySelector("form")).toBeNull();
 		expect(root.querySelector("details")).toBeNull();
@@ -423,7 +420,7 @@ describe("mountPopup paired view", () => {
 
 		expect(root.querySelector("details")).toBeNull();
 		expect(root.querySelector("input")).toBeNull();
-		expect(root.querySelector("svg")).toBeNull();
+		expect(root.querySelector(".body svg")).toBeNull();
 		expect(root.textContent).not.toContain("Pair another agent");
 		handle.destroy();
 	});
