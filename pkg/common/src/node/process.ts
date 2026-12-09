@@ -78,6 +78,8 @@ export type OpenSeams = {
 };
 
 function openers(seams: OpenSeams): Opener[] {
+	const override = (seams.env ?? process.env).DG_OPEN_COMMAND;
+	if (override) return [[override, (u) => [u]]];
 	if ((seams.platform ?? process.platform) === "darwin") {
 		return [["open", (u) => [u]]];
 	}
@@ -97,8 +99,11 @@ export function openFailedHint(wsl: boolean = isWSL()): string {
 		: OPEN_FAILED_HINT;
 }
 
-/** Try platform URL launchers in order; true means a launcher spawned, not that the page loaded. */
+/** Try platform URL launchers in order; true means a launcher spawned, not that the page loaded. DG_OPEN_COMMAND replaces the launchers; under NODE_ENV=test without it or a spawn seam, nothing launches. */
 export function tryOpen(url: string, seams: OpenSeams = {}): Promise<boolean> {
+	const env = seams.env ?? process.env;
+	if (env.NODE_ENV === "test" && !env.DG_OPEN_COMMAND && !seams.spawn)
+		return Promise.resolve(false);
 	const candidates = openers(seams);
 	const launch = seams.spawn ?? spawn;
 	return new Promise((resolve) => {

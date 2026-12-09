@@ -129,6 +129,30 @@ function fakeSpawn(failing: string[] = []) {
 const URL_TO_OPEN = "http://127.0.0.1:47823/chat#_chat=abc";
 
 describe("tryOpen", () => {
+	it("launches nothing under NODE_ENV=test without a spawn seam or DG_OPEN_COMMAND", async () => {
+		const opened = await tryOpen(URL_TO_OPEN, {
+			platform: "linux",
+			wsl: false,
+			env: { NODE_ENV: "test" },
+		});
+
+		expect(opened).toBe(false);
+	});
+
+	it("runs only DG_OPEN_COMMAND when it is set", async () => {
+		const { calls, spawn } = fakeSpawn();
+
+		const opened = await tryOpen(URL_TO_OPEN, {
+			platform: "linux",
+			wsl: true,
+			env: { NODE_ENV: "test", DG_OPEN_COMMAND: "/fake/opener" },
+			spawn,
+		});
+
+		expect(opened).toBe(true);
+		expect(calls.map((call) => call.command)).toEqual(["/fake/opener"]);
+	});
+
 	it("launches nothing on WSL without DG_OPEN_WINDOWS", async () => {
 		const { calls, spawn } = fakeSpawn();
 
