@@ -81,9 +81,9 @@ it("declares activeTab wherever tabCapture is available", () => {
 	expect(firefoxManifest.permissions).not.toContain("activeTab");
 });
 
-it("declares Chrome 118 so planted @scope CSS applies", () => {
+it("declares Chrome 133, the first with text-box trimming, so the brand mark centers", () => {
 	const chromeManifest = manifestFor({ browser: "chrome" });
-	expect(chromeManifest.minimum_chrome_version).toBe("118");
+	expect(chromeManifest.minimum_chrome_version).toBe("133");
 });
 
 it("declares the loopback host permission on the Firefox branch for daemon requests", () => {
