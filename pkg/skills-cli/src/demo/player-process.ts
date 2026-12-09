@@ -147,7 +147,7 @@ async function launchWindows(
 	job: PlayerJob,
 	plan: WindowsPlan,
 ): Promise<PlayerSession> {
-	const { closeWindowsBrowser, startWindowsBrowser, windowsProfileDir } =
+	const { browserSurvived, closeWindowsBrowser, startWindowsBrowser, windowsProfileDir } =
 		await import("../pw/core/windows");
 	const { chromium } = await loadCompanion("pw");
 	const profile = await windowsProfileDir("demo");
@@ -160,8 +160,8 @@ async function launchWindows(
 		await browser?.close().catch(() => undefined);
 		browser = undefined;
 		visible = undefined;
-		await closeWindowsBrowser(profile).catch(() => undefined);
-		started = false;
+		const exit = await closeWindowsBrowser(profile).catch(() => undefined);
+		started = exit === undefined || browserSurvived(exit);
 	};
 	const close = async (): Promise<void> => {
 		ended = true;
@@ -171,12 +171,15 @@ async function launchWindows(
 		if (browser && visible === show) return browser;
 		await stop();
 		if (ended) throw new Error("the run was stopped");
+		started = true;
 		const windows = await startWindowsBrowser({
 			browser: plan.browser,
 			profileDir: profile,
 			headless: !show,
+		}).catch(async (error: unknown) => {
+			await stop();
+			throw error;
 		});
-		started = true;
 		visible = show;
 		try {
 			if (ended) throw new Error("the run was stopped");
