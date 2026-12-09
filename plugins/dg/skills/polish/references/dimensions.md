@@ -18,10 +18,10 @@
 
    | Language | Check | Notes |
    |---|---|---|
-   | C# | `dotnet build --no-incremental -p:EnforceCodeStyleInBuild=true -p:GenerateDocumentationFile=true`, then remove each `IDE0005` in scope | The build reports IDE0005 only with both properties and a severity of `warning` or higher, so set `dotnet_diagnostic.IDE0005.severity = warning` in `.editorconfig` when the project has none. Read the project's `GlobalUsings.cs` and `<Using Include>` items: a local `using` that repeats a global one is unused. |
+   | C# | `dotnet build --no-incremental -p:EnforceCodeStyleInBuild=true -p:GenerateDocumentationFile=true`, then remove each `IDE0005` in scope | The build reports IDE0005 only with both properties and a severity of `warning` or higher, so when the project has none, add `dotnet_diagnostic.IDE0005.severity = warning` to `.editorconfig` for the check only and restore the file after it. Read the project's `GlobalUsings.cs` and `<Using Include>` items: a local `using` that repeats a global one is unused. |
    | TS/JS | `biome lint --only=correctness/noUnusedImports`, else `tsc --noEmit --noUnusedLocals` | |
    | Python | `ruff check --select F401` | Review each report before you remove it. |
-   | Go | `goimports -l -w` | |
+   | Go | `goimports -d` | It also reformats and adds imports. Apply only the removals in the diff. |
    | Other | the project linter's unused-import rule | |
 
    Find agents still flag an unused import that this step missed.
