@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
-import type { BrowserContext, BrowserType } from "playwright-core";
+import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
@@ -147,6 +147,11 @@ function finish(
 	return { context, closed, close };
 }
 
+export async function requestBrowserClose(browser: Browser): Promise<void> {
+	const session = await browser.newBrowserCDPSession().catch(() => undefined);
+	await session?.send("Browser.close").catch(() => undefined);
+}
+
 async function connectCdp(spec: LaunchSpec): Promise<BrowserHandle> {
 	if (!spec.cdpUrl) throw new Error("CDP session needs a cdpUrl");
 	const { chromium } = await loadCompanion("pw");
@@ -168,8 +173,7 @@ async function connectCdp(spec: LaunchSpec): Promise<BrowserHandle> {
 
 	const close = async (): Promise<void> => {
 		if (spec.winPid === undefined || !spec.profileDir) return browser.close();
-		const session = await browser.newBrowserCDPSession().catch(() => undefined);
-		await session?.send("Browser.close").catch(() => undefined);
+		await requestBrowserClose(browser);
 		const exit = await closeWindowsBrowser(spec.profileDir);
 		if (exit.forced > 0)
 			console.error(
