@@ -2,7 +2,7 @@
 	"dg-demo": {
 		"source": "plugins/dg/skills/demo",
 		"files": {
-			"SKILL.md": "d061d6df6f42f54d46d8db1ca560f3dd24ae3a44be9d1b8a547607c9bf4c4041",
+			"SKILL.md": "d411c4e850b3edb7d8f695ed4b3c329f45dd86f74358152c7ae575b7be065121",
 			"references/authoring.md": "41d260a2ed8f88cf86af816709ad26ee9adfba15ae3f86a392d4039c11422e4e"
 		}
 	},
@@ -10,7 +10,7 @@
 		"source": "plugins/dg/skills/proto",
 		"files": {
 			"SKILL.md": "08fe23516e36750806079d62229b5895f9e5070216b489a97618fd0301f4e318",
-			"references/local-ui.md": "a62b313fc7350a2a720b4deec480da29a59f11a863014a14aef7c1f9853db380",
+			"references/local-ui.md": "f21d4c3a6c8de76e22a71558859d265dde7bc3a5836293cebde878d2c2411b60",
 			"references/local-plan.md": "53d599bc1f3c5622550f3b3af7952a4f35620c9592ce4d3f234e2c95015747c0",
 			"references/local-logic.md": "4d6194bcc6ecec93c8ee1182a7407875bb69446065978dbdd9610aac751e39cf"
 		}
