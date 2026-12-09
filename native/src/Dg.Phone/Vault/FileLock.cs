@@ -25,18 +25,22 @@ internal static class FileLock
         PrivateFile.EnsureDir(root);
         var path = Path.Join(root, name);
         var token = Token(readStart(Environment.ProcessId));
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            using var stream = new FileStream(path, PrivateFile.Options(FileMode.CreateNew));
-            stream.Write(Encoding.UTF8.GetBytes(token));
+            try
+            {
+                using var stream = new FileStream(path, PrivateFile.Options(FileMode.CreateNew));
+                stream.Write(Encoding.UTF8.GetBytes(token));
+                return new Release(path, token);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                if (Stale(path, readStart))
+                    BreakStale(path, readStart);
+                return null;
+            }
+            catch (IOException) when (attempt == 0) { }
         }
-        catch (IOException) when (File.Exists(path))
-        {
-            if (Stale(path, readStart))
-                BreakStale(path, readStart);
-            return null;
-        }
-        return new Release(path, token);
     }
 
     public static T WithSync<T>(string root, string name, string busy, Func<T> work)
