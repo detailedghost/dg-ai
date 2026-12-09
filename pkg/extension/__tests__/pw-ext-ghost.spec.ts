@@ -177,14 +177,36 @@ describe("agent ghost", () => {
 		expect(opened.root?.querySelector(".step")).toBeNull();
 	});
 
-	it("rebuilds only when the name, color or step changes", () => {
+	it("rebuilds the host only when the name or color changes", () => {
 		pwExtGhost(true, "Creepers", "blue", "Opening github.com");
 		const first = hosts()[0];
-		pwExtGhost(true, "Creepers", "blue", "Opening github.com");
-		expect(hosts()[0]).toBe(first);
 		pwExtGhost(true, "Creepers", "blue", "Reading the page");
+		expect(hosts()[0]).toBe(first);
+		pwExtGhost(true, "Creepers", "red", "Reading the page");
 		expect(hosts()[0]).not.toBe(first);
 		expect(hosts()).toHaveLength(1);
+	});
+
+	it("keeps the host and the focus while the step is added, changed and removed", () => {
+		const opened = captureShadow();
+		pwExtGhost(true, "Creepers", "blue");
+		const host = hosts()[0];
+		const root = opened.root as ShadowRoot;
+		const ghost = root.querySelector(".gh") as unknown as HTMLElement;
+		ghost.focus();
+		expect(root.activeElement).toBe(ghost as never);
+
+		pwExtGhost(true, "Creepers", "blue", "Clicking Sign in");
+		expect(root.querySelector(".step")?.textContent).toBe("Clicking Sign in");
+		pwExtGhost(true, "Creepers", "blue", "Reading the page");
+		expect(root.querySelector(".step")?.textContent).toBe("Reading the page");
+		expect(root.querySelectorAll(".step")).toHaveLength(1);
+		pwExtGhost(true, "Creepers", "blue");
+		expect(root.querySelector(".step")).toBeNull();
+
+		expect(hosts()[0]).toBe(host);
+		expect(root.activeElement).toBe(ghost as never);
+		expect(root.querySelector(".bubble button")).not.toBeNull();
 	});
 
 	it("keeps the same ghost, and its hover state, when shown again with the same agent", () => {

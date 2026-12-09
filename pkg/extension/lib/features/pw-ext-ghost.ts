@@ -7,20 +7,21 @@ const SESSION_CHARS = 4;
 
 const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim();
 
-/** The step as plain text for the ghost bubble, or an empty string when there is none. */
+/** The step as plain text, or empty. */
 export function ghostStep(step: string | undefined): string {
 	return clean(step ?? "").slice(0, STEP_MAX_CHARS);
 }
 
-/** The agent name as plain text for the ghost bubble, or the short session id when the identity is empty. */
+/** The agent name as plain text, or the short session id. */
 export function ghostName({ agentIdentity, sessionId }: { agentIdentity: string; sessionId: string }): string {
 	return (clean(agentIdentity) || clean(sessionId).slice(0, SESSION_CHARS)).slice(0, NAME_MAX_CHARS);
 }
 
-/** Self-contained isolated-world ghost in the bottom-right corner that says an agent drives the tab; on hover or focus a bubble names the agent, shows its step when it has one, and offers Stop. It sits in a closed shadow root, and the page never sees its text. */
+/** Isolated-world ghost in the bottom-right corner; its bubble shows the agent, its step and Stop. */
 export function pwExtGhost(show: boolean, name = "", color = "grey", step = ""): void {
 	const KEY = "__dgPwExtGhost";
 	const ARGS_KEY = "__dgPwExtGhostArgs";
+	const STEP_KEY = "__dgPwExtGhostStep";
 	const STOP = "dg-pw-ext:stop";
 	const SVG = "http://www.w3.org/2000/svg";
 	const COLORS: Record<string, [light: string, dark: string]> = {
@@ -81,14 +82,18 @@ ${swatches(0)}
 `;
 	const slot = globalThis as unknown as Record<string, HTMLElement | undefined>;
 	const args = globalThis as unknown as Record<string, string | undefined>;
+	const setters = globalThis as unknown as Record<string, ((text: string) => void) | undefined>;
 	const existing = slot[KEY];
 	if (!show) {
 		existing?.remove();
 		slot[KEY] = undefined;
 		return;
 	}
-	const wanted = JSON.stringify([name, color, step]);
-	if (existing?.isConnected && args[ARGS_KEY] === wanted) return;
+	const wanted = JSON.stringify([name, color]);
+	if (existing?.isConnected && args[ARGS_KEY] === wanted) {
+		setters[STEP_KEY]?.(step);
+		return;
+	}
 	existing?.remove();
 	const host = document.createElement("dg-agent-ghost");
 	for (const [property, value] of [
@@ -170,9 +175,22 @@ ${swatches(0)}
 	const who = make("span", "who");
 	who.append(make("b", "", name), " is driving");
 	const bubble = make("div", "bubble");
-	bubble.append(who);
-	if (step) bubble.append(make("span", "step", step));
-	bubble.append(button);
+	bubble.append(who, button);
+	let stepNode: HTMLElement | undefined;
+	const showStep = (text: string) => {
+		if (!text) {
+			stepNode?.remove();
+			stepNode = undefined;
+			return;
+		}
+		if (!stepNode) {
+			stepNode = make("span", "step");
+			who.after(stepNode);
+		}
+		if (stepNode.textContent !== text) stepNode.textContent = text;
+	};
+	showStep(step);
+	setters[STEP_KEY] = showStep;
 	const pop = make("div", "pop");
 	pop.append(bubble);
 	const lines = make("span", "zl");
