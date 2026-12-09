@@ -18,9 +18,9 @@
 
    | Language | Check | Notes |
    |---|---|---|
-   | C# | `dotnet build --no-incremental -p:EnforceCodeStyleInBuild=true`, then remove each `IDE0005` in scope | IDE0005 is silent without `EnforceCodeStyleInBuild`. Read the project's `GlobalUsings.cs` and `<Using Include>` items: a local `using` that repeats a global one is unused. |
+   | C# | `dotnet build --no-incremental -p:EnforceCodeStyleInBuild=true -p:GenerateDocumentationFile=true`, then remove each `IDE0005` in scope | The build reports IDE0005 only with both properties and a severity of `warning` or higher, so set `dotnet_diagnostic.IDE0005.severity = warning` in `.editorconfig` when the project has none. Read the project's `GlobalUsings.cs` and `<Using Include>` items: a local `using` that repeats a global one is unused. |
    | TS/JS | `biome lint --only=correctness/noUnusedImports`, else `tsc --noEmit --noUnusedLocals` | |
-   | Python | `ruff check --select F401 --fix` | |
+   | Python | `ruff check --select F401` | Review each report before you remove it. |
    | Go | `goimports -l -w` | |
    | Other | the project linter's unused-import rule | |
 
