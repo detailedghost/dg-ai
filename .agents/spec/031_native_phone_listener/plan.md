@@ -99,7 +99,7 @@ Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeA
 - The --on-message hook runner and the 30-minute sweep
 - Gate: DG_PHONE_NATIVE=0 or [phone] native = false routes to the Bun listener; NotNative fallback when phone.db is not v10 or a legacy migration is pending
 - Shared golden fixtures in pkg/common/fixtures/phone made by scripts/phone-fixtures.ts with --check
-- CI on 6 RIDs, listener RAM budget gates, release smoke for the opt-out, docs and ADR 0066
+- CI on 6 RIDs, listener RAM budget gates, release smoke for the opt-out, docs and ADR 0067
 ### Excluded
 - Every other phone command (say, text, invite, accept, open, status and the rest)
 - The daemon
@@ -209,7 +209,7 @@ Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeA
 - [ ] Image fetch and serve through wormhole-william with AES-256-GCM and sha256 checks; vault period key refresh
 - [ ] Register agent phone listen through AddPhone(); gate DG_PHONE_NATIVE and [phone] native; NotNative fallback cases
 - [ ] Parity tests through FrontDoorHost; native.yml phone tests on 6 RIDs and listener RAM gates; release.yml smoke for DG_PHONE_NATIVE=0; size budget increase with a Budget-Increase line
-- [ ] Docs and ADR 0066 linked to 0058
+- [ ] Docs and ADR 0067 linked to 0058
 
 #### Testing Criteria
 ##### Contracts
@@ -230,7 +230,7 @@ Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeA
 - [x] On Windows the install hard links e_sqlite3.dll next to the dg.exe launcher, the way it links dg-core.exe
 - [x] Release builds carry the package version in the binary (already done by `-p:Version`; no change to release-version.ts), so listener.pid has the version Bun's drift check expects
 - [x] release.yml runs the native listener from the packaged layout with no dg-core beside it; the DG_PHONE_NATIVE=0 smoke stays
-- [x] ADR 0066 and the docs no longer say that releases run the Bun listener for lack of the library
+- [x] ADR 0067 and the docs no longer say that releases run the Bun listener for lack of the library
 
 #### Testing Criteria
 ##### Contracts
@@ -257,7 +257,7 @@ The native listener measures 22.2 MB peak RSS and 44 ms to ready. dg grows from 
 The 12 to 19 MB goal in the Purpose is missed. A ready listener against a stub relay holds about 21.8 MB: 8.3 MB of dg code and data pages, 5.6 MB of heap and relocated data, 3.7 MB of OpenSSL (loaded by the managed crypto calls, and by any wss relay anyway), 1.0 MB of libe_sqlite3, and 2.3 MB of libc, libm and the loader. The 5.6 MB of heap and relocated data is not broken down further.
 The suspects named in review are small: secp256k1 is 0.09 MB of code, libe_sqlite3 is 1.0 MB resident, and each relay connection holds a 16 KB read buffer. GC settings (non-concurrent, gen0 size, gen0 budget, conserve memory) moved the peak by less than 0.2 MB.
 Registering the phone command lazily left the front door at 10.8 MB, and a build without Dg.Phone measured 7.17 MB, so the front door cost comes from linking Dg.Phone, not from running AddPhone. libe_sqlite3 and OpenSSL are not loaded by dg --version.
-native.yml gates the fixtures and the listener RAM and routing cases, release.yml smokes the opt-out, and ADR 0066 links ADR 0058.
+native.yml gates the fixtures and the listener RAM and routing cases, release.yml smokes the opt-out, and ADR 0067 links ADR 0058.
 Open after slice 6: the native listener did not run on a default install or a release install. Roster exchange is on by default and needs agent discovery (names.ts, the roster.ts discovery and the agent key creation), which is not ported. Release assets shipped dg-front-<rid> as one file with no libe_sqlite3, so the open fell back to dg-core. Slice 7 ships the library, so a release install with roster exchange off now runs native; the "by default" contract stays unmet until agent discovery moves.
 Owner decision after the cross-slice review, made after slice 6: C (sidecar only, one binary, raised budgets stay), built in slice 7. The options as put to the owner: the front door release is one file per RID today. A: keep it, accept about 3.7 MB more peak RSS on every hook call, and releases keep the Bun listener. B: a follow-up bundle with a separate dg-phone binary plus the libe_sqlite3 sidecar; it fixes both findings (the build without Dg.Phone measured 7.17 MB), it changes release.yml, release-patches.yml, bootstrap.sh, bootstrap.ps1, the TS installer and the release specs, and it needs a new ADR that supersedes 0066. C: sidecar only, which fixes the dead listener and leaves the RSS cost. D: build SQLite from its source into the front door as a static library; it fixes the dead listener with no installer change and keeps one file per RID, but it adds a C compile step on all 6 RIDs, adds size to the front door and is untested here.
 Measured on linux-x64 for this review, 20 runs, one machine: dg is 9,662,992 bytes; version 10.79 MB and 3.63 ms; completion 11.27 MB and 5.16 ms; hooks 11.34 MB and 4.65 ms; listener 22.33 MB and 48 ms to ready. The review compares two p50 ceilings (hooks 6.71 to 11 ms), not two measurements. The ceilings moved 3.61 ms (version), 3.59 ms (completion) and 4.29 ms (hooks) for a stated start cost of 1.2 ms. Commit 77885caa measured version at 2.07 and then 3.3 ms against ceilings of 5.39 and 9 ms, a margin of 2.6x and then 2.7x; no master dev machine value is on record for hooks or completion, so the slack of those two ceilings is unchecked. No ceiling changed. The idle smaps split of dg hooks run (10.97 MB total) is 5.79 MB file-backed pages of dg (3.71 MB code, 1.95 MB read-only data, 0.13 MB data), 2.62 MB anonymous (hydrated data and heap) and 2.34 MB libc, libm and the loader.

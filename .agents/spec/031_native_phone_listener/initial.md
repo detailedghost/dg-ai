@@ -13,7 +13,7 @@ Port the always-on phone listener (dg agent phone listen) from Bun to C# NativeA
 - The --on-message hook runner and the 30-minute sweep
 - Gate: DG_PHONE_NATIVE=0 or [phone] native = false routes to the Bun listener; NotNative fallback when phone.db is not v10 or a legacy migration is pending
 - Shared golden fixtures in pkg/common/fixtures/phone made by scripts/phone-fixtures.ts with --check
-- CI on 6 RIDs, listener RAM budget gates, release smoke for the opt-out, docs and ADR 0066
+- CI on 6 RIDs, listener RAM budget gates, release smoke for the opt-out, docs and ADR 0067
 ### Excluded
 - Every other phone command (say, text, invite, accept, open, status and the rest)
 - The daemon

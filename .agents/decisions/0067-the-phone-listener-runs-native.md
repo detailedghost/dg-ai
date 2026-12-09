@@ -2,7 +2,7 @@
 covers: ["native/src/Dg.Phone/**","native/tests/Dg.Phone.Tests/**","native/budgets/**","scripts/native-listener-ram.ts","scripts/native-phone-smoke.ts","pkg/skills-cli/bootstrap.sh","pkg/skills-cli/bootstrap.ps1","pkg/skills-cli/src/install/front-door.ts","docs/phone.md"]
 ---
 
-[ADR 0066](../../docs/adr/0066-the-phone-listener-runs-native.md)
+[ADR 0067](../../docs/adr/0067-the-phone-listener-runs-native.md)
 
 - `dg agent phone listen` is native by default. `DG_PHONE_NATIVE=0`, `[phone] native = false` or `DG_FRONT=0` route it to dg-core.
 - Return `NotNative` for any argv outside `--on-message`, `--on-message-timeout`, `--dg-home`, and for a missing or non-v10 `phone.db`.
