@@ -14,6 +14,18 @@
 
 1. **Hygiene** — lint violations, dead imports, project code style. Within the diffed files: run the *project's* linter/formatter for that language (not a personal hook) and clear its violations, remove unused/dead imports and `using`s, and conform to the project's established naming/ordering/formatting conventions. Use the project's own toolchain per language — Biome for TS/JS, `csharpier` + StyleCop analyzers for C#, `ruff` for Python, etc. — the same delegation-by-language already used to pick the owning agent.
 
+   Unused imports are cleared mechanically in Process step 3, before Find. Use the first check that the project supports:
+
+   | Language | Check | Notes |
+   |---|---|---|
+   | C# | `dotnet build --no-incremental -p:EnforceCodeStyleInBuild=true`, then remove each `IDE0005` in scope | IDE0005 is silent without `EnforceCodeStyleInBuild`. Read the project's `GlobalUsings.cs` and `<Using Include>` items: a local `using` that repeats a global one is unused. |
+   | TS/JS | `biome lint --only=correctness/noUnusedImports`, else `tsc --noEmit --noUnusedLocals` | |
+   | Python | `ruff check --select F401 --fix` | |
+   | Go | `goimports -l -w` | |
+   | Other | the project linter's unused-import rule | |
+
+   Find agents still flag an unused import that this step missed.
+
 1. **Preferred constructs** — apply, don't just flag, subject to the same judge-step YAGNI/anti-churn filter as everything above:
 
    - *Immutability*: prefer `readonly` fields, `init`/`required` properties, records over mutable classes for data, local `const`/`readonly`; avoid reassigning parameters or exposing mutable collection fields. Flag needless mutability the diff introduced.
