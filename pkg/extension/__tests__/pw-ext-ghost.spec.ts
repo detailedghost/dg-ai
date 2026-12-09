@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Window } from "happy-dom";
-import { ghostName, PW_EXT_STOP_MESSAGE, pwExtGhost } from "@/lib/features/pw-ext-ghost";
+import { ghostName, ghostStep, PW_EXT_STOP_MESSAGE, pwExtGhost } from "@/lib/features/pw-ext-ghost";
 
 let window: Window;
 const saved = {
@@ -52,6 +52,18 @@ describe("ghost name", () => {
 
 	it("falls back to the short session id when the identity is empty", () => {
 		expect(ghostName({ agentIdentity: " ​ ", sessionId: "3f9a1234" })).toBe("3f9a");
+	});
+});
+
+describe("ghost step", () => {
+	it("strips control and format characters, collapses space and caps the length", () => {
+		expect(ghostStep("  Clicking\u0000 Sign\u202e   in \n")).toBe("Clicking Sign in");
+		expect(ghostStep("x".repeat(200))).toHaveLength(80);
+	});
+
+	it("is empty when there is no step", () => {
+		expect(ghostStep(undefined)).toBe("");
+		expect(ghostStep(" \u200b ")).toBe("");
 	});
 });
 
@@ -144,6 +156,35 @@ describe("agent ghost", () => {
 		pwExtGhost(true, "Creepers", "plaid");
 
 		expect(opened.root?.querySelector(".gh")?.classList.contains("gc-grey")).toBe(true);
+	});
+
+	it("shows the step under the name, as text inside the shadow root only", () => {
+		const opened = captureShadow();
+		pwExtGhost(true, "Creepers", "blue", "Clicking <b>Sign in</b>");
+		const root = opened.root as ShadowRoot;
+
+		expect(root.querySelector(".bubble .step")?.textContent).toBe("Clicking <b>Sign in</b>");
+		expect(root.querySelector(".step b")).toBeNull();
+		expect(hosts()[0]?.textContent).toBe("");
+		const order = [...root.querySelectorAll(".bubble > *")].map((node) => node.className);
+		expect(order).toEqual(["who", "step", "stop"]);
+	});
+
+	it("omits the step line when there is no step", () => {
+		const opened = captureShadow();
+		pwExtGhost(true, "Creepers", "blue");
+
+		expect(opened.root?.querySelector(".step")).toBeNull();
+	});
+
+	it("rebuilds only when the name, color or step changes", () => {
+		pwExtGhost(true, "Creepers", "blue", "Opening github.com");
+		const first = hosts()[0];
+		pwExtGhost(true, "Creepers", "blue", "Opening github.com");
+		expect(hosts()[0]).toBe(first);
+		pwExtGhost(true, "Creepers", "blue", "Reading the page");
+		expect(hosts()[0]).not.toBe(first);
+		expect(hosts()).toHaveLength(1);
 	});
 
 	it("keeps the same ghost, and its hover state, when shown again with the same agent", () => {

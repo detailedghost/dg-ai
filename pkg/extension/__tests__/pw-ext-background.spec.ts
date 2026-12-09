@@ -3527,6 +3527,29 @@ describe("pw --ext agent ghost", () => {
 		]);
 	});
 
+	it("shows the step of the request that runs and removes the line when it ends", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot", step: "Reading the page" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const calls = ghostCalls(h).map((call) => call.args);
+		expect(calls).toContainEqual([true, IDENTITY, "blue", "Reading the page"]);
+		expect(calls.at(-1)).toEqual([true, IDENTITY, "blue"]);
+	});
+
+	it("shows no step for a request without one", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		for (const call of ghostCalls(h)) expect(call.args).toEqual([true, IDENTITY, "blue"]);
+	});
+
+	it("drops control characters from the step it shows", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot", step: "Reading\u0000 the page" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(ghostCalls(h).map((call) => call.args)).toContainEqual([true, IDENTITY, "blue", "Reading the page"]);
+	});
+
 	it("shows the short session id when the identity is empty", async () => {
 		const h = harness({ record: false });
 		h.fake.seedRecord(recordOf({ sessionId: SESSION, groupId: GROUP, agentIdentity: "", selectedTabId: 7 }));

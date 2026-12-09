@@ -1024,10 +1024,25 @@ export function createPwExtHandler({
 		}
 	}
 
+	const steps = new Map<string, string>();
 	const syncShim = (tabId: number, regrouped: boolean) =>
-		syncDialogShim({ browserApi: api, storage: api.storage, tabId, regrouped, seal: sealFor, ...(lock ? { lock } : {}) }).catch(
-			() => undefined,
-		);
+		syncDialogShim({
+			browserApi: api,
+			storage: api.storage,
+			tabId,
+			regrouped,
+			seal: sealFor,
+			step: (sessionId) => steps.get(sessionId),
+			...(lock ? { lock } : {}),
+		}).catch(() => undefined);
+
+	async function showStep(sessionId: string, step: string | undefined, tabId: number | undefined): Promise<void> {
+		if (step === undefined) steps.delete(sessionId);
+		else steps.set(sessionId, step);
+		const rows = await agentTabs.list({ sessionId }).catch(() => []);
+		const target = tabId ?? rows.find((row) => row.selected)?.tabId;
+		if (target !== undefined) await syncShim(target, false);
+	}
 
 	api.tabs.onUpdated.addListener((tabId, change) => {
 		const regrouped = change.groupId !== undefined;
@@ -3001,8 +3016,9 @@ export function createPwExtHandler({
 	}: Parameters<RelayHandler<typeof PW_EXT_RELAY>>[0]): Promise<PwExtResult> => {
 		let request: PwExtRequest;
 		let phiSites: readonly string[] = [];
+		let step: string | undefined;
 		try {
-			({ phiSites = [], ...request } = validatePwExtRequest(raw));
+			({ phiSites = [], step, ...request } = validatePwExtRequest(raw));
 		} catch {
 			return { ok: false, error: "Unsupported pw --ext request." };
 		}
@@ -3034,6 +3050,7 @@ export function createPwExtHandler({
 		const outcome = await (async (): Promise<PwExtResult> => {
 			try {
 				if (await isStopped(sessionId)) return STOPPED;
+				if (step !== undefined) await beforeDeadline(showStep(sessionId, step, request.tabId));
 				const result = await Promise.race([execute(request, { ...context, phiSites }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return STOPPED;
 				return scrub(result, await held());
@@ -3051,6 +3068,7 @@ export function createPwExtHandler({
 			}
 		})();
 		signal?.removeEventListener("abort", relay);
+		if (step !== undefined && steps.get(sessionId) === step) void showStep(sessionId, undefined, request.tabId);
 		running.delete(run);
 		if (running.size === 0) live.delete(sessionId);
 		return isHalted(sessionId) ? STOPPED : outcome;

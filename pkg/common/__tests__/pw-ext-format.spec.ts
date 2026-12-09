@@ -11,6 +11,7 @@ import {
 	PW_EXT_MAX_TOOLS,
 	PW_EXT_MAX_TIMEOUT_MS,
 	PW_EXT_MIN_EXTENSION_VERSION,
+	PW_EXT_STEP_EXTENSION_VERSION,
 	type PwExtCliRequest,
 	type PwExtRequest,
 	validatePwExtCliRequest,
@@ -482,6 +483,20 @@ describe("PW_EXT_RELAY table", () => {
 		expect(
 			Object.keys(PW_EXT_RELAY.toBrowserRequest(cli, 120_000)),
 		).toEqual(["request", "timeoutMs"]);
+	});
+
+	it("sends step only to an extension that understands it", () => {
+		const cli = {
+			type: "cli-pw-ext-request" as const,
+			requestId: "r-1",
+			request: { verb: "current" as const, step: "Reading the page address" },
+		};
+		const stepFloor = PW_EXT_STEP_EXTENSION_VERSION.join(".");
+
+		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1, { extensionVersion: stepFloor }).request).toEqual(cli.request);
+		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1, { extensionVersion: "9.11.0" }).request).toEqual({ verb: "current" });
+		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1, { extensionVersion: "9.12.0-rc.1" }).request).toEqual(cli.request);
+		expect(PW_EXT_RELAY.toBrowserRequest(cli, 1).request).toEqual({ verb: "current" });
 	});
 
 	it("maps a browser request back to its request", () => {

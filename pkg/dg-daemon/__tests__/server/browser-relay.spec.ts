@@ -14,6 +14,7 @@ import {
 	INBOX_RELAY,
 	PROTO_RELAY,
 	PW_EXT_MIN_EXTENSION_VERSION,
+	PW_EXT_STEP_EXTENSION_VERSION,
 	PW_EXT_RELAY,
 } from "@dg/common";
 import { resolveDgPaths } from "@dg/common/node";
@@ -221,6 +222,21 @@ const MULTIPLE =
 const OLD_VERSION = `pw --ext requires dg-ai-extension ${MIN_VERSION} or newer; update the extension, reload it, and reconnect this session.`;
 
 describe("pw-ext relay bytes", () => {
+	it.each([
+		[PW_EXT_STEP_EXTENSION_VERSION.join("."), { verb: "current", step: "Reading the page address" }],
+		[MIN_VERSION, { verb: "current" }],
+	])("on an extension %s sends the request %j", async (version, sent) => {
+		const w = await world();
+		const cli = w.cli();
+		const ext = w.extension(version);
+		await w.post(cli, {
+			type: "cli-pw-ext-request",
+			requestId: "r-1",
+			request: { verb: "current", step: "Reading the page address" },
+		});
+		expect(JSON.parse(ext.send.mock.calls[0]?.[0] as string).request).toEqual(sent);
+	});
+
 	it("sends the pinned browser request and CLI result bytes", async () => {
 		const w = await world();
 		const cli = w.cli();

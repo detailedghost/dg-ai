@@ -2,16 +2,23 @@
 export const PW_EXT_STOP_MESSAGE = "dg-pw-ext:stop";
 
 const NAME_MAX_CHARS = 40;
+const STEP_MAX_CHARS = 80;
 const SESSION_CHARS = 4;
+
+const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim();
+
+/** The step as plain text for the ghost bubble, or an empty string when there is none. */
+export function ghostStep(step: string | undefined): string {
+	return clean(step ?? "").slice(0, STEP_MAX_CHARS);
+}
 
 /** The agent name as plain text for the ghost bubble, or the short session id when the identity is empty. */
 export function ghostName({ agentIdentity, sessionId }: { agentIdentity: string; sessionId: string }): string {
-	const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim();
 	return (clean(agentIdentity) || clean(sessionId).slice(0, SESSION_CHARS)).slice(0, NAME_MAX_CHARS);
 }
 
-/** Self-contained isolated-world ghost in the bottom-right corner that says an agent drives the tab; on hover or focus a bubble names the agent and offers Stop. It sits in a closed shadow root, and the page never sees its text. */
-export function pwExtGhost(show: boolean, name = "", color = "grey"): void {
+/** Self-contained isolated-world ghost in the bottom-right corner that says an agent drives the tab; on hover or focus a bubble names the agent, shows its step when it has one, and offers Stop. It sits in a closed shadow root, and the page never sees its text. */
+export function pwExtGhost(show: boolean, name = "", color = "grey", step = ""): void {
 	const KEY = "__dgPwExtGhost";
 	const ARGS_KEY = "__dgPwExtGhostArgs";
 	const STOP = "dg-pw-ext:stop";
@@ -32,8 +39,8 @@ export function pwExtGhost(show: boolean, name = "", color = "grey"): void {
 			.map(([key, pair]) => `.gc-${key}{--gc:${pair[index]}}`)
 			.join("");
 	const CSS = `
-.gh{all:initial;--panel:#fff;--ink:#0a0a0a;--line:#0a0a0a;--accent:#0891b2;--accent2:#c026d3;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;position:relative;display:flex;align-items:center;justify-content:flex-end;width:40px;height:40px;outline:none;cursor:default;color:var(--ink);font:13px/1.35 var(--sans)}
-@media (prefers-color-scheme:dark){.gh{--panel:#111;--ink:#e8e8e8;--line:#e8e8e8;--accent:#00f0ff;--accent2:#ff2bd6}}
+.gh{all:initial;--panel:#fff;--ink:#0a0a0a;--line:#0a0a0a;--accent:#0891b2;--accent2:#c026d3;--muted:#52525b;--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;position:relative;display:flex;align-items:center;justify-content:flex-end;width:40px;height:40px;outline:none;cursor:default;color:var(--ink);font:13px/1.35 var(--sans)}
+@media (prefers-color-scheme:dark){.gh{--panel:#111;--ink:#e8e8e8;--line:#e8e8e8;--accent:#00f0ff;--accent2:#ff2bd6;--muted:#8a8a8a}}
 ${swatches(0)}
 @media (prefers-color-scheme:dark){${swatches(1)}}
 .ghost{width:40px;height:40px;flex:none;overflow:visible;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
@@ -66,6 +73,7 @@ ${swatches(0)}
 .bubble{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;box-sizing:border-box;width:200px;max-width:calc(100vw - 48px);padding:8px 10px;background:var(--panel);border:2px solid var(--line);border-radius:10px}
 .bubble::after{content:"";position:absolute;right:14px;bottom:-9px;width:12px;height:12px;background:var(--panel);border-right:2px solid var(--line);border-bottom:2px solid var(--line);transform:rotate(45deg)}
 .who{overflow-wrap:anywhere}
+.step{overflow-wrap:anywhere;font:12px var(--mono);color:var(--muted)}
 .stop{cursor:pointer;margin:0;border:2px solid var(--line);border-radius:0;background:transparent;color:var(--ink);text-transform:uppercase;letter-spacing:.06em;font:600 11px var(--sans);padding:2px 10px;min-height:26px}
 .stop:hover,.stop:focus-visible{background:var(--accent2);border-color:var(--accent2);color:#000;outline:none}
 .stop:focus-visible{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent2)}
@@ -79,7 +87,7 @@ ${swatches(0)}
 		slot[KEY] = undefined;
 		return;
 	}
-	const wanted = JSON.stringify([name, color]);
+	const wanted = JSON.stringify([name, color, step]);
 	if (existing?.isConnected && args[ARGS_KEY] === wanted) return;
 	existing?.remove();
 	const host = document.createElement("dg-agent-ghost");
@@ -162,7 +170,9 @@ ${swatches(0)}
 	const who = make("span", "who");
 	who.append(make("b", "", name), " is driving");
 	const bubble = make("div", "bubble");
-	bubble.append(who, button);
+	bubble.append(who);
+	if (step) bubble.append(make("span", "step", step));
+	bubble.append(button);
 	const pop = make("div", "pop");
 	pop.append(bubble);
 	const lines = make("span", "zl");

@@ -290,7 +290,11 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
 - Each agent tab shows a small ghost in the bottom-right corner. It floats,
   blinks and looks around. Hover it, or focus it with the keyboard, and it
   jumps and wiggles with speed lines in the agent's group color. A bubble
-  then says "<agent> is driving" and offers a Stop button. The ghost is small,
+  then says "<agent> is driving", shows what the agent is doing right now (for
+  example "Clicking Sign in" or "Opening github.com"), and offers a Stop button.
+  The daemon writes that step for each verb; it names a page host or a visible
+  label and never a typed value. An extension older than 9.12.0 gets no step
+  and shows no line. The ghost is small,
   so it does not cover a page's fixed header or search box, and it does not
   change the page layout. It sits in a closed shadow root in the extension's
   own script world, and it holds still under reduced-motion settings.

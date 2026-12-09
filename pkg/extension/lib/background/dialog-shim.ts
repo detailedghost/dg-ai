@@ -1,5 +1,5 @@
 import { createSerialQueue } from "@dg/common";
-import { ghostName, pwExtGhost } from "@/lib/features/pw-ext-ghost";
+import { ghostName, ghostStep, pwExtGhost } from "@/lib/features/pw-ext-ghost";
 import { type PwExtDialogAction, pwExtDialogs } from "@/lib/features/pw-ext-dialog-main";
 import { pwExtNetwork } from "@/lib/features/pw-ext-network-main";
 import {
@@ -55,13 +55,16 @@ function inject(
 	api: DialogShimApi,
 	tabId: number,
 	args: [PwExtDialogAction & { seal?: boolean }, string?, number?],
-	agent?: { name: string; color: string },
+	agent?: { name: string; color: string; step: string },
 ) {
 	const ghost = api.scripting
 		.executeScript({
 			target: { tabId },
 			func: pwExtGhost as never,
-			args: args[0].kind === "install" && agent ? [true, agent.name, agent.color] : [false],
+			args:
+				args[0].kind === "install" && agent
+					? [true, agent.name, agent.color, ...(agent.step ? [agent.step] : [])]
+					: [false],
 		})
 		.catch(() => undefined);
 	return Promise.all([
@@ -91,6 +94,7 @@ export async function syncDialogShim({
 	regrouped,
 	lock,
 	seal,
+	step,
 }: {
 	browserApi: DialogShimApi;
 	storage: AgentTabsStorage;
@@ -99,6 +103,8 @@ export async function syncDialogShim({
 	lock?: AgentTabsLock;
 	/** True when the tab's session approved this site, so the network hook may keep sign-in headers. */
 	seal?: (tab: BrowserTab) => Promise<boolean>;
+	/** The step the session's request in flight shows in the ghost bubble. */
+	step?: (sessionId: string) => string | undefined;
 }): Promise<void> {
 	const owned = async () => {
 		const records = await lockedAgentRecords({ storage, ...(lock ? { lock } : {}) });
@@ -115,6 +121,7 @@ export async function syncDialogShim({
 		await inject(api, tabId, [{ kind: "install", ...(sealed ? { seal: true } : {}) }, tab.url, tab.groupId], {
 			name: ghostName(record),
 			color: live ?? record.color,
+			step: ghostStep(step?.(record.sessionId)),
 		});
 		if ((await owned()).record) return;
 	} else if (!regrouped && !(await shimmedTabs(storage)).includes(tabId)) return;
