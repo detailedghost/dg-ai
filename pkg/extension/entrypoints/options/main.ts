@@ -20,6 +20,7 @@ import { brandMark } from "@/lib/features/brand";
 import { failStatus, flashStatus } from "@/lib/ui-helpers";
 import { loadKokoro } from "@/utils/kokoro";
 import { userScriptsAvailable } from "@/lib/background/webmcp-scripts";
+import { mountAgentsPanel } from "./agents-panel";
 import { mountAssetDirectoryPanel } from "./asset-directory";
 import { mountTabs } from "./tabs";
 import { mountWebMcpSection } from "./webmcp-section";
@@ -189,6 +190,8 @@ $<HTMLButtonElement>("ttsDownload").addEventListener("click", downloadTest);
 mountAssetDirectoryPanel($<HTMLElement>("assetDirectoryPanel"), {
 	transport: createLiveAssetDirectoryTransport(),
 });
+
+mountAgentsPanel($<HTMLElement>("agentsSection"));
 
 mountWebMcpSection($<HTMLElement>("webmcpSection"), {
 	available: userScriptsAvailable(),

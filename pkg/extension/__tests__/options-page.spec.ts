@@ -170,7 +170,7 @@ describe("settings tabs", () => {
 		const { document } = tabbedPage();
 		const tabs = [...document.querySelectorAll('[role="tablist"] > [role="tab"]')];
 
-		expect(tabs.map((node) => node.textContent)).toEqual(["General", "MCP", "Recording", "About"]);
+		expect(tabs.map((node) => node.textContent)).toEqual(["General", "Agents", "MCP", "Recording", "About"]);
 		for (const node of tabs) {
 			const panel = document.getElementById(node.getAttribute("aria-controls") as string) as Element;
 			expect(panel.getAttribute("role")).toBe("tabpanel");
@@ -186,6 +186,14 @@ describe("settings tabs", () => {
 		for (const id of ["color", "assetDirectoryPanel", "narration", "testTts"]) {
 			expect(mcp.querySelector(`#${id}`), id).toBeNull();
 		}
+	});
+
+	it("holds the per-agent tab lists in the Agents tab, second after General", () => {
+		const { document } = tabbedPage();
+		const agents = document.getElementById("panel-agents") as Element;
+
+		expect(agents.querySelector("#agentsSection")).not.toBeNull();
+		expect(tab(document, "agents").previousElementSibling).toBe(tab(document, "general"));
 	});
 
 	it("shows General by default with one selected, focusable tab", () => {
@@ -229,11 +237,11 @@ describe("settings tabs", () => {
 		const { window, document } = tabbedPage();
 
 		press(window, tab(document, "general"), "ArrowRight");
-		expect(visiblePanels(document)).toEqual(["mcp"]);
-		expect(document.activeElement).toBe(tab(document, "mcp"));
-		expect(window.location.hash).toBe("#mcp");
+		expect(visiblePanels(document)).toEqual(["agents"]);
+		expect(document.activeElement).toBe(tab(document, "agents"));
+		expect(window.location.hash).toBe("#agents");
 
-		press(window, tab(document, "mcp"), "ArrowLeft");
+		press(window, tab(document, "agents"), "ArrowLeft");
 		press(window, tab(document, "general"), "ArrowLeft");
 		expect(visiblePanels(document)).toEqual(["about"]);
 

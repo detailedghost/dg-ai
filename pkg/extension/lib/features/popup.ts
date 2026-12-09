@@ -13,6 +13,7 @@ import {
 	type WebMcpGrantView,
 } from "@dg/pages/chat-messages";
 import { browser } from "wxt/browser";
+import { GROUP_SWATCH, type GroupView, parseGroups, renderTabItems } from "./agent-groups";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
@@ -44,23 +45,6 @@ const PILLS = {
 	idle: { label: "Idle", variant: "" },
 } as const;
 
-const GROUP_SWATCH: Readonly<Record<GroupColor, string>> = {
-	grey: "gc-grey",
-	blue: "gc-blue",
-	red: "gc-red",
-	yellow: "gc-yellow",
-	green: "gc-green",
-	pink: "gc-pink",
-	purple: "gc-purple",
-	cyan: "gc-cyan",
-	orange: "gc-orange",
-};
-
-const HOSTLESS_PROTOCOLS: ReadonlySet<string> = new Set([
-	"about:",
-	"chrome:",
-	"chrome-extension:",
-]);
 
 
 type PopupRuntime = {
@@ -80,8 +64,6 @@ export type PopupDeps = {
 		Array<{ id?: number; url?: string; incognito?: boolean }>
 	>;
 };
-
-type GroupView = { color: GroupColor; tabs: AgentTabView[] };
 
 export type PopupHandle = { ready: Promise<void>; destroy(): void };
 
@@ -121,44 +103,6 @@ type DriveView = {
 
 function setText(node: HTMLElement, text: string): void {
 	if (node.textContent !== text) node.textContent = text;
-}
-
-function parseTabs(value: unknown): AgentTabView[] {
-	if (!Array.isArray(value)) return [];
-	return value.flatMap((item) => {
-		const tab = (item ?? {}) as Partial<AgentTabView>;
-		return typeof tab.tabId === "number"
-			? [
-					{
-						tabId: tab.tabId,
-						title: typeof tab.title === "string" ? tab.title : "",
-						url: typeof tab.url === "string" ? tab.url : "",
-						selected: tab.selected === true,
-						active: tab.active === true,
-					},
-				]
-			: [];
-	});
-}
-
-
-function parseGroups(reply: unknown): Map<string, GroupView> | undefined {
-	const list = (reply as { groups?: unknown } | undefined)?.groups;
-	if (!Array.isArray(list)) return undefined;
-	const groups = new Map<string, GroupView>();
-	for (const item of list) {
-		const fields = (item ?? {}) as Record<string, unknown>;
-		if (typeof fields.sessionId !== "string") continue;
-		groups.set(fields.sessionId, {
-			color:
-				typeof fields.color === "string" &&
-				Object.hasOwn(GROUP_SWATCH, fields.color)
-					? (fields.color as GroupColor)
-					: "grey",
-			tabs: parseTabs(fields.tabs),
-		});
-	}
-	return groups;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -219,30 +163,6 @@ export function renderAgentItems(
 			: run.feature;
 		const row = element(doc, "li", "it run");
 		row.append(element(doc, "span", "t", `${label} · ${seconds}s`));
-		return row;
-	});
-}
-
-function hostOf(url: string): string {
-	try {
-		const parsed = new URL(url);
-		return HOSTLESS_PROTOCOLS.has(parsed.protocol) ? "" : parsed.host;
-	} catch {
-		return "";
-	}
-}
-
-function renderTabItems(
-	tabs: readonly AgentTabView[],
-	doc: Document,
-): HTMLLIElement[] {
-	return tabs.map((tab) => {
-		const row = element(doc, "li", tab.selected ? "it act" : "it");
-		const title = tab.title || "New tab";
-		const label = element(doc, "span", "t", title);
-		label.setAttribute("title", title);
-		row.append(label, element(doc, "span", "mono", hostOf(tab.url)));
-		if (tab.selected) row.setAttribute("aria-current", "true");
 		return row;
 	});
 }

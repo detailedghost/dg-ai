@@ -876,10 +876,9 @@ async function openAgentMenu(harness: Awaited<ReturnType<typeof mounted>>, ident
 	await settle();
 }
 
-const popupCss = readFileSync(
-	new URL("../entrypoints/popup/style.css", import.meta.url),
-	"utf8",
-);
+const popupCss = ["popup", "options"]
+	.map((entry) => readFileSync(new URL(`../entrypoints/${entry}/style.css`, import.meta.url), "utf8"))
+	.join("\n");
 
 describe("mountPopup agent tabs", () => {
 	const alpha = session({ sessionId: ALPHA_ID, agentIdentity: "alpha" });
