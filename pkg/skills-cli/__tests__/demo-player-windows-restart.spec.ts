@@ -93,19 +93,23 @@ report();
 	});
 
 	test("does not start a browser when a stop arrives during a pending restart", async () => {
-		const { events, error } = await run(`
+		const { events, error, closedBeforeCleanup } = await run(`
 const session = await openSession(job);
 events.length = 0;
 let release;
 gate = new Promise((resolve) => { release = resolve; });
 const pending = session.open(false).catch((e) => e.message);
 await Bun.sleep(20);
-const closing = session.close();
+let closed = false;
+const closing = session.close().then(() => { closed = true; });
+await Bun.sleep(20);
+const closedBeforeCleanup = closed;
 release();
 await closing;
-report({ error: await pending });
+report({ error: await pending, closedBeforeCleanup });
 `);
 		expect(error).toBe("the run was stopped");
+		expect(closedBeforeCleanup).toBe(false);
 		expect(events.filter((e) => e.startsWith("start:"))).toEqual([]);
 		expect(events).toContain("closeWindowsBrowser");
 	});

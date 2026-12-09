@@ -155,17 +155,20 @@ async function launchWindows(
 	let visible: boolean | undefined;
 	let started = false;
 	let ended = false;
-	const stop = async (): Promise<void> => {
+	let stopping: Promise<void> = Promise.resolve();
+	const stopOnce = async (): Promise<void> => {
 		if (!started) return;
-		if (browser) {
-			await requestBrowserClose(browser);
-			await browser.close().catch(() => undefined);
-		}
+		const current = browser;
 		browser = undefined;
 		visible = undefined;
+		if (current) {
+			await requestBrowserClose(current);
+			await current.close().catch(() => undefined);
+		}
 		const exit = await closeWindowsBrowser(profile).catch(() => undefined);
 		started = exit === undefined || browserSurvived(exit);
 	};
+	const stop = (): Promise<void> => (stopping = stopping.then(stopOnce));
 	const close = async (): Promise<void> => {
 		ended = true;
 		await stop();
