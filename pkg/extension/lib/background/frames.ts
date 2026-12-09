@@ -114,7 +114,7 @@ export type FrameProbe = { w: number; h: number; iframes: { src: string; w: numb
 export function pwExtFrameProbe(expectUrl: string | null): FrameProbe | null {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
 	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
-	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const shadowOf = (el: Element): ShadowRoot | null => (el.namespaceURI === "http://www.w3.org/1999/xhtml" ? dom?.openOrClosedShadowRoot?.(el) : null) ?? el.shadowRoot;
 	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
 		Array.from(root.querySelectorAll("*")).flatMap((el) => {

@@ -18,7 +18,7 @@ export function pwExtTrustedProbe(target: string, expectUrl: string | null): Pro
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	const win = window as unknown as Window & Record<symbol, unknown>;
 	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
-	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const shadowOf = (el: Element): ShadowRoot | null => (el.namespaceURI === "http://www.w3.org/1999/xhtml" ? dom?.openOrClosedShadowRoot?.(el) : null) ?? el.shadowRoot;
 	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
 		Array.from(root.querySelectorAll("*")).flatMap((el) => {
@@ -60,7 +60,7 @@ export function pwExtTrustedProbe(target: string, expectUrl: string | null): Pro
 export function pwExtIframeRect(index: number, expectUrl: string | null): IframeRect | { error: string } | null {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return null;
 	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
-	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const shadowOf = (el: Element): ShadowRoot | null => (el.namespaceURI === "http://www.w3.org/1999/xhtml" ? dom?.openOrClosedShadowRoot?.(el) : null) ?? el.shadowRoot;
 	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
 		Array.from(root.querySelectorAll("*")).flatMap((el) => {
@@ -107,7 +107,7 @@ export function pwExtHitTest(target: string, x: number, y: number, expectUrl: st
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	const win = window as unknown as Window & Record<symbol, unknown>;
 	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
-	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const shadowOf = (el: Element): ShadowRoot | null => (el.namespaceURI === "http://www.w3.org/1999/xhtml" ? dom?.openOrClosedShadowRoot?.(el) : null) ?? el.shadowRoot;
 	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
 		Array.from(root.querySelectorAll("*")).flatMap((el) => {
@@ -145,7 +145,7 @@ export function pwExtHitTest(target: string, x: number, y: number, expectUrl: st
 export function pwExtHitTestIframe(index: number, x: number, y: number, expectUrl: string | null): { ok: true } | { error: string } {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
-	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const shadowOf = (el: Element): ShadowRoot | null => (el.namespaceURI === "http://www.w3.org/1999/xhtml" ? dom?.openOrClosedShadowRoot?.(el) : null) ?? el.shadowRoot;
 	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	const deep = (root: ParentNode): Element[] =>
 		Array.from(root.querySelectorAll("*")).flatMap((el) => {
@@ -178,7 +178,7 @@ export function pwExtPointInfo(
 ): { vw: number; vh: number; desc: string; overFrame: boolean } | { error: string } {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
-	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const shadowOf = (el: Element): ShadowRoot | null => (el.namespaceURI === "http://www.w3.org/1999/xhtml" ? dom?.openOrClosedShadowRoot?.(el) : null) ?? el.shadowRoot;
 	const unreadable = (el: Element): boolean => !dom?.openOrClosedShadowRoot && el.tagName.includes("-") && !el.shadowRoot;
 	let hit: Element | null = document.elementFromPoint(x, y);
 	for (let depth = 0; hit && depth < 16; depth++) {
@@ -204,7 +204,7 @@ export function pwExtPointInfo(
 export function pwExtFocusedFrame(expectUrl: string | null): { inner: number | null } | { error: string } {
 	if (typeof expectUrl === "string" && location.href !== expectUrl) return { error: "The page changed; nothing was done. Retry." };
 	const dom = (globalThis as unknown as { chrome?: { dom?: { openOrClosedShadowRoot?(el: Element): ShadowRoot | null } } }).chrome?.dom;
-	const shadowOf = (el: Element): ShadowRoot | null => dom?.openOrClosedShadowRoot?.(el) ?? el.shadowRoot;
+	const shadowOf = (el: Element): ShadowRoot | null => (el.namespaceURI === "http://www.w3.org/1999/xhtml" ? dom?.openOrClosedShadowRoot?.(el) : null) ?? el.shadowRoot;
 	let active: Element | null = document.activeElement;
 	for (let depth = 0; active && depth < 16; depth++) {
 		const inner = shadowOf(active)?.activeElement;
