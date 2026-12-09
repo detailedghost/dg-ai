@@ -171,15 +171,12 @@ async function launchWindows(
 		if (browser && visible === show) return browser;
 		await stop();
 		if (ended) throw new Error("the run was stopped");
-		started = true;
 		const windows = await startWindowsBrowser({
 			browser: plan.browser,
 			profileDir: profile,
 			headless: !show,
-		}).catch(async (error: unknown) => {
-			await stop();
-			throw error;
 		});
+		started = true;
 		visible = show;
 		try {
 			if (ended) throw new Error("the run was stopped");
