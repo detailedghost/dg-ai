@@ -8,7 +8,7 @@ internal static class PidTestPaths
         DgPaths
             .Resolve(
                 new DgPathSeams(
-                    DgPlatform.Linux,
+                    OperatingSystem.IsWindows() ? DgPlatform.Windows : DgPlatform.Linux,
                     root,
                     root,
                     new Dictionary<string, string?> { ["DG_HOME"] = root }

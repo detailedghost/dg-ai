@@ -21,8 +21,9 @@ public sealed class OnMessagePayloadFixtureTests
         await rig.Runner.NotifyAsync();
 
         var root = PhoneFixtures.Load(File).RootElement.GetProperty("root").GetString()!;
+        var escapedRoot = JsonEncodedText.Encode(rig.Root).ToString();
         Assert.Equal(
-            [.. row.GetProperty("payloads").EnumerateArray().Select(p => p.GetString()!.Replace(root, rig.Root, StringComparison.Ordinal))],
+            [.. row.GetProperty("payloads").EnumerateArray().Select(p => p.GetString()!.Replace(root, escapedRoot, StringComparison.Ordinal))],
             rig.Command.Payloads
         );
         Assert.Equal(

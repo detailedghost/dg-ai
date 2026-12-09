@@ -10,7 +10,7 @@ public sealed class RealPathTests : IDisposable
 
     private string Make(string relative)
     {
-        var path = Path.Combine(_root, relative);
+        var path = Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(path);
         return path;
     }
