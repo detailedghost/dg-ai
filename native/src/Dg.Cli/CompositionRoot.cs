@@ -1,26 +1,33 @@
 using Dg.Completion;
 using Dg.Config;
 using Dg.Core.Abstractions;
+using Dg.Core.Output;
+using Dg.Core.Paths;
 using Dg.Hooks;
 using Dg.Hooks.Engine;
-using Dg.Phone;
+using Dg.Phone.Listener;
 using Dg.Plugins;
 using Dg.Routing;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Dg.Cli;
 
 internal static class CompositionRoot
 {
-    public static ServiceProvider Build()
+    public static Route BuildRoute() => new(Commands());
+
+    public static ICommand[] Commands()
     {
-        var services = new ServiceCollection();
-        services.AddSingleton<ICommand>(static _ => new CompleteGateCommand(new CompleteCommand()));
-        services.AddSingleton<ICommand>(static sp => new HooksRunCommand(
-            sp.GetRequiredService<HookEngine>,
-            sp.GetServices<IHook>
-        ));
-        services.AddHooks().AddConfig().AddRouting().AddPlugins().AddPhone(VersionCommand.Current());
-        return services.BuildServiceProvider();
+        var hooks = new Lazy<IHook[]>(HookCatalog.Create);
+        var engine = new Lazy<HookEngine>(() => HookCatalog.CreateEngine(hooks.Value));
+        var version = VersionCommand.Current();
+        return
+        [
+            new CompleteGateCommand(new CompleteCommand()),
+            new HooksRunCommand(() => engine.Value, () => hooks.Value),
+            new VersionCommand(version, OutputWriter.Out),
+            .. ConfigCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
+            .. PluginCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
+            new PhoneListenCommand(version),
+        ];
     }
 }

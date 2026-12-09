@@ -4,7 +4,6 @@ using Dg.Hooks.Defs.Pr;
 using Dg.Hooks.Defs.Repo;
 using Dg.Hooks.Engine;
 using Dg.Hooks.Shared;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Dg.Hooks.Tests.Engine;
 
@@ -86,14 +85,6 @@ public sealed class HookEngineTests
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
-
-    private sealed class FakeServices : List<ServiceDescriptor>, IServiceCollection;
-
-    private sealed class FakeProvider(IReadOnlyList<IHook> hooks) : IServiceProvider
-    {
-        public object? GetService(Type serviceType) =>
-            serviceType == typeof(IEnumerable<IHook>) ? hooks : null;
     }
 
     private static MemoryStream Stdin(string json) => new(Encoding.UTF8.GetBytes(json));
@@ -238,17 +229,24 @@ public sealed class HookEngineTests
     }
 
     [Fact]
-    public async Task AddHooks_RegistersEngineBuiltFromRegisteredHooks()
+    public async Task CreateEngine_RunsTheGivenHooks()
     {
-        var services = new FakeServices();
         var hook = new RecordingHook("format", 0);
+        var engine = HookCatalog.CreateEngine([hook]);
 
-        services.AddHooks();
-
-        var descriptor = Assert.Single(services, d => d.ServiceType == typeof(HookEngine));
-        var engine = Assert.IsType<HookEngine>(descriptor.ImplementationFactory!(new FakeProvider([hook])));
         await engine.RunAsync("format", [], Stdin("{}"), CancellationToken.None);
+
         Assert.Single(hook.Seen);
+    }
+
+    [Fact]
+    public void Create_ReturnsEveryBuiltInHookOnce()
+    {
+        var ids = HookCatalog.Create().Select(static h => h.Id).Order().ToArray();
+
+        Assert.Equal(ids.Distinct().Count(), ids.Length);
+        Assert.Contains("pr-confirm", ids);
+        Assert.Contains("format", ids);
     }
 
     [Fact]

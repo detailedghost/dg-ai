@@ -1,15 +1,12 @@
 using Dg.Hooks.Engine;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Dg.Hooks.Defs.Pr;
 
-internal static partial class PrHooksRegistration
+internal static class PrHooksRegistration
 {
-    static partial void Register(IServiceCollection services)
+    public static IHook[] Create()
     {
         var host = new PrHookHost();
-        services.AddSingleton<IHook>(_ => new PrConfirmHook(host));
-        services.AddSingleton<IHook>(_ => new PrProseHook(host));
-        services.AddSingleton<IHook>(_ => new StripAiCoauthorsHook(host));
+        return [new PrConfirmHook(host), new PrProseHook(host), new StripAiCoauthorsHook(host)];
     }
 }

@@ -1,7 +1,7 @@
 using System.Text;
 using Dg.Core.Abstractions;
+using Dg.Core.Output;
 using Dg.Core.Plugins.Runtime;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Dg.Plugins.Tests;
 
@@ -9,8 +9,6 @@ public sealed class PluginCommandTests
 {
     private const string Tree = "ad7e6af574581b2aa163ec1edd9d2ab960f7ada2d2c532229c811f830522b54b";
     private static readonly string Mac = new('b', 64);
-
-    private sealed class FakeServices : List<ServiceDescriptor>, IServiceCollection;
 
     private static string Json(string approvedJson, string? macJson, string tree = Tree)
     {
@@ -29,15 +27,15 @@ public sealed class PluginCommandTests
     }
 
     [Fact]
-    public void AddPlugins_Registers_ListVerifyEnableAndDisable()
+    public void Create_Returns_ListVerifyEnableAndDisable()
     {
-        var services = new FakeServices();
-
-        services.AddPlugins();
-
-        var names = services
-            .Where(static d => d.ServiceType == typeof(ICommand))
-            .Select(static d => ((ICommand)d.ImplementationFactory!(null!)).Name)
+        var names = PluginCommands
+            .Create(
+                new Dictionary<string, string?>(),
+                new OutputWriter(Stream.Null),
+                new OutputWriter(Stream.Null)
+            )
+            .Select(static c => c.Name)
             .Order()
             .ToArray();
         Assert.Equal(["plugin disable", "plugin enable", "plugin list", "plugin verify"], names);

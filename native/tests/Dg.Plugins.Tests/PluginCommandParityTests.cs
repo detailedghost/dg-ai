@@ -6,7 +6,6 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Dg.Plugins.Tests;
 
@@ -57,17 +56,18 @@ public sealed class PluginCommandParityTests
     [Fact]
     public void Harness_BuildsEveryCommandTheProductionRegistrationAdds()
     {
-        var services = new FakeServices();
-        services.AddPlugins();
-        var registered = services
-            .Select(static d => ((ICommand)d.ImplementationFactory!(null!)).Name)
+        var registered = PluginCommands
+            .Create(
+                new Dictionary<string, string?>(),
+                new OutputWriter(Stream.Null),
+                new OutputWriter(Stream.Null)
+            )
+            .Select(static c => c.Name)
             .Order(StringComparer.Ordinal);
         using var home = new TempHome();
 
         Assert.Equal(registered, home.CommandNames.Order(StringComparer.Ordinal));
     }
-
-    private sealed class FakeServices : List<ServiceDescriptor>, IServiceCollection;
 
     [Fact]
     public void Fixtures_EveryCase_HasBunOutput()

@@ -1,26 +1,24 @@
 using Dg.Hooks.Engine;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Dg.Hooks.Defs.Repo;
 
-internal static partial class RepoHooksRegistration
+internal static class RepoHooksRegistration
 {
-    static partial void Register(IServiceCollection services)
+    public static IHook[] Create()
     {
-        services.AddSingleton<ICommandRunner, ProcessCommandRunner>();
-        services.AddSingleton<IDetachedSpawner, ProcessDetachedSpawner>();
-        services.AddSingleton<IHook>(provider => new SpecPlanLintHook(
-            provider.GetRequiredService<ICommandRunner>(),
-            Console.Error
-        ));
-        services.AddSingleton<IHook>(provider => new DailyPruneHook(
-            Environment.GetEnvironmentVariable,
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            provider.GetRequiredService<ICommandRunner>(),
-            provider.GetRequiredService<IDetachedSpawner>(),
-            TimeProvider.System,
-            Console.Out,
-            Console.Error
-        ));
+        var runner = new ProcessCommandRunner();
+        return
+        [
+            new SpecPlanLintHook(runner, Console.Error),
+            new DailyPruneHook(
+                Environment.GetEnvironmentVariable,
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                runner,
+                new ProcessDetachedSpawner(),
+                TimeProvider.System,
+                Console.Out,
+                Console.Error
+            ),
+        ];
     }
 }

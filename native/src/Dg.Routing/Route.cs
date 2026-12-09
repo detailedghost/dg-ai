@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using Dg.Core.Abstractions;
 
 namespace Dg.Routing;
@@ -13,12 +12,11 @@ public sealed class Route
 
     private readonly record struct Entry(string[] Words, ICommand Command);
 
-    private readonly FrozenDictionary<string, Entry[]> _natives;
+    private readonly Dictionary<string, List<Entry>> _natives = new(StringComparer.Ordinal);
 
     public Route(IEnumerable<ICommand> natives)
     {
         ArgumentNullException.ThrowIfNull(natives);
-        var byFirst = new Dictionary<string, List<Entry>>(StringComparer.Ordinal);
         foreach (var command in natives)
         {
             var words = command.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -26,17 +24,13 @@ public sealed class Route
             {
                 continue;
             }
-            if (!byFirst.TryGetValue(words[0], out var list))
+            if (!_natives.TryGetValue(words[0], out var list))
             {
-                byFirst[words[0]] = list = [];
+                _natives[words[0]] = list = [];
             }
-            list.Add(new Entry(words, command));
+            var at = list.FindIndex(e => e.Words.Length < words.Length);
+            list.Insert(at < 0 ? list.Count : at, new Entry(words, command));
         }
-        _natives = byFirst.ToFrozenDictionary(
-            static p => p.Key,
-            static p => p.Value.OrderByDescending(static e => e.Words.Length).ToArray(),
-            StringComparer.Ordinal
-        );
     }
 
     public ATarget Resolve(ReadOnlySpan<string> argv)
