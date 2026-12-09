@@ -204,9 +204,9 @@ internal sealed class FakeWormhole : IWormholeSpawner
             switch (_owner.Receive)
             {
                 case FakeReceiveMode.Symlink:
-                    var real = Path.Join(_start.WorkingDirectory!, "..", $"real-{Guid.NewGuid():N}");
-                    File.WriteAllBytes(real, data);
-                    File.CreateSymbolicLink(output, real);
+                    var realName = $"real-{Guid.NewGuid():N}";
+                    File.WriteAllBytes(Path.Join(_start.WorkingDirectory!, "..", realName), data);
+                    File.CreateSymbolicLink(output, Path.Join("..", realName));
                     break;
                 case FakeReceiveMode.TwoFiles or FakeReceiveMode.TwoFilesOver:
                     File.WriteAllBytes(output, data);

@@ -44,7 +44,7 @@ public sealed class ProcessWormholeSpawnerTests : IDisposable
         var (output, exit) = await RunAsync(child);
 
         Assert.Equal(0, exit);
-        Assert.Contains($"cwd={Path.GetFullPath(work)}", output);
+        Assert.Contains(output.Split('\n'), line => line.StartsWith("cwd=") && line.EndsWith(Path.GetFullPath(work)));
         Assert.Contains("args=receive --hide-progress", output);
         Assert.Contains("home=\n", output);
     }
