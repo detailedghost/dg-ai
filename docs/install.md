@@ -443,7 +443,8 @@ beside `dg` as `libe_sqlite3.so`, `libe_sqlite3.dylib` or `e_sqlite3.dll`, and t
 fetch it only after the front door runs. On Windows, the install also hard links
 `e_sqlite3.dll` next to `dg.exe` in the bin folder. If the library is missing or
 fails its check, the install prints one line and finishes, and the phone listener
-runs on Bun.
+runs on Bun. Running the installer again on an installed version that has a front
+door and no library fetches it again.
 
 ## Shell completion
 
