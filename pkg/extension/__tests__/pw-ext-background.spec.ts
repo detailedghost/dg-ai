@@ -3536,6 +3536,75 @@ describe("pw --ext agent ghost", () => {
 		expect(calls.at(-1)).toEqual([true, IDENTITY, "blue"]);
 	});
 
+	const isStepCall = (details: unknown) => {
+		const call = details as { func?: { name?: string }; args: unknown[] };
+		return call.func?.name === "pwExtGhost" && call.args.length === 4;
+	};
+	const ghostStepsByTab = (h: ReturnType<typeof harness>) => {
+		const last = new Map<number, unknown>();
+		for (const call of ghostCalls(h)) last.set(call.target.tabId, call.args[3]);
+		return last;
+	};
+
+	it("runs the verb when showing the step hangs", async () => {
+		const h = harness();
+		const script = h.fake.state.script;
+		h.fake.state.script = (details) => (isStepCall(details) ? new Promise(() => undefined) : script(details));
+		const outcome = await Promise.race([
+			h.run({ verb: "tabs", step: "Listing tabs" }),
+			new Promise((resolve) => setTimeout(() => resolve("hung"), 3000)),
+		]);
+		expect(outcome).toMatchObject({ ok: true });
+	});
+
+	it("runs the verb when showing the step fails", async () => {
+		const h = harness();
+		const script = h.fake.state.script;
+		h.fake.state.script = (details) => {
+			if (isStepCall(details)) throw new Error("tab is gone");
+			return script(details);
+		};
+		expect(await h.run({ verb: "tabs", step: "Listing tabs" })).toMatchObject({ ok: true });
+	});
+
+	it("clears the step from every tab it reached when the request opens a new tab", async () => {
+		const h = harness();
+		await h.run({ verb: "new", url: "https://example.test/", step: "Opening example.test" });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		const calls = ghostCalls(h).filter((call) => call.args.length === 4);
+		expect(calls.length).toBeGreaterThan(0);
+		for (const [tabId, step] of ghostStepsByTab(h)) expect([tabId, step]).toEqual([tabId, undefined]);
+	});
+
+	it("shows the newest step still running and clears the line only when none is left", async () => {
+		const h = harness();
+		const script = h.fake.state.script;
+		let release: () => void = () => undefined;
+		let hold: Promise<void> | undefined = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let blocked = false;
+		h.fake.state.script = async (details) => {
+			const call = details as { func?: { name?: string }; world?: string };
+			if (hold && call.func?.name !== "pwExtGhost" && call.world === undefined) {
+				blocked = true;
+				await hold;
+			}
+			return script(details);
+		};
+		const first = h.run({ verb: "snapshot", step: "First step" });
+		while (!blocked) await new Promise((resolve) => setTimeout(resolve, 1));
+		hold = undefined;
+		await h.run({ verb: "snapshot", step: "Second step" });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(ghostCalls(h).at(-1)?.args).toEqual([true, IDENTITY, "blue", "First step"]);
+
+		release();
+		await first;
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(ghostCalls(h).at(-1)?.args).toEqual([true, IDENTITY, "blue"]);
+	});
+
 	it("shows no step for a request without one", async () => {
 		const h = harness();
 		await h.run({ verb: "snapshot" });

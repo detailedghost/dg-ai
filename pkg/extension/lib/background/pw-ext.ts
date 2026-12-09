@@ -936,6 +936,7 @@ export function createPwExtHandler({
 
 	/** Drops what pw --ext remembers about a session that has ended. */
 	function forget(sessionId: string): void {
+		activeSteps.delete(sessionId);
 		for (const key of deniedThrough.keys()) if (key.startsWith(`${sessionId}\n`)) deniedThrough.delete(key);
 	}
 
@@ -1024,7 +1025,8 @@ export function createPwExtHandler({
 		}
 	}
 
-	const steps = new Map<string, string>();
+	type ActiveStep = { id: number; step: string; tabs: Set<number> };
+	const activeSteps = new Map<string, ActiveStep[]>();
 	const syncShim = (tabId: number, regrouped: boolean) =>
 		syncDialogShim({
 			browserApi: api,
@@ -1032,16 +1034,35 @@ export function createPwExtHandler({
 			tabId,
 			regrouped,
 			seal: sealFor,
-			step: (sessionId) => steps.get(sessionId),
+			step: (sessionId) => {
+				const running = activeSteps.get(sessionId) ?? [];
+				for (const entry of running) entry.tabs.add(tabId);
+				return running.at(-1)?.step;
+			},
 			...(lock ? { lock } : {}),
 		}).catch(() => undefined);
 
-	async function showStep(sessionId: string, step: string | undefined, tabId: number | undefined): Promise<void> {
-		if (step === undefined) steps.delete(sessionId);
-		else steps.set(sessionId, step);
-		const rows = await agentTabs.list({ sessionId }).catch(() => []);
-		const target = tabId ?? rows.find((row) => row.selected)?.tabId;
-		if (target !== undefined) await syncShim(target, false);
+	async function refreshSteps(sessionId: string, tabIds: Iterable<number>, aimedAt: number | "selected" | undefined): Promise<void> {
+		const targets = new Set(tabIds);
+		if (typeof aimedAt === "number") targets.add(aimedAt);
+		else if (aimedAt === "selected") {
+			const rows = await agentTabs.list({ sessionId });
+			const selected = rows.find((row) => row.selected)?.tabId;
+			if (selected !== undefined) targets.add(selected);
+		}
+		await Promise.all([...targets].map((tabId) => syncShim(tabId, false)));
+	}
+
+	function beginStep(sessionId: string, entry: ActiveStep, aimedAt?: number): void {
+		activeSteps.set(sessionId, [...(activeSteps.get(sessionId) ?? []), entry]);
+		void refreshSteps(sessionId, [], aimedAt ?? "selected").catch(() => undefined);
+	}
+
+	function endStep(sessionId: string, entry: ActiveStep): void {
+		const rest = (activeSteps.get(sessionId) ?? []).filter((other) => other !== entry);
+		if (rest.length === 0) activeSteps.delete(sessionId);
+		else activeSteps.set(sessionId, rest);
+		void refreshSteps(sessionId, entry.tabs, undefined).catch(() => undefined);
 	}
 
 	api.tabs.onUpdated.addListener((tabId, change) => {
@@ -3035,6 +3056,7 @@ export function createPwExtHandler({
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];
 		const verb = ++verbs;
+		const activeStep: ActiveStep | undefined = step === undefined ? undefined : { id: verb, step, tabs: new Set() };
 		const controller = new AbortController();
 		const relay = () => controller.abort();
 		signal?.addEventListener("abort", relay, { once: true });
@@ -3050,7 +3072,7 @@ export function createPwExtHandler({
 		const outcome = await (async (): Promise<PwExtResult> => {
 			try {
 				if (await isStopped(sessionId)) return STOPPED;
-				if (step !== undefined) await beforeDeadline(showStep(sessionId, step, request.tabId));
+				if (activeStep) beginStep(sessionId, activeStep, request.tabId);
 				const result = await Promise.race([execute(request, { ...context, phiSites }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return STOPPED;
 				return scrub(result, await held());
@@ -3068,7 +3090,7 @@ export function createPwExtHandler({
 			}
 		})();
 		signal?.removeEventListener("abort", relay);
-		if (step !== undefined && steps.get(sessionId) === step) void showStep(sessionId, undefined, request.tabId);
+		if (activeStep) endStep(sessionId, activeStep);
 		running.delete(run);
 		if (running.size === 0) live.delete(sessionId);
 		return isHalted(sessionId) ? STOPPED : outcome;

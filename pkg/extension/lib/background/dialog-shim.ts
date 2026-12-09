@@ -57,7 +57,7 @@ function inject(
 	args: [PwExtDialogAction & { seal?: boolean }, string?, number?],
 	agent?: { name: string; color: string; step: string },
 ) {
-	const ghost = api.scripting
+	void api.scripting
 		.executeScript({
 			target: { tabId },
 			func: pwExtGhost as never,
@@ -82,11 +82,10 @@ function inject(
 			func: pwExtNetwork as never,
 			args,
 		}),
-		ghost,
 	]);
 }
 
-/** Installs the dialog shim, the network hook and the agent ghost in an agent tab and removes them from a tab that stopped being one, on each load until the tab closes, so a page restored from the back-forward cache is covered too, also after a worker restart; a removed page never takes the shim again, and a mailbox, browser or private page is never touched. */
+/** Installs or removes the dialog shim, network hook and agent ghost on an agent tab. */
 export async function syncDialogShim({
 	browserApi: api,
 	storage,
@@ -103,7 +102,7 @@ export async function syncDialogShim({
 	lock?: AgentTabsLock;
 	/** True when the tab's session approved this site, so the network hook may keep sign-in headers. */
 	seal?: (tab: BrowserTab) => Promise<boolean>;
-	/** The step the session's request in flight shows in the ghost bubble. */
+	/** The step shown for the session's request in flight. */
 	step?: (sessionId: string) => string | undefined;
 }): Promise<void> {
 	const owned = async () => {
