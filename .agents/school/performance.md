@@ -15,3 +15,4 @@
 - [2026-11-25] Heap leak tests: `bun:jsc` heapStats after two `Bun.gc(true)`, median slope of the last 3 batches over 1500 B/iteration fails (`@dg/dg-daemon/heap-slope`). Single batches swing by 2 MB, so never gate on one.
 - [2026-11-25] The fake phone pool keeps every filter and relay list; use a recording-free pool in heap tests or the fixture looks like a listener leak. Listener id sets plateau at STRANGER_ID_LIMIT (10000), about 3.7 MB.
 - [2026-11-25] SessionRegistry keeps closed records for 10 minutes by design; a session churn probe grows until `reapExpired` runs.
+- [2026-12-08] NativeAOT front door RSS grows with linked code: with Dg.Phone rooted, `dg hooks run` idles at 10.97 MB (5.79 MB file-backed dg pages, 2.62 MB anonymous). `IlcDehydrate=false` is 1.6 MB worse, so keep dehydration; the cost falls only with less linked code.

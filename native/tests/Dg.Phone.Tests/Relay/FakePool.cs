@@ -1,0 +1,130 @@
+using Dg.Phone.Nostr;
+using Dg.Phone.Relay;
+
+namespace Dg.Phone.Tests.Relay;
+
+internal sealed class FakePool : IRelayPool
+{
+    private readonly List<Listener> _listeners = [];
+
+    public List<NostrEvent> Events { get; } = [];
+
+    public List<RelayFilter> Filters { get; } = [];
+
+    public List<IReadOnlyList<string>> Queried { get; } = [];
+
+    public List<IReadOnlyList<string>> Published { get; } = [];
+
+    public List<IReadOnlyList<string>> Closed { get; } = [];
+
+    public List<TimeSpan> Waits { get; } = [];
+
+    public int SubscriptionCloses { get; private set; }
+
+    public bool Deaf { get; set; }
+
+    public Func<string, NostrEvent, ValueTask<PublishAck>> Ack { get; set; } =
+        (_, _) => ValueTask.FromResult(new PublishAck(true));
+
+    public Func<
+        IReadOnlyList<string>,
+        RelayFilter,
+        CancellationToken,
+        ValueTask<IReadOnlyList<NostrEvent>>
+    >? OnQuery { get; set; }
+
+    public Func<Exception?>? PublishFault { get; set; }
+
+    public int LiveListeners => _listeners.Count;
+
+    public IRelaySubscription Subscribe(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        Action<NostrEvent> onEvent
+    )
+    {
+        Queried.Add(relays);
+        Filters.Add(filter);
+        var listener = new Listener(filter, onEvent);
+        _listeners.Add(listener);
+        return new Handle(this, listener);
+    }
+
+    public ValueTask<IReadOnlyList<NostrEvent>> QueryAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
+    )
+    {
+        Queried.Add(relays);
+        Filters.Add(filter);
+        Waits.Add(maxWait);
+        if (OnQuery is not null)
+            return OnQuery(relays, filter, cancellationToken);
+        List<NostrEvent> found = [];
+        foreach (var value in Events)
+        {
+            if (filter.Matches(value))
+                found.Add(value);
+        }
+        return ValueTask.FromResult<IReadOnlyList<NostrEvent>>(found);
+    }
+
+    public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
+        IReadOnlyList<string> relays,
+        NostrEvent value,
+        TimeSpan confirm,
+        CancellationToken cancellationToken
+    )
+    {
+        Published.Add(relays);
+        if (PublishFault?.Invoke() is { } fault)
+            throw fault;
+        List<PublishAck> acks = [];
+        foreach (var relay in relays)
+        {
+            var ack = await Ack(relay, value);
+            acks.Add(ack);
+            if (!ack.Accepted)
+                continue;
+            Events.Add(value);
+            if (Deaf)
+                continue;
+            foreach (var listener in _listeners.ToArray())
+            {
+                if (listener.Filter.Matches(value))
+                    listener.OnEvent(value);
+            }
+        }
+        return acks;
+    }
+
+    public void Close(IReadOnlyList<string> relays) => Closed.Add(relays);
+
+    public void Deliver(NostrEvent value)
+    {
+        foreach (var listener in _listeners.ToArray())
+        {
+            if (listener.Filter.Matches(value))
+                listener.OnEvent(value);
+        }
+    }
+
+    public void DeliverUnfiltered(NostrEvent value)
+    {
+        foreach (var listener in _listeners.ToArray())
+            listener.OnEvent(value);
+    }
+
+    private sealed record Listener(RelayFilter Filter, Action<NostrEvent> OnEvent);
+
+    private sealed class Handle(FakePool pool, Listener listener) : IRelaySubscription
+    {
+        public void Close()
+        {
+            if (pool._listeners.Remove(listener))
+                pool.SubscriptionCloses++;
+        }
+    }
+}

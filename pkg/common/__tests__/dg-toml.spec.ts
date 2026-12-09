@@ -359,6 +359,38 @@ describe("pw and front keys", () => {
 	});
 });
 
+describe("phone.native key", () => {
+	test("defaults to true and reads false from config.toml", () => {
+		expect(setting<boolean>("phone.native", { env })).toBe(true);
+		expect(readDgToml(env).phone.native).toBe(true);
+
+		writeFileSync(file, ["[phone]", "native = false", ""].join("\n"));
+
+		expect(readDgToml(env).phone.native).toBe(false);
+		expect(setting<boolean>("phone.native", { env })).toBe(false);
+	});
+
+	test("lets DG_PHONE_NATIVE beat config.toml", () => {
+		writeFileSync(file, ["[phone]", "native = true", ""].join("\n"));
+
+		expect(setting<boolean>("phone.native", { envVar: "DG_PHONE_NATIVE", env: { ...env, DG_PHONE_NATIVE: "0" } })).toBe(false);
+	});
+
+	test("rejects a phone.native that is not a boolean", () => {
+		writeFileSync(file, ["[phone]", 'native = "no"', ""].join("\n"));
+
+		expect(caught(() => readDgToml(env)).message).toBe(
+			`dg config: ${file}:2: phone.native must be a boolean, got "no". Next: run dg config edit, or dg config set phone.native <value>.`,
+		);
+	});
+
+	test("rejects an unknown key in the phone section", () => {
+		writeFileSync(file, ["[phone]", "speed = 1", ""].join("\n"));
+
+		expect(caught(() => readDgToml(env)).message).toContain("phone.speed is not a dg config key");
+	});
+});
+
 describe("plugins fail_closed", () => {
 	test("defaults to false and reads true from config.toml", () => {
 		writeFileSync(file, ["[plugins.foo]", "enabled = true", "[plugins.bar]", "fail_closed = true", ""].join("\n"));

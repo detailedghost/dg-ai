@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describeError } from "@dg/common";
 import { setting } from "@dg/common/node/dg-toml";
-import { expectedSha256, type PickedProgram, type ProgramEncoding, UA } from "../utils/lib";
+import { expectedSha256, type PickedProgram, type ProgramEncoding, sha256Hex, UA } from "../utils/lib";
 import { programExeName } from "./current";
 
 export type InstallLayout = { dg: string; dgCore: string };
@@ -19,6 +19,21 @@ export const frontDoorRid = (key: string): string =>
 
 /** The front door release asset for a Bun platform key: `dg-front-<rid>`, with `.exe` on Windows. */
 export const frontDoorAssetName = (key: string): string => `dg-front-${frontDoorRid(key)}${key.startsWith("windows-") ? ".exe" : ""}`;
+
+/** The SQLite library release asset for a Bun platform key: `dg-sqlite-<rid>.so`, `.dylib` or `.dll`. */
+export const sqliteAssetName = (key: string): string => {
+	const ext = key.startsWith("windows-") ? "dll" : key.startsWith("darwin-") ? "dylib" : "so";
+	return `dg-sqlite-${frontDoorRid(key)}.${ext}`;
+};
+
+/** The file name Microsoft.Data.Sqlite loads beside the front door. */
+export const sqliteLoadName = (platform: NodeJS.Platform): string =>
+	platform === "win32" ? "e_sqlite3.dll" : platform === "darwin" ? "libe_sqlite3.dylib" : "libe_sqlite3.so";
+
+export const sqliteUnlisted = (release: PickedProgram): string => `v${release.version} ships no SQLite library`;
+
+export const sqliteSkipped = (reason: string): string =>
+	`dg: the SQLite library was not installed (${reason.split("\n")[0]}); the phone listener runs on Bun`;
 
 /** Where one version keeps its files: `dg` is what runs, `dgCore` is the Bun program (the same file as `dg` with the front door off). */
 export function installLayout({
@@ -80,4 +95,20 @@ export async function pickFrontDoor(release: PickedProgram): Promise<PickedProgr
 		if (expectedSha256(sums, `${raw}.gz`)) return pick(`${raw}.gz`, "gzip");
 	}
 	return pick(raw, "raw");
+}
+
+/** The SQLite library of the release that `release` names, or undefined when SHA256SUMS lists none; nothing is downloaded without an entry, and a hash mismatch throws. */
+export async function fetchSqliteLibrary(release: PickedProgram): Promise<Uint8Array | undefined> {
+	const key = PROGRAM_ASSET.exec(release.assetName)?.[1];
+	if (!key) throw new Error(`${release.assetName} is not a dg program asset`);
+	const asset = sqliteAssetName(key);
+	const sums = await fetch(release.sumsUrl, { headers: UA });
+	if (!sums.ok) throw new Error(`SHA256SUMS answered HTTP ${sums.status}`);
+	const expected = expectedSha256(await sums.text(), asset);
+	if (!expected) return undefined;
+	const res = await fetch(new URL(asset, release.url).href, { headers: UA });
+	if (!res.ok) throw new Error(`${asset} download failed: HTTP ${res.status}`);
+	const bytes = new Uint8Array(await res.arrayBuffer());
+	if (sha256Hex(bytes) !== expected) throw new Error(`checksum mismatch for ${asset} in v${release.version}`);
+	return bytes;
 }

@@ -1,0 +1,427 @@
+{
+	"source": "createHookRunner from pkg/dg-agent/src/phone/hook.ts over a real PhoneDb, with a command that appends its stdin to a file; the phone root is replaced by @root@",
+	"root": "@root@",
+	"rows": [
+		{
+			"name": "direct-plain",
+			"contacts": [
+				{
+					"npub": "npub1alice",
+					"handle": "alice"
+				}
+			],
+			"threads": [],
+			"messages": [
+				{
+					"id": "m1",
+					"ts": 1799999900,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m1"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"m1\",\"ts\":1799999900,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m1\"}"
+			],
+			"unread": []
+		},
+		{
+			"name": "direct-unknown-contact",
+			"contacts": [],
+			"threads": [],
+			"messages": [
+				{
+					"id": "m1",
+					"ts": 1799999900,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m1"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"m1\",\"ts\":1799999900,\"from\":\"npub1alice\",\"handle\":\"\",\"text\":\"text of m1\"}"
+			],
+			"unread": []
+		},
+		{
+			"name": "direct-call",
+			"contacts": [
+				{
+					"npub": "npub1alice",
+					"handle": "alice"
+				}
+			],
+			"threads": [],
+			"messages": [
+				{
+					"id": "m1",
+					"ts": 1799999900,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "hello",
+					"call": 1
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"m1\",\"ts\":1799999900,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"hello\",\"call\":true}"
+			],
+			"unread": []
+		},
+		{
+			"name": "direct-ext-and-from-ext",
+			"contacts": [
+				{
+					"npub": "npub1alice",
+					"handle": "alice"
+				}
+			],
+			"threads": [],
+			"messages": [
+				{
+					"id": "m1",
+					"ts": 1799999900,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m1",
+					"ext": "build",
+					"peer_ext": "ci"
+				},
+				{
+					"id": "m2",
+					"ts": 1799999910,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m2",
+					"ext": "",
+					"peer_ext": ""
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"m1\",\"ts\":1799999900,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m1\",\"ext\":\"build\",\"from_ext\":\"ci\"}",
+				"{\"id\":\"m2\",\"ts\":1799999910,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m2\"}"
+			],
+			"unread": []
+		},
+		{
+			"name": "direct-with-file",
+			"contacts": [
+				{
+					"npub": "npub1alice",
+					"handle": "alice"
+				}
+			],
+			"threads": [],
+			"messages": [
+				{
+					"id": "m1",
+					"ts": 1799999900,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "[image]",
+					"file": "{\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"image/png\",\"size\":1234}"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"m1\",\"ts\":1799999900,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"[image]\",\"file\":{\"path\":\"@root@/files/abababababababababababababababababababababababababababababababab.png\",\"type\":\"image/png\",\"size\":1234,\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"untrusted\":true}}"
+			],
+			"unread": []
+		},
+		{
+			"name": "direct-file-json-rejected",
+			"contacts": [
+				{
+					"npub": "npub1alice",
+					"handle": "alice"
+				}
+			],
+			"threads": [],
+			"messages": [
+				{
+					"id": "m1",
+					"ts": 1799999900,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m1",
+					"file": "{\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"image/gif\",\"size\":1}"
+				},
+				{
+					"id": "m2",
+					"ts": 1799999910,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m2",
+					"file": "{\"sha256\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"type\":\"image/png\",\"size\":1}"
+				},
+				{
+					"id": "m3",
+					"ts": 1799999920,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m3",
+					"file": "{\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"image/png\",\"size\":1.5}"
+				},
+				{
+					"id": "m4",
+					"ts": 1799999930,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m4",
+					"file": "not json"
+				},
+				{
+					"id": "m5",
+					"ts": 1799999940,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m5",
+					"file": "{\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"image/jpeg\",\"size\":9}"
+				},
+				{
+					"id": "m6",
+					"ts": 1799999950,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of m6",
+					"file": "{\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"image/webp\",\"size\":0}"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"m1\",\"ts\":1799999900,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m1\"}",
+				"{\"id\":\"m2\",\"ts\":1799999910,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m2\"}",
+				"{\"id\":\"m3\",\"ts\":1799999920,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m3\"}",
+				"{\"id\":\"m4\",\"ts\":1799999930,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m4\"}",
+				"{\"id\":\"m5\",\"ts\":1799999940,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m5\",\"file\":{\"path\":\"@root@/files/abababababababababababababababababababababababababababababababab.jpg\",\"type\":\"image/jpeg\",\"size\":9,\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"untrusted\":true}}",
+				"{\"id\":\"m6\",\"ts\":1799999950,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of m6\",\"file\":{\"path\":\"@root@/files/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd.webp\",\"type\":\"image/webp\",\"size\":0,\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"untrusted\":true}}"
+			],
+			"unread": []
+		},
+		{
+			"name": "direct-escapes",
+			"contacts": [
+				{
+					"npub": "npub1alice",
+					"handle": "alice"
+				}
+			],
+			"threads": [],
+			"messages": [
+				{
+					"id": "m1",
+					"ts": 1799999900,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "quote \" backslash \\ newline \n tab \t bell \u0007 unicode é💩 sep    del "
+				},
+				{
+					"id": "m2",
+					"ts": 1799999910,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "<tag> & 'single' / slash"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"m1\",\"ts\":1799999900,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t bell \\u0007 unicode é💩 sep    del \"}",
+				"{\"id\":\"m2\",\"ts\":1799999910,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"<tag> & 'single' / slash\"}"
+			],
+			"unread": []
+		},
+		{
+			"name": "thread-known-sender",
+			"contacts": [
+				{
+					"npub": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+					"handle": "bob"
+				}
+			],
+			"threads": [
+				{
+					"id": "0123456789abcdef",
+					"handle": "#crew",
+					"subject": "crew"
+				}
+			],
+			"messages": [
+				{
+					"id": "t1",
+					"ts": 1799999900,
+					"sender": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+					"contact": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+					"text": "hi crew",
+					"thread_id": "0123456789abcdef"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"t1\",\"ts\":1799999900,\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"handle\":\"#crew\",\"sender\":\"+bob\",\"thread\":\"#crew\",\"text\":\"hi crew\",\"line\":\"[#crew] +bob: hi crew\"}"
+			],
+			"unread": []
+		},
+		{
+			"name": "thread-unknown-sender",
+			"contacts": [],
+			"threads": [
+				{
+					"id": "fedcba9876543210",
+					"handle": "#late",
+					"subject": "late"
+				}
+			],
+			"messages": [
+				{
+					"id": "t1",
+					"ts": 1799999900,
+					"sender": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+					"contact": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+					"text": "who am i",
+					"thread_id": "fedcba9876543210"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"t1\",\"ts\":1799999900,\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"handle\":\"#late\",\"sender\":\"npub1bobbobbobbo\",\"thread\":\"#late\",\"text\":\"who am i\",\"line\":\"[#late] npub1bobbobbobbo: who am i\"}"
+			],
+			"unread": []
+		},
+		{
+			"name": "thread-with-file-and-peer-ext",
+			"contacts": [
+				{
+					"npub": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+					"handle": "+bob"
+				}
+			],
+			"threads": [
+				{
+					"id": "0123456789abcdef",
+					"handle": "#crew",
+					"subject": "crew"
+				}
+			],
+			"messages": [
+				{
+					"id": "t1",
+					"ts": 1799999900,
+					"sender": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+					"contact": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+					"text": "[image]",
+					"thread_id": "0123456789abcdef",
+					"file": "{\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"image/png\",\"size\":1234}",
+					"peer_ext": "ci",
+					"ext": "ignored"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"t1\",\"ts\":1799999900,\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"handle\":\"#crew\",\"sender\":\"+bob\",\"thread\":\"#crew\",\"text\":\"[image]\",\"line\":\"[#crew] +bob: [image]\",\"file\":{\"path\":\"@root@/files/abababababababababababababababababababababababababababababababab.png\",\"type\":\"image/png\",\"size\":1234,\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"untrusted\":true},\"from_ext\":\"ci\"}"
+			],
+			"unread": []
+		},
+		{
+			"name": "oldest-first-ties-by-id",
+			"contacts": [
+				{
+					"npub": "npub1alice",
+					"handle": "alice"
+				}
+			],
+			"threads": [],
+			"messages": [
+				{
+					"id": "c",
+					"ts": 1799999950,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of c"
+				},
+				{
+					"id": "b",
+					"ts": 1799999950,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of b"
+				},
+				{
+					"id": "a",
+					"ts": 1799999960,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of a"
+				},
+				{
+					"id": "z",
+					"ts": 1799999940,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of z"
+				}
+			],
+			"imageFetch": [],
+			"payloads": [
+				"{\"id\":\"z\",\"ts\":1799999940,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of z\"}",
+				"{\"id\":\"b\",\"ts\":1799999950,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of b\"}",
+				"{\"id\":\"c\",\"ts\":1799999950,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of c\"}",
+				"{\"id\":\"a\",\"ts\":1799999960,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of a\"}"
+			],
+			"unread": []
+		},
+		{
+			"name": "skips-system-sender-out-direction-and-pending-image",
+			"contacts": [
+				{
+					"npub": "npub1alice",
+					"handle": "alice"
+				}
+			],
+			"threads": [],
+			"messages": [
+				{
+					"id": "sys",
+					"ts": 1799999900,
+					"sender": "phone",
+					"contact": "npub1alice",
+					"text": "text of sys"
+				},
+				{
+					"id": "sent",
+					"ts": 1799999900,
+					"sender": "npub1me",
+					"contact": "npub1alice",
+					"text": "text of sent",
+					"direction": "out"
+				},
+				{
+					"id": "pending",
+					"ts": 1799999900,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "[image pending]"
+				},
+				{
+					"id": "ready",
+					"ts": 1799999980,
+					"sender": "npub1alice",
+					"contact": "npub1alice",
+					"text": "text of ready"
+				}
+			],
+			"imageFetch": [
+				"pending"
+			],
+			"payloads": [
+				"{\"id\":\"ready\",\"ts\":1799999980,\"from\":\"npub1alice\",\"handle\":\"+alice\",\"text\":\"text of ready\"}"
+			],
+			"unread": [
+				"pending",
+				"sys"
+			]
+		}
+	]
+}

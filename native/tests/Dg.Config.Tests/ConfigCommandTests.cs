@@ -32,7 +32,7 @@ public sealed class ConfigCommandTests
 
         Assert.Equal(0, run.Exit);
         Assert.Equal(
-            "pw.mode = auto\npw.phi_sites = []\nfront.enabled = true\ninstall.cli_only = false\n"
+            "pw.mode = auto\npw.phi_sites = []\nfront.enabled = true\nphone.native = true\ninstall.cli_only = false\n"
                 + "ssms.allow_send = false\nssms.google.send_enabled = false\n",
             run.Stdout
         );
@@ -51,7 +51,7 @@ public sealed class ConfigCommandTests
         var run = home.Run("config", "list");
 
         Assert.Equal(
-            "pw.mode = ext\npw.phi_sites = [\"https://a.org\"]\nfront.enabled = true\ninstall.cli_only = false\n"
+            "pw.mode = ext\npw.phi_sites = [\"https://a.org\"]\nfront.enabled = true\nphone.native = true\ninstall.cli_only = false\n"
                 + "ssms.allow_send = false\nssms.google.send_enabled = false\n"
                 + "refs.default_repo = o/r\nrefs.aliases.app = o/app\n"
                 + "plugins.x.enabled = true\nplugins.x.fail_closed = false\nplugins.x.source = ./x\n",

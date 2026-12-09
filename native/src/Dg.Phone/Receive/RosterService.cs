@@ -1,0 +1,313 @@
+using Dg.Phone.Crypto;
+using Dg.Phone.Nostr;
+using Dg.Phone.Relay;
+using Dg.Phone.Store;
+
+namespace Dg.Phone.Receive;
+
+public sealed class RosterService
+{
+    public const string IgnoredNote = "phone: roster is off; ignoring a roster";
+
+    private readonly RosterOptions _options;
+    private readonly PhoneDb _db;
+    private readonly GiftWrapper _wrapper;
+    private bool _ignoredNoted;
+
+    public RosterService(RosterOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _options = options;
+        _db = options.Db;
+        _wrapper = new GiftWrapper(options.Time);
+    }
+
+    public async ValueTask<bool> SendAsync(
+        string npub,
+        RosterIntent intent,
+        bool force,
+        IReadOnlyList<RosterAgent>? agents,
+        string? hash,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!PhoneStore.ReadRosterOn(_db))
+            return false;
+        if (PhoneStore.FindContactByNpub(_db, npub) is not { } contact)
+            return false;
+        var roster = agents ?? await LocalRosterAsync(cancellationToken);
+        if (roster is null)
+            return false;
+        var rosterHash = hash ?? RosterDocument.Hash(roster);
+        if (!force && _db.ReadRosterSent(npub) == rosterHash)
+            return false;
+        if (await _options.Keys.LoadAsync(contact.KeyId, cancellationToken) is not { } loaded)
+            return false;
+        var relays = PhoneStore.ContactRelays(_db, npub);
+        if (relays.Count == 0)
+            return false;
+        var wrapped = _wrapper.WrapTagged(
+            new RumorDraft(
+                NostrKinds.Roster,
+                "",
+                [
+                    [RosterDocument.IntentTag, intent.ToTag()],
+                    [RosterDocument.BodyTag, RosterDocument.Serialize(roster)],
+                ]
+            ),
+            loaded.Secret,
+            NpubCodec.ToHex(npub)
+        );
+        var pool = _options.CreatePool();
+        try
+        {
+            var report = await RelayPublisher.PublishAsync(
+                pool,
+                relays,
+                wrapped,
+                new PublishOptions
+                {
+                    ConfirmMs = PublishConfirm.Resolve(
+                        _options.ConfirmEnv,
+                        PhoneStore.ReadPublishConfirm(_db)
+                    ),
+                },
+                _options.Time,
+                cancellationToken
+            );
+            if (!report.ShouldSaveOutgoing)
+                return false;
+            _db.WriteRosterSent(npub, rosterHash);
+            return true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _options.WriteErr?.Invoke("phone: roster was not sent");
+            return false;
+        }
+        finally
+        {
+            pool.Close(relays);
+        }
+    }
+
+    public async ValueTask HandleIncomingAsync(
+        ControlRumor control,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        if (!PhoneStore.ReadRosterOn(_db))
+        {
+            NoteIgnored();
+            return;
+        }
+        if (RosterDocument.FromControl(control) is not { } parsed)
+            return;
+        if (NpubCodec.TryFromHex(control.From) is not { } sender)
+            return;
+        var own = await OwnNpubsAsync(cancellationToken);
+        if (own.Contains(sender))
+            return;
+        var result = RosterApply.Apply(
+            _db,
+            sender,
+            parsed.Agents,
+            _options.Time.GetUtcNow().ToUnixTimeSeconds(),
+            own
+        );
+        if (result is ApplyRefused refused)
+        {
+            if (refused.Reason == "stranger")
+                _db.HoldRoster(
+                    sender,
+                    RosterDocument.Serialize(parsed.Agents),
+                    parsed.Intent.ToTag()
+                );
+            return;
+        }
+        if (parsed.Intent == RosterIntent.Offer)
+            await SendAsync(sender, RosterIntent.Reply, true, null, null, cancellationToken);
+    }
+
+    public async ValueTask AnnounceAsync(string npub, CancellationToken cancellationToken)
+    {
+        if (!PhoneStore.ReadRosterOn(_db))
+            return;
+        if (_db.TakeHeldRoster(npub) is { } held && RosterDocument.Parse(held.Body) is { } agents)
+        {
+            var own = await OwnNpubsAsync(cancellationToken);
+            var applied = RosterApply.Apply(
+                _db,
+                npub,
+                agents,
+                _options.Time.GetUtcNow().ToUnixTimeSeconds(),
+                own
+            );
+            if (applied is Applied && held.Intent == "offer")
+            {
+                await SendAsync(npub, RosterIntent.Reply, true, null, null, cancellationToken);
+                return;
+            }
+        }
+        await SendAsync(npub, RosterIntent.Offer, true, null, null, cancellationToken);
+    }
+
+    public async ValueTask SettleCaughtAsync(
+        IReadOnlyList<ControlRumor> controls,
+        IReadOnlyList<string> newContacts,
+        CancellationToken cancellationToken
+    )
+    {
+        HashSet<string> answered = new(StringComparer.Ordinal);
+        foreach (var control in controls)
+        {
+            if (control.Kind != NostrKinds.Roster)
+                continue;
+            await HandleIncomingAsync(control, cancellationToken);
+            if (NpubCodec.TryFromHex(control.From) is { } sender)
+                answered.Add(sender);
+        }
+        foreach (var npub in newContacts)
+        {
+            if (!answered.Contains(npub))
+                await AnnounceAsync(npub, cancellationToken);
+        }
+    }
+
+    public async ValueTask<int> FlushPushAsync(CancellationToken cancellationToken)
+    {
+        if (!PhoneStore.ReadRosterOn(_db))
+            return 0;
+        await SyncIdentitiesAsync(cancellationToken);
+        if (await LocalRosterAsync(cancellationToken) is not { } agents)
+            return 0;
+        var hash = RosterDocument.Hash(agents);
+        List<string> peers = [];
+        Dictionary<string, string> sent = new(StringComparer.Ordinal);
+        foreach (var contact in PhoneStore.ListContacts(_db))
+        {
+            if (contact.Via == "roster")
+                continue;
+            peers.Add(contact.Npub);
+            if (_db.ReadRosterSent(contact.Npub) is { } value)
+                sent[contact.Npub] = value;
+        }
+        var plan = RosterFlush.Plan(
+            new RosterFlushInput(
+                _options.Time.GetUtcNow().ToUnixTimeSeconds(),
+                hash,
+                agents.Count,
+                peers,
+                sent,
+                PushState.FromJson(_db.GetJson(PushState.Setting))
+            )
+        );
+        _db.SetJson(PushState.Setting, plan.State.ToJson());
+        var delivered = 0;
+        foreach (var npub in plan.Send)
+        {
+            if (await SendAsync(npub, RosterIntent.Update, false, agents, hash, cancellationToken))
+                delivered++;
+        }
+        return delivered;
+    }
+
+    public async ValueTask SyncIdentitiesAsync(CancellationToken cancellationToken)
+    {
+        if (_options.Discovery is not { } discovery || _options.EnsureKey is not { } ensure)
+            return;
+        var found = AgentNames.ForRoster(discovery.Discover(), RosterDocument.Limit, Now());
+        HashSet<string> wanted = new(StringComparer.Ordinal);
+        foreach (var agent in found)
+            wanted.Add(agent.Handle);
+        HashSet<string> have = new(StringComparer.Ordinal);
+        foreach (var row in _db.ListIdentities())
+            have.Add(row.Handle);
+        List<DiscoveredAgent> missing = [];
+        foreach (var agent in found)
+        {
+            if (!have.Contains(agent.Handle))
+                missing.Add(agent);
+        }
+        var stored = have.Count;
+        if (stored + missing.Count > RosterDocument.HardCap)
+        {
+            foreach (var handle in _db.IdentityHandlesByAge())
+            {
+                if (stored + missing.Count <= RosterDocument.HardCap)
+                    break;
+                if (wanted.Contains(handle))
+                    continue;
+                _db.RemoveIdentity(handle);
+                have.Remove(handle);
+                stored--;
+            }
+        }
+        foreach (var agent in missing)
+        {
+            if (stored >= RosterDocument.HardCap)
+                break;
+            var keyId = $"agent-{agent.Handle}";
+            await ensure(keyId, cancellationToken);
+            _db.PutIdentity(agent.Handle, keyId, agent.Runtime);
+            have.Add(agent.Handle);
+            stored++;
+        }
+    }
+
+    public async ValueTask<List<RosterAgent>?> LocalRosterAsync(CancellationToken cancellationToken)
+    {
+        if (_options.Discovery is not { } discovery)
+            return null;
+        HashSet<string> wanted = new(StringComparer.Ordinal);
+        foreach (
+            var agent in AgentNames.ForRoster(discovery.Discover(), RosterDocument.Limit, Now())
+        )
+            wanted.Add(agent.Handle);
+        List<RosterAgent> agents = [];
+        foreach (var row in _db.ListIdentities())
+        {
+            if (!wanted.Contains(row.Handle) || !HandleRules.IsHandle(row.Handle))
+                continue;
+            if (await _options.Keys.LoadAsync(row.KeyId, cancellationToken) is not { } loaded)
+                continue;
+            agents.Add(
+                new RosterAgent(
+                    row.Handle,
+                    Nip19.EncodeNpub(Schnorr.GetPublicKey(loaded.Secret)),
+                    AgentRuntimes.Known(row.Runtime)
+                )
+            );
+        }
+        var canonical = RosterDocument.Canonical(agents);
+        return canonical.Count > RosterDocument.Limit
+            ? canonical.GetRange(0, RosterDocument.Limit)
+            : canonical;
+    }
+
+    private long Now() => _options.Time.GetUtcNow().ToUnixTimeSeconds();
+
+    private void NoteIgnored()
+    {
+        if (_ignoredNoted)
+            return;
+        _ignoredNoted = true;
+        _options.Debug?.Invoke(IgnoredNote);
+    }
+
+    private async ValueTask<HashSet<string>> OwnNpubsAsync(CancellationToken cancellationToken)
+    {
+        HashSet<string> own = new(StringComparer.Ordinal);
+        foreach (var id in _db.ListKeyIds())
+        {
+            try
+            {
+                if (await _options.Keys.LoadAsync(id, cancellationToken) is { } loaded)
+                    own.Add(Nip19.EncodeNpub(Schnorr.GetPublicKey(loaded.Secret)));
+            }
+            catch (Exception e) when (e is not OperationCanceledException) { }
+        }
+        return own;
+    }
+}

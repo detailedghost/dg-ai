@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { checkFallbacks, measureListener } from "./native-listener-ram";
 import { quantile } from "./ram-budget/judge";
 
 type FrontCase = { name: string; args: string[]; expect: RegExp; stdin?: string };
@@ -12,6 +13,7 @@ type Measurement = { peakRssBytes?: number; p50Ms: number };
 type Budget = Record<string, Partial<Measurement>>;
 
 const ROOT = resolve(import.meta.dir, "..");
+const LISTENER_RUNS = 15;
 const PLACEHOLDER_OUTPUT = "dg";
 const MARKER = "dg-measure";
 const HELPER_SOURCE = `#include <stdio.h>
@@ -201,6 +203,26 @@ if (import.meta.main) {
 	try {
 		const env = fencedEnv(root);
 		const helper = buildHelper(root);
+		const listener = await measureListener({
+			bin,
+			root,
+			env,
+			helper,
+			runs: Math.min(runs, LISTENER_RUNS),
+			marker: MARKER,
+			rssUnitBytes: RSS_UNIT_BYTES,
+		});
+		if (listener) {
+			measured.listener = listener;
+			console.log(`listener: peak RSS ${listener.peakRssBytes ?? "not measured"} B, ready p50 ${listener.p50Ms} ms`);
+		} else if (process.platform !== "win32") {
+			console.error("FAIL listener: the listener did not start, serve the stub relay, or stop cleanly");
+			unsupported++;
+		}
+		for (const failure of process.platform === "win32" ? [] : await checkFallbacks({ bin, root, env })) {
+			console.error(`FAIL listener fallback ${failure}`);
+			unsupported++;
+		}
 		for (const c of CASES) {
 			const result = await measureCase(bin, c, runs, root, env, helper);
 			if (!result) {

@@ -1,0 +1,70 @@
+{
+	"source": "the AES-256-GCM steps of storeVaultItem in pkg/dg-agent/src/phone/vault.ts replayed with a fixed key, nonce and row; aad is id, sender and expires_at joined by newlines",
+	"rows": [
+		{
+			"name": "text",
+			"key": "7c6640366f3da25b29046a0c28097956af557bed7712625366718a86b3eb99e6",
+			"nonce": "3f082dd21769a9cfd32ffc0c",
+			"row": {
+				"id": "fc57906c18beccdf077afb463583da5f",
+				"sender": "npub1vaultsender",
+				"expires_at": 1800086400
+			},
+			"plain": "6c616220726573756c743a20706f7461737369756d20342e3120c3a9f09f92a9",
+			"type": "text/plain",
+			"sealed": "3f082dd21769a9cfd32ffc0cc311b23c109afc478c45696f4afbede21ce2ffccd289c888c94dd3895e021ea6d3fb43d7decd22bc0b1578425e87fd54"
+		},
+		{
+			"name": "empty",
+			"key": "359ba4559503615bbe4f5b73723dd67810b31cd8f743283b8464ee567b845d09",
+			"nonce": "1122f1b06b9976d2ba782757",
+			"row": {
+				"id": "e95daf9a8c7d04528311dc41c602d32b",
+				"sender": "npub1vaultsender",
+				"expires_at": 1800086400
+			},
+			"plain": "",
+			"type": "text/plain",
+			"sealed": "1122f1b06b9976d2ba782757fad7fd2ed8b93a530324304ca26d4133"
+		},
+		{
+			"name": "png",
+			"key": "0cacd1db6c777c1e14978ab09ad6f03100de1a7890745daf4768521172dc8150",
+			"nonce": "8188cd7895b750beaa640fda",
+			"row": {
+				"id": "67fe1bfe747e63bd4c654389a4d33342",
+				"sender": "npub1vaultsender",
+				"expires_at": 1800086400
+			},
+			"plain": "89504e470d0a1a0a0000000d4948445200000002000000020802000000000000000000000649444154706978656c73000000000000000049454e4400000000",
+			"type": "image/png",
+			"sealed": "8188cd7895b750beaa640fda9a0b8d60773464371f4e3b64edf1b854e70bf60c9ecb85cb9f613c92c1598f92b436467b52cc11fb5093b6c3fe1eaed20f3d3f7211e8fbbd2231540c27fd777f581fa7d0c56204a75fdb37a09d2910"
+		},
+		{
+			"name": "binary",
+			"key": "ae3c9bfd26067561249d767304ce73097290e653b725056d2f7fec2aed6e1f39",
+			"nonce": "fb0453210114f125239cd277",
+			"row": {
+				"id": "0a71896b383de4705a3571877bd79ece",
+				"sender": "npub1vaultsender",
+				"expires_at": 1800086400
+			},
+			"plain": "fffe0080",
+			"type": "application/octet-stream",
+			"sealed": "fb0453210114f125239cd277132763ee983a1b5b712b37182b0026a06a7c4e28"
+		},
+		{
+			"name": "jpeg",
+			"key": "12a8d3e83aac9b82f4ce3f45879b23b6b76f7f5f9623785fa2204de1de3955d9",
+			"nonce": "63695e76854d76046e64aa36",
+			"row": {
+				"id": "bd3ff57b91e89921c07cbd817e0a3e95",
+				"sender": "npub1vaultsender",
+				"expires_at": 1800086400
+			},
+			"plain": "ffd8ffe000104a46494600010100000100010000ffc0000b080002000201011100ffda00027363616effd9",
+			"type": "image/jpeg",
+			"sealed": "63695e76854d76046e64aa36eb515be6ce56e1f3cda0c98a73f460dc34f07aa751a3fd0e3f4fb6617e03cb43d1d1ed260a09112fa4f729700b4d76f21f49668439c356734302b5"
+		}
+	]
+}

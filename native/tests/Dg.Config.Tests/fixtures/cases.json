@@ -3,6 +3,8 @@
 	{ "name": "get-pw-mode-ext", "toml": "[pw]\nmode = \"ext\"\n", "argv": ["config", "get", "pw.mode"] },
 	{ "name": "get-front-enabled-default", "argv": ["config", "get", "front.enabled"] },
 	{ "name": "get-front-enabled-false", "toml": "[front]\nenabled = false\n", "argv": ["config", "get", "front.enabled"] },
+	{ "name": "get-phone-native-default", "argv": ["config", "get", "phone.native"] },
+	{ "name": "get-phone-native-false", "toml": "[phone]\nnative = false\n", "argv": ["config", "get", "phone.native"] },
 	{ "name": "get-cli-only-default", "argv": ["config", "get", "install.cli_only"] },
 	{ "name": "get-cli-only-true", "toml": "[install]\ncli_only = true\n", "argv": ["config", "get", "install.cli_only"] },
 	{ "name": "get-allow-send-default", "argv": ["config", "get", "ssms.allow_send"] },

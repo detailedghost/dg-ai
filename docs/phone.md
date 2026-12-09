@@ -260,6 +260,37 @@ rest of that run; the next listener start, and the listener's own
 30-minute sweep, each give it one more try. A message is never delivered
 twice on success.
 
+### The native listener
+
+`dg agent phone listen` runs as C# NativeAOT code when none of the fallback conditions below holds.
+It holds about 22 MB of RSS, where the Bun listener holds 43 to 55 MB. Roster exchange is on by default
+and agent discovery is not ported, so a default install runs the Bun listener. `dg phone roster off`
+removes that condition. The native listener reads and writes the same
+`phone.db`, pid file, vault files and `--on-message` hook contract as the Bun
+listener, so you can switch between them at any time.
+
+Like the Bun listener, the native listener makes this week's and next week's vault key, and deletes expired ones,
+through a dg session: `DG_SESSION_ID`, else the one session registered for its working directory. It looks the
+session up again each time, so a session that starts later is used. With no session it only reads keys.
+
+A sweep that fails, for example on a locked `phone.db`, writes `phone: sweep failed: <reason>` to stderr and the
+next sweep runs 30 minutes later. The Bun listener exits on that error.
+
+To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` in
+`config.toml`, or set `DG_FRONT=0`. The env var wins over the config key.
+
+`dg` also falls back to the Bun listener, with no message, when any of these holds:
+
+- `phone.db` is missing, is not schema version 10, or the `libe_sqlite3` library next to `dg` does not load. A missing `phone.db` includes the state where a legacy phone-friend directory still waits for conversion; [Migration](#migration-and-the-phone-friend-alias) converts it, then the native listener can run.
+- The number key is missing, is kept in a file, or cannot be read through the daemon grant.
+- Roster exchange is on, which is the default. Agent discovery is not ported yet.
+- Another live listener already has a pid file.
+- The arguments are anything but `--on-message <exe> [args...]`, `--on-message-timeout <seconds>` and `--dg-home <dir>`, or the timeout is longer than 2147483 seconds.
+- The `libe_sqlite3` library is missing beside `dg`. A release install gets it from `dg-sqlite-<rid>`; an install that could not fetch or verify it, an install from a release older than that asset, and `DG_FRONT=0` have none.
+
+`bun scripts/native-ram-budget.ts --dg <dg>` measures the listener against a stub
+daemon and a stub relay, next to the front door cases.
+
 Session push — a Claude Code session receiving messages directly into its
 own messaging socket — is **not supported**. The live spike behind this
 redesign posted both as an own-child sender and as a non-child sender, with

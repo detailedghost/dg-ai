@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dg.Phone.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="NBitcoin.Secp256k1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Dg.Core/Dg.Core.csproj" />
+  </ItemGroup>
+</Project>

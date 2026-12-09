@@ -6,6 +6,9 @@ on:
     paths:
       - native/**
       - scripts/native-*.ts
+      - scripts/phone-*.ts
+      - pkg/common/fixtures/phone/**
+      - pkg/dg-agent/src/phone/**
       - pkg/skills-cli/src/completion/**
       - .github/workflows/native.yml
   workflow_dispatch:
@@ -67,7 +70,11 @@ jobs:
       - name: Generate the completion copy
         run: bun scripts/native-completion.ts
 
-      - name: Run the native tests
+      - name: Check that the phone fixtures still match what the Bun listener writes
+        if: matrix.rid == 'linux-x64'
+        run: bun scripts/phone-fixtures.ts --check
+
+      - name: Run the native tests, including the phone listener tests
         working-directory: native
         run: dotnet test --solution Dg.slnx -c Release
 
@@ -135,7 +142,7 @@ jobs:
           dotnet run --project native/tools/Dg.SizeReport -c Release -- --mstat "$mstat" --json > "native-measurements/native-size-report-${RID}.json"
           cat "native-measurements/native-${RID}.json"
 
-      - name: Measure peak memory and latency of the front door cases
+      - name: Measure peak memory and latency of the front door and listener cases
         run: >
           bun scripts/native-ram-budget.ts
           --dg native/publish/${{ matrix.rid }}/dg${{ runner.os == 'Windows' && '.exe' || '' }}
@@ -169,13 +176,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload the binary
+      - name: Upload the binary and its SQLite library
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-dg-${{ matrix.rid }}
           path: |
             native/publish/${{ matrix.rid }}/dg
             native/publish/${{ matrix.rid }}/dg.exe
+            native/publish/${{ matrix.rid }}/*e_sqlite3*
           if-no-files-found: error
           retention-days: 7
 

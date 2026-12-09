@@ -1,0 +1,221 @@
+{
+	"source": "livenessDelayMs from pkg/dg-agent/src/phone/listener.ts",
+	"rows": [
+		{
+			"random": -2,
+			"min": 0,
+			"max": 1,
+			"delay": 0
+		},
+		{
+			"random": 0,
+			"min": 0,
+			"max": 1,
+			"delay": 0
+		},
+		{
+			"random": 0.1,
+			"min": 0,
+			"max": 1,
+			"delay": 0
+		},
+		{
+			"random": 0.3333333333333333,
+			"min": 0,
+			"max": 1,
+			"delay": 0
+		},
+		{
+			"random": 0.5,
+			"min": 0,
+			"max": 1,
+			"delay": 1
+		},
+		{
+			"random": 0.75,
+			"min": 0,
+			"max": 1,
+			"delay": 1
+		},
+		{
+			"random": 0.999999,
+			"min": 0,
+			"max": 1,
+			"delay": 1
+		},
+		{
+			"random": 1,
+			"min": 0,
+			"max": 1,
+			"delay": 1
+		},
+		{
+			"random": 4,
+			"min": 0,
+			"max": 1,
+			"delay": 1
+		},
+		{
+			"random": -2,
+			"min": 0,
+			"max": 3,
+			"delay": 0
+		},
+		{
+			"random": 0,
+			"min": 0,
+			"max": 3,
+			"delay": 0
+		},
+		{
+			"random": 0.1,
+			"min": 0,
+			"max": 3,
+			"delay": 0
+		},
+		{
+			"random": 0.3333333333333333,
+			"min": 0,
+			"max": 3,
+			"delay": 1
+		},
+		{
+			"random": 0.5,
+			"min": 0,
+			"max": 3,
+			"delay": 2
+		},
+		{
+			"random": 0.75,
+			"min": 0,
+			"max": 3,
+			"delay": 2
+		},
+		{
+			"random": 0.999999,
+			"min": 0,
+			"max": 3,
+			"delay": 3
+		},
+		{
+			"random": 1,
+			"min": 0,
+			"max": 3,
+			"delay": 3
+		},
+		{
+			"random": 4,
+			"min": 0,
+			"max": 3,
+			"delay": 3
+		},
+		{
+			"random": -2,
+			"min": 10,
+			"max": 15,
+			"delay": 10
+		},
+		{
+			"random": 0,
+			"min": 10,
+			"max": 15,
+			"delay": 10
+		},
+		{
+			"random": 0.1,
+			"min": 10,
+			"max": 15,
+			"delay": 11
+		},
+		{
+			"random": 0.3333333333333333,
+			"min": 10,
+			"max": 15,
+			"delay": 12
+		},
+		{
+			"random": 0.5,
+			"min": 10,
+			"max": 15,
+			"delay": 13
+		},
+		{
+			"random": 0.75,
+			"min": 10,
+			"max": 15,
+			"delay": 14
+		},
+		{
+			"random": 0.999999,
+			"min": 10,
+			"max": 15,
+			"delay": 15
+		},
+		{
+			"random": 1,
+			"min": 10,
+			"max": 15,
+			"delay": 15
+		},
+		{
+			"random": 4,
+			"min": 10,
+			"max": 15,
+			"delay": 15
+		},
+		{
+			"random": -2,
+			"min": 120000,
+			"max": 300000,
+			"delay": 120000
+		},
+		{
+			"random": 0,
+			"min": 120000,
+			"max": 300000,
+			"delay": 120000
+		},
+		{
+			"random": 0.1,
+			"min": 120000,
+			"max": 300000,
+			"delay": 138000
+		},
+		{
+			"random": 0.3333333333333333,
+			"min": 120000,
+			"max": 300000,
+			"delay": 180000
+		},
+		{
+			"random": 0.5,
+			"min": 120000,
+			"max": 300000,
+			"delay": 210000
+		},
+		{
+			"random": 0.75,
+			"min": 120000,
+			"max": 300000,
+			"delay": 255000
+		},
+		{
+			"random": 0.999999,
+			"min": 120000,
+			"max": 300000,
+			"delay": 300000
+		},
+		{
+			"random": 1,
+			"min": 120000,
+			"max": 300000,
+			"delay": 300000
+		},
+		{
+			"random": 4,
+			"min": 120000,
+			"max": 300000,
+			"delay": 300000
+		}
+	]
+}

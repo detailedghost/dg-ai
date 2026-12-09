@@ -1,14 +1,18 @@
 {
 	"version": {
-		"peakRssBytes": 7280026,
-		"p50Ms": 5.39
+		"peakRssBytes": 11400000,
+		"p50Ms": 9
 	},
 	"completion": {
-		"peakRssBytes": 7625318,
-		"p50Ms": 5.91
+		"peakRssBytes": 11700000,
+		"p50Ms": 9.5
 	},
 	"hooks": {
-		"peakRssBytes": 7481549,
-		"p50Ms": 6.71
+		"peakRssBytes": 12000000,
+		"p50Ms": 11
+	},
+	"listener": {
+		"peakRssBytes": 24500000,
+		"p50Ms": 120
 	}
 }

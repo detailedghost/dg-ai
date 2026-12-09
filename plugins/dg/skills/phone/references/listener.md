@@ -51,6 +51,10 @@ with `call: true` on it, so you are told about it the same way — this is
 your signal that the card may have leaked; rotate it if the contact is not
 one you expected.
 
+## Native listener
+
+`dg agent phone listen` runs as native C# by default, with the same `phone.db`, hook JSON, and log lines. `DG_PHONE_NATIVE=0` or `[phone] native = false` runs the Bun listener. It falls back to Bun on its own when `phone.db` is missing (a legacy phone-friend conversion pending) or not schema 10, or when roster is on, the number key is not in the credential store, or another listener runs. Commands do not change. Details: `docs/phone.md`.
+
 ## Check messages from Claude Code
 
 Claude Code sessions do not receive a push: the live spike behind this

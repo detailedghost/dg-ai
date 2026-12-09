@@ -5,6 +5,7 @@
     <Project Path="src/Dg.Config/Dg.Config.csproj" />
     <Project Path="src/Dg.Core/Dg.Core.csproj" />
     <Project Path="src/Dg.Hooks/Dg.Hooks.csproj" />
+    <Project Path="src/Dg.Phone/Dg.Phone.csproj" />
     <Project Path="src/Dg.Plugins/Dg.Plugins.csproj" />
     <Project Path="src/Dg.Routing/Dg.Routing.csproj" />
   </Folder>
@@ -14,6 +15,7 @@
     <Project Path="tests/Dg.Core.Tests/Dg.Core.Tests.csproj" />
     <Project Path="tests/Dg.Hooks.Tests/Dg.Hooks.Tests.csproj" />
     <Project Path="tests/Dg.Parity.Tests/Dg.Parity.Tests.csproj" />
+    <Project Path="tests/Dg.Phone.Tests/Dg.Phone.Tests.csproj" />
     <Project Path="tests/Dg.Plugins.Tests/Dg.Plugins.Tests.csproj" />
     <Project Path="tests/Dg.Routing.Tests/Dg.Routing.Tests.csproj" />
   </Folder>

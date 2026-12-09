@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Using Include="Dg.Phone.Crypto" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Dg.Phone/Dg.Phone.csproj" />
+  </ItemGroup>
+</Project>

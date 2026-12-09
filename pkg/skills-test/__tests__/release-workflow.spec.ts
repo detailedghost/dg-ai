@@ -836,6 +836,14 @@ const FRONT_ASSETS = [
 	"dg-front-win-x64.exe",
 	"dg-front-win-arm64.exe",
 ];
+const SQLITE_ASSETS = [
+	"dg-sqlite-linux-x64.so",
+	"dg-sqlite-linux-arm64.so",
+	"dg-sqlite-osx-x64.dylib",
+	"dg-sqlite-osx-arm64.dylib",
+	"dg-sqlite-win-x64.dll",
+	"dg-sqlite-win-arm64.dll",
+];
 const COMPANION_ASSETS = ["dg-pw-<v>.tar.zst", "dg-db-<v>.tar.zst"];
 const COMPRESSED_ASSETS = [...COMPILED_ASSETS, ...FRONT_ASSETS].flatMap((name) => [`${name}.zst`, `${name}.gz`]);
 const DOCUMENTED_ASSETS = [
@@ -851,15 +859,24 @@ const DOCUMENTED_ASSETS = [
 	...COMPANION_ASSETS,
 	...COMPILED_ASSETS,
 	...FRONT_ASSETS,
+	...SQLITE_ASSETS,
 	...COMPRESSED_ASSETS,
 ];
 
 function frontUploads(): string[] {
 	const job = workflow.jobs["build-front"] as WorkflowJob;
 	const upload = (job.steps ?? []).find((s) => s.uses?.startsWith("actions/upload-artifact@"));
-	const path = String(upload?.with?.path ?? "");
-	return (job.strategy?.matrix?.include ?? []).map((entry) =>
-		(path.replaceAll("${{ matrix.rid }}", entry.rid ?? "").replaceAll("${{ matrix.ext }}", entry.ext ?? "").split("/").pop() ?? ""),
+	const lines = String(upload?.with?.path ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+	return (job.strategy?.matrix?.include ?? []).flatMap((entry) =>
+		lines.map(
+			(line) =>
+				line
+					.replaceAll("${{ matrix.rid }}", entry.rid ?? "")
+					.replaceAll("${{ matrix.ext }}", entry.ext ?? "")
+					.replaceAll("${{ matrix.sqlite_ext }}", String(entry.sqlite_ext ?? ""))
+					.split("/")
+					.pop() ?? "",
+		),
 	);
 }
 
@@ -1016,7 +1033,46 @@ describe("the release builds the C# front door on six native runners", () => {
 		expect(check?.run).toContain('"front/dg-front-${RID}${EXT}"');
 		expect(check?.run).toContain('[ "$reported" != "$VERSION" ]');
 		expect(check?.run).toContain("exit 1");
-		expect(frontUploads().sort()).toEqual([...FRONT_ASSETS].sort());
+		expect(frontUploads().sort()).toEqual([...FRONT_ASSETS, ...SQLITE_ASSETS].sort());
+	});
+
+	test("it copies the SQLite library of each RID next to the front door under dg-sqlite-<rid>.<ext>", () => {
+		const entries = buildFront.strategy?.matrix?.include ?? [];
+		const copy = frontSteps.find((s) => s.name === "Name the SQLite library asset");
+
+		expect(copy?.run).toContain('cp "native/publish/${RID}/${SQLITE}" "front/dg-sqlite-${RID}.${SQLITE_EXT}"');
+		expect(buildFront.env?.SQLITE).toBe("${{ matrix.sqlite }}");
+		expect(buildFront.env?.SQLITE_EXT).toBe("${{ matrix.sqlite_ext }}");
+		expect(entries.map((entry) => [entry.rid, entry.sqlite])).toEqual([
+			["linux-x64", "libe_sqlite3.so"],
+			["linux-arm64", "libe_sqlite3.so"],
+			["win-x64", "e_sqlite3.dll"],
+			["win-arm64", "e_sqlite3.dll"],
+			["osx-x64", "libe_sqlite3.dylib"],
+			["osx-arm64", "libe_sqlite3.dylib"],
+		]);
+	});
+
+	test("the library is not compressed, and SHA256SUMS is written over everything in dist", () => {
+		const compress = step("Compress the compiled dg assets").run ?? "";
+		const sums = step(STEP.assets).run ?? "";
+
+		expect(compress).not.toContain("dg-sqlite");
+		expect(sums).toContain("sha256sum -- * > SHA256SUMS");
+	});
+
+	test("a release smoke runs the native phone listener from the packaged layout before the release job can start", () => {
+		const names = frontSteps.map((s) => s.name);
+		const smoke = frontSteps.find((s) => s.name === "Smoke the native phone listener from the packaged layout");
+		const command = (smoke?.run ?? "").replace(/\s+/g, " ");
+
+		expect(command).toContain("bun scripts/native-phone-smoke.ts");
+		expect(command).toContain('--front "front/dg-front-${RID}${EXT}"');
+		expect(command).toContain('--sqlite "front/dg-sqlite-${RID}.${SQLITE_EXT}"');
+		expect(command).toContain('--version "$VERSION"');
+		expect(names.indexOf(smoke?.name)).toBeGreaterThan(names.indexOf("Name the SQLite library asset"));
+		expect(frontSteps.findIndex((s) => s.uses?.startsWith("actions/upload-artifact@"))).toBeGreaterThan(frontSteps.indexOf(smoke as WorkflowStep));
+		expect(jobNeeds(releaseJob)).toContain("build-front");
 	});
 
 	test("the release job waits for the front doors and compresses each one with zstd and gzip", () => {
@@ -1050,6 +1106,8 @@ describe("the release builds the C# front door on six native runners", () => {
 		expect(downloads).toContain("front-door-${{ matrix.front }}");
 		expect(runs).toContain("dg-core");
 		expect(runs).toContain("DG_FRONT=0");
+		expect(runs).toContain("DG_PHONE_NATIVE=0");
+		expect(runs).toContain("agent phone listen --help");
 		expect(smoke.strategy?.matrix?.include?.map((entry) => entry.front).sort()).toEqual([...FRONT_RIDS].sort());
 	});
 });

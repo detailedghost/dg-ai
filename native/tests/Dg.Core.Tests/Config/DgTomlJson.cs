@@ -11,6 +11,7 @@ internal static class DgTomlJson
         builder.Append("\"pw\":{\"mode\":").Append(TomlJson.Stringify(toml.PwMode.Wire()));
         builder.Append(",\"phi_sites\":").Append(TomlJson.Stringify(toml.PwPhiSites)).Append("},");
         builder.Append("\"front\":{\"enabled\":").Append(TomlJson.Stringify(toml.FrontEnabled)).Append("},");
+        builder.Append("\"phone\":{\"native\":").Append(TomlJson.Stringify(toml.PhoneNative)).Append("},");
         builder.Append("\"hooks\":{");
         Join(builder, toml.Hooks, (b, hook) => Strings(b, hook));
         builder.Append("},\"install\":{\"cli_only\":").Append(TomlJson.Stringify(toml.InstallCliOnly)).Append("},");

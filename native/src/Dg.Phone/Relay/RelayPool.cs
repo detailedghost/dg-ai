@@ -1,0 +1,232 @@
+using Dg.Phone.Nostr;
+
+namespace Dg.Phone.Relay;
+
+public sealed class RelayPool(TimeProvider time) : IRelayPool, IAsyncDisposable
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, RelayConnection> _connections = new(StringComparer.Ordinal);
+    private bool _disposed;
+
+    internal int Connections
+    {
+        get
+        {
+            lock (_gate)
+                return _connections.Count;
+        }
+    }
+
+    public IRelaySubscription Subscribe(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        Action<NostrEvent> onEvent
+    )
+    {
+        ArgumentNullException.ThrowIfNull(relays);
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(onEvent);
+        var group = new SubscriptionGroup();
+        var sink = new EventSink(onEvent, Seen.IdLimit);
+        foreach (var key in UniqueKeys(relays))
+        {
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                var connection = Connection(key);
+                if (connection is null)
+                    break;
+                var sub = connection.Subscribe(filter, sink, null, null, dialIfClosed: true);
+                if (sub is null)
+                    continue;
+                group.Add(connection, sub);
+                break;
+            }
+        }
+        return group;
+    }
+
+    public async ValueTask<IReadOnlyList<NostrEvent>> QueryAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(relays);
+        ArgumentNullException.ThrowIfNull(filter);
+        List<NostrEvent> found = [];
+        var sink = new EventSink(
+            value =>
+            {
+                lock (found)
+                    found.Add(value);
+            },
+            int.MaxValue
+        );
+        List<Task> queries = [];
+        foreach (var key in UniqueKeys(relays))
+            queries.Add(QueryRelayAsync(key, filter, sink, maxWait, cancellationToken));
+        await Task.WhenAll(queries);
+        lock (found)
+            return [.. found];
+    }
+
+    public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
+        IReadOnlyList<string> relays,
+        NostrEvent value,
+        TimeSpan confirm,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(relays);
+        ArgumentNullException.ThrowIfNull(value);
+        var acks = new Task<PublishAck>[relays.Count];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        for (var i = 0; i < acks.Length; i++)
+        {
+            var relay = relays[i];
+            if (RelayUrl.Normalize(relay) is not { } key)
+                acks[i] = Task.FromResult(new PublishAck(false, $"Invalid URL: {relay}"));
+            else if (!seen.Add(key))
+                acks[i] = Task.FromResult(new PublishAck(false, "duplicate url"));
+            else
+                acks[i] = PublishRelayAsync(key, value, confirm, cancellationToken);
+        }
+        return await Task.WhenAll(acks);
+    }
+
+    public void Close(IReadOnlyList<string> relays)
+    {
+        ArgumentNullException.ThrowIfNull(relays);
+        foreach (var key in UniqueKeys(relays))
+        {
+            RelayConnection? connection;
+            lock (_gate)
+                _connections.TryGetValue(key, out connection);
+            connection?.Shutdown("relay connection closed by us");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        RelayConnection[] all;
+        lock (_gate)
+        {
+            _disposed = true;
+            all = [.. _connections.Values];
+            _connections.Clear();
+        }
+        foreach (var connection in all)
+            connection.Shutdown("relay connection closed by us");
+        foreach (var connection in all)
+            await connection.WhenIdleAsync();
+    }
+
+    private static List<string> UniqueKeys(IReadOnlyList<string> relays)
+    {
+        List<string> keys = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (var relay in relays)
+        {
+            if (RelayUrl.Normalize(relay) is { } key && seen.Add(key))
+                keys.Add(key);
+        }
+        return keys;
+    }
+
+    private RelayConnection? Connection(string key)
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return null;
+            if (_connections.TryGetValue(key, out var existing) && !existing.IsDead)
+                return existing;
+            var created = new RelayConnection(key, time, Ended);
+            _connections[key] = created;
+            return created;
+        }
+    }
+
+    private void Ended(RelayConnection connection)
+    {
+        lock (_gate)
+        {
+            if (
+                _connections.TryGetValue(connection.Key, out var current)
+                && ReferenceEquals(current, connection)
+            )
+                _connections.Remove(connection.Key);
+        }
+    }
+
+    private async ValueTask<(RelayConnection? Connection, string? Failure)> OpenAsync(
+        string key,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    )
+    {
+        string? failure = RelayConnection.Closed;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var connection = Connection(key);
+            if (connection is null)
+                return (null, "relay pool closed");
+            failure = await connection.EnsureOpenAsync(timeout, cancellationToken);
+            if (failure is null)
+                return (connection, null);
+            if (failure != RelayConnection.Closed)
+                break;
+        }
+        return (null, failure);
+    }
+
+    private async Task QueryRelayAsync(
+        string key,
+        RelayFilter filter,
+        EventSink sink,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
+    )
+    {
+        var (connection, _) = await OpenAsync(
+            key,
+            RelayTimings.DialTimeoutFor(maxWait),
+            cancellationToken
+        );
+        if (connection is null)
+            return;
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sub = connection.Subscribe(
+            filter,
+            sink,
+            () => finished.TrySetResult(),
+            _ => finished.TrySetResult(),
+            dialIfClosed: false
+        );
+        if (sub is null)
+            return;
+        try
+        {
+            await finished.Task.WaitAsync(maxWait, time, cancellationToken);
+        }
+        catch (TimeoutException) { }
+        finally
+        {
+            connection.CloseSub(sub);
+        }
+    }
+
+    private async Task<PublishAck> PublishRelayAsync(
+        string key,
+        NostrEvent value,
+        TimeSpan confirm,
+        CancellationToken cancellationToken
+    )
+    {
+        var (connection, failure) = await OpenAsync(key, RelayTimings.Connect, cancellationToken);
+        if (connection is null)
+            return new PublishAck(false, $"connection failure: {failure}");
+        return await connection.PublishAsync(value, confirm, cancellationToken);
+    }
+}

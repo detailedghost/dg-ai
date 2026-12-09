@@ -98,5 +98,21 @@
 	{
 		"name": "bad-key-beats-env",
 		"error": "dg config: front..enabled is not a valid key. Next: use dotted names such as install.cli_only."
+	},
+	{
+		"name": "phone-native-default",
+		"value": true
+	},
+	{
+		"name": "phone-native-toml-false",
+		"value": false
+	},
+	{
+		"name": "phone-native-env-beats-toml",
+		"value": false
+	},
+	{
+		"name": "phone-native-env-on-beats-toml",
+		"value": true
 	}
 ]

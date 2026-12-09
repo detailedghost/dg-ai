@@ -1,0 +1,267 @@
+{
+	"source": "listener.pid text written by the Bun listener (listenerPidRecord and adoptListenerPid) with the package version replaced by a placeholder; C# must write the same bytes for the same input",
+	"versionPlaceholder": "@version@",
+	"keys": [
+		{
+			"id": "default",
+			"secretKey": "73675cefd87f3d204d74797bbcdac1fc79e4bec5549196eeeb17eb9df3b54fe5",
+			"nsec": "nsec1wdn4em7c0u7jqnt509amekkpl3u7f0k92jgedmhtzl4emua4fljsa9jv7d",
+			"publicKey": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+		},
+		{
+			"id": "work",
+			"secretKey": "27d028221f03463320fd52bc05c75279bc06ee4f848ba6542c477f0c8a3db0c1",
+			"nsec": "nsec1ylgzsgslqdrrxg8a227qt36j0x7qdmj0sj96v4pvgalsez3akrqstxdnjc",
+			"publicKey": "88455fadcdca151c28946988083c17c8c86fca7229c2321caeaa5b7455b8b9b5"
+		},
+		{
+			"id": "zeta",
+			"secretKey": "876079edbc3e7428edd2dfaee642e043fb81b5a4b3f4c5e6e45eda5dd2138b55",
+			"nsec": "nsec1sas8nmdu8e6z3mwjm7hwvshqg0acrddyk06vtehytmd9m5sn3d2sh30hve",
+			"publicKey": "f82d2ceb19fb9ebc83acd840e2f558fd6e0a263804ca6065a677627785012b98"
+		}
+	],
+	"fingerprints": [
+		{
+			"name": "empty",
+			"keys": [],
+			"fingerprint": "e3b0c44298fc1c14"
+		},
+		{
+			"name": "one-key",
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"fingerprint": "3923e2814d790418"
+		},
+		{
+			"name": "sorted-ids-are-ordinal",
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				},
+				{
+					"id": "work",
+					"pub": "88455fadcdca151c28946988083c17c8c86fca7229c2321caeaa5b7455b8b9b5"
+				},
+				{
+					"id": "zeta",
+					"pub": "f82d2ceb19fb9ebc83acd840e2f558fd6e0a263804ca6065a677627785012b98"
+				}
+			],
+			"fingerprint": "658724d299e2f8dd"
+		},
+		{
+			"name": "uppercase-id-sorts-first",
+			"keys": [
+				{
+					"id": "Zed",
+					"pub": "aa"
+				},
+				{
+					"id": "alpha",
+					"pub": "bb"
+				}
+			],
+			"fingerprint": "c0b139d18b6a759b"
+		}
+	],
+	"records": [
+		{
+			"name": "no-hook-two-keys",
+			"pid": 4242,
+			"hook": null,
+			"relays": [
+				"wss://relay.damus.io",
+				"wss://nos.lol"
+			],
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				},
+				{
+					"id": "work",
+					"pub": "88455fadcdca151c28946988083c17c8c86fca7229c2321caeaa5b7455b8b9b5"
+				}
+			],
+			"since": 1800000000,
+			"json": "{\"pid\":4242,\"since\":1800000000,\"hook\":null,\"relays\":[\"wss://relay.damus.io\",\"wss://nos.lol\"],\"keys\":\"252294b49118a868\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"},{\"id\":\"work\",\"pub\":\"88455fadcdca151c28946988083c17c8c86fca7229c2321caeaa5b7455b8b9b5\"}],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "keys-listed-out-of-order",
+			"pid": 7,
+			"hook": null,
+			"relays": [],
+			"keys": [
+				{
+					"id": "zeta",
+					"pub": "f82d2ceb19fb9ebc83acd840e2f558fd6e0a263804ca6065a677627785012b98"
+				},
+				{
+					"id": "work",
+					"pub": "88455fadcdca151c28946988083c17c8c86fca7229c2321caeaa5b7455b8b9b5"
+				},
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"since": 1800000005,
+			"json": "{\"pid\":7,\"since\":1800000005,\"hook\":null,\"relays\":[],\"keys\":\"658724d299e2f8dd\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"},{\"id\":\"work\",\"pub\":\"88455fadcdca151c28946988083c17c8c86fca7229c2321caeaa5b7455b8b9b5\"},{\"id\":\"zeta\",\"pub\":\"f82d2ceb19fb9ebc83acd840e2f558fd6e0a263804ca6065a677627785012b98\"}],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "no-keys",
+			"pid": 31337,
+			"hook": null,
+			"relays": [
+				"wss://relay.primal.net"
+			],
+			"keys": [],
+			"since": 0,
+			"json": "{\"pid\":31337,\"since\":0,\"hook\":null,\"relays\":[\"wss://relay.primal.net\"],\"keys\":\"e3b0c44298fc1c14\",\"keyPubs\":[],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "hook-with-quoted-argv",
+			"pid": 99,
+			"hook": {
+				"argv": [
+					"notify-send",
+					"--urgency=low",
+					"say \"hi\" \\ é💩",
+					""
+				],
+				"timeoutMs": 7000
+			},
+			"relays": [
+				"wss://relay.damus.io"
+			],
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"since": 1800000000,
+			"json": "{\"pid\":99,\"since\":1800000000,\"hook\":{\"argv\":[\"notify-send\",\"--urgency=low\",\"say \\\"hi\\\" \\\\ é💩\",\"\"],\"timeoutS\":7},\"relays\":[\"wss://relay.damus.io\"],\"keys\":\"3923e2814d790418\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"}],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "hook-timeout-rounds-half-up",
+			"pid": 5,
+			"hook": {
+				"argv": [
+					"a"
+				],
+				"timeoutMs": 2500
+			},
+			"relays": [],
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"since": 1800000000,
+			"json": "{\"pid\":5,\"since\":1800000000,\"hook\":{\"argv\":[\"a\"],\"timeoutS\":3},\"relays\":[],\"keys\":\"3923e2814d790418\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"}],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "hook-timeout-rounds-down",
+			"pid": 5,
+			"hook": {
+				"argv": [
+					"a"
+				],
+				"timeoutMs": 2499
+			},
+			"relays": [],
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"since": 1800000000,
+			"json": "{\"pid\":5,\"since\":1800000000,\"hook\":{\"argv\":[\"a\"],\"timeoutS\":2},\"relays\":[],\"keys\":\"3923e2814d790418\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"}],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "hook-timeout-half-second",
+			"pid": 5,
+			"hook": {
+				"argv": [
+					"a"
+				],
+				"timeoutMs": 500
+			},
+			"relays": [],
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"since": 1800000000,
+			"json": "{\"pid\":5,\"since\":1800000000,\"hook\":{\"argv\":[\"a\"],\"timeoutS\":1},\"relays\":[],\"keys\":\"3923e2814d790418\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"}],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "hook-timeout-under-half-second",
+			"pid": 5,
+			"hook": {
+				"argv": [
+					"a"
+				],
+				"timeoutMs": 499
+			},
+			"relays": [],
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"since": 1800000000,
+			"json": "{\"pid\":5,\"since\":1800000000,\"hook\":{\"argv\":[\"a\"],\"timeoutS\":0},\"relays\":[],\"keys\":\"3923e2814d790418\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"}],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "hook-timeout-zero",
+			"pid": 5,
+			"hook": {
+				"argv": [
+					"a"
+				],
+				"timeoutMs": 0
+			},
+			"relays": [],
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"since": 1800000000,
+			"json": "{\"pid\":5,\"since\":1800000000,\"hook\":{\"argv\":[\"a\"],\"timeoutS\":0},\"relays\":[],\"keys\":\"3923e2814d790418\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"}],\"version\":\"@version@\"}"
+		},
+		{
+			"name": "hook-default-timeout",
+			"pid": 5,
+			"hook": {
+				"argv": [
+					"a"
+				],
+				"timeoutMs": 30000
+			},
+			"relays": [],
+			"keys": [
+				{
+					"id": "default",
+					"pub": "ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4"
+				}
+			],
+			"since": 1800000000,
+			"json": "{\"pid\":5,\"since\":1800000000,\"hook\":{\"argv\":[\"a\"],\"timeoutS\":30},\"relays\":[],\"keys\":\"3923e2814d790418\",\"keyPubs\":[{\"id\":\"default\",\"pub\":\"ef909d29c58abe84c0130eebe4c410fcc36cf82662852eed3a54c870994691a4\"}],\"version\":\"@version@\"}"
+		}
+	]
+}

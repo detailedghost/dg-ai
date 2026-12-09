@@ -10,6 +10,7 @@ public static partial class ConfigRules
         new("pw.mode", "auto"),
         new("pw.phi_sites", Array.Empty<string>()),
         new("front.enabled", true),
+        new("phone.native", true),
         new("install.cli_only", false),
         new("ssms.allow_send", false),
         new("ssms.google.send_enabled", false),

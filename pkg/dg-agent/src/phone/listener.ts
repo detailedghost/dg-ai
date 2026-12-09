@@ -916,7 +916,7 @@ export async function runListener(deps: ListenerDeps): Promise<void> {
 	}
 }
 
-function listenerPidRecord(deps: ListenerDeps, relays: string[], keys: { id: string; pub: string }[], since: number): ListenerPid {
+export function listenerPidRecord(deps: Pick<ListenerDeps, "pid" | "hook">, relays: string[], keys: { id: string; pub: string }[], since: number): ListenerPid {
 	return {
 		pid: deps.pid,
 		since,

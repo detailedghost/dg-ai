@@ -5,6 +5,9 @@ phi_sites = ["https://ehr.example.org"]
 [front]
 enabled = false
 
+[phone]
+native = false
+
 [hooks.pre-commit]
 lint = "bun run lint"
 test = "bun test"

@@ -1,0 +1,4751 @@
+{
+	"source": "every step runs through the Bun PhoneDb and store.ts with a fixed clock in a fresh database; C# must produce the same step results and the same rows, read in rowid order",
+	"start": 1800000000,
+	"idMask": {
+		"pattern": "^(phone-notice-\\d+-)[0-9a-f]{8}$",
+		"replacement": "$1*"
+	},
+	"cases": [
+		{
+			"name": "messages-and-receipts",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept"
+					},
+					"result": true
+				},
+				{
+					"op": "insertThread",
+					"args": {
+						"id": "thread-1",
+						"handle": "#crew",
+						"subject": "crew",
+						"key_id": "default",
+						"created_at": 1800000000,
+						"via": "listen"
+					}
+				},
+				{
+					"op": "insertThreadMember",
+					"args": {
+						"thread_id": "thread-1",
+						"npub": "npub1alice"
+					}
+				},
+				{
+					"op": "insertThreadMember",
+					"args": {
+						"thread_id": "thread-1",
+						"npub": "npub1bob"
+					}
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "in-1",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of in-1",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "in-1",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "same id again",
+						"call": 0
+					},
+					"result": false
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "in-old",
+						"direction": "in",
+						"ts": 1799308800,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of in-old",
+						"call": 0
+					},
+					"result": false
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "in-rich",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of in-rich",
+						"call": 0,
+						"thread_id": "thread-1",
+						"file": "{\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"image/png\",\"size\":1234}",
+						"phi": true,
+						"ext": "build",
+						"peer_ext": "ci"
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "in-quote",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "quote \" backslash \\ newline \n tab \t unicode é💩",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "markDelivered",
+					"args": {
+						"id": "out-early",
+						"signer": "npub1alice",
+						"to": "npub1me",
+						"at": 1799999960
+					},
+					"result": false
+				},
+				{
+					"op": "markDelivered",
+					"args": {
+						"id": "out-early",
+						"signer": "npub1bob",
+						"to": "npub1me",
+						"at": 1799999970
+					},
+					"result": false
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "out-early",
+						"direction": "out",
+						"ts": 1799999950,
+						"sender": "npub1me",
+						"contact": "npub1alice",
+						"text": "text of out-early",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "out-direct",
+						"direction": "out",
+						"ts": 1799999950,
+						"sender": "npub1me",
+						"contact": "npub1alice",
+						"text": "text of out-direct",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "markDelivered",
+					"args": {
+						"id": "out-direct",
+						"signer": "npub1alice",
+						"to": "npub1me",
+						"at": 1800000005
+					},
+					"result": true
+				},
+				{
+					"op": "markDelivered",
+					"args": {
+						"id": "out-direct",
+						"signer": "npub1alice",
+						"to": "npub1me",
+						"at": 1800000006
+					},
+					"result": false
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "out-thread",
+						"direction": "out",
+						"ts": 1799999950,
+						"sender": "npub1me",
+						"contact": "thread-1",
+						"text": "text of out-thread",
+						"call": 0,
+						"thread_id": "thread-1"
+					},
+					"result": true
+				},
+				{
+					"op": "markDelivered",
+					"args": {
+						"id": "out-thread",
+						"signer": "npub1bob",
+						"to": "npub1me",
+						"at": 1800000007
+					},
+					"result": true
+				},
+				{
+					"op": "markDelivered",
+					"args": {
+						"id": "out-wrong-signer",
+						"signer": "npub1mallory",
+						"to": "npub1me",
+						"at": 1800000008
+					},
+					"result": false
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO pings (id, contact, sender, sent_at) VALUES ($id, $contact, $sender, $sentAt)",
+						"params": {
+							"id": "ping-1",
+							"contact": "npub1alice",
+							"sender": "npub1me",
+							"sentAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO pings (id, contact, sender, sent_at) VALUES ($id, $contact, $sender, $sentAt)",
+						"params": {
+							"id": "ping-2",
+							"contact": "npub1alice",
+							"sender": "npub1me",
+							"sentAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "markBusy",
+					"args": {
+						"id": "ping-1",
+						"signer": "npub1alice",
+						"to": "npub1me",
+						"at": 1800000009
+					},
+					"result": true
+				},
+				{
+					"op": "markBusy",
+					"args": {
+						"id": "ping-1",
+						"signer": "npub1alice",
+						"to": "npub1me",
+						"at": 1800000010
+					},
+					"result": false
+				},
+				{
+					"op": "markDelivered",
+					"args": {
+						"id": "ping-2",
+						"signer": "npub1alice",
+						"to": "npub1me",
+						"at": 1800000011
+					},
+					"result": true
+				},
+				{
+					"op": "markBusy",
+					"args": {
+						"id": "ping-2",
+						"signer": "npub1alice",
+						"to": "npub1me",
+						"at": 1800000012
+					},
+					"result": false
+				},
+				{
+					"op": "markRead",
+					"args": {
+						"ids": [
+							"in-1",
+							"in-rich",
+							"no-such-row"
+						]
+					}
+				},
+				{
+					"op": "bumpAttempts",
+					"args": {
+						"id": "in-quote"
+					},
+					"result": 1
+				},
+				{
+					"op": "bumpAttempts",
+					"args": {
+						"id": "in-quote"
+					},
+					"result": 2
+				},
+				{
+					"op": "bumpAttempts",
+					"args": {
+						"id": "no-such-row"
+					},
+					"result": 0
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [
+					{
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept",
+						"last_seen": null,
+						"origin_npub": null,
+						"runtime": null
+					}
+				],
+				"early_receipts": [
+					{
+						"id": "out-wrong-signer",
+						"signer": "npub1mallory",
+						"recipient": "npub1me",
+						"at": 1800000008
+					}
+				],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [
+					{
+						"id": "in-1",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of in-1",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "in-rich",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of in-rich",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": "thread-1",
+						"file": "{\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"image/png\",\"size\":1234}",
+						"phi": 1,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": "build",
+						"peer_ext": "ci"
+					},
+					{
+						"id": "in-quote",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "quote \" backslash \\ newline \n tab \t unicode é💩",
+						"call": 0,
+						"read_at": null,
+						"attempts": 2,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "out-early",
+						"direction": "out",
+						"ts": 1799999950,
+						"sender": "npub1me",
+						"contact": "npub1alice",
+						"text": "text of out-early",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": 1799999960,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "out-direct",
+						"direction": "out",
+						"ts": 1799999950,
+						"sender": "npub1me",
+						"contact": "npub1alice",
+						"text": "text of out-direct",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": 1800000005,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "out-thread",
+						"direction": "out",
+						"ts": 1799999950,
+						"sender": "npub1me",
+						"contact": "thread-1",
+						"text": "text of out-thread",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": "thread-1",
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": 1800000007,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [
+					{
+						"id": "ping-1",
+						"contact": "npub1alice",
+						"sender": "npub1me",
+						"sent_at": 1800000000,
+						"delivered_at": null,
+						"busy_at": 1800000009
+					},
+					{
+						"id": "ping-2",
+						"contact": "npub1alice",
+						"sender": "npub1me",
+						"sent_at": 1800000000,
+						"delivered_at": 1800000011,
+						"busy_at": null
+					}
+				],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [
+					{
+						"thread_id": "thread-1",
+						"npub": "npub1alice"
+					},
+					{
+						"thread_id": "thread-1",
+						"npub": "npub1bob"
+					}
+				],
+				"threads": [
+					{
+						"id": "thread-1",
+						"handle": "#crew",
+						"subject": "crew",
+						"key_id": "default",
+						"created_at": 1800000000,
+						"via": "listen"
+					}
+				],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "early-receipts-keep-the-newest",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "markDeliveredBurst",
+					"args": {
+						"prefix": "burst-",
+						"count": 260,
+						"signer": "npub1alice",
+						"to": "npub1me",
+						"at": 1800000000
+					}
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [
+					{
+						"id": "burst-4",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000004
+					},
+					{
+						"id": "burst-5",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000005
+					},
+					{
+						"id": "burst-6",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000006
+					},
+					{
+						"id": "burst-7",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000007
+					},
+					{
+						"id": "burst-8",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000008
+					},
+					{
+						"id": "burst-9",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000009
+					},
+					{
+						"id": "burst-10",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000010
+					},
+					{
+						"id": "burst-11",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000011
+					},
+					{
+						"id": "burst-12",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000012
+					},
+					{
+						"id": "burst-13",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000013
+					},
+					{
+						"id": "burst-14",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000014
+					},
+					{
+						"id": "burst-15",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000015
+					},
+					{
+						"id": "burst-16",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000016
+					},
+					{
+						"id": "burst-17",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000017
+					},
+					{
+						"id": "burst-18",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000018
+					},
+					{
+						"id": "burst-19",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000019
+					},
+					{
+						"id": "burst-20",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000020
+					},
+					{
+						"id": "burst-21",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000021
+					},
+					{
+						"id": "burst-22",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000022
+					},
+					{
+						"id": "burst-23",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000023
+					},
+					{
+						"id": "burst-24",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000024
+					},
+					{
+						"id": "burst-25",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000025
+					},
+					{
+						"id": "burst-26",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000026
+					},
+					{
+						"id": "burst-27",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000027
+					},
+					{
+						"id": "burst-28",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000028
+					},
+					{
+						"id": "burst-29",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000029
+					},
+					{
+						"id": "burst-30",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000030
+					},
+					{
+						"id": "burst-31",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000031
+					},
+					{
+						"id": "burst-32",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000032
+					},
+					{
+						"id": "burst-33",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000033
+					},
+					{
+						"id": "burst-34",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000034
+					},
+					{
+						"id": "burst-35",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000035
+					},
+					{
+						"id": "burst-36",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000036
+					},
+					{
+						"id": "burst-37",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000037
+					},
+					{
+						"id": "burst-38",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000038
+					},
+					{
+						"id": "burst-39",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000039
+					},
+					{
+						"id": "burst-40",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000040
+					},
+					{
+						"id": "burst-41",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000041
+					},
+					{
+						"id": "burst-42",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000042
+					},
+					{
+						"id": "burst-43",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000043
+					},
+					{
+						"id": "burst-44",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000044
+					},
+					{
+						"id": "burst-45",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000045
+					},
+					{
+						"id": "burst-46",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000046
+					},
+					{
+						"id": "burst-47",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000047
+					},
+					{
+						"id": "burst-48",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000048
+					},
+					{
+						"id": "burst-49",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000049
+					},
+					{
+						"id": "burst-50",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000050
+					},
+					{
+						"id": "burst-51",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000051
+					},
+					{
+						"id": "burst-52",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000052
+					},
+					{
+						"id": "burst-53",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000053
+					},
+					{
+						"id": "burst-54",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000054
+					},
+					{
+						"id": "burst-55",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000055
+					},
+					{
+						"id": "burst-56",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000056
+					},
+					{
+						"id": "burst-57",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000057
+					},
+					{
+						"id": "burst-58",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000058
+					},
+					{
+						"id": "burst-59",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000059
+					},
+					{
+						"id": "burst-60",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000060
+					},
+					{
+						"id": "burst-61",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000061
+					},
+					{
+						"id": "burst-62",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000062
+					},
+					{
+						"id": "burst-63",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000063
+					},
+					{
+						"id": "burst-64",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000064
+					},
+					{
+						"id": "burst-65",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000065
+					},
+					{
+						"id": "burst-66",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000066
+					},
+					{
+						"id": "burst-67",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000067
+					},
+					{
+						"id": "burst-68",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000068
+					},
+					{
+						"id": "burst-69",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000069
+					},
+					{
+						"id": "burst-70",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000070
+					},
+					{
+						"id": "burst-71",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000071
+					},
+					{
+						"id": "burst-72",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000072
+					},
+					{
+						"id": "burst-73",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000073
+					},
+					{
+						"id": "burst-74",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000074
+					},
+					{
+						"id": "burst-75",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000075
+					},
+					{
+						"id": "burst-76",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000076
+					},
+					{
+						"id": "burst-77",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000077
+					},
+					{
+						"id": "burst-78",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000078
+					},
+					{
+						"id": "burst-79",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000079
+					},
+					{
+						"id": "burst-80",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000080
+					},
+					{
+						"id": "burst-81",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000081
+					},
+					{
+						"id": "burst-82",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000082
+					},
+					{
+						"id": "burst-83",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000083
+					},
+					{
+						"id": "burst-84",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000084
+					},
+					{
+						"id": "burst-85",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000085
+					},
+					{
+						"id": "burst-86",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000086
+					},
+					{
+						"id": "burst-87",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000087
+					},
+					{
+						"id": "burst-88",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000088
+					},
+					{
+						"id": "burst-89",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000089
+					},
+					{
+						"id": "burst-90",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000090
+					},
+					{
+						"id": "burst-91",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000091
+					},
+					{
+						"id": "burst-92",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000092
+					},
+					{
+						"id": "burst-93",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000093
+					},
+					{
+						"id": "burst-94",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000094
+					},
+					{
+						"id": "burst-95",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000095
+					},
+					{
+						"id": "burst-96",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000096
+					},
+					{
+						"id": "burst-97",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000097
+					},
+					{
+						"id": "burst-98",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000098
+					},
+					{
+						"id": "burst-99",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000099
+					},
+					{
+						"id": "burst-100",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000100
+					},
+					{
+						"id": "burst-101",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000101
+					},
+					{
+						"id": "burst-102",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000102
+					},
+					{
+						"id": "burst-103",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000103
+					},
+					{
+						"id": "burst-104",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000104
+					},
+					{
+						"id": "burst-105",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000105
+					},
+					{
+						"id": "burst-106",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000106
+					},
+					{
+						"id": "burst-107",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000107
+					},
+					{
+						"id": "burst-108",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000108
+					},
+					{
+						"id": "burst-109",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000109
+					},
+					{
+						"id": "burst-110",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000110
+					},
+					{
+						"id": "burst-111",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000111
+					},
+					{
+						"id": "burst-112",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000112
+					},
+					{
+						"id": "burst-113",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000113
+					},
+					{
+						"id": "burst-114",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000114
+					},
+					{
+						"id": "burst-115",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000115
+					},
+					{
+						"id": "burst-116",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000116
+					},
+					{
+						"id": "burst-117",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000117
+					},
+					{
+						"id": "burst-118",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000118
+					},
+					{
+						"id": "burst-119",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000119
+					},
+					{
+						"id": "burst-120",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000120
+					},
+					{
+						"id": "burst-121",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000121
+					},
+					{
+						"id": "burst-122",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000122
+					},
+					{
+						"id": "burst-123",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000123
+					},
+					{
+						"id": "burst-124",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000124
+					},
+					{
+						"id": "burst-125",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000125
+					},
+					{
+						"id": "burst-126",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000126
+					},
+					{
+						"id": "burst-127",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000127
+					},
+					{
+						"id": "burst-128",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000128
+					},
+					{
+						"id": "burst-129",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000129
+					},
+					{
+						"id": "burst-130",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000130
+					},
+					{
+						"id": "burst-131",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000131
+					},
+					{
+						"id": "burst-132",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000132
+					},
+					{
+						"id": "burst-133",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000133
+					},
+					{
+						"id": "burst-134",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000134
+					},
+					{
+						"id": "burst-135",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000135
+					},
+					{
+						"id": "burst-136",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000136
+					},
+					{
+						"id": "burst-137",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000137
+					},
+					{
+						"id": "burst-138",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000138
+					},
+					{
+						"id": "burst-139",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000139
+					},
+					{
+						"id": "burst-140",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000140
+					},
+					{
+						"id": "burst-141",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000141
+					},
+					{
+						"id": "burst-142",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000142
+					},
+					{
+						"id": "burst-143",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000143
+					},
+					{
+						"id": "burst-144",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000144
+					},
+					{
+						"id": "burst-145",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000145
+					},
+					{
+						"id": "burst-146",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000146
+					},
+					{
+						"id": "burst-147",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000147
+					},
+					{
+						"id": "burst-148",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000148
+					},
+					{
+						"id": "burst-149",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000149
+					},
+					{
+						"id": "burst-150",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000150
+					},
+					{
+						"id": "burst-151",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000151
+					},
+					{
+						"id": "burst-152",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000152
+					},
+					{
+						"id": "burst-153",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000153
+					},
+					{
+						"id": "burst-154",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000154
+					},
+					{
+						"id": "burst-155",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000155
+					},
+					{
+						"id": "burst-156",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000156
+					},
+					{
+						"id": "burst-157",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000157
+					},
+					{
+						"id": "burst-158",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000158
+					},
+					{
+						"id": "burst-159",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000159
+					},
+					{
+						"id": "burst-160",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000160
+					},
+					{
+						"id": "burst-161",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000161
+					},
+					{
+						"id": "burst-162",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000162
+					},
+					{
+						"id": "burst-163",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000163
+					},
+					{
+						"id": "burst-164",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000164
+					},
+					{
+						"id": "burst-165",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000165
+					},
+					{
+						"id": "burst-166",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000166
+					},
+					{
+						"id": "burst-167",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000167
+					},
+					{
+						"id": "burst-168",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000168
+					},
+					{
+						"id": "burst-169",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000169
+					},
+					{
+						"id": "burst-170",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000170
+					},
+					{
+						"id": "burst-171",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000171
+					},
+					{
+						"id": "burst-172",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000172
+					},
+					{
+						"id": "burst-173",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000173
+					},
+					{
+						"id": "burst-174",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000174
+					},
+					{
+						"id": "burst-175",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000175
+					},
+					{
+						"id": "burst-176",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000176
+					},
+					{
+						"id": "burst-177",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000177
+					},
+					{
+						"id": "burst-178",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000178
+					},
+					{
+						"id": "burst-179",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000179
+					},
+					{
+						"id": "burst-180",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000180
+					},
+					{
+						"id": "burst-181",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000181
+					},
+					{
+						"id": "burst-182",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000182
+					},
+					{
+						"id": "burst-183",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000183
+					},
+					{
+						"id": "burst-184",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000184
+					},
+					{
+						"id": "burst-185",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000185
+					},
+					{
+						"id": "burst-186",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000186
+					},
+					{
+						"id": "burst-187",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000187
+					},
+					{
+						"id": "burst-188",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000188
+					},
+					{
+						"id": "burst-189",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000189
+					},
+					{
+						"id": "burst-190",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000190
+					},
+					{
+						"id": "burst-191",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000191
+					},
+					{
+						"id": "burst-192",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000192
+					},
+					{
+						"id": "burst-193",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000193
+					},
+					{
+						"id": "burst-194",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000194
+					},
+					{
+						"id": "burst-195",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000195
+					},
+					{
+						"id": "burst-196",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000196
+					},
+					{
+						"id": "burst-197",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000197
+					},
+					{
+						"id": "burst-198",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000198
+					},
+					{
+						"id": "burst-199",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000199
+					},
+					{
+						"id": "burst-200",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000200
+					},
+					{
+						"id": "burst-201",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000201
+					},
+					{
+						"id": "burst-202",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000202
+					},
+					{
+						"id": "burst-203",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000203
+					},
+					{
+						"id": "burst-204",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000204
+					},
+					{
+						"id": "burst-205",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000205
+					},
+					{
+						"id": "burst-206",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000206
+					},
+					{
+						"id": "burst-207",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000207
+					},
+					{
+						"id": "burst-208",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000208
+					},
+					{
+						"id": "burst-209",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000209
+					},
+					{
+						"id": "burst-210",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000210
+					},
+					{
+						"id": "burst-211",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000211
+					},
+					{
+						"id": "burst-212",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000212
+					},
+					{
+						"id": "burst-213",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000213
+					},
+					{
+						"id": "burst-214",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000214
+					},
+					{
+						"id": "burst-215",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000215
+					},
+					{
+						"id": "burst-216",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000216
+					},
+					{
+						"id": "burst-217",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000217
+					},
+					{
+						"id": "burst-218",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000218
+					},
+					{
+						"id": "burst-219",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000219
+					},
+					{
+						"id": "burst-220",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000220
+					},
+					{
+						"id": "burst-221",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000221
+					},
+					{
+						"id": "burst-222",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000222
+					},
+					{
+						"id": "burst-223",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000223
+					},
+					{
+						"id": "burst-224",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000224
+					},
+					{
+						"id": "burst-225",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000225
+					},
+					{
+						"id": "burst-226",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000226
+					},
+					{
+						"id": "burst-227",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000227
+					},
+					{
+						"id": "burst-228",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000228
+					},
+					{
+						"id": "burst-229",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000229
+					},
+					{
+						"id": "burst-230",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000230
+					},
+					{
+						"id": "burst-231",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000231
+					},
+					{
+						"id": "burst-232",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000232
+					},
+					{
+						"id": "burst-233",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000233
+					},
+					{
+						"id": "burst-234",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000234
+					},
+					{
+						"id": "burst-235",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000235
+					},
+					{
+						"id": "burst-236",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000236
+					},
+					{
+						"id": "burst-237",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000237
+					},
+					{
+						"id": "burst-238",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000238
+					},
+					{
+						"id": "burst-239",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000239
+					},
+					{
+						"id": "burst-240",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000240
+					},
+					{
+						"id": "burst-241",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000241
+					},
+					{
+						"id": "burst-242",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000242
+					},
+					{
+						"id": "burst-243",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000243
+					},
+					{
+						"id": "burst-244",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000244
+					},
+					{
+						"id": "burst-245",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000245
+					},
+					{
+						"id": "burst-246",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000246
+					},
+					{
+						"id": "burst-247",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000247
+					},
+					{
+						"id": "burst-248",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000248
+					},
+					{
+						"id": "burst-249",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000249
+					},
+					{
+						"id": "burst-250",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000250
+					},
+					{
+						"id": "burst-251",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000251
+					},
+					{
+						"id": "burst-252",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000252
+					},
+					{
+						"id": "burst-253",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000253
+					},
+					{
+						"id": "burst-254",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000254
+					},
+					{
+						"id": "burst-255",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000255
+					},
+					{
+						"id": "burst-256",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000256
+					},
+					{
+						"id": "burst-257",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000257
+					},
+					{
+						"id": "burst-258",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000258
+					},
+					{
+						"id": "burst-259",
+						"signer": "npub1alice",
+						"recipient": "npub1me",
+						"at": 1800000259
+					}
+				],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "prune-phi-after-a-day",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept"
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "plain",
+						"direction": "in",
+						"ts": 1799999990,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of plain",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "phi-message",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of phi-message",
+						"call": 0,
+						"phi": true
+					},
+					"result": true
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "phi-pending",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[]",
+						"subject": "held",
+						"text": "held phi",
+						"ts": 1799999995,
+						"phi": true
+					},
+					"result": true
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "plain-pending",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[]",
+						"subject": null,
+						"text": "held plain",
+						"ts": 1799999996
+					},
+					"result": true
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO pings (id, contact, sender, sent_at) VALUES ($id, $contact, $sender, $sentAt)",
+						"params": {
+							"id": "old-ping",
+							"contact": "npub1alice",
+							"sender": "npub1me",
+							"sentAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800090000
+					}
+				},
+				{
+					"op": "pruneMessages",
+					"args": {}
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "phi-message",
+						"direction": "in",
+						"ts": 1800089995,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of phi-message",
+						"call": 0
+					},
+					"result": false
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "phi-pending",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[]",
+						"subject": null,
+						"text": "again",
+						"ts": 1800089997
+					},
+					"result": false
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [
+					{
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept",
+						"last_seen": null,
+						"origin_npub": null,
+						"runtime": null
+					}
+				],
+				"early_receipts": [],
+				"expired_ids": [
+					{
+						"id": "phi-message",
+						"expires_at": 1800867600
+					},
+					{
+						"id": "phi-pending",
+						"expires_at": 1800867600
+					}
+				],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [
+					{
+						"id": "plain",
+						"direction": "in",
+						"ts": 1799999990,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of plain",
+						"call": 0,
+						"read_at": null,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "phone-held-threads",
+						"direction": "in",
+						"ts": 1800090000,
+						"sender": "phone",
+						"contact": "phone",
+						"text": "1 held group",
+						"call": 0,
+						"read_at": null,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 0,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [
+					{
+						"rumor_id": "plain-pending",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[]",
+						"subject": null,
+						"text": "held plain",
+						"ts": 1799999996,
+						"noticed": 0,
+						"received_at": 1800000000,
+						"phi": 0
+					}
+				],
+				"pings": [
+					{
+						"id": "old-ping",
+						"contact": "npub1alice",
+						"sender": "npub1me",
+						"sent_at": 1800000000,
+						"delivered_at": null,
+						"busy_at": null
+					}
+				],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "prune-after-the-message-ttl",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept"
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "plain",
+						"direction": "in",
+						"ts": 1799999990,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of plain",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "phi-message",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of phi-message",
+						"call": 0,
+						"phi": true
+					},
+					"result": true
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "phi-pending",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[]",
+						"subject": "held",
+						"text": "held phi",
+						"ts": 1799999995,
+						"phi": true
+					},
+					"result": true
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "plain-pending",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[]",
+						"subject": null,
+						"text": "held plain",
+						"ts": 1799999996
+					},
+					"result": true
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO pings (id, contact, sender, sent_at) VALUES ($id, $contact, $sender, $sentAt)",
+						"params": {
+							"id": "old-ping",
+							"contact": "npub1alice",
+							"sender": "npub1me",
+							"sentAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800691200
+					}
+				},
+				{
+					"op": "pruneMessages",
+					"args": {}
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [
+					{
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept",
+						"last_seen": null,
+						"origin_npub": null,
+						"runtime": null
+					}
+				],
+				"early_receipts": [],
+				"expired_ids": [
+					{
+						"id": "phi-message",
+						"expires_at": 1801468800
+					},
+					{
+						"id": "phi-pending",
+						"expires_at": 1801468800
+					}
+				],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "prune-forgets-tombstones",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept"
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "plain",
+						"direction": "in",
+						"ts": 1799999990,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of plain",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "phi-message",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "text of phi-message",
+						"call": 0,
+						"phi": true
+					},
+					"result": true
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "phi-pending",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[]",
+						"subject": "held",
+						"text": "held phi",
+						"ts": 1799999995,
+						"phi": true
+					},
+					"result": true
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "plain-pending",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[]",
+						"subject": null,
+						"text": "held plain",
+						"ts": 1799999996
+					},
+					"result": true
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO pings (id, contact, sender, sent_at) VALUES ($id, $contact, $sender, $sentAt)",
+						"params": {
+							"id": "old-ping",
+							"contact": "npub1alice",
+							"sender": "npub1me",
+							"sentAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800090000
+					}
+				},
+				{
+					"op": "pruneMessages",
+					"args": {}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1801555200
+					}
+				},
+				{
+					"op": "pruneMessages",
+					"args": {}
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [
+					{
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept",
+						"last_seen": null,
+						"origin_npub": null,
+						"runtime": null
+					}
+				],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "contacts-and-extensions",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "work",
+							"nsec": "nsec1um95ddp6gshgsvqmh2lavtsgcqvudpc6g9falynw2gw2q504fmvstafc4g",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept"
+					},
+					"result": true
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1alice",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept"
+					},
+					"result": false
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1alice2",
+						"handle": "alice",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept"
+					},
+					"result": false
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1bob",
+						"handle": "bob",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "default",
+						"added_at": 1800000000,
+						"via": "accept",
+						"origin_npub": "npub1hub",
+						"runtime": "claude"
+					},
+					"result": true
+				},
+				{
+					"op": "insertContact",
+					"args": {
+						"npub": "npub1ghost",
+						"handle": "ghost",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "missing-key",
+						"added_at": 1800000000,
+						"via": "accept"
+					},
+					"throws": true
+				},
+				{
+					"op": "putContact",
+					"args": {
+						"npub": "npub1alice",
+						"handle": "alice-renamed",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "work",
+						"added_at": 1800000099,
+						"via": "invite"
+					}
+				},
+				{
+					"op": "setContactKeyId",
+					"args": {
+						"npub": "npub1bob",
+						"key_id": "work"
+					}
+				},
+				{
+					"op": "touchLastSeen",
+					"args": {
+						"npub": "npub1alice",
+						"at": 1800000020
+					},
+					"result": null
+				},
+				{
+					"op": "touchLastSeen",
+					"args": {
+						"npub": "npub1alice",
+						"at": 1800000010
+					},
+					"result": 1800000020
+				},
+				{
+					"op": "touchLastSeen",
+					"args": {
+						"npub": "npub1alice",
+						"at": 1800000030
+					},
+					"result": 1800000020
+				},
+				{
+					"op": "touchLastSeen",
+					"args": {
+						"npub": "npub1stranger",
+						"at": 1800000030
+					},
+					"result": null
+				},
+				{
+					"op": "touchContactExt",
+					"args": {
+						"npub": "npub1alice",
+						"ext": "build",
+						"at": 1800000001
+					}
+				},
+				{
+					"op": "touchContactExt",
+					"args": {
+						"npub": "npub1alice",
+						"ext": "build",
+						"at": 1800000005
+					}
+				},
+				{
+					"op": "touchContactExt",
+					"args": {
+						"npub": "npub1alice",
+						"ext": "build",
+						"at": 1800000002
+					}
+				},
+				{
+					"op": "touchContactExt",
+					"args": {
+						"npub": "npub1stranger",
+						"ext": "build",
+						"at": 1800000001
+					}
+				},
+				{
+					"op": "touchContactExtBurst",
+					"args": {
+						"npub": "npub1bob",
+						"prefix": "ext-",
+						"count": 20,
+						"at": 1800000100
+					}
+				},
+				{
+					"op": "removeContact",
+					"args": {
+						"handle": "alice-renamed"
+					},
+					"result": "alice-renamed"
+				},
+				{
+					"op": "removeContact",
+					"args": {
+						"handle": "no-such-handle"
+					},
+					"throws": true
+				}
+			],
+			"tables": {
+				"contact_exts": [
+					{
+						"npub": "npub1bob",
+						"ext": "ext-4",
+						"last_seen": 1800000104
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-5",
+						"last_seen": 1800000105
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-6",
+						"last_seen": 1800000106
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-7",
+						"last_seen": 1800000107
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-8",
+						"last_seen": 1800000108
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-9",
+						"last_seen": 1800000109
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-10",
+						"last_seen": 1800000110
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-11",
+						"last_seen": 1800000111
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-12",
+						"last_seen": 1800000112
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-13",
+						"last_seen": 1800000113
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-14",
+						"last_seen": 1800000114
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-15",
+						"last_seen": 1800000115
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-16",
+						"last_seen": 1800000116
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-17",
+						"last_seen": 1800000117
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-18",
+						"last_seen": 1800000118
+					},
+					{
+						"npub": "npub1bob",
+						"ext": "ext-19",
+						"last_seen": 1800000119
+					}
+				],
+				"contacts": [
+					{
+						"npub": "npub1bob",
+						"handle": "bob",
+						"relays": "[\"wss://relay.one\",\"wss://relay.two\"]",
+						"key_id": "work",
+						"added_at": 1800000000,
+						"via": "accept",
+						"last_seen": null,
+						"origin_npub": "npub1hub",
+						"runtime": "claude"
+					}
+				],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					},
+					{
+						"id": "work",
+						"nsec": "nsec1um95ddp6gshgsvqmh2lavtsgcqvudpc6g9falynw2gw2q504fmvstafc4g",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [
+					{
+						"key": "admission_epoch",
+						"value": "1"
+					}
+				],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "identities-and-rosters",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "putIdentity",
+					"args": {
+						"handle": "beta",
+						"key_id": "default",
+						"runtime": "claude"
+					}
+				},
+				{
+					"op": "putIdentity",
+					"args": {
+						"handle": "alpha",
+						"key_id": "default",
+						"runtime": "codex"
+					}
+				},
+				{
+					"op": "putIdentity",
+					"args": {
+						"handle": "beta",
+						"key_id": "work",
+						"runtime": "grok"
+					}
+				},
+				{
+					"op": "removeIdentity",
+					"args": {
+						"handle": "alpha"
+					}
+				},
+				{
+					"op": "removeIdentity",
+					"args": {
+						"handle": "never-there"
+					}
+				},
+				{
+					"op": "writeRosterSent",
+					"args": {
+						"npub": "npub1alice",
+						"hash": "hash-1"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000001
+					}
+				},
+				{
+					"op": "writeRosterSent",
+					"args": {
+						"npub": "npub1alice",
+						"hash": "hash-2"
+					}
+				},
+				{
+					"op": "writeRosterSent",
+					"args": {
+						"npub": "npub1bob",
+						"hash": "hash-3"
+					}
+				},
+				{
+					"op": "clearRosterSent",
+					"args": {
+						"npub": "npub1bob"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000010
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held0",
+						"body": "body 0",
+						"intent": "hello"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000011
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held1",
+						"body": "body 1",
+						"intent": "reply"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000012
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held2",
+						"body": "body 2",
+						"intent": "hello"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000013
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held3",
+						"body": "body 3",
+						"intent": "reply"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000014
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held4",
+						"body": "body 4",
+						"intent": "hello"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000015
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held5",
+						"body": "body 5",
+						"intent": "reply"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000016
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held6",
+						"body": "body 6",
+						"intent": "hello"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000017
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held7",
+						"body": "body 7",
+						"intent": "reply"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000018
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held8",
+						"body": "body 8",
+						"intent": "hello"
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000019
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held9",
+						"body": "body 9",
+						"intent": "reply"
+					}
+				},
+				{
+					"op": "holdRoster",
+					"args": {
+						"npub": "npub1held5",
+						"body": "replaced body",
+						"intent": "reply"
+					}
+				},
+				{
+					"op": "takeHeldRoster",
+					"args": {
+						"npub": "npub1held7"
+					},
+					"result": {
+						"body": "body 7",
+						"intent": "reply"
+					}
+				},
+				{
+					"op": "takeHeldRoster",
+					"args": {
+						"npub": "npub1held7"
+					},
+					"result": null
+				},
+				{
+					"op": "takeHeldRoster",
+					"args": {
+						"npub": "npub1held0"
+					},
+					"result": null
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [
+					{
+						"handle": "beta",
+						"key_id": "work",
+						"runtime": "grok"
+					}
+				],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [
+					{
+						"npub": "npub1held2",
+						"body": "body 2",
+						"intent": "hello",
+						"at": 1800000012
+					},
+					{
+						"npub": "npub1held3",
+						"body": "body 3",
+						"intent": "reply",
+						"at": 1800000013
+					},
+					{
+						"npub": "npub1held4",
+						"body": "body 4",
+						"intent": "hello",
+						"at": 1800000014
+					},
+					{
+						"npub": "npub1held5",
+						"body": "replaced body",
+						"intent": "reply",
+						"at": 1800000019
+					},
+					{
+						"npub": "npub1held6",
+						"body": "body 6",
+						"intent": "hello",
+						"at": 1800000016
+					},
+					{
+						"npub": "npub1held8",
+						"body": "body 8",
+						"intent": "hello",
+						"at": 1800000018
+					},
+					{
+						"npub": "npub1held9",
+						"body": "body 9",
+						"intent": "reply",
+						"at": 1800000019
+					}
+				],
+				"roster_sent": [
+					{
+						"npub": "npub1alice",
+						"hash": "hash-2",
+						"at": 1800000001
+					}
+				],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "invites-and-settings",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO invites (secret, expires_at, as_name, name, key_id, relays) VALUES ($secret, $expiresAt, $asName, $name, $keyId, $relays)",
+						"params": {
+							"secret": "live-secret",
+							"expiresAt": 1800000100,
+							"asName": "dg",
+							"name": null,
+							"keyId": "default",
+							"relays": "[]"
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO invites (secret, expires_at, as_name, name, key_id, relays) VALUES ($secret, $expiresAt, $asName, $name, $keyId, $relays)",
+						"params": {
+							"secret": "expired-secret",
+							"expiresAt": 1799999999,
+							"asName": "dg",
+							"name": null,
+							"keyId": "default",
+							"relays": "[]"
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO invites (secret, expires_at, as_name, name, key_id, relays) VALUES ($secret, $expiresAt, $asName, $name, $keyId, $relays)",
+						"params": {
+							"secret": "boundary-secret",
+							"expiresAt": 1800000000,
+							"asName": "dg",
+							"name": null,
+							"keyId": "default",
+							"relays": "[]"
+						}
+					}
+				},
+				{
+					"op": "consumeInvite",
+					"args": {
+						"secret": "live-secret"
+					},
+					"result": true
+				},
+				{
+					"op": "consumeInvite",
+					"args": {
+						"secret": "live-secret"
+					},
+					"result": false
+				},
+				{
+					"op": "consumeInvite",
+					"args": {
+						"secret": "expired-secret"
+					},
+					"result": false
+				},
+				{
+					"op": "consumeInvite",
+					"args": {
+						"secret": "boundary-secret"
+					},
+					"result": false
+				},
+				{
+					"op": "consumeInvite",
+					"args": {
+						"secret": "unknown-secret"
+					},
+					"result": false
+				},
+				{
+					"op": "writeCursor",
+					"args": {
+						"cursor": 1799999995
+					}
+				},
+				{
+					"op": "writeCursor",
+					"args": {
+						"cursor": 1800000000
+					}
+				},
+				{
+					"op": "bumpAdmissionEpoch",
+					"args": {},
+					"result": 2
+				},
+				{
+					"op": "notePhoneDrift",
+					"args": {
+						"token": "keys:abc",
+						"text": "key changed",
+						"now": 1800000001
+					}
+				},
+				{
+					"op": "notePhoneDrift",
+					"args": {
+						"token": "keys:abc",
+						"text": "key changed",
+						"now": 1800000002
+					}
+				},
+				{
+					"op": "notePhoneDrift",
+					"args": {
+						"token": "binary:1.0.0",
+						"text": "listener binary changed",
+						"now": 1800000003
+					}
+				},
+				{
+					"op": "addPhoneNotice",
+					"args": {
+						"text": "a local notice",
+						"now": 1800000004
+					}
+				},
+				{
+					"op": "addPhoneNotice",
+					"args": {
+						"text": "another é notice",
+						"now": 1800000005
+					}
+				},
+				{
+					"op": "set",
+					"args": {
+						"key": "number",
+						"json": "{\"secret\":\"s3cret\",\"as\":\"dg\",\"rotatedAt\":1799999999}"
+					}
+				},
+				{
+					"op": "set",
+					"args": {
+						"key": "relays",
+						"json": "[\"wss://a.example\",\"wss://b.example\"]"
+					}
+				},
+				{
+					"op": "set",
+					"args": {
+						"key": "files",
+						"json": "true"
+					}
+				},
+				{
+					"op": "set",
+					"args": {
+						"key": "publish_confirm_ms",
+						"json": "2500"
+					}
+				},
+				{
+					"op": "set",
+					"args": {
+						"key": "number_key",
+						"json": "\"default\""
+					}
+				},
+				{
+					"op": "set",
+					"args": {
+						"key": "files",
+						"json": "false"
+					}
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [
+					{
+						"secret": "expired-secret",
+						"expires_at": 1799999999,
+						"as_name": "dg",
+						"name": null,
+						"key_id": "default",
+						"relays": "[]"
+					},
+					{
+						"secret": "boundary-secret",
+						"expires_at": 1800000000,
+						"as_name": "dg",
+						"name": null,
+						"key_id": "default",
+						"relays": "[]"
+					}
+				],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [
+					{
+						"id": "phone-notice-1800000001-*",
+						"direction": "in",
+						"ts": 1800000001,
+						"sender": "phone",
+						"contact": "phone",
+						"text": "key changed",
+						"call": 0,
+						"read_at": null,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "phone-notice-1800000003-*",
+						"direction": "in",
+						"ts": 1800000003,
+						"sender": "phone",
+						"contact": "phone",
+						"text": "listener binary changed",
+						"call": 0,
+						"read_at": null,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "phone-notice-1800000004-*",
+						"direction": "in",
+						"ts": 1800000004,
+						"sender": "phone",
+						"contact": "phone",
+						"text": "a local notice",
+						"call": 0,
+						"read_at": null,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "phone-notice-1800000005-*",
+						"direction": "in",
+						"ts": 1800000005,
+						"sender": "phone",
+						"contact": "phone",
+						"text": "another é notice",
+						"call": 0,
+						"read_at": null,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [
+					{
+						"key": "admission_epoch",
+						"value": "2"
+					},
+					{
+						"key": "cursor",
+						"value": "1800000000"
+					},
+					{
+						"key": "listener_drift",
+						"value": "\"binary:1.0.0\""
+					},
+					{
+						"key": "number",
+						"value": "{\"secret\":\"s3cret\",\"as\":\"dg\",\"rotatedAt\":1799999999}"
+					},
+					{
+						"key": "relays",
+						"value": "[\"wss://a.example\",\"wss://b.example\"]"
+					},
+					{
+						"key": "files",
+						"value": "false"
+					},
+					{
+						"key": "publish_confirm_ms",
+						"value": "2500"
+					},
+					{
+						"key": "number_key",
+						"value": "\"default\""
+					}
+				],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "number-key-defaults-once-and-persists",
+			"steps": [
+				{
+					"op": "getKey",
+					"args": {
+						"id": "default"
+					},
+					"result": null
+				},
+				{
+					"op": "numberKeyId",
+					"args": {},
+					"result": "default"
+				},
+				{
+					"op": "numberKeyId",
+					"args": {},
+					"result": "default"
+				},
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "number_key",
+						"json": "\"other\""
+					},
+					"result": "default"
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [
+					{
+						"key": "number_key",
+						"value": "\"default\""
+					}
+				],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "number-key-saved-id-wins-over-the-default",
+			"steps": [
+				{
+					"op": "set",
+					"args": {
+						"key": "number_key",
+						"json": "\"work\""
+					}
+				},
+				{
+					"op": "numberKeyId",
+					"args": {},
+					"result": "work"
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [
+					{
+						"key": "number_key",
+						"value": "\"work\""
+					}
+				],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "setting-written-once-keeps-the-first-writer",
+			"steps": [
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "relays",
+						"json": "[\"wss://a.example\"]"
+					},
+					"result": [
+						"wss://a.example"
+					]
+				},
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "relays",
+						"json": "[\"wss://b.example\"]"
+					},
+					"result": [
+						"wss://a.example"
+					]
+				},
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "files",
+						"json": "true"
+					},
+					"result": true
+				},
+				{
+					"op": "set",
+					"args": {
+						"key": "files",
+						"json": "false"
+					}
+				},
+				{
+					"op": "setOnce",
+					"args": {
+						"key": "files",
+						"json": "true"
+					},
+					"result": false
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [
+					{
+						"key": "relays",
+						"value": "[\"wss://a.example\"]"
+					},
+					{
+						"key": "files",
+						"value": "false"
+					}
+				],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "key-rows-put-ensure-and-move-to-the-store",
+			"steps": [
+				{
+					"op": "putKey",
+					"args": {
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0
+					}
+				},
+				{
+					"op": "getKey",
+					"args": {
+						"id": "default"
+					},
+					"result": {
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000010
+					}
+				},
+				{
+					"op": "putKey",
+					"args": {
+						"id": "default",
+						"nsec": "nsec12qc2hnj3u6ngxx4zn59m70ufcprrayag9atq8xksr95pwp6uygeqkxenm3",
+						"in_store": 0
+					}
+				},
+				{
+					"op": "ensureKeyRow",
+					"args": {
+						"id": "work",
+						"nsec": "nsec1um95ddp6gshgsvqmh2lavtsgcqvudpc6g9falynw2gw2q504fmvstafc4g",
+						"in_store": 0
+					},
+					"result": {
+						"id": "work",
+						"nsec": "nsec1um95ddp6gshgsvqmh2lavtsgcqvudpc6g9falynw2gw2q504fmvstafc4g",
+						"in_store": 0,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "ensureKeyRow",
+					"args": {
+						"id": "work",
+						"nsec": "nsec1jlmtaq7j3h4z5h7es5mncwx7k5jp0yh2hs7y892c8aqlu2fcwm8szljde0",
+						"in_store": 0
+					},
+					"result": {
+						"id": "work",
+						"nsec": "nsec1um95ddp6gshgsvqmh2lavtsgcqvudpc6g9falynw2gw2q504fmvstafc4g",
+						"in_store": 0,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "ensureKeyRow",
+					"args": {
+						"id": "moved",
+						"nsec": null,
+						"in_store": 1
+					},
+					"result": {
+						"id": "moved",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "markKeyInStore",
+					"args": {
+						"id": "work",
+						"sk": "97f6be83d28dea2a5fd985373c38deb5241792eabc3c4395583f41fe293876cf"
+					},
+					"result": false
+				},
+				{
+					"op": "markKeyInStore",
+					"args": {
+						"id": "work",
+						"sk": "e6cb46b43a442e88301bbabfd62e08c019c6871a4153df926e521ca051f54ed9"
+					},
+					"result": true
+				},
+				{
+					"op": "getKey",
+					"args": {
+						"id": "work"
+					},
+					"result": {
+						"id": "work",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "markKeyInStore",
+					"args": {
+						"id": "agent-new",
+						"sk": "5eabf08ddcfe11867882365c303b6cb6cc05b9d9a1bca2647389c55584273f51"
+					},
+					"result": true
+				},
+				{
+					"op": "markKeyInStore",
+					"args": {
+						"id": "moved",
+						"sk": "7db63cd4ad66b57763cce9fdb407ffdb8b89c3e58f383031b8199716099ecbb8"
+					},
+					"result": true
+				},
+				{
+					"op": "ensureKeyRow",
+					"args": {
+						"id": "work",
+						"nsec": "nsec1k83cf96un6u0r52e272sst9kgj3zs4ge6cpxv5u7apzyr3wx9t9sq9phqr",
+						"in_store": 0
+					},
+					"result": {
+						"id": "work",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					}
+				},
+				{
+					"op": "getKey",
+					"args": {
+						"id": "no-such-key"
+					},
+					"result": null
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec12qc2hnj3u6ngxx4zn59m70ufcprrayag9atq8xksr95pwp6uygeqkxenm3",
+						"in_store": 0,
+						"created_at": 1800000000
+					},
+					{
+						"id": "work",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					},
+					{
+						"id": "moved",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					},
+					{
+						"id": "agent-new",
+						"nsec": null,
+						"in_store": 1,
+						"created_at": 1800000010
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "threads-and-held-rooms",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "insertThread",
+					"args": {
+						"id": "thread-a",
+						"handle": "#plans",
+						"subject": "plans",
+						"key_id": "default",
+						"created_at": 1800000000,
+						"via": "listen"
+					}
+				},
+				{
+					"op": "insertThread",
+					"args": {
+						"id": "thread-b",
+						"handle": "#plans",
+						"subject": "dup handle",
+						"key_id": "default",
+						"created_at": 1800000000,
+						"via": "listen"
+					},
+					"throws": true
+				},
+				{
+					"op": "insertThread",
+					"args": {
+						"id": "thread-c",
+						"handle": "#c",
+						"subject": "wrong key",
+						"key_id": "no-such-key",
+						"created_at": 1800000000,
+						"via": "listen"
+					},
+					"throws": true
+				},
+				{
+					"op": "insertThreadMember",
+					"args": {
+						"thread_id": "thread-a",
+						"npub": "npub1alice"
+					}
+				},
+				{
+					"op": "insertThreadMember",
+					"args": {
+						"thread_id": "thread-a",
+						"npub": "npub1alice"
+					},
+					"throws": true
+				},
+				{
+					"op": "insertThreadMember",
+					"args": {
+						"thread_id": "no-such-thread",
+						"npub": "npub1alice"
+					},
+					"throws": true
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "p1",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[\"npub1alice\",\"npub1me\"]",
+						"subject": "plans",
+						"text": "held p1",
+						"ts": 1799999990
+					},
+					"result": true
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "p1",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[\"npub1alice\",\"npub1me\"]",
+						"subject": "plans",
+						"text": "same rumor again",
+						"ts": 1799999990
+					},
+					"result": false
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "p2",
+						"room_id": "room-1",
+						"sender": "npub1alice",
+						"members": "[\"npub1alice\",\"npub1me\"]",
+						"subject": "plans",
+						"text": "held p2",
+						"ts": 1799999990
+					},
+					"result": true
+				},
+				{
+					"op": "insertPending",
+					"args": {
+						"rumor_id": "p3",
+						"room_id": "room-2",
+						"sender": "npub1alice",
+						"members": "[\"npub1alice\",\"npub1me\"]",
+						"subject": null,
+						"text": "held p3",
+						"ts": 1799999990,
+						"phi": true
+					},
+					"result": true
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000005
+					}
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $at)",
+						"params": {
+							"id": "phone-held-threads",
+							"ext": "build",
+							"at": 1800000006
+						}
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000010
+					}
+				},
+				{
+					"op": "upsertHeldNotice",
+					"args": {
+						"text": "2 held groups"
+					}
+				},
+				{
+					"op": "markRead",
+					"args": {
+						"ids": [
+							"phone-held-threads"
+						]
+					}
+				},
+				{
+					"op": "upsertHeldNotice",
+					"args": {
+						"text": "2 held groups"
+					}
+				},
+				{
+					"op": "deletePending",
+					"args": {
+						"ids": [
+							"p3",
+							"no-such-rumor"
+						]
+					}
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				},
+				{
+					"op": "deletePending",
+					"args": {
+						"ids": [
+							"p1",
+							"p2"
+						]
+					}
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				},
+				{
+					"op": "syncHeldNotice",
+					"args": {}
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [
+					{
+						"thread_id": "thread-a",
+						"npub": "npub1alice"
+					}
+				],
+				"threads": [
+					{
+						"id": "thread-a",
+						"handle": "#plans",
+						"subject": "plans",
+						"key_id": "default",
+						"created_at": 1800000000,
+						"via": "listen"
+					}
+				],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "image-fetches-and-vault",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "img-1",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "[image pending]",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "img-2",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "[image pending]",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "addMessage",
+					"args": {
+						"id": "img-3",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "[image pending]",
+						"call": 0
+					},
+					"result": true
+				},
+				{
+					"op": "addImageFetch",
+					"args": {
+						"message_id": "img-1",
+						"sender": "abababababababababababababababababababababababababababababababab",
+						"key_id": "default",
+						"x": "1111111111111111111111111111111111111111111111111111111111111111",
+						"ox": "2222222222222222222222222222222222222222222222222222222222222222",
+						"size": 4096,
+						"key": "3333333333333333333333333333333333333333333333333333333333333333",
+						"nonce": "444444444444444444444444",
+						"next_at": 1800000060,
+						"deadline": 1800003600
+					}
+				},
+				{
+					"op": "addImageFetch",
+					"args": {
+						"message_id": "img-1",
+						"sender": "abababababababababababababababababababababababababababababababab",
+						"key_id": "default",
+						"x": "1111111111111111111111111111111111111111111111111111111111111111",
+						"ox": "2222222222222222222222222222222222222222222222222222222222222222",
+						"size": 1,
+						"key": "3333333333333333333333333333333333333333333333333333333333333333",
+						"nonce": "444444444444444444444444",
+						"next_at": 1800000060,
+						"deadline": 1800003600
+					}
+				},
+				{
+					"op": "addImageFetch",
+					"args": {
+						"message_id": "img-2",
+						"sender": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+						"key_id": "default",
+						"x": "1111111111111111111111111111111111111111111111111111111111111111",
+						"ox": "2222222222222222222222222222222222222222222222222222222222222222",
+						"size": 4096,
+						"key": "3333333333333333333333333333333333333333333333333333333333333333",
+						"nonce": "444444444444444444444444",
+						"next_at": 1800000600,
+						"deadline": 1800003600
+					}
+				},
+				{
+					"op": "addImageFetch",
+					"args": {
+						"message_id": "img-3",
+						"sender": "abababababababababababababababababababababababababababababababab",
+						"key_id": "default",
+						"x": "1111111111111111111111111111111111111111111111111111111111111111",
+						"ox": "2222222222222222222222222222222222222222222222222222222222222222",
+						"size": 4096,
+						"key": "3333333333333333333333333333333333333333333333333333333333333333",
+						"nonce": "444444444444444444444444",
+						"next_at": 1800000700,
+						"deadline": 1800003600
+					}
+				},
+				{
+					"op": "retryImageFetchesFrom",
+					"args": {
+						"sender": "abababababababababababababababababababababababababababababababab",
+						"now": 1800000005
+					}
+				},
+				{
+					"op": "retryImageFetchesFrom",
+					"args": {
+						"sender": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+						"now": 1800000700
+					}
+				},
+				{
+					"op": "deferImageFetch",
+					"args": {
+						"id": "img-2",
+						"attempts": 3,
+						"next_at": 1800000900
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $at)",
+						"params": {
+							"id": "img-1",
+							"ext": "build",
+							"at": 1800000001
+						}
+					}
+				},
+				{
+					"op": "markRead",
+					"args": {
+						"ids": [
+							"img-1"
+						]
+					}
+				},
+				{
+					"op": "bumpAttempts",
+					"args": {
+						"id": "img-1"
+					},
+					"result": 1
+				},
+				{
+					"op": "finishImage",
+					"args": {
+						"id": "img-1",
+						"text": "[image]",
+						"file": "{\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"type\":\"image/png\",\"size\":4096}"
+					}
+				},
+				{
+					"op": "finishImage",
+					"args": {
+						"id": "img-3",
+						"text": "[image unavailable: fetch failed]"
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "DELETE FROM messages WHERE id = 'img-2'",
+						"params": {}
+					}
+				},
+				{
+					"op": "pruneMessages",
+					"args": {}
+				},
+				{
+					"op": "addVaultItem",
+					"args": {
+						"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"name": "Scan",
+						"sender": "npub1alice",
+						"type": "image/png",
+						"size": 99,
+						"key_period": "2026-12",
+						"created_at": 1800000000,
+						"expires_at": 1800086400,
+						"ext": "build"
+					},
+					"result": true
+				},
+				{
+					"op": "addVaultItem",
+					"args": {
+						"id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"name": "SCAN",
+						"sender": "npub1alice",
+						"type": "image/png",
+						"size": 99,
+						"key_period": "2026-12",
+						"created_at": 1800000000,
+						"expires_at": 1800086400
+					},
+					"result": false
+				},
+				{
+					"op": "addVaultItem",
+					"args": {
+						"id": "cccccccccccccccccccccccccccccccc",
+						"name": "short-lived",
+						"sender": "npub1alice",
+						"type": "image/jpeg",
+						"size": 12,
+						"key_period": "2026-12",
+						"created_at": 1800000000,
+						"expires_at": 1800000010
+					},
+					"result": true
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800000011
+					}
+				},
+				{
+					"op": "pruneMessages",
+					"args": {}
+				},
+				{
+					"op": "removeVaultItem",
+					"args": {
+						"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+					}
+				},
+				{
+					"op": "removeVaultItem",
+					"args": {
+						"id": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+					}
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [
+					{
+						"id": "img-1",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "[image]",
+						"call": 0,
+						"read_at": null,
+						"attempts": 0,
+						"thread_id": null,
+						"file": "{\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"type\":\"image/png\",\"size\":4096}",
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					},
+					{
+						"id": "img-3",
+						"direction": "in",
+						"ts": 1799999900,
+						"sender": "npub1alice",
+						"contact": "npub1alice",
+						"text": "[image unavailable: fetch failed]",
+						"call": 0,
+						"read_at": null,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		},
+		{
+			"name": "outbox-prune",
+			"steps": [
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ($id, $nsec, $inStore, $createdAt)",
+						"params": {
+							"id": "default",
+							"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+							"inStore": 0,
+							"createdAt": 1800000000
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO outbox (sha256, key_id, created_at, phi) VALUES ($sha, $keyId, $createdAt, $phi)",
+						"params": {
+							"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+							"keyId": "default",
+							"createdAt": 1800000000,
+							"phi": 0
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO outbox (sha256, key_id, created_at, phi) VALUES ($sha, $keyId, $createdAt, $phi)",
+						"params": {
+							"sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+							"keyId": "default",
+							"createdAt": 1800000000,
+							"phi": 1
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO outbox_recipients (sha256, pubkey) VALUES ($sha, $pubkey)",
+						"params": {
+							"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+							"pubkey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+						}
+					}
+				},
+				{
+					"op": "sql",
+					"args": {
+						"sql": "INSERT INTO outbox_recipients (sha256, pubkey) VALUES ($sha, $pubkey)",
+						"params": {
+							"sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+							"pubkey": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+						}
+					}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800090000
+					}
+				},
+				{
+					"op": "pruneMessages",
+					"args": {}
+				},
+				{
+					"op": "clock",
+					"args": {
+						"now": 1800691200
+					}
+				},
+				{
+					"op": "pruneMessages",
+					"args": {}
+				}
+			],
+			"tables": {
+				"contact_exts": [],
+				"contacts": [],
+				"early_receipts": [],
+				"expired_ids": [],
+				"ext_reads": [],
+				"identities": [],
+				"image_fetches": [],
+				"invites": [],
+				"keys": [
+					{
+						"id": "default",
+						"nsec": "nsec1x8dr362m6c333dg3hudexhrcw6s0tncnslk3lf9nwl5qu5z5drnqpapvu8",
+						"in_store": 0,
+						"created_at": 1800000000
+					}
+				],
+				"messages": [],
+				"outbox": [],
+				"outbox_recipients": [],
+				"pending_threads": [],
+				"pings": [],
+				"roster_held": [],
+				"roster_sent": [],
+				"settings": [],
+				"thread_members": [],
+				"threads": [],
+				"vault_items": []
+			}
+		}
+	]
+}

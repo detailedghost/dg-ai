@@ -14,6 +14,7 @@ public sealed class FrontDoorTests
         ["config", "get", "front.enabled"],
         ["plugin", "list"],
         ["spec", "validate", "plan.md"],
+        ["agent", "phone", "listen", "--on-message", "hook", "--on-message-timeout", "5"],
     ];
 
     public static TheoryData<string> EveryCommandNames()

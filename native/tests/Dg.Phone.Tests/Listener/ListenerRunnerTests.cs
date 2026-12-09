@@ -1,0 +1,286 @@
+using System.Text.Json;
+using Dg.Phone.Listener;
+using Dg.Phone.Nostr;
+using Dg.Phone.Store;
+using Dg.Phone.Tests.Receive;
+using Dg.Phone.Tests.Store;
+
+namespace Dg.Phone.Tests.Listener;
+
+public sealed class ListenerRunnerTests : IDisposable
+{
+    private readonly ListenerRig _rig = new();
+
+    public void Dispose() => _rig.Dispose();
+
+    private string PidPath => PidFile.PathIn(_rig.Paths);
+
+    private string LockPath => LockClaim.PathIn(_rig.Paths);
+
+    private async Task StartedAsync()
+    {
+        _rig.Start_();
+        await _rig.WaitUntilAsync(() => _rig.Pool.Queried.Count >= 2);
+    }
+
+    [Fact]
+    public async Task RunAsync_Starting_ClaimsTheLockAndWritesThePidRecord()
+    {
+        await StartedAsync();
+
+        Assert.Equal("4242", await File.ReadAllTextAsync(LockPath, TestContext.Current.CancellationToken));
+        using var pid = JsonDocument.Parse(await File.ReadAllTextAsync(PidPath, TestContext.Current.CancellationToken));
+        var root = pid.RootElement;
+        Assert.Equal(4242, root.GetProperty("pid").GetInt32());
+        Assert.Equal("9.9.9", root.GetProperty("version").GetString());
+        Assert.Equal([ListenerRig.RelayUrl], root.GetProperty("relays").EnumerateArray().Select(static r => r.GetString()));
+        Assert.Equal("default", root.GetProperty("keyPubs")[0].GetProperty("id").GetString());
+        Assert.Equal(_rig.Me.Pub, root.GetProperty("keyPubs")[0].GetProperty("pub").GetString());
+        Assert.Equal(["hook"], root.GetProperty("hook").GetProperty("argv").EnumerateArray().Select(static a => a.GetString()));
+        Assert.Equal(2, root.GetProperty("hook").GetProperty("timeoutS").GetInt32());
+    }
+
+    [Fact]
+    public async Task RunAsync_Stopped_RemovesThePidFileAndReleasesTheLock()
+    {
+        await StartedAsync();
+
+        await _rig.StopAsync();
+
+        Assert.False(File.Exists(PidPath));
+        Assert.False(File.Exists(LockPath));
+        Assert.Equal(0, _rig.Pool.LiveListeners);
+    }
+
+    [Fact]
+    public async Task RunAsync_AnotherListenerHoldsTheLock_ReturnsWithoutStarting()
+    {
+        Directory.CreateDirectory(_rig.Paths.PhoneRoot);
+        await File.WriteAllTextAsync(LockPath, Environment.ProcessId.ToString(), TestContext.Current.CancellationToken);
+        _rig.Seams = new LockSeams(static _ => HolderVerdict.Ours, null, null);
+
+        _rig.Start_();
+        await _rig.Running!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Empty(_rig.Pool.Queried);
+        Assert.False(File.Exists(PidPath));
+    }
+
+    [Fact]
+    public async Task RunAsync_LiveWrapFromAContact_StoresTheRowAndRunsTheHook()
+    {
+        await StartedAsync();
+
+        _rig.Pool.Deliver(_rig.FromPeer("hello there", ListenerRig.Start - 5));
+        await _rig.WaitUntilAsync(() => _rig.HookCommand.Calls == 1);
+
+        using var payload = JsonDocument.Parse(_rig.HookCommand.Payloads[0]);
+        Assert.Equal("hello there", payload.RootElement.GetProperty("text").GetString());
+        Assert.Equal(_rig.Peer.Npub, payload.RootElement.GetProperty("from").GetString());
+    }
+
+    [Fact]
+    public async Task RunAsync_MessagesWaitingAtStart_ReachTheHookOldestFirst()
+    {
+        var newer = _rig.FromPeer("second", ListenerRig.Start - 10);
+        var older = _rig.FromPeer("first", ListenerRig.Start - 100);
+        _rig.Pool.Events.Add(newer);
+        _rig.Pool.Events.Add(older);
+
+        await StartedAsync();
+        await _rig.WaitUntilAsync(() => _rig.HookCommand.Calls == 2);
+
+        Assert.Equal(
+            ["first", "second"],
+            _rig.HookCommand.Payloads.Select(static p => JsonDocument.Parse(p).RootElement.GetProperty("text").GetString())
+        );
+    }
+
+    [Fact]
+    public async Task RunAsync_NoHookConfigured_StoresMessagesAndRunsNothing()
+    {
+        using var quiet = new ListenerRig(hook: false);
+        quiet.Start_();
+        await quiet.WaitUntilAsync(() => quiet.Pool.Queried.Count >= 2);
+
+        quiet.Pool.Deliver(quiet.FromPeer("hi", ListenerRig.Start - 5));
+        await quiet.WaitUntilAsync(() => quiet.Count("SELECT COUNT(*) AS n FROM messages WHERE sender != 'phone'") == 1);
+
+        Assert.Equal(0, quiet.HookCommand.Calls);
+        await quiet.StopAsync();
+    }
+
+    [Fact]
+    public async Task RunAsync_NewKeyAppears_ResubscribesRewritesThePidAndNotesTheDrift()
+    {
+        await StartedAsync();
+        var second = Person.New();
+        PhoneDbHarness.SeedKey(_rig.Db, "extra", ListenerRig.Start);
+        _rig.Keys.Set("extra", second.Secret);
+        var before = _rig.Pool.Queried.Count;
+
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await _rig.WaitUntilAsync(() => _rig.Pool.Queried.Count > before);
+        await _rig.WaitUntilAsync(() => File.ReadAllText(PidPath).Contains("extra", StringComparison.Ordinal));
+
+        using var pid = JsonDocument.Parse(await File.ReadAllTextAsync(PidPath, TestContext.Current.CancellationToken));
+        Assert.Equal(2, pid.RootElement.GetProperty("keyPubs").GetArrayLength());
+        Assert.Contains(_rig.Notices(), static text => text.Contains("key changed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_KeyBecomesUnreadable_KeepsTheHeldKeyAndDoesNotResubscribe()
+    {
+        await StartedAsync();
+        _rig.Keys.Failing.Add("default");
+        var before = _rig.Pool.Queried.Count;
+
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        Assert.Equal(before, _rig.Pool.Queried.Count);
+        Assert.Contains(_rig.Me.Pub, await File.ReadAllTextAsync(PidPath, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task RunAsync_RelaysChange_CatchesUpOnTheNewSetAndRewritesThePid()
+    {
+        await StartedAsync();
+        PhoneStore.AddContact(
+            _rig.Db,
+            new ContactRecord(_rig.Peer.Npub, "alice", ["wss://other.example"], "default", ListenerRig.Start, "accept", null, null, null)
+        );
+        _rig.Db.SetJson("relays", "[\"wss://other.example\"]");
+        PhoneStore.BumpAdmissionEpoch(_rig.Db);
+        var before = _rig.Pool.Queried.Count;
+
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await _rig.WaitUntilAsync(() => File.ReadAllText(PidPath).Contains("other.example", StringComparison.Ordinal));
+
+        Assert.True(_rig.Pool.Queried.Count > before);
+        Assert.Contains(_rig.Pool.Closed, static relays => relays.Contains("wss://relay.example"));
+    }
+
+    [Fact]
+    public async Task RunAsync_CatchUpAfterARelayChangeFails_DoesNotRetargetAgainOnTheNextTick()
+    {
+        await StartedAsync();
+        PhoneStore.AddContact(
+            _rig.Db,
+            new ContactRecord(_rig.Peer.Npub, "alice", ["wss://other.example"], "default", ListenerRig.Start, "accept", null, null, null)
+        );
+        _rig.Db.SetJson("relays", "[\"wss://other.example\"]");
+        PhoneStore.BumpAdmissionEpoch(_rig.Db);
+        var queries = 0;
+        _rig.Pool.OnQuery = (_, _, _) =>
+            Interlocked.Increment(ref queries) == 2
+                ? throw new IOException("relay down")
+                : ValueTask.FromResult<IReadOnlyList<NostrEvent>>([]);
+        var before = _rig.Pool.Queried.Count;
+
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await _rig.WaitUntilAsync(() => Volatile.Read(ref queries) == 2);
+        await _rig.WaitUntilAsync(() => _rig.Pool.Closed.Any(static relays => relays.Contains("wss://relay.example")));
+        var settled = _rig.Pool.Queried.Count;
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+
+        Assert.True(settled > before);
+        Assert.Equal(settled, _rig.Pool.Queried.Count);
+        Assert.Equal(2, Volatile.Read(ref queries));
+    }
+
+    [Fact]
+    public async Task RunAsync_AdmissionEpochBumps_ReplaysACatchUpWithoutChangingRelays()
+    {
+        await StartedAsync();
+        PhoneStore.BumpAdmissionEpoch(_rig.Db);
+        var before = _rig.Pool.Queried.Count;
+
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await _rig.WaitUntilAsync(() => _rig.Pool.Queried.Count > before);
+
+        Assert.All(_rig.Pool.Closed, static relays => Assert.Empty(relays));
+    }
+
+    [Fact]
+    public async Task RunAsync_ThirtyMinutes_PrunesAndRetriesStuckHooks()
+    {
+        await StartedAsync();
+        _rig.Db.AddMessage(PhoneDbHarness.Message("stuck", ListenerRig.Start - 20, _rig.Peer.Npub));
+        PhoneDbHarness.Seed(_rig.Db, "UPDATE messages SET attempts = 5 WHERE id = 'stuck'");
+        var calls = _rig.HookCommand.Calls;
+
+        _rig.Time.Advance(ListenerOptions.StuckRetryInterval);
+        await _rig.WaitUntilAsync(() => _rig.HookCommand.Calls > calls);
+
+        Assert.Contains(_rig.HookCommand.Ids(), static id => id == "stuck");
+    }
+
+    [Fact]
+    public async Task RunAsync_SweepFailsOnce_LogsItAndPrunesAndRefreshesTheVaultOnTheNextTick()
+    {
+        using var rig = new ListenerRig(hook: false);
+        rig.Start_();
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
+        rig.Db.AddMessage(PhoneDbHarness.Message("old-phi", ListenerRig.Start - 100, rig.Peer.Npub));
+        PhoneDbHarness.Seed(
+            rig.Db,
+            "UPDATE messages SET phi = 1, received_at = $at WHERE id = 'old-phi'",
+            ("$at", ListenerRig.Start - PhoneDb.PhiTtlSeconds - 100)
+        );
+        PhoneDbHarness.Seed(rig.Db, "ALTER TABLE pending_threads RENAME TO pending_threads_off");
+
+        rig.Time.Advance(ListenerOptions.StuckRetryInterval);
+        await rig.WaitUntilAsync(() => rig.Logged(static line => line.StartsWith("phone: sweep failed: ", StringComparison.Ordinal)));
+        var reads = rig.Vault.GrantReads;
+        PhoneDbHarness.Seed(rig.Db, "ALTER TABLE pending_threads_off RENAME TO pending_threads");
+        rig.Time.Advance(ListenerOptions.StuckRetryInterval);
+        await rig.WaitUntilAsync(() => rig.Count("SELECT COUNT(*) AS n FROM messages WHERE id = 'old-phi'") == 0);
+        await rig.WaitUntilAsync(() => rig.Vault.GrantReads > reads);
+
+        await rig.StopAsync();
+    }
+
+    [Fact]
+    public async Task RunAsync_StopDuringTheFirstCatchUp_ReleasesTheLockWithoutServing()
+    {
+        var gate = new TaskCompletionSource();
+        _rig.Pool.OnQuery = async (_, _, ct) =>
+        {
+            await gate.Task.WaitAsync(ct);
+            return [];
+        };
+        _rig.Start_();
+        await _rig.WaitUntilAsync(() => File.Exists(LockPath));
+
+        await _rig.StopAsync();
+
+        Assert.False(File.Exists(LockPath));
+        Assert.False(File.Exists(PidPath));
+    }
+
+    [Fact]
+    public async Task RunAsync_KeyStoreThrowsAtStart_ReleasesTheLockAndSurfacesTheError()
+    {
+        _rig.Keys.Throws = true;
+
+        _rig.Start_();
+        await Assert.ThrowsAsync<IOException>(() => _rig.Running!);
+
+        Assert.False(File.Exists(LockPath));
+    }
+
+    [Fact]
+    public async Task RunAsync_PhiTextFromAContact_IsSealedIntoTheVaultNotStored()
+    {
+        await StartedAsync();
+        await _rig.WaitUntilAsync(() => _rig.Vault.GrantReads >= 2);
+
+        _rig.Pool.Deliver(_rig.FromPeer("blood pressure 120/80", ListenerRig.Start - 5, [Dg.Phone.Nostr.NostrTags.Phi, "1"]));
+        await _rig.WaitUntilAsync(() => _rig.Count("SELECT COUNT(*) AS n FROM vault_items") == 1);
+
+        Assert.Single(Directory.GetFiles(Path.Join(_rig.Paths.PhoneRoot, "vault")));
+        Assert.DoesNotContain("blood pressure", string.Join('\n', _rig.HookCommand.Payloads));
+    }
+}

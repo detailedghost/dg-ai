@@ -1,0 +1,236 @@
+using System.Text;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dg.Phone.Crypto;
+using Dg.Phone.Files;
+using Dg.Phone.Listener;
+
+namespace Dg.Phone.Vault;
+
+internal static class FileLock
+{
+    private const long StaleMs = 30_000;
+    private const int WaitMs = 50;
+    private const int HeartbeatMs = (int)(StaleMs / 3);
+
+    private static int s_breaks;
+    private static string? s_ownStart;
+    private static bool s_ownStartRead;
+
+    public static IDisposable? TryAcquire(string root, string name, Func<int, string?>? readStart = null)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(name);
+        readStart ??= ProcessStart;
+        PrivateFile.EnsureDir(root);
+        var path = Path.Join(root, name);
+        var token = Token(readStart(Environment.ProcessId));
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(path, PrivateFile.Options(FileMode.CreateNew));
+                stream.Write(Encoding.UTF8.GetBytes(token));
+                return new Release(path, token);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                if (Stale(path, readStart))
+                    BreakStale(path, readStart);
+                return null;
+            }
+            catch (IOException) when (attempt == 0) { }
+        }
+    }
+
+    public static T WithSync<T>(string root, string name, string busy, Func<T> work)
+    {
+        var giveUp = Environment.TickCount64 + (2 * StaleMs);
+        while (true)
+        {
+            using var release = TryAcquire(root, name);
+            if (release is not null)
+                return work();
+            if (Environment.TickCount64 >= giveUp)
+                throw new IOException(busy);
+            Thread.Sleep(WaitMs);
+        }
+    }
+
+    public static async ValueTask<T> WithAsync<T>(
+        string root,
+        string name,
+        string busy,
+        Func<ValueTask<T>> work,
+        CancellationToken cancellationToken
+    )
+    {
+        var giveUp = Environment.TickCount64 + (2 * StaleMs);
+        while (true)
+        {
+            var release = TryAcquire(root, name);
+            if (release is not null)
+            {
+                using (release)
+                {
+                    using var beat = new Timer(
+                        _ => Touch(Path.Join(root, name)),
+                        null,
+                        HeartbeatMs,
+                        HeartbeatMs
+                    );
+                    return await work();
+                }
+            }
+            if (Environment.TickCount64 >= giveUp)
+                throw new IOException(busy);
+            await Task.Delay(WaitMs, cancellationToken);
+        }
+    }
+
+    internal static string? ProcessStart(int pid)
+    {
+        if (pid != Environment.ProcessId)
+            return ReadStart(pid);
+        if (!s_ownStartRead)
+        {
+            s_ownStart = ReadStart(pid);
+            s_ownStartRead = true;
+        }
+        return s_ownStart;
+    }
+
+    private static string Token(string? start)
+    {
+        var builder = new StringBuilder("{\"pid\":").Append(Environment.ProcessId).Append(",\"host\":");
+        EventId.AppendString(builder, Environment.MachineName);
+        if (start is not null)
+        {
+            builder.Append(",\"start\":");
+            EventId.AppendString(builder, start);
+        }
+        builder.Append(",\"id\":\"").Append(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8)));
+        return builder.Append("\"}").ToString();
+    }
+
+    private static string? ReadStart(int pid)
+    {
+        try
+        {
+            if (OperatingSystem.IsLinux())
+            {
+                var stat = File.ReadAllText($"/proc/{pid}/stat");
+                var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
+                return fields.Length > 19 && fields[19].Length > 0 ? fields[19] : null;
+            }
+            if (OperatingSystem.IsWindows())
+                return null;
+            var text = SystemTool.Capture(
+                "ps",
+                ["-o", "lstart=", "-p", pid.ToString(System.Globalization.CultureInfo.InvariantCulture)]
+            )?.Trim();
+            return string.IsNullOrEmpty(text) ? null : text;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static bool? HolderAlive(string content, Func<int, string?> readStart)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+            var root = document.RootElement;
+            if (
+                root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("pid", out var pidValue)
+                || pidValue.ValueKind != JsonValueKind.Number
+                || !pidValue.TryGetInt32(out var pid)
+                || pid <= 0
+                || !root.TryGetProperty("host", out var host)
+                || host.ValueKind != JsonValueKind.String
+                || host.GetString() != Environment.MachineName
+            )
+                return null;
+            if (!LockHolder.IsAlive(pid))
+                return false;
+            var start = root.TryGetProperty("start", out var recorded) && recorded.ValueKind == JsonValueKind.String
+                ? recorded.GetString()
+                : null;
+            var current = start is null ? null : readStart(pid);
+            return current is null || current == start;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool Stale(string path, Func<int, string?> readStart)
+    {
+        try
+        {
+            var alive = HolderAlive(File.ReadAllText(path), readStart);
+            if (alive is { } known)
+                return !known;
+            return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) >= TimeSpan.FromMilliseconds(StaleMs);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void BreakStale(string path, Func<int, string?> readStart)
+    {
+        var aside = $"{path}.{Environment.ProcessId}.{Interlocked.Increment(ref s_breaks)}";
+        try
+        {
+            File.Move(path, aside);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+        try
+        {
+            if (!Stale(aside, readStart))
+            {
+                try
+                {
+                    using var restored = new FileStream(path, PrivateFile.Options(FileMode.CreateNew));
+                    restored.Write(File.ReadAllBytes(aside));
+                }
+                catch (IOException) { }
+            }
+        }
+        finally
+        {
+            File.Delete(aside);
+        }
+    }
+
+    private static void Touch(string path)
+    {
+        try
+        {
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    private sealed class Release(string path, string token) : IDisposable
+    {
+        public void Dispose()
+        {
+            try
+            {
+                if (File.ReadAllText(path) == token)
+                    File.Delete(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+}
