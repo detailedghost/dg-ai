@@ -436,6 +436,15 @@ The front doors are `dg-front-<rid>` for `linux-x64`, `linux-arm64`, `osx-x64`,
 `osx-arm64`, `win-x64` and `win-arm64`, with `.exe` on Windows. On x64 without
 AVX2, install picks the `-baseline` Bun asset and the shared x64 front door.
 
+Each front door has one SQLite library for the native phone listener:
+`dg-sqlite-<rid>.so` on Linux, `.dylib` on macOS and `.dll` on Windows. It is not
+compressed. The installers check it against `SHA256SUMS` before they place it
+beside `dg` as `libe_sqlite3.so`, `libe_sqlite3.dylib` or `e_sqlite3.dll`, and they
+fetch it only after the front door runs. On Windows, the install also hard links
+`e_sqlite3.dll` next to `dg.exe` in the bin folder. If the library is missing or
+fails its check, the install prints one line and finishes, and the phone listener
+runs on Bun.
+
 ## Shell completion
 
 Every install and update writes tab completion for `dg` in bash, zsh and fish.

@@ -286,7 +286,7 @@ To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` i
 - Roster exchange is on, which is the default. Agent discovery is not ported yet.
 - Another live listener already has a pid file.
 - The arguments are anything but `--on-message <exe> [args...]`, `--on-message-timeout <seconds>` and `--dg-home <dir>`, or the timeout is longer than 2147483 seconds.
-- The release build of `dg` does not ship the `libe_sqlite3` library yet, so a release install runs the Bun listener.
+- The `libe_sqlite3` library is missing beside `dg`. A release install gets it from `dg-sqlite-<rid>`; an install that could not fetch or verify it, an install from a release older than that asset, and `DG_FRONT=0` have none.
 
 `bun scripts/native-ram-budget.ts --dg <dg>` measures the listener against a stub
 daemon and a stub relay, next to the front door cases.

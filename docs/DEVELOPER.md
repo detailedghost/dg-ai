@@ -89,7 +89,11 @@ asset is `dg-<key>`, with `.exe` on Windows. A compiled program runs with
 The release also ships the C# front door as `dg-front-<rid>`, with `.exe` on
 Windows, for `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64` and
 `win-arm64`. The two x64 baseline keys share the x64 front door. Install puts the
-front door at `dg` and the Bun program beside it as `dg-core`.
+front door at `dg` and the Bun program beside it as `dg-core`. The native phone
+listener needs SQLite, so the release also ships that library per RID as
+`dg-sqlite-<rid>.so`, `.dylib` or `.dll`. Install checks it against `SHA256SUMS`
+and puts it beside `dg` as `libe_sqlite3.so`, `libe_sqlite3.dylib` or
+`e_sqlite3.dll`. A failed fetch or check only keeps the Bun phone listener.
 
 Without `--compiled`, the build writes `dist/lib/dg.js`, `dist/lib/chunks/` and
 `dist/dg-lib-<v>.tar.gz`. The release ships that tarball and `runtime.json` for
@@ -565,7 +569,7 @@ bun test       # install logic + skill manifests + CLI smoke
 | `dg-agent-blt` | PR: dg-agent, dg-daemon, common | required |
 | `native` | PR: native, scripts/native-*, completion | AOT build and tests on six runners |
 | `compiled-dg` | every PR | lean gates: size, RAM, latency, skill tokens; see [lean-baseline.md](lean-baseline.md) |
-| `release` | push master, no path filter; manual dispatch | one `vX.Y.Z` release: eight compiled `dg` programs and six `dg-front-<rid>` front doors, each with a `.zst` and `.gz` copy, the `dg-pw-<v>.tar.zst` and `dg-db-<v>.tar.zst` companions, `dg-lib-<v>.tar.gz` and `runtime.json` (for the 6.3 bridge), the demo narration zip, 2 extension zips, both bootstraps, `SHA256SUMS` |
+| `release` | push master, no path filter; manual dispatch | one `vX.Y.Z` release: eight compiled `dg` programs and six `dg-front-<rid>` front doors, each with a `.zst` and `.gz` copy, six uncompressed `dg-sqlite-<rid>` SQLite libraries, the `dg-pw-<v>.tar.zst` and `dg-db-<v>.tar.zst` companions, `dg-lib-<v>.tar.gz` and `runtime.json` (for the 6.3 bridge), the demo narration zip, 2 extension zips, both bootstraps, `SHA256SUMS` |
 
 The skills-cli tests inside `skills-blt` run as four shards, `skills-cli (1)` through `skills-cli (4)`.
 Each shard and the job that follows it has a 30 minute backstop.

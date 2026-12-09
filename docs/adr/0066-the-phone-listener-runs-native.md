@@ -36,9 +36,17 @@ Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is t
   or is malformed is never overwritten.
 - Image transfer uses wormhole-william v1.0.8 pinned by SHA-256 and rehashed before each use. The child gets an
   empty environment.
-- SQLite is the `libe_sqlite3` library next to `dg`. The native CI publish keeps it beside the binary. Release assets
-  do not ship it yet, so a release front door runs the Bun listener until they do. A missing library is a
-  `NotNative` fallback, not an error.
+- SQLite is the `libe_sqlite3` library next to `dg`. The native CI publish keeps it beside the binary. The release
+  ships it per RID as its own raw asset, `dg-sqlite-<rid>.so`, `.dylib` or `.dll`, listed in `SHA256SUMS`. The
+  installers (`bootstrap.sh`, `bootstrap.ps1` and `dg install`) check it against `SHA256SUMS` and place it beside `dg`
+  under its load name, only after the front door passes its `--version` check. On Windows the install also hard links
+  it next to the `dg.exe` launcher in the bin folder, as it does for `dg-core.exe`. A library that is missing, fails its
+  check or cannot be placed prints one line and the install finishes. A missing library is a `NotNative` fallback,
+  not an error.
+- `dg` stays one binary. A separate `dg-phone` binary was weighed again and not taken, so the raised budgets stay.
+- A release build stamps the package version into the binary with `-p:Version`, so `listener.pid` carries the version
+  Bun's drift check compares. `release.yml` runs the native listener from the packaged layout, with no `dg-core` beside
+  it, and fails unless it becomes ready, writes the release version and exits cleanly on SIGTERM.
 - The size budget moves from 4.66 MB to 9.72 MB. The front door cases gain about 3.7 MB of RSS because the
   runtime relocates the larger binary at start. Both rise with `Budget-Increase:` lines. A `listener` case with
   a stub daemon and stub relay gates the listener's RSS and start time.
@@ -51,7 +59,9 @@ Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is t
   `Dg.Phone`. Only a separate listener executable would.
 - Every front door call pays about 1.2 ms and 3.7 MB more, hook runs included.
 - Roster-on installs, the default, keep the Bun listener until agent discovery moves.
-- The release assets must ship the sidecar before the native listener reaches users.
+- Every release install also downloads a 1 MB SQLite library, and `release-patches.yml` does not patch it.
+- A default install still runs the Bun listener, because roster exchange is on by default and agent discovery is not
+  ported. The native listener runs on a release install only when roster exchange is off.
 - Windows and macOS runs of the listener gate are new and have no history.
 
 ## Diagram
@@ -67,6 +77,8 @@ flowchart LR
 
 ## Other options
 
-- A separate `dg-phone` binary keeps the front door small. It adds a third asset to install and update.
+- A separate `dg-phone` binary keeps the front door small. It adds a third asset to install and update, and the owner
+  kept one binary.
 - Port agent discovery now so roster-on installs go native. It doubles the slice and stays for the next bundle.
-- Link SQLite into the binary. The SQLitePCLRaw package has no static library for desktop targets.
+- Link SQLite into the binary. The SQLitePCLRaw package has no static library for desktop targets, so it means a C
+  compile step on all 6 RIDs.

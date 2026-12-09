@@ -1,5 +1,5 @@
 ---
-covers: ["native/src/Dg.Phone/**","native/tests/Dg.Phone.Tests/**","native/budgets/**","scripts/native-listener-ram.ts","docs/phone.md"]
+covers: ["native/src/Dg.Phone/**","native/tests/Dg.Phone.Tests/**","native/budgets/**","scripts/native-listener-ram.ts","scripts/native-phone-smoke.ts","pkg/skills-cli/bootstrap.sh","pkg/skills-cli/bootstrap.ps1","pkg/skills-cli/src/install/front-door.ts","docs/phone.md"]
 ---
 
 [ADR 0066](../../docs/adr/0066-the-phone-listener-runs-native.md)
@@ -9,4 +9,6 @@ covers: ["native/src/Dg.Phone/**","native/tests/Dg.Phone.Tests/**","native/budge
 - Return `NotNative` when the number key is missing, kept in a file or unreadable, when roster is on, or when another live listener exists.
 - Keep the hook stdin JSON, the 5 s, 30 s, 2 min, 5 min backoff and the 5-attempt stop identical to Bun.
 - Never raise `native/budgets/*.json` without a `Budget-Increase:` line. The `listener` RAM case must stay in `native-ram-budget.ts`.
+- Release assets carry `dg-sqlite-<rid>.<ext>` per RID. Installers verify it against `SHA256SUMS` before placing it as `libe_sqlite3.so`, `libe_sqlite3.dylib` or `e_sqlite3.dll` beside `dg`, only after the front door runs. A failed fetch or check prints one line and never fails the install.
+- Keep `dg` one binary. `native-phone-smoke.ts` in `release.yml` must keep running the listener from the packaged layout with no `dg-core`.
 - Resolve the dg CLI session on every vault key make or delete, as `resolveCliSession` does. Never make a period key when a read failed or the stored value is malformed.
