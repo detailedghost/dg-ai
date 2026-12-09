@@ -135,7 +135,9 @@ async function main(): Promise<number> {
 			failures.push(...(await expectFallback(bare.launcher, join(scratch, "bare"))));
 		}
 	} finally {
-		rmSync(scratch, { recursive: true, force: true });
+		try {
+			rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+		} catch {}
 	}
 	for (const failure of failures) console.error(`::error::${failure}`);
 	if (failures.length === 0) console.log(`native phone listener runs from the packaged ${rid} layout and reports ${version}`);
