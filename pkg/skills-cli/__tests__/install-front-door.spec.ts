@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { finishLauncherLayout } from "../src/install/layout";
@@ -499,6 +499,45 @@ describe.skipIf(!POSIX)("the SQLite library beside the front door", () => {
 		expect(calls.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
 	});
 
+	test("installing the same version again fetches a library that an earlier install missed, and leaves no partial file", async () => {
+		box = scratch("sqlite-backfill");
+		const env = hermeticEnv(box);
+		await stderrOf(() => installCompiled(box!.root, serve("7.0.0", { sqlite: SQLITE_BODY, sqliteUnserved: true }).picked, "linux", { env }));
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+		restore?.();
+		const again = serve("7.0.0", { sqlite: SQLITE_BODY });
+		const lines = await stderrOf(() => installCompiled(box!.root, again.picked, "linux", { env }));
+
+		expect(lines).toEqual([]);
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core", "libe_sqlite3.so"]);
+		expect(read(join(box.root, "bin", "7.0.0", "libe_sqlite3.so"))).toBe(SQLITE_BODY);
+		expect(again.calls.filter((url) => url.endsWith(`/${BUN_ASSET}`) || url.endsWith(`/${FRONT_ASSET}`))).toEqual([]);
+	});
+
+	test("installing the same version again is silent and downloads nothing when the release lists no library", async () => {
+		box = scratch("sqlite-backfill-old");
+		const env = hermeticEnv(box);
+		await stderrOf(() => installCompiled(box!.root, serve("7.0.0").picked, "linux", { env }));
+		restore?.();
+		const again = serve("7.0.0");
+		const lines = await stderrOf(() => installCompiled(box!.root, again.picked, "linux", { env }));
+
+		expect(lines).toEqual([]);
+		expect(again.calls.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
+	});
+
+	test("a backfill with a wrong hash places nothing and leaves the install as it was", async () => {
+		box = scratch("sqlite-backfill-bad");
+		const env = hermeticEnv(box);
+		await stderrOf(() => installCompiled(box!.root, serve("7.0.0").picked, "linux", { env }));
+		restore?.();
+		const lines = await stderrOf(() => installCompiled(box!.root, serve("7.0.0", { sqlite: SQLITE_BODY, sqliteSums: "wrong" }).picked, "linux", { env }));
+
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("checksum mismatch");
+	});
+
 	test("an update installs the new version's library and leaves the old version's own", async () => {
 		box = scratch("sqlite-update");
 		const env = hermeticEnv(box);
@@ -662,7 +701,7 @@ describe.skipIf(!POSIX)("update and rollback", () => {
 		const again = serve("7.0.0");
 		await installCompiled(box.root, again.picked, "linux", { env });
 
-		expect(again.calls).toEqual([]);
+		expect(again.calls.filter((url) => !url.endsWith("/SHA256SUMS"))).toEqual([]);
 		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
 	});
 });
@@ -1053,6 +1092,51 @@ posixBootstrap("bootstrap.sh places the SQLite library beside the front door", (
 	});
 });
 
+posixBootstrap("bootstrap.sh backfills the library into an installed version that has a front door", () => {
+	const seedInstalled = (root: string): void => {
+		const dir = join(root, "data", "bin", BOOTSTRAP_VERSION);
+		mkdirSync(dir, { recursive: true });
+		for (const name of ["dg", "dg-core"]) {
+			writeFileSync(join(dir, name), bootstrapFront("seeded"));
+			chmodSync(join(dir, name), 0o755);
+		}
+	};
+
+	test("fetches, verifies and places the library, and downloads no program", async () => {
+		const run = await bootstrapWithFront({ seed: seedInstalled, sqlite: { asset: "dg-sqlite-linux-x64.so" } });
+
+		expect(run.code, run.stderr).toBe(0);
+		expect(readdirSync(versionDirOf(run)).sort()).toEqual(["dg", "dg-core", "libe_sqlite3.so"]);
+		expect(read(join(versionDirOf(run), "libe_sqlite3.so"))).toBe(SQLITE_BODY);
+		expect(run.requests.filter((url) => /\/dg-(linux|front)-/.test(url))).toEqual([]);
+		expect(sqliteLines(run.stderr)).toEqual([]);
+	});
+
+	test("a wrong hash places nothing and the run still finishes", async () => {
+		const run = await bootstrapWithFront({ seed: seedInstalled, sqlite: { asset: "dg-sqlite-linux-x64.so", sum: "wrong" } });
+
+		expect(run.code, run.stderr).toBe(0);
+		expect(readdirSync(versionDirOf(run)).sort()).toEqual(["dg", "dg-core"]);
+		expect(sqliteLines(run.stderr)).toHaveLength(1);
+	});
+
+	test("a release with no library is left alone, with no output", async () => {
+		const run = await bootstrapWithFront({ seed: seedInstalled });
+
+		expect(run.code, run.stderr).toBe(0);
+		expect(readdirSync(versionDirOf(run)).sort()).toEqual(["dg", "dg-core"]);
+		expect(sqliteLines(run.stderr)).toEqual([]);
+		expect(run.requests.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
+	});
+
+	test("DG_FRONT=0 does not backfill", async () => {
+		const run = await bootstrapWithFront({ seed: seedInstalled, env: { DG_FRONT: "0" }, sqlite: { asset: "dg-sqlite-linux-x64.so" } });
+
+		expect(readdirSync(versionDirOf(run)).sort()).toEqual(["dg", "dg-core"]);
+		expect(run.requests.filter((url) => url.includes("dg-sqlite-"))).toEqual([]);
+	});
+});
+
 describe("bootstrap.ps1 places the front door at dg.exe by default", () => {
 	const script = readFileSync(join(import.meta.dir, "..", "bootstrap.ps1"), "utf8");
 	const at = (needle: string): number => script.indexOf(needle);
@@ -1092,6 +1176,11 @@ describe("bootstrap.ps1 places the front door at dg.exe by default", () => {
 	test("a missing, unverified or unplaceable library keeps the front door with one line and never throws", () => {
 		expect(script).toMatch(/Write-Host "dg: the SQLite library was not installed/);
 		expect(script).toContain("catch { Write-DgSqliteNote");
+	});
+
+	test("backfills the library into an installed version that has a front door, and never throws", () => {
+		expect(script).toContain('Join-Path $versionDir "dg-core.exe"');
+		expect(script).toContain('catch { Write-DgSqliteNote "could not look for $sqliteAsset" }');
 	});
 
 	test("hard links e_sqlite3.dll next to dg.exe and removes a stale link", () => {

@@ -30,6 +30,7 @@ import {
 	pickFrontDoor,
 	sqliteLoadName,
 	sqliteSkipped,
+	sqliteUnlisted,
 } from "./front-door";
 import { applyPatch, patchAssetName } from "./patch";
 
@@ -136,19 +137,26 @@ async function addFrontDoor(staging: string, release: PickedProgram, platform: N
 			renameSync(core, dg);
 			throw err;
 		}
-		await addSqliteLibrary(staging, release, platform);
+		await addSqliteLibrary(staging, release, platform, true);
 	} catch (err) {
 		rmSync(candidate, { force: true });
 		warnOnStderr(frontDoorSkipped(err instanceof Error ? err.message : String(err)));
 	}
 }
 
-async function addSqliteLibrary(staging: string, release: PickedProgram, platform: NodeJS.Platform): Promise<void> {
-	const library = join(staging, sqliteLoadName(platform));
+async function addSqliteLibrary(dir: string, release: PickedProgram, platform: NodeJS.Platform, announceUnlisted: boolean): Promise<void> {
+	const library = join(dir, sqliteLoadName(platform));
+	const partial = `${library}.${process.pid}.tmp`;
 	try {
-		writeFileSync(library, await fetchSqliteLibrary(release), { mode: 0o644 });
+		const bytes = await fetchSqliteLibrary(release);
+		if (bytes) {
+			writeFileSync(partial, bytes, { mode: 0o644 });
+			renameSync(partial, library);
+		} else if (announceUnlisted) {
+			warnOnStderr(sqliteSkipped(sqliteUnlisted(release)));
+		}
 	} catch (err) {
-		rmSync(library, { force: true });
+		rmSync(partial, { force: true });
 		warnOnStderr(sqliteSkipped(err instanceof Error ? err.message : String(err)));
 	}
 }
@@ -184,6 +192,8 @@ export async function installCompiled(
 	} else if (!front && hasFrontDoor(root, release.version, platform)) {
 		const layout = installLayout({ root, version: release.version, platform });
 		moveOver(layout.dgCore, layout.dg, platform);
+	} else if (front && hasFrontDoor(root, release.version, platform) && !existsSync(join(dirname(final), sqliteLoadName(platform)))) {
+		await addSqliteLibrary(dirname(final), release, platform, false);
 	}
 	const replaced = readCurrent(root, "bin");
 	linkCurrent(root, "bin", release.version);

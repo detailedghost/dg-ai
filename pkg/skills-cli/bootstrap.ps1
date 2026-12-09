@@ -376,11 +376,11 @@ function Set-DgSqliteLink {
 	$wanted = Test-Path -LiteralPath $source -PathType Leaf
 	$aside = $null
 	if (Test-Path -LiteralPath $dest) {
-		$have = Get-DgSha256 $dest
+		$linkedHash = Get-DgSha256 $dest
 		$ours = $false
 		foreach ($known in Get-ChildItem -LiteralPath (Join-Path $DgHome "bin") -Directory -Force -ErrorAction SilentlyContinue) {
-			$candidate = Join-Path $known.FullName "e_sqlite3.dll"
-			if ($known.Name -match '^\d+\.\d+\.\d+$' -and (Test-Path -LiteralPath $candidate -PathType Leaf) -and (Get-DgSha256 $candidate) -eq $have) { $ours = $true; break }
+			$known_dll = Join-Path $known.FullName "e_sqlite3.dll"
+			if ($known.Name -match '^\d+\.\d+\.\d+$' -and (Test-Path -LiteralPath $known_dll -PathType Leaf) -and (Get-DgSha256 $known_dll) -eq $linkedHash) { $ours = $true; break }
 		}
 		if (-not $ours) {
 			if ($wanted) { Write-Host "dg: kept $dest; it is not a dg file. Remove it or rename it, then run the bootstrap again" }
@@ -394,7 +394,7 @@ function Set-DgSqliteLink {
 		return
 	}
 	try {
-		New-Item -ItemType HardLink -Path $dest -Target $source | Out-Null
+		New-Item -Path $dest -ItemType HardLink -Target $source | Out-Null
 	} catch {
 		if ($aside) { Rename-Item -LiteralPath $aside -NewName "e_sqlite3.dll" }
 		throw
@@ -525,6 +525,12 @@ try {
 		if (Test-Path -LiteralPath $versionDir) { Remove-Item -Recurse -Force $versionDir }
 		Move-Item -LiteralPath $stage -Destination $versionDir
 		$stage = $null
+	} elseif ((Test-Path -LiteralPath (Join-Path $versionDir "dg-core.exe")) -and -not (Test-Path -LiteralPath (Join-Path $versionDir "e_sqlite3.dll")) -and (Test-DgFrontWanted)) {
+		try {
+			$sumsPath = Join-Path $work "SHA256SUMS"
+			Save-DgAsset $rel "SHA256SUMS" $sumsPath
+			if (Get-DgSumsEntry $sumsPath $sqliteAsset) { Install-DgSqliteLibrary $rel $work $sumsPath $versionDir $sqliteAsset $releaseVersion }
+		} catch { Write-DgSqliteNote "could not look for $sqliteAsset" }
 	}
 	New-Item -ItemType Directory -Force -Path $binDir | Out-Null
 

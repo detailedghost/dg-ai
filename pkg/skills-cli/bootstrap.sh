@@ -593,12 +593,27 @@ install_sqlite_library() {
   [ "$(sha256_of "${WORK}/${sqlite_asset}")" = "${sqlite_expected}" ] ||
     { sqlite_note "checksum mismatch for ${sqlite_asset}"; return 0; }
   sqlite_target="${stage}/$(sqlite_load_name)"
-  if cp "${WORK}/${sqlite_asset}" "${sqlite_target}" && chmod 644 "${sqlite_target}"; then
+  sqlite_partial="${sqlite_target}.$$.tmp"
+  if cp "${WORK}/${sqlite_asset}" "${sqlite_partial}" && chmod 644 "${sqlite_partial}" && mv -f "${sqlite_partial}" "${sqlite_target}"; then
     return 0
   fi
-  rm -f "${sqlite_target}"
+  rm -f "${sqlite_partial}"
   sqlite_note "could not place ${sqlite_asset}"
   return 0
+}
+
+backfill_sqlite_library() {
+  [ -x "${VERSION_DIR}/dg-core" ] || return 0
+  [ ! -e "${VERSION_DIR}/$(sqlite_load_name)" ] || return 0
+  front_wanted || return 0
+  sums_url=$(asset_url SHA256SUMS)
+  [ -n "${sums_url}" ] || return 0
+  WORK=$(mktemp -d)
+  track_tmp "${WORK}"
+  "$CURL" -fsSL -H "User-Agent: dg-ai" -o "${WORK}/SHA256SUMS" "${sums_url}" || return 0
+  [ -n "$(sums_entry "$(sqlite_asset_name)")" ] || return 0
+  stage="${VERSION_DIR}"
+  install_sqlite_library
 }
 
 install_front_door() {
@@ -645,6 +660,8 @@ is_dg_launcher() {
 
 if [ ! -x "${VERSION_DIR}/dg" ]; then
   install_program
+else
+  backfill_sqlite_library
 fi
 link_current "${ROOT}/bin/current" "${VERSION}"
 
