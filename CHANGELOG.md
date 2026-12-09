@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.10.0 (2026-12-09)
+
+### Features
+
+- feat(stat): one session ledger per agent session, shown as board F ([#295](https://github.com/detailedghost/dg-ai/pull/295))
+
 ## v9.9.0 (2026-12-08)
 
 ### Features
