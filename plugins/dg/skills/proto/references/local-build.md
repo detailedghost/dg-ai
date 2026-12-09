@@ -38,7 +38,7 @@ wants something that opens with zero tooling, or a file to share.
 `dg prototype open <url-or-file>` once; it is WSL-aware and tries one platform opener. A builder subagent and the main loop must not both open it. Check a render with `dg prototype ui ... --no-open` on a throwaway chain (or `PROTOTYPE_UI_NO_OPEN=1`), and run `dg prototype stop` on it before hand-over; a second opened window can take the user's pick and lose it.
 
 **Show a visible browser at most once per run, and only for a sign-in** (login, MFA, CAPTCHA). Save the
-session with `dg pw state-save <name>`, then pass `--state=<name>` so every later step reuses it. Run
+session with `dg pw state save <name>`, then pass `--state=<name>` so every later step reuses it. Run
 every other browser step headless: render checks, `dg pw open --headless`, and the layout fingerprint
 (the capture is already headless). Never open a `dg pw` window to show the result. Hand it over with
 `dg prototype open` in the user's own browser.

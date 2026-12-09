@@ -105,7 +105,7 @@ Run `dg demo status <slug>` until it prints the result. The result holds the MP4
 | `--out <path>` | none | Where the MP4 goes. Must end in `.mp4` and sit outside a git work tree. | `<cacheDir>/demos/<slug>/<slug>-<stamp>.mp4` |
 | `--browser <name>` | none | `chrome`, `msedge`, or `chromium`. Skips the browser finder. | first found |
 | `--windows` | none | WSL: drive the Windows browser over CDP. | on when a Windows browser exists |
-| `--wsl-headed` | none | WSL: headed browser inside WSL (experimental). Agents never pass `--wsl-headed` unless the human asks. | off |
+| `--wsl-headed` | none | WSL: allow a sign-in window inside WSL (experimental). Agents never pass `--wsl-headed` unless the human asks. | off |
 | `--timeout <min>` | none | Minutes before the recorder stops. | 30 |
 | `--verify <plan>` | none | Dry-run the plan and print findings JSON. Local unless `--ext`. | off |
 | `--print` | none | `--ext` only: print the marker URL. | off |

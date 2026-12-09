@@ -154,17 +154,23 @@ async function launchWindows(
 	let browser: Browser | undefined;
 	let visible: boolean | undefined;
 	let started = false;
-	const close = async (): Promise<void> => {
+	let ended = false;
+	const stop = async (): Promise<void> => {
 		if (!started) return;
-		started = false;
 		await browser?.close().catch(() => undefined);
 		browser = undefined;
 		visible = undefined;
 		await closeWindowsBrowser(profile).catch(() => undefined);
+		started = false;
+	};
+	const close = async (): Promise<void> => {
+		ended = true;
+		await stop();
 	};
 	const connect = async (show: boolean): Promise<Browser> => {
 		if (browser && visible === show) return browser;
-		await close();
+		await stop();
+		if (ended) throw new Error("the run was stopped");
 		const windows = await startWindowsBrowser({
 			browser: plan.browser,
 			profileDir: profile,
@@ -173,6 +179,7 @@ async function launchWindows(
 		started = true;
 		visible = show;
 		try {
+			if (ended) throw new Error("the run was stopped");
 			browser = await chromium.connectOverCDP(windows.cdpUrl);
 		} catch (error) {
 			await close();
