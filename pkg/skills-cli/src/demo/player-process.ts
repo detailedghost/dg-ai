@@ -30,7 +30,7 @@ import {
 	showsWindow,
 	unsetFillVariables,
 } from "./player-job";
-import { type LaunchPick, pickLaunch } from "../pw/core/browser";
+import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
 import {
@@ -157,7 +157,10 @@ async function launchWindows(
 	let ended = false;
 	const stop = async (): Promise<void> => {
 		if (!started) return;
-		await browser?.close().catch(() => undefined);
+		if (browser) {
+			await requestBrowserClose(browser);
+			await browser.close().catch(() => undefined);
+		}
 		browser = undefined;
 		visible = undefined;
 		const exit = await closeWindowsBrowser(profile).catch(() => undefined);
