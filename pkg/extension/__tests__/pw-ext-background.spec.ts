@@ -3489,58 +3489,50 @@ describe("pw --ext Stop", () => {
 	});
 });
 
-describe("pw --ext agent banner", () => {
-	const bannerCalls = (h: ReturnType<typeof harness>) =>
-		h.executed().filter((call) => (call as { func?: { name?: string } }).func?.name === "pwExtBanner");
+describe("pw --ext agent ghost", () => {
+	const ghostCalls = (h: ReturnType<typeof harness>) =>
+		h.executed().filter((call) => (call as { func?: { name?: string } }).func?.name === "pwExtGhost");
 
-	it("shows the banner in the isolated world with the shim, and hides it with the shim", async () => {
+	it("shows the ghost in the isolated world with the shim, and hides it with the shim", async () => {
 		const h = harness();
 		h.fake.fireUpdated(7, { status: "loading" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		(h.fake.tabs.get(7) as FakeTab).groupId = -1;
 		h.fake.fireUpdated(7, { groupId: -1 });
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).map((call) => [call.world, call.args])).toEqual([
-			[undefined, [true, "agent · sess"]],
+		expect(ghostCalls(h).map((call) => [call.world, call.args])).toEqual([
+			[undefined, [true, IDENTITY, "blue"]],
 			[undefined, [false]],
 		]);
 	});
 
-	it("updates the strip when the person renames the agent group", async () => {
-		const h = harness();
-		h.fake.fireUpdated(7, { status: "loading" });
-		await new Promise((resolve) => setTimeout(resolve, 10));
-		h.fake.renameGroup(GROUP, "Sammy review");
-		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).map((call) => call.args)).toEqual([
-			[true, "agent · sess"],
-			[true, "Sammy review"],
-		]);
-	});
-
-	it("shows the renamed title on a new load after the rename", async () => {
+	it("names the agent by its identity, not by the group title the person may rename", async () => {
 		const h = harness();
 		h.fake.renameGroup(GROUP, "Sammy review");
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		h.fake.fireUpdated(7, { status: "complete" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).at(-1)?.args).toEqual([true, "Sammy review"]);
+		expect(ghostCalls(h).at(-1)?.args).toEqual([true, IDENTITY, "blue"]);
 	});
 
-	it("falls back to the record title when the live group title is empty", async () => {
+	it("shows the live group color when the person recolors the group", async () => {
 		const h = harness();
-		h.fake.renameGroup(GROUP, "");
-		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).at(-1)?.args).toEqual([true, "agent · sess"]);
-	});
-
-	it("shows the short session id when the group record has no title", async () => {
-		const h = harness({ record: false });
-		h.fake.seedRecord(recordOf({ sessionId: SESSION, groupId: GROUP, title: "", selectedTabId: 7 }));
-		(h.fake.groups.get(GROUP) as { title: string }).title = "";
 		h.fake.fireUpdated(7, { status: "loading" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(bannerCalls(h).map((call) => call.args)).toEqual([[true, "sess"]]);
+		h.fake.recolorGroup(GROUP, "orange");
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(ghostCalls(h).map((call) => call.args)).toEqual([
+			[true, IDENTITY, "blue"],
+			[true, IDENTITY, "orange"],
+		]);
+	});
+
+	it("shows the short session id when the identity is empty", async () => {
+		const h = harness({ record: false });
+		h.fake.seedRecord(recordOf({ sessionId: SESSION, groupId: GROUP, agentIdentity: "", selectedTabId: 7 }));
+		h.fake.fireUpdated(7, { status: "loading" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(ghostCalls(h).map((call) => call.args)).toEqual([[true, "sess", "blue"]]);
 	});
 });
 

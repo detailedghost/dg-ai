@@ -19,7 +19,7 @@ import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
 import { createGrantStore, type GrantStore } from "@/lib/background/grant-store";
 import { createIdbGrantNonces } from "@/lib/background/webmcp-grant-nonces";
 import { IDBFactory } from "fake-indexeddb";
-import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-banner";
+import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-ghost";
 import { buildSessionListFrame as buildSessionListFrameShared } from "./utils/frame-fixtures";
 import {
 	captureGlobal,
@@ -1869,7 +1869,7 @@ test("MSG.sessionDisconnect drops the session's allowed sites but keeps its Stop
 	expect(api.storage.session.remove).not.toHaveBeenCalledWith(`pwExtStopped:${FIRST.sessionId}`);
 });
 
-test("a Stop click from this extension's banner in a tab reaches the pw --ext handler; any other sender does nothing", async () => {
+test("a Stop click from this extension's ghost in a tab reaches the pw --ext handler; any other sender does nothing", async () => {
 	const stopTab = mock(async (_tabId: number) => undefined);
 	const handler = Object.assign(async () => ({ ok: true, data: { text: "" } }), { stop: async () => undefined, stopTab });
 	const { api, getOnMessage } = bootWithStored([], { relayHandlers: { "pw-ext": handler } });

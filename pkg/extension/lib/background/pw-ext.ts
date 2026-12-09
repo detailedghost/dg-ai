@@ -3055,7 +3055,7 @@ export function createPwExtHandler({
 		if (running.size === 0) live.delete(sessionId);
 		return isHalted(sessionId) ? STOPPED : outcome;
 	};
-	/** Gives tabs a session took back from its parked group their dialog shim and banner. */
+	/** Gives tabs a session took back from its parked group their dialog shim and ghost. */
 	function adopted(tabIds: readonly number[]): void {
 		for (const tabId of tabIds) void syncShim(tabId, true);
 	}

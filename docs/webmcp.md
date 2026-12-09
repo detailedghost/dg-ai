@@ -11,7 +11,7 @@ revoke.
 - `dg mcp` serves the `dg_` tools of your own open tabs as an MCP server
   on stdio. Each tool call goes through the dg daemon to the paired
   dg-ai-extension. It needs no pw --ext session and no agent tab group. It
-  shows no "Agent is driving" banner and asks no pw --ext site question.
+  shows no driving ghost and asks no pw --ext site question.
 - `dg pw --ext tools` and `dg pw --ext call <tool> <json-args>`
   still run a tool in a tab of the agent's own tab group, inside a pw --ext
   session.
@@ -26,7 +26,7 @@ revoke.
   a `dg_` name are left out.
 - It never uses a tab in a private window, a discarded tab, or a browser page.
 - It never opens, focuses, moves, groups or reloads a tab, and it adds no
-  banner or dialog hook to the page.
+  ghost or dialog hook to the page.
 - When several tabs expose the tool, the call goes to the active tab of the
   focused window, else to the tab you used most recently.
 - It looks at no more than 20 tabs per list or call, and lists no more than
@@ -189,7 +189,7 @@ lists the grants for its own tools and sites, with an info button that says in
 plain words what the grant allows, and a Revoke button. Only the extension's
 own popup and Options pages can list or revoke grants.
 
-pw --ext Stop, on the banner or in the toolbar popup, ends browser control
+pw --ext Stop, on the ghost or in the toolbar popup, ends browser control
 and the Web MCP calls of that dg session, also `dg mcp` calls on your own
 tabs. It does not revoke Web MCP grants. They stay until the session ends or
 you revoke them.

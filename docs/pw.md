@@ -287,17 +287,21 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.
-- Each agent tab shows an "Agent is driving this tab" banner with a Stop button.
-  The banner is a small pill in the bottom-left corner, so it does not cover a
-  page's fixed top header or search box. It does not change the page layout.
-  The banner sits in a closed shadow root in the extension's own script world.
+- Each agent tab shows a small ghost in the bottom-right corner. It floats,
+  blinks and looks around. Hover it, or focus it with the keyboard, and it
+  jumps and wiggles with speed lines in the agent's group color. A bubble
+  then says "<agent> is driving" and offers a Stop button. The ghost is small,
+  so it does not cover a page's fixed header or search box, and it does not
+  change the page layout. It sits in a closed shadow root in the extension's
+  own script world, and it holds still under reduced-motion settings.
   Stop ends that session's control at once: verbs in flight fail, unmask
   grants and allowed sites go away, the tab group returns to you, and
   each later verb fails with an error that names Stop until a new dg session
   starts. Only a real click counts; a page script cannot press it. The
   toolbar popup also lists each session that drives agent tabs, with its tab
   count and a Stop button that runs the same Stop. Use it when a page's own
-  modal dialog covers the banner. Stop does not revoke Web MCP grants; the
+  modal dialog covers the ghost. The settings page lists the tabs of each
+  agent on its Agents tab. Stop does not revoke Web MCP grants; the
   toolbar popup revokes those in its own Web MCP section.
 - Each dg session has its own tab group. The CLI picks the session from
   `--session <id>`, then the `DG_SESSION_ID` environment variable, then the one

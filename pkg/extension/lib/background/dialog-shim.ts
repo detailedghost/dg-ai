@@ -1,5 +1,5 @@
 import { createSerialQueue } from "@dg/common";
-import { bannerTitle, pwExtBanner } from "@/lib/features/pw-ext-banner";
+import { ghostName, pwExtGhost } from "@/lib/features/pw-ext-ghost";
 import { type PwExtDialogAction, pwExtDialogs } from "@/lib/features/pw-ext-dialog-main";
 import { pwExtNetwork } from "@/lib/features/pw-ext-network-main";
 import {
@@ -14,7 +14,7 @@ import { allowedPage, mailbox } from "./tab-guards";
 /** The browser surface the dialog shim needs. */
 export type DialogShimApi = {
 	tabs: { get(tabId: number): Promise<BrowserTab> };
-	tabGroups: { get(groupId: number): Promise<{ title?: string }> };
+	tabGroups: { get(groupId: number): Promise<{ color?: string }> };
 	scripting: {
 		executeScript(details: {
 			target: { tabId: number };
@@ -55,13 +55,13 @@ function inject(
 	api: DialogShimApi,
 	tabId: number,
 	args: [PwExtDialogAction & { seal?: boolean }, string?, number?],
-	title?: string,
+	agent?: { name: string; color: string },
 ) {
-	const banner = api.scripting
+	const ghost = api.scripting
 		.executeScript({
 			target: { tabId },
-			func: pwExtBanner as never,
-			args: args[0].kind === "install" ? [true, title ?? ""] : [false],
+			func: pwExtGhost as never,
+			args: args[0].kind === "install" && agent ? [true, agent.name, agent.color] : [false],
 		})
 		.catch(() => undefined);
 	return Promise.all([
@@ -79,11 +79,11 @@ function inject(
 			func: pwExtNetwork as never,
 			args,
 		}),
-		banner,
+		ghost,
 	]);
 }
 
-/** Installs the dialog shim, the network hook and the agent banner in an agent tab and removes them from a tab that stopped being one, on each load until the tab closes, so a page restored from the back-forward cache is covered too, also after a worker restart; a removed page never takes the shim again, and a mailbox, browser or private page is never touched. */
+/** Installs the dialog shim, the network hook and the agent ghost in an agent tab and removes them from a tab that stopped being one, on each load until the tab closes, so a page restored from the back-forward cache is covered too, also after a worker restart; a removed page never takes the shim again, and a mailbox, browser or private page is never touched. */
 export async function syncDialogShim({
 	browserApi: api,
 	storage,
@@ -111,13 +111,11 @@ export async function syncDialogShim({
 	if (record) {
 		await noteDialogShim(storage, tabId);
 		const sealed = seal ? await seal(tab).catch(() => false) : false;
-		const live = (await api.tabGroups.get(record.groupId).catch(() => undefined))?.title;
-		await inject(
-			api,
-			tabId,
-			[{ kind: "install", ...(sealed ? { seal: true } : {}) }, tab.url, tab.groupId],
-			bannerTitle({ ...record, title: live?.trim() || record.title }),
-		);
+		const live = (await api.tabGroups.get(record.groupId).catch(() => undefined))?.color;
+		await inject(api, tabId, [{ kind: "install", ...(sealed ? { seal: true } : {}) }, tab.url, tab.groupId], {
+			name: ghostName(record),
+			color: live ?? record.color,
+		});
 		if ((await owned()).record) return;
 	} else if (!regrouped && !(await shimmedTabs(storage)).includes(tabId)) return;
 	await inject(api, tabId, [{ kind: "remove" }]);
