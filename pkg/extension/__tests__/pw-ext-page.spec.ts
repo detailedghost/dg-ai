@@ -78,6 +78,29 @@ describe("snapshot frame numbers with closed shadow roots", () => {
 			Reflect.deleteProperty(globalThis, "chrome");
 		}
 	});
+
+	it("skips SVG elements, which chrome.dom.openOrClosedShadowRoot refuses with a TypeError", () => {
+		page('<svg><path d="M0 0"></path></svg><button>Save</button>');
+		Object.defineProperty(globalThis, "chrome", {
+			configurable: true,
+			writable: true,
+			value: {
+				dom: {
+					openOrClosedShadowRoot: (node: Element) => {
+						if (node.namespaceURI !== "http://www.w3.org/1999/xhtml") throw new TypeError("Error in invocation of dom.openOrClosedShadowRoot(HTMLElement element): ");
+						return null;
+					},
+				},
+			},
+		});
+		try {
+			const result = pwExtPageAction({ kind: "snapshot" });
+			if (!("tree" in result)) throw new Error(JSON.stringify(result));
+			expect(result.tree).toContain('- button "Save" [ref=');
+		} finally {
+			Reflect.deleteProperty(globalThis, "chrome");
+		}
+	});
 });
 
 describe("snapshot of iframes", () => {
