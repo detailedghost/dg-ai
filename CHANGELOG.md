@@ -1,5 +1,16 @@
 # Changelog
 
+## v9.12.0 (2026-12-09)
+
+### Features
+
+- feat(polish): clean unused imports as a mechanical step ([#299](https://github.com/detailedghost/dg-ai/pull/299))
+- feat(extension): ghost driving indicator, title E and agent rows ([#297](https://github.com/detailedghost/dg-ai/pull/297))
+
+### Fixes
+
+- fix(extension): skip non-HTML elements when reading closed shadow roots ([#298](https://github.com/detailedghost/dg-ai/pull/298))
+
 ## v9.11.0 (2026-12-09)
 
 ### Features
