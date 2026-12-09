@@ -10,8 +10,8 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
     private const string Token = "grant-token-0123456789";
 
     private static readonly GrantStoreOptions Fast = new(
-        TimeSpan.FromMilliseconds(1500),
-        TimeSpan.FromMilliseconds(600),
+        TimeSpan.FromMilliseconds(10000),
+        TimeSpan.FromMilliseconds(10000),
         TimeSpan.FromMilliseconds(800)
     );
 
