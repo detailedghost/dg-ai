@@ -16,7 +16,7 @@ import { assertSkillsDestMoved, isDaemonLive, moveVerified, personasDest, readPi
 import { assertNotBlocked } from "@dg/common/node/layout";
 import { writeCompletions } from "../completion/files";
 import { PROGRAM_NAMES } from "@dg/common/node/program";
-import { installCompiled, versionProgramPath } from "./compiled";
+import { installCompiled, repairSqliteLibrary, versionProgramPath } from "./compiled";
 import { linkCurrent } from "./current";
 import { ensureDaemonAutostart } from "./daemon-autostart";
 import { refreshPhoneListener } from "./phone-listener";
@@ -230,8 +230,9 @@ export async function writeCurrentLaunchers(): Promise<void> {
 	if (!version || version === "dev") throw new Error("no dg release is installed; run dg install");
 	const root = installRoot();
 	if (existsSync(versionProgramPath(root, version))) {
-		await withInstallLock(root, () => {
+		await withInstallLock(root, async () => {
 			linkCurrent(root, "bin", version);
+			await repairSqliteLibrary(root, version, async () => pickProgram(await listReleases(), version));
 			return finishLauncherLayout(version, { bridge: true });
 		});
 	} else {

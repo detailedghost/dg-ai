@@ -161,6 +161,25 @@ async function addSqliteLibrary(dir: string, release: PickedProgram, platform: N
 	}
 }
 
+const sqliteMissing = (root: string, version: string, platform: NodeJS.Platform): boolean =>
+	hasFrontDoor(root, version, platform) && !existsSync(join(dirname(versionProgramPath(root, version, platform)), sqliteLoadName(platform)));
+
+/** Fetches a missing SQLite library for an installed version; an older updater leaves it out, and a failure only warns. */
+export async function repairSqliteLibrary(
+	root: string,
+	version: string,
+	pick: () => Promise<PickedProgram>,
+	platform: NodeJS.Platform = process.platform,
+	options: InstallOptions = {},
+): Promise<void> {
+	if (!(options.front ?? frontEnabled(options.env)) || !sqliteMissing(root, version, platform)) return;
+	try {
+		await addSqliteLibrary(dirname(versionProgramPath(root, version, platform)), await pick(), platform, false);
+	} catch (err) {
+		warnOnStderr(sqliteSkipped(err instanceof Error ? err.message : String(err)));
+	}
+}
+
 /** Installs the verified compiled dg under `<root>/bin/<version>/` and points `bin/current` at it; the front door goes at `dg` and the Bun program at `dg-core` when it passes its checks. */
 export async function installCompiled(
 	root: string,
@@ -192,7 +211,7 @@ export async function installCompiled(
 	} else if (!front && hasFrontDoor(root, release.version, platform)) {
 		const layout = installLayout({ root, version: release.version, platform });
 		moveOver(layout.dgCore, layout.dg, platform);
-	} else if (front && hasFrontDoor(root, release.version, platform) && !existsSync(join(dirname(final), sqliteLoadName(platform)))) {
+	} else if (front && sqliteMissing(root, release.version, platform)) {
 		await addSqliteLibrary(dirname(final), release, platform, false);
 	}
 	const replaced = readCurrent(root, "bin");
