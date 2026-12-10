@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.13.0 (2026-12-10)
+
+### Features
+
+- feat(phone): run roster exchange in the native phone listener ([#305](https://github.com/detailedghost/dg-ai/pull/305))
+
 ## v9.12.3 (2026-12-10)
 
 ### Fixes
