@@ -219,7 +219,8 @@ async function installStep(deps: UpdateDeps, version: string): Promise<StepResul
 				detail: `${firstLine(layout.stderr) || `launcher step exit ${layout.status ?? "signal"}`}; run dg install`,
 			};
 		const more = others.map((other) => `; run dg install ${other} to refresh the ${other} extension too`).join("");
-		return { name, status: "ok", detail: `dg ${version} installed${more}` };
+		const warning = firstLine(layout.stderr);
+		return { name, status: "ok", detail: `dg ${version} installed${warning ? `; ${warning}` : ""}${more}` };
 	} catch (error) {
 		return { name, status: "failed", detail: describeError(error) };
 	}

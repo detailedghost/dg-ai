@@ -399,6 +399,13 @@ describe("dg update launcher layout", () => {
 		expect(d.lines[0]).toBe("❌ CLI and extension: launchers broke; run dg install");
 	});
 
+	test("reports a launcher step warning on stderr in the step detail when the step succeeds", async () => {
+		const { d } = withLayout({ tools: [] });
+		d.finishLayout = () => ({ status: 0, stderr: "dg: the SQLite library was not installed (offline); the phone listener runs on Bun\n" });
+		expect(await runUpdate({}, d)).toBe(0);
+		expect(d.lines[0]).toContain("dg 3.1.0 installed; dg: the SQLite library was not installed (offline)");
+	});
+
 	test("the default finishLayout runs the bin dir dg launcher with the hidden launchers step", () => {
 		const dgHome = join(home, "dg-home");
 		const bin = join(dgHome, "bin");

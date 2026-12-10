@@ -230,10 +230,17 @@ export async function writeCurrentLaunchers(): Promise<void> {
 	if (!version || version === "dev") throw new Error("no dg release is installed; run dg install");
 	const root = installRoot();
 	if (existsSync(versionProgramPath(root, version))) {
-		await withInstallLock(root, async () => {
+		await withInstallLock(root, () => {
 			linkCurrent(root, "bin", version);
-			await repairSqliteLibrary(root, version, async () => pickProgram(await listReleases(), version));
 			return finishLauncherLayout(version, { bridge: true });
+		});
+		await repairSqliteLibrary(root, version, async () => {
+			const releases = await listReleases();
+			try {
+				return pickProgram(releases, version);
+			} catch {
+				return undefined;
+			}
 		});
 	} else {
 		const release = pickProgram(await listReleases(), version);

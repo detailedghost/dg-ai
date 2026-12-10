@@ -164,17 +164,18 @@ async function addSqliteLibrary(dir: string, release: PickedProgram, platform: N
 const sqliteMissing = (root: string, version: string, platform: NodeJS.Platform): boolean =>
 	hasFrontDoor(root, version, platform) && !existsSync(join(dirname(versionProgramPath(root, version, platform)), sqliteLoadName(platform)));
 
-/** Fetches a missing SQLite library for an installed version; an older updater leaves it out, and a failure only warns. */
+/** Fetches a missing SQLite library for an installed version; `pick` returns undefined for a version with no release, and a failure only warns. */
 export async function repairSqliteLibrary(
 	root: string,
 	version: string,
-	pick: () => Promise<PickedProgram>,
+	pick: () => Promise<PickedProgram | undefined>,
 	platform: NodeJS.Platform = process.platform,
 	options: InstallOptions = {},
 ): Promise<void> {
 	if (!(options.front ?? frontEnabled(options.env)) || !sqliteMissing(root, version, platform)) return;
 	try {
-		await addSqliteLibrary(dirname(versionProgramPath(root, version, platform)), await pick(), platform, false);
+		const release = await pick();
+		if (release) await addSqliteLibrary(dirname(versionProgramPath(root, version, platform)), release, platform, false);
 	} catch (err) {
 		warnOnStderr(sqliteSkipped(err instanceof Error ? err.message : String(err)));
 	}

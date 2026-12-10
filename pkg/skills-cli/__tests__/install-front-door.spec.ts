@@ -574,9 +574,42 @@ describe.skipIf(!POSIX)("repairSqliteLibrary heals an install that an older upda
 		const env = hermeticEnv(box);
 		await installCompiled(box.root, serve("7.0.0", { sqlite: SQLITE_BODY }).picked, "linux", { env });
 		let resolved = false;
-		await repairSqliteLibrary(box.root, "7.0.0", async () => ((resolved = true), serve("7.0.0").picked), "linux", { env });
+		await repairSqliteLibrary(box.root, "7.0.0", async () => {
+			resolved = true;
+			return serve("7.0.0").picked;
+		}, "linux", { env });
 
 		expect(resolved).toBe(false);
+	});
+
+	test("does nothing when the front door is turned off for an install that has one", async () => {
+		box = scratch("repair-front-off");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		let resolved = false;
+		await repairSqliteLibrary(
+			box.root,
+			"7.0.0",
+			async () => {
+				resolved = true;
+				return serve("7.0.0", { sqlite: SQLITE_BODY }).picked;
+			},
+			"linux",
+			{ env: { ...env, DG_FRONT: "0" } },
+		);
+
+		expect(resolved).toBe(false);
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+	});
+
+	test("does nothing when no release matches the version", async () => {
+		box = scratch("repair-unmatched");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const lines = await stderrOf(() => repairSqliteLibrary(box!.root, "7.0.0", async () => undefined, "linux", { env }));
+
+		expect(lines).toEqual([]);
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
 	});
 
 	test("does nothing for an install without a front door", async () => {
@@ -584,10 +617,36 @@ describe.skipIf(!POSIX)("repairSqliteLibrary heals an install that an older upda
 		const env = hermeticEnv(box, { DG_FRONT: "0" });
 		await installCompiled(box.root, serve("7.0.0", { sqlite: SQLITE_BODY }).picked, "linux", { env });
 		let resolved = false;
-		await repairSqliteLibrary(box.root, "7.0.0", async () => ((resolved = true), serve("7.0.0").picked), "linux", { env });
+		await repairSqliteLibrary(box.root, "7.0.0", async () => {
+			resolved = true;
+			return serve("7.0.0").picked;
+		}, "linux", { env });
 
 		expect(resolved).toBe(false);
 		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg"]);
+	});
+
+	test("leaves no partial file when the checksum does not match", async () => {
+		box = scratch("repair-bad-sum");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const lines = await stderrOf(() =>
+			repairSqliteLibrary(box!.root, "7.0.0", async () => serve("7.0.0", { sqlite: SQLITE_BODY, sqliteSums: "wrong" }).picked, "linux", { env }),
+		);
+
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("checksum mismatch");
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+	});
+
+	test("stays quiet when the release lists no library", async () => {
+		box = scratch("repair-unlisted");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const lines = await stderrOf(() => repairSqliteLibrary(box!.root, "7.0.0", async () => serve("7.0.0").picked, "linux", { env }));
+
+		expect(lines).toEqual([]);
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
 	});
 
 	test("warns and goes on when the release cannot be resolved", async () => {
