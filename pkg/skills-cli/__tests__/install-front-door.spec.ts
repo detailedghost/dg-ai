@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { finishLauncherLayout } from "../src/install/layout";
-import { installCompiled, versionProgramPath, writeDgLink } from "../src/install/compiled";
+import { fetchMissingSqliteLibrary, installCompiled, placeSqliteLibrary, versionProgramPath, writeDgLink } from "../src/install/compiled";
 import { readCurrent } from "../src/install/current";
 import { patchAssetName } from "../src/install/patch";
 import { frontDoorAssetName, frontDoorRid, frontEnabled, installLayout, sqliteAssetName, sqliteLoadName } from "../src/install/front-door";
@@ -547,6 +547,189 @@ describe.skipIf(!POSIX)("the SQLite library beside the front door", () => {
 
 		expect(read(join(box.root, "bin", "7.1.0", "libe_sqlite3.so"))).toBe(SQLITE_BODY);
 		expect(read(join(box.root, "bin", "7.0.0", "libe_sqlite3.so"))).toBe("old library");
+	});
+});
+
+type RepairArgs = [
+	root: string,
+	version: string,
+	pick: () => Promise<PickedProgram | undefined>,
+	platform: NodeJS.Platform,
+	options: { env?: NodeJS.ProcessEnv },
+];
+
+const repairSqliteLibrary = async (...[root, version, pick, platform, options]: RepairArgs): Promise<void> => {
+	const bytes = await fetchMissingSqliteLibrary(root, version, pick, platform, options);
+	if (bytes) placeSqliteLibrary(root, version, bytes, platform);
+};
+
+describe.skipIf(!POSIX)("repairing the SQLite library heals an install that an older updater left without its library", () => {
+	const installWithoutLibrary = async (tree: Scratch, env: NodeJS.ProcessEnv): Promise<void> => {
+		await stderrOf(() => installCompiled(tree.root, serve("7.0.0").picked, "linux", { env }));
+		restore?.();
+	};
+	const library = (tree: Scratch): string => join(tree.root, "bin", "7.0.0", "libe_sqlite3.so");
+
+	test("places the library for the current version and downloads no program", async () => {
+		box = scratch("repair-places");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const again = serve("7.0.0", { sqlite: SQLITE_BODY });
+		const lines = await stderrOf(() => repairSqliteLibrary(box!.root, "7.0.0", async () => again.picked, "linux", { env }));
+
+		expect(lines).toEqual([]);
+		expect(read(library(box))).toBe(SQLITE_BODY);
+		expect(again.calls.filter((url) => url.endsWith(`/${BUN_ASSET}`) || url.endsWith(`/${FRONT_ASSET}`))).toEqual([]);
+	});
+
+	test("does not resolve a release when the library is already there", async () => {
+		box = scratch("repair-present");
+		const env = hermeticEnv(box);
+		await installCompiled(box.root, serve("7.0.0", { sqlite: SQLITE_BODY }).picked, "linux", { env });
+		let resolved = false;
+		await repairSqliteLibrary(box.root, "7.0.0", async () => {
+			resolved = true;
+			return serve("7.0.0").picked;
+		}, "linux", { env });
+
+		expect(resolved).toBe(false);
+	});
+
+	test("sends every fetch with a timeout signal", async () => {
+		box = scratch("repair-timeout");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const served = serve("7.0.0", { sqlite: SQLITE_BODY });
+		const inner = globalThis.fetch;
+		const signals: (AbortSignal | null | undefined)[] = [];
+		globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+			signals.push(init?.signal);
+			return inner(input, init);
+		}) as typeof fetch;
+		await repairSqliteLibrary(box.root, "7.0.0", async () => served.picked, "linux", { env });
+
+		expect(signals.length).toBeGreaterThanOrEqual(2);
+		expect(signals.every((signal) => signal instanceof AbortSignal)).toBe(true);
+	});
+
+	test("places nothing and does not recreate the version directory when it was pruned after the fetch", async () => {
+		box = scratch("repair-pruned");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const bytes = await fetchMissingSqliteLibrary(box.root, "7.0.0", async () => serve("7.0.0", { sqlite: SQLITE_BODY }).picked, "linux", { env });
+		rmSync(join(box.root, "bin", "7.0.0"), { recursive: true });
+		const lines = await stderrOf(async () => placeSqliteLibrary(box!.root, "7.0.0", bytes!, "linux"));
+
+		expect(lines).toEqual([]);
+		expect(existsSync(join(box.root, "bin", "7.0.0"))).toBe(false);
+	});
+
+	test("does nothing when the front door is turned off for an install that has one", async () => {
+		box = scratch("repair-front-off");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		let resolved = false;
+		await repairSqliteLibrary(
+			box.root,
+			"7.0.0",
+			async () => {
+				resolved = true;
+				return serve("7.0.0", { sqlite: SQLITE_BODY }).picked;
+			},
+			"linux",
+			{ env: { ...env, DG_FRONT: "0" } },
+		);
+
+		expect(resolved).toBe(false);
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+	});
+
+	test("does nothing when no release matches the version", async () => {
+		box = scratch("repair-unmatched");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const lines = await stderrOf(() => repairSqliteLibrary(box!.root, "7.0.0", async () => undefined, "linux", { env }));
+
+		expect(lines).toEqual([]);
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+	});
+
+	test("does nothing for an install without a front door", async () => {
+		box = scratch("repair-bun-only");
+		const env = hermeticEnv(box, { DG_FRONT: "0" });
+		await installCompiled(box.root, serve("7.0.0", { sqlite: SQLITE_BODY }).picked, "linux", { env });
+		let resolved = false;
+		await repairSqliteLibrary(box.root, "7.0.0", async () => {
+			resolved = true;
+			return serve("7.0.0").picked;
+		}, "linux", { env });
+
+		expect(resolved).toBe(false);
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg"]);
+	});
+
+	test("leaves no partial file when the checksum does not match", async () => {
+		box = scratch("repair-bad-sum");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const lines = await stderrOf(() =>
+			repairSqliteLibrary(box!.root, "7.0.0", async () => serve("7.0.0", { sqlite: SQLITE_BODY, sqliteSums: "wrong" }).picked, "linux", { env }),
+		);
+
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("checksum mismatch");
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+	});
+
+	test("stays quiet when the release lists no library", async () => {
+		box = scratch("repair-unlisted");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const lines = await stderrOf(() => repairSqliteLibrary(box!.root, "7.0.0", async () => serve("7.0.0").picked, "linux", { env }));
+
+		expect(lines).toEqual([]);
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+	});
+
+	test("warns and goes on when the release cannot be resolved", async () => {
+		box = scratch("repair-offline");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const lines = await stderrOf(() =>
+			repairSqliteLibrary(box!.root, "7.0.0", async () => Promise.reject(new Error("offline")), "linux", { env }),
+		);
+
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("SQLite library was not installed (offline)");
+		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+	});
+});
+
+describe.skipIf(!POSIX)("a placed SQLite library is linked beside dg.exe on Windows in the same run", () => {
+	test("placing the library before the layout step lets writeDgLink link it", () => {
+		box = scratch("repair-windows");
+		const dir = join(box.root, "bin", "7.0.0");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "dg.exe"), "MZ front");
+		writeFileSync(join(dir, "dg-core.exe"), "MZ core");
+		const bin = join(box.directory, "bin");
+		placeSqliteLibrary(box.root, "7.0.0", new TextEncoder().encode("dll bytes"), "win32");
+		writeDgLink(bin, box.root, "7.0.0", "win32");
+
+		expect(read(join(bin, "e_sqlite3.dll"))).toBe("dll bytes");
+		expect(readdirSync(dir).sort()).toEqual(["dg-core.exe", "dg.exe", "e_sqlite3.dll"]);
+	});
+
+	test("placing again leaves an existing library alone", () => {
+		box = scratch("repair-place-twice");
+		const dir = join(box.root, "bin", "7.0.0");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "dg.exe"), "MZ front");
+		writeFileSync(join(dir, "dg-core.exe"), "MZ core");
+		writeFileSync(join(dir, "e_sqlite3.dll"), "first");
+		placeSqliteLibrary(box.root, "7.0.0", new TextEncoder().encode("second"), "win32");
+
+		expect(read(join(dir, "e_sqlite3.dll"))).toBe("first");
 	});
 });
 

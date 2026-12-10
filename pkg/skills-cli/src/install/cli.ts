@@ -16,7 +16,7 @@ import { assertSkillsDestMoved, isDaemonLive, moveVerified, personasDest, readPi
 import { assertNotBlocked } from "@dg/common/node/layout";
 import { writeCompletions } from "../completion/files";
 import { PROGRAM_NAMES } from "@dg/common/node/program";
-import { installCompiled, versionProgramPath } from "./compiled";
+import { fetchMissingSqliteLibrary, installCompiled, placeSqliteLibrary, versionProgramPath } from "./compiled";
 import { linkCurrent } from "./current";
 import { ensureDaemonAutostart } from "./daemon-autostart";
 import { refreshPhoneListener } from "./phone-listener";
@@ -38,6 +38,7 @@ import {
 	listReleases,
 	type PickedProgram,
 	pickProgram,
+	pickRelease,
 	type Release,
 	readCurrentVersion,
 	readMarker,
@@ -230,7 +231,12 @@ export async function writeCurrentLaunchers(): Promise<void> {
 	if (!version || version === "dev") throw new Error("no dg release is installed; run dg install");
 	const root = installRoot();
 	if (existsSync(versionProgramPath(root, version))) {
+		const library = await fetchMissingSqliteLibrary(root, version, async () => {
+			const releases = await listReleases();
+			return pickRelease(releases, version) ? pickProgram(releases, version) : undefined;
+		});
 		await withInstallLock(root, () => {
+			if (library) placeSqliteLibrary(root, version, library);
 			linkCurrent(root, "bin", version);
 			return finishLauncherLayout(version, { bridge: true });
 		});

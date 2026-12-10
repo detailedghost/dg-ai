@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describeError } from "@dg/common";
 import { setting } from "@dg/common/node/dg-toml";
-import { expectedSha256, type PickedProgram, type ProgramEncoding, sha256Hex, UA } from "../utils/lib";
+import { expectedSha256, FETCH_TIMEOUT_MS, type PickedProgram, type ProgramEncoding, sha256Hex, UA } from "../utils/lib";
 import { programExeName } from "./current";
 
 export type InstallLayout = { dg: string; dgCore: string };
@@ -32,8 +32,10 @@ export const sqliteLoadName = (platform: NodeJS.Platform): string =>
 
 export const sqliteUnlisted = (release: PickedProgram): string => `v${release.version} ships no SQLite library`;
 
+export const SQLITE_SKIPPED_PREFIX = "dg: the SQLite library was not installed";
+
 export const sqliteSkipped = (reason: string): string =>
-	`dg: the SQLite library was not installed (${reason.split("\n")[0]}); the phone listener runs on Bun`;
+	`${SQLITE_SKIPPED_PREFIX} (${reason.split("\n")[0]}); the phone listener runs on Bun`;
 
 /** Where one version keeps its files: `dg` is what runs, `dgCore` is the Bun program (the same file as `dg` with the front door off). */
 export function installLayout({
@@ -102,11 +104,11 @@ export async function fetchSqliteLibrary(release: PickedProgram): Promise<Uint8A
 	const key = PROGRAM_ASSET.exec(release.assetName)?.[1];
 	if (!key) throw new Error(`${release.assetName} is not a dg program asset`);
 	const asset = sqliteAssetName(key);
-	const sums = await fetch(release.sumsUrl, { headers: UA });
+	const sums = await fetch(release.sumsUrl, { headers: UA, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 	if (!sums.ok) throw new Error(`SHA256SUMS answered HTTP ${sums.status}`);
 	const expected = expectedSha256(await sums.text(), asset);
 	if (!expected) return undefined;
-	const res = await fetch(new URL(asset, release.url).href, { headers: UA });
+	const res = await fetch(new URL(asset, release.url).href, { headers: UA, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 	if (!res.ok) throw new Error(`${asset} download failed: HTTP ${res.status}`);
 	const bytes = new Uint8Array(await res.arrayBuffer());
 	if (sha256Hex(bytes) !== expected) throw new Error(`checksum mismatch for ${asset} in v${release.version}`);

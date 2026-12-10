@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { sqliteAssetName, sqliteLoadName } from "../src/install/front-door";
 import { compiledAssetName, platformKey } from "../src/utils/lib";
 import { writeOldShims } from "./dg-launcher-fixtures";
-import { fakeProgramScript, fetchedUrls, installEnv, runCli, writeReleaseServer } from "./release-fixtures";
+import { RELEASE_BASE, fakeProgramScript, fetchedUrls, installEnv, runCli, sha256, writeReleaseServer } from "./release-fixtures";
 
 const ENTRY = join(import.meta.dir, "..", "src", "index.ts");
 const NAMES = ["dg", "dg-skills", "dg-agent", "dg-daemon"] as const;
@@ -152,6 +153,118 @@ describe.skipIf(process.platform === "win32")("install launchers (the 6.3 bridge
 
 			expect(result.code, result.stderr).toBe(0);
 			expect(await Bun.file(settings).text()).toContain(`${w.bin}/dg hooks run spelling`);
+		} finally {
+			w.cleanup();
+		}
+	});
+});
+
+describe.skipIf(process.platform === "win32")("install launchers restores a missing SQLite library", () => {
+	const LIBRARY = "sqlite library bytes";
+	const sqliteName = sqliteLoadName(process.platform);
+
+	function seedFrontDoorInstall(w: World): string {
+		seedBridgeInstall(w, "6.3.1");
+		const dir = join(w.data, "bin", "7.0.0");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "dg"), fakeProgramScript("7.0.0"), { mode: 0o755 });
+		writeFileSync(join(dir, "dg-core"), fakeProgramScript("7.0.0"), { mode: 0o755 });
+		symlinkSync("7.0.0", join(w.data, "bin", "current"));
+		return dir;
+	}
+
+	function serveLibrary(w: World, served: { sums: "match" | "wrong" | "missing" }): string[] {
+		const asset = sqliteAssetName(platformKey());
+		const { preload } = writeReleaseServer(w.directory, w.log, "7.0.0", {
+			sums: (defaults) =>
+				served.sums === "missing" ? defaults : `${defaults}\n${served.sums === "wrong" ? sha256("other") : sha256(LIBRARY)}  ${asset}`,
+		});
+		const library = join(w.directory, "library-preload.ts");
+		writeFileSync(
+			library,
+			`const original = globalThis.fetch;
+globalThis.fetch = (async (input: unknown) => String(input) === "${RELEASE_BASE}/v7.0.0/${asset}" ? new Response(${JSON.stringify(LIBRARY)}) : original(input as string)) as typeof fetch;
+`,
+		);
+		return ["bun", "--preload", preload, "--preload", library, ENTRY, "install", "launchers"];
+	}
+
+	const frontEnv = (w: World): Record<string, string> => {
+		const env = launchersEnv(w.home, "7.0.0");
+		delete env.DG_FRONT;
+		return env;
+	};
+
+	test("fetches the library for the installed version and leaves no partial file", async () => {
+		const w = world();
+		try {
+			const dir = seedFrontDoorInstall(w);
+			const result = await runCli(serveLibrary(w, { sums: "match" }), frontEnv(w));
+
+			expect(result.code, result.stderr).toBe(0);
+			expect(readdirSync(dir).sort()).toEqual(["dg", "dg-core", sqliteName]);
+			expect(await Bun.file(join(dir, sqliteName)).text()).toBe(LIBRARY);
+			expect(fetchedUrls(w.log).filter((url) => url.endsWith(`/${compiledAssetName(platformKey())}`))).toEqual([]);
+		} finally {
+			w.cleanup();
+		}
+	});
+
+	test("a checksum mismatch warns, places nothing and still succeeds", async () => {
+		const w = world();
+		try {
+			const dir = seedFrontDoorInstall(w);
+			const result = await runCli(serveLibrary(w, { sums: "wrong" }), frontEnv(w));
+
+			expect(result.code, result.stderr).toBe(0);
+			expect(result.stderr).toContain("SQLite library was not installed (checksum mismatch");
+			expect(readdirSync(dir).sort()).toEqual(["dg", "dg-core"]);
+		} finally {
+			w.cleanup();
+		}
+	});
+
+	test("a release that lists no library is quiet and places nothing", async () => {
+		const w = world();
+		try {
+			const dir = seedFrontDoorInstall(w);
+			const result = await runCli(serveLibrary(w, { sums: "missing" }), frontEnv(w));
+
+			expect(result.code, result.stderr).toBe(0);
+			expect(result.stderr).not.toContain("SQLite");
+			expect(readdirSync(dir).sort()).toEqual(["dg", "dg-core"]);
+		} finally {
+			w.cleanup();
+		}
+	});
+
+	test("a release without a program asset for this platform warns instead of staying silent", async () => {
+		const w = world();
+		try {
+			const dir = seedFrontDoorInstall(w);
+			const { preload } = writeReleaseServer(w.directory, w.log, "7.0.0", { omit: ["program"] });
+			const result = await runCli(["bun", "--preload", preload, ENTRY, "install", "launchers"], frontEnv(w));
+
+			expect(result.code, result.stderr).toBe(0);
+			expect(result.stderr).toContain("SQLite library was not installed (v7.0.0 has no");
+			expect(readdirSync(dir).sort()).toEqual(["dg", "dg-core"]);
+		} finally {
+			w.cleanup();
+		}
+	});
+
+	test("a version with no matching release is skipped without a warning", async () => {
+		const w = world();
+		try {
+			const dir = seedFrontDoorInstall(w);
+			const env = frontEnv(w);
+			env.DG_BUILD_VERSION = "7.0.0";
+			const { preload } = writeReleaseServer(w.directory, w.log, "7.0.0", { absent: true, also: ["7.5.0"] });
+			const result = await runCli(["bun", "--preload", preload, ENTRY, "install", "launchers"], env);
+
+			expect(result.code, result.stderr).toBe(0);
+			expect(result.stderr).not.toContain("SQLite");
+			expect(readdirSync(dir).sort()).toEqual(["dg", "dg-core"]);
 		} finally {
 			w.cleanup();
 		}
