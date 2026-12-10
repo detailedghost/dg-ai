@@ -90,6 +90,7 @@ belong with their owning private tooling repository.
 - [0059 — dg plugins are built in or external with one transport contract](0059-dg-plugins-are-built-in-or-external-with-one-transport-contract.md)
 - [0067 — The phone listener runs native](0067-the-phone-listener-runs-native.md)
 - [0068 — dg track polls status pages with no AI](0068-dg-track-polls-status-pages-with-no-ai.md)
+- [0069 — The native phone listener runs roster exchange](0069-the-native-phone-listener-runs-roster-exchange.md)
 
 ### Security
 

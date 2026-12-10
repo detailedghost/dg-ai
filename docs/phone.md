@@ -269,15 +269,19 @@ twice on success.
 ### The native listener
 
 `dg agent phone listen` runs as C# NativeAOT code when none of the fallback conditions below holds.
-It holds about 22 MB of RSS, where the Bun listener holds 43 to 55 MB. Roster exchange is on by default
-and agent discovery is not ported, so a default install runs the Bun listener. `dg phone roster off`
-removes that condition. The native listener reads and writes the same
+It holds about 22 MB of RSS, where the Bun listener holds 43 to 55 MB. It runs roster exchange and finds
+local agents itself, so a default install, with roster exchange on, runs it. The native listener reads and writes the same
 `phone.db`, pid file, vault files and `--on-message` hook contract as the Bun
 listener, so you can switch between them at any time.
 
 Like the Bun listener, the native listener makes this week's and next week's vault key, and deletes expired ones,
 through a dg session: `DG_SESSION_ID`, else the one session registered for its working directory. It looks the
 session up again each time, so a session that starts later is used. With no session it only reads keys.
+
+Like the Bun listener, it makes the key for each local agent it finds. With a dg session the key goes into the
+credential store as `phone-friend/agent-<handle>/nostr-key`. With none it stays in `phone.db`. It reads Claude, Codex and Grok session files only when they are regular files under their size
+limit, and it does not follow symlinks. A `NODE_DEBUG=dg-phone` run prints the one line that says a roster was
+ignored while roster exchange is off.
 
 A sweep that fails, for example on a locked `phone.db`, writes `phone: sweep failed: <reason>` to stderr and the
 next sweep runs 30 minutes later. The Bun listener exits on that error.
@@ -289,7 +293,6 @@ To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` i
 
 - `phone.db` is missing, is not schema version 10, or the `libe_sqlite3` library next to `dg` does not load. A missing `phone.db` includes the state where a legacy phone-friend directory still waits for conversion; [Migration](#migration-and-the-phone-friend-alias) converts it, then the native listener can run.
 - The number key is missing, is kept in a file, or cannot be read through the daemon grant.
-- Roster exchange is on, which is the default. Agent discovery is not ported yet.
 - Another live listener already has a pid file.
 - The arguments are anything but `--on-message <exe> [args...]`, `--on-message-timeout <seconds>` and `--dg-home <dir>`, or the timeout is longer than 2147483 seconds.
 - The `libe_sqlite3` library is missing beside `dg`. A release install gets it from `dg-sqlite-<rid>`; an install that could not fetch or verify it, an install from a release older than that asset, and `DG_FRONT=0` have none.

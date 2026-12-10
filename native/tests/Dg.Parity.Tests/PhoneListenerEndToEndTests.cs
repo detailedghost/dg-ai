@@ -15,21 +15,28 @@ public sealed class PhoneListenerEndToEndTests
     private const string CaptureScript = "#!/bin/sh\ncat >> \"$1\"\nprintf '\\n' >> \"$1\"\n";
 
     [Fact]
-    public async Task Run_PhoneListenWithAHook_StaysNativeAndHandsTheHookTheBunPayload()
+    public Task Run_PhoneListenWithAHook_StaysNativeAndHandsTheHookTheBunPayload() =>
+        NativeListenerHandsTheHookTheBunPayloadAsync("phone-listen-e2e", rosterDefault: false);
+
+    [Fact]
+    public Task Run_PhoneListenOnADefaultPhoneDb_StaysNativeWithRosterExchangeOn() =>
+        NativeListenerHandsTheHookTheBunPayloadAsync("phone-listen-default-roster", rosterDefault: true);
+
+    private static async Task NativeListenerHandsTheHookTheBunPayloadAsync(string caseName, bool rosterDefault)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the capture script and the fake dg-core are POSIX scripts");
         var host = FrontDoorHost.Shared;
         using var sandbox = new Sandbox();
         await using var stub = new StubRelayDaemon();
         var entry = new ParityCase(
-            "phone-listen-e2e",
+            caseName,
             [],
             Env: new Dictionary<string, string> { ["DG_BUILD_VERSION"] = Version },
             Bin: new Dictionary<string, string> { ["capture"] = CaptureScript }
         );
         sandbox.Materialize(entry);
         var env = sandbox.Env(entry, host, "echo");
-        var (seed, paths) = await PrepareAsync(host, sandbox, entry, env, stub);
+        var (seed, paths) = await PrepareAsync(host, sandbox, entry, env, stub, rosterDefault);
         var startedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var capture = Path.Combine(sandbox.Root, "captured");
         var info = new ProcessStartInfo(host.WithCore)
@@ -91,31 +98,6 @@ public sealed class PhoneListenerEndToEndTests
             $"expected {string.Join(" | ", seed.ExpectedPayloads)} but the hook read {string.Join(" | ", payloads)}"
         );
         Assert.Equal("", await stderr);
-    }
-
-    [Fact]
-    public async Task Run_PhoneListenOnADefaultPhoneDb_RunsDgCoreWithTheArgvUnchanged()
-    {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "the fake dg-core is a POSIX script");
-        var host = FrontDoorHost.Shared;
-        using var sandbox = new Sandbox();
-        await using var stub = new StubRelayDaemon();
-        var entry = new ParityCase(
-            "phone-listen-default-roster",
-            [],
-            Env: new Dictionary<string, string> { ["DG_BUILD_VERSION"] = Version }
-        );
-        sandbox.Materialize(entry);
-        var env = sandbox.Env(entry, host, "echo");
-        var (_, paths) = await PrepareAsync(host, sandbox, entry, env, stub, rosterDefault: true);
-        string[] argv = ["agent", "phone", "listen", "--on-message", "true"];
-
-        var run = await Proc.RunAsync(host.WithCore, argv, env, sandbox.WorkingDirectory(entry), "");
-
-        Assert.StartsWith($"core argv:{string.Concat(argv.Select(a => $" [{a}]"))}\n", run.Stdout, StringComparison.Ordinal);
-        Assert.Equal("", run.Stderr);
-        Assert.True(File.Exists(sandbox.CoreLog), "the front door did not run dg-core");
-        Assert.False(File.Exists(Path.Combine(paths.PhoneRoot, "listener.pid")));
     }
 
     private static async Task<(Seed Seed, DgPaths Paths)> PrepareAsync(

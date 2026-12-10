@@ -64,7 +64,7 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
         }
     }
 
-    private async ValueTask<byte[]> ReadStoreAsync(string id, CancellationToken cancellationToken)
+    internal async ValueTask<byte[]> ReadStoreAsync(string id, CancellationToken cancellationToken)
     {
         var name = CredentialName(id);
         try

@@ -93,9 +93,12 @@ public sealed class RelayLoopRelayTests : IAsyncLifetime
 
         Assert.Equal(ProbeOutcome.Resubscribed, await probing);
         Assert.Equal(["phone: listener resubscribe"], _rig.Logs);
-        Assert.Equal(["sitting on the relay"], Contents(_rig.Pipeline.Batches.Single()));
         List<string> live = [.. _rig.Pipeline.Live.Select(wrap => TestKeys.TextOf(wrap, _rig.Me))];
         Assert.DoesNotContain(live, text => text is not ("sitting on the relay" or "dg-probe"));
+        Assert.Equal(
+            ["sitting on the relay"],
+            [.. live.Where(text => text != "dg-probe"), .. Contents(_rig.Pipeline.Batches.Single())]
+        );
         Assert.Contains(_relay.PublishedIds[0], _rig.Loop.Seen.Ids);
         Assert.True(_relay.Accepted >= 2);
         Assert.DoesNotContain(_rig.Logs, line =>

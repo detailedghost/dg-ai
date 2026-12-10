@@ -5,6 +5,7 @@
 	"token": "fixture-session-token",
 	"rows": [
 		{
+			"label": "get",
 			"operation": "get",
 			"name": "Phone-Vault/2027-W02",
 			"value": null,
@@ -16,7 +17,9 @@
 			"frame": "{\"type\":\"cli-credentials-request\",\"requestId\":\"@requestId@\",\"operation\":\"get\",\"name\":\"phone-vault/2027-w02\"}"
 		},
 		{
+			"label": "set",
 			"operation": "set",
+			"createdBy": "dg phone vault",
 			"name": "phone-vault/2027-w02",
 			"value": "abababababababababababababababababababababababababababababababab",
 			"prefix": null,
@@ -27,6 +30,20 @@
 			"frame": "{\"type\":\"cli-credentials-request\",\"requestId\":\"@requestId@\",\"operation\":\"set\",\"name\":\"phone-vault/2027-w02\",\"value\":\"abababababababababababababababababababababababababababababababab\",\"meta\":{\"createdBy\":\"dg phone vault\"}}"
 		},
 		{
+			"label": "set-key",
+			"operation": "set",
+			"createdBy": "dg phone",
+			"name": "phone-friend/agent-ada/nostr-key",
+			"value": "abababababababababababababababababababababababababababababababab",
+			"prefix": null,
+			"headers": {
+				"X-Dg-Session-Id": "fixture-session",
+				"X-Dg-Session-Token": "fixture-session-token"
+			},
+			"frame": "{\"type\":\"cli-credentials-request\",\"requestId\":\"@requestId@\",\"operation\":\"set\",\"name\":\"phone-friend/agent-ada/nostr-key\",\"value\":\"abababababababababababababababababababababababababababababababab\",\"meta\":{\"createdBy\":\"dg phone\"}}"
+		},
+		{
+			"label": "grant",
 			"operation": "grant",
 			"name": null,
 			"value": null,
@@ -38,6 +55,7 @@
 			"frame": "{\"type\":\"cli-credentials-request\",\"requestId\":\"@requestId@\",\"operation\":\"grant\",\"prefix\":\"phone-vault\"}"
 		},
 		{
+			"label": "delete",
 			"operation": "delete",
 			"name": "phone-vault/2027-w02",
 			"value": null,

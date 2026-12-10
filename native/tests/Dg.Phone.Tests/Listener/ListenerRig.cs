@@ -26,6 +26,16 @@ internal sealed class MutableKeys : IKeySource
 
     public bool Throws { get; set; }
 
+    public int LoadAllCalls => Volatile.Read(ref _loadAllCalls);
+
+    private int _loadAllCalls;
+
+    public void SetIfAbsent(string id, byte[] secret)
+    {
+        lock (_gate)
+            _secrets.TryAdd(id, secret);
+    }
+
     public void Set(string id, byte[] secret)
     {
         lock (_gate)
@@ -44,6 +54,7 @@ internal sealed class MutableKeys : IKeySource
 
     public ValueTask<LoadedKeys> LoadAllAsync(CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _loadAllCalls);
         lock (_gate)
         {
             if (Throws)
@@ -136,6 +147,12 @@ internal sealed class ListenerRig : IDisposable
 
     public FakePool Pool { get; } = new();
 
+    public FakeDiscovery Discovery { get; } = new();
+
+    public IAgentDiscovery? DiscoveryOverride { get; set; }
+
+    public Exception? EnsureKeyFailure { get; set; }
+
     public FakeVault Vault { get; } = new();
 
     public FakeWormhole Fake { get; } = new();
@@ -145,6 +162,12 @@ internal sealed class ListenerRig : IDisposable
     public List<string> Logs { get; } = [];
 
     public Task? Running => _run;
+
+    public int CountLogs(Func<string, bool> match)
+    {
+        lock (_logGate)
+            return Logs.Count(match);
+    }
 
     public bool Logged(Func<string, bool> match)
     {
@@ -172,6 +195,14 @@ internal sealed class ListenerRig : IDisposable
             Liveness = new LivenessOptions { Random = () => 0 },
             Presence = new PresenceGap { Random = () => 0 },
             Log = WriteLog,
+            Discovery = DiscoveryOverride ?? Discovery,
+            EnsureKey = (id, _) =>
+            {
+                if (EnsureKeyFailure is not null)
+                    throw EnsureKeyFailure;
+                Keys.SetIfAbsent(id, Person.New().Secret);
+                return ValueTask.CompletedTask;
+            },
             LockSeams = Seams,
         };
 

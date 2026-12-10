@@ -23,6 +23,12 @@ internal sealed class FakePool : IRelayPool
 
     public bool Deaf { get; set; }
 
+    public bool ReplayOnSubscribe { get; set; }
+
+    public List<Action<NostrEvent>> Handlers { get; } = [];
+
+    public Func<Exception?>? SubscribeFault { get; set; }
+
     public Func<string, NostrEvent, ValueTask<PublishAck>> Ack { get; set; } =
         (_, _) => ValueTask.FromResult(new PublishAck(true));
 
@@ -43,10 +49,18 @@ internal sealed class FakePool : IRelayPool
         Action<NostrEvent> onEvent
     )
     {
+        if (SubscribeFault?.Invoke() is { } fault)
+            throw fault;
         Queried.Add(relays);
         Filters.Add(filter);
         var listener = new Listener(filter, onEvent);
         _listeners.Add(listener);
+        Handlers.Add(onEvent);
+        if (ReplayOnSubscribe)
+        {
+            foreach (var value in Events.Where(filter.Matches))
+                onEvent(value);
+        }
         return new Handle(this, listener);
     }
 

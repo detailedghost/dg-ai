@@ -525,6 +525,125 @@ public sealed class RelayLoopTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task ProbeAsync_ResubscribeReplaysStoredWrapBeforeTheFetch_StillCatchesItUp()
+    {
+        var rig = NewRig();
+        _pool.Deaf = true;
+        var sitting = TestKeys.Wrap(rig.Me, "sitting on the relay", Start);
+        rig.Loop.Open();
+        _pool.Events.Add(sitting);
+        _pool.ReplayOnSubscribe = true;
+        var probing = rig.Loop.ProbeAsync(TestContext.Current.CancellationToken).AsTask();
+
+        await _time.PollAsync(probing, PollStep);
+
+        Assert.Equal(ProbeOutcome.Resubscribed, await probing);
+        List<string> handled =
+        [
+            .. rig.Pipeline.Live.Select(wrap => TestKeys.TextOf(wrap, rig.Me)),
+            .. Contents(rig.Pipeline.Batches.Single()),
+        ];
+        Assert.Equal(["sitting on the relay"], handled.Where(text => text != "dg-probe"));
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ProbeAsync_QueryBlocksUntilALiveEventIsAdmitted_DoesNotDeadlock()
+    {
+        var rig = NewRig();
+        _pool.Deaf = true;
+        var late = TestKeys.Wrap(rig.Me, "arrives during the fetch", Start + 1);
+        var admitted = false;
+        _pool.OnQuery = (_, _, _) =>
+        {
+            admitted = Task.Run(() => _pool.Deliver(late)).Wait(TimeSpan.FromSeconds(5));
+            return ValueTask.FromResult<IReadOnlyList<NostrEvent>>([]);
+        };
+        rig.Loop.Open();
+        var probing = rig.Loop.ProbeAsync(TestContext.Current.CancellationToken).AsTask();
+
+        await _time.PollAsync(probing, PollStep);
+
+        Assert.Equal(ProbeOutcome.Resubscribed, await probing);
+        Assert.True(admitted);
+        Assert.Contains(late.Id!, rig.Loop.Seen.Ids);
+        Assert.Single(rig.Pipeline.Live, wrap => wrap.Id == late.Id);
+        Assert.Empty(rig.Pipeline.Batches.Single());
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task FetchAsync_BeginCatchUpThrows_LaterLiveAdmissionStillPersistsTheCursor()
+    {
+        var rig = NewRig();
+        rig.Loop.Open();
+        rig.Pipeline.BeginFault = () => new InvalidOperationException("phone.db unreadable");
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await rig.Loop.FetchAsync([Own], TestContext.Current.CancellationToken)
+        );
+        rig.Pipeline.BeginFault = null;
+
+        _pool.Deliver(TestKeys.Wrap(rig.Me, "after the failure", Start));
+
+        Assert.Equal(Start, rig.Cursor);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ProbeAsync_SubscribeThrowsAfterTheFetchBegan_LaterLiveAdmissionStillPersistsTheCursor()
+    {
+        var rig = NewRig();
+        _pool.Deaf = true;
+        rig.Loop.Open();
+        var calls = 0;
+        _pool.SubscribeFault = () =>
+            ++calls == 1 ? new InvalidOperationException("subscribe failed") : null;
+        var probing = rig.Loop.ProbeAsync(TestContext.Current.CancellationToken).AsTask();
+
+        await _time.PollAsync(probing, PollStep);
+        Assert.Equal(ProbeOutcome.Failed, await probing);
+        _pool.Handlers[0](TestKeys.Wrap(rig.Me, "after the failure", Start + 1));
+
+        Assert.True(rig.Cursor >= Start);
+        Assert.Equal(rig.Loop.Seen.Cursor, rig.Cursor);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task FetchAsync_QueryFails_LiveAdmissionDoesNotMoveTheCursorPastTheUnfetchedGap()
+    {
+        var rig = NewRig();
+        rig.Loop.Open();
+        var before = rig.Loop.Seen.Cursor;
+        _pool.OnQuery = (_, _, _) => throw new IOException("relay down");
+        await Assert.ThrowsAsync<IOException>(async () =>
+            await rig.Loop.FetchAsync([Own], TestContext.Current.CancellationToken)
+        );
+        var live = TestKeys.Wrap(rig.Me, "while the fetch was failing", Start);
+
+        _pool.Deliver(live);
+
+        Assert.Contains(live.Id!, rig.Loop.Seen.Ids);
+        Assert.Equal(before, rig.Loop.Seen.Cursor);
+        Assert.Equal(before, rig.Cursor);
+        _pool.OnQuery = null;
+        await rig.Loop.FetchAsync([Own], TestContext.Current.CancellationToken);
+        Assert.Equal(Start, rig.Loop.Seen.Cursor);
+        Assert.Equal(Start, rig.Cursor);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task CatchUpAsync_LateEventFromTheClosedSubscription_IsAdmittedAndKeepsTheFetchedIds()
+    {
+        var rig = NewRig();
+        var fetched = TestKeys.Wrap(rig.Me, "fetched", Start);
+        var late = TestKeys.Wrap(rig.Me, "late", Start + 1);
+        rig.Loop.Open();
+        _pool.Events.Add(fetched);
+
+        await rig.Loop.CatchUpAsync([Own], TestContext.Current.CancellationToken);
+        _pool.Handlers[0](late);
+
+        Assert.Equal([fetched.Id!, late.Id!], rig.Loop.Seen.Ids);
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task ProbeAsync_EveryRelayRejects_LogsProbeFailedAndKeepsTheSubscription()
     {
         var rig = NewRig();

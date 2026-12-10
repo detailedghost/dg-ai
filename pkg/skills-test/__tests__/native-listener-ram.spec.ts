@@ -70,7 +70,7 @@ describe("native listener ram gate", () => {
 		const paths = resolveDgPaths({ env });
 		const db = PhoneDb.open(paths, () => 1_800_000_000);
 		try {
-			expect(db.get<boolean>("roster")).toBe(false);
+			expect(db.get<boolean>("roster")).not.toBe(false);
 			expect(db.get<string>("number_key")).toBe("default");
 			expect(db.get<string[]>("relays")).toEqual(["ws://127.0.0.1:1"]);
 			expect(db.getKey("default")).toMatchObject({ nsec: null, in_store: 1 });

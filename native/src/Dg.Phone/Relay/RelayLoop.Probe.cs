@@ -99,13 +99,26 @@ public sealed partial class RelayLoop
         lock (_gate)
             _sub?.Close();
         _options.Pool.Close(_relays);
+        FetchStart begin;
+        IReadOnlyList<string> relays;
         lock (_gate)
         {
             if (_stopped)
                 return ProbeOutcome.Skipped;
-            OpenSubscription();
+            begin = BeginFetch();
+            relays = _relays;
+            try
+            {
+                OpenSubscription();
+            }
+            catch
+            {
+                _fetchesInFlight--;
+                throw;
+            }
         }
-        await CatchUpAsync(_relays, cancellationToken);
+        await FinishFetchAsync(begin, relays, cancellationToken);
+        ReopenSubscription();
         return IsStopped ? ProbeOutcome.Skipped : ProbeOutcome.Resubscribed;
     }
 

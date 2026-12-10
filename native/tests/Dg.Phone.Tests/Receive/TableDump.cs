@@ -25,6 +25,31 @@ internal static partial class TableDump
         return rows;
     }
 
+    private static readonly (string Name, string Sql)[] RosterTables =
+    [
+        ("identities", "SELECT handle, key_id, runtime FROM identities ORDER BY handle"),
+        ("roster_sent", "SELECT npub, hash FROM roster_sent ORDER BY npub"),
+        ("roster_held", "SELECT npub, body, intent FROM roster_held ORDER BY npub"),
+    ];
+
+    public static JsonObject Roster(PhoneDb db)
+    {
+        JsonObject tables = [];
+        foreach (var (name, sql) in RosterTables)
+        {
+            JsonArray rows = [];
+            foreach (var row in Rows(db, sql))
+            {
+                JsonObject entry = [];
+                foreach (var (column, value) in row)
+                    entry[column] = Node(value);
+                rows.Add((JsonNode?)entry);
+            }
+            tables[name] = rows;
+        }
+        return tables;
+    }
+
     private static readonly (string Name, string Sql)[] FixtureTables =
     [
         ("messages", "SELECT * FROM messages ORDER BY ts, sender, text, id"),

@@ -66,13 +66,14 @@ public sealed class SessionCredentialClientTests : IAsyncLifetime
     private JsonDocument Sent() => JsonDocument.Parse(_daemon.Frame!);
 
     public static TheoryData<string> Operations =>
-        PhoneFixtures.RowNames("vault/session.json", "rows", "operation");
+        PhoneFixtures.RowNames("vault/session.json", "rows", "label");
 
     [Theory]
     [MemberData(nameof(Operations))]
-    public async Task Client_FixtureOperation_SendsTheHeadersAndFrameTheBunClientSends(string operation)
+    public async Task Client_FixtureOperation_SendsTheHeadersAndFrameTheBunClientSends(string label)
     {
-        var row = PhoneFixtures.Row("vault/session.json", "rows", operation, "operation");
+        var row = PhoneFixtures.Row("vault/session.json", "rows", label, "label");
+        var operation = row.Text("operation");
         using var fixture = PhoneFixtures.Load("vault/session.json");
         var sessionId = fixture.RootElement.Text("sessionId");
         File.WriteAllText(
@@ -93,7 +94,12 @@ public sealed class SessionCredentialClientTests : IAsyncLifetime
                 await client.GetAsync(name!, cancel);
                 break;
             case "set":
-                await client.SetAsync(name!, row.Text("value"), cancel);
+                await client.SetAsync(
+                    name!,
+                    row.Text("value"),
+                    cancel,
+                    row.TryGetProperty("createdBy", out var by) ? by.GetString()! : SessionCredentialClient.VaultCreator
+                );
                 break;
             case "grant":
                 await client.GrantAsync(row.Text("prefix"), cancel);

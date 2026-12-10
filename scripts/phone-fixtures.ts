@@ -10,6 +10,7 @@ import { getEventHash, getPublicKey, nip17, nip19, nip44 } from "nostr-tools";
 import { dbFixtureFiles } from "./phone-db-fixtures";
 import { filesFixtureFiles } from "./phone-files-fixtures";
 import { hookFixtureFiles } from "./phone-hook-fixtures";
+import { namesFixtureFiles } from "./phone-names-fixtures";
 import { receiveFixtureFiles } from "./phone-receive-fixtures";
 import { relayFixtureFiles } from "./phone-relay-fixtures";
 import { sessionFixtureFiles } from "./phone-session-fixtures";
@@ -824,6 +825,7 @@ export async function fixtureFiles(): Promise<Record<string, string>> {
 		...(await hookFixtureFiles()),
 		...(await filesFixtureFiles()),
 		...(await sessionFixtureFiles()),
+		...(await namesFixtureFiles()),
 	};
 }
 

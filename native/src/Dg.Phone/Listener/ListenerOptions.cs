@@ -55,5 +55,11 @@ public sealed record ListenerOptions
 
     public Action<string>? Log { get; init; }
 
+    public IAgentDiscovery? Discovery { get; init; }
+
+    public Func<string, CancellationToken, ValueTask>? EnsureKey { get; init; }
+
+    public Action<string>? Debug { get; init; }
+
     internal LockSeams? LockSeams { get; init; }
 }

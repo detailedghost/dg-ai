@@ -49,12 +49,14 @@ async function waitFor(check: () => boolean, timeoutMs: number): Promise<boolean
 	return check();
 }
 
+const SCRUBBED = ["DG_", "CLAUDE", "CODEX_", "GROK_"];
+
 function listenerEnv(home: string): Record<string, string> {
 	const env: Record<string, string> = {};
 	for (const [key, value] of Object.entries(process.env)) {
-		if (value !== undefined && !key.startsWith("DG_")) env[key] = value;
+		if (value !== undefined && !SCRUBBED.some((prefix) => key.startsWith(prefix))) env[key] = value;
 	}
-	return { ...env, DG_HOME: home, DG_PHONE_NATIVE: "1" };
+	return { ...env, HOME: home, DG_HOME: home, DG_PHONE_NATIVE: "1" };
 }
 
 export async function expectNative(launcher: string, root: string, version: string): Promise<string[]> {

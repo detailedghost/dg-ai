@@ -39,19 +39,19 @@ public sealed class PhoneListenEligibilityTests : IDisposable
     }
 
     [Fact]
-    public void Eligible_RosterOn_IsFalseBecauseAgentDiscoveryStaysInBun()
+    public void Eligible_RosterOn_IsTrue()
     {
         _db.SetJson("roster", "true");
 
-        Assert.False(PhoneListenCommand.Eligible(_db, _paths));
+        Assert.True(PhoneListenCommand.Eligible(_db, _paths));
     }
 
     [Fact]
-    public void Eligible_RosterSettingMissing_IsFalseBecauseTheDefaultIsOn()
+    public void Eligible_RosterSettingMissing_IsTrue()
     {
         PhoneDbHarness.Seed(_db, "DELETE FROM settings WHERE key = 'roster'");
 
-        Assert.False(PhoneListenCommand.Eligible(_db, _paths));
+        Assert.True(PhoneListenCommand.Eligible(_db, _paths));
     }
 
     [Fact]
