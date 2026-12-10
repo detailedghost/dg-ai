@@ -25,6 +25,8 @@ import {
 	phoneWatch,
 	type PhoneDeps,
 	registerPhoneCommands,
+	WATCH_MAX_DELAY_MS,
+	WATCH_MIN_DELAY_MS,
 	WATCH_TICK_MS,
 } from "../../src/phone/commands";
 import { OUTBOX_DIR, PhoneDb } from "../../src/phone/db";
@@ -1399,6 +1401,33 @@ describe("watch", () => {
 		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["live-row"]);
 		expect(ticks).toBe(2);
 		expect(d.db.unreadMessages()).toEqual([]);
+	});
+
+	it("runs a full read on a jittered 2 to 8 second gap when data_version does not change", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		let now = NOW;
+		let ticks = 0;
+		const fullReads: number[] = [];
+		const unreadFor = d.db.unreadFor.bind(d.db);
+		d.db.unreadFor = (ext) => {
+			fullReads.push(ticks);
+			return unreadFor(ext);
+		};
+		d.now = () => now;
+		d.sleep = async () => {
+			ticks += 1;
+			if (ticks % 4 === 0) now += 1;
+		};
+		const randoms = [0, 0.999];
+
+		await phoneWatch({ for: "11" }, d, () => randoms.shift() ?? 0);
+
+		const loop = fullReads.slice(1);
+		const gaps = loop.slice(1).map((tick, index) => (tick - (loop[index] ?? 0)) * WATCH_TICK_MS);
+		expect(gaps[0]).toBe(WATCH_MIN_DELAY_MS);
+		expect(gaps[1]).toBe(WATCH_MAX_DELAY_MS);
 	});
 
 	it("--until-message returns after the first check that printed a row", async () => {

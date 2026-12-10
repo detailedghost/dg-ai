@@ -313,6 +313,11 @@ export type PublishOptions = {
 	 * When no relay confirms, `publish` waits the full `confirmMs` as before.
 	 */
 	firstOkGraceMs?: number;
+	/**
+	 * With `firstOkGraceMs`, only an OK from one of these relays starts the grace window and skips the REQ-by-id check,
+	 * so a fast OK from our own relay cannot end the wait before a relay the recipient reads confirmed. Empty or absent: any relay.
+	 */
+	firstOkFrom?: readonly string[];
 };
 
 const RELAY_REASON_LIMIT = 200;
@@ -356,9 +361,10 @@ async function settleRelay(relay: string, promise: Promise<string>, confirmMs: n
 		new Promise<{ kind: "timeout" }>((resolve) => {
 			timer = setTimeout(() => resolve({ kind: "timeout" }), confirmMs);
 		}),
-		...(stop ? [stop.then(() => ({ kind: "timeout" as const }))] : []),
+		...(stop ? [stop.then(() => ({ kind: "grace" as const }))] : []),
 	]).finally(() => clearTimeout(timer));
 	if (outcome.kind === "ok") return { relay, status: "ok" };
+	if (outcome.kind === "grace") return { relay, status: "unconfirmed", reason: "grace" };
 	if (outcome.kind === "timeout" || isTimeoutReason(outcome.reason)) return { relay, status: "unconfirmed", reason: "timeout" };
 	return { relay, status: "rejected", reason: outcome.reason };
 }
@@ -394,8 +400,10 @@ export async function publish(pool: PhonePool, relays: string[], event: NostrEve
 	let stopWaiting: () => void = () => undefined;
 	const stop = graceMs === undefined ? undefined : new Promise<void>((resolve) => (stopWaiting = resolve));
 	const pending = pool.publish(relays, event).map((promise, index) => settleRelay(relays[index] ?? "", promise, confirmMs, stop));
-	const settled = graceMs === undefined ? await Promise.all(pending) : await settleAfterFirstOk(pending, graceMs, stopWaiting);
-	const early = graceMs !== undefined && settled.some((result) => result.status === "ok");
+	const counts = (result: RelayResult): boolean =>
+		result.status === "ok" && (!opts.firstOkFrom || opts.firstOkFrom.length === 0 || opts.firstOkFrom.includes(result.relay));
+	const settled = graceMs === undefined ? await Promise.all(pending) : await settleAfterFirstOk(pending, graceMs, stopWaiting, counts);
+	const early = graceMs !== undefined && settled.some(counts);
 	if (confirmById && !early) {
 		await Promise.all(
 			settled.map(async (result, index) => {
@@ -410,13 +418,18 @@ export async function publish(pool: PhonePool, relays: string[], event: NostrEve
 }
 
 /**
- * Resolves when every relay settled, or `graceMs` after the first OK, whichever is first.
- * At that point `stopWaiting` settles the rest as unconfirmed and clears their timers, so no timer outlives the send.
+ * Resolves when every relay settled, or `graceMs` after the first OK that `counts`, whichever is first.
+ * At that point `stopWaiting` settles the rest as unconfirmed (`grace`) and clears their timers, so no timer outlives the send.
  */
-async function settleAfterFirstOk(pending: Promise<RelayResult>[], graceMs: number, stopWaiting: () => void): Promise<RelayResult[]> {
+async function settleAfterFirstOk(
+	pending: Promise<RelayResult>[],
+	graceMs: number,
+	stopWaiting: () => void,
+	counts: (result: RelayResult) => boolean,
+): Promise<RelayResult[]> {
 	const all = Promise.all(pending);
 	const firstOk = new Promise<void>((resolve) => {
-		for (const result of pending) void result.then((settled) => settled.status === "ok" && resolve());
+		for (const result of pending) void result.then((settled) => counts(settled) && resolve());
 	});
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const grace = firstOk.then(() => new Promise<void>((resolve) => (timer = setTimeout(resolve, graceMs))));

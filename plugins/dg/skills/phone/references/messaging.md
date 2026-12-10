@@ -51,8 +51,8 @@ second bound and cached for 10 minutes. The printed JSON is
 `{"handle": "+name", "id": "...", "relays_ok": [...], "relays_unconfirmed": [...], "relays_failed": [{"relay": "wss://...", "reason": "..."}]}`.
 `relays_ok` confirmed the event. `relays_unconfirmed` timed out waiting for
 OK. `relays_failed` rejected it or could not be dialed. `text` returns 750 ms
-after the first relay OK; a relay still silent then is unconfirmed. Group
-members are sent at the same time. With no OK at all, the wait defaults
+after the first OK from a relay the recipient reads; a relay still silent
+then is unconfirmed. Up to 4 group members are sent at the same time. With no OK at all, the wait defaults
 to 10 seconds. `DG_PHONE_PUBLISH_CONFIRM_MS`, or the setting
 `publish_confirm_ms`, changes it. Values below 5000 are raised to 5000, and
 values above 60000 are lowered to 60000. The environment variable wins. A

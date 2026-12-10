@@ -6,6 +6,7 @@ import {
 	behindHandles,
 	classifyThreadRumor,
 	dedupeHandle,
+	FANOUT_CONCURRENCY,
 	fanoutThread,
 	formatBehind,
 	hasInvalidPTag,
@@ -336,6 +337,32 @@ describe("fanoutThread", () => {
 		release();
 		const delivered = await sending;
 		expect(delivered.members.map((member) => member.handle)).toEqual(["+b", "+c", "+a"]);
+	});
+
+	it("sends at most FANOUT_CONCURRENCY members at once and keeps member order", async () => {
+		const alice = person();
+		const people = Array.from({ length: FANOUT_CONCURRENCY + 2 }, () => person());
+		let inFlight = 0;
+		let peak = 0;
+		const delivered = await fanoutThread({
+			sk: alice.sk,
+			text: "hello room",
+			createdAt: 50,
+			subject: "ops",
+			fallbackSubject: "ops",
+			recipients: people.map((p, index) => ({ handle: `+m${index}`, npub: p.npub, pub: p.pub, self: false })),
+			relaysFor: async (recipient) => [`wss://${recipient.handle.slice(1)}.example`],
+			publishTo: async (relays) => {
+				inFlight += 1;
+				peak = Math.max(peak, inFlight);
+				await Bun.sleep(2);
+				inFlight -= 1;
+				return { ok: relays, unconfirmed: [], failed: [] };
+			},
+		});
+
+		expect(peak).toBe(FANOUT_CONCURRENCY);
+		expect(delivered.members.map((member) => member.handle)).toEqual(people.map((_, index) => `+m${index}`));
 	});
 
 	it("seals the same rumor id for every recipient and omits our pubkey from the p tags", async () => {

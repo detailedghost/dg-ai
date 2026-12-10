@@ -116,8 +116,33 @@ describe("publish", () => {
 		expect(Date.now() - started).toBeLessThan(2_000);
 		expect(result.ok).toEqual([RELAYS[0]]);
 		expect(result.unconfirmed).toEqual([RELAYS[1]]);
+		expect(result.results).toContainEqual({ relay: RELAYS[1], status: "unconfirmed", reason: "grace" });
 		expect(result.failed).toEqual([]);
 		expect(queries).toBe(0);
+	});
+
+	it("with firstOkFrom, an OK from a relay the recipient does not read does not end the wait", async () => {
+		const alice = identity();
+		const bob = identity();
+		const queried: string[][] = [];
+		const pool = {
+			publish: (relays: string[]) => relays.map((relay) => (relay === RELAYS[0] ? Promise.resolve("") : new Promise<string>(() => undefined))),
+			querySync: async (relays: string[]) => {
+				queried.push(relays);
+				return [];
+			},
+		} as unknown as PhonePool;
+
+		const result = await publish(pool, RELAYS, wrap("hi", alice.sk, bob.pub), {
+			confirmMs: 30,
+			reqTimeoutMs: 10,
+			firstOkGraceMs: 5,
+			firstOkFrom: [RELAYS[1] as string],
+		});
+
+		expect(result.ok).toEqual([RELAYS[0]]);
+		expect(result.results).toContainEqual({ relay: RELAYS[1], status: "unconfirmed", reason: "timeout" });
+		expect(queried).toEqual([[RELAYS[1]]]);
 	});
 
 	it("with firstOkGraceMs, still keeps a relay that confirms inside the grace window", async () => {

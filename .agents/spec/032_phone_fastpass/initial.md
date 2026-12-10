@@ -8,7 +8,8 @@ The local C# port agent (stage 2 of ADR 0058, spec 031). Port where noted; keep 
 
 ## Done in the PR that added this file (Bun, `pkg/dg-agent/src/phone/`)
 - #1 `watch --until-message`; 250 ms tick reads `PRAGMA data_version` (`PhoneDb.dataVersion`), full read on 2–8 s jitter and at the bound. `commands.ts` `phoneWatch`, `WATCH_TICK_MS`.
-- #2 `publish(..., { firstOkGraceMs })`: return `FIRST_OK_GRACE_MS` (750) after first OK; silent relays → unconfirmed, no REQ-by-id. No OK → old full wait + REQ. Used by `text` 1:1 and group only; `accept`, roster, presence, ping unchanged. `fanoutThread` sends members with `Promise.all`.
+- #2 `publish(..., { firstOkGraceMs, firstOkFrom })`: return `FIRST_OK_GRACE_MS` (750) after the first OK from a recipient relay (inbox ∪ card; `outgoingRelays().recipient`); silent relays → unconfirmed `grace`, no REQ-by-id. No such OK → old full wait + REQ. Used by `text` 1:1 and group only; `accept`, roster, presence, ping unchanged. `fanoutThread` sends `FANOUT_CONCURRENCY` (4) members at once.
+- `watch` takes the write lock (`takeUnreadFor`) only after a read-only `unreadFor` finds rows.
 - Ratified: "delivered" = first relay OK per recipient; others best-effort.
 - C# port note: `Relay/RelayPublisher.cs` has no first-OK mode; add it when `text` goes native. `watch` is Bun-only today.
 

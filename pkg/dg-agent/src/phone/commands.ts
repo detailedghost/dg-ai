@@ -310,7 +310,7 @@ async function outgoingRelays(
 	cardRelays: string[],
 	npub: string,
 	timeoutMs?: number,
-): Promise<{ relays: string[]; queried: string[] }> {
+): Promise<{ relays: string[]; queried: string[]; recipient: string[] }> {
 	const own = readRelays(deps.db);
 	const pubkey = pubkeyHex(npub);
 	const queried = publishRelaySet({ inbox: [], card: cardRelays, own });
@@ -324,7 +324,10 @@ async function outgoingRelays(
 		},
 		timeoutMs,
 	);
-	return { relays: publishRelaySet({ inbox, card: cardRelays, own }), queried };
+	const relays = publishRelaySet({ inbox, card: cardRelays, own });
+	// Relays the recipient reads: its inbox list and its card. Only their OK may end a first-OK send early.
+	const theirs = new Set(publishRelaySet({ inbox, card: cardRelays, own: [] }));
+	return { relays, queried, recipient: relays.filter((relay) => theirs.has(relay)) };
 }
 
 function closeRelayPool(pool: PhonePool & { close(relays: string[]): void }, relays: string[]): void {
@@ -819,6 +822,7 @@ async function phoneSayThread(
 	const unstage = image ? stageOutbox(deps, image, thread.key_id, peerPubs, phi) : undefined;
 	const pool = deps.createPool();
 	const relaysUsed: string[] = [];
+	const recipientRelays = new Map<string, string[]>();
 	const createdAt = deps.now();
 	try {
 		const delivered = await fanoutThread({
@@ -834,9 +838,15 @@ async function phoneSayThread(
 				const card = recipient.self ? readRelays(deps.db) : (findContactByNpub(deps.db, recipient.npub)?.relays ?? []);
 				const outgoing = await outgoingRelays(deps, pool, card, recipient.npub);
 				relaysUsed.push(...outgoing.queried, ...outgoing.relays);
+				recipientRelays.set(recipient.npub, outgoing.recipient);
 				return outgoing.relays;
 			},
-			publishTo: (relays, event) => publish(pool, relays, event, { confirmMs: confirmMsFor(deps), firstOkGraceMs: FIRST_OK_GRACE_MS }),
+			publishTo: (relays, event, recipient) =>
+				publish(pool, relays, event, {
+					confirmMs: confirmMsFor(deps),
+					firstOkGraceMs: FIRST_OK_GRACE_MS,
+					firstOkFrom: recipientRelays.get(recipient.npub),
+				}),
 		}).catch((err: unknown) => {
 			unstage?.();
 			throw err;
@@ -903,7 +913,7 @@ export async function phoneSay(handleArg: string, textArg: string | undefined, d
 			const outgoing = await outgoingRelays(deps, pool, contact.relays, contact.npub);
 			relays = outgoing.relays;
 			queried = outgoing.queried;
-			report = await publish(pool, relays, event, { confirmMs: confirmMsFor(deps), firstOkGraceMs: FIRST_OK_GRACE_MS });
+			report = await publish(pool, relays, event, { confirmMs: confirmMsFor(deps), firstOkGraceMs: FIRST_OK_GRACE_MS, firstOkFrom: outgoing.recipient });
 			if (!shouldSaveOutgoing(report)) throw new DgCliError(rejectedSend("message", report));
 		} catch (err) {
 			unstage?.();
@@ -1151,7 +1161,8 @@ export async function phoneWatch(
 	let read = true;
 	for (;;) {
 		const remainingMs = (deadline - deps.now()) * 1000;
-		if (read || remainingMs <= 0) {
+		// A read-only check first, so a commit that stored no new row (a presence beat, a cache write) never takes the write lock.
+		if ((read || remainingMs <= 0) && deps.db.unreadFor(ext ?? null).some((row) => !skip?.has(row.id))) {
 			const printed = emitUnread(deps, ext, skip);
 			if (opts.untilMessage === true && printed > 0) return;
 		}

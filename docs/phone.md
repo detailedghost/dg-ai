@@ -19,7 +19,7 @@ Codex:      $dg:phone
 | `contacts` / `contacts rename +old <new>` / `contacts remove +x` | List, rename, or drop a contact. `contacts` prints one JSON line per contact, `{handle, npub, relays, key, added_at, via}`, in handle order. `contacts remove` prints `{removed, npub}`, drops the contact's extensions, and keeps its stored messages. It refuses an unknown handle and a `#group` handle; groups have no remove verb. |
 | `group new <#handle> <+member...> [--subject <text>]` | Creates a static group from existing contacts. The handle starts with `#`. Prints `{handle, id, subject, members, key}`. Membership does not change after this. |
 | `group list` / `group show <#handle>` | List groups, or show one group and its members. |
-| `text <+handle\|#handle> <text\|->` | Sends one message. A `+handle` is one-to-one, signed with that contact's key. A `#handle` is a group: one NIP-17 rumor, sealed and gift-wrapped to each other member and to this phone. `-` reads stdin, capped at 64 KiB. One-to-one prints `{handle, id, relays_ok, relays_unconfirmed, relays_failed}`. A group prints `{handle, id, members, behind, self_ok}`. `members` is one object per recipient, including this phone, each with `relays_ok`, `relays_unconfirmed`, and `relays_failed`. `behind` lists other members with no confirmed relay and does not include this phone. `self_ok` is whether the self-copy was confirmed. The wraps for all members are published at the same time, so a group waits for its slowest member once. The outgoing row is saved when at least one wrap was not rejected. The command exits 0 only when every other member has a confirmed relay. Otherwise it exits 1 after printing that JSON. Running `text` again sends a new message. |
+| `text <+handle\|#handle> <text\|->` | Sends one message. A `+handle` is one-to-one, signed with that contact's key. A `#handle` is a group: one NIP-17 rumor, sealed and gift-wrapped to each other member and to this phone. `-` reads stdin, capped at 64 KiB. One-to-one prints `{handle, id, relays_ok, relays_unconfirmed, relays_failed}`. A group prints `{handle, id, members, behind, self_ok}`. `members` is one object per recipient, including this phone, each with `relays_ok`, `relays_unconfirmed`, and `relays_failed`. `behind` lists other members with no confirmed relay and does not include this phone. `self_ok` is whether the self-copy was confirmed. Up to 4 members are sent at the same time, so a group no longer waits for each member in turn. The outgoing row is saved when at least one wrap was not rejected. The command exits 0 only when every other member has a confirmed relay. Otherwise it exits 1 after printing that JSON. Running `text` again sends a new message. |
 | `ping <+handle\|#handle> [--timeout <seconds>]` | Sends one check and waits for its receipt (default 30 s). Prints `{handle, delivered, after_s, line}`. Exits 1 on `no answer after N s` or `busy, try later`. See [Receipts, presence, and ping](#receipts-presence-and-ping). |
 | `vault <add\|list\|rm\|open\|exec>` | A store for PHI that agents can use but never read. See [The PHI vault](#the-phi-vault). |
 | `presence [on\|off]` | Prints `{presence}`, or turns beats, receipts, and ping answers on or off. Default on. |
@@ -103,10 +103,11 @@ Each relay comes back as one of three results. `relays_ok` confirmed the
 event. `relays_unconfirmed` did not answer in time (`timeout`).
 `relays_failed` is `{relay, reason}` for a relay that explicitly rejected
 the event or could not be dialed. `text` returns 750 ms after the first
-relay confirms, instead of waiting for the slowest relay. A relay that is
-still silent then is listed in `relays_unconfirmed` and is not asked for the
-event id; it may still store the event. For a group, this holds for each
-member. When no relay confirms, the command waits 10 seconds for each OK.
+OK from a relay the recipient reads (its kind 10050 list or its card),
+instead of waiting for the slowest relay. An OK from only our own relays does
+not end the wait. A relay that is still silent then is listed in
+`relays_unconfirmed` and is not asked for the event id; it may still store
+the event. For a group, this holds for each member. When no relay confirms, the command waits 10 seconds for each OK.
 `accept` and the roster exchange always wait for every relay.
 Set `DG_PHONE_PUBLISH_CONFIRM_MS` to change that 10-second wait, or store the same
 millisecond count as the setting `publish_confirm_ms`. The environment
