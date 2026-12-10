@@ -15,6 +15,16 @@ internal static class JsText
             or '\u3000'
             or '\ufeff';
 
+    public static bool IsBlank(ReadOnlySpan<char> value)
+    {
+        foreach (var c in value)
+        {
+            if (!IsSpace(c))
+                return false;
+        }
+        return true;
+    }
+
     public static string Trim(string value)
     {
         var start = 0;

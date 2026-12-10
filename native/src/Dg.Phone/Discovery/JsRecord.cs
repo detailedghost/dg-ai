@@ -8,13 +8,13 @@ internal sealed class JsRecord
     private static readonly UTF8Encoding Utf8 = new(false, false);
     private static readonly JsonDocumentOptions Options = new() { MaxDepth = 10_000 };
 
-    private readonly Dictionary<string, JsonElement> _fields;
+    private readonly JsonElement _root;
     private readonly JsonDocument _document;
 
-    private JsRecord(JsonDocument document, Dictionary<string, JsonElement> fields)
+    private JsRecord(JsonDocument document)
     {
         _document = document;
-        _fields = fields;
+        _root = document.RootElement;
     }
 
     public static string Decode(byte[] bytes) => Utf8.GetString(bytes);
@@ -35,19 +35,24 @@ internal sealed class JsRecord
             document.Dispose();
             return null;
         }
-        Dictionary<string, JsonElement> fields = new(StringComparer.Ordinal);
-        foreach (var property in document.RootElement.EnumerateObject())
-            fields[property.Name] = property.Value;
-        return new JsRecord(document, fields);
+        return new JsRecord(document);
     }
 
     public void Dispose() => _document.Dispose();
 
-    public JsonElement Get(string key) =>
-        _fields.TryGetValue(key, out var value) ? value : default;
+    public JsonElement Get(string key)
+    {
+        JsonElement found = default;
+        foreach (var property in _root.EnumerateObject())
+        {
+            if (property.NameEquals(key))
+                found = property.Value;
+        }
+        return found;
+    }
 
     public string? Trimmed(string key) =>
-        _fields.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String
+        Get(key) is { ValueKind: JsonValueKind.String } value
             ? JsText.TrimmedOrNull(value.GetString())
             : null;
 
@@ -69,10 +74,7 @@ internal sealed class JsRecord
         );
     }
 
-    public long? Seconds(string key) =>
-        _fields.TryGetValue(key, out var value)
-            ? SessionNames.ActivitySeconds(value, TimeZoneInfo.Local)
-            : null;
+    public long? Seconds(string key) => SessionNames.ActivitySeconds(Get(key), TimeZoneInfo.Local);
 
     public bool AnyIdEquals(string? sessionId) =>
         sessionId is not null

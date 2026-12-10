@@ -32,8 +32,13 @@ Related: [ADR 0067](0067-the-phone-listener-runs-native.md) (this record replace
 - A default install runs the native listener when the other ADR 0067 conditions hold.
 - Discovery uses the home directory, the sessions directory and the daemon database. The C# daemon port needs
   the same session reads and can share them.
-- Local-time ISO strings without an offset and the legacy date formats that `Date.parse` accepts are not
-  parsed. A session file that carries one is treated as having no time, which keeps it on the roster.
+- ISO 8601 times parse, and a time with no offset reads as local time. The legacy formats that `Date.parse`
+  accepts, such as `Jan 1 2026`, do not parse. A file that carries one counts as having no time, which keeps it on
+  the roster.
+- The native scan sorts directory entries by ordinal name. When a folder holds more than 200 files, the 200 it
+  reads can differ from the 200 the Bun listener reads.
+- With a 500 line Codex index, listener peak RSS is about 3 MB above the empty home case. The `listener` budget
+  gate measures the empty home case.
 - Names that tie on activity compare with ASCII collation, as ICU does. A name with a non-ASCII letter that ties
   compares by ordinal.
 

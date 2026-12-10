@@ -279,8 +279,7 @@ through a dg session: `DG_SESSION_ID`, else the one session registered for its w
 session up again each time, so a session that starts later is used. With no session it only reads keys.
 
 Like the Bun listener, it makes the key for each local agent it finds. With a dg session the key goes into the
-credential store as `phone-friend/agent-<handle>/nostr-key`. With none it stays in `phone.db` until a later run
-has a session. It reads Claude, Codex and Grok session files only when they are regular files under their size
+credential store as `phone-friend/agent-<handle>/nostr-key`. With none it stays in `phone.db`. It reads Claude, Codex and Grok session files only when they are regular files under their size
 limit, and it does not follow symlinks. A `NODE_DEBUG=dg-phone` run prints the one line that says a roster was
 ignored while roster exchange is off.
 

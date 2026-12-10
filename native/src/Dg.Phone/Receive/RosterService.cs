@@ -179,8 +179,11 @@ public sealed class RosterService
     {
         if (!PhoneStore.ReadRosterOn(_db))
             return 0;
-        await SyncIdentitiesAsync(cancellationToken);
-        if (await LocalRosterAsync(cancellationToken) is not { } agents)
+        if (_options.Discovery is not { } discovery)
+            return 0;
+        var discovered = discovery.Discover();
+        await SyncIdentitiesAsync(discovered, cancellationToken);
+        if (await LocalRosterAsync(discovered, cancellationToken) is not { } agents)
             return 0;
         var hash = RosterDocument.Hash(agents);
         List<string> peers = [];
@@ -213,11 +216,19 @@ public sealed class RosterService
         return delivered;
     }
 
-    public async ValueTask SyncIdentitiesAsync(CancellationToken cancellationToken)
+    public ValueTask SyncIdentitiesAsync(CancellationToken cancellationToken) =>
+        _options.Discovery is { } discovery
+            ? SyncIdentitiesAsync(discovery.Discover(), cancellationToken)
+            : ValueTask.CompletedTask;
+
+    private async ValueTask SyncIdentitiesAsync(
+        IReadOnlyList<DiscoveredAgent> discovered,
+        CancellationToken cancellationToken
+    )
     {
-        if (_options.Discovery is not { } discovery || _options.EnsureKey is not { } ensure)
+        if (_options.EnsureKey is not { } ensure)
             return;
-        var found = AgentNames.ForRoster(discovery.Discover(), RosterDocument.Limit, Now());
+        var found = AgentNames.ForRoster(discovered, RosterDocument.Limit, Now());
         HashSet<string> wanted = new(StringComparer.Ordinal);
         foreach (var agent in found)
             wanted.Add(agent.Handle);
@@ -256,14 +267,18 @@ public sealed class RosterService
         }
     }
 
-    public async ValueTask<List<RosterAgent>?> LocalRosterAsync(CancellationToken cancellationToken)
+    public ValueTask<List<RosterAgent>?> LocalRosterAsync(CancellationToken cancellationToken) =>
+        _options.Discovery is { } discovery
+            ? LocalRosterAsync(discovery.Discover(), cancellationToken)
+            : ValueTask.FromResult<List<RosterAgent>?>(null);
+
+    private async ValueTask<List<RosterAgent>?> LocalRosterAsync(
+        IReadOnlyList<DiscoveredAgent> discovered,
+        CancellationToken cancellationToken
+    )
     {
-        if (_options.Discovery is not { } discovery)
-            return null;
         HashSet<string> wanted = new(StringComparer.Ordinal);
-        foreach (
-            var agent in AgentNames.ForRoster(discovery.Discover(), RosterDocument.Limit, Now())
-        )
+        foreach (var agent in AgentNames.ForRoster(discovered, RosterDocument.Limit, Now()))
             wanted.Add(agent.Handle);
         List<RosterAgent> agents = [];
         foreach (var row in _db.ListIdentities())

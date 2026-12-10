@@ -261,12 +261,22 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         var sessionId = JsText.TrimmedOrNull(options.SessionId);
         if (sessionId is null && files.Count > 0)
             sessionId = SoleSession(files);
-        foreach (var record in files.Concat(fromDb))
-        {
-            var mtime = Mtime(Path.Join(options.SessionsDir, $"{record.SessionId}.json"));
-            Add(output, "dg", record.AgentIdentity, record.SessionId == sessionId, mtime, record.SessionId, false);
-        }
+        foreach (var record in files)
+            AddDg(output, record, sessionId);
+        foreach (var record in fromDb)
+            AddDg(output, record, sessionId);
     }
+
+    private void AddDg(List<Candidate> output, SessionFile record, string? sessionId) =>
+        Add(
+            output,
+            "dg",
+            record.AgentIdentity,
+            record.SessionId == sessionId,
+            Mtime(Path.Join(options.SessionsDir, $"{record.SessionId}.json")),
+            record.SessionId,
+            false
+        );
 
     private string? SoleSession(List<SessionFile> files)
     {

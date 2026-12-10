@@ -121,19 +121,19 @@ public static class SessionNames
         List<string> lines = [];
         if (maxLines <= 0)
             return lines;
-        var start = 0;
-        while (start <= text.Length)
+        var stop = text.Length;
+        while (stop >= 0 && lines.Count < maxLines)
         {
-            var end = text.IndexOf('\n', start);
-            var stop = end < 0 ? text.Length : end;
-            var line = stop > start && text[stop - 1] == '\r' ? text[start..(stop - 1)] : text[start..stop];
-            if (JsText.Trim(line).Length != 0)
-                lines.Add(line);
-            if (end < 0)
+            var start = stop == 0 ? 0 : text.LastIndexOf('\n', stop - 1) + 1;
+            var end = stop > start && text[stop - 1] == '\r' ? stop - 1 : stop;
+            if (JsText.IsBlank(text.AsSpan(start, end - start)) == false)
+                lines.Add(text[start..end]);
+            if (start == 0)
                 break;
-            start = end + 1;
+            stop = start - 1;
         }
-        return lines.Count <= maxLines ? lines : lines.GetRange(lines.Count - maxLines, maxLines);
+        lines.Reverse();
+        return lines;
     }
 
     public static int Collate(string left, string right)
