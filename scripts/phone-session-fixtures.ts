@@ -11,6 +11,8 @@ const KEY_VALUE = "ab".repeat(32);
 const SESSION_HEADERS = ["X-Dg-Session-Id", "X-Dg-Session-Token", "X-Dg-Grant-Prefix", "X-Dg-Grant-Token"];
 
 type Case = {
+	label?: string;
+	createdBy?: string;
 	operation: "get" | "set" | "grant" | "delete";
 	name?: string;
 	value?: string;
@@ -25,6 +27,14 @@ const CASES: Case[] = [
 		name: "phone-vault/2027-w02",
 		value: KEY_VALUE,
 		run: (client) => client.set("phone-vault/2027-w02", KEY_VALUE, { createdBy: "dg phone vault" }),
+	},
+	{
+		label: "set-key",
+		operation: "set",
+		name: "phone-friend/agent-ada/nostr-key",
+		value: KEY_VALUE,
+		createdBy: "dg phone",
+		run: (client) => client.set("phone-friend/agent-ada/nostr-key", KEY_VALUE, { createdBy: "dg phone" }),
 	},
 	{ operation: "grant", prefix: "phone-vault", run: (client) => client.grant("phone-vault") },
 	{ operation: "delete", name: "phone-vault/2027-w02", run: (client) => client.delete("phone-vault/2027-w02") },
@@ -69,7 +79,9 @@ async function capture(entry: Case) {
 			client.close();
 		}
 		return {
+			label: entry.label ?? entry.operation,
 			operation: entry.operation,
+			...(entry.operation === "set" ? { createdBy: entry.createdBy ?? "dg phone vault" } : {}),
 			name: entry.name ?? null,
 			value: entry.value ?? null,
 			prefix: entry.prefix ?? null,
