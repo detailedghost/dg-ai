@@ -7,16 +7,19 @@ namespace Dg.Phone.Discovery;
 
 public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscovery
 {
-    private readonly Lock _gate = new();
-    private Dictionary<string, Cached> _cache = new(StringComparer.Ordinal);
-    private Dictionary<string, Cached> _next = new(StringComparer.Ordinal);
-
     private const int FileCap = 200;
     private const long FileBytes = 65_536;
     private const long IndexBytes = 1_048_576;
     private const long SessionFileBytes = 1_048_576;
     private const int IndexLines = 500;
     private const int WalkDepth = 4;
+    private const long FreshTicks = 2 * TimeSpan.TicksPerSecond;
+
+    private readonly Lock _gate = new();
+    private readonly FileCache<Found> _claude = new();
+    private readonly FileCache<Found> _grok = new();
+    private readonly FileCache<List<CodexRow>> _codex = new();
+    private readonly FileCache<SessionFile> _sessions = new();
 
     private sealed record Candidate(
         string Runtime,
@@ -27,10 +30,6 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         bool Fallback,
         int Order
     );
-
-    private readonly record struct FileStamp(long Ticks, long Length);
-
-    private sealed record Cached(FileStamp Stamp, object? Value);
 
     private sealed record Found(string Name, bool Current, long? ActiveAt, string? Id);
 
@@ -46,18 +45,36 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
     {
         lock (_gate)
         {
-            List<Candidate> candidates = [];
-            Claude(candidates);
-            Codex(candidates);
-            Grok(candidates);
-            Dg(candidates);
-            (_cache, _next) = (_next, _cache);
-            _next.Clear();
-            return Assign(candidates, options.Time.GetUtcNow().ToUnixTimeSeconds());
+            try
+            {
+                List<Candidate> candidates = [];
+                Claude(candidates);
+                Codex(candidates);
+                Grok(candidates);
+                Dg(candidates);
+                _claude.Commit();
+                _grok.Commit();
+                _codex.Commit();
+                _sessions.Commit();
+                return Assign(candidates, options.Time.GetUtcNow().ToUnixTimeSeconds());
+            }
+            finally
+            {
+                _claude.Discard();
+                _grok.Discard();
+                _codex.Discard();
+                _sessions.Discard();
+            }
         }
     }
 
-    private T? Memo<T>(string path, long maxBytes, Func<string, T?> parse)
+    private T? Read<T, TState>(
+        FileCache<T> cache,
+        string path,
+        long maxBytes,
+        TState state,
+        Func<string, TState, T?> parse
+    )
         where T : class
     {
         try
@@ -66,21 +83,24 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
             if (!RegularFiles.Is(info) || info.Length > maxBytes)
                 return null;
             var stamp = new FileStamp(info.LastWriteTimeUtc.Ticks, info.Length);
-            if (_cache.TryGetValue(path, out var hit) && hit.Stamp == stamp)
-            {
-                _next[path] = hit;
-                return hit.Value as T;
-            }
-            var text = ReadBounded(path, maxBytes);
-            var value = text is null ? null : parse(text);
-            _next[path] = new Cached(stamp, value);
+            if (cache.TryGet(path, stamp, out var hit))
+                return hit;
+            var read = ReadBounded(path, maxBytes, info.Length);
+            if (read.Text is null)
+                return null;
+            var value = parse(read.Text, state);
+            if (read.Complete && !IsFresh(stamp))
+                cache.Keep(path, stamp, value);
             return value;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             return null;
         }
     }
+
+    private bool IsFresh(FileStamp stamp) =>
+        Math.Abs(options.Time.GetUtcNow().UtcTicks - stamp.Ticks) < FreshTicks;
 
     private string? Env(string name) =>
         options.Env.TryGetValue(name, out var value) ? value : null;
@@ -108,7 +128,7 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         var sessionId = EnvTrimmed("CLAUDE_CODE_SESSION_ID") ?? EnvTrimmed("CLAUDE_SESSION_ID");
         foreach (var path in WalkJson(Path.Join(root, "sessions"), FileCap, 0))
         {
-            var found = Memo(path, FileBytes, text => ParseClaude(text, path, sessionId));
+            var found = Read(_claude, path, FileBytes, (path, sessionId), static (text, state) => ParseClaude(text, state.path, state.sessionId));
             if (found is not null)
                 Add(output, "claude", found.Name, found.Current, found.ActiveAt, found.Id, true);
         }
@@ -156,10 +176,12 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
     {
         var root = Root("CODEX_HOME", ".codex");
         var threadId = EnvTrimmed("CODEX_THREAD_ID");
-        var rows = Memo(
+        var rows = Read(
+            _codex,
             Path.Join(root, "session_index.jsonl"),
             IndexBytes,
-            text => ParseCodex(text, threadId)
+            threadId,
+            static (text, thread) => ParseCodex(text, thread)
         );
         if (rows is null)
             return;
@@ -257,7 +279,7 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         var root = Root("GROK_HOME", ".grok");
         foreach (var path in WalkJson(Path.Join(root, "agents"), FileCap, 0))
         {
-            var found = Memo(path, FileBytes, text => ParseGrok(text, path, agent, bot));
+            var found = Read(_grok, path, FileBytes, (path, agent, bot), static (text, state) => ParseGrok(text, state.path, state.agent, state.bot));
             if (found is not null)
                 Add(output, "grok", found.Name, false, found.ActiveAt, found.Id, true);
         }
@@ -378,7 +400,7 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         {
             if (!path.EndsWith(".json", StringComparison.Ordinal))
                 continue;
-            if (Memo(path, SessionFileBytes, ParseSessionFile) is { } file)
+            if (Read(_sessions, path, SessionFileBytes, 0, static (text, _) => ParseSessionFile(text)) is { } file)
                 records.Add(file);
         }
         return records;
@@ -526,15 +548,28 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         return byId != 0 ? byId : left.Order.CompareTo(right.Order);
     }
 
-    private static string? ReadBounded(string path, long maxBytes)
+    private readonly record struct FileRead(string? Text, bool Complete);
+
+    private static FileRead ReadBounded(string path, long maxBytes, long expected)
     {
-        using var handle = File.OpenHandle(path);
+        using var handle = RegularFiles.OpenRead(path);
+        if (handle is null)
+            return new FileRead(null, false);
         var length = RandomAccess.GetLength(handle);
         if (length > maxBytes)
-            return null;
+            return new FileRead(null, false);
         var buffer = new byte[length + 1];
-        var read = RandomAccess.Read(handle, buffer, 0);
-        return read > maxBytes ? null : JsRecord.Decode(buffer.AsSpan(0, read));
+        var total = 0;
+        while (total < buffer.Length)
+        {
+            var read = RandomAccess.Read(handle, buffer.AsSpan(total), total);
+            if (read == 0)
+                break;
+            total += read;
+        }
+        return total > maxBytes
+            ? new FileRead(null, false)
+            : new FileRead(JsRecord.Decode(buffer.AsSpan(0, total)), total == length && length == expected);
     }
 
     private static long? Mtime(string path)

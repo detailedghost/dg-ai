@@ -151,6 +151,8 @@ internal sealed class ListenerRig : IDisposable
 
     public IAgentDiscovery? DiscoveryOverride { get; set; }
 
+    public Exception? EnsureKeyFailure { get; set; }
+
     public FakeVault Vault { get; } = new();
 
     public FakeWormhole Fake { get; } = new();
@@ -160,6 +162,12 @@ internal sealed class ListenerRig : IDisposable
     public List<string> Logs { get; } = [];
 
     public Task? Running => _run;
+
+    public int CountLogs(Func<string, bool> match)
+    {
+        lock (_logGate)
+            return Logs.Count(match);
+    }
 
     public bool Logged(Func<string, bool> match)
     {
@@ -190,6 +198,8 @@ internal sealed class ListenerRig : IDisposable
             Discovery = DiscoveryOverride ?? Discovery,
             EnsureKey = (id, _) =>
             {
+                if (EnsureKeyFailure is not null)
+                    throw EnsureKeyFailure;
                 Keys.SetIfAbsent(id, Person.New().Secret);
                 return ValueTask.CompletedTask;
             },

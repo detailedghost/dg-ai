@@ -390,10 +390,8 @@ function sendsOf(pool: { events: NostrEvent[] }, known: Set<string>): Send[] {
 }
 
 function stateKey(db: PhoneDb, pool: { events: unknown[] }): string {
-	const counts = ["messages", "pending_threads", "contacts", "image_fetches", "threads", "invites"].map(
-		(table) => dumpTable(db, `SELECT count(*) AS n FROM ${table}`)[0]?.n,
-	);
-	return `${pool.events.length}|${counts.join(",")}`;
+	const tables = [...TABLES, ...ROSTER_TABLES].map(([, sql]) => dumpTable(db, sql));
+	return `${pool.events.length}|${JSON.stringify(tables)}`;
 }
 
 async function quiet(db: PhoneDb, pool: { events: unknown[] }, polls: number): Promise<void> {

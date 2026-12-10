@@ -9,7 +9,7 @@ internal readonly struct JsRecord : IDisposable
     private static readonly JsonDocumentOptions Options = new() { MaxDepth = 10_000 };
 
     private readonly JsonElement _root;
-    private readonly JsonDocument _document;
+    private readonly JsonDocument? _document;
 
     private JsRecord(JsonDocument document)
     {
@@ -38,11 +38,13 @@ internal readonly struct JsRecord : IDisposable
         return new JsRecord(document);
     }
 
-    public void Dispose() => _document.Dispose();
+    public void Dispose() => _document?.Dispose();
 
     public JsonElement Get(string key)
     {
         JsonElement found = default;
+        if (_document is null)
+            return found;
         foreach (var property in _root.EnumerateObject())
         {
             try

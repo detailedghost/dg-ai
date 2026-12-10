@@ -329,4 +329,23 @@ public sealed class ListenerRunnerTests : IDisposable
         Assert.Equal(0, rig.Count("SELECT COUNT(*) AS n FROM identities"));
         await rig.StopAsync();
     }
+
+    [Fact]
+    public async Task RunAsync_PushFailsTheSameWayEveryTick_LogsItOnce()
+    {
+        using var rig = new ListenerRig(roster: true, hook: false) { EnsureKeyFailure = new IOException("store down") };
+        rig.Discovery.Found.Add(new DiscoveredAgent("claude", "Ada", "ada", true));
+        rig.Start_();
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
+
+        for (var tick = 1; tick <= 3; tick++)
+        {
+            var before = rig.Keys.LoadAllCalls;
+            rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+            await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls >= before + 1);
+        }
+
+        Assert.Equal(1, rig.CountLogs(static line => line == "phone: roster push failed: store down"));
+        await rig.StopAsync();
+    }
 }

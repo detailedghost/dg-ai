@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Dg.Phone.Store;
 
@@ -11,6 +12,13 @@ internal static partial class RegularFiles
     private const int LinuxStatxModeOffset = 28;
     private const int MacModeOffset = 4;
     private const int BufferSize = 512;
+    private const int LinuxNonBlock = 0x800;
+    private const int LinuxCloExec = 0x80000;
+    private const int LinuxNoFollowX86 = 0x20000;
+    private const int LinuxNoFollowGeneric = 0x8000;
+    private const int MacNonBlock = 0x4;
+    private const int MacNoFollow = 0x100;
+    private const int MacCloExec = 0x1000000;
     private const ushort ModeTypeMask = 0xF000;
     private const ushort ModeRegular = 0x8000;
 
@@ -28,6 +36,32 @@ internal static partial class RegularFiles
         {
             return false;
         }
+    }
+
+    public static SafeFileHandle? OpenRead(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return new FileInfo(path).LinkTarget is null
+                ? File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
+                : null;
+        var handle = Open(path, OpenFlags());
+        if (handle.IsInvalid)
+        {
+            handle.Dispose();
+            return null;
+        }
+        return handle;
+    }
+
+    private static int OpenFlags()
+    {
+        if (OperatingSystem.IsMacOS())
+            return MacNonBlock | MacNoFollow | MacCloExec;
+        var noFollow =
+            RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.X86
+                ? LinuxNoFollowX86
+                : LinuxNoFollowGeneric;
+        return LinuxNonBlock | LinuxCloExec | noFollow;
     }
 
     private static bool IsRegularOnUnix(string path)
@@ -58,6 +92,9 @@ internal static partial class RegularFiles
 
     [LibraryImport("libc", EntryPoint = "statx", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int Statx(int dirFd, string path, int flags, uint mask, ref byte buffer);
+
+    [LibraryImport("libc", EntryPoint = "open", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    private static partial SafeFileHandle Open(string path, int flags);
 
     [LibraryImport("libc", EntryPoint = "lstat", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int MacLstat(string path, ref byte buffer);

@@ -58,7 +58,9 @@ public sealed class ListenerParityTests
         await QuietAsync(rig, QuietPolls);
         for (var tick = 0; tick < (roster.ValueKind == JsonValueKind.Null ? 0 : roster.GetProperty("ticks").GetInt32()); tick++)
         {
+            var ticks = rig.Keys.LoadAllCalls;
             rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+            await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls > ticks);
             await QuietAsync(rig, QuietPolls);
         }
         await rig.StopAsync();
@@ -132,15 +134,10 @@ public sealed class ListenerParityTests
         for (var tries = 0; steady < polls && tries < 750; tries++)
         {
             await Task.Delay(20, TestContext.Current.CancellationToken);
-            var key = string.Join(
-                '|',
-                rig.Pool.Events.Count,
-                rig.Count("SELECT COUNT(*) AS n FROM messages"),
-                rig.Count("SELECT COUNT(*) AS n FROM pending_threads"),
-                rig.Count("SELECT COUNT(*) AS n FROM contacts"),
-                rig.Count("SELECT COUNT(*) AS n FROM image_fetches"),
-                rig.Count("SELECT COUNT(*) AS n FROM threads"),
-                rig.Count("SELECT COUNT(*) AS n FROM invites")
+            var key = string.Concat(
+                rig.Pool.Events.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                TableDump.Fixture(rig.Db).ToJsonString(),
+                TableDump.Roster(rig.Db).ToJsonString()
             );
             steady = key == last ? steady + 1 : 0;
             last = key;

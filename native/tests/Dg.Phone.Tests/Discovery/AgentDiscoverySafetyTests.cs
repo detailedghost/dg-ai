@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Dg.Phone.Discovery;
+using Dg.Phone.Store;
 
 namespace Dg.Phone.Tests.Discovery;
 
@@ -88,5 +89,49 @@ public sealed class AgentDiscoverySafetyTests : IDisposable
         );
 
         Assert.Empty(Discovery().Discover());
+    }
+
+    [Fact]
+    public void Discover_SameSizeRewriteRightAfterTheFirstScan_IsSeen()
+    {
+        var sessions = Path.Join(_root, "home", ".claude", "sessions");
+        Directory.CreateDirectory(sessions);
+        var file = Path.Join(sessions, "a.json");
+        File.WriteAllText(file, """{"id":"a","name":"name-one"}""");
+        var stamp = File.GetLastWriteTimeUtc(file);
+        var discovery = Discovery();
+
+        Assert.Equal(["name-one"], discovery.Discover().Select(static a => a.Handle));
+        File.WriteAllText(file, """{"id":"a","name":"name-two"}""");
+        File.SetLastWriteTimeUtc(file, stamp);
+
+        Assert.Equal(["name-two"], discovery.Discover().Select(static a => a.Handle));
+    }
+
+    [Fact]
+    public void OpenRead_SymlinkOrPipe_NeverFollowsOrBlocks()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX only");
+        var target = Path.Join(_root, "real.json");
+        File.WriteAllText(target, "{}");
+        var link = Path.Join(_root, "link.json");
+        File.CreateSymbolicLink(link, target);
+        var pipe = Path.Join(_root, "pipe.json");
+        MakeFifo(pipe);
+
+        Assert.Null(RegularFiles.OpenRead(link));
+        using var opened = RegularFiles.OpenRead(pipe);
+        using var regular = RegularFiles.OpenRead(target);
+        Assert.NotNull(regular);
+        Assert.Equal(2, RandomAccess.GetLength(regular));
+    }
+
+    [Fact]
+    public void JsRecord_DefaultValue_IsHarmless()
+    {
+        var empty = default(JsRecord);
+
+        Assert.Null(empty.Trimmed("name"));
+        empty.Dispose();
     }
 }

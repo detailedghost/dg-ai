@@ -50,6 +50,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         private ImageReceiver? _images;
         private InboxPipeline? _pipeline;
         private RosterService? _rosters;
+        private string? _lastPushFailure;
 
         public Session(ListenerOptions options, CancellationToken stop)
         {
@@ -323,10 +324,13 @@ public sealed class ListenerRunner(ListenerOptions options)
                     try
                     {
                         await rosters.FlushPushAsync(cancellationToken);
+                        _lastPushFailure = null;
                     }
                     catch (Exception e) when (e is not OperationCanceledException)
                     {
-                        _log($"phone: roster push failed: {e.Message}");
+                        if (!string.Equals(_lastPushFailure, e.Message, StringComparison.Ordinal))
+                            _log($"phone: roster push failed: {e.Message}");
+                        _lastPushFailure = e.Message;
                     }
                 }
                 if (_stopToken.IsCancellationRequested)
