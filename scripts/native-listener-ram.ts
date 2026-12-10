@@ -204,6 +204,8 @@ export type LoadedOptions = Omit<ListenerOptions, "idleMs"> & {
 
 export const LOADED_DEFAULTS = { relays: 3, keys: 28, senders: 5, backlog: 100, live: 100, holdMs: 60_000 } as const;
 
+const OPENSSL_TIMEOUT_MS = 15_000;
+
 export function makeRelayCert(dir: string): { cert: string; key: string } | undefined {
 	mkdirSync(dir, { recursive: true });
 	const cert = join(dir, "cert.pem");
@@ -211,7 +213,7 @@ export function makeRelayCert(dir: string): { cert: string; key: string } | unde
 	const made = spawnSync("openssl", [
 		"req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key, "-out", cert,
 		"-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
-	]);
+	], { timeout: OPENSSL_TIMEOUT_MS });
 	return made.status === 0 ? { cert, key } : undefined;
 }
 
@@ -267,10 +269,18 @@ export function seedLoadedHome(
 	};
 }
 
+function stopListener(child: { kill: (signal: "SIGKILL") => void }, pidFile: string): void {
+	try {
+		process.kill((JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number }).pid, "SIGKILL");
+	} catch {}
+	child.kill("SIGKILL");
+}
+
 async function onceLoaded(options: LoadedOptions, tls: { cert: string; key: string }): Promise<ListenerSample | undefined> {
 	const backlog: unknown[] = [];
 	const relays = Array.from({ length: options.relays }, () => startStub("", { tls, backlog }));
 	let daemon: Stub | undefined;
+	let child: ReturnType<typeof Bun.spawn> | undefined;
 	try {
 		const env = { ...options.env, DG_PHONE_NATIVE: "1", SSL_CERT_FILE: tls.cert };
 		const home = seedLoadedHome(
@@ -284,19 +294,20 @@ async function onceLoaded(options: LoadedOptions, tls: { cert: string; key: stri
 		const paths = resolveDgPaths({ env });
 		const pidFile = join(paths.phoneRoot, "listener.pid");
 		const started = performance.now();
-		const child = Bun.spawn([options.helper as string, options.bin, "agent", "phone", "listen"], {
+		const spawned = Bun.spawn([options.helper as string, options.bin, "agent", "phone", "listen"], {
 			cwd: options.root,
 			env,
 			stdin: "ignore",
 			stdout: "pipe",
 			stderr: "pipe",
 		});
-		const reported = new Response(child.stderr).text();
+		child = spawned;
+		const reported = new Response(spawned.stderr).text();
 		const ready = await waitFor(() => existsSync(pidFile) && relays.every((relay) => relay.requests() >= 2), READY_TIMEOUT_MS);
 		const readyMs = performance.now() - started;
 		if (!ready) {
-			child.kill("SIGKILL");
-			await child.exited;
+			stopListener(spawned, pidFile);
+			await spawned.exited;
 			console.error(`the loaded listener never became ready: ${await reported}`);
 			return undefined;
 		}
@@ -305,7 +316,7 @@ async function onceLoaded(options: LoadedOptions, tls: { cert: string; key: stri
 		await Bun.sleep(options.holdMs);
 		const pid = (JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number }).pid;
 		process.kill(pid, "SIGTERM");
-		await child.exited;
+		await spawned.exited;
 		const stderr = await reported;
 		const line = new RegExp(`^${options.marker} (\\d+) (\\d+) (\\d+)$`, "m").exec(stderr);
 		if (!line || Number(line[1]) !== 0) {
@@ -314,6 +325,10 @@ async function onceLoaded(options: LoadedOptions, tls: { cert: string; key: stri
 		}
 		return { peak: Number(line[2]) * options.rssUnitBytes, readyMs };
 	} finally {
+		if (child && child.exitCode === null && child.signalCode === null) {
+			stopListener(child, join(resolveDgPaths({ env: options.env }).phoneRoot, "listener.pid"));
+			await child.exited;
+		}
 		for (const relay of relays) relay.stop();
 		daemon?.stop();
 	}

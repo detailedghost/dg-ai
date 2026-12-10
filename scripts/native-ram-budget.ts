@@ -220,7 +220,7 @@ if (import.meta.main) {
 			console.error("FAIL listener: the listener did not start, serve the stub relay, or stop cleanly");
 			unsupported++;
 		}
-		if (process.platform === "linux") {
+		if (gating && "listener-loaded" in budget) {
 			const loaded = await measureLoadedListener({
 				bin,
 				root,

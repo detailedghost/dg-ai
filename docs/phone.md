@@ -298,10 +298,10 @@ To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` i
 - The `libe_sqlite3` library is missing beside `dg`. A release install gets it from `dg-sqlite-<rid>`; an install that could not fetch or verify it, an install from a release older than that asset, and `DG_FRONT=0` have none.
 
 `bun scripts/native-ram-budget.ts --dg <dg>` measures the listener against a stub
-daemon and a stub relay, next to the front door cases. On Linux it also runs
-`listener-loaded`: three local TLS relays trusted through `SSL_CERT_FILE`, 28 keys,
+daemon and a stub relay, next to the front door cases. With `--gate` on a platform whose budget file has a
+`listener-loaded` entry, it also runs that case: three local TLS relays trusted through `SSL_CERT_FILE`, 28 keys,
 5 contacts, 100 backlog and 100 live messages, held for 60 s. Its budget leaves
-about 3 MB of headroom for roster discovery with a real Claude or Codex home.
+about 4 MB of headroom for roster discovery with a real Claude or Codex home.
 
 Session push — a Claude Code session receiving messages directly into its
 own messaging socket — is **not supported**. The live spike behind this
