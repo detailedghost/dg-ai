@@ -58,4 +58,35 @@ public sealed class AgentDiscoverySafetyTests : IDisposable
 
         Assert.Empty(Discovery().Discover());
     }
+
+    [Fact]
+    public void Discover_FileChangesBetweenScans_ReturnsTheNewNameAndDropsDeletedFiles()
+    {
+        var sessions = Path.Join(_root, "home", ".claude", "sessions");
+        Directory.CreateDirectory(sessions);
+        var file = Path.Join(sessions, "a.json");
+        File.WriteAllText(file, """{"id":"a","name":"first-name"}""");
+        var discovery = Discovery();
+
+        Assert.Equal(["first-name"], discovery.Discover().Select(static a => a.Handle));
+        Assert.Equal(["first-name"], discovery.Discover().Select(static a => a.Handle));
+        File.WriteAllText(file, """{"id":"a","name":"second-name-longer"}""");
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-3));
+        Assert.Equal(["second-name-longer"], discovery.Discover().Select(static a => a.Handle));
+        File.Delete(file);
+        Assert.Empty(discovery.Discover());
+    }
+
+    [Fact]
+    public void Discover_DgSessionFileOverTheCap_IsSkipped()
+    {
+        var sessions = Path.Join(_root, "sessions");
+        Directory.CreateDirectory(sessions);
+        File.WriteAllText(
+            Path.Join(sessions, "big.json"),
+            """{"sessionId":"big","token":"t","cwd":"/x","agentIdentity":"huge-one"}""".PadRight(1_048_577)
+        );
+
+        Assert.Empty(Discovery().Discover());
+    }
 }

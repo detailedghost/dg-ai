@@ -6,26 +6,50 @@ internal static class NodeDebug
     {
         if (string.IsNullOrEmpty(value))
             return false;
-        foreach (var raw in value.Split(','))
+        foreach (var pattern in value.Split(','))
         {
-            var pattern = raw.Trim();
-            if (pattern.Length == 0)
-                continue;
-            if (pattern == "*")
+            if (Glob(pattern, section))
                 return true;
-            if (pattern.EndsWith('*'))
-            {
-                if (section.StartsWith(pattern[..^1], StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-            else if (string.Equals(pattern, section, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
         }
         return false;
     }
 
     public static string Line(string section, int pid, string message) =>
         $"{section.ToUpperInvariant()} {pid}: {message}";
+
+    private static bool Glob(string pattern, string text)
+    {
+        var p = 0;
+        var t = 0;
+        var star = -1;
+        var mark = 0;
+        while (t < text.Length)
+        {
+            if (p < pattern.Length && pattern[p] == '*')
+            {
+                star = p++;
+                mark = t;
+            }
+            else if (
+                p < pattern.Length
+                && char.ToUpperInvariant(pattern[p]) == char.ToUpperInvariant(text[t])
+            )
+            {
+                p++;
+                t++;
+            }
+            else if (star >= 0)
+            {
+                p = star + 1;
+                t = ++mark;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        while (p < pattern.Length && pattern[p] == '*')
+            p++;
+        return p == pattern.Length;
+    }
 }

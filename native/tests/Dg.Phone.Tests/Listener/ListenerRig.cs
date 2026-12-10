@@ -26,6 +26,16 @@ internal sealed class MutableKeys : IKeySource
 
     public bool Throws { get; set; }
 
+    public int LoadAllCalls => Volatile.Read(ref _loadAllCalls);
+
+    private int _loadAllCalls;
+
+    public void SetIfAbsent(string id, byte[] secret)
+    {
+        lock (_gate)
+            _secrets.TryAdd(id, secret);
+    }
+
     public void Set(string id, byte[] secret)
     {
         lock (_gate)
@@ -44,6 +54,7 @@ internal sealed class MutableKeys : IKeySource
 
     public ValueTask<LoadedKeys> LoadAllAsync(CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _loadAllCalls);
         lock (_gate)
         {
             if (Throws)
@@ -179,7 +190,7 @@ internal sealed class ListenerRig : IDisposable
             Discovery = DiscoveryOverride ?? Discovery,
             EnsureKey = (id, _) =>
             {
-                Keys.Set(id, Person.New().Secret);
+                Keys.SetIfAbsent(id, Person.New().Secret);
                 return ValueTask.CompletedTask;
             },
             LockSeams = Seams,

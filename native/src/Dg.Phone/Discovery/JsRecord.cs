@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Dg.Phone.Discovery;
 
-internal sealed class JsRecord
+internal readonly struct JsRecord : IDisposable
 {
     private static readonly UTF8Encoding Utf8 = new(false, false);
     private static readonly JsonDocumentOptions Options = new() { MaxDepth = 10_000 };
@@ -17,7 +17,7 @@ internal sealed class JsRecord
         _root = document.RootElement;
     }
 
-    public static string Decode(byte[] bytes) => Utf8.GetString(bytes);
+    public static string Decode(ReadOnlySpan<byte> bytes) => Utf8.GetString(bytes);
 
     public static JsRecord? Parse(string text)
     {
@@ -45,16 +45,18 @@ internal sealed class JsRecord
         JsonElement found = default;
         foreach (var property in _root.EnumerateObject())
         {
-            if (property.NameEquals(key))
-                found = property.Value;
+            try
+            {
+                if (property.NameEquals(key))
+                    found = property.Value;
+            }
+            catch (InvalidOperationException) { }
         }
         return found;
     }
 
     public string? Trimmed(string key) =>
-        Get(key) is { ValueKind: JsonValueKind.String } value
-            ? JsText.TrimmedOrNull(value.GetString())
-            : null;
+        JsText.TrimmedOrNull(JsText.Str(Get(key)));
 
     public string? FirstString(params ReadOnlySpan<string> keys)
     {

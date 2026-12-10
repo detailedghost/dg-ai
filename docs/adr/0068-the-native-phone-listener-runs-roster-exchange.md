@@ -37,7 +37,7 @@ Related: [ADR 0067](0067-the-phone-listener-runs-native.md) (this record replace
   the roster.
 - The native scan sorts directory entries by ordinal name. When a folder holds more than 200 files, the 200 it
   reads can differ from the 200 the Bun listener reads.
-- With a 500 line Codex index, listener peak RSS is about 3 MB above the empty home case. The `listener` budget
+- Discovery skips files whose size and modification time did not change since the last scan. With a 500 line Codex index, listener peak RSS is about 2.7 MB above the empty home case. The `listener` budget
   gate measures the empty home case.
 - Names that tie on activity compare with ASCII collation, as ICU does. A name with a non-ASCII letter that ties
   compares by ordinal.

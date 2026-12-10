@@ -7,9 +7,14 @@ namespace Dg.Phone.Discovery;
 
 public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscovery
 {
+    private readonly Lock _gate = new();
+    private Dictionary<string, Cached> _cache = new(StringComparer.Ordinal);
+    private Dictionary<string, Cached> _next = new(StringComparer.Ordinal);
+
     private const int FileCap = 200;
     private const long FileBytes = 65_536;
     private const long IndexBytes = 1_048_576;
+    private const long SessionFileBytes = 1_048_576;
     private const int IndexLines = 500;
     private const int WalkDepth = 4;
 
@@ -23,6 +28,12 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         int Order
     );
 
+    private readonly record struct FileStamp(long Ticks, long Length);
+
+    private sealed record Cached(FileStamp Stamp, object? Value);
+
+    private sealed record Found(string Name, bool Current, long? ActiveAt, string? Id);
+
     private sealed record CodexRow(
         string Name,
         bool Current,
@@ -33,12 +44,42 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
 
     public IReadOnlyList<DiscoveredAgent> Discover()
     {
-        List<Candidate> candidates = [];
-        Claude(candidates);
-        Codex(candidates);
-        Grok(candidates);
-        Dg(candidates);
-        return Assign(candidates, options.Time.GetUtcNow().ToUnixTimeSeconds());
+        lock (_gate)
+        {
+            List<Candidate> candidates = [];
+            Claude(candidates);
+            Codex(candidates);
+            Grok(candidates);
+            Dg(candidates);
+            (_cache, _next) = (_next, _cache);
+            _next.Clear();
+            return Assign(candidates, options.Time.GetUtcNow().ToUnixTimeSeconds());
+        }
+    }
+
+    private T? Memo<T>(string path, long maxBytes, Func<string, T?> parse)
+        where T : class
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!RegularFiles.Is(info) || info.Length > maxBytes)
+                return null;
+            var stamp = new FileStamp(info.LastWriteTimeUtc.Ticks, info.Length);
+            if (_cache.TryGetValue(path, out var hit) && hit.Stamp == stamp)
+            {
+                _next[path] = hit;
+                return hit.Value as T;
+            }
+            var text = ReadBounded(path, maxBytes);
+            var value = text is null ? null : parse(text);
+            _next[path] = new Cached(stamp, value);
+            return value;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private string? Env(string name) =>
@@ -67,56 +108,74 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         var sessionId = EnvTrimmed("CLAUDE_CODE_SESSION_ID") ?? EnvTrimmed("CLAUDE_SESSION_ID");
         foreach (var path in WalkJson(Path.Join(root, "sessions"), FileCap, 0))
         {
-            if (ReadCapped(path, FileBytes) is not { } text || JsRecord.Parse(text) is not { } record)
-                continue;
-            try
-            {
-                var id = record.FirstString("id", "sessionId", "session_id") ?? sessionId;
-                var name = SessionNames.Choose(
-                    new SessionNameInput(
-                        "claude",
-                        id,
-                        [
-                            record.FirstString("customTitle", "custom_title"),
-                            record.FirstString("summary", "aiTitle", "ai_title"),
-                        ],
-                        record.Trimmed("name"),
-                        record.FirstString("prompt", "firstPrompt", "first_prompt", "preview")
-                    )
-                );
-                if (name is null)
-                    continue;
-                Add(
-                    output,
+            var found = Memo(path, FileBytes, text => ParseClaude(text, path, sessionId));
+            if (found is not null)
+                Add(output, "claude", found.Name, found.Current, found.ActiveAt, found.Id, true);
+        }
+    }
+
+    private static Found? ParseClaude(string text, string path, string? sessionId)
+    {
+        if (JsRecord.Parse(text) is not { } record)
+            return null;
+        try
+        {
+            var id = record.FirstString("id", "sessionId", "session_id") ?? sessionId;
+            var name = SessionNames.Choose(
+                new SessionNameInput(
                     "claude",
+                    id,
+                    [
+                        record.FirstString("customTitle", "custom_title"),
+                        record.FirstString("summary", "aiTitle", "ai_title"),
+                    ],
+                    record.Trimmed("name"),
+                    record.FirstString("prompt", "firstPrompt", "first_prompt", "preview")
+                )
+            );
+            return name is null
+                ? null
+                : new Found(
                     name,
                     record.AnyIdEquals(sessionId),
                     SessionNames.LatestTime(record.Activity(), Mtime(path)),
-                    record.FirstString("id", "sessionId", "session_id"),
-                    true
+                    record.FirstString("id", "sessionId", "session_id")
                 );
-            }
-            finally
-            {
-                record.Dispose();
-            }
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        finally
+        {
+            record.Dispose();
         }
     }
 
     private void Codex(List<Candidate> output)
     {
         var root = Root("CODEX_HOME", ".codex");
-        if (ReadCapped(Path.Join(root, "session_index.jsonl"), IndexBytes) is not { } text)
-            return;
         var threadId = EnvTrimmed("CODEX_THREAD_ID");
+        var rows = Memo(
+            Path.Join(root, "session_index.jsonl"),
+            IndexBytes,
+            text => ParseCodex(text, threadId)
+        );
+        if (rows is null)
+            return;
+        foreach (var row in rows)
+            Add(output, "codex", row.Name, row.Current, row.ActiveAt, row.Id, true);
+    }
+
+    private static List<CodexRow> ParseCodex(string text, string? threadId)
+    {
         List<CodexRow> rows = [];
         foreach (var line in SessionNames.TailLines(text, IndexLines))
         {
             if (CodexFromLine(line, threadId, rows.Count) is { } row)
                 rows.Add(row);
         }
-        foreach (var row in CollapseCodex(rows))
-            Add(output, "codex", row.Name, row.Current, row.ActiveAt, row.Id, true);
+        return CollapseCodex(rows);
     }
 
     private static CodexRow? CodexFromLine(string line, string? threadId, int index)
@@ -150,6 +209,10 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
                 SessionNames.LatestTime(record.Seconds("updated_at"), record.Seconds("updatedAt")),
                 index
             );
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
         }
         finally
         {
@@ -194,39 +257,42 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         var root = Root("GROK_HOME", ".grok");
         foreach (var path in WalkJson(Path.Join(root, "agents"), FileCap, 0))
         {
-            if (ReadCapped(path, FileBytes) is not { } text || JsRecord.Parse(text) is not { } record)
-                continue;
-            try
-            {
-                var stored = record.Trimmed("name");
-                if (stored is null || stored == agent || stored == bot)
-                    continue;
-                var id = record.FirstString("id") ?? FileStem(path);
-                var name = SessionNames.Choose(
-                    new SessionNameInput(
-                        "grok",
-                        id,
-                        [record.FirstString("title"), record.FirstString("summary")],
-                        stored,
-                        record.FirstString("prompt", "preview")
-                    )
-                );
-                if (name is null)
-                    continue;
-                Add(
-                    output,
+            var found = Memo(path, FileBytes, text => ParseGrok(text, path, agent, bot));
+            if (found is not null)
+                Add(output, "grok", found.Name, false, found.ActiveAt, found.Id, true);
+        }
+    }
+
+    private static Found? ParseGrok(string text, string path, string? agent, string? bot)
+    {
+        if (JsRecord.Parse(text) is not { } record)
+            return null;
+        try
+        {
+            var stored = record.Trimmed("name");
+            if (stored is null || stored == agent || stored == bot)
+                return null;
+            var id = record.FirstString("id") ?? FileStem(path);
+            var name = SessionNames.Choose(
+                new SessionNameInput(
                     "grok",
-                    name,
-                    false,
-                    SessionNames.LatestTime(record.Activity(), Mtime(path)),
                     id,
-                    true
-                );
-            }
-            finally
-            {
-                record.Dispose();
-            }
+                    [record.FirstString("title"), record.FirstString("summary")],
+                    stored,
+                    record.FirstString("prompt", "preview")
+                )
+            );
+            return name is null
+                ? null
+                : new Found(name, false, SessionNames.LatestTime(record.Activity(), Mtime(path)), id);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        finally
+        {
+            record.Dispose();
         }
     }
 
@@ -312,37 +378,37 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         {
             if (!path.EndsWith(".json", StringComparison.Ordinal))
                 continue;
-            try
-            {
-                if (!RegularFiles.Is(new FileInfo(path)))
-                    continue;
-                if (JsRecord.Parse(JsRecord.Decode(File.ReadAllBytes(path))) is not { } record)
-                    continue;
-                try
-                {
-                    if (
-                        RequiredString(record, "sessionId") is { } id
-                        && RequiredString(record, "token") is not null
-                        && RequiredString(record, "cwd") is { } cwd
-                        && RequiredString(record, "agentIdentity") is { } identity
-                    )
-                        records.Add(new SessionFile(id, identity, cwd));
-                }
-                finally
-                {
-                    record.Dispose();
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            { }
+            if (Memo(path, SessionFileBytes, ParseSessionFile) is { } file)
+                records.Add(file);
         }
         return records;
     }
 
+    private static SessionFile? ParseSessionFile(string text)
+    {
+        if (JsRecord.Parse(text) is not { } record)
+            return null;
+        try
+        {
+            return RequiredString(record, "sessionId") is { } id
+                && RequiredString(record, "token") is not null
+                && RequiredString(record, "cwd") is { } cwd
+                && RequiredString(record, "agentIdentity") is { } identity
+                ? new SessionFile(id, identity, cwd)
+                : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        finally
+        {
+            record.Dispose();
+        }
+    }
+
     private static string? RequiredString(JsRecord record, string key) =>
-        record.Get(key) is { ValueKind: System.Text.Json.JsonValueKind.String } value
-            ? value.GetString()
-            : null;
+        JsText.Str(record.Get(key));
 
     private List<SessionFile> ReadDaemonIdentities()
     {
@@ -357,6 +423,7 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
                     DataSource = options.DaemonDb,
                     Mode = SqliteOpenMode.ReadOnly,
                     Pooling = false,
+                    DefaultTimeout = 1,
                 }.ToString()
             );
             connection.Open();
@@ -459,19 +526,15 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         return byId != 0 ? byId : left.Order.CompareTo(right.Order);
     }
 
-    private static string? ReadCapped(string path, long maxBytes)
+    private static string? ReadBounded(string path, long maxBytes)
     {
-        try
-        {
-            var info = new FileInfo(path);
-            if (!RegularFiles.Is(info) || info.Length > maxBytes)
-                return null;
-            return JsRecord.Decode(File.ReadAllBytes(path));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
+        using var handle = File.OpenHandle(path);
+        var length = RandomAccess.GetLength(handle);
+        if (length > maxBytes)
             return null;
-        }
+        var buffer = new byte[length + 1];
+        var read = RandomAccess.Read(handle, buffer, 0);
+        return read > maxBytes ? null : JsRecord.Decode(buffer.AsSpan(0, read));
     }
 
     private static long? Mtime(string path)

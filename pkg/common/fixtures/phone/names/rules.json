@@ -568,6 +568,14 @@
 				"x y",
 				"z"
 			]
+		},
+		{
+			"text": "a\rb\nc\r",
+			"max": 5,
+			"lines": [
+				"a\rb",
+				"c\r"
+			]
 		}
 	],
 	"asciiOrder": " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ",

@@ -158,5 +158,25 @@ public sealed class KeyEnsurerTests : IDisposable
         Assert.DoesNotContain(_vault.Calls, call => call.StartsWith("delete", StringComparison.Ordinal));
         Assert.Equal(other, _vault.Values[Name]);
         Assert.Empty(_errors);
+        Assert.NotNull(_db.GetKey(Id)!.Nsec);
+        Assert.Equal(0, _db.GetKey(Id)!.InStore);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_OtherWriterMarkedTheKeyInStoreDuringTheRace_KeepsItAndMakesNoFileKey()
+    {
+        _vault.Session = true;
+        var other = Nip19.EncodeNsec(RandomNumberGenerator.GetBytes(32));
+        _vault.Rewrite = _ =>
+        {
+            _db.PutKey(new KeyWrite(Id, null, 1));
+            return other;
+        };
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Null(_db.GetKey(Id)!.Nsec);
+        Assert.Equal(1, _db.GetKey(Id)!.InStore);
+        Assert.Empty(_errors);
     }
 }

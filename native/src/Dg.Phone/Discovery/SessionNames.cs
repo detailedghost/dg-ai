@@ -18,6 +18,8 @@ public static class SessionNames
 {
     public const int TitleMaxWords = 6;
 
+    private const double MaxSeconds = 9.2e18;
+
     private const int PromptSliceMin = 8;
     private const int FallbackIdMin = 4;
     private const int FallbackIdChars = 12;
@@ -96,9 +98,9 @@ public static class SessionNames
                 if (!value.TryGetDouble(out var number) || !double.IsFinite(number) || number <= 0)
                     return null;
                 var seconds = number > 10_000_000_000d ? Math.Floor(number / 1000) : Math.Floor(number);
-                return seconds > 0 ? (long)seconds : null;
+                return seconds > 0 ? (long)Math.Min(seconds, MaxSeconds) : null;
             case JsonValueKind.String:
-                if (JsText.TrimmedOrNull(value.GetString()) is not { } text)
+                if (JsText.TrimmedOrNull(JsText.Str(value)) is not { } text)
                     return null;
                 if (IsoTime.ParseMilliseconds(text, local) is not { } millis)
                     return null;
@@ -125,7 +127,7 @@ public static class SessionNames
         while (stop >= 0 && lines.Count < maxLines)
         {
             var start = stop == 0 ? 0 : text.LastIndexOf('\n', stop - 1) + 1;
-            var end = stop > start && text[stop - 1] == '\r' ? stop - 1 : stop;
+            var end = stop < text.Length && stop > start && text[stop - 1] == '\r' ? stop - 1 : stop;
             if (JsText.IsBlank(text.AsSpan(start, end - start)) == false)
                 lines.Add(text[start..end]);
             if (start == 0)

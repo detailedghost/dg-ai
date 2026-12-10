@@ -157,7 +157,9 @@ public sealed class SessionCredentialClient(
         {
             builder.Append(",\"value\":");
             EventId.AppendString(builder, value);
-            builder.Append(",\"meta\":{\"createdBy\":\"").Append(createdBy).Append("\"}");
+            builder.Append(",\"meta\":{\"createdBy\":");
+            EventId.AppendString(builder, createdBy ?? "");
+            builder.Append('}');
         }
         if (prefix is not null)
         {

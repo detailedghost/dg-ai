@@ -155,7 +155,7 @@ public sealed class AgentDiscoveryFixtureTests
                 .EnumerateArray()
                 .Select(item => new DiscoveredAgent(
                     item.Text("runtime"),
-                    item.Text("name"),
+                    JsText.Str(item.GetProperty("name"))!,
                     item.Text("handle"),
                     item.GetProperty("current").GetBoolean(),
                     item.TryGetProperty("activeAt", out var at) ? at.GetInt64() : null

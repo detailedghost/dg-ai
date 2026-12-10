@@ -324,7 +324,10 @@ public sealed class ListenerRunner(ListenerOptions options)
                     {
                         await rosters.FlushPushAsync(cancellationToken);
                     }
-                    catch (Exception e) when (e is not OperationCanceledException) { }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        _log($"phone: roster push failed: {e.Message}");
+                    }
                 }
                 if (_stopToken.IsCancellationRequested)
                     return;

@@ -319,9 +319,11 @@ public sealed class ListenerRunnerTests : IDisposable
         rig.Start_();
         await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
 
+        var before = rig.Keys.LoadAllCalls;
         rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls >= before + 1);
         rig.Time.Advance(ListenerOptions.KeyWatchInterval);
-        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls >= before + 2);
 
         Assert.Empty(RosterWraps(rig));
         Assert.Equal(0, rig.Count("SELECT COUNT(*) AS n FROM identities"));

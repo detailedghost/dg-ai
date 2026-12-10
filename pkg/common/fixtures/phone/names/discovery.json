@@ -1063,6 +1063,117 @@
 			]
 		},
 		{
+			"name": "lone surrogate escapes in names and keys",
+			"sessionId": "d-1",
+			"files": [
+				{
+					"path": "home/.claude/sessions/s1.json",
+					"content": "{\"id\":\"s1\",\"name\":\"Ada\\ud83d\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/s2.json",
+					"content": "{\"\\ud83d\":1,\"id\":\"s2\",\"name\":\"keyed\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/s3.json",
+					"content": "{\"id\":\"s3\",\"name\":\"pair \\ud83d\\ude00 ok\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/s4.json",
+					"content": "{\"id\":\"s4\",\"name\":\"low\\ude00 half\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"t1\",\"thread_name\":\"Bob\\ud83d Bot\",\"updated_at\":1799999995}\n{\"id\":\"t2\",\"thread_name\":\"Fine Row\",\"updated_at\":1799999994}\n"
+				},
+				{
+					"path": "home/.grok/agents/g1.json",
+					"content": "{\"name\":\"Grok\\ud83d One\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"dg\\ud83dagent\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "dg/sessions/d-2.json",
+					"content": "{\"sessionId\":\"d-2\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"plain-dg\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "dg\ud83dagent",
+					"handle": "dg-agent",
+					"current": true,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "codex",
+					"name": "Bob\ud83d Bot",
+					"handle": "bob-bot",
+					"current": false,
+					"activeAt": 1799999995
+				},
+				{
+					"runtime": "codex",
+					"name": "Fine Row",
+					"handle": "fine-row",
+					"current": false,
+					"activeAt": 1799999994
+				},
+				{
+					"runtime": "claude",
+					"name": "Ada\ud83d",
+					"handle": "ada",
+					"current": false,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "grok",
+					"name": "Grok\ud83d One",
+					"handle": "grok-one",
+					"current": false,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "claude",
+					"name": "keyed",
+					"handle": "keyed",
+					"current": false,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "claude",
+					"name": "low\ude00 half",
+					"handle": "low-half",
+					"current": false,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "claude",
+					"name": "pair 😀 ok",
+					"handle": "pair-ok",
+					"current": false,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "dg",
+					"name": "plain-dg",
+					"handle": "plain-dg",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
 			"name": "mixed runtimes cap per handle across runtimes",
 			"env": {
 				"CLAUDE_CODE_SESSION_ID": "c-1",

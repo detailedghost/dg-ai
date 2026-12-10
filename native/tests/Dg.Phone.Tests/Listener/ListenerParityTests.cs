@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Dg.Phone.Discovery;
+using Dg.Phone.Listener;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Files;
 using Dg.Phone.Tests.Receive;
@@ -55,6 +56,11 @@ public sealed class ListenerParityTests
             }
         }
         await QuietAsync(rig, QuietPolls);
+        for (var tick = 0; tick < (roster.ValueKind == JsonValueKind.Null ? 0 : roster.GetProperty("ticks").GetInt32()); tick++)
+        {
+            rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+            await QuietAsync(rig, QuietPolls);
+        }
         await rig.StopAsync();
 
         var expected = scenario.GetProperty("expected");
@@ -89,7 +95,8 @@ public sealed class ListenerParityTests
             var keyId = agent.Text("keyId");
             PhoneDbHarness.SeedKey(rig.Db, keyId, ListenerRig.Start);
             rig.Keys.Set(keyId, agent.Bytes("secret"));
-            rig.Db.PutIdentity(agent.Text("handle"), keyId, agent.Text("runtime"));
+            if (roster.GetProperty("seedIdentities").GetBoolean())
+                rig.Db.PutIdentity(agent.Text("handle"), keyId, agent.Text("runtime"));
             var sessions = Path.Join(home.Path, ".claude", "sessions");
             Directory.CreateDirectory(sessions);
             var file = Path.Join(sessions, $"{agent.Text("sessionId")}.json");

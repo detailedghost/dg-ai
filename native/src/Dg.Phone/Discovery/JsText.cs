@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.Json;
+
 namespace Dg.Phone.Discovery;
 
 internal static class JsText
@@ -14,6 +17,61 @@ internal static class JsText
             or '\u205f'
             or '\u3000'
             or '\ufeff';
+
+    public static string? Str(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.String)
+            return null;
+        try
+        {
+            return value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return Unescape(value.GetRawText());
+        }
+    }
+
+    private static string Unescape(string quoted)
+    {
+        var builder = new StringBuilder(quoted.Length);
+        for (var i = 1; i < quoted.Length - 1; i++)
+        {
+            var c = quoted[i];
+            if (c != '\\')
+            {
+                builder.Append(c);
+                continue;
+            }
+            var next = quoted[++i];
+            switch (next)
+            {
+                case 'b':
+                    builder.Append('\b');
+                    break;
+                case 'f':
+                    builder.Append('\f');
+                    break;
+                case 'n':
+                    builder.Append('\n');
+                    break;
+                case 'r':
+                    builder.Append('\r');
+                    break;
+                case 't':
+                    builder.Append('\t');
+                    break;
+                case 'u':
+                    builder.Append((char)Convert.ToInt32(quoted.AsSpan(i + 1, 4).ToString(), 16));
+                    i += 4;
+                    break;
+                default:
+                    builder.Append(next);
+                    break;
+            }
+        }
+        return builder.ToString();
+    }
 
     public static bool IsBlank(ReadOnlySpan<char> value)
     {

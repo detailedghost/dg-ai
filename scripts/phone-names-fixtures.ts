@@ -182,6 +182,7 @@ const TAIL_CASES: { text: string; max: number }[] = [
 	{ text: "a\nb", max: -1 },
 	{ text: "\n\n", max: 3 },
 	{ text: "x\u2028y\nz", max: 3 },
+	{ text: "a\rb\nc\r", max: 5 },
 ];
 
 function rulesFile() {
@@ -409,6 +410,20 @@ const SCENARIOS: Scenario[] = [
 		files: [
 			claudeFile("abcdef012345-x", { name: "a prompt style label that has too many words for a title", prompt: "a prompt style label that has too many words for a title and more" }, NOW - 10),
 			claudeFile("abcdef012345-y", { name: "another prompt style label with far too many words in it", prompt: "another prompt style label with far too many words in it as well" }, NOW - 20),
+		],
+	},
+	{
+		name: "lone surrogate escapes in names and keys",
+		sessionId: "d-1",
+		files: [
+			{ path: "home/.claude/sessions/s1.json", content: '{"id":"s1","name":"Ada\\ud83d"}', mtime: NOW - HOUR },
+			{ path: "home/.claude/sessions/s2.json", content: '{"\\ud83d":1,"id":"s2","name":"keyed"}', mtime: NOW - HOUR },
+			{ path: "home/.claude/sessions/s3.json", content: '{"id":"s3","name":"pair \\ud83d\\ude00 ok"}', mtime: NOW - HOUR },
+			{ path: "home/.claude/sessions/s4.json", content: '{"id":"s4","name":"low\\ude00 half"}', mtime: NOW - HOUR },
+			{ path: "home/.codex/session_index.jsonl", content: `${'{"id":"t1","thread_name":"Bob\\ud83d Bot","updated_at":' + (NOW - 5) + "}"}\n${j({ id: "t2", thread_name: "Fine Row", updated_at: NOW - 6 })}\n` },
+			{ path: "home/.grok/agents/g1.json", content: '{"name":"Grok\\ud83d One"}', mtime: NOW - HOUR },
+			{ path: "dg/sessions/d-1.json", content: '{"sessionId":"d-1","token":"t","cwd":"@ROOT@/work","agentIdentity":"dg\\ud83dagent"}', mtime: NOW - HOUR },
+			{ path: "dg/sessions/d-2.json", content: '{"sessionId":"d-2","token":"t","cwd":"@ROOT@/work","agentIdentity":"plain-dg"}', mtime: NOW - HOUR },
 		],
 	},
 	{

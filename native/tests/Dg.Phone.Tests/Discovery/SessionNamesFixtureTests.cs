@@ -103,6 +103,14 @@ public sealed class SessionNamesFixtureTests
     }
 
     [Fact]
+    public void ActivitySeconds_HugeNumber_ClampsInsteadOfOverflowing()
+    {
+        using var huge = JsonDocument.Parse("1e300");
+
+        Assert.Equal((long)9.2e18, SessionNames.ActivitySeconds(huge.RootElement, TimeZoneInfo.Utc));
+    }
+
+    [Fact]
     public void TailLines_EveryCase_KeepsTheNewestNonEmptyLines()
     {
         foreach (var row in Section("tail").EnumerateArray())

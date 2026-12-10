@@ -57,7 +57,7 @@ type Setup = {
 	keys?: string[];
 	files?: boolean;
 	pendingImages?: number;
-	roster?: { agents: { handle: string; runtime: string }[] };
+	roster?: { agents: { handle: string; runtime: string }[]; seedIdentities?: boolean; ticks?: number };
 };
 
 export type Scenario = { name: string; mode: "catchUp" | "live"; setup: Setup; events: EventSpec[] };
@@ -113,6 +113,12 @@ const rosterEvent = (name: string, from: string, at: number, intent: string, age
 const LOCAL_ROSTER = { agents: [{ handle: "ada", runtime: "claude" }] };
 
 const rosterScenarios = (): Scenario[] => [
+	{
+		name: "roster-tick-pushes-a-new-local-agent",
+		mode: "catchUp",
+		setup: { contacts: [{ name: "alice", handle: "alice" }, { name: "zoe", handle: "zoe", via: "roster" }], roster: { ...LOCAL_ROSTER, seedIdentities: false, ticks: 2 } },
+		events: [{ name: "alice-text", from: "alice", at: -100, content: "hello" }],
+	},
 	{
 		name: "roster-catch-up",
 		mode: "catchUp",
@@ -422,7 +428,7 @@ export async function runScenario(scenario: Scenario) {
 		for (const agent of scenario.setup.roster?.agents ?? []) {
 			const keyId = `agent-${agent.handle}`;
 			db.ensureKeyRow(keyId, () => ({ nsec: nip19.nsecEncode(hexToBytes(party(`receive:${keyId}`).secret)), in_store: 0 }));
-			db.putIdentity(agent.handle, keyId, agent.runtime);
+			if (scenario.setup.roster?.seedIdentities !== false) db.putIdentity(agent.handle, keyId, agent.runtime);
 			const sessionId = `s-${agent.handle}`;
 			const file = join(userHome, ".claude", "sessions", `${sessionId}.json`);
 			mkdirSync(join(userHome, ".claude", "sessions"), { recursive: true });
@@ -470,6 +476,8 @@ export async function runScenario(scenario: Scenario) {
 			logs.push(String(chunk));
 			return true;
 		}) as typeof process.stderr.write;
+		let clock = NOW;
+		let watchTick: () => void = () => {};
 		const deps = {
 			paths,
 			db,
@@ -480,10 +488,13 @@ export async function runScenario(scenario: Scenario) {
 				throw new Error("no grant in file-mode fixtures");
 			},
 			createPool: () => ({ ...pool, close() {} }),
-			now: () => NOW,
+			now: () => clock,
 			pid: 4242,
 			...(wormhole ? { wormhole } : {}),
-			schedule: () => () => {},
+			schedule: (delayMs: number, fn: () => void) => {
+				if (delayMs === 5_000) watchTick = fn;
+				return () => {};
+			},
 			onStartupSignal: () => {},
 			onSignal: (signal: string, handler: () => void) => {
 				if (signal !== "SIGTERM") return;
@@ -500,6 +511,11 @@ export async function runScenario(scenario: Scenario) {
 			}
 		}
 		await quiet(db, pool, QUIET_POLLS);
+		for (let tick = 0; tick < (scenario.setup.roster?.ticks ?? 0); tick += 1) {
+			clock += 5;
+			watchTick();
+			await quiet(db, pool, QUIET_POLLS);
+		}
 		stop();
 		await run;
 		process.stderr.write = realWrite;
@@ -534,6 +550,8 @@ export async function runScenario(scenario: Scenario) {
 				roster: scenario.setup.roster
 					? {
 							now: NOW,
+							seedIdentities: scenario.setup.roster.seedIdentities !== false,
+							ticks: scenario.setup.roster.ticks ?? 0,
 							agents: scenario.setup.roster.agents.map((agent) => ({
 								handle: agent.handle,
 								runtime: agent.runtime,

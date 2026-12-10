@@ -5195,7 +5195,7 @@
 			}
 		},
 		{
-			"name": "roster-catch-up",
+			"name": "roster-tick-pushes-a-new-local-agent",
 			"mode": "catchUp",
 			"me": "38faa82d1482b3f949995e91dd7fa6091078cbc6ee2e269c1b6dd69bf91fb53f",
 			"numberSecret": "number-secret-0001",
@@ -5208,6 +5208,12 @@
 						"npub": "npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka",
 						"keyId": "default",
 						"via": "accept"
+					},
+					{
+						"handle": "zoe",
+						"npub": "npub1l7zl0d06yeu8n8jywg9wngvuspxd7t2spc783dludwqrspv92lls7zfuug",
+						"keyId": "default",
+						"via": "roster"
 					}
 				],
 				"invites": [],
@@ -5217,6 +5223,8 @@
 				"pendingImages": 0,
 				"roster": {
 					"now": 1800000000,
+					"seedIdentities": false,
+					"ticks": 2,
 					"agents": [
 						{
 							"handle": "ada",
@@ -5493,6 +5501,450 @@
 					"secret": "8b83752e51b9eefe344caeeba32f4165211308d2bc4ce796f4b3d64e3b79342e",
 					"pub": "c4ec3e94f1811d1a1cfc6447d3912d66a5686f736e952ce0e1a19045e5a23306",
 					"npub": "npub1cnkra983syw3588uv3ra8yfdv6jksmmnd62jec8p5xgytedzxvrqcu2fn8"
+				},
+				"zoe": {
+					"secret": "a9485fc6354554064cddd4a3f7c5bdf91df5085bbc5b7a45fe483db385c6059a",
+					"pub": "ff85f7b5fa2678799e44720ae9a19c804cdf2d500e3c78b7fc6b8038058557ff",
+					"npub": "npub1l7zl0d06yeu8n8jywg9wngvuspxd7t2spc783dludwqrspv92lls7zfuug"
+				}
+			},
+			"events": [
+				{
+					"name": "alice-text",
+					"from": "alice",
+					"wrapJson": "{\"kind\":1059,\"content\":\"AnD1o0usr/EDqfewuWb80JdZaAKlWTnAFZIX4pjAt5BJimkg9PXOo2GkBxjrMixW0B7fy7x5bEImIjMyDz/XzcbE/lD+A9OxH9fVrGU6SgV1iNOarMcJFjbgZ+SruLIXLVeVDTBO6mvlaCDoCxlh8WBF+e9iMaQefA3in8ZdYPe+z62pzBRW2G19MEWNUhBuo6WPrSfbKkbQVOLVsgAF6SYrAJ8XfyL3waz8L56YSiW/AkuktRP6QVKd6HZg6dqtQ/DSRCrAIo62MhrEpGm1kOriDOesGcaWIllpkgJ9BG+XZxI/saAyQpLRlMoPxvWTMhY0tdSkFXEecUakBjRM2Wu7hqpp112nS5FLMnDMcsIrG4qZrXrbB1ytqxFtkdxs7BG4ZzL8bisO+9Uz8haMgJNLQPoPAKLQnLFwTEu5P29j7objH/u/KY8YG6jxo1YM9fWB+J9cnF09ZtieMcfY0q0dVq3sdXogFawa+P5hi/y3pBp8E7+VXx+p90amqWIg8rd20y0eq8zDXljKII8Lsp4w2OdlYqwHGc3VB6DFUk5+sX08EUPmcTwwMy31+4RawuNJ6n4ZeEfzX228EHzDySbaP8VyE+eu5e+8q+sBY9zrn4bo6djzjW+OtSoWxB50rNA60L5rZMF9cl6rSyPsfjjhBDzW15+XFZ9v9MxQw+3qf80bFl4b8e0u7BTaRMcB399KutRzyJ47+7E8EfK+idTm/hz55pmc/FKuvYt87jHZxXDUtvMFBsyI5DeIxgswcFWjOTUp37J/xH1jXV4WVe7kX9dmaSnL9my0ACrP4VocIJdYceRf6pnlXZyMItrEtBQLQN/s9qw3uOlrWp2voPWKNjvORXfPu7x77hT8u8v4fZOiKfqKIuuPh+iyeKTgu3ruIluncMeXHvcfWO9mAVzwOYex/vQP12W7MxXv/qZdfQ6lV8I8WdBYJeC4tjKbSgvwle7+H40Q82H0Yr6+zLV9ZgvukgswIGaP8OqdYyIolDFez31Rzt/xHv1d/uOIKeup1oQ4l2uYmSGWo6ZUxS0e2vw5RTZK7F1ixCdolYN+PKT7/dIitY3+nd2QRxRlOMCLN584RzWZdjgUackQZPhnLB0Xab/fAx0DGxiNzFLzNVG4wAXoySwkcj2hmQpnRkG0mP6p6kl/9ZUWcmlWQ2T9CXFNBclaCVO42v06HhlCAN5u5HPT4XexIT+dy4fExT2cLqd6nfOVFig27+E9Cp5QGNYGChPL4t9i4P+uceN+B+G/TOkRtnGtIp7O9I28xGIe\",\"created_at\":1799999880,\"tags\":[[\"p\",\"a409f4277e4f2e880f1067934d68dd526867414377f97f0c65f00ce821a75d3c\"]],\"pubkey\":\"b41b02c81de075eb65593bd359e8c8cead96c6627560b7528742965a2afb7612\",\"id\":\"a54f8deaa70236801c5e6311cc2ca487904975b3a8c2c5c80f4a8c9eebd61f6e\",\"sig\":\"a131d6c9f60714f5f5720d35e8803dba603e488e92265f9787d1cfeab03e1bb23fa30e7a46b2778f8dd80c72106dab94324d8081d67fbd1275e9eda10c8eba2d\"}"
+				}
+			],
+			"expected": {
+				"tables": {
+					"messages": [
+						{
+							"id": "a54f8deaa70236801c5e6311cc2ca487904975b3a8c2c5c80f4a8c9eebd61f6e",
+							"direction": "in",
+							"ts": 1799999900,
+							"sender": "npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka",
+							"contact": "npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka",
+							"text": "hello",
+							"call": 0,
+							"read_at": null,
+							"attempts": 0,
+							"thread_id": null,
+							"file": null,
+							"phi": 0,
+							"received_at": 1800000000,
+							"delivered_at": null,
+							"ext": null,
+							"peer_ext": null
+						}
+					],
+					"contacts": [
+						{
+							"npub": "npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka",
+							"handle": "alice",
+							"relays": "[\"wss://a.example\"]",
+							"key_id": "default",
+							"added_at": 1800000000,
+							"via": "accept",
+							"last_seen": 1799999900,
+							"origin_npub": null,
+							"runtime": null
+						},
+						{
+							"npub": "npub1l7zl0d06yeu8n8jywg9wngvuspxd7t2spc783dludwqrspv92lls7zfuug",
+							"handle": "zoe",
+							"relays": "[\"wss://a.example\"]",
+							"key_id": "default",
+							"added_at": 1800000000,
+							"via": "roster",
+							"last_seen": null,
+							"origin_npub": null,
+							"runtime": null
+						}
+					],
+					"invites": [],
+					"threads": [],
+					"thread_members": [],
+					"pending_threads": [],
+					"image_fetches": [],
+					"contact_exts": [],
+					"early_receipts": [],
+					"settings": [
+						{
+							"key": "admission_epoch",
+							"value": "2"
+						},
+						{
+							"key": "cursor",
+							"value": "1800000000"
+						},
+						{
+							"key": "files",
+							"value": "false"
+						},
+						{
+							"key": "number",
+							"value": "{\"secret\":\"number-secret-0001\",\"as\":\"me\"}"
+						},
+						{
+							"key": "number_key",
+							"value": "\"default\""
+						},
+						{
+							"key": "relays",
+							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster_push",
+							"value": "{\"dirty\":false,\"notBefore\":1800000007,\"hash\":\"4fddac82178e3b25cc4dc98dd17d40a5bbd68d00da8f476e49a6686b1af4652e\",\"since\":1800000005,\"cursor\":0}"
+						}
+					]
+				},
+				"rosterTables": {
+					"identities": [
+						{
+							"handle": "ada",
+							"key_id": "agent-ada",
+							"runtime": "claude"
+						}
+					],
+					"roster_sent": [
+						{
+							"npub": "npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka",
+							"hash": "4fddac82178e3b25cc4dc98dd17d40a5bbd68d00da8f476e49a6686b1af4652e"
+						}
+					],
+					"roster_held": []
+				},
+				"epochDelta": 0,
+				"logs": [],
+				"sends": [
+					{
+						"to": "alice",
+						"kind": 25016,
+						"busy": false,
+						"ids": [
+							"a54f8deaa70236801c5e6311cc2ca487904975b3a8c2c5c80f4a8c9eebd61f6e"
+						]
+					},
+					{
+						"to": "alice",
+						"kind": 25018,
+						"busy": false,
+						"ids": [],
+						"intent": "update",
+						"bodies": [
+							"{\"v\":1,\"agents\":[{\"handle\":\"ada\",\"npub\":\"npub1nhv7uvwnat26k25esqfpj59z4c02vlw6hzcgmnnxrnnk6ct4emqss0yg27\",\"runtime\":\"claude\"}]}"
+						]
+					}
+				]
+			}
+		},
+		{
+			"name": "roster-catch-up",
+			"mode": "catchUp",
+			"me": "38faa82d1482b3f949995e91dd7fa6091078cbc6ee2e269c1b6dd69bf91fb53f",
+			"numberSecret": "number-secret-0001",
+			"relay": "wss://a.example",
+			"now": 1800000000,
+			"setup": {
+				"contacts": [
+					{
+						"handle": "alice",
+						"npub": "npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka",
+						"keyId": "default",
+						"via": "accept"
+					}
+				],
+				"invites": [],
+				"outgoing": [],
+				"keys": [],
+				"files": false,
+				"pendingImages": 0,
+				"roster": {
+					"now": 1800000000,
+					"seedIdentities": true,
+					"ticks": 0,
+					"agents": [
+						{
+							"handle": "ada",
+							"runtime": "claude",
+							"keyId": "agent-ada",
+							"secret": "44a8b3a927742afe3b3f5c5742b062553741ef1d243bff2c7a18237f90f4b96e",
+							"sessionId": "s-ada"
+						}
+					]
+				}
+			},
+			"parties": {
+				"me": {
+					"secret": "38faa82d1482b3f949995e91dd7fa6091078cbc6ee2e269c1b6dd69bf91fb53f",
+					"pub": "a409f4277e4f2e880f1067934d68dd526867414377f97f0c65f00ce821a75d3c",
+					"npub": "npub15sylgfm7fuhgsrcsv7f566xa2f5xws2rwluh7rr97qxwsgd8t57qvnfsv5"
+				},
+				"cara": {
+					"secret": "f34297db92358baba9c83617a274a8f02994a06ad4976352defc91d0e29ddb15",
+					"pub": "3c9d3179929e9dd4ae7b0221e350f12a0eded141ac29c3ac350185d87e38f1a5",
+					"npub": "npub18jwnz7vjn6waftnmqgs7x5839g8da52p4s5u8tp4qxzasl3c7xjs5tl6cr"
+				},
+				"alice": {
+					"secret": "90d90fd03e24526fca6c6ec3e41d7c6bc7eb1b48da1178198ffddc59a0c2fac4",
+					"pub": "2aea0054f4ce9af2237dab9e02edd9c5be6e85e1a31573c9c68e84af2fba700c",
+					"npub": "npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka"
+				},
+				"s1": {
+					"secret": "8b075f858bde822195113f34a59a4773e8f7c782fb45018466478326cd1a45d0",
+					"pub": "0bb4cdb5499cde4f04b5b794863925393d77ac7449ff4e30b5614a735d9a0a60",
+					"npub": "npub1pw6vmd2fnn0y7p94k72gvwf98y7h0tr5f8l5uv94v998xhv6pfsqsuy52g"
+				},
+				"big0": {
+					"secret": "9a690034778b391e210384b858d395391e27afb9a56a31b85a1fbf79281426b4",
+					"pub": "ae4f3f99c0d3b5ee51e13a0770ed83c0776ba80851ae4f8d3cb6abdc2cc82609",
+					"npub": "npub14e8nlxwq6w67u50p8grhpmvrcpmkh2qg2xhylrfuk64actxgycys03stvw"
+				},
+				"big1": {
+					"secret": "0a6294562d671e3e29b688337aeee22011d1055e89f7a759bf497c733492fc8c",
+					"pub": "07948ad56ac1faf41326cd2912e054f8a59de8a4540acb31fc51dab8ceea347b",
+					"npub": "npub1q72g44t2c8a0gyexe5539cz5lzjem69y2s9vkv0u28dt3nh2x3asaunyn5"
+				},
+				"big2": {
+					"secret": "d3362eaefafeb70d04da284fefe2798bf729da07972d5ef759753089baf1882d",
+					"pub": "90f91e7922bf28c405654e50c76695afde3f55e59533d4efe16070fee99c06ec",
+					"npub": "npub1jru3u7fzhu5vgpt9fegvwe544l0r7409j5eafmlpvpc0a6vuqmkqclh2hl"
+				},
+				"big3": {
+					"secret": "436d2837766521cc0147f3eff84caa62889416fe6855985cd16029a4dbd07bef",
+					"pub": "891ec69a913f18fb18c0462c768aa0a31fe5ee75f61c48859ee09c6f08b991cd",
+					"npub": "npub13y0vdx538uv0kxxqgck8dz4q5v07tmn47cwy3pv7uzwx7z9ej8xsfuhzyh"
+				},
+				"big4": {
+					"secret": "7021870e522a61f41765d63a217068e74f64788bb796a06fa029c27ca9617afb",
+					"pub": "0ba002a63a8ce1363374d1f039ba036e616a700e54ee666d2738fd553ce95363",
+					"npub": "npub1pwsq9f363nsnvvm568crnwsrdesk5uqw2nhxvmf88r74208f2d3s5l0803"
+				},
+				"big5": {
+					"secret": "d9f4ab49326199076cef2acc078bfc6c809ceda0ad42b242697057bd60939936",
+					"pub": "d6a618c813df2a92a8e819708382a54b329a2207d768909948ac0e6c95c5b944",
+					"npub": "npub166np3jqnmu4f928gr9cg8q49fvef5gs86a5fpx2g4s8xe9w9h9zq6lzm5d"
+				},
+				"big6": {
+					"secret": "e32b68912f32524a746ebf9d72d16e9e84fc017ee0480aea6cdb4e7e01ffda0a",
+					"pub": "d883746a467a5dbbf3cd8dc9201e1484b5eb12ffa1a6bb7c6ef5d52371f7e469",
+					"npub": "npub1mzphg6jx0fwmhu7d3hyjq8s5sj67kyhl5xntklrw7h2jxu0hu35sheg59u"
+				},
+				"big7": {
+					"secret": "7b543323e24e35a36fa83664229326b499d1ba6e36d9b03652af105da5facd59",
+					"pub": "9bf314653a8a0aab19d31450ff5f44ee704325df122d4a874fbb5d4626f94ec8",
+					"npub": "npub1n0e3gef63g92kxwnz3g07h6yaecyxfwlzgk54p60hdw5vfhefmyq79u6gk"
+				},
+				"big8": {
+					"secret": "e9efe4fb39ac4734b6eab79c3cfb26380b8e000259ffe211ecc1b18f5b06f0e6",
+					"pub": "ac547410187436863097f09652d3311536ab092eb17c7c655220ad46a4ea6987",
+					"npub": "npub14328gyqcwsmgvvyh7zt995e3z5m2kzfwk978ce2jyzk5df82dxrsxvemr2"
+				},
+				"big9": {
+					"secret": "81582ab20668bef896200e33b5d9347290b4c24355c3646ccab0a59d3f062ee5",
+					"pub": "e49fde52009b2bb0b9da94bce14211805ff38ca47115eb2ef04560f3cc2bc172",
+					"npub": "npub1uj0au5sqnv4mpww6jj7wzss3sp0l8r9ywy27kthsg4s08nptc9eq5efeh0"
+				},
+				"big10": {
+					"secret": "49be62e48afcc37585c47e5fcee0f187698674232f7f8c7883d3f0c03a5351ed",
+					"pub": "a7c7ebc14a43cf7c86bcba14323185afbfc8eefb8ef5877929d33ab351479adf",
+					"npub": "npub15lr7hs22g08hep4uhg2ryvv947lu3mhm3m6cw7ff6vatx528nt0s2lq982"
+				},
+				"big11": {
+					"secret": "c3723e9d663cc20e6a5fe17f7f92d2cf5219c6d745ff66b0b39fbeb80a787681",
+					"pub": "fb80a89c8d5fc1f2a06e8e7dd3156896b5720eca308a9375fa5c6eabab963fcb",
+					"npub": "npub1lwq238ydtlql9grw3e7ax9tgj66hyrk2xz9fxa06t3h2h2uk8l9s3wa03g"
+				},
+				"big12": {
+					"secret": "8fe58abddb606f0c91fca5ca0178ceb991daeedadae5c48eff063e0b3f56b859",
+					"pub": "e68ae1d0953e9d335b35a7de42cbfb935f2880bf999fa72b30f9a468ab7c79e8",
+					"npub": "npub1u69wr5y486wnxke45l0y9jlmjd0j3q9lnx06w2eslxjx32mu085qgnxxnm"
+				},
+				"big13": {
+					"secret": "c06935dcd204b6893f220f0c75ee39a699259a4f217ba3e2235eb38a20fffd91",
+					"pub": "55c85620ff2e1acf21a75398fc7fa55a5fd6df64546e5f54535214b75c669109",
+					"npub": "npub12hy9vg8l9cdv7gd82wv0cla9tf0adhmy23h974zn2g2twhrxjyys7ce7y4"
+				},
+				"big14": {
+					"secret": "6b32f766b22303fc8fc061adcbb23ecbd6452f595eaa99bf21f71df2c71faeaa",
+					"pub": "260bec652d519793324eaad9e6cf950b504eea4e7347bd40da7ed8f526528fe0",
+					"npub": "npub1yc97cefd2xtexvjw4tv7dnu4pdgya6jwwdrm6sx60mv02fjj3lsqa5guag"
+				},
+				"big15": {
+					"secret": "1f578d92392b48204a4e06a2946a4de702145a4927ca6d4b91aec1ba3512b267",
+					"pub": "3a06fb0e20e63d5a8cd43cddb56ef0b0f21d3d910011fb012a6515d16f0bcf9f",
+					"npub": "npub18gr0kr3quc744rx58nwm2mhskrep60v3qqglkqf2v52azmcte70smpwu38"
+				},
+				"h0": {
+					"secret": "924e6e5d70e1fb84353f76047658b5a2f153e29d35dac402ab9b043e07017910",
+					"pub": "7df1c1c915152ff6bfab2627e3bc23733dec0631b354e80a53f605ba6b4f1651",
+					"npub": "npub10hcurjg4z5hld0atycn780prwv77cp33kd2wszjn7czm5660zegsj3wtpa"
+				},
+				"h1": {
+					"secret": "0ff97856ea07e1df102b72c7c7e2e61ed3c1762dbfb962004ebcdaadb9a9be47",
+					"pub": "3fd5708a066999c62961e69e6a56b3751a69c2d7345543b62f7bcfd027b90d7b",
+					"npub": "npub18l2hpzsxdxvuv2tpu60x544nw5dxnskhx3258d30008aqfaep4asw7dqa8"
+				},
+				"h2": {
+					"secret": "1147030e6eaae91acbc77feaac5ca6de6abc87b18507703a19e2a7ad86269a7f",
+					"pub": "72538a12913a0cb7cce46d0e0576166681647273b9034c0045ba84d50d5c285b",
+					"npub": "npub1wffc5y538gxt0n8yd58q2askv6qkgunnhyp5cqz9h2zd2r2u9pdsjptx4a"
+				},
+				"h3": {
+					"secret": "dde1fda159e535742e1895cec1d934b569eed9c8f16294553c488eaab443274d",
+					"pub": "0f4697479eee268cd15fde366df16a7227699eb5cad750fc49028fc37837af20",
+					"npub": "npub1parfw3u7acnge52lmcmxmut2wgnkn844ett4plzfq28ux7ph4usqwp3n57"
+				},
+				"h4": {
+					"secret": "f6a5a2fe6ecf8f6f79fc94d9ccdbed73c51b6d14b961f8c8a28f8c41406e1ecd",
+					"pub": "8bf2ecfd788e31955b3a6342e3f19be4b6b5036b8df72914ec0e7a477b4e8940",
+					"npub": "npub130eweltc3cce2ke6vdpw8uvmujmt2qmt3hmjj98vpeayw76w39qqd08gz8"
+				},
+				"h5": {
+					"secret": "12d2eadaabbf625ac03e6d542949740b6ceeceba9aa741c7d6abdb188a3cfacc",
+					"pub": "571ac40f8afa5d5ce22849638b0333451d5c0b591468e30176eedbdf5f3ec0e4",
+					"npub": "npub12udvgru2lfw4ec3gf93ckqeng5w4cz6ez35wxqtkamda7he7crjq3026le"
+				},
+				"s9": {
+					"secret": "32dbfff4034c60d44133fa270328c7609e698f85b1ddc4aeaca7db0dc51ccc5c",
+					"pub": "64fe0108fd51f8514aa6d85ea94b6faa426cb928a35d6cc0b43315b36f664f9a",
+					"npub": "npub1vnlqzz8a28u9zj4xmp02jjm04fpxewfg5dwkes95xv2mxmmxf7dqeul7zk"
+				},
+				"hank": {
+					"secret": "619db99fb4f928ff9c5dbb97e613ceb0b296d9529ed0b92b7885bf62747cb279",
+					"pub": "e5e908902aad99d2bbbeb10ea8edc1239f244ed1aecffc4d8bc0beba86897fa5",
+					"npub": "npub1uh5s3yp24kva9wa7ky823mwpyw0jgnk34m8lcnvtczlt4p5f07jsgwtf75"
+				},
+				"s5": {
+					"secret": "e1c09122254366b7a19d38331e45f29d9b68c2c53f37ee4467b6c1445190846b",
+					"pub": "b6fc2b7a8481c479683a618b92bda85ef1b9a7c8f59eaddd15d18b69510ec76c",
+					"npub": "npub1km7zk75ys8z8j6p6vx9e90dgtmcmnf7g7k02mhg46x9kj5gwcakqd2jm5g"
+				},
+				"bob": {
+					"secret": "c647fa8f5ff5db0091ef3bfd012437a4cac6ededf30347251cc369a8778c85ff",
+					"pub": "023097da9fe4d06436079bc11428fc8644e3e29abf093775f42579acf869c425",
+					"npub": "npub1qgcf0k5lungxgds8n0q3g28usezw8c56huynwa05y4u6e7rfcsjsdc7ys2"
+				},
+				"zed": {
+					"secret": "e4ad2295821fffa4ea0375228ceb5ba2a5c2af6f3a380179ebfd9069b815b936",
+					"pub": "46a2986adb77f4fa86218fa44a9e0d2c6f6ead8ebb8d6b66b66f44c29b45f038",
+					"npub": "npub1g63fs6kmwl604p3p37jy48sd93hkatvwhwxkke4kdazv9x697quqa94pnc"
+				},
+				"lin": {
+					"secret": "1e39ff3d842b81336fc205f6bbe0db4fbe2ed41cc7098f460710ee7e843bc2cd",
+					"pub": "830c39a867263460ef7ed2cee425ff48e5f2dfa5fd3de8646518cd6bbc013305",
+					"npub": "npub1svxrn2r8yc6xpmm76t8wgf0lfrjl9ha9l577ser9rrxkh0qpxvzsxn3sfy"
+				},
+				"alice-twin": {
+					"secret": "a2466cbaed134bbacff7fe10e0f7d0eeb63ba1632e3c1185d05aa4dcb2a3783f",
+					"pub": "10d0c71e98b5b2d240db380cdd6b42abd12b686bf2034713d0af6e1d6ef08ad4",
+					"npub": "npub1zrgvw85ckkedysxm8qxd666z40gjk6rt7gp5wy7s4ahp6mhs3t2qpk4hv7"
+				},
+				"kit": {
+					"secret": "45f83404a45e039d464760f966afbc6c5bc69d82eb5192abea1c46f177138ad3",
+					"pub": "48a41e0157e0b691a67094f228517c95af1bbdf22df39db8ed399949cea43ebf",
+					"npub": "npub1fzjpuq2huzmfrfnsjnezs5tujkh3h00j9heemw8d8xv5nn4y86lssqrdhk"
+				},
+				"evil": {
+					"secret": "cc9ff9cd12dc375b06d98bee060db465199f890d75051b70500d06a776e0648b",
+					"pub": "8b269fc30e64776981a441256a9d6f91154e9cfc48c494b1ee1cfd667ef2c9e7",
+					"npub": "npub13vnflscwv3mknqdygyjk48t0jy25a88ufrzffv0wrn7kvlhje8ns45y7mg"
+				},
+				"someone": {
+					"secret": "7d1cc33cda3137a04a6b6edbb3232c7da90f343f41a1cfa05eec3c05a654db3e",
+					"pub": "8a2694965dde63dc0282dba19a3e727d06dab2533f402c532d6db8b99b341aed",
+					"npub": "npub13gnff9jame3acq5zmwse50nj05rd4vjn8aqzc5eddkutnxe5rtksfnt0av"
+				},
+				"ghost": {
+					"secret": "91adb81c08395ec8b0aa0aca3b231469edd25b8cd4290a4de94d348b23666fbd",
+					"pub": "ffd081823aa009356a7c71a920e863e954f4bb8a305601b89a6a712252ec06be",
+					"npub": "npub1llggrq365qyn26nuwx5jp6rra920fwu2xptqrwy6dfcjy5hvq6lqvkpku5"
+				},
+				"bella": {
+					"secret": "cddcd00c6e1018822724c99fcabccc6b5e0e5c40d142760f402f4fe496f5ba04",
+					"pub": "dc09f009e6647b04308bbfae0cc709f91912d96b645e00c25758d2dc9e814c7c",
+					"npub": "npub1msylqz0xv3asgvyth7hqe3cflyv39kttv30qpsjhtrfde85pf37q3qrl2h"
+				},
+				"carol": {
+					"secret": "ff926fa4672b699834b1293b01e201e3838f218f4964c5acdb01fb5492d431eb",
+					"pub": "2cbf18f85f290eea3941ab805043d5dfdd81b6067617410c4696f9ca50b9ff15",
+					"npub": "npub19jl337zl9y8w5w2p4wq9qs74mlwcrdsxwct5zrzxjmuu559elu2sqhfltm"
+				},
+				"dave": {
+					"secret": "83faace9e8389e1569dfa8ec569a42c836f4865dd1906c07d5455f526a234e90",
+					"pub": "373f812ffcc157ee43795e9ac411b55bddf4b497971f48a339eba8ff139b247b",
+					"npub": "npub1xulcztluc9t7usmet6dvgyd4t0wlfdyhju053geeaw507yumy3asvzxwdc"
+				},
+				"erin": {
+					"secret": "20646acfb6e1b22dec9dc7825deb053ae7aece96fad27dc35ca2b95640fef64c",
+					"pub": "85d698ae55db9bb19c762481bca1377474e4c4f9271eb4aae9e9c9f931a1bbc5",
+					"npub": "npub1shtf3tj4mwdmr8rkyjqmegfhw36wf38eyu0tf2hfa8yljvdph0zshuu82m"
+				},
+				"frank": {
+					"secret": "a758cede24d914b73adcc4024950dfadfded5351472909c8a735be090390fba0",
+					"pub": "b654cd177dcdaf2249edafb3a9dc5e2477f7cb284b5ac288cc0f6b54044f17f6",
+					"npub": "npub1ke2v69maekhjyj0d47e6nhz7y3ml0jegfddv9zxvpa44gpz0zlmqwyx55h"
+				},
+				"gina": {
+					"secret": "a09c92c8b25edbb0e321d754d473ea47f8274ceb94dbb83a167b9c25dc1303a0",
+					"pub": "567d5dce3aa39c4ca1ab391fa85b316c6812e25ed5a60c256a3facf969ac9685",
+					"npub": "npub12e74mn365wwyegdt8y06ske3d35p9cj76knqcft287k0j6dvj6zsj5wmr9"
+				},
+				"dora": {
+					"secret": "9f7f3d1f6b2270ffc00e6ca1f1fc5195b0bdfc35f8b0d7207f175481994bf057",
+					"pub": "de2399aa36df87577ce838a124dbab68e8d3d33e1ce580af786bf6dd06f738f7",
+					"npub": "npub1mc3en23km7r4wl8g8zsjfkatdr5d85e7rnjcptmcd0md6phh8rmsq55d2t"
+				},
+				"eli": {
+					"secret": "f2b1489922b088b4a9a415e06f02ea6f672b875252380b8fa0626882087d2fec",
+					"pub": "3983787dd93758aab2f185f9aa966b64bdbdac0de89f959f46b15ddd80d8da7e",
+					"npub": "npub18xphslwexav24vh3shu649ntvj7mmtqdaz0et86xk9wamqxcmflq05sgvd"
+				},
+				"fay": {
+					"secret": "8204a793493d11857e3ffa369ad7abc2587cec5bc700499bc2f77a67998ea486",
+					"pub": "34b04d4e68ca507cabeb4e81fd83e9b70f9f465e088065942c680257a6a1bb5e",
+					"npub": "npub1xjcy6nngefg8e2ltf6qlmqlfku8e73j7pzqxt9pvdqp90f4phd0qax8vl8"
+				},
+				"s2": {
+					"secret": "f237ca0f9d6ec1cfdc64f886d74fe39aaa272cf46197722ca9c8f64c14af8fe6",
+					"pub": "0e5ff00af7b52a40816e1f6a5fbf327d4860ecbb68920a35b4483d861ba64aaf",
+					"npub": "npub1pe0lqzhhk54ypqtwra49l0ej04yxpm9mdzfq5dd5fq7cvxaxf2hsr0gau4"
+				},
+				"mallory": {
+					"secret": "f978a8f99935788229bae2f54cb6eab7450c850764070a57d43131ca74eb7386",
+					"pub": "8264e55038326b0d430914cf1dd5ce0ade0d460cbdc76d7f3de6ebf012248610",
+					"npub": "npub1sfjw25pcxf4s6scfzn83m4wwpt0q63svhhrk6leaum4lqy3yscgqwf695q"
+				},
+				"ivan": {
+					"secret": "850751d13cba01d4901fed3d2731bbb1c185d1e66ee093553af4d90d52421aa1",
+					"pub": "a8c93623d31db65ccd7e0b60f6e3950b035a81063e6169ce654e363c09af10f3",
+					"npub": "npub14rynvg7nrkm9ent7pds0dcu4pvp44qgx8esknnn9fcmrczd0zreszg55x5"
+				},
+				"jon": {
+					"secret": "7e405d6abc4d9f1c0b5961387dc9037df93fde904ba4d19d033508e03fc12fef",
+					"pub": "c5700e9e35c4f4f09c418ea4fc6388de3e70d0c4cbc78ff348ea8afdad40986a",
+					"npub": "npub1c4cqa834cn60p8zp36j0ccugmcl8p5xye0rclu6ga290mt2qnp4qawgss3"
+				},
+				"kim": {
+					"secret": "1e65bcf76f62960be86b64a8736e7d58c655157764ad1911d08a356bf70a0b7f",
+					"pub": "84518a3249ec6b7a415e3141bbbd72e1c7f09b804b85e2f013bfec6bb2776d88",
+					"npub": "npub1s3gc5vjfa34h5s27x9qmh0tju8rlpxuqfwz79uqnhlkxhvnhdkyqskz2n5"
+				},
+				"lee": {
+					"secret": "783812195cc1e6b59ab0c2216e3e74224145c3abae376de317e450839fb49af3",
+					"pub": "6e95f7f0092228e10daeea674d3cdda1b107a5579b369e54cbbf558c48b315d0",
+					"npub": "npub1d62l0uqfyg5wzrdwafn560xa5xcs0f2hnvmfu4xtha2ccj9nzhgq22e975"
+				},
+				"mona": {
+					"secret": "8b83752e51b9eefe344caeeba32f4165211308d2bc4ce796f4b3d64e3b79342e",
+					"pub": "c4ec3e94f1811d1a1cfc6447d3912d66a5686f736e952ce0e1a19045e5a23306",
+					"npub": "npub1cnkra983syw3588uv3ra8yfdv6jksmmnd62jec8p5xgytedzxvrqcu2fn8"
+				},
+				"zoe": {
+					"secret": "a9485fc6354554064cddd4a3f7c5bdf91df5085bbc5b7a45fe483db385c6059a",
+					"pub": "ff85f7b5fa2678799e44720ae9a19c804cdf2d500e3c78b7fc6b8038058557ff",
+					"npub": "npub1l7zl0d06yeu8n8jywg9wngvuspxd7t2spc783dludwqrspv92lls7zfuug"
 				}
 			},
 			"events": [
@@ -5740,6 +6192,8 @@
 				"pendingImages": 0,
 				"roster": {
 					"now": 1800000000,
+					"seedIdentities": true,
+					"ticks": 0,
 					"agents": [
 						{
 							"handle": "ada",
@@ -6016,6 +6470,11 @@
 					"secret": "8b83752e51b9eefe344caeeba32f4165211308d2bc4ce796f4b3d64e3b79342e",
 					"pub": "c4ec3e94f1811d1a1cfc6447d3912d66a5686f736e952ce0e1a19045e5a23306",
 					"npub": "npub1cnkra983syw3588uv3ra8yfdv6jksmmnd62jec8p5xgytedzxvrqcu2fn8"
+				},
+				"zoe": {
+					"secret": "a9485fc6354554064cddd4a3f7c5bdf91df5085bbc5b7a45fe483db385c6059a",
+					"pub": "ff85f7b5fa2678799e44720ae9a19c804cdf2d500e3c78b7fc6b8038058557ff",
+					"npub": "npub1l7zl0d06yeu8n8jywg9wngvuspxd7t2spc783dludwqrspv92lls7zfuug"
 				}
 			},
 			"events": [
@@ -6501,6 +6960,11 @@
 					"secret": "8b83752e51b9eefe344caeeba32f4165211308d2bc4ce796f4b3d64e3b79342e",
 					"pub": "c4ec3e94f1811d1a1cfc6447d3912d66a5686f736e952ce0e1a19045e5a23306",
 					"npub": "npub1cnkra983syw3588uv3ra8yfdv6jksmmnd62jec8p5xgytedzxvrqcu2fn8"
+				},
+				"zoe": {
+					"secret": "a9485fc6354554064cddd4a3f7c5bdf91df5085bbc5b7a45fe483db385c6059a",
+					"pub": "ff85f7b5fa2678799e44720ae9a19c804cdf2d500e3c78b7fc6b8038058557ff",
+					"npub": "npub1l7zl0d06yeu8n8jywg9wngvuspxd7t2spc783dludwqrspv92lls7zfuug"
 				}
 			},
 			"events": [
