@@ -406,6 +406,21 @@ describe("dg update launcher layout", () => {
 		expect(d.lines[0]).toContain("dg 3.1.0 installed; dg: the SQLite library was not installed (offline)");
 	});
 
+	test("shows the SQLite warning and not unrelated stderr lines", async () => {
+		const { d } = withLayout({ tools: [] });
+		d.finishLayout = () => ({ status: 0, stderr: "noise\ndg: the SQLite library was not installed (offline); the phone listener runs on Bun\nmore noise\n" });
+		expect(await runUpdate({}, d)).toBe(0);
+		expect(d.lines[0]).not.toContain("noise");
+		expect(d.lines[0]).toContain("the SQLite library was not installed (offline)");
+	});
+
+	test("shows no stderr in the step detail when it holds no SQLite warning", async () => {
+		const { d } = withLayout({ tools: [] });
+		d.finishLayout = () => ({ status: 0, stderr: "unrelated\n" });
+		expect(await runUpdate({}, d)).toBe(0);
+		expect(d.lines[0]).toBe("✅ CLI and extension: dg 3.1.0 installed");
+	});
+
 	test("the default finishLayout runs the bin dir dg launcher with the hidden launchers step", () => {
 		const dgHome = join(home, "dg-home");
 		const bin = join(dgHome, "bin");

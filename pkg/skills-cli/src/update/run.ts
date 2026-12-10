@@ -13,6 +13,7 @@ import { DOCTOR_REGISTRY } from "../doctor/registry";
 import { cliLauncher } from "../doctor/probes";
 import { formatFailures, runDoctor, summarizeReport } from "../doctor/runner";
 import type { DoctorReport } from "../doctor/types";
+import { SQLITE_SKIPPED_PREFIX } from "../install/front-door";
 import { claudeConfigDir, type Runner, runSync } from "../install/recommended-plugins";
 import { isCliOnly } from "../utils/cli-only";
 import { compareVersions, listReleases, pickProgram, readCurrentVersion, readMarker } from "../utils/lib";
@@ -219,7 +220,7 @@ async function installStep(deps: UpdateDeps, version: string): Promise<StepResul
 				detail: `${firstLine(layout.stderr) || `launcher step exit ${layout.status ?? "signal"}`}; run dg install`,
 			};
 		const more = others.map((other) => `; run dg install ${other} to refresh the ${other} extension too`).join("");
-		const warning = firstLine(layout.stderr);
+		const warning = layout.stderr.split("\n").find((line) => line.startsWith(SQLITE_SKIPPED_PREFIX));
 		return { name, status: "ok", detail: `dg ${version} installed${warning ? `; ${warning}` : ""}${more}` };
 	} catch (error) {
 		return { name, status: "failed", detail: describeError(error) };

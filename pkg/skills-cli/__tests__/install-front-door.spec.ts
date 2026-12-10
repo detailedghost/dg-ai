@@ -3,7 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
 import { join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { finishLauncherLayout } from "../src/install/layout";
-import { installCompiled, repairSqliteLibrary, versionProgramPath, writeDgLink } from "../src/install/compiled";
+import { fetchMissingSqliteLibrary, installCompiled, placeSqliteLibrary, versionProgramPath, writeDgLink } from "../src/install/compiled";
 import { readCurrent } from "../src/install/current";
 import { patchAssetName } from "../src/install/patch";
 import { frontDoorAssetName, frontDoorRid, frontEnabled, installLayout, sqliteAssetName, sqliteLoadName } from "../src/install/front-door";
@@ -550,7 +550,18 @@ describe.skipIf(!POSIX)("the SQLite library beside the front door", () => {
 	});
 });
 
-describe.skipIf(!POSIX)("repairSqliteLibrary heals an install that an older updater left without its library", () => {
+const repairSqliteLibrary = async (
+	root: string,
+	version: string,
+	pick: Parameters<typeof fetchMissingSqliteLibrary>[2],
+	platform: NodeJS.Platform,
+	options: Parameters<typeof fetchMissingSqliteLibrary>[4],
+): Promise<void> => {
+	const bytes = await fetchMissingSqliteLibrary(root, version, pick, platform, options);
+	if (bytes) placeSqliteLibrary(root, version, bytes, platform);
+};
+
+describe.skipIf(!POSIX)("repairing the SQLite library heals an install that an older updater left without its library", () => {
 	const installWithoutLibrary = async (tree: Scratch, env: NodeJS.ProcessEnv): Promise<void> => {
 		await stderrOf(() => installCompiled(tree.root, serve("7.0.0").picked, "linux", { env }));
 		restore?.();
@@ -660,6 +671,34 @@ describe.skipIf(!POSIX)("repairSqliteLibrary heals an install that an older upda
 		expect(lines).toHaveLength(1);
 		expect(lines[0]).toContain("SQLite library was not installed (offline)");
 		expect(versionFiles(box.root, "7.0.0")).toEqual(["dg", "dg-core"]);
+	});
+});
+
+describe.skipIf(!POSIX)("a placed SQLite library is linked beside dg.exe on Windows in the same run", () => {
+	test("placing the library before the layout step lets writeDgLink link it", () => {
+		box = scratch("repair-windows");
+		const dir = join(box.root, "bin", "7.0.0");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "dg.exe"), "MZ front");
+		writeFileSync(join(dir, "dg-core.exe"), "MZ core");
+		const bin = join(box.directory, "bin");
+		placeSqliteLibrary(box.root, "7.0.0", new TextEncoder().encode("dll bytes"), "win32");
+		writeDgLink(bin, box.root, "7.0.0", "win32");
+
+		expect(read(join(bin, "e_sqlite3.dll"))).toBe("dll bytes");
+		expect(readdirSync(dir).sort()).toEqual(["dg-core.exe", "dg.exe", "e_sqlite3.dll"]);
+	});
+
+	test("placing again leaves an existing library alone", () => {
+		box = scratch("repair-place-twice");
+		const dir = join(box.root, "bin", "7.0.0");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "dg.exe"), "MZ front");
+		writeFileSync(join(dir, "dg-core.exe"), "MZ core");
+		writeFileSync(join(dir, "e_sqlite3.dll"), "first");
+		placeSqliteLibrary(box.root, "7.0.0", new TextEncoder().encode("second"), "win32");
+
+		expect(read(join(dir, "e_sqlite3.dll"))).toBe("first");
 	});
 });
 

@@ -238,6 +238,21 @@ globalThis.fetch = (async (input: unknown) => String(input) === "${RELEASE_BASE}
 		}
 	});
 
+	test("a release without a program asset for this platform warns instead of staying silent", async () => {
+		const w = world();
+		try {
+			const dir = seedFrontDoorInstall(w);
+			const { preload } = writeReleaseServer(w.directory, w.log, "7.0.0", { omit: ["program"] });
+			const result = await runCli(["bun", "--preload", preload, ENTRY, "install", "launchers"], frontEnv(w));
+
+			expect(result.code, result.stderr).toBe(0);
+			expect(result.stderr).toContain("SQLite library was not installed (v7.0.0 has no");
+			expect(readdirSync(dir).sort()).toEqual(["dg", "dg-core"]);
+		} finally {
+			w.cleanup();
+		}
+	});
+
 	test("a version with no matching release is skipped without a warning", async () => {
 		const w = world();
 		try {

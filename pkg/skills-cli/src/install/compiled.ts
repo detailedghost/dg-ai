@@ -164,19 +164,34 @@ async function addSqliteLibrary(dir: string, release: PickedProgram, platform: N
 const sqliteMissing = (root: string, version: string, platform: NodeJS.Platform): boolean =>
 	hasFrontDoor(root, version, platform) && !existsSync(join(dirname(versionProgramPath(root, version, platform)), sqliteLoadName(platform)));
 
-/** Fetches a missing SQLite library for an installed version; `pick` returns undefined for a version with no release, and a failure only warns. */
-export async function repairSqliteLibrary(
+/** Downloads the SQLite library of an installed version that lacks one, without touching disk; `pick` returns undefined for a version with no release, and a failure only warns. */
+export async function fetchMissingSqliteLibrary(
 	root: string,
 	version: string,
 	pick: () => Promise<PickedProgram | undefined>,
 	platform: NodeJS.Platform = process.platform,
 	options: InstallOptions = {},
-): Promise<void> {
-	if (!(options.front ?? frontEnabled(options.env)) || !sqliteMissing(root, version, platform)) return;
+): Promise<Uint8Array | undefined> {
+	if (!(options.front ?? frontEnabled(options.env)) || !sqliteMissing(root, version, platform)) return undefined;
 	try {
 		const release = await pick();
-		if (release) await addSqliteLibrary(dirname(versionProgramPath(root, version, platform)), release, platform, false);
+		return release ? await fetchSqliteLibrary(release) : undefined;
 	} catch (err) {
+		warnOnStderr(sqliteSkipped(err instanceof Error ? err.message : String(err)));
+		return undefined;
+	}
+}
+
+/** Writes a fetched SQLite library beside an installed version when it is still missing; call it under the install lock. */
+export function placeSqliteLibrary(root: string, version: string, bytes: Uint8Array, platform: NodeJS.Platform = process.platform): void {
+	if (!sqliteMissing(root, version, platform)) return;
+	const library = join(dirname(versionProgramPath(root, version, platform)), sqliteLoadName(platform));
+	const partial = `${library}.${process.pid}.tmp`;
+	try {
+		writeFileSync(partial, bytes, { mode: 0o644 });
+		renameSync(partial, library);
+	} catch (err) {
+		rmSync(partial, { force: true });
 		warnOnStderr(sqliteSkipped(err instanceof Error ? err.message : String(err)));
 	}
 }

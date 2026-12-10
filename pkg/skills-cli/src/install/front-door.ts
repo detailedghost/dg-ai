@@ -32,8 +32,10 @@ export const sqliteLoadName = (platform: NodeJS.Platform): string =>
 
 export const sqliteUnlisted = (release: PickedProgram): string => `v${release.version} ships no SQLite library`;
 
+export const SQLITE_SKIPPED_PREFIX = "dg: the SQLite library was not installed";
+
 export const sqliteSkipped = (reason: string): string =>
-	`dg: the SQLite library was not installed (${reason.split("\n")[0]}); the phone listener runs on Bun`;
+	`${SQLITE_SKIPPED_PREFIX} (${reason.split("\n")[0]}); the phone listener runs on Bun`;
 
 /** Where one version keeps its files: `dg` is what runs, `dgCore` is the Bun program (the same file as `dg` with the front door off). */
 export function installLayout({
