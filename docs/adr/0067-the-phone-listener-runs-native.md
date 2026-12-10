@@ -4,7 +4,7 @@ Status: Accepted (implemented in spec `031_native_phone_listener`)
 Date: 2026-12-08
 Topic: Platform
 
-Amended by: [ADR 0068](0068-the-native-phone-listener-runs-roster-exchange.md) (the roster-on fallback is gone).
+Amended by: [ADR 0069](0069-the-native-phone-listener-runs-roster-exchange.md) (the roster-on fallback is gone).
 Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is the first part of its stage 2).
 
 ## Context
@@ -60,10 +60,10 @@ Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is t
   Registering the command lazily did not lower the front door cost, because that cost comes from linking
   `Dg.Phone`. Only a separate listener executable would.
 - Every front door call pays about 1.2 ms and 3.7 MB more, hook runs included.
-- Roster-on installs, the default, keep the Bun listener until agent discovery moves. (Replaced by ADR 0068.)
+- Roster-on installs, the default, keep the Bun listener until agent discovery moves. (Replaced by ADR 0069.)
 - Every release install also downloads a 1.5 MB SQLite library, and `release-patches.yml` does not patch it.
 - A default install still runs the Bun listener, because roster exchange is on by default and agent discovery is not
-  ported. The native listener runs on a release install only when roster exchange is off. (Replaced by ADR 0068.)
+  ported. The native listener runs on a release install only when roster exchange is off. (Replaced by ADR 0069.)
 - Windows and macOS runs of the listener gate are new and have no history.
 
 ## Diagram
