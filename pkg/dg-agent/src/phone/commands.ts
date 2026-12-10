@@ -1153,14 +1153,17 @@ export async function phoneWatch(
 		deps.db.unreadFor(ext ?? null).map((row) => row.id),
 		opts.new === true,
 	);
-	const deadline = deps.now() + seconds;
+	// The bound counts time slept, not `deps.now()`: that clock is whole seconds, and re-reading it every
+	// 250 ms tick would end the watch up to a second early.
+	const boundMs = seconds * 1000;
+	let sleptMs = 0;
 	const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms));
 	let version = deps.db.dataVersion();
 	let fullGapMs = watchDelayMs(random);
 	let sinceFullMs = 0;
 	let read = true;
 	for (;;) {
-		const remainingMs = (deadline - deps.now()) * 1000;
+		const remainingMs = boundMs - sleptMs;
 		// A read-only check first, so a commit that stored no new row (a presence beat, a cache write) never takes the write lock.
 		if ((read || remainingMs <= 0) && deps.db.unreadFor(ext ?? null).some((row) => !skip?.has(row.id))) {
 			const printed = emitUnread(deps, ext, skip);
@@ -1169,6 +1172,7 @@ export async function phoneWatch(
 		if (remainingMs <= 0) return;
 		const waitMs = Math.min(WATCH_TICK_MS, remainingMs);
 		await sleep(waitMs);
+		sleptMs += waitMs;
 		sinceFullMs += waitMs;
 		const next = deps.db.dataVersion();
 		read = next !== version || sinceFullMs >= fullGapMs;

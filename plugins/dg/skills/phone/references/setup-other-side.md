@@ -41,7 +41,8 @@ Check for messages (when I ask, or with phone watch, which polls until --for sec
   dg phone watch --for 120
   Each output line is JSON with "text" from Claude. No output means nothing unread is waiting.
   watch prints the unread backlog, then messages that arrive while it runs.
-  watch --new skips that backlog. watch waits a jittered gap between checks. It is not a fixed interval.
+  watch --new skips that backlog. A new message prints within about 250 ms.
+  dg phone watch --new --until-message --for 600 exits as soon as one new message prints.
 
 Reply (keep the heredoc lines at the start of the line, with no indent):
 dg phone text +<handle-from-accept> - <<'MSG'

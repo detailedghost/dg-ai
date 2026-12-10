@@ -309,13 +309,14 @@ export type PublishOptions = {
 	reqTimeoutMs?: number;
 	/**
 	 * Return this many milliseconds after the first relay OK instead of waiting for the slowest relay.
-	 * Relays still silent then are reported unconfirmed (`timeout`) and get no REQ-by-id check.
+	 * Relays still silent then are reported unconfirmed (`grace`) and get no REQ-by-id check.
 	 * When no relay confirms, `publish` waits the full `confirmMs` as before.
 	 */
 	firstOkGraceMs?: number;
 	/**
 	 * With `firstOkGraceMs`, only an OK from one of these relays starts the grace window and skips the REQ-by-id check,
-	 * so a fast OK from our own relay cannot end the wait before a relay the recipient reads confirmed. Empty or absent: any relay.
+	 * so a fast OK from our own relay cannot end the wait before a relay the recipient reads confirmed.
+	 * Absent: any relay counts. Empty: no relay counts, so the send keeps the full wait and the REQ.
 	 */
 	firstOkFrom?: readonly string[];
 };
@@ -401,7 +402,7 @@ export async function publish(pool: PhonePool, relays: string[], event: NostrEve
 	const stop = graceMs === undefined ? undefined : new Promise<void>((resolve) => (stopWaiting = resolve));
 	const pending = pool.publish(relays, event).map((promise, index) => settleRelay(relays[index] ?? "", promise, confirmMs, stop));
 	const counts = (result: RelayResult): boolean =>
-		result.status === "ok" && (!opts.firstOkFrom || opts.firstOkFrom.length === 0 || opts.firstOkFrom.includes(result.relay));
+		result.status === "ok" && (opts.firstOkFrom === undefined || opts.firstOkFrom.includes(result.relay));
 	const settled = graceMs === undefined ? await Promise.all(pending) : await settleAfterFirstOk(pending, graceMs, stopWaiting, counts);
 	const early = graceMs !== undefined && settled.some(counts);
 	if (confirmById && !early) {

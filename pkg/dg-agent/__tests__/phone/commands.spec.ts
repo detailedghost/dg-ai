@@ -1430,6 +1430,23 @@ describe("watch", () => {
 		expect(gaps[1]).toBe(WATCH_MAX_DELAY_MS);
 	});
 
+	it("bounds --for by time slept, so a whole-second clock tick cannot end the watch early", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		let now = NOW;
+		const delays: number[] = [];
+		d.now = () => now;
+		d.sleep = async (ms) => {
+			delays.push(ms);
+			now += 1;
+		};
+
+		await phoneWatch({ for: "1" }, d, () => 0);
+
+		expect(delays.reduce((sum, ms) => sum + ms, 0)).toBe(1_000);
+	});
+
 	it("--until-message returns after the first check that printed a row", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);

@@ -159,6 +159,24 @@ describe("publish", () => {
 		expect(result.unconfirmed).toEqual([]);
 	});
 
+	it("with an empty firstOkFrom, no OK ends the wait early", async () => {
+		const alice = identity();
+		const bob = identity();
+		const queried: string[][] = [];
+		const pool = {
+			publish: (relays: string[]) => relays.map((relay) => (relay === RELAYS[0] ? Promise.resolve("") : new Promise<string>(() => undefined))),
+			querySync: async (relays: string[]) => {
+				queried.push(relays);
+				return [];
+			},
+		} as unknown as PhonePool;
+
+		const result = await publish(pool, RELAYS, wrap("hi", alice.sk, bob.pub), { confirmMs: 30, reqTimeoutMs: 10, firstOkGraceMs: 5, firstOkFrom: [] });
+
+		expect(result.results).toContainEqual({ relay: RELAYS[1], status: "unconfirmed", reason: "timeout" });
+		expect(queried).toEqual([[RELAYS[1]]]);
+	});
+
 	it("with firstOkGraceMs and no OK, waits the full window and still REQs each silent relay", async () => {
 		const alice = identity();
 		const bob = identity();
