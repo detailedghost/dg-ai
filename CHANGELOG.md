@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.12.2 (2026-12-10)
+
+### Fixes
+
+- perf(phone): wake watch on new rows and return text on the first relay OK ([#303](https://github.com/detailedghost/dg-ai/pull/303))
+
 ## v9.12.1 (2026-12-09)
 
 ### Fixes
