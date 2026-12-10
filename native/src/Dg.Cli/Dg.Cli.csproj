@@ -9,6 +9,9 @@
     <UseLdClassicXCodeLinker>false</UseLdClassicXCodeLinker>
   </PropertyGroup>
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Dg.Parity.Tests" />
   </ItemGroup>
   <ItemGroup>
