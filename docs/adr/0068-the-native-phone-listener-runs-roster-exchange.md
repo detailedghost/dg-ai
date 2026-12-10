@@ -35,6 +35,7 @@ Related: [ADR 0067](0067-the-phone-listener-runs-native.md) (this record replace
 - ISO 8601 times parse, and a time with no offset reads as local time. The legacy formats that `Date.parse`
   accepts, such as `Jan 1 2026`, do not parse. A file that carries one counts as having no time, which keeps it on
   the roster.
+- Discovery re-reads a file whose modification time is less than 2 seconds old. A deliberate time restore, such as `cp -p` or `rsync -t`, of a same-size rewrite can hide that change until the file next changes.
 - The native scan sorts directory entries by ordinal name. When a folder holds more than 200 files, the 200 it
   reads can differ from the 200 the Bun listener reads.
 - Discovery skips files whose size and modification time did not change since the last scan. With a 500 line Codex index, listener peak RSS is about 2.8 MB above the empty home case. The `listener` budget

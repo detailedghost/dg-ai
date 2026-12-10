@@ -13,9 +13,12 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
     private const long SessionFileBytes = 1_048_576;
     private const int IndexLines = 500;
     private const int WalkDepth = 4;
+    private const int TooManyOpenFiles = 24;
+    private const int TooManyOpenFilesSystem = 23;
     private const long FreshTicks = 2 * TimeSpan.TicksPerSecond;
 
     private readonly Lock _gate = new();
+    private int _reportedOpenError;
     private readonly FileCache<Found> _claude = new();
     private readonly FileCache<Found> _grok = new();
     private readonly FileCache<List<CodexRow>> _codex = new();
@@ -87,7 +90,7 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
                 return hit;
             var read = ReadBounded(path, maxBytes, info.Length);
             if (read.Text is null)
-                return null;
+                return read.Incomplete ? cache.Stale(path) : null;
             var value = parse(read.Text, state);
             if (read.Complete && !IsFresh(stamp))
                 cache.Keep(path, stamp, value);
@@ -548,13 +551,16 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
         return byId != 0 ? byId : left.Order.CompareTo(right.Order);
     }
 
-    private readonly record struct FileRead(string? Text, bool Complete);
+    private readonly record struct FileRead(string? Text, bool Complete, bool Incomplete = false);
 
-    private static FileRead ReadBounded(string path, long maxBytes, long expected)
+    private FileRead ReadBounded(string path, long maxBytes, long expected)
     {
-        using var handle = RegularFiles.OpenRead(path);
+        using var handle = RegularFiles.OpenRead(path, out var error);
         if (handle is null)
+        {
+            ReportOpenError(path, error);
             return new FileRead(null, false);
+        }
         var length = RandomAccess.GetLength(handle);
         if (length > maxBytes)
             return new FileRead(null, false);
@@ -567,9 +573,17 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
                 break;
             total += read;
         }
-        return total > maxBytes
-            ? new FileRead(null, false)
-            : new FileRead(JsRecord.Decode(buffer.AsSpan(0, total)), total == length && length == expected);
+        if (total != length)
+            return new FileRead(null, false, Incomplete: true);
+        return new FileRead(JsRecord.Decode(buffer.AsSpan(0, total)), length == expected);
+    }
+
+    private void ReportOpenError(string path, int error)
+    {
+        if (error is not (TooManyOpenFiles or TooManyOpenFilesSystem) || error == _reportedOpenError)
+            return;
+        _reportedOpenError = error;
+        options.Log?.Invoke($"phone: discovery could not open {path}: errno {error}");
     }
 
     private static long? Mtime(string path)

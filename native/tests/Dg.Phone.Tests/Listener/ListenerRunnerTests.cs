@@ -331,21 +331,32 @@ public sealed class ListenerRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task RunAsync_PushFailsTheSameWayEveryTick_LogsItOnce()
+    public async Task RunAsync_PushFailures_LogOncePerDistinctMessageAndAgainAfterASuccess()
     {
         using var rig = new ListenerRig(roster: true, hook: false) { EnsureKeyFailure = new IOException("store down") };
         rig.Discovery.Found.Add(new DiscoveredAgent("claude", "Ada", "ada", true));
         rig.Start_();
         await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
 
-        for (var tick = 1; tick <= 3; tick++)
+        async Task TickAsync()
         {
             var before = rig.Keys.LoadAllCalls;
             rig.Time.Advance(ListenerOptions.KeyWatchInterval);
             await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls >= before + 1);
         }
 
+        await TickAsync();
+        await TickAsync();
         Assert.Equal(1, rig.CountLogs(static line => line == "phone: roster push failed: store down"));
+        rig.EnsureKeyFailure = new IOException("other fault");
+        await TickAsync();
+        Assert.Equal(1, rig.CountLogs(static line => line == "phone: roster push failed: other fault"));
+        rig.EnsureKeyFailure = null;
+        await TickAsync();
+        rig.Discovery.Found.Add(new DiscoveredAgent("claude", "Bob", "bob", false));
+        rig.EnsureKeyFailure = new IOException("store down");
+        await TickAsync();
+        Assert.Equal(2, rig.CountLogs(static line => line == "phone: roster push failed: store down"));
         await rig.StopAsync();
     }
 }

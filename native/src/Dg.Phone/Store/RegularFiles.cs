@@ -38,27 +38,39 @@ internal static partial class RegularFiles
         }
     }
 
-    public static SafeFileHandle? OpenRead(string path)
+    public static SafeFileHandle? OpenRead(string path, out int error)
     {
-        if (OperatingSystem.IsWindows())
-            return new FileInfo(path).LinkTarget is null
+        error = 0;
+        var flags = OpenFlags(
+            OperatingSystem.IsMacOS(),
+            OperatingSystem.IsLinux(),
+            RuntimeInformation.ProcessArchitecture
+        );
+        if (flags is not { } value)
+        {
+            var info = new FileInfo(path);
+            return Is(info)
                 ? File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
                 : null;
-        var handle = Open(path, OpenFlags());
+        }
+        var handle = Open(path, value);
         if (handle.IsInvalid)
         {
+            error = Marshal.GetLastPInvokeError();
             handle.Dispose();
             return null;
         }
         return handle;
     }
 
-    private static int OpenFlags()
+    internal static int? OpenFlags(bool macOs, bool linux, Architecture architecture)
     {
-        if (OperatingSystem.IsMacOS())
+        if (macOs)
             return MacNonBlock | MacNoFollow | MacCloExec;
+        if (!linux)
+            return null;
         var noFollow =
-            RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.X86
+            architecture is Architecture.X64 or Architecture.X86
                 ? LinuxNoFollowX86
                 : LinuxNoFollowGeneric;
         return LinuxNonBlock | LinuxCloExec | noFollow;

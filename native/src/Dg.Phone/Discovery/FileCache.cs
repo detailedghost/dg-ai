@@ -22,6 +22,14 @@ internal sealed class FileCache<T>
         return false;
     }
 
+    public T? Stale(string path)
+    {
+        if (!_current.TryGetValue(path, out var hit))
+            return null;
+        _next[path] = hit;
+        return hit.Value;
+    }
+
     public void Keep(string path, FileStamp stamp, T? value) => _next[path] = new Entry(stamp, value);
 
     public void Commit() => (_current, _next) = (_next, _current);

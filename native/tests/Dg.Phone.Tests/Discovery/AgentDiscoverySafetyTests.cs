@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Dg.Phone.Discovery;
 using Dg.Phone.Store;
 
@@ -119,9 +120,11 @@ public sealed class AgentDiscoverySafetyTests : IDisposable
         var pipe = Path.Join(_root, "pipe.json");
         MakeFifo(pipe);
 
-        Assert.Null(RegularFiles.OpenRead(link));
-        using var opened = RegularFiles.OpenRead(pipe);
-        using var regular = RegularFiles.OpenRead(target);
+        Assert.Null(RegularFiles.OpenRead(link, out var linkError));
+        Assert.NotEqual(0, linkError);
+        using var opened = RegularFiles.OpenRead(pipe, out _);
+        Assert.NotNull(opened);
+        using var regular = RegularFiles.OpenRead(target, out _);
         Assert.NotNull(regular);
         Assert.Equal(2, RandomAccess.GetLength(regular));
     }
@@ -133,5 +136,58 @@ public sealed class AgentDiscoverySafetyTests : IDisposable
 
         Assert.Null(empty.Trimmed("name"));
         empty.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false, true, Architecture.X64, 0x20000 | 0x800 | 0x80000)]
+    [InlineData(false, true, Architecture.X86, 0x20000 | 0x800 | 0x80000)]
+    [InlineData(false, true, Architecture.Arm64, 0x8000 | 0x800 | 0x80000)]
+    [InlineData(false, true, Architecture.Arm, 0x8000 | 0x800 | 0x80000)]
+    [InlineData(false, true, Architecture.Ppc64le, 0x8000 | 0x800 | 0x80000)]
+    [InlineData(true, false, Architecture.Arm64, 0x4 | 0x100 | 0x1000000)]
+    [InlineData(true, false, Architecture.X64, 0x4 | 0x100 | 0x1000000)]
+    public void OpenFlags_KnownPlatforms_UseTheirOwnValues(bool macOs, bool linux, Architecture architecture, int expected)
+    {
+        Assert.Equal(expected, RegularFiles.OpenFlags(macOs, linux, architecture));
+    }
+
+    [Fact]
+    public void OpenFlags_OtherUnix_HasNoFlagsSoTheCallerFallsBack()
+    {
+        Assert.Null(RegularFiles.OpenFlags(false, false, Architecture.X64));
+    }
+
+    private sealed class FrozenTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Theory]
+    [InlineData(1, "name-two")]
+    [InlineData(10, "name-one")]
+    public void Discover_RestoredMtimeSameSizeRewrite_IsSeenOnlyInsideTheFreshWindow(int secondsAfterWrite, string expected)
+    {
+        var sessions = Path.Join(_root, "home", ".claude", "sessions");
+        Directory.CreateDirectory(sessions);
+        var file = Path.Join(sessions, "a.json");
+        var written = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+        File.WriteAllText(file, """{"id":"a","name":"name-one"}""");
+        File.SetLastWriteTimeUtc(file, written);
+        var discovery = new AgentDiscovery(
+            new AgentDiscoveryOptions
+            {
+                Env = new Dictionary<string, string?>(),
+                Home = Path.Join(_root, "home"),
+                SessionsDir = Path.Join(_root, "sessions"),
+                DaemonDb = Path.Join(_root, "daemon.db"),
+                Cwd = _root,
+                Time = new FrozenTime(new DateTimeOffset(written.AddSeconds(secondsAfterWrite))),
+            }
+        );
+        Assert.Equal(["name-one"], discovery.Discover().Select(static a => a.Handle));
+        File.WriteAllText(file, """{"id":"a","name":"name-two"}""");
+        File.SetLastWriteTimeUtc(file, written);
+
+        Assert.Equal([expected], discovery.Discover().Select(static a => a.Handle));
     }
 }

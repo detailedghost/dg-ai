@@ -44,6 +44,10 @@ public sealed class PhoneListenCommand(string version) : ICommand
             return ExitCodes.NotNative;
         var seams = DgPathSeams.Current(env);
         var session = new SessionCredentialClient(paths, env);
+        Action<string>? debug = NodeDebug.Enabled(env.GetValueOrDefault("NODE_DEBUG"), DebugSection)
+            ? static line =>
+                OutputWriter.Err.WriteLine(NodeDebug.Line(DebugSection, Environment.ProcessId, line))
+            : null;
         var options = new ListenerOptions
         {
             Paths = paths,
@@ -66,6 +70,7 @@ public sealed class PhoneListenCommand(string version) : ICommand
                     DaemonDb = paths.DbPath,
                     Cwd = Directory.GetCurrentDirectory(),
                     Time = TimeProvider.System,
+                    Log = debug,
                 }
             ),
             EnsureKey = new KeyEnsurer(
@@ -74,12 +79,7 @@ public sealed class PhoneListenCommand(string version) : ICommand
                 new SessionKeyVault(session),
                 static line => OutputWriter.Err.WriteLine(line)
             ).EnsureAsync,
-            Debug = NodeDebug.Enabled(env.GetValueOrDefault("NODE_DEBUG"), DebugSection)
-                ? static line =>
-                    OutputWriter.Err.WriteLine(
-                        NodeDebug.Line(DebugSection, Environment.ProcessId, line)
-                    )
-                : null,
+            Debug = debug,
         };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var signals = new Signals(stop);

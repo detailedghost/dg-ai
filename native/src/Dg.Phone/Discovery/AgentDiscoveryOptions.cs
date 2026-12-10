@@ -15,4 +15,6 @@ public sealed record AgentDiscoveryOptions
     public required TimeProvider Time { get; init; }
 
     public string? SessionId { get; init; }
+
+    public Action<string>? Log { get; init; }
 }
