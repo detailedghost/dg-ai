@@ -454,20 +454,22 @@ export async function fanoutThread(input: {
 		{ kind: input.kind ?? CHAT_MESSAGE_KIND, content: input.text, created_at: input.createdAt, tags },
 		input.sk,
 	);
-	const members: MemberReport[] = [];
-	for (const recipient of input.recipients) {
-		const report = await sendWrap(input, rumor, recipient).catch(
-			(err: unknown): RelayReport => ({ ok: [], unconfirmed: [], failed: [{ relay: "", reason: err instanceof Error ? err.message : String(err) }] }),
-		);
-		members.push({
-			handle: recipient.handle,
-			npub: recipient.npub,
-			self: recipient.self,
-			relays_ok: report.ok,
-			relays_unconfirmed: report.unconfirmed,
-			relays_failed: report.failed,
-		});
-	}
+	// Members are sent in parallel, so a room waits for its slowest member once, not once per member. Order follows `recipients`.
+	const members = await Promise.all(
+		input.recipients.map(async (recipient): Promise<MemberReport> => {
+			const report = await sendWrap(input, rumor, recipient).catch(
+				(err: unknown): RelayReport => ({ ok: [], unconfirmed: [], failed: [{ relay: "", reason: err instanceof Error ? err.message : String(err) }] }),
+			);
+			return {
+				handle: recipient.handle,
+				npub: recipient.npub,
+				self: recipient.self,
+				relays_ok: report.ok,
+				relays_unconfirmed: report.unconfirmed,
+				relays_failed: report.failed,
+			};
+		}),
+	);
 	return { rumorId: rumor.id, members };
 }
 

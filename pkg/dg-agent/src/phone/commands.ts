@@ -24,7 +24,7 @@ import { assertNotBlocked } from "@dg/common/node/layout";
 import type { Command } from "commander";
 import { type AcceptOpts, resolveAcceptHandle, signingKeyForAccept } from "./accept-name";
 import { decodeCard, encodeCard, isCardRelays, MAX_CARD_RELAYS, NO_EXPIRY, SECRET_BYTES } from "./card";
-import { ACK_TAG, type ControlRumor, npubOf, PHI_TAG, type PhonePool, PRESENCE_KIND, type PublishReport, publish, RECEIPT_KIND, ring, shouldSaveOutgoing, subscribe, wrap, wrapTagged } from "./chat";
+import { ACK_TAG, type ControlRumor, FIRST_OK_GRACE_MS, npubOf, PHI_TAG, type PhonePool, PRESENCE_KIND, type PublishReport, publish, RECEIPT_KIND, ring, shouldSaveOutgoing, subscribe, wrap, wrapTagged } from "./chat";
 import {
 	INBOX_RELAY_CACHE_SECONDS,
 	createPhonePool,
@@ -836,7 +836,7 @@ async function phoneSayThread(
 				relaysUsed.push(...outgoing.queried, ...outgoing.relays);
 				return outgoing.relays;
 			},
-			publishTo: (relays, event) => publish(pool, relays, event, { confirmMs: confirmMsFor(deps) }),
+			publishTo: (relays, event) => publish(pool, relays, event, { confirmMs: confirmMsFor(deps), firstOkGraceMs: FIRST_OK_GRACE_MS }),
 		}).catch((err: unknown) => {
 			unstage?.();
 			throw err;
@@ -903,7 +903,7 @@ export async function phoneSay(handleArg: string, textArg: string | undefined, d
 			const outgoing = await outgoingRelays(deps, pool, contact.relays, contact.npub);
 			relays = outgoing.relays;
 			queried = outgoing.queried;
-			report = await publish(pool, relays, event, { confirmMs: confirmMsFor(deps) });
+			report = await publish(pool, relays, event, { confirmMs: confirmMsFor(deps), firstOkGraceMs: FIRST_OK_GRACE_MS });
 			if (!shouldSaveOutgoing(report)) throw new DgCliError(rejectedSend("message", report));
 		} catch (err) {
 			unstage?.();
@@ -1097,11 +1097,13 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 	if (!ext) printWaiting(deps);
 }
 
-function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): void {
+function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): number {
 	const self = selfNames(deps);
-	for (const row of deps.db.takeUnreadFor(ext ?? null, skip)) {
+	const rows = deps.db.takeUnreadFor(ext ?? null, skip);
+	for (const row of rows) {
 		emitStored(deps, row, self, { direction: false, read: false, meta: false });
 	}
+	return rows.length;
 }
 
 export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string } = {}): Promise<void> {
@@ -1111,7 +1113,9 @@ export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string } = {}
 	if (!ext) printWaiting(deps);
 }
 
-/** Lower and upper bounds of the gap between `watch` checks. The gap is chosen inside this range, never a fixed interval. */
+/** Gap between cheap `watch` checks. Each tick reads SQLite's `data_version` and reads rows only when the listener committed. */
+export const WATCH_TICK_MS = 250;
+/** Lower and upper bounds of the gap between full `watch` reads, which run even when `data_version` did not change. The gap is jittered. */
 export const WATCH_MIN_DELAY_MS = 2_000;
 export const WATCH_MAX_DELAY_MS = 8_000;
 
@@ -1120,10 +1124,12 @@ export function watchDelayMs(random: () => number): number {
 	return WATCH_MIN_DELAY_MS + Math.floor(random() * (span + 1));
 }
 
-/** Prints unread voicemail until `for` seconds have passed, sleeping a jittered gap between checks.
- * The backlog is printed unless `--new` is set, so a message that arrived between two polls is not skipped. */
+/** Prints unread voicemail until `for` seconds have passed. Every {@link WATCH_TICK_MS} it checks `data_version` and reads new rows
+ * as soon as the listener commits; a full read also runs on a jittered gap and once more at the bound.
+ * The backlog is printed unless `--new` is set, so a message that arrived between two checks is not skipped.
+ * `--until-message` returns as soon as one check printed at least one row. */
 export async function phoneWatch(
-	opts: { for?: string; new?: boolean; as?: string },
+	opts: { for?: string; new?: boolean; as?: string; untilMessage?: boolean },
 	deps: PhoneDeps,
 	random: () => number = Math.random,
 ): Promise<void> {
@@ -1139,11 +1145,27 @@ export async function phoneWatch(
 	);
 	const deadline = deps.now() + seconds;
 	const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms));
+	let version = deps.db.dataVersion();
+	let fullGapMs = watchDelayMs(random);
+	let sinceFullMs = 0;
+	let read = true;
 	for (;;) {
-		emitUnread(deps, ext, skip);
 		const remainingMs = (deadline - deps.now()) * 1000;
+		if (read || remainingMs <= 0) {
+			const printed = emitUnread(deps, ext, skip);
+			if (opts.untilMessage === true && printed > 0) return;
+		}
 		if (remainingMs <= 0) return;
-		await sleep(Math.min(watchDelayMs(random), remainingMs));
+		const waitMs = Math.min(WATCH_TICK_MS, remainingMs);
+		await sleep(waitMs);
+		sinceFullMs += waitMs;
+		const next = deps.db.dataVersion();
+		read = next !== version || sinceFullMs >= fullGapMs;
+		version = next;
+		if (sinceFullMs >= fullGapMs) {
+			sinceFullMs = 0;
+			fullGapMs = watchDelayMs(random);
+		}
 	}
 }
 

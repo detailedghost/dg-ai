@@ -282,6 +282,8 @@ export function unwrapIncoming(event: NostrEvent, keys: KeyEntry[], gate: Gate, 
 const DEFAULT_PUBLISH_CONFIRM_MS = 10_000;
 /** REQ-by-id wait for a relay that did not OK in time. Capped by the confirm window. */
 export const DEFAULT_PUBLISH_REQ_MS = 2_000;
+/** How long `text` keeps listening for other relays after the first OK. A relay still silent then is reported unconfirmed. */
+export const FIRST_OK_GRACE_MS = 750;
 
 export type RelayResult =
 	| { relay: string; status: "ok" }
@@ -305,6 +307,12 @@ export type PublishOptions = {
 	confirmById?: boolean;
 	/** Bound for that REQ. Defaults to the shorter of {@link DEFAULT_PUBLISH_REQ_MS} and `confirmMs`. */
 	reqTimeoutMs?: number;
+	/**
+	 * Return this many milliseconds after the first relay OK instead of waiting for the slowest relay.
+	 * Relays still silent then are reported unconfirmed (`timeout`) and get no REQ-by-id check.
+	 * When no relay confirms, `publish` waits the full `confirmMs` as before.
+	 */
+	firstOkGraceMs?: number;
 };
 
 const RELAY_REASON_LIMIT = 200;
@@ -338,7 +346,7 @@ function reportFrom(results: RelayResult[]): PublishReport {
 	};
 }
 
-async function settleRelay(relay: string, promise: Promise<string>, confirmMs: number): Promise<RelayResult> {
+async function settleRelay(relay: string, promise: Promise<string>, confirmMs: number, stop?: Promise<void>): Promise<RelayResult> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const outcome = await Promise.race([
 		promise.then(
@@ -348,6 +356,7 @@ async function settleRelay(relay: string, promise: Promise<string>, confirmMs: n
 		new Promise<{ kind: "timeout" }>((resolve) => {
 			timer = setTimeout(() => resolve({ kind: "timeout" }), confirmMs);
 		}),
+		...(stop ? [stop.then(() => ({ kind: "timeout" as const }))] : []),
 	]).finally(() => clearTimeout(timer));
 	if (outcome.kind === "ok") return { relay, status: "ok" };
 	if (outcome.kind === "timeout" || isTimeoutReason(outcome.reason)) return { relay, status: "unconfirmed", reason: "timeout" };
@@ -381,8 +390,13 @@ export async function publish(pool: PhonePool, relays: string[], event: NostrEve
 	const confirmById = opts.confirmById ?? true;
 	const reqTimeoutMs = opts.reqTimeoutMs ?? Math.min(DEFAULT_PUBLISH_REQ_MS, confirmMs);
 	await pool.armPublishTimeout?.(relays, confirmMs);
-	const settled = await Promise.all(pool.publish(relays, event).map((promise, index) => settleRelay(relays[index] ?? "", promise, confirmMs)));
-	if (confirmById) {
+	const graceMs = opts.firstOkGraceMs;
+	let stopWaiting: () => void = () => undefined;
+	const stop = graceMs === undefined ? undefined : new Promise<void>((resolve) => (stopWaiting = resolve));
+	const pending = pool.publish(relays, event).map((promise, index) => settleRelay(relays[index] ?? "", promise, confirmMs, stop));
+	const settled = graceMs === undefined ? await Promise.all(pending) : await settleAfterFirstOk(pending, graceMs, stopWaiting);
+	const early = graceMs !== undefined && settled.some((result) => result.status === "ok");
+	if (confirmById && !early) {
 		await Promise.all(
 			settled.map(async (result, index) => {
 				if (result.status !== "unconfirmed") return;
@@ -393,6 +407,23 @@ export async function publish(pool: PhonePool, relays: string[], event: NostrEve
 		);
 	}
 	return reportFrom(settled);
+}
+
+/**
+ * Resolves when every relay settled, or `graceMs` after the first OK, whichever is first.
+ * At that point `stopWaiting` settles the rest as unconfirmed and clears their timers, so no timer outlives the send.
+ */
+async function settleAfterFirstOk(pending: Promise<RelayResult>[], graceMs: number, stopWaiting: () => void): Promise<RelayResult[]> {
+	const all = Promise.all(pending);
+	const firstOk = new Promise<void>((resolve) => {
+		for (const result of pending) void result.then((settled) => settled.status === "ok" && resolve());
+	});
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const grace = firstOk.then(() => new Promise<void>((resolve) => (timer = setTimeout(resolve, graceMs))));
+	await Promise.race([all, grace]);
+	clearTimeout(timer);
+	stopWaiting();
+	return all;
 }
 
 /** True when at least one relay did not explicitly reject. An empty target list does not count. */

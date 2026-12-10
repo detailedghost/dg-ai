@@ -25,6 +25,7 @@ import {
 	phoneWatch,
 	type PhoneDeps,
 	registerPhoneCommands,
+	WATCH_TICK_MS,
 } from "../../src/phone/commands";
 import { OUTBOX_DIR, PhoneDb } from "../../src/phone/db";
 import { MAX_IMAGE_BYTES } from "../../src/phone/image";
@@ -1353,8 +1354,7 @@ describe("watch", () => {
 		await phoneWatch({ for: "10" }, d, () => randoms.shift() ?? 0);
 
 		expect(delays.length).toBeGreaterThan(1);
-		expect(delays[0]).not.toBe(delays[1]);
-		expect(delays.every((delay) => delay >= 1_000 && delay <= 8_000)).toBe(true);
+		expect(delays.every((delay) => delay === WATCH_TICK_MS)).toBe(true);
 		expect((lines() as { text?: string }[]).some((row) => row.text === "between-checks")).toBe(true);
 		expect(now).toBeGreaterThanOrEqual(NOW + 10);
 	});
@@ -1375,6 +1375,60 @@ describe("watch", () => {
 		await phoneWatch({ for: "5" }, d, () => 0);
 
 		expect((lines() as { text?: string }[]).some((row) => row.text === "at-the-bound")).toBe(true);
+	});
+
+	it("reads within one tick when another connection commits, without waiting for the full-read gap", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		const listener = PhoneDb.open(d.paths, () => NOW);
+		let now = NOW;
+		let ticks = 0;
+		d.now = () => now;
+		d.sleep = async () => {
+			ticks += 1;
+			if (ticks === 2) listener.addMessage({ id: "live", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "live-row", call: 0 });
+			if (ticks % 4 === 0) now += 1;
+		};
+		try {
+			await phoneWatch({ for: "3", untilMessage: true }, d, () => 0.999);
+		} finally {
+			listener.close();
+		}
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["live-row"]);
+		expect(ticks).toBe(2);
+		expect(d.db.unreadMessages()).toEqual([]);
+	});
+
+	it("--until-message returns after the first check that printed a row", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		d.db.addMessage({ id: "waiting", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "backlog", call: 0 });
+		out = [];
+		const delays: number[] = [];
+		d.sleep = async (ms) => void delays.push(ms);
+
+		await phoneWatch({ for: "60", untilMessage: true }, d, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["backlog"]);
+		expect(delays).toEqual([]);
+	});
+
+	it("--until-message keeps watching until the bound when nothing arrives", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		let now = NOW;
+		d.now = () => now;
+		d.sleep = async (ms) => {
+			now += Math.ceil(ms / 1000);
+		};
+
+		await phoneWatch({ for: "2", untilMessage: true }, d, () => 0);
+
+		expect(lines()).toEqual([]);
+		expect(now).toBeGreaterThanOrEqual(NOW + 2);
 	});
 
 	it("rejects a non-positive --for", async () => {

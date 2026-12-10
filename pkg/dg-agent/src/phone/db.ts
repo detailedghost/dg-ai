@@ -954,6 +954,11 @@ export class PhoneDb {
 			.all() as MessageRow[];
 	}
 
+	/** SQLite's `data_version`: it changes when another connection, such as the listener, commits. Cheap enough to read every tick. */
+	dataVersion(): number {
+		return (this.db.query("PRAGMA data_version").get() as { data_version: number }).data_version;
+	}
+
 	markRead(ids: string[]): void {
 		this.transaction(() => {
 			const mark = this.db.query("UPDATE messages SET read_at = $now WHERE id = $id");

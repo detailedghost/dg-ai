@@ -289,11 +289,12 @@ function attachPhoneVerbs(group: Command, load: PhoneLoader, getSession: () => s
 
 	group
 		.command("watch")
-		.description("print unread messages until --for seconds elapse, waiting a jittered gap between checks")
+		.description("print unread messages until --for seconds elapse; new rows print within about 250 ms of the listener storing them")
 		.option("--for <seconds>", "seconds to keep checking", String(WATCH_DEFAULT_FOR_S))
 		.option("--new", "print only messages that arrive after watch starts; the default also prints the unread backlog")
+		.option("--until-message", "exit as soon as at least one message was printed")
 		.option("--as <ext>", "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)")
-		.action(async (opts: { for?: string; new?: boolean; as?: string }) => {
+		.action(async (opts: { for?: string; new?: boolean; as?: string; untilMessage?: boolean }) => {
 			const phone = await load();
 			await phone.phoneWatch(opts, phone.deps(getSession()));
 		});
