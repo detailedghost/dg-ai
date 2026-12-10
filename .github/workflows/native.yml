@@ -95,6 +95,17 @@ jobs:
           done
           exit "$failed"
 
+      - name: Check that the gen0 budget cap reaches the NativeAOT build
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          set -euo pipefail
+          items="$(dotnet msbuild native/src/Dg.Cli/Dg.Cli.csproj -p:Configuration=Release -p:RuntimeIdentifier="$RID" -getItem:RuntimeHostConfigurationOption)"
+          if ! printf '%s' "$items" | tr -d '[:space:]' | grep -q '"Identity":"System.GC.Gen0MaxBudget","Value":"1048576"'; then
+            echo "::error::System.GC.Gen0MaxBudget=1048576 is missing from Dg.Cli.csproj. The native listener needs it to stay near 30 MB."
+            exit 1
+          fi
+
       - name: Publish the NativeAOT binary with AOT and trim warnings as errors
         run: >
           dotnet publish native/src/Dg.Cli
