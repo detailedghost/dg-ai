@@ -29,7 +29,7 @@ import {
 	WATCH_MIN_DELAY_MS,
 	WATCH_TICK_MS,
 } from "../../src/phone/commands";
-import { OUTBOX_DIR, PhoneDb } from "../../src/phone/db";
+import { OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb } from "../../src/phone/db";
 import { MAX_IMAGE_BYTES } from "../../src/phone/image";
 import { keyPeriod, storeVaultItem, VAULT_TTL_SECONDS, vaultKeyName } from "../../src/phone/vault";
 import { createFakeCredentials, type FakeCredentials } from "./fake-vault";
@@ -1439,12 +1439,45 @@ describe("watch", () => {
 		d.now = () => now;
 		d.sleep = async (ms) => {
 			delays.push(ms);
-			now += 1;
+			if (delays.length % 4 === 1) now += 1;
 		};
 
 		await phoneWatch({ for: "1" }, d, () => 0);
 
 		expect(delays.reduce((sum, ms) => sum + ms, 0)).toBe(1_000);
+	});
+
+	it("stops at the wall clock when the machine slept through the bound", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		let now = NOW;
+		const delays: number[] = [];
+		d.now = () => now;
+		d.sleep = async (ms) => {
+			delays.push(ms);
+			now += 3_600;
+		};
+
+		await phoneWatch({ for: "120" }, d, () => 0);
+
+		expect(delays).toEqual([WATCH_TICK_MS]);
+	});
+
+	it("--until-message prints a local phone notice but keeps waiting for a peer", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		d.db.addMessage({ id: "notice", direction: "in", ts: NOW, sender: PHONE_SYSTEM_SENDER, contact: PHONE_SYSTEM_SENDER, text: "local-notice", call: 0 });
+		out = [];
+		let ticks = 0;
+		d.sleep = async () => {
+			ticks += 1;
+			if (ticks === 3) d.db.addMessage({ id: "peer", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "from-peer", call: 0 });
+		};
+
+		await phoneWatch({ for: "60", untilMessage: true }, d, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["local-notice", "from-peer"]);
 	});
 
 	it("--until-message returns after the first check that printed a row", async () => {

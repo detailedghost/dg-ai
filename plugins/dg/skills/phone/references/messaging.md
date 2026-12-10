@@ -56,7 +56,7 @@ then is unconfirmed. Up to 4 group members are sent at the same time. With no OK
 to 10 seconds. `DG_PHONE_PUBLISH_CONFIRM_MS`, or the setting
 `publish_confirm_ms`, changes it. Values below 5000 are raised to 5000, and
 values above 60000 are lowered to 60000. The environment variable wins. A
-relay that times out with no OK anywhere is checked by event id, and the outgoing row is saved
+relay that times out with no OK from a relay the recipient reads is checked by event id, and the outgoing row is saved
 unless every relay explicitly rejected the send.
 
 A message to an npub the recipient has since rotated stays sealed to the old

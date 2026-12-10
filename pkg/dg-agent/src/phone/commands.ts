@@ -1107,13 +1107,13 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 	if (!ext) printWaiting(deps);
 }
 
-function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): number {
+function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): MessageRow[] {
 	const self = selfNames(deps);
 	const rows = deps.db.takeUnreadFor(ext ?? null, skip);
 	for (const row of rows) {
 		emitStored(deps, row, self, { direction: false, read: false, meta: false });
 	}
-	return rows.length;
+	return rows;
 }
 
 export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string } = {}): Promise<void> {
@@ -1154,8 +1154,10 @@ export async function phoneWatch(
 		opts.new === true,
 	);
 	// The bound counts time slept, not `deps.now()`: that clock is whole seconds, and re-reading it every
-	// 250 ms tick would end the watch up to a second early.
+	// 250 ms tick would end the watch up to a second early. The wall clock still caps it, one second late at most,
+	// so a suspended machine or slow reads cannot stretch the watch.
 	const boundMs = seconds * 1000;
+	const wallDeadline = deps.now() + Math.ceil(seconds) + 1;
 	let sleptMs = 0;
 	const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms));
 	let version = deps.db.dataVersion();
@@ -1163,11 +1165,12 @@ export async function phoneWatch(
 	let sinceFullMs = 0;
 	let read = true;
 	for (;;) {
-		const remainingMs = boundMs - sleptMs;
+		const remainingMs = Math.min(boundMs - sleptMs, (wallDeadline - deps.now()) * 1000);
 		// A read-only check first, so a commit that stored no new row (a presence beat, a cache write) never takes the write lock.
 		if ((read || remainingMs <= 0) && deps.db.unreadFor(ext ?? null).some((row) => !skip?.has(row.id))) {
 			const printed = emitUnread(deps, ext, skip);
-			if (opts.untilMessage === true && printed > 0) return;
+			// A local notice from sender `phone` prints but does not count as the message being waited for.
+			if (opts.untilMessage === true && printed.some((row) => row.sender !== PHONE_SYSTEM_SENDER)) return;
 		}
 		if (remainingMs <= 0) return;
 		const waitMs = Math.min(WATCH_TICK_MS, remainingMs);
