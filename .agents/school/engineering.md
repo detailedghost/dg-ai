@@ -31,3 +31,4 @@
 - [2026-12-10] A tool call that carries a ` ` style escape in a heredoc can turn it into the literal character. Check C# and TS sources with `grep -nP '[^\x00-\x7F]'` and write such characters as `\uXXXX`.
 - [2026-12-10] Native listener discovery reads the user's HOME. Tests and scripts that start the listener must set HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and GROK_HOME to a temp dir and drop CLAUDE_*, CODEX_THREAD_ID and GROK_* variables.
 - [2026-12-10] A forced full GC saved only 0.6 MB of listener RSS with a 500 line Codex index, so the cost is not garbage. Measure listener RSS with a populated HOME and an idle wait past the 5 s watch tick; the empty-home gate misses discovery.
+- [2026-12-10] The 1.5 s idle listener gate cannot see heap growth; `listener-loaded` (TLS, 3 relays, 28 keys, 200 messages, 60 s) can. The native GC caps gen0 at 1 MiB in Dg.Cli.csproj, which took it from 34 to 29 MB.

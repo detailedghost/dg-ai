@@ -1,9 +1,12 @@
+import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { generateSecretKey, nip19 } from "nostr-tools";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
+import { wrapTagged } from "../pkg/dg-agent/src/phone/chat";
 import { PhoneDb } from "../pkg/dg-agent/src/phone/db";
 import { markKeyInStore } from "../pkg/dg-agent/src/phone/keys";
+import { addContact } from "../pkg/dg-agent/src/phone/store";
 
 export type ListenerSample = { peak: number | undefined; readyMs: number };
 export type ListenerMeasurement = { peakRssBytes?: number; p50Ms: number };
@@ -32,24 +35,38 @@ const READY_TIMEOUT_MS = 15_000;
 const KEY_ID = "default";
 const GRANTED = ["phone-friend", "phone-vault"];
 
-type Stub = { port: number; requests: () => number; stop: () => void };
+export type StubOptions = {
+	tls?: { cert: string; key: string };
+	secrets?: ReadonlyMap<string, string>;
+	backlog?: readonly unknown[];
+};
 
-export function startStub(nsec: string): Stub {
+type Stub = { port: number; requests: () => number; push: (events: readonly unknown[]) => void; stop: () => void };
+type Subscription = { socket: Bun.ServerWebSocket<undefined>; id: string };
+
+export function startStub(nsec: string, options: StubOptions = {}): Stub {
 	let requests = 0;
+	const subscriptions = new Set<Subscription>();
 	const server = Bun.serve<undefined>({
 		port: 0,
 		hostname: "127.0.0.1",
+		...(options.tls ? { tls: { cert: Bun.file(options.tls.cert), key: Bun.file(options.tls.key) } } : {}),
 		fetch(request, srv) {
 			if (srv.upgrade(request)) return undefined;
 			return new Response("upgrade required", { status: 426 });
 		},
 		websocket: {
+			close(ws) {
+				for (const subscription of subscriptions) if (subscription.socket === ws) subscriptions.delete(subscription);
+			},
 			message(ws, raw) {
 				const text = typeof raw === "string" ? raw : Buffer.from(raw).toString("utf8");
 				const parsed = JSON.parse(text) as unknown;
 				if (Array.isArray(parsed)) {
 					if (parsed[0] === "REQ") {
 						requests++;
+						subscriptions.add({ socket: ws, id: parsed[1] as string });
+						for (const event of options.backlog ?? []) ws.send(JSON.stringify(["EVENT", parsed[1], event]));
 						ws.send(JSON.stringify(["EOSE", parsed[1]]));
 					} else if (parsed[0] === "EVENT") {
 						ws.send(JSON.stringify(["OK", (parsed[1] as { id: string }).id, true, ""]));
@@ -58,7 +75,8 @@ export function startStub(nsec: string): Stub {
 				}
 				const frame = parsed as { type: string; requestId: string; operation: string; name?: string };
 				if (frame.type !== "cli-credentials-request") return;
-				const value = frame.operation === "get" && frame.name?.startsWith("phone-friend/") ? { value: nsec } : null;
+				const stored = frame.name?.startsWith("phone-friend/") ? (options.secrets?.get(frame.name) ?? nsec) : undefined;
+				const value = frame.operation === "get" && stored !== undefined ? { value: stored } : null;
 				ws.send(
 					JSON.stringify({
 						type: "cli-credentials-result",
@@ -70,7 +88,15 @@ export function startStub(nsec: string): Stub {
 			},
 		},
 	});
-	return { port: server.port as number, requests: () => requests, stop: () => void server.stop(true) };
+	return {
+		port: server.port as number,
+		requests: () => requests,
+		push(events) {
+			for (const subscription of subscriptions)
+				for (const event of events) subscription.socket.send(JSON.stringify(["EVENT", subscription.id, event]));
+		},
+		stop: () => void server.stop(true),
+	};
 }
 
 export function seedListenerHome(env: Record<string, string>, relayUrl: string, secret: Uint8Array): void {
@@ -163,6 +189,150 @@ export async function measureListener(options: ListenerOptions): Promise<Listene
 	const peaks = samples.flatMap((s) => (s.peak === undefined ? [] : [s.peak]));
 	return {
 		...(peaks.length > 0 ? { peakRssBytes: median(peaks) } : {}),
+		p50Ms: Math.round(median(samples.map((s) => s.readyMs)) * 100) / 100,
+	};
+}
+
+export type LoadedOptions = Omit<ListenerOptions, "idleMs"> & {
+	relays: number;
+	keys: number;
+	senders: number;
+	backlog: number;
+	live: number;
+	holdMs: number;
+};
+
+export const LOADED_DEFAULTS = { relays: 3, keys: 28, senders: 5, backlog: 100, live: 100, holdMs: 60_000 } as const;
+
+export function makeRelayCert(dir: string): { cert: string; key: string } | undefined {
+	mkdirSync(dir, { recursive: true });
+	const cert = join(dir, "cert.pem");
+	const key = join(dir, "key.pem");
+	const made = spawnSync("openssl", [
+		"req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key, "-out", cert,
+		"-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+	]);
+	return made.status === 0 ? { cert, key } : undefined;
+}
+
+export type LoadedHome = { secrets: Map<string, string>; wraps: (count: number, from: number) => unknown[] };
+
+export function seedLoadedHome(
+	env: Record<string, string>,
+	relayUrls: string[],
+	counts: { keys: number; senders: number },
+): LoadedHome {
+	const paths = resolveDgPaths({ env });
+	mkdirSync(paths.phoneRoot, { recursive: true });
+	const secrets = new Map<string, string>();
+	const senders = Array.from({ length: counts.senders }, () => generateSecretKey());
+	const numberSecret = generateSecretKey();
+	const db = PhoneDb.open(paths, NOW);
+	try {
+		db.set("roster", false);
+		db.set("number_key", KEY_ID);
+		db.set("relays", relayUrls);
+		for (let i = 0; i < counts.keys; i++) {
+			const id = i === 0 ? KEY_ID : `extra-${i}`;
+			const secret = i === 0 ? numberSecret : generateSecretKey();
+			markKeyInStore(db, id, secret);
+			secrets.set(`phone-friend/${id}/nostr-key`, nip19.nsecEncode(secret));
+		}
+		senders.forEach((secret, index) =>
+			addContact(db, {
+				npub: nip19.npubEncode(getPublicKey(secret)),
+				handle: `sender-${index}`,
+				relays: relayUrls,
+				keyId: KEY_ID,
+				addedAt: NOW(),
+				via: "accept",
+			}),
+		);
+	} finally {
+		db.close();
+	}
+	mkdirSync(paths.grantsDir, { recursive: true });
+	for (const prefix of GRANTED) writeFileSync(join(paths.grantsDir, `${prefix}.token`), "ram-gate-token\n", { mode: 0o600 });
+	const recipient = getPublicKey(numberSecret);
+	return {
+		secrets,
+		wraps: (count, from) =>
+			Array.from({ length: count }, (_, i) =>
+				wrapTagged(
+					{ content: `message ${from + i}: ${"a realistic line of chat text. ".repeat(1 + ((from + i) % 6))}`, tags: [] },
+					senders[i % senders.length] as Uint8Array,
+					recipient,
+				),
+			),
+	};
+}
+
+async function onceLoaded(options: LoadedOptions, tls: { cert: string; key: string }): Promise<ListenerSample | undefined> {
+	const backlog: unknown[] = [];
+	const relays = Array.from({ length: options.relays }, () => startStub("", { tls, backlog }));
+	let daemon: Stub | undefined;
+	try {
+		const env = { ...options.env, DG_PHONE_NATIVE: "1", SSL_CERT_FILE: tls.cert };
+		const home = seedLoadedHome(
+			env,
+			relays.map((relay) => `wss://127.0.0.1:${relay.port}`),
+			options,
+		);
+		backlog.push(...home.wraps(options.backlog, 0));
+		daemon = startStub("", { secrets: home.secrets });
+		writeDaemonHandle(env, daemon.port);
+		const paths = resolveDgPaths({ env });
+		const pidFile = join(paths.phoneRoot, "listener.pid");
+		const started = performance.now();
+		const child = Bun.spawn([options.helper as string, options.bin, "agent", "phone", "listen"], {
+			cwd: options.root,
+			env,
+			stdin: "ignore",
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const reported = new Response(child.stderr).text();
+		const ready = await waitFor(() => existsSync(pidFile) && relays.every((relay) => relay.requests() >= 2), READY_TIMEOUT_MS);
+		const readyMs = performance.now() - started;
+		if (!ready) {
+			child.kill("SIGKILL");
+			await child.exited;
+			console.error(`the loaded listener never became ready: ${await reported}`);
+			return undefined;
+		}
+		const live = home.wraps(options.live, options.backlog);
+		for (const relay of relays) relay.push(live);
+		await Bun.sleep(options.holdMs);
+		const pid = (JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number }).pid;
+		process.kill(pid, "SIGTERM");
+		await child.exited;
+		const stderr = await reported;
+		const line = new RegExp(`^${options.marker} (\\d+) (\\d+) (\\d+)$`, "m").exec(stderr);
+		if (!line || Number(line[1]) !== 0) {
+			console.error(`the loaded listener did not stop cleanly: ${stderr}`);
+			return undefined;
+		}
+		return { peak: Number(line[2]) * options.rssUnitBytes, readyMs };
+	} finally {
+		for (const relay of relays) relay.stop();
+		daemon?.stop();
+	}
+}
+
+export async function measureLoadedListener(options: LoadedOptions): Promise<ListenerMeasurement | undefined> {
+	const tls = makeRelayCert(join(options.root, "loaded-tls"));
+	if (!tls || !options.helper) return undefined;
+	const samples: ListenerSample[] = [];
+	for (let i = 0; i < options.runs; i++) {
+		const sample = await onceLoaded(
+			{ ...options, env: { ...options.env, DG_HOME: join(options.root, `loaded-${i}`) } },
+			tls,
+		);
+		if (!sample) return undefined;
+		samples.push(sample);
+	}
+	return {
+		peakRssBytes: median(samples.map((s) => s.peak as number)),
 		p50Ms: Math.round(median(samples.map((s) => s.readyMs)) * 100) / 100,
 	};
 }
