@@ -136,6 +136,8 @@ internal sealed class ListenerRig : IDisposable
 
     public FakePool Pool { get; } = new();
 
+    public FakeDiscovery Discovery { get; } = new();
+
     public FakeVault Vault { get; } = new();
 
     public FakeWormhole Fake { get; } = new();
@@ -172,6 +174,12 @@ internal sealed class ListenerRig : IDisposable
             Liveness = new LivenessOptions { Random = () => 0 },
             Presence = new PresenceGap { Random = () => 0 },
             Log = WriteLog,
+            Discovery = Discovery,
+            EnsureKey = (id, _) =>
+            {
+                Keys.Set(id, Person.New().Secret);
+                return ValueTask.CompletedTask;
+            },
             LockSeams = Seams,
         };
 

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
 using Dg.Core.Paths;
+using Dg.Phone.Discovery;
 using Dg.Phone.Hook;
 using Dg.Phone.Keys;
 using Dg.Phone.Receive;
@@ -14,6 +15,8 @@ namespace Dg.Phone.Listener;
 
 public sealed class PhoneListenCommand(string version) : ICommand
 {
+    private const string DebugSection = "dg-phone";
+
     public string Name => "agent phone listen";
 
     public async ValueTask<int> RunAsync(ReadOnlyMemory<string> args, CancellationToken ct)
@@ -39,6 +42,8 @@ public sealed class PhoneListenCommand(string version) : ICommand
         var keys = new KeyStore(db, new GrantCredentialStore(paths));
         if (!await NumberKeyReadableAsync(keys, ct))
             return ExitCodes.NotNative;
+        var seams = DgPathSeams.Current(env);
+        var session = new SessionCredentialClient(paths, env);
         var options = new ListenerOptions
         {
             Paths = paths,
@@ -50,8 +55,31 @@ public sealed class PhoneListenCommand(string version) : ICommand
             CreatePool = static () => new RelayPool(TimeProvider.System),
             Hook = parsed.Hook,
             VaultGrant = new GrantCredentialStore(paths, null, VaultNames.GrantPrefix),
-            VaultSession = new SessionCredentialClient(paths, env),
+            VaultSession = session,
             ConfirmEnv = env.GetValueOrDefault(PublishConfirm.EnvName),
+            Discovery = new AgentDiscovery(
+                new AgentDiscoveryOptions
+                {
+                    Env = env,
+                    Home = seams.HomeDir,
+                    SessionsDir = paths.SessionsDir,
+                    DaemonDb = paths.DbPath,
+                    Cwd = Directory.GetCurrentDirectory(),
+                    Time = TimeProvider.System,
+                }
+            ),
+            EnsureKey = new KeyEnsurer(
+                db,
+                keys,
+                new SessionKeyVault(session),
+                static line => OutputWriter.Err.WriteLine(line)
+            ).EnsureAsync,
+            Debug = NodeDebug.Enabled(env.GetValueOrDefault("NODE_DEBUG"), DebugSection)
+                ? static line =>
+                    OutputWriter.Err.WriteLine(
+                        NodeDebug.Line(DebugSection, Environment.ProcessId, line)
+                    )
+                : null,
         };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var signals = new Signals(stop);
@@ -101,8 +129,6 @@ public sealed class PhoneListenCommand(string version) : ICommand
     internal static bool Eligible(PhoneDb db, DgPaths paths)
     {
         if (PidFile.LivePid(paths) is { } running && running != Environment.ProcessId)
-            return false;
-        if (PhoneStore.ReadRosterOn(db))
             return false;
         return db.GetJson("number_key") is not null
             && PhoneStore.NumberKeyId(db) is { } id

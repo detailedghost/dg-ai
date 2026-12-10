@@ -194,6 +194,9 @@ public sealed class ListenerRunner(ListenerOptions options)
                     CreatePool = _o.CreatePool,
                     ConfirmEnv = _o.ConfirmEnv,
                     WriteErr = _log,
+                    Discovery = _o.Discovery,
+                    EnsureKey = _o.EnsureKey,
+                    Debug = _o.Debug,
                 }
             );
             _pipeline = new InboxPipeline(

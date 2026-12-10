@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dg.Phone.Listener;
 using Dg.Phone.Nostr;
+using Dg.Phone.Receive;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Receive;
 using Dg.Phone.Tests.Store;
@@ -282,5 +283,48 @@ public sealed class ListenerRunnerTests : IDisposable
 
         Assert.Single(Directory.GetFiles(Path.Join(_rig.Paths.PhoneRoot, "vault")));
         Assert.DoesNotContain("blood pressure", string.Join('\n', _rig.HookCommand.Payloads));
+    }
+
+    private static List<NostrEvent> RosterWraps(ListenerRig rig) =>
+        [.. rig.Pool.Events.Where(static wrap => wrap.Kind == NostrKinds.GiftWrap)];
+
+    [Fact]
+    public async Task RunAsync_RosterOnAndANewLocalAgent_PushesAnUpdateToThePairedMachineAfterTheQuietPeriod()
+    {
+        using var rig = new ListenerRig(roster: true, hook: false);
+        rig.Discovery.Found.Add(new DiscoveredAgent("claude", "Ada", "ada", true));
+        rig.Start_();
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
+
+        rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await rig.WaitUntilAsync(() => RosterWraps(rig).Count > 0);
+
+        var wrap = Assert.Single(RosterWraps(rig));
+        var opened = Nip59.Unwrap(wrap, [rig.Peer.Key()]);
+        Assert.Equal(NostrKinds.Roster, opened.Rumor!.Kind);
+        Assert.Equal("update", opened.Rumor.Tags.First(tag => tag[0] == RosterDocument.IntentTag)[1]);
+        var body = RosterDocument.Parse(opened.Rumor.Tags.First(tag => tag[0] == RosterDocument.BodyTag)[1])!;
+        Assert.Equal(["ada"], body.Select(agent => agent.Handle));
+        Assert.Equal("claude", body[0].Runtime);
+        Assert.Equal(1, rig.Count("SELECT COUNT(*) AS n FROM identities"));
+        await rig.StopAsync();
+    }
+
+    [Fact]
+    public async Task RunAsync_RosterOff_SendsNoRosterAndMakesNoIdentity()
+    {
+        using var rig = new ListenerRig(roster: false, hook: false);
+        rig.Discovery.Found.Add(new DiscoveredAgent("claude", "Ada", "ada", true));
+        rig.Start_();
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
+
+        rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        Assert.Empty(RosterWraps(rig));
+        Assert.Equal(0, rig.Count("SELECT COUNT(*) AS n FROM identities"));
+        await rig.StopAsync();
     }
 }
