@@ -67,8 +67,8 @@ prints one summary line on stderr. Errors are one line on stderr.
   The listener runs a tick only when the state file has at least one entry.
 - **No listener.** Run `dg track tick` from cron or a systemd timer, or add `dg job add --every 5m -- dg track tick` (the daemon
   job model of [ADR 0049](0049-jobs.md)). Any of these is safe at any frequency, because each entry has a due time.
-- **Due check.** Each entry is fetched at most once per 200 s, which sits below the 225 s lower jitter bound. A caller that fires every minute still
-  fetches about every 200 to 300 s, and jitter never makes a pass skip an entry.
+- **Due check.** Each entry is fetched at most once per 220 s, which sits 5 s below the 225 s lower jitter bound. A caller that fires every minute
+  still fetches no more often than every 220 s, and jitter never makes a pass skip an entry.
 - **Watchdog.** A box watchdog reports `track-stale` when `last_tick_at` is more than 30 minutes old and the file has entries. A
   missing or empty file is not stale.
 - **Trade-off against a separate timer.** The listener already runs all day, so no new unit is installed, and a person who set up the
@@ -222,7 +222,7 @@ phone handle needs no forwarder. The phone message is the wake.
   each redirect, so a hostname that resolves to one is refused too.
 - Response size is capped. A parser reads known keys and ignores the rest. Incident titles and messages are data: they go into
   notification text and never into a command, a path or a prompt. Text longer than 500 characters is cut.
-- Request pacing: a 300 s minimum `interval_s`, the 200 s due check, jitter, and at most one in-flight fetch per host.
+- Request pacing: a 300 s minimum `interval_s`, the 220 s due check, jitter, and at most one in-flight fetch per host.
   A 429 or `Retry-After` backs the host off for that long and counts as a failure.
 - A subscriber extension must match the phone name rule `^[a-z0-9][a-z0-9-]{0,31}$`.
 - The `User-Agent` is `dg-track/<version>`, with no hostname or user name.
@@ -320,7 +320,7 @@ sequenceDiagram
    Do we ship a static service list, scrape `https://health.aws.amazon.com/health/status`, or accept any `<service>-<region>` the user
    types and warn when it has never been seen?
 5. **Storm cap.** After how many messages in one tick (suggested: 5) should a subscriber get one summary instead?
-6. **Jitter and the 5 minute minimum.** With ±25% jitter the nominal gap is 225 to 375 s. Is a 200 s due floor acceptable, or must no
+6. **Jitter and the 5 minute minimum.** With ±25% jitter the nominal gap is 225 to 375 s. Is a 220 s due floor acceptable, or must no
    gap fall under 300 s, which would make the jitter 0 to +25%?
 7. **status.io codes.** Are codes 200 to 600 as documented? A recorded incident fixture is needed before the adapter ships.
 8. **Recovery confirm.** Should a recovery need the same 2 ticks as an outage, or be sent on the first `operational` observation?
