@@ -6,7 +6,7 @@ public sealed class ReceiveParityTests
 {
     private const string File = ReceiveScenarios.File;
 
-    public static TheoryData<string> Scenarios => PhoneFixtures.RowNames(File, "scenarios");
+    public static TheoryData<string> Scenarios => ReceiveScenarios.WithoutRoster();
 
     [Theory]
     [MemberData(nameof(Scenarios))]

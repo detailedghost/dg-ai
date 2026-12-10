@@ -13,6 +13,18 @@ internal static class ReceiveScenarios
 
     private static readonly string[] LoggedPrefixes = ["phone: dropped", "phone: held group"];
 
+    public static TheoryData<string> WithoutRoster()
+    {
+        var names = new TheoryData<string>();
+        using var document = PhoneFixtures.Load(File);
+        foreach (var scenario in document.RootElement.GetProperty("scenarios").EnumerateArray())
+        {
+            if (scenario.GetProperty("setup").GetProperty("roster").ValueKind == JsonValueKind.Null)
+                names.Add(scenario.Text("name"));
+        }
+        return names;
+    }
+
     public static Dictionary<string, (Person Person, string Name)> Parties(JsonElement scenario) =>
         scenario
             .GetProperty("parties")
@@ -76,7 +88,8 @@ internal static class ReceiveScenarios
     {
         foreach (var key in setup.GetProperty("keys").EnumerateArray())
             PhoneDbHarness.SeedKey(db, key.GetString()!);
-        db.SetJson("roster", "false");
+        if (setup.GetProperty("roster").ValueKind == JsonValueKind.Null)
+            db.SetJson("roster", "false");
         db.SetJson("files", setup.GetProperty("files").GetBoolean() ? "true" : "false");
         foreach (var contact in setup.GetProperty("contacts").EnumerateArray())
             PhoneStore.AddContact(
@@ -154,9 +167,10 @@ internal static class ReceiveScenarios
         Dictionary<string, (Person Person, string Name)> parties
     )
     {
-        SortedDictionary<string, (string To, int Kind, bool Busy, List<string> Ids)> grouped = new(
-            StringComparer.Ordinal
-        );
+        SortedDictionary<
+            string,
+            (string To, int Kind, bool Busy, List<string> Ids, string? Intent, List<string> Bodies)
+        > grouped = new(StringComparer.Ordinal);
         foreach (var wrap in sent)
         {
             var to = wrap.Tags.First(tag => tag[0] == "p")[1];
@@ -174,16 +188,24 @@ internal static class ReceiveScenarios
             )
                 continue;
             var busy = opened.Tags.Any(tag => tag[0] == NostrTags.Busy && tag[1] == "1");
-            var key = $"{recipient.Name}|{opened.Kind}|{busy}";
+            var intent =
+                opened.Kind == NostrKinds.Roster
+                    ? opened.Tags.FirstOrDefault(tag => tag[0] == RosterDocument.IntentTag)?[1]
+                    : null;
+            var key = $"{recipient.Name}|{opened.Kind}|{busy}|{intent}";
             if (!grouped.TryGetValue(key, out var entry))
-                entry = (recipient.Name, opened.Kind, busy, []);
+                entry = (recipient.Name, opened.Kind, busy, [], intent, []);
             entry.Ids.AddRange(opened.Tags.Where(tag => tag[0] == "e").Select(tag => tag[1]));
+            if (intent is not null)
+                entry.Bodies.Add(
+                    opened.Tags.FirstOrDefault(tag => tag[0] == RosterDocument.BodyTag)?[1] ?? ""
+                );
             grouped[key] = entry;
         }
         JsonArray result = [];
         foreach (
             var entry in grouped.Values.OrderBy(
-                e => $"{e.To}{e.Kind}{e.Busy.ToString().ToLowerInvariant()}",
+                e => $"{e.To}{e.Kind}{e.Busy.ToString().ToLowerInvariant()}{e.Intent}",
                 StringComparer.Ordinal
             )
         )
@@ -191,16 +213,22 @@ internal static class ReceiveScenarios
             JsonArray ids = [];
             foreach (var id in entry.Ids.Order(StringComparer.Ordinal))
                 ids.Add((JsonNode?)JsonValue.Create(id));
-            result.Add(
-                (JsonNode?)
-                    new JsonObject
-                    {
-                        ["to"] = entry.To,
-                        ["kind"] = entry.Kind,
-                        ["busy"] = entry.Busy,
-                        ["ids"] = ids,
-                    }
-            );
+            var send = new JsonObject
+            {
+                ["to"] = entry.To,
+                ["kind"] = entry.Kind,
+                ["busy"] = entry.Busy,
+                ["ids"] = ids,
+            };
+            if (entry.Intent is not null)
+            {
+                JsonArray bodies = [];
+                foreach (var body in entry.Bodies.Order(StringComparer.Ordinal))
+                    bodies.Add((JsonNode?)JsonValue.Create(body));
+                send["intent"] = entry.Intent;
+                send["bodies"] = bodies;
+            }
+            result.Add((JsonNode?)send);
         }
         return result;
     }

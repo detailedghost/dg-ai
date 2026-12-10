@@ -1,6 +1,9 @@
+using System.Text.Json;
+using Dg.Phone.Discovery;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Files;
 using Dg.Phone.Tests.Receive;
+using Dg.Phone.Tests.Store;
 
 namespace Dg.Phone.Tests.Listener;
 
@@ -19,7 +22,9 @@ public sealed class ListenerParityTests
         var me = Person.Of(scenario.Bytes("me"));
         var parties = ReceiveScenarios.Parties(scenario);
         var setup = scenario.GetProperty("setup");
+        var roster = setup.GetProperty("roster");
         using var rig = new ListenerRig(
+            roster: roster.ValueKind != JsonValueKind.Null,
             hook: false,
             vaultKeys: false,
             me: me,
@@ -29,6 +34,7 @@ public sealed class ListenerParityTests
         foreach (var key in setup.GetProperty("keys").EnumerateArray())
             rig.Keys.Set(key.GetString()!, Person.New().Secret);
         ReceiveScenarios.Seed(rig.Db, scenario.Text("relay"), ListenerRig.Start, me, setup, parties["alice"].Person);
+        using var home = roster.ValueKind == JsonValueKind.Null ? null : SeedRoster(rig, roster);
         if (setup.GetProperty("files").GetBoolean())
             rig.Fake.Receive = FakeReceiveMode.Hang;
         var epochBefore = PhoneStore.ReadAdmissionEpoch(rig.Db);
@@ -56,6 +62,8 @@ public sealed class ListenerParityTests
             ReceiveScenarios.ExpectedTables(expected, settings: true).ToJsonString(),
             ReceiveScenarios.ActualTables(rig.Db, settings: true).ToJsonString()
         );
+        if (expected.TryGetProperty("rosterTables", out var rosterTables))
+            ReceiveScenarios.AssertSame(rosterTables.GetRawText(), TableDump.Roster(rig.Db).ToJsonString());
         Assert.Equal(
             expected.GetProperty("epochDelta").GetInt64(),
             PhoneStore.ReadAdmissionEpoch(rig.Db) - epochBefore
@@ -70,6 +78,44 @@ public sealed class ListenerParityTests
                 .SendsOf(rig.Pool.Events.Where(wrap => !incoming.Contains(wrap.Id!)), parties)
                 .ToJsonString()
         );
+    }
+
+    private static TempHome SeedRoster(ListenerRig rig, JsonElement roster)
+    {
+        var home = new TempHome();
+        Dictionary<string, string?> env = new(StringComparer.Ordinal);
+        foreach (var agent in roster.GetProperty("agents").EnumerateArray())
+        {
+            var keyId = agent.Text("keyId");
+            PhoneDbHarness.SeedKey(rig.Db, keyId, ListenerRig.Start);
+            rig.Keys.Set(keyId, agent.Bytes("secret"));
+            rig.Db.PutIdentity(agent.Text("handle"), keyId, agent.Text("runtime"));
+            var sessions = Path.Join(home.Path, ".claude", "sessions");
+            Directory.CreateDirectory(sessions);
+            var file = Path.Join(sessions, $"{agent.Text("sessionId")}.json");
+            System.IO.File.WriteAllText(file, $$"""{"id":"{{agent.Text("sessionId")}}","name":"{{agent.Text("handle")}}"}""");
+            System.IO.File.SetLastWriteTimeUtc(file, DateTimeOffset.FromUnixTimeSeconds(roster.GetProperty("now").GetInt64() - 60).UtcDateTime);
+            env.TryAdd("CLAUDE_CODE_SESSION_ID", agent.Text("sessionId"));
+        }
+        rig.DiscoveryOverride = new AgentDiscovery(
+            new AgentDiscoveryOptions
+            {
+                Env = env,
+                Home = home.Path,
+                SessionsDir = Path.Join(home.Path, "no-sessions"),
+                DaemonDb = Path.Join(home.Path, "no-daemon.db"),
+                Cwd = home.Path,
+                Time = rig.Time,
+            }
+        );
+        return home;
+    }
+
+    private sealed class TempHome : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("dg-roster-home-").FullName;
+
+        public void Dispose() => Directory.Delete(Path, recursive: true);
     }
 
     private static async Task QuietAsync(ListenerRig rig, int polls)

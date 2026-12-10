@@ -138,6 +138,8 @@ internal sealed class ListenerRig : IDisposable
 
     public FakeDiscovery Discovery { get; } = new();
 
+    public IAgentDiscovery? DiscoveryOverride { get; set; }
+
     public FakeVault Vault { get; } = new();
 
     public FakeWormhole Fake { get; } = new();
@@ -174,7 +176,7 @@ internal sealed class ListenerRig : IDisposable
             Liveness = new LivenessOptions { Random = () => 0 },
             Presence = new PresenceGap { Random = () => 0 },
             Log = WriteLog,
-            Discovery = Discovery,
+            Discovery = DiscoveryOverride ?? Discovery,
             EnsureKey = (id, _) =>
             {
                 Keys.Set(id, Person.New().Secret);
