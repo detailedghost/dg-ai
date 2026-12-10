@@ -70,7 +70,8 @@ describe.skipIf(process.platform === "win32")("one self-update from a 6.x launch
 	afterEach(() => w.cleanup());
 
 	test("the install launchers step that a 6.2 to 6.4 update runs through the old dg-skills launcher lands the compiled dg", async () => {
-		const result = await runCli([join(w.bin, "dg-skills"), "install", "launchers"], installEnv(w.home));
+		const result = await runCli([join(w.bin, "dg-skills"), "install", "launchers"], { ...installEnv(w.home), DG_JIT: "1" });
+		expect(fetchedUrls(w.log).some((url) => url.includes("/releases?"))).toBe(true);
 
 		expect(result.code, result.stderr).toBe(0);
 		expect(result.stderr).not.toContain("finishing the upgrade");
@@ -78,7 +79,8 @@ describe.skipIf(process.platform === "win32")("one self-update from a 6.x launch
 	});
 
 	test("after a 6.0 or 6.1 update, the next command through an old launcher finishes the layout and keeps stdout clean", async () => {
-		const result = await runCli([join(w.bin, "dg"), "stash", "--help"], installEnv(w.home));
+		const result = await runCli([join(w.bin, "dg"), "stash", "--help"], { ...installEnv(w.home), DG_JIT: "1" });
+		expect(fetchedUrls(w.log).some((url) => url.includes("/releases?"))).toBe(true);
 
 		expect(result.code, result.stderr).toBe(0);
 		expect(result.stderr).toContain("dg: finishing the upgrade: installing the compiled dg and removing the old launchers");
