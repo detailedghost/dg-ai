@@ -8,6 +8,7 @@ import {
 	fetchNew,
 	type Gate,
 	LOOKBACK_SECONDS,
+	type PhonePool,
 	pickKey,
 	PROBE_TOPIC,
 	publish,
@@ -94,6 +95,105 @@ describe("publish", () => {
 		expect(result.ok).toEqual([RELAYS[1]]);
 		expect(result.unconfirmed).toEqual([]);
 		expect(result.failed).toEqual([{ relay: RELAYS[0], reason: `${RELAYS[0]} refused` }]);
+	});
+
+	it("with firstOkGraceMs, returns shortly after the first OK and reports silent relays unconfirmed without a REQ", async () => {
+		const alice = identity();
+		const bob = identity();
+		let queries = 0;
+		const silent = new Promise<string>(() => undefined);
+		const pool = {
+			publish: (relays: string[]) => relays.map((relay) => (relay === RELAYS[0] ? Promise.resolve("") : silent)),
+			querySync: async () => {
+				queries += 1;
+				return [];
+			},
+		} as unknown as PhonePool;
+		const started = Date.now();
+
+		const result = await publish(pool, RELAYS, wrap("hi", alice.sk, bob.pub), { confirmMs: 10_000, firstOkGraceMs: 20 });
+
+		expect(Date.now() - started).toBeLessThan(2_000);
+		expect(result.ok).toEqual([RELAYS[0]]);
+		expect(result.unconfirmed).toEqual([RELAYS[1]]);
+		expect(result.results).toContainEqual({ relay: RELAYS[1], status: "unconfirmed", reason: "grace" });
+		expect(result.failed).toEqual([]);
+		expect(queries).toBe(0);
+	});
+
+	it("with firstOkFrom, an OK from a relay the recipient does not read does not end the wait", async () => {
+		const alice = identity();
+		const bob = identity();
+		const queried: string[][] = [];
+		const pool = {
+			publish: (relays: string[]) => relays.map((relay) => (relay === RELAYS[0] ? Promise.resolve("") : new Promise<string>(() => undefined))),
+			querySync: async (relays: string[]) => {
+				queried.push(relays);
+				return [];
+			},
+		} as unknown as PhonePool;
+
+		const result = await publish(pool, RELAYS, wrap("hi", alice.sk, bob.pub), {
+			confirmMs: 30,
+			reqTimeoutMs: 10,
+			firstOkGraceMs: 5,
+			firstOkFrom: [RELAYS[1] as string],
+		});
+
+		expect(result.ok).toEqual([RELAYS[0]]);
+		expect(result.results).toContainEqual({ relay: RELAYS[1], status: "unconfirmed", reason: "timeout" });
+		expect(queried).toEqual([[RELAYS[1]]]);
+	});
+
+	it("with firstOkGraceMs, still keeps a relay that confirms inside the grace window", async () => {
+		const alice = identity();
+		const bob = identity();
+		const pool = {
+			publish: (relays: string[]) => relays.map((relay) => (relay === RELAYS[0] ? Promise.resolve("") : Bun.sleep(5).then(() => ""))),
+			querySync: async () => [],
+		} as unknown as PhonePool;
+
+		const result = await publish(pool, RELAYS, wrap("hi", alice.sk, bob.pub), { confirmMs: 10_000, firstOkGraceMs: 500 });
+
+		expect(result.ok).toEqual(RELAYS);
+		expect(result.unconfirmed).toEqual([]);
+	});
+
+	it("with an empty firstOkFrom, no OK ends the wait early", async () => {
+		const alice = identity();
+		const bob = identity();
+		const queried: string[][] = [];
+		const pool = {
+			publish: (relays: string[]) => relays.map((relay) => (relay === RELAYS[0] ? Promise.resolve("") : new Promise<string>(() => undefined))),
+			querySync: async (relays: string[]) => {
+				queried.push(relays);
+				return [];
+			},
+		} as unknown as PhonePool;
+
+		const result = await publish(pool, RELAYS, wrap("hi", alice.sk, bob.pub), { confirmMs: 30, reqTimeoutMs: 10, firstOkGraceMs: 5, firstOkFrom: [] });
+
+		expect(result.results).toContainEqual({ relay: RELAYS[1], status: "unconfirmed", reason: "timeout" });
+		expect(queried).toEqual([[RELAYS[1]]]);
+	});
+
+	it("with firstOkGraceMs and no OK, waits the full window and still REQs each silent relay", async () => {
+		const alice = identity();
+		const bob = identity();
+		const queried: string[][] = [];
+		const pool = {
+			publish: (relays: string[]) => relays.map(() => new Promise<string>(() => undefined)),
+			querySync: async (relays: string[]) => {
+				queried.push(relays);
+				return [];
+			},
+		} as unknown as PhonePool;
+
+		const result = await publish(pool, RELAYS, wrap("hi", alice.sk, bob.pub), { confirmMs: 30, reqTimeoutMs: 10, firstOkGraceMs: 5 });
+
+		expect(result.ok).toEqual([]);
+		expect(result.unconfirmed).toEqual(RELAYS);
+		expect(queried).toEqual(RELAYS.map((relay) => [relay]));
 	});
 
 	it("returns an empty list when every relay refuses", async () => {

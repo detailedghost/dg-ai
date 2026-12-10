@@ -6,6 +6,7 @@ import {
 	behindHandles,
 	classifyThreadRumor,
 	dedupeHandle,
+	FANOUT_CONCURRENCY,
 	fanoutThread,
 	formatBehind,
 	hasInvalidPTag,
@@ -303,6 +304,65 @@ describe("fanoutThread", () => {
 		expect(delivered.members.map((member) => member.handle)).toEqual(["+b", "+c", "+a"]);
 		expect(threadSendSucceeded(delivered.members)).toBe(true);
 		expect(new Set(published.map((item) => item.relays[0])).size).toBe(3);
+	});
+
+	it("publishes to every member at once instead of waiting for each member in turn", async () => {
+		const alice = person();
+		const bob = person();
+		const cara = person();
+		let started = 0;
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		const sending = fanoutThread({
+			sk: alice.sk,
+			text: "hello room",
+			createdAt: 50,
+			subject: "ops",
+			fallbackSubject: "ops",
+			recipients: [
+				{ handle: "+b", npub: bob.npub, pub: bob.pub, self: false },
+				{ handle: "+c", npub: cara.npub, pub: cara.pub, self: false },
+				{ handle: "+a", npub: alice.npub, pub: alice.pub, self: true },
+			],
+			relaysFor: async (recipient) => [`wss://${recipient.handle.slice(1)}.example`],
+			publishTo: async (relays) => {
+				started += 1;
+				await gate;
+				return { ok: relays, unconfirmed: [], failed: [] };
+			},
+		});
+		await Bun.sleep(0);
+
+		expect(started).toBe(3);
+		release();
+		const delivered = await sending;
+		expect(delivered.members.map((member) => member.handle)).toEqual(["+b", "+c", "+a"]);
+	});
+
+	it("sends at most FANOUT_CONCURRENCY members at once and keeps member order", async () => {
+		const alice = person();
+		const people = Array.from({ length: FANOUT_CONCURRENCY + 2 }, () => person());
+		let inFlight = 0;
+		let peak = 0;
+		const delivered = await fanoutThread({
+			sk: alice.sk,
+			text: "hello room",
+			createdAt: 50,
+			subject: "ops",
+			fallbackSubject: "ops",
+			recipients: people.map((p, index) => ({ handle: `+m${index}`, npub: p.npub, pub: p.pub, self: false })),
+			relaysFor: async (recipient) => [`wss://${recipient.handle.slice(1)}.example`],
+			publishTo: async (relays) => {
+				inFlight += 1;
+				peak = Math.max(peak, inFlight);
+				await Bun.sleep(2);
+				inFlight -= 1;
+				return { ok: relays, unconfirmed: [], failed: [] };
+			},
+		});
+
+		expect(peak).toBe(FANOUT_CONCURRENCY);
+		expect(delivered.members.map((member) => member.handle)).toEqual(people.map((_, index) => `+m${index}`));
 	});
 
 	it("seals the same rumor id for every recipient and omits our pubkey from the p tags", async () => {

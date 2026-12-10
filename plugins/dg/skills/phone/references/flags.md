@@ -20,6 +20,7 @@
 | `--meta` | none | On `messages`, print metadata only and omit message text. | off |
 | `--for <seconds>` | none | Seconds `watch` keeps checking unread messages. | `120` |
 | `--new` | none | On `watch`, skip the unread backlog and print only messages that arrive after it starts. | off |
+| `--until-message` | none | On `watch`, exit as soon as one check printed a message from a peer. A local `phone` notice does not end it. | off |
 | `--on-message <exe> [args...]` | none | Command `open` runs for each delivered message, saved for next time; stdin carries the message JSON. | none (messages wait for `unread`/`messages`) |
 | `--on-message-timeout <seconds>` | none | Seconds before a running `--on-message` command is killed. | `30` |
 | `--ensure` | none | On `open`, start a detached listener when the pidfile is not a live copy of this binary. Also restart it when the recorded version or keys drifted, if this binary is the same version or newer. An older binary does not replace a newer listener that shares the phone directory. Safe to repeat from cron. Does not call systemd and does not edit the crontab. | off |

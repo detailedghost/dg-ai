@@ -25,8 +25,11 @@ import {
 	phoneWatch,
 	type PhoneDeps,
 	registerPhoneCommands,
+	WATCH_MAX_DELAY_MS,
+	WATCH_MIN_DELAY_MS,
+	WATCH_TICK_MS,
 } from "../../src/phone/commands";
-import { OUTBOX_DIR, PhoneDb } from "../../src/phone/db";
+import { OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb } from "../../src/phone/db";
 import { MAX_IMAGE_BYTES } from "../../src/phone/image";
 import { keyPeriod, storeVaultItem, VAULT_TTL_SECONDS, vaultKeyName } from "../../src/phone/vault";
 import { createFakeCredentials, type FakeCredentials } from "./fake-vault";
@@ -1353,8 +1356,7 @@ describe("watch", () => {
 		await phoneWatch({ for: "10" }, d, () => randoms.shift() ?? 0);
 
 		expect(delays.length).toBeGreaterThan(1);
-		expect(delays[0]).not.toBe(delays[1]);
-		expect(delays.every((delay) => delay >= 1_000 && delay <= 8_000)).toBe(true);
+		expect(delays.every((delay) => delay === WATCH_TICK_MS)).toBe(true);
 		expect((lines() as { text?: string }[]).some((row) => row.text === "between-checks")).toBe(true);
 		expect(now).toBeGreaterThanOrEqual(NOW + 10);
 	});
@@ -1375,6 +1377,137 @@ describe("watch", () => {
 		await phoneWatch({ for: "5" }, d, () => 0);
 
 		expect((lines() as { text?: string }[]).some((row) => row.text === "at-the-bound")).toBe(true);
+	});
+
+	it("reads within one tick when another connection commits, without waiting for the full-read gap", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		const listener = PhoneDb.open(d.paths, () => NOW);
+		let now = NOW;
+		let ticks = 0;
+		d.now = () => now;
+		d.sleep = async () => {
+			ticks += 1;
+			if (ticks === 2) listener.addMessage({ id: "live", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "live-row", call: 0 });
+			if (ticks % 4 === 0) now += 1;
+		};
+		try {
+			await phoneWatch({ for: "3", untilMessage: true }, d, () => 0.999);
+		} finally {
+			listener.close();
+		}
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["live-row"]);
+		expect(ticks).toBe(2);
+		expect(d.db.unreadMessages()).toEqual([]);
+	});
+
+	it("runs a full read on a jittered 2 to 8 second gap when data_version does not change", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		let now = NOW;
+		let ticks = 0;
+		const fullReads: number[] = [];
+		const unreadFor = d.db.unreadFor.bind(d.db);
+		d.db.unreadFor = (ext) => {
+			fullReads.push(ticks);
+			return unreadFor(ext);
+		};
+		d.now = () => now;
+		d.sleep = async () => {
+			ticks += 1;
+			if (ticks % 4 === 0) now += 1;
+		};
+		const randoms = [0, 0.999];
+
+		await phoneWatch({ for: "11" }, d, () => randoms.shift() ?? 0);
+
+		const loop = fullReads.slice(1);
+		const gaps = loop.slice(1).map((tick, index) => (tick - (loop[index] ?? 0)) * WATCH_TICK_MS);
+		expect(gaps[0]).toBe(WATCH_MIN_DELAY_MS);
+		expect(gaps[1]).toBe(WATCH_MAX_DELAY_MS);
+	});
+
+	it("bounds --for by time slept, so a whole-second clock tick cannot end the watch early", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		let now = NOW;
+		const delays: number[] = [];
+		d.now = () => now;
+		d.sleep = async (ms) => {
+			delays.push(ms);
+			if (delays.length % 4 === 1) now += 1;
+		};
+
+		await phoneWatch({ for: "1" }, d, () => 0);
+
+		expect(delays.reduce((sum, ms) => sum + ms, 0)).toBe(1_000);
+	});
+
+	it("stops at the wall clock when the machine slept through the bound", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		let now = NOW;
+		const delays: number[] = [];
+		d.now = () => now;
+		d.sleep = async (ms) => {
+			delays.push(ms);
+			now += 3_600;
+		};
+
+		await phoneWatch({ for: "120" }, d, () => 0);
+
+		expect(delays).toEqual([WATCH_TICK_MS]);
+	});
+
+	it("--until-message prints a local phone notice but keeps waiting for a peer", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		d.db.addMessage({ id: "notice", direction: "in", ts: NOW, sender: PHONE_SYSTEM_SENDER, contact: PHONE_SYSTEM_SENDER, text: "local-notice", call: 0 });
+		out = [];
+		let ticks = 0;
+		d.sleep = async () => {
+			ticks += 1;
+			if (ticks === 3) d.db.addMessage({ id: "peer", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "from-peer", call: 0 });
+		};
+
+		await phoneWatch({ for: "60", untilMessage: true }, d, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["local-notice", "from-peer"]);
+	});
+
+	it("--until-message returns after the first check that printed a row", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		d.db.addMessage({ id: "waiting", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "backlog", call: 0 });
+		out = [];
+		const delays: number[] = [];
+		d.sleep = async (ms) => void delays.push(ms);
+
+		await phoneWatch({ for: "60", untilMessage: true }, d, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["backlog"]);
+		expect(delays).toEqual([]);
+	});
+
+	it("--until-message keeps watching until the bound when nothing arrives", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		out = [];
+		let now = NOW;
+		d.now = () => now;
+		d.sleep = async (ms) => {
+			now += Math.ceil(ms / 1000);
+		};
+
+		await phoneWatch({ for: "2", untilMessage: true }, d, () => 0);
+
+		expect(lines()).toEqual([]);
+		expect(now).toBeGreaterThanOrEqual(NOW + 2);
 	});
 
 	it("rejects a non-positive --for", async () => {

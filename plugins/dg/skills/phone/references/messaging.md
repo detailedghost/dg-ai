@@ -6,6 +6,7 @@
 dg phone unread            # unread rows, oldest first, then marks them read
 dg phone watch --for 120   # the unread backlog, then rows that arrive while it runs
 dg phone watch --new       # skip the backlog; only rows that arrive after this starts
+dg phone watch --new --until-message --for 600  # exit as soon as one new row prints
 dg phone messages             # the last 50 rows, both directions, read and unread
 dg phone messages --meta      # the same rows with no message text
 dg phone messages +grok -n 10 # the last 10 one-to-one rows with one contact
@@ -18,7 +19,10 @@ process. Each pass prints unread incoming rows, oldest first, in one
 transaction, then marks them read. A message that arrived between two `watch`
 runs is still unread, so the next run prints it. No output means nothing
 unread arrived. `--new` skips the backlog and prints only messages that
-arrive after that process starts. `messages` never writes, so two calls on the
+arrive after that process starts. `--until-message` exits as soon as one
+check printed a row, so an agent can wait for the next reply and act on it at
+once. A new row prints within about 250 ms of the listener storing it.
+`messages` never writes, so two calls on the
 same handle see the same `read` flags. It includes incoming and outgoing,
 read and unread. A handle selects that contact's npub. `--meta` leaves
 `text` out of each messages row.
@@ -46,11 +50,13 @@ publish sockets. Kind 10050 is looked up with a 2
 second bound and cached for 10 minutes. The printed JSON is
 `{"handle": "+name", "id": "...", "relays_ok": [...], "relays_unconfirmed": [...], "relays_failed": [{"relay": "wss://...", "reason": "..."}]}`.
 `relays_ok` confirmed the event. `relays_unconfirmed` timed out waiting for
-OK. `relays_failed` rejected it or could not be dialed. The OK wait defaults
+OK. `relays_failed` rejected it or could not be dialed. `text` returns 750 ms
+after the first OK from a relay the recipient reads; a relay still silent
+then is unconfirmed. Up to 4 group members are sent at the same time. With no OK at all, the wait defaults
 to 10 seconds. `DG_PHONE_PUBLISH_CONFIRM_MS`, or the setting
 `publish_confirm_ms`, changes it. Values below 5000 are raised to 5000, and
 values above 60000 are lowered to 60000. The environment variable wins. A
-relay that times out is checked by event id, and the outgoing row is saved
+relay that times out with no OK from a relay the recipient reads is checked by event id, and the outgoing row is saved
 unless every relay explicitly rejected the send.
 
 A message to an npub the recipient has since rotated stays sealed to the old

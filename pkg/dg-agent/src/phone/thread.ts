@@ -413,6 +413,9 @@ export function formatBehind(members: readonly MemberReport[]): string {
 
 export type ThreadRecipient = { handle: string; npub: string; pub: string; self: boolean };
 
+/** Members a group `text` sends at the same time. Keeps one send under common per-connection subscription and rate limits. */
+export const FANOUT_CONCURRENCY = 4;
+
 export type RelayReport = { ok: string[]; unconfirmed: string[]; failed: RelayFailure[] };
 
 async function sendWrap(
@@ -422,7 +425,7 @@ async function sendWrap(
 ): Promise<RelayReport> {
 	const relays = await input.relaysFor(recipient);
 	const seal = nip59.createSeal(rumor, input.sk, recipient.pub);
-	return input.publishTo(relays, nip59.createWrap(seal, recipient.pub));
+	return input.publishTo(relays, nip59.createWrap(seal, recipient.pub), recipient);
 }
 
 /**
@@ -438,7 +441,7 @@ export async function fanoutThread(input: {
 	fallbackSubject: string;
 	recipients: ThreadRecipient[];
 	relaysFor: (recipient: ThreadRecipient) => Promise<string[]>;
-	publishTo: (relays: string[], event: NostrEvent) => Promise<RelayReport>;
+	publishTo: (relays: string[], event: NostrEvent, recipient: ThreadRecipient) => Promise<RelayReport>;
 	/** Rumor kind; 14 when absent. */
 	kind?: number;
 	/** Tags that follow `p` and `subject`, such as file or PHI tags. */
@@ -454,20 +457,30 @@ export async function fanoutThread(input: {
 		{ kind: input.kind ?? CHAT_MESSAGE_KIND, content: input.text, created_at: input.createdAt, tags },
 		input.sk,
 	);
-	const members: MemberReport[] = [];
-	for (const recipient of input.recipients) {
+	const sendOne = async (recipient: ThreadRecipient): Promise<MemberReport> => {
 		const report = await sendWrap(input, rumor, recipient).catch(
 			(err: unknown): RelayReport => ({ ok: [], unconfirmed: [], failed: [{ relay: "", reason: err instanceof Error ? err.message : String(err) }] }),
 		);
-		members.push({
+		return {
 			handle: recipient.handle,
 			npub: recipient.npub,
 			self: recipient.self,
 			relays_ok: report.ok,
 			relays_unconfirmed: report.unconfirmed,
 			relays_failed: report.failed,
-		});
-	}
+		};
+	};
+	// Up to FANOUT_CONCURRENCY members are sent at once, so a room no longer waits for each member in turn,
+	// while a shared relay sees at most that many lookups and EVENTs from one send. Order follows `recipients`.
+	const members: MemberReport[] = new Array(input.recipients.length);
+	let next = 0;
+	const worker = async (): Promise<void> => {
+		while (next < input.recipients.length) {
+			const index = next++;
+			members[index] = await sendOne(input.recipients[index] as ThreadRecipient);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(FANOUT_CONCURRENCY, input.recipients.length) }, worker));
 	return { rumorId: rumor.id, members };
 }
 

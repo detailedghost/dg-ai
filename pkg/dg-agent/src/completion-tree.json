@@ -602,7 +602,7 @@
 				},
 				{
 					"name": "watch",
-					"description": "print unread messages until --for seconds elapse, waiting a jittered gap between checks",
+					"description": "print unread messages until --for seconds elapse; new rows print within about 250 ms of the listener storing them",
 					"options": [
 						{
 							"flags": [
@@ -616,6 +616,12 @@
 								"--new"
 							],
 							"description": "print only messages that arrive after watch starts; the default also prints the unread backlog"
+						},
+						{
+							"flags": [
+								"--until-message"
+							],
+							"description": "exit as soon as at least one message was printed"
 						},
 						{
 							"flags": [
