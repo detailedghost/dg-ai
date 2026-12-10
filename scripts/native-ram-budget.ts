@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { checkFallbacks, measureListener } from "./native-listener-ram";
+import { checkFallbacks, LOADED_DEFAULTS, measureListener, measureLoadedListener } from "./native-listener-ram";
 import { quantile } from "./ram-budget/judge";
 
 type FrontCase = { name: string; args: string[]; expect: RegExp; stdin?: string };
@@ -14,6 +14,7 @@ type Budget = Record<string, Partial<Measurement>>;
 
 const ROOT = resolve(import.meta.dir, "..");
 const LISTENER_RUNS = 15;
+const LOADED_RUNS = 3;
 const PLACEHOLDER_OUTPUT = "dg";
 const MARKER = "dg-measure";
 const HELPER_SOURCE = `#include <stdio.h>
@@ -218,6 +219,25 @@ if (import.meta.main) {
 		} else if (process.platform !== "win32") {
 			console.error("FAIL listener: the listener did not start, serve the stub relay, or stop cleanly");
 			unsupported++;
+		}
+		if (gating && "listener-loaded" in budget) {
+			const loaded = await measureLoadedListener({
+				bin,
+				root,
+				env,
+				helper,
+				runs: Math.min(runs, LOADED_RUNS),
+				marker: MARKER,
+				rssUnitBytes: RSS_UNIT_BYTES,
+				...LOADED_DEFAULTS,
+			});
+			if (loaded) {
+				measured["listener-loaded"] = loaded;
+				console.log(`listener-loaded: peak RSS ${loaded.peakRssBytes ?? "not measured"} B, ready p50 ${loaded.p50Ms} ms`);
+			} else {
+				console.error("FAIL listener-loaded: openssl is missing, or the listener did not serve the TLS relays and stop cleanly");
+				unsupported++;
+			}
 		}
 		for (const failure of process.platform === "win32" ? [] : await checkFallbacks({ bin, root, env })) {
 			console.error(`FAIL listener fallback ${failure}`);
