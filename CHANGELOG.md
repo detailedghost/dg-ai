@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.12.3 (2026-12-10)
+
+### Fixes
+
+- fix(install): restore a missing SQLite library when the new dg finishes an update ([#304](https://github.com/detailedghost/dg-ai/pull/304))
+
 ## v9.12.2 (2026-12-10)
 
 ### Fixes
