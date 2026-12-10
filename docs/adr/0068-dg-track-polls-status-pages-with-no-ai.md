@@ -182,7 +182,8 @@ Findings from curl on 2026-12-10 (no authentication):
 - **Conditional GET.** Send `If-None-Match` and `If-Modified-Since` when stored. A 304 counts as a successful fetch with no change. Only
   Atlassian pages sent a validator, so HashiCorp, status.io and AWS fetch in full each time. The 231 KB AWS document is about 66 MB a day
   at 5 minutes, which is acceptable for one entry.
-- **Timeouts and caps.** 10 s to connect, 20 s total, a 2 MiB body cap that stops the read, and at most 3 redirects, each `https://` and on the same registrable domain.
+- **Timeouts and caps.** 10 s to connect, 20 s total, a 2 MiB body cap that stops the read, and at most 3 redirects.
+  Each redirect must be `https://` and on the same registrable domain.
 - **Confirm.** The default `--confirm 2` needs the same new status on 2 ticks in a row. A flap of one tick is never sent.
 - **One message per change.** A confirmed change sends one message per subscriber with the component name, old status, new status, the
   incident title when the adapter has one, and the source URL. A change to `operational` sends one recovery message. Two components
@@ -201,7 +202,8 @@ Findings from curl on 2026-12-10 (no authentication):
 
 - **`+handle` or `+handle/ext`.** This calls the phone's `say` path, as `dg agent phone text` does. It signs with the contact's key, so
   the contact must already exist. A tick may be a child of the listener, and `phoneSay` ends with `restartStaleListener`, which signals a
-  drifted listener. The track sender therefore calls `say` with listener restart switched off, so a tick never signals its parent. Accepted means the same thing it means for `text`: at least one relay did not reject the wrap.
+  drifted listener. The track sender therefore calls `say` with listener restart switched off, so a tick never signals its parent.
+  Accepted means the same thing it means for `text`: at least one relay did not reject the wrap.
 - **`/ext` (the machine's own number).** Open question 1 asked whether `text` can reach an extension of the sender's own number.
   The code says no. `phoneSay` resolves the handle with `findContactByHandle` and throws `no contact +<handle>` when there is none,
   and a machine has no contact for itself. Even with one, the send stores the row as `direction: "out"` with `read_at` set, so it never
@@ -218,8 +220,8 @@ phone handle needs no forwarder. The phone message is the wake.
 ### Security
 
 - No secrets, no AI call and no shell. The adapters read only public JSON, XML and text.
-- Only `https://` URLs, checked on `add` and on every redirect. A private, loopback or link-local address is refused. The check runs on the resolved address at connect time, for the first request and for
-  each redirect, so a hostname that resolves to one is refused too.
+- Only `https://` URLs, checked on `add` and on every redirect. A private, loopback or link-local address is refused.
+  The check runs on the resolved address at connect time, for the first request and for each redirect, so a hostname that resolves to one is refused too.
 - Response size is capped. A parser reads known keys and ignores the rest. Incident titles and messages are data: they go into
   notification text and never into a command, a path or a prompt. Text longer than 500 characters is cut.
 - Request pacing: a 300 s minimum `interval_s`, the 220 s due check, jitter, and at most one in-flight fetch per host.
