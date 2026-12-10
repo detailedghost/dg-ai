@@ -6,7 +6,7 @@ covers: ["native/src/Dg.Phone/**","native/tests/Dg.Phone.Tests/**","native/budge
 
 - `dg agent phone listen` is native by default. `DG_PHONE_NATIVE=0`, `[phone] native = false` or `DG_FRONT=0` route it to dg-core.
 - Return `NotNative` for any argv outside `--on-message`, `--on-message-timeout`, `--dg-home`, and for a missing or non-v10 `phone.db`.
-- Return `NotNative` when the number key is missing, kept in a file or unreadable, when roster is on, or when another live listener exists.
+- Return `NotNative` when the number key is missing, kept in a file or unreadable, or when another live listener exists. Roster exchange no longer falls back (ADR 0068).
 - Keep the hook stdin JSON, the 5 s, 30 s, 2 min, 5 min backoff and the 5-attempt stop identical to Bun.
 - Never raise `native/budgets/*.json` without a `Budget-Increase:` line. The `listener` RAM case must stay in `native-ram-budget.ts`.
 - Release assets carry `dg-sqlite-<rid>.<ext>` per RID. Installers verify it against `SHA256SUMS` before placing it as `libe_sqlite3.so`, `libe_sqlite3.dylib` or `e_sqlite3.dll` beside `dg`, only after the front door runs. A failed fetch or check prints one line and never fails the install.

@@ -49,6 +49,7 @@ export async function seedE2e(dgHome: string, relayUrl: string, now: number, ros
 	const db = PhoneDb.open(paths, () => now);
 	try {
 		if (rosterDefault) db.unset("roster");
+		else db.set("roster", false);
 		addContact(db, { npub: aliceNpub, handle: "alice", relays: [relayUrl], keyId: "default", addedAt: now, via: "accept" });
 	} finally {
 		db.close();

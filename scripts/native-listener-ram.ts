@@ -78,7 +78,6 @@ export function seedListenerHome(env: Record<string, string>, relayUrl: string, 
 	mkdirSync(paths.phoneRoot, { recursive: true });
 	const db = PhoneDb.open(paths, NOW);
 	try {
-		db.set("roster", false);
 		db.set("number_key", KEY_ID);
 		db.set("relays", [relayUrl]);
 		markKeyInStore(db, KEY_ID, secret);
