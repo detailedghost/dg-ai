@@ -304,6 +304,8 @@ public sealed class AgentDiscovery(AgentDiscoveryOptions options) : IAgentDiscov
                 continue;
             try
             {
+                if (!RegularFiles.Is(new FileInfo(path)))
+                    continue;
                 if (JsRecord.Parse(JsRecord.Decode(File.ReadAllBytes(path))) is not { } record)
                     continue;
                 try

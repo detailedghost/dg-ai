@@ -6,6 +6,7 @@ namespace Dg.Phone.Discovery;
 internal sealed class JsRecord
 {
     private static readonly UTF8Encoding Utf8 = new(false, false);
+    private static readonly JsonDocumentOptions Options = new() { MaxDepth = 10_000 };
 
     private readonly Dictionary<string, JsonElement> _fields;
     private readonly JsonDocument _document;
@@ -23,9 +24,9 @@ internal sealed class JsRecord
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(text);
+            document = JsonDocument.Parse(text, Options);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or ArgumentException)
         {
             return null;
         }
