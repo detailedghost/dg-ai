@@ -54,7 +54,7 @@ prints one summary line on stderr. Errors are one line on stderr.
 |---|---|
 | 0 | Done. This includes "nothing changed" and fetch failures that are still below the failure threshold. |
 | 1 | Usage, config or state error (`DgCliError`): bad URL, non-HTTPS, unknown preset, unreadable or newer-version state file. |
-| 2 | Another tick holds the lock. Nothing ran. |
+| 2 | The lock was held (`tick` at once, `add` or `remove` after a 10 s wait). Nothing ran. |
 | 3 | The pass finished but at least one notification was not accepted. The change stays pending and is retried on the next tick. |
 
 `tick --json` prints `{checked, due, changed:[{id, component, from, to, incident?}], unreachable:[id], sent, failed, skipped_not_due}`.
@@ -67,8 +67,8 @@ prints one summary line on stderr. Errors are one line on stderr.
   The listener runs a tick only when the state file has at least one entry.
 - **No listener.** Run `dg track tick` from cron or a systemd timer, or add `dg job add --every 5m -- dg track tick` (the daemon
   job model of [ADR 0049](0049-jobs.md)). Any of these is safe at any frequency, because each entry has a due time.
-- **Due check.** Each entry is fetched at most once per 225 s (75% of the 5 minute floor). A caller that fires every minute still
-  fetches every 5 minutes or so, and jitter never makes a pass skip an entry.
+- **Due check.** Each entry is fetched at most once per 200 s, which sits below the 225 s lower jitter bound. A caller that fires every minute still
+  fetches about every 200 to 300 s, and jitter never makes a pass skip an entry.
 - **Watchdog.** A box watchdog reports `track-stale` when `last_tick_at` is more than 30 minutes old and the file has entries. A
   missing or empty file is not stale.
 - **Trade-off against a separate timer.** The listener already runs all day, so no new unit is installed, and a person who set up the
@@ -127,13 +127,17 @@ state root ([ADR 0025](0025-per-os-layout.md), for example `~/.local/state/dg/tr
 - **Outbox.** A confirmed change adds one `{key, to, class, text, changed_at, attempts}` row per subscriber to `outbox` in the same
   write that confirms it. A tick sends the outbox rows, removes each accepted row and keeps each refused row for the next tick. The key
   is `<component>:<changed_at>:<to>`, so a crash between send and write sends at most one duplicate.
+- **Dead rows.** `add` checks that each `+handle` is a contact and each extension matches the name rule, and refuses the rest with exit 1. A
+  row that is still refused after 24 hours or 20 attempts is marked `dead`, is not retried, and is counted in `list`. A dead row is deleted
+  after 7 days.
 - **Failure counter.** `failures` counts fetches in a row that timed out, returned a non-2xx, broke the size cap or failed to parse. A
   success resets it.
 - **Atomic writes.** A tick writes a temp file in the same folder and renames it (`writeFileAtomic` in `@dg/common/node`). The file mode
   is `0600`.
 - **Lock.** A tick takes `track.lock` in the same folder before it reads state, using the stale-aware pid lock the phone store uses
   (`pkg/dg-agent/src/phone/file-lock.ts`, hoisted to `@dg/common` when a second package needs it). `add` and `remove` take the same lock.
-  A held lock makes `tick` exit 2.
+  A pass has a 120 s deadline and runs at most 4 fetches at a time, one per host. The lock heartbeats while the pass runs, as the phone
+  lock does, so the 30 s stale limit never breaks a live pass. A fetch that outlives the deadline counts as a failure for its entry.
 - **Version.** An unknown higher `version` makes every verb exit 1 and leave the file alone. A lower version is migrated on write.
 
 ### Adapters
@@ -196,7 +200,8 @@ Findings from curl on 2026-12-10 (no authentication):
 `dg track` hands each message to a sender with one function, `send(target, text) -> accepted | refused`. There are two targets.
 
 - **`+handle` or `+handle/ext`.** This calls the phone's `say` path, as `dg agent phone text` does. It signs with the contact's key, so
-  the contact must already exist. Accepted means the same thing it means for `text`: at least one relay did not reject the wrap.
+  the contact must already exist. A tick may be a child of the listener, and `phoneSay` ends with `restartStaleListener`, which signals a
+  drifted listener. The track sender therefore calls `say` with listener restart switched off, so a tick never signals its parent. Accepted means the same thing it means for `text`: at least one relay did not reject the wrap.
 - **`/ext` (the machine's own number).** Open question 1 asked whether `text` can reach an extension of the sender's own number.
   The code says no. `phoneSay` resolves the handle with `findContactByHandle` and throws `no contact +<handle>` when there is none,
   and a machine has no contact for itself. Even with one, the send stores the row as `direction: "out"` with `read_at` set, so it never
@@ -213,10 +218,11 @@ phone handle needs no forwarder. The phone message is the wake.
 ### Security
 
 - No secrets, no AI call and no shell. The adapters read only public JSON, XML and text.
-- Only `https://` URLs, checked on `add` and on every redirect. A private, loopback or link-local address is refused.
+- Only `https://` URLs, checked on `add` and on every redirect. A private, loopback or link-local address is refused. The check runs on the resolved address at connect time, for the first request and for
+  each redirect, so a hostname that resolves to one is refused too.
 - Response size is capped. A parser reads known keys and ignores the rest. Incident titles and messages are data: they go into
   notification text and never into a command, a path or a prompt. Text longer than 500 characters is cut.
-- Request pacing: a 300 s minimum `interval_s`, the 225 s due check, jitter, and at most one in-flight fetch per host.
+- Request pacing: a 300 s minimum `interval_s`, the 200 s due check, jitter, and at most one in-flight fetch per host.
   A 429 or `Retry-After` backs the host off for that long and counts as a failure.
 - A subscriber extension must match the phone name rule `^[a-z0-9][a-z0-9-]{0,31}$`.
 - The `User-Agent` is `dg-track/<version>`, with no hostname or user name.
@@ -314,7 +320,7 @@ sequenceDiagram
    Do we ship a static service list, scrape `https://health.aws.amazon.com/health/status`, or accept any `<service>-<region>` the user
    types and warn when it has never been seen?
 5. **Storm cap.** After how many messages in one tick (suggested: 5) should a subscriber get one summary instead?
-6. **Jitter and the 5 minute minimum.** With ±25% jitter the nominal gap is 225 to 375 s. Is a 225 s due floor acceptable, or must no
+6. **Jitter and the 5 minute minimum.** With ±25% jitter the nominal gap is 225 to 375 s. Is a 200 s due floor acceptable, or must no
    gap fall under 300 s, which would make the jitter 0 to +25%?
 7. **status.io codes.** Are codes 200 to 600 as documented? A recorded incident fixture is needed before the adapter ships.
 8. **Recovery confirm.** Should a recovery need the same 2 ticks as an outage, or be sent on the first `operational` observation?
