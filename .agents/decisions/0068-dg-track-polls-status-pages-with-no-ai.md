@@ -9,7 +9,9 @@ covers: ["pkg/dg-agent/src/track/**","plugins/dg/skills/track/**"]
 - State is `track.json` in `resolveDgPaths().stateDir`, with `version`. Write it with `writeFileAtomic`, mode 0600, under `track.lock`.
 - Adapters are pure `fetchPlan` and `parse`. Only the runner touches HTTP.
 - HTTPS only, also on redirects. Cap the body at 2 MiB. Timeouts 10 s connect, 20 s total.
-- Minimum interval 300 s. Fetch an entry at most once per 220 s. The listener jitters its tick by 25%.
+- Minimum interval 300 s. Never fetch an entry less than 300 s after its previous fetch. The due floor is 300 s.
+- Jitter only adds time: a tick waits 300 s plus 0 to 25% (300 to 375 s), never less.
+- Alerts meant for the owner go to his phone handle, a `+handle` target.
 - Alert only after `confirm` (default 2) identical observations. Fetch failures never change a status.
 - A subscriber has a priority of `never`, `recovery` or `always`. The text starts with `[track priority]` or `[track fyi]`.
 - `/ext` targets write a local unread row with sender `track`. Never route them through `phone text`.

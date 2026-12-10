@@ -22,7 +22,7 @@ This record is Proposed. No code is on master. It fixes the CLI, the state file,
 
 Add one flat command, `dg track`, with the verbs `add`, `remove`, `list` and `tick`. A tick is one idempotent pass that fetches,
 diffs, notifies and exits. It makes no AI call. Subscriptions live in one JSON file in the dg state folder. The phone listener runs a
-tick every 5 minutes with jitter, and machines without a listener run the same command from cron, a systemd timer or `dg job`.
+tick every 5 minutes plus jitter of 0 to +25% (300 to 375 s), and machines without a listener run the same command from cron, a systemd timer or `dg job`.
 
 ### CLI
 
@@ -61,14 +61,15 @@ prints one summary line on stderr. Errors are one line on stderr.
 
 ### Scheduling
 
-- **Listener.** The phone listener starts `dg track tick` as a child process every 5 minutes, jittered by ±25% (225 to 375 s). A child
+- **Listener.** The phone listener starts `dg track tick` as a child process every 5 minutes plus jitter of 0 to +25% (300 to 375 s). A child
   process keeps the C# and Bun listeners identical and keeps the listener's RAM budget ([ADR 0067](0067-the-phone-listener-runs-native.md))
   free of adapter code.
   The listener runs a tick only when the state file has at least one entry.
 - **No listener.** Run `dg track tick` from cron or a systemd timer, or add `dg job add --every 5m -- dg track tick` (the daemon
   job model of [ADR 0049](0049-jobs.md)). Any of these is safe at any frequency, because each entry has a due time.
-- **Due check.** Each entry is fetched at most once per 220 s, which sits 5 s below the 225 s lower jitter bound. A caller that fires every minute
-  still fetches no more often than every 220 s, and jitter never makes a pass skip an entry.
+- **Due check (decided, open question 6).** Every check of a tracked status page is at least 300 s after the previous check of it. The due floor is 300 s, and
+  an entry is due only when `now >= http.fetched_at + 300 s`, and a skipped entry keeps its old `fetched_at`. A caller that fires more often, or a manual `dg track tick`, fetches nothing for an
+  entry that is not due. Jitter only adds time: a tick waits 300 s plus 0 to 25% (300 to 375 s), never less, so jitter never makes a pass skip a due entry.
 - **Watchdog.** A box watchdog reports `track-stale` when `last_tick_at` is more than 30 minutes old and the file has entries. A
   missing or empty file is not stale.
 - **Trade-off against a separate timer.** The listener already runs all day, so no new unit is installed, and a person who set up the
@@ -224,7 +225,7 @@ phone handle needs no forwarder. The phone message is the wake.
   The check runs on the resolved address at connect time, for the first request and for each redirect, so a hostname that resolves to one is refused too.
 - Response size is capped. A parser reads known keys and ignores the rest. Incident titles and messages are data: they go into
   notification text and never into a command, a path or a prompt. Text longer than 500 characters is cut.
-- Request pacing: a 300 s minimum `interval_s`, the 220 s due check, jitter, and at most one in-flight fetch per host.
+- Request pacing: a 300 s minimum `interval_s`, the 300 s due floor, jitter of 0 to +25%, and at most one in-flight fetch per host.
   A 429 or `Retry-After` backs the host off for that long and counts as a failure.
 - A subscriber extension must match the phone name rule `^[a-z0-9][a-z0-9-]{0,31}$`.
 - The `User-Agent` is `dg-track/<version>`, with no hostname or user name.
@@ -251,13 +252,14 @@ returns 404, so the adapter reads the full list and matches by id.
 | Today | With `dg track` |
 |---|---|
 | A platform event-source poll, about every 15 minutes, no AI. | `dg track tick` every 5 minutes. |
-| On recovery to `operational`: a priority message to two bots and one line to the owner, then the watch deletes itself. | `--to /bot-a:recovery --to /bot-b:recovery --to <owner target>:recovery --remove-on-recovery`. |
+| On recovery to `operational`: a priority message to two bots and one line to the owner, then the watch deletes itself. | `--to /bot-a:recovery --to /bot-b:recovery --to <+owner>:recovery --remove-on-recovery`. |
 | On any other change: a non-priority FYI to both plus a line to the owner. The watch keeps running. | The same subscribers get `[track fyi]`. |
 
-The command is `dg track add hashicorp/hcp-terraform --to /bot-a:recovery --to /bot-b:recovery --to <owner target>:recovery --remove-on-recovery`.
+The command is `dg track add hashicorp/hcp-terraform --to /bot-a:recovery --to /bot-b:recovery --to <+owner>:recovery --remove-on-recovery`, where `<+owner>` is
+the owner's phone handle.
 The first fetch records `full_outage` as the baseline, so nothing is sent until the page changes. After one confirmed tick of both
 paths running side by side, the owner removes the old poll. The two bot subscribers are agents behind a forwarder, so they are `/ext`
-targets. The owner's target is open question 3.
+targets. Alerts meant for the owner go to his phone handle, a `+handle` target (decided, open question 3).
 
 Sentry issue checks stay where they are. They are out of scope.
 
@@ -312,17 +314,21 @@ sequenceDiagram
 
 ## Open questions
 
+Questions 3 and 6 are decided and moved into the decision text. The numbering of the others is unchanged.
+
 1. **Own-number delivery.** Is the local queue row (sender `track`) acceptable, or should the phone gain a first-class `phone note
    --as <ext>` verb that `track` calls? The first needs no phone change beyond a sender constant.
 2. **Child process or in-process tick.** A child costs a process start every 5 minutes and keeps adapters out of the native listener.
    An in-process tick saves that start, but it needs a C# port of the runner, which ADR 0067 does not scope.
-3. **The owner's line.** Which target gets the one line for the owner: a phone handle, an `/ext`, or an email forwarder? The design
-   supports the first two today.
 4. **AWS component ids.** `currentevents` lists no component when nothing is wrong, so `aws/us-east-1` cannot list valid ids from it.
    Do we ship a static service list, scrape `https://health.aws.amazon.com/health/status`, or accept any `<service>-<region>` the user
    types and warn when it has never been seen?
 5. **Storm cap.** After how many messages in one tick (suggested: 5) should a subscriber get one summary instead?
-6. **Jitter and the 5 minute minimum.** With ±25% jitter the nominal gap is 225 to 375 s. Is a 220 s due floor acceptable, or must no
-   gap fall under 300 s, which would make the jitter 0 to +25%?
 7. **status.io codes.** Are codes 200 to 600 as documented? A recorded incident fixture is needed before the adapter ships.
 8. **Recovery confirm.** Should a recovery need the same 2 ticks as an outage, or be sent on the first `operational` observation?
+
+### Decided
+
+- **3. The owner's line: decided.** Alerts meant for the owner go to his phone handle, a `+handle` target. See Migration.
+- **6. Jitter and the 5 minute minimum: decided.** No entry is ever fetched less than 300 s after its previous fetch. The due floor is
+  300 s, and jitter only adds time (300 to 375 s, 0 to +25%). The earlier due floor, which allowed a fetch sooner than 300 s, is rejected. See Scheduling.
