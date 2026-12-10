@@ -1,0 +1,641 @@
+{
+	"source": "slugHandle, slugDropsText, fallbackHandle, chooseSessionName, activitySeconds, tailLines and String.prototype.localeCompare from pkg/dg-agent/src/phone/names.ts under Bun",
+	"slug": [
+		{
+			"input": null,
+			"handle": null
+		},
+		{
+			"input": "",
+			"handle": null
+		},
+		{
+			"input": "   ",
+			"handle": null
+		},
+		{
+			"input": "Agent",
+			"handle": null
+		},
+		{
+			"input": "DEFAULT",
+			"handle": null
+		},
+		{
+			"input": " default ",
+			"handle": null
+		},
+		{
+			"input": "Release Captain",
+			"handle": "release-captain"
+		},
+		{
+			"input": "  Mixed CASE  Name ",
+			"handle": "mixed-case-name"
+		},
+		{
+			"input": "--dashes--",
+			"handle": "dashes"
+		},
+		{
+			"input": "a--b",
+			"handle": "a-b"
+		},
+		{
+			"input": "a_b",
+			"handle": "a-b"
+		},
+		{
+			"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"handle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+		},
+		{
+			"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"handle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+		},
+		{
+			"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-y",
+			"handle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+		},
+		{
+			"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y",
+			"handle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+		},
+		{
+			"input": "é",
+			"handle": null
+		},
+		{
+			"input": "Café",
+			"handle": "caf"
+		},
+		{
+			"input": "İstanbul",
+			"handle": "i-stanbul"
+		},
+		{
+			"input": "Kelvin",
+			"handle": "kelvin"
+		},
+		{
+			"input": "tab\tname",
+			"handle": "tab-name"
+		},
+		{
+			"input": " nbsp ",
+			"handle": "nbsp"
+		},
+		{
+			"input": "﻿feff﻿",
+			"handle": "feff"
+		},
+		{
+			"input": "nel",
+			"handle": "nel"
+		},
+		{
+			"input": " ls ",
+			"handle": "ls"
+		},
+		{
+			"input": "᠎mongol᠎",
+			"handle": "mongol"
+		},
+		{
+			"input": "1st",
+			"handle": "1st"
+		},
+		{
+			"input": "-lead",
+			"handle": "lead"
+		},
+		{
+			"input": "日本語",
+			"handle": null
+		}
+	],
+	"slugDrops": [
+		{
+			"name": "a b",
+			"handle": "a-b",
+			"drops": false
+		},
+		{
+			"name": "a  b",
+			"handle": "a-b",
+			"drops": false
+		},
+		{
+			"name": "!!foo",
+			"handle": "foo",
+			"drops": false
+		},
+		{
+			"name": "foo!!",
+			"handle": "foo",
+			"drops": false
+		},
+		{
+			"name": "Café",
+			"handle": "caf",
+			"drops": false
+		},
+		{
+			"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"handle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"drops": true
+		},
+		{
+			"name": "a b",
+			"handle": "a-b",
+			"drops": false
+		}
+	],
+	"fallback": [
+		{
+			"runtime": "codex",
+			"id": "019a3f2c-1111-7abc",
+			"used": [],
+			"handle": "codex-019a3f2c1111"
+		},
+		{
+			"runtime": "codex",
+			"id": "019a3f2c-1111-7abc",
+			"used": [
+				"codex-019a3f2c1111"
+			],
+			"handle": "codex-019a3f2c11117"
+		},
+		{
+			"runtime": "codex",
+			"id": "019a3f2c-1111-7abc",
+			"used": [
+				"codex-019a3f2c1111",
+				"codex-019a3f2c11117"
+			],
+			"handle": "codex-019a3f2c11117a"
+		},
+		{
+			"runtime": "claude",
+			"id": "abc",
+			"used": [],
+			"handle": null
+		},
+		{
+			"runtime": "claude",
+			"id": "ABCD",
+			"used": [],
+			"handle": "claude-abcd"
+		},
+		{
+			"runtime": "grok",
+			"used": [],
+			"handle": null
+		},
+		{
+			"runtime": "grok",
+			"id": "  ",
+			"used": [],
+			"handle": null
+		},
+		{
+			"runtime": "dg",
+			"id": "!!!!!!",
+			"used": [],
+			"handle": null
+		},
+		{
+			"runtime": "codex",
+			"id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"used": [],
+			"handle": "codex-xxxxxxxxxxxx"
+		},
+		{
+			"runtime": "codex",
+			"id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"used": [
+				"codex-xxxxxxxxxxxx"
+			],
+			"handle": "codex-xxxxxxxxxxxxx"
+		}
+	],
+	"choose": [
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1",
+				"titles": [
+					"Release Captain"
+				]
+			},
+			"name": "Release Captain"
+		},
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1",
+				"titles": [
+					"agent",
+					"Real Title"
+				]
+			},
+			"name": "Real Title"
+		},
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1",
+				"titles": [
+					null,
+					"  "
+				],
+				"label": "ship it"
+			},
+			"name": "ship it"
+		},
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1abcd",
+				"titles": [
+					"one two three four five six seven"
+				],
+				"prompt": "x"
+			},
+			"name": "claude-s1abcd"
+		},
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1abcd",
+				"label": "fix the failing build please",
+				"prompt": "fix the failing build please now"
+			},
+			"name": "claude-s1abcd"
+		},
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1abcd",
+				"label": "fix the failing",
+				"prompt": "fix the failing build please now"
+			},
+			"name": "claude-s1abcd"
+		},
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1abcd",
+				"label": "fix the",
+				"prompt": "fix the failing build please now"
+			},
+			"name": "fix the"
+		},
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1abcd",
+				"label": "default"
+			},
+			"name": null
+		},
+		{
+			"input": {
+				"runtime": "claude",
+				"id": "s1abcd",
+				"label": "Agent",
+				"titles": [
+					"default"
+				]
+			},
+			"name": null
+		},
+		{
+			"input": {
+				"runtime": "codex",
+				"id": "019a3f2c-1111",
+				"label": "continue",
+				"bareWordIsPrompt": true
+			},
+			"name": "codex-019a3f2c1111"
+		},
+		{
+			"input": {
+				"runtime": "codex",
+				"id": "019a3f2c-1111",
+				"label": "Continue",
+				"bareWordIsPrompt": true
+			},
+			"name": "Continue"
+		},
+		{
+			"input": {
+				"runtime": "codex",
+				"id": "019a3f2c-1111",
+				"label": "continue",
+				"bareWordIsPrompt": false
+			},
+			"name": "continue"
+		},
+		{
+			"input": {
+				"runtime": "codex",
+				"id": "019a3f2c-1111",
+				"label": "café au lait"
+			},
+			"name": "café au lait"
+		},
+		{
+			"input": {
+				"runtime": "codex",
+				"id": "019a3f2c-1111",
+				"label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"name": "codex-019a3f2c1111"
+		},
+		{
+			"input": {
+				"runtime": "grok",
+				"label": "continue",
+				"bareWordIsPrompt": true
+			},
+			"name": null
+		},
+		{
+			"input": {
+				"runtime": "grok",
+				"id": "zz",
+				"label": "continue",
+				"bareWordIsPrompt": true
+			},
+			"name": null
+		},
+		{
+			"input": {
+				"runtime": "dg",
+				"titles": []
+			},
+			"name": null
+		}
+	],
+	"activity": [
+		{
+			"value": 0,
+			"seconds": null
+		},
+		{
+			"value": -5,
+			"seconds": null
+		},
+		{
+			"value": 1,
+			"seconds": 1
+		},
+		{
+			"value": 1.9,
+			"seconds": 1
+		},
+		{
+			"value": 9999999999,
+			"seconds": 9999999999
+		},
+		{
+			"value": 10000000000,
+			"seconds": 10000000000
+		},
+		{
+			"value": 10000000001,
+			"seconds": 10000000
+		},
+		{
+			"value": 1800000000123,
+			"seconds": 1800000000
+		},
+		{
+			"value": 1800000000.7,
+			"seconds": 1800000000
+		},
+		{
+			"value": 1e+21,
+			"seconds": 1000000000000000000
+		},
+		{
+			"value": "2026-01-01T00:00:00Z",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01-01T00:00:00z",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01-01t00:00:00Z",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01-01 00:00:00Z",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01-01T00:00:00.5Z",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01-01T00:00:00.123456Z",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01-01T00:00Z",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01-01",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026",
+			"seconds": 1767225600
+		},
+		{
+			"value": "2026-01-01T00:00:00+02:00",
+			"seconds": 1767218400
+		},
+		{
+			"value": "2026-01-01T00:00:00-0530",
+			"seconds": 1767245400
+		},
+		{
+			"value": "2026-01-01T24:00:00Z",
+			"seconds": 1767312000
+		},
+		{
+			"value": "2026-02-30T00:00:00Z",
+			"seconds": 1772409600
+		},
+		{
+			"value": "2026-13-01",
+			"seconds": null
+		},
+		{
+			"value": "2026-01-01T00:00:60Z",
+			"seconds": null
+		},
+		{
+			"value": "2026-01-01T00:00:00+24:00",
+			"seconds": null
+		},
+		{
+			"value": "  2026-01-01T00:00:00Z  ",
+			"seconds": 1767225600
+		},
+		{
+			"value": "1970-01-01T00:00:00Z",
+			"seconds": null
+		},
+		{
+			"value": "1969-12-31T23:59:59Z",
+			"seconds": null
+		},
+		{
+			"value": "",
+			"seconds": null
+		},
+		{
+			"value": "   ",
+			"seconds": null
+		},
+		{
+			"value": "not a time",
+			"seconds": null
+		},
+		{
+			"value": null,
+			"seconds": null
+		},
+		{
+			"value": true,
+			"seconds": null
+		},
+		{
+			"value": {},
+			"seconds": null
+		},
+		{
+			"value": [],
+			"seconds": null
+		}
+	],
+	"tail": [
+		{
+			"text": "a\nb\nc\n",
+			"max": 2,
+			"lines": [
+				"b",
+				"c"
+			]
+		},
+		{
+			"text": "a\r\nb\r\n\r\n  \r\nc",
+			"max": 5,
+			"lines": [
+				"a",
+				"b",
+				"c"
+			]
+		},
+		{
+			"text": "a\nb",
+			"max": 0,
+			"lines": []
+		},
+		{
+			"text": "a\nb",
+			"max": -1,
+			"lines": []
+		},
+		{
+			"text": "\n\n",
+			"max": 3,
+			"lines": []
+		},
+		{
+			"text": "x y\nz",
+			"max": 3,
+			"lines": [
+				"x y",
+				"z"
+			]
+		}
+	],
+	"asciiOrder": " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ",
+	"collation": [
+		{
+			"left": "a b",
+			"right": "a-b",
+			"sign": -1
+		},
+		{
+			"left": "a-b",
+			"right": "ab",
+			"sign": -1
+		},
+		{
+			"left": "aB",
+			"right": "Ab",
+			"sign": -1
+		},
+		{
+			"left": "Ab",
+			"right": "aB",
+			"sign": 1
+		},
+		{
+			"left": "alpha",
+			"right": "Beta",
+			"sign": -1
+		},
+		{
+			"left": "Beta",
+			"right": "alpha",
+			"sign": 1
+		},
+		{
+			"left": "abc",
+			"right": "ab",
+			"sign": 1
+		},
+		{
+			"left": "",
+			"right": "a",
+			"sign": -1
+		},
+		{
+			"left": "a",
+			"right": "",
+			"sign": 1
+		},
+		{
+			"left": "",
+			"right": "",
+			"sign": 0
+		},
+		{
+			"left": "Zed",
+			"right": "zed",
+			"sign": 1
+		},
+		{
+			"left": "x1",
+			"right": "x10",
+			"sign": -1
+		},
+		{
+			"left": "x2",
+			"right": "x10",
+			"sign": 1
+		}
+	]
+}

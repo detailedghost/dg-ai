@@ -1,0 +1,1125 @@
+{
+	"source": "discoverAgents from pkg/dg-agent/src/phone/names.ts under Bun against a temp tree built from `files`; @ROOT@ stands for the tree root, `cwd` is relative to it, and `pad` grows a file with spaces to that many bytes",
+	"now": 1800000000,
+	"scenarios": [
+		{
+			"name": "empty machine",
+			"now": 1800000000,
+			"agents": []
+		},
+		{
+			"name": "claude current session with a custom title",
+			"env": {
+				"CLAUDE_CODE_SESSION_ID": "c-1"
+			},
+			"files": [
+				{
+					"path": "home/.claude/sessions/c-1.json",
+					"content": "{\"id\":\"c-1\",\"customTitle\":\"Release Captain\",\"summary\":\"ignored\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/c-2.json",
+					"content": "{\"id\":\"c-2\",\"summary\":\"Docs Pass\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "Release Captain",
+					"handle": "release-captain",
+					"current": true,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "claude",
+					"name": "Docs Pass",
+					"handle": "docs-pass",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude session id from the older variable",
+			"env": {
+				"CLAUDE_SESSION_ID": "c-2"
+			},
+			"files": [
+				{
+					"path": "home/.claude/sessions/c-1.json",
+					"content": "{\"id\":\"c-1\",\"name\":\"alpha\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/c-2.json",
+					"content": "{\"id\":\"c-2\",\"name\":\"beta\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "beta",
+					"handle": "beta",
+					"current": true,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "claude",
+					"name": "alpha",
+					"handle": "alpha",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude CLAUDE_CONFIG_DIR absolute and relative",
+			"env": {
+				"CLAUDE_CONFIG_DIR": "@ROOT@/claude-config"
+			},
+			"files": [
+				{
+					"path": "claude-config/sessions/a.json",
+					"content": "{\"id\":\"a\",\"name\":\"from-config\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/home-one.json",
+					"content": "{\"id\":\"home-one\",\"name\":\"from-home\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "from-config",
+					"handle": "from-config",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude relative CLAUDE_CONFIG_DIR is ignored",
+			"env": {
+				"CLAUDE_CONFIG_DIR": "relative/config"
+			},
+			"files": [
+				{
+					"path": "home/.claude/sessions/home-one.json",
+					"content": "{\"id\":\"home-one\",\"name\":\"from-home\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "from-home",
+					"handle": "from-home",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude prompt-like name falls back to the session id",
+			"env": {},
+			"files": [
+				{
+					"path": "home/.claude/sessions/sess-abcdef123456789.json",
+					"content": "{\"id\":\"sess-abcdef123456789\",\"name\":\"please fix the broken build in packages\",\"prompt\":\"please fix the broken build in packages today\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "claude-sessabcdef12",
+					"handle": "claude-sessabcdef12",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude record without an id uses the process session id for the fallback",
+			"env": {
+				"CLAUDE_CODE_SESSION_ID": "proc-session-77"
+			},
+			"files": [
+				{
+					"path": "home/.claude/sessions/x.json",
+					"content": "{\"name\":\"a long prompt like label that is too wordy for title\",\"prompt\":\"a long prompt like label that is too wordy for title x\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "claude-procsession7",
+					"handle": "claude-procsession7",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude stale session is dropped unless current",
+			"env": {
+				"CLAUDE_CODE_SESSION_ID": "old-current"
+			},
+			"files": [
+				{
+					"path": "home/.claude/sessions/old-current.json",
+					"content": "{\"id\":\"old-current\",\"name\":\"veteran\"}",
+					"mtime": 1799856000
+				},
+				{
+					"path": "home/.claude/sessions/old-other.json",
+					"content": "{\"id\":\"old-other\",\"name\":\"forgotten\"}",
+					"mtime": 1799856000
+				},
+				{
+					"path": "home/.claude/sessions/edge.json",
+					"content": "{\"id\":\"edge\",\"name\":\"edge-in\"}",
+					"mtime": 1799913600
+				},
+				{
+					"path": "home/.claude/sessions/edge-out.json",
+					"content": "{\"id\":\"edge-out\",\"name\":\"edge-out\"}",
+					"mtime": 1799913599
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "veteran",
+					"handle": "veteran",
+					"current": true,
+					"activeAt": 1799856000
+				},
+				{
+					"runtime": "claude",
+					"name": "edge-in",
+					"handle": "edge-in",
+					"current": false,
+					"activeAt": 1799913600
+				}
+			]
+		},
+		{
+			"name": "claude activity from updatedAt beats the file mtime",
+			"files": [
+				{
+					"path": "home/.claude/sessions/a.json",
+					"content": "{\"id\":\"a\",\"name\":\"newer\",\"updatedAt\":1799999995}",
+					"mtime": 1799892000
+				},
+				{
+					"path": "home/.claude/sessions/b.json",
+					"content": "{\"id\":\"b\",\"name\":\"older\",\"updated_at\":\"2026-01-01T00:00:00Z\"}",
+					"mtime": 1799999990
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "newer",
+					"handle": "newer",
+					"current": false,
+					"activeAt": 1799999995
+				},
+				{
+					"runtime": "claude",
+					"name": "older",
+					"handle": "older",
+					"current": false,
+					"activeAt": 1799999990
+				}
+			]
+		},
+		{
+			"name": "claude activity from lastActivity in milliseconds",
+			"files": [
+				{
+					"path": "home/.claude/sessions/a.json",
+					"content": "{\"id\":\"a\",\"name\":\"ms-clock\",\"lastActivity\":1799999980000}",
+					"mtime": 1799892000
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "ms-clock",
+					"handle": "ms-clock",
+					"current": false,
+					"activeAt": 1799999980
+				}
+			]
+		},
+		{
+			"name": "claude files that must be skipped",
+			"files": [
+				{
+					"path": "home/.claude/sessions/bad.json",
+					"content": "{not json",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/bom.json",
+					"content": "﻿{\"id\":\"bom\",\"name\":\"bom-name\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/array.json",
+					"content": "[1,2]",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/big.json",
+					"content": "{\"id\":\"big\",\"name\":\"too-big\"}",
+					"pad": 65537,
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/exact.json",
+					"content": "{\"id\":\"exact\",\"name\":\"exact-size\"}",
+					"pad": 65536,
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/notes.txt",
+					"content": "{\"id\":\"txt\",\"name\":\"wrong-ext\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/link.json",
+					"symlinkTo": "home/.claude/sessions/exact.json"
+				},
+				{
+					"path": "home/.claude/sessions/nested/deep/er/est/est/five.json",
+					"content": "{\"id\":\"five\",\"name\":\"too-deep\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/nested/deep/er/est/four.json",
+					"content": "{\"id\":\"four\",\"name\":\"depth-four\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/nested/ok.json",
+					"content": "{\"id\":\"ok\",\"name\":\"nested-ok\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "depth-four",
+					"handle": "depth-four",
+					"current": false,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "claude",
+					"name": "exact-size",
+					"handle": "exact-size",
+					"current": false,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "claude",
+					"name": "nested-ok",
+					"handle": "nested-ok",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude duplicate keys keep the last",
+			"files": [
+				{
+					"path": "home/.claude/sessions/dup.json",
+					"content": "{\"id\":\"dup\",\"name\":\"first\",\"name\":\"second\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "second",
+					"handle": "second",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude handle clash goes to the newer session",
+			"files": [
+				{
+					"path": "home/.claude/sessions/a.json",
+					"content": "{\"id\":\"a\",\"name\":\"Shared Name\"}",
+					"mtime": 1799999900
+				},
+				{
+					"path": "home/.claude/sessions/b.json",
+					"content": "{\"id\":\"b\",\"name\":\"shared-name\"}",
+					"mtime": 1799999950
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "shared-name",
+					"handle": "shared-name",
+					"current": false,
+					"activeAt": 1799999950
+				}
+			]
+		},
+		{
+			"name": "claude names that differ only in case order by the collator",
+			"files": [
+				{
+					"path": "home/.claude/sessions/a.json",
+					"content": "{\"id\":\"a\",\"name\":\"beta one\"}",
+					"mtime": 1799999900
+				},
+				{
+					"path": "home/.claude/sessions/b.json",
+					"content": "{\"id\":\"b\",\"name\":\"Alpha One\"}",
+					"mtime": 1799999900
+				},
+				{
+					"path": "home/.claude/sessions/c.json",
+					"content": "{\"id\":\"c\",\"name\":\"alpha one\"}",
+					"mtime": 1799999900
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "alpha one",
+					"handle": "alpha-one",
+					"current": false,
+					"activeAt": 1799999900
+				},
+				{
+					"runtime": "claude",
+					"name": "beta one",
+					"handle": "beta-one",
+					"current": false,
+					"activeAt": 1799999900
+				}
+			]
+		},
+		{
+			"name": "codex index with an appended row and a stale row",
+			"env": {
+				"CODEX_THREAD_ID": "t-2"
+			},
+			"files": [
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"t-1\",\"thread_name\":\"Docs Pass\",\"updated_at\":\"2026-01-01T00:00:00Z\"}\n{\"id\":\"t-2\",\"thread_name\":\"Build Bot\",\"updated_at\":1799999940}\n{\"id\":\"t-2\",\"thread_name\":\"Build Bot Two\",\"updated_at\":1799999970}\n{\"id\":\"t-3\",\"title\":\"Old Work\",\"updated_at\":1799827200}\n{\"id\":\"t-4\",\"thread_name\":\"continue\",\"preview\":\"continue with the refactor of the parser\",\"updated_at\":1799996400}\n"
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "codex",
+					"name": "Build Bot Two",
+					"handle": "build-bot-two",
+					"current": true,
+					"activeAt": 1799999970
+				}
+			]
+		},
+		{
+			"name": "codex CODEX_HOME absolute",
+			"env": {
+				"CODEX_HOME": "@ROOT@/codex-home"
+			},
+			"files": [
+				{
+					"path": "codex-home/session_index.jsonl",
+					"content": "{\"id\":\"z\",\"thread_name\":\"Zed Agent\",\"updated_at\":1799999995}\n"
+				},
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"h\",\"thread_name\":\"from-home\"}\n"
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "codex",
+					"name": "Zed Agent",
+					"handle": "zed-agent",
+					"current": false,
+					"activeAt": 1799999995
+				}
+			]
+		},
+		{
+			"name": "codex malformed lines and CRLF",
+			"files": [
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"a\",\"thread_name\":\"Line One\",\"updated_at\":1799999995}\r\nnot json\r\n\r\n  \r\n{\"id\":\"b\",\"title\":\"Line Two\",\"updated_at\":1799999994}"
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "codex",
+					"name": "Line One",
+					"handle": "line-one",
+					"current": false,
+					"activeAt": 1799999995
+				},
+				{
+					"runtime": "codex",
+					"name": "Line Two",
+					"handle": "line-two",
+					"current": false,
+					"activeAt": 1799999994
+				}
+			]
+		},
+		{
+			"name": "codex rows beyond the 500 line tail are not read",
+			"files": [
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"t0\",\"title\":\"Agent 000\",\"updated_at\":1799999990}\n{\"id\":\"t1\",\"title\":\"Agent 001\",\"updated_at\":1799999990}\n{\"id\":\"t2\",\"title\":\"Agent 002\",\"updated_at\":1799827200}\n{\"id\":\"t3\",\"title\":\"Agent 003\",\"updated_at\":1799827200}\n{\"id\":\"t4\",\"title\":\"Agent 004\",\"updated_at\":1799827200}\n{\"id\":\"t5\",\"title\":\"Agent 005\",\"updated_at\":1799827200}\n{\"id\":\"t6\",\"title\":\"Agent 006\",\"updated_at\":1799827200}\n{\"id\":\"t7\",\"title\":\"Agent 007\",\"updated_at\":1799827200}\n{\"id\":\"t8\",\"title\":\"Agent 008\",\"updated_at\":1799827200}\n{\"id\":\"t9\",\"title\":\"Agent 009\",\"updated_at\":1799827200}\n{\"id\":\"t10\",\"title\":\"Agent 010\",\"updated_at\":1799827200}\n{\"id\":\"t11\",\"title\":\"Agent 011\",\"updated_at\":1799827200}\n{\"id\":\"t12\",\"title\":\"Agent 012\",\"updated_at\":1799827200}\n{\"id\":\"t13\",\"title\":\"Agent 013\",\"updated_at\":1799827200}\n{\"id\":\"t14\",\"title\":\"Agent 014\",\"updated_at\":1799827200}\n{\"id\":\"t15\",\"title\":\"Agent 015\",\"updated_at\":1799827200}\n{\"id\":\"t16\",\"title\":\"Agent 016\",\"updated_at\":1799827200}\n{\"id\":\"t17\",\"title\":\"Agent 017\",\"updated_at\":1799827200}\n{\"id\":\"t18\",\"title\":\"Agent 018\",\"updated_at\":1799827200}\n{\"id\":\"t19\",\"title\":\"Agent 019\",\"updated_at\":1799827200}\n{\"id\":\"t20\",\"title\":\"Agent 020\",\"updated_at\":1799827200}\n{\"id\":\"t21\",\"title\":\"Agent 021\",\"updated_at\":1799827200}\n{\"id\":\"t22\",\"title\":\"Agent 022\",\"updated_at\":1799827200}\n{\"id\":\"t23\",\"title\":\"Agent 023\",\"updated_at\":1799827200}\n{\"id\":\"t24\",\"title\":\"Agent 024\",\"updated_at\":1799827200}\n{\"id\":\"t25\",\"title\":\"Agent 025\",\"updated_at\":1799827200}\n{\"id\":\"t26\",\"title\":\"Agent 026\",\"updated_at\":1799827200}\n{\"id\":\"t27\",\"title\":\"Agent 027\",\"updated_at\":1799827200}\n{\"id\":\"t28\",\"title\":\"Agent 028\",\"updated_at\":1799827200}\n{\"id\":\"t29\",\"title\":\"Agent 029\",\"updated_at\":1799827200}\n{\"id\":\"t30\",\"title\":\"Agent 030\",\"updated_at\":1799827200}\n{\"id\":\"t31\",\"title\":\"Agent 031\",\"updated_at\":1799827200}\n{\"id\":\"t32\",\"title\":\"Agent 032\",\"updated_at\":1799827200}\n{\"id\":\"t33\",\"title\":\"Agent 033\",\"updated_at\":1799827200}\n{\"id\":\"t34\",\"title\":\"Agent 034\",\"updated_at\":1799827200}\n{\"id\":\"t35\",\"title\":\"Agent 035\",\"updated_at\":1799827200}\n{\"id\":\"t36\",\"title\":\"Agent 036\",\"updated_at\":1799827200}\n{\"id\":\"t37\",\"title\":\"Agent 037\",\"updated_at\":1799827200}\n{\"id\":\"t38\",\"title\":\"Agent 038\",\"updated_at\":1799827200}\n{\"id\":\"t39\",\"title\":\"Agent 039\",\"updated_at\":1799827200}\n{\"id\":\"t40\",\"title\":\"Agent 040\",\"updated_at\":1799827200}\n{\"id\":\"t41\",\"title\":\"Agent 041\",\"updated_at\":1799827200}\n{\"id\":\"t42\",\"title\":\"Agent 042\",\"updated_at\":1799827200}\n{\"id\":\"t43\",\"title\":\"Agent 043\",\"updated_at\":1799827200}\n{\"id\":\"t44\",\"title\":\"Agent 044\",\"updated_at\":1799827200}\n{\"id\":\"t45\",\"title\":\"Agent 045\",\"updated_at\":1799827200}\n{\"id\":\"t46\",\"title\":\"Agent 046\",\"updated_at\":1799827200}\n{\"id\":\"t47\",\"title\":\"Agent 047\",\"updated_at\":1799827200}\n{\"id\":\"t48\",\"title\":\"Agent 048\",\"updated_at\":1799827200}\n{\"id\":\"t49\",\"title\":\"Agent 049\",\"updated_at\":1799827200}\n{\"id\":\"t50\",\"title\":\"Agent 050\",\"updated_at\":1799827200}\n{\"id\":\"t51\",\"title\":\"Agent 051\",\"updated_at\":1799827200}\n{\"id\":\"t52\",\"title\":\"Agent 052\",\"updated_at\":1799827200}\n{\"id\":\"t53\",\"title\":\"Agent 053\",\"updated_at\":1799827200}\n{\"id\":\"t54\",\"title\":\"Agent 054\",\"updated_at\":1799827200}\n{\"id\":\"t55\",\"title\":\"Agent 055\",\"updated_at\":1799827200}\n{\"id\":\"t56\",\"title\":\"Agent 056\",\"updated_at\":1799827200}\n{\"id\":\"t57\",\"title\":\"Agent 057\",\"updated_at\":1799827200}\n{\"id\":\"t58\",\"title\":\"Agent 058\",\"updated_at\":1799827200}\n{\"id\":\"t59\",\"title\":\"Agent 059\",\"updated_at\":1799827200}\n{\"id\":\"t60\",\"title\":\"Agent 060\",\"updated_at\":1799827200}\n{\"id\":\"t61\",\"title\":\"Agent 061\",\"updated_at\":1799827200}\n{\"id\":\"t62\",\"title\":\"Agent 062\",\"updated_at\":1799827200}\n{\"id\":\"t63\",\"title\":\"Agent 063\",\"updated_at\":1799827200}\n{\"id\":\"t64\",\"title\":\"Agent 064\",\"updated_at\":1799827200}\n{\"id\":\"t65\",\"title\":\"Agent 065\",\"updated_at\":1799827200}\n{\"id\":\"t66\",\"title\":\"Agent 066\",\"updated_at\":1799827200}\n{\"id\":\"t67\",\"title\":\"Agent 067\",\"updated_at\":1799827200}\n{\"id\":\"t68\",\"title\":\"Agent 068\",\"updated_at\":1799827200}\n{\"id\":\"t69\",\"title\":\"Agent 069\",\"updated_at\":1799827200}\n{\"id\":\"t70\",\"title\":\"Agent 070\",\"updated_at\":1799827200}\n{\"id\":\"t71\",\"title\":\"Agent 071\",\"updated_at\":1799827200}\n{\"id\":\"t72\",\"title\":\"Agent 072\",\"updated_at\":1799827200}\n{\"id\":\"t73\",\"title\":\"Agent 073\",\"updated_at\":1799827200}\n{\"id\":\"t74\",\"title\":\"Agent 074\",\"updated_at\":1799827200}\n{\"id\":\"t75\",\"title\":\"Agent 075\",\"updated_at\":1799827200}\n{\"id\":\"t76\",\"title\":\"Agent 076\",\"updated_at\":1799827200}\n{\"id\":\"t77\",\"title\":\"Agent 077\",\"updated_at\":1799827200}\n{\"id\":\"t78\",\"title\":\"Agent 078\",\"updated_at\":1799827200}\n{\"id\":\"t79\",\"title\":\"Agent 079\",\"updated_at\":1799827200}\n{\"id\":\"t80\",\"title\":\"Agent 080\",\"updated_at\":1799827200}\n{\"id\":\"t81\",\"title\":\"Agent 081\",\"updated_at\":1799827200}\n{\"id\":\"t82\",\"title\":\"Agent 082\",\"updated_at\":1799827200}\n{\"id\":\"t83\",\"title\":\"Agent 083\",\"updated_at\":1799827200}\n{\"id\":\"t84\",\"title\":\"Agent 084\",\"updated_at\":1799827200}\n{\"id\":\"t85\",\"title\":\"Agent 085\",\"updated_at\":1799827200}\n{\"id\":\"t86\",\"title\":\"Agent 086\",\"updated_at\":1799827200}\n{\"id\":\"t87\",\"title\":\"Agent 087\",\"updated_at\":1799827200}\n{\"id\":\"t88\",\"title\":\"Agent 088\",\"updated_at\":1799827200}\n{\"id\":\"t89\",\"title\":\"Agent 089\",\"updated_at\":1799827200}\n{\"id\":\"t90\",\"title\":\"Agent 090\",\"updated_at\":1799827200}\n{\"id\":\"t91\",\"title\":\"Agent 091\",\"updated_at\":1799827200}\n{\"id\":\"t92\",\"title\":\"Agent 092\",\"updated_at\":1799827200}\n{\"id\":\"t93\",\"title\":\"Agent 093\",\"updated_at\":1799827200}\n{\"id\":\"t94\",\"title\":\"Agent 094\",\"updated_at\":1799827200}\n{\"id\":\"t95\",\"title\":\"Agent 095\",\"updated_at\":1799827200}\n{\"id\":\"t96\",\"title\":\"Agent 096\",\"updated_at\":1799827200}\n{\"id\":\"t97\",\"title\":\"Agent 097\",\"updated_at\":1799827200}\n{\"id\":\"t98\",\"title\":\"Agent 098\",\"updated_at\":1799827200}\n{\"id\":\"t99\",\"title\":\"Agent 099\",\"updated_at\":1799827200}\n{\"id\":\"t100\",\"title\":\"Agent 100\",\"updated_at\":1799827200}\n{\"id\":\"t101\",\"title\":\"Agent 101\",\"updated_at\":1799827200}\n{\"id\":\"t102\",\"title\":\"Agent 102\",\"updated_at\":1799827200}\n{\"id\":\"t103\",\"title\":\"Agent 103\",\"updated_at\":1799827200}\n{\"id\":\"t104\",\"title\":\"Agent 104\",\"updated_at\":1799827200}\n{\"id\":\"t105\",\"title\":\"Agent 105\",\"updated_at\":1799827200}\n{\"id\":\"t106\",\"title\":\"Agent 106\",\"updated_at\":1799827200}\n{\"id\":\"t107\",\"title\":\"Agent 107\",\"updated_at\":1799827200}\n{\"id\":\"t108\",\"title\":\"Agent 108\",\"updated_at\":1799827200}\n{\"id\":\"t109\",\"title\":\"Agent 109\",\"updated_at\":1799827200}\n{\"id\":\"t110\",\"title\":\"Agent 110\",\"updated_at\":1799827200}\n{\"id\":\"t111\",\"title\":\"Agent 111\",\"updated_at\":1799827200}\n{\"id\":\"t112\",\"title\":\"Agent 112\",\"updated_at\":1799827200}\n{\"id\":\"t113\",\"title\":\"Agent 113\",\"updated_at\":1799827200}\n{\"id\":\"t114\",\"title\":\"Agent 114\",\"updated_at\":1799827200}\n{\"id\":\"t115\",\"title\":\"Agent 115\",\"updated_at\":1799827200}\n{\"id\":\"t116\",\"title\":\"Agent 116\",\"updated_at\":1799827200}\n{\"id\":\"t117\",\"title\":\"Agent 117\",\"updated_at\":1799827200}\n{\"id\":\"t118\",\"title\":\"Agent 118\",\"updated_at\":1799827200}\n{\"id\":\"t119\",\"title\":\"Agent 119\",\"updated_at\":1799827200}\n{\"id\":\"t120\",\"title\":\"Agent 120\",\"updated_at\":1799827200}\n{\"id\":\"t121\",\"title\":\"Agent 121\",\"updated_at\":1799827200}\n{\"id\":\"t122\",\"title\":\"Agent 122\",\"updated_at\":1799827200}\n{\"id\":\"t123\",\"title\":\"Agent 123\",\"updated_at\":1799827200}\n{\"id\":\"t124\",\"title\":\"Agent 124\",\"updated_at\":1799827200}\n{\"id\":\"t125\",\"title\":\"Agent 125\",\"updated_at\":1799827200}\n{\"id\":\"t126\",\"title\":\"Agent 126\",\"updated_at\":1799827200}\n{\"id\":\"t127\",\"title\":\"Agent 127\",\"updated_at\":1799827200}\n{\"id\":\"t128\",\"title\":\"Agent 128\",\"updated_at\":1799827200}\n{\"id\":\"t129\",\"title\":\"Agent 129\",\"updated_at\":1799827200}\n{\"id\":\"t130\",\"title\":\"Agent 130\",\"updated_at\":1799827200}\n{\"id\":\"t131\",\"title\":\"Agent 131\",\"updated_at\":1799827200}\n{\"id\":\"t132\",\"title\":\"Agent 132\",\"updated_at\":1799827200}\n{\"id\":\"t133\",\"title\":\"Agent 133\",\"updated_at\":1799827200}\n{\"id\":\"t134\",\"title\":\"Agent 134\",\"updated_at\":1799827200}\n{\"id\":\"t135\",\"title\":\"Agent 135\",\"updated_at\":1799827200}\n{\"id\":\"t136\",\"title\":\"Agent 136\",\"updated_at\":1799827200}\n{\"id\":\"t137\",\"title\":\"Agent 137\",\"updated_at\":1799827200}\n{\"id\":\"t138\",\"title\":\"Agent 138\",\"updated_at\":1799827200}\n{\"id\":\"t139\",\"title\":\"Agent 139\",\"updated_at\":1799827200}\n{\"id\":\"t140\",\"title\":\"Agent 140\",\"updated_at\":1799827200}\n{\"id\":\"t141\",\"title\":\"Agent 141\",\"updated_at\":1799827200}\n{\"id\":\"t142\",\"title\":\"Agent 142\",\"updated_at\":1799827200}\n{\"id\":\"t143\",\"title\":\"Agent 143\",\"updated_at\":1799827200}\n{\"id\":\"t144\",\"title\":\"Agent 144\",\"updated_at\":1799827200}\n{\"id\":\"t145\",\"title\":\"Agent 145\",\"updated_at\":1799827200}\n{\"id\":\"t146\",\"title\":\"Agent 146\",\"updated_at\":1799827200}\n{\"id\":\"t147\",\"title\":\"Agent 147\",\"updated_at\":1799827200}\n{\"id\":\"t148\",\"title\":\"Agent 148\",\"updated_at\":1799827200}\n{\"id\":\"t149\",\"title\":\"Agent 149\",\"updated_at\":1799827200}\n{\"id\":\"t150\",\"title\":\"Agent 150\",\"updated_at\":1799827200}\n{\"id\":\"t151\",\"title\":\"Agent 151\",\"updated_at\":1799827200}\n{\"id\":\"t152\",\"title\":\"Agent 152\",\"updated_at\":1799827200}\n{\"id\":\"t153\",\"title\":\"Agent 153\",\"updated_at\":1799827200}\n{\"id\":\"t154\",\"title\":\"Agent 154\",\"updated_at\":1799827200}\n{\"id\":\"t155\",\"title\":\"Agent 155\",\"updated_at\":1799827200}\n{\"id\":\"t156\",\"title\":\"Agent 156\",\"updated_at\":1799827200}\n{\"id\":\"t157\",\"title\":\"Agent 157\",\"updated_at\":1799827200}\n{\"id\":\"t158\",\"title\":\"Agent 158\",\"updated_at\":1799827200}\n{\"id\":\"t159\",\"title\":\"Agent 159\",\"updated_at\":1799827200}\n{\"id\":\"t160\",\"title\":\"Agent 160\",\"updated_at\":1799827200}\n{\"id\":\"t161\",\"title\":\"Agent 161\",\"updated_at\":1799827200}\n{\"id\":\"t162\",\"title\":\"Agent 162\",\"updated_at\":1799827200}\n{\"id\":\"t163\",\"title\":\"Agent 163\",\"updated_at\":1799827200}\n{\"id\":\"t164\",\"title\":\"Agent 164\",\"updated_at\":1799827200}\n{\"id\":\"t165\",\"title\":\"Agent 165\",\"updated_at\":1799827200}\n{\"id\":\"t166\",\"title\":\"Agent 166\",\"updated_at\":1799827200}\n{\"id\":\"t167\",\"title\":\"Agent 167\",\"updated_at\":1799827200}\n{\"id\":\"t168\",\"title\":\"Agent 168\",\"updated_at\":1799827200}\n{\"id\":\"t169\",\"title\":\"Agent 169\",\"updated_at\":1799827200}\n{\"id\":\"t170\",\"title\":\"Agent 170\",\"updated_at\":1799827200}\n{\"id\":\"t171\",\"title\":\"Agent 171\",\"updated_at\":1799827200}\n{\"id\":\"t172\",\"title\":\"Agent 172\",\"updated_at\":1799827200}\n{\"id\":\"t173\",\"title\":\"Agent 173\",\"updated_at\":1799827200}\n{\"id\":\"t174\",\"title\":\"Agent 174\",\"updated_at\":1799827200}\n{\"id\":\"t175\",\"title\":\"Agent 175\",\"updated_at\":1799827200}\n{\"id\":\"t176\",\"title\":\"Agent 176\",\"updated_at\":1799827200}\n{\"id\":\"t177\",\"title\":\"Agent 177\",\"updated_at\":1799827200}\n{\"id\":\"t178\",\"title\":\"Agent 178\",\"updated_at\":1799827200}\n{\"id\":\"t179\",\"title\":\"Agent 179\",\"updated_at\":1799827200}\n{\"id\":\"t180\",\"title\":\"Agent 180\",\"updated_at\":1799827200}\n{\"id\":\"t181\",\"title\":\"Agent 181\",\"updated_at\":1799827200}\n{\"id\":\"t182\",\"title\":\"Agent 182\",\"updated_at\":1799827200}\n{\"id\":\"t183\",\"title\":\"Agent 183\",\"updated_at\":1799827200}\n{\"id\":\"t184\",\"title\":\"Agent 184\",\"updated_at\":1799827200}\n{\"id\":\"t185\",\"title\":\"Agent 185\",\"updated_at\":1799827200}\n{\"id\":\"t186\",\"title\":\"Agent 186\",\"updated_at\":1799827200}\n{\"id\":\"t187\",\"title\":\"Agent 187\",\"updated_at\":1799827200}\n{\"id\":\"t188\",\"title\":\"Agent 188\",\"updated_at\":1799827200}\n{\"id\":\"t189\",\"title\":\"Agent 189\",\"updated_at\":1799827200}\n{\"id\":\"t190\",\"title\":\"Agent 190\",\"updated_at\":1799827200}\n{\"id\":\"t191\",\"title\":\"Agent 191\",\"updated_at\":1799827200}\n{\"id\":\"t192\",\"title\":\"Agent 192\",\"updated_at\":1799827200}\n{\"id\":\"t193\",\"title\":\"Agent 193\",\"updated_at\":1799827200}\n{\"id\":\"t194\",\"title\":\"Agent 194\",\"updated_at\":1799827200}\n{\"id\":\"t195\",\"title\":\"Agent 195\",\"updated_at\":1799827200}\n{\"id\":\"t196\",\"title\":\"Agent 196\",\"updated_at\":1799827200}\n{\"id\":\"t197\",\"title\":\"Agent 197\",\"updated_at\":1799827200}\n{\"id\":\"t198\",\"title\":\"Agent 198\",\"updated_at\":1799827200}\n{\"id\":\"t199\",\"title\":\"Agent 199\",\"updated_at\":1799827200}\n{\"id\":\"t200\",\"title\":\"Agent 200\",\"updated_at\":1799827200}\n{\"id\":\"t201\",\"title\":\"Agent 201\",\"updated_at\":1799827200}\n{\"id\":\"t202\",\"title\":\"Agent 202\",\"updated_at\":1799827200}\n{\"id\":\"t203\",\"title\":\"Agent 203\",\"updated_at\":1799827200}\n{\"id\":\"t204\",\"title\":\"Agent 204\",\"updated_at\":1799827200}\n{\"id\":\"t205\",\"title\":\"Agent 205\",\"updated_at\":1799827200}\n{\"id\":\"t206\",\"title\":\"Agent 206\",\"updated_at\":1799827200}\n{\"id\":\"t207\",\"title\":\"Agent 207\",\"updated_at\":1799827200}\n{\"id\":\"t208\",\"title\":\"Agent 208\",\"updated_at\":1799827200}\n{\"id\":\"t209\",\"title\":\"Agent 209\",\"updated_at\":1799827200}\n{\"id\":\"t210\",\"title\":\"Agent 210\",\"updated_at\":1799827200}\n{\"id\":\"t211\",\"title\":\"Agent 211\",\"updated_at\":1799827200}\n{\"id\":\"t212\",\"title\":\"Agent 212\",\"updated_at\":1799827200}\n{\"id\":\"t213\",\"title\":\"Agent 213\",\"updated_at\":1799827200}\n{\"id\":\"t214\",\"title\":\"Agent 214\",\"updated_at\":1799827200}\n{\"id\":\"t215\",\"title\":\"Agent 215\",\"updated_at\":1799827200}\n{\"id\":\"t216\",\"title\":\"Agent 216\",\"updated_at\":1799827200}\n{\"id\":\"t217\",\"title\":\"Agent 217\",\"updated_at\":1799827200}\n{\"id\":\"t218\",\"title\":\"Agent 218\",\"updated_at\":1799827200}\n{\"id\":\"t219\",\"title\":\"Agent 219\",\"updated_at\":1799827200}\n{\"id\":\"t220\",\"title\":\"Agent 220\",\"updated_at\":1799827200}\n{\"id\":\"t221\",\"title\":\"Agent 221\",\"updated_at\":1799827200}\n{\"id\":\"t222\",\"title\":\"Agent 222\",\"updated_at\":1799827200}\n{\"id\":\"t223\",\"title\":\"Agent 223\",\"updated_at\":1799827200}\n{\"id\":\"t224\",\"title\":\"Agent 224\",\"updated_at\":1799827200}\n{\"id\":\"t225\",\"title\":\"Agent 225\",\"updated_at\":1799827200}\n{\"id\":\"t226\",\"title\":\"Agent 226\",\"updated_at\":1799827200}\n{\"id\":\"t227\",\"title\":\"Agent 227\",\"updated_at\":1799827200}\n{\"id\":\"t228\",\"title\":\"Agent 228\",\"updated_at\":1799827200}\n{\"id\":\"t229\",\"title\":\"Agent 229\",\"updated_at\":1799827200}\n{\"id\":\"t230\",\"title\":\"Agent 230\",\"updated_at\":1799827200}\n{\"id\":\"t231\",\"title\":\"Agent 231\",\"updated_at\":1799827200}\n{\"id\":\"t232\",\"title\":\"Agent 232\",\"updated_at\":1799827200}\n{\"id\":\"t233\",\"title\":\"Agent 233\",\"updated_at\":1799827200}\n{\"id\":\"t234\",\"title\":\"Agent 234\",\"updated_at\":1799827200}\n{\"id\":\"t235\",\"title\":\"Agent 235\",\"updated_at\":1799827200}\n{\"id\":\"t236\",\"title\":\"Agent 236\",\"updated_at\":1799827200}\n{\"id\":\"t237\",\"title\":\"Agent 237\",\"updated_at\":1799827200}\n{\"id\":\"t238\",\"title\":\"Agent 238\",\"updated_at\":1799827200}\n{\"id\":\"t239\",\"title\":\"Agent 239\",\"updated_at\":1799827200}\n{\"id\":\"t240\",\"title\":\"Agent 240\",\"updated_at\":1799827200}\n{\"id\":\"t241\",\"title\":\"Agent 241\",\"updated_at\":1799827200}\n{\"id\":\"t242\",\"title\":\"Agent 242\",\"updated_at\":1799827200}\n{\"id\":\"t243\",\"title\":\"Agent 243\",\"updated_at\":1799827200}\n{\"id\":\"t244\",\"title\":\"Agent 244\",\"updated_at\":1799827200}\n{\"id\":\"t245\",\"title\":\"Agent 245\",\"updated_at\":1799827200}\n{\"id\":\"t246\",\"title\":\"Agent 246\",\"updated_at\":1799827200}\n{\"id\":\"t247\",\"title\":\"Agent 247\",\"updated_at\":1799827200}\n{\"id\":\"t248\",\"title\":\"Agent 248\",\"updated_at\":1799827200}\n{\"id\":\"t249\",\"title\":\"Agent 249\",\"updated_at\":1799827200}\n{\"id\":\"t250\",\"title\":\"Agent 250\",\"updated_at\":1799827200}\n{\"id\":\"t251\",\"title\":\"Agent 251\",\"updated_at\":1799827200}\n{\"id\":\"t252\",\"title\":\"Agent 252\",\"updated_at\":1799827200}\n{\"id\":\"t253\",\"title\":\"Agent 253\",\"updated_at\":1799827200}\n{\"id\":\"t254\",\"title\":\"Agent 254\",\"updated_at\":1799827200}\n{\"id\":\"t255\",\"title\":\"Agent 255\",\"updated_at\":1799827200}\n{\"id\":\"t256\",\"title\":\"Agent 256\",\"updated_at\":1799827200}\n{\"id\":\"t257\",\"title\":\"Agent 257\",\"updated_at\":1799827200}\n{\"id\":\"t258\",\"title\":\"Agent 258\",\"updated_at\":1799827200}\n{\"id\":\"t259\",\"title\":\"Agent 259\",\"updated_at\":1799827200}\n{\"id\":\"t260\",\"title\":\"Agent 260\",\"updated_at\":1799827200}\n{\"id\":\"t261\",\"title\":\"Agent 261\",\"updated_at\":1799827200}\n{\"id\":\"t262\",\"title\":\"Agent 262\",\"updated_at\":1799827200}\n{\"id\":\"t263\",\"title\":\"Agent 263\",\"updated_at\":1799827200}\n{\"id\":\"t264\",\"title\":\"Agent 264\",\"updated_at\":1799827200}\n{\"id\":\"t265\",\"title\":\"Agent 265\",\"updated_at\":1799827200}\n{\"id\":\"t266\",\"title\":\"Agent 266\",\"updated_at\":1799827200}\n{\"id\":\"t267\",\"title\":\"Agent 267\",\"updated_at\":1799827200}\n{\"id\":\"t268\",\"title\":\"Agent 268\",\"updated_at\":1799827200}\n{\"id\":\"t269\",\"title\":\"Agent 269\",\"updated_at\":1799827200}\n{\"id\":\"t270\",\"title\":\"Agent 270\",\"updated_at\":1799827200}\n{\"id\":\"t271\",\"title\":\"Agent 271\",\"updated_at\":1799827200}\n{\"id\":\"t272\",\"title\":\"Agent 272\",\"updated_at\":1799827200}\n{\"id\":\"t273\",\"title\":\"Agent 273\",\"updated_at\":1799827200}\n{\"id\":\"t274\",\"title\":\"Agent 274\",\"updated_at\":1799827200}\n{\"id\":\"t275\",\"title\":\"Agent 275\",\"updated_at\":1799827200}\n{\"id\":\"t276\",\"title\":\"Agent 276\",\"updated_at\":1799827200}\n{\"id\":\"t277\",\"title\":\"Agent 277\",\"updated_at\":1799827200}\n{\"id\":\"t278\",\"title\":\"Agent 278\",\"updated_at\":1799827200}\n{\"id\":\"t279\",\"title\":\"Agent 279\",\"updated_at\":1799827200}\n{\"id\":\"t280\",\"title\":\"Agent 280\",\"updated_at\":1799827200}\n{\"id\":\"t281\",\"title\":\"Agent 281\",\"updated_at\":1799827200}\n{\"id\":\"t282\",\"title\":\"Agent 282\",\"updated_at\":1799827200}\n{\"id\":\"t283\",\"title\":\"Agent 283\",\"updated_at\":1799827200}\n{\"id\":\"t284\",\"title\":\"Agent 284\",\"updated_at\":1799827200}\n{\"id\":\"t285\",\"title\":\"Agent 285\",\"updated_at\":1799827200}\n{\"id\":\"t286\",\"title\":\"Agent 286\",\"updated_at\":1799827200}\n{\"id\":\"t287\",\"title\":\"Agent 287\",\"updated_at\":1799827200}\n{\"id\":\"t288\",\"title\":\"Agent 288\",\"updated_at\":1799827200}\n{\"id\":\"t289\",\"title\":\"Agent 289\",\"updated_at\":1799827200}\n{\"id\":\"t290\",\"title\":\"Agent 290\",\"updated_at\":1799827200}\n{\"id\":\"t291\",\"title\":\"Agent 291\",\"updated_at\":1799827200}\n{\"id\":\"t292\",\"title\":\"Agent 292\",\"updated_at\":1799827200}\n{\"id\":\"t293\",\"title\":\"Agent 293\",\"updated_at\":1799827200}\n{\"id\":\"t294\",\"title\":\"Agent 294\",\"updated_at\":1799827200}\n{\"id\":\"t295\",\"title\":\"Agent 295\",\"updated_at\":1799827200}\n{\"id\":\"t296\",\"title\":\"Agent 296\",\"updated_at\":1799827200}\n{\"id\":\"t297\",\"title\":\"Agent 297\",\"updated_at\":1799827200}\n{\"id\":\"t298\",\"title\":\"Agent 298\",\"updated_at\":1799827200}\n{\"id\":\"t299\",\"title\":\"Agent 299\",\"updated_at\":1799827200}\n{\"id\":\"t300\",\"title\":\"Agent 300\",\"updated_at\":1799827200}\n{\"id\":\"t301\",\"title\":\"Agent 301\",\"updated_at\":1799827200}\n{\"id\":\"t302\",\"title\":\"Agent 302\",\"updated_at\":1799827200}\n{\"id\":\"t303\",\"title\":\"Agent 303\",\"updated_at\":1799827200}\n{\"id\":\"t304\",\"title\":\"Agent 304\",\"updated_at\":1799827200}\n{\"id\":\"t305\",\"title\":\"Agent 305\",\"updated_at\":1799827200}\n{\"id\":\"t306\",\"title\":\"Agent 306\",\"updated_at\":1799827200}\n{\"id\":\"t307\",\"title\":\"Agent 307\",\"updated_at\":1799827200}\n{\"id\":\"t308\",\"title\":\"Agent 308\",\"updated_at\":1799827200}\n{\"id\":\"t309\",\"title\":\"Agent 309\",\"updated_at\":1799827200}\n{\"id\":\"t310\",\"title\":\"Agent 310\",\"updated_at\":1799827200}\n{\"id\":\"t311\",\"title\":\"Agent 311\",\"updated_at\":1799827200}\n{\"id\":\"t312\",\"title\":\"Agent 312\",\"updated_at\":1799827200}\n{\"id\":\"t313\",\"title\":\"Agent 313\",\"updated_at\":1799827200}\n{\"id\":\"t314\",\"title\":\"Agent 314\",\"updated_at\":1799827200}\n{\"id\":\"t315\",\"title\":\"Agent 315\",\"updated_at\":1799827200}\n{\"id\":\"t316\",\"title\":\"Agent 316\",\"updated_at\":1799827200}\n{\"id\":\"t317\",\"title\":\"Agent 317\",\"updated_at\":1799827200}\n{\"id\":\"t318\",\"title\":\"Agent 318\",\"updated_at\":1799827200}\n{\"id\":\"t319\",\"title\":\"Agent 319\",\"updated_at\":1799827200}\n{\"id\":\"t320\",\"title\":\"Agent 320\",\"updated_at\":1799827200}\n{\"id\":\"t321\",\"title\":\"Agent 321\",\"updated_at\":1799827200}\n{\"id\":\"t322\",\"title\":\"Agent 322\",\"updated_at\":1799827200}\n{\"id\":\"t323\",\"title\":\"Agent 323\",\"updated_at\":1799827200}\n{\"id\":\"t324\",\"title\":\"Agent 324\",\"updated_at\":1799827200}\n{\"id\":\"t325\",\"title\":\"Agent 325\",\"updated_at\":1799827200}\n{\"id\":\"t326\",\"title\":\"Agent 326\",\"updated_at\":1799827200}\n{\"id\":\"t327\",\"title\":\"Agent 327\",\"updated_at\":1799827200}\n{\"id\":\"t328\",\"title\":\"Agent 328\",\"updated_at\":1799827200}\n{\"id\":\"t329\",\"title\":\"Agent 329\",\"updated_at\":1799827200}\n{\"id\":\"t330\",\"title\":\"Agent 330\",\"updated_at\":1799827200}\n{\"id\":\"t331\",\"title\":\"Agent 331\",\"updated_at\":1799827200}\n{\"id\":\"t332\",\"title\":\"Agent 332\",\"updated_at\":1799827200}\n{\"id\":\"t333\",\"title\":\"Agent 333\",\"updated_at\":1799827200}\n{\"id\":\"t334\",\"title\":\"Agent 334\",\"updated_at\":1799827200}\n{\"id\":\"t335\",\"title\":\"Agent 335\",\"updated_at\":1799827200}\n{\"id\":\"t336\",\"title\":\"Agent 336\",\"updated_at\":1799827200}\n{\"id\":\"t337\",\"title\":\"Agent 337\",\"updated_at\":1799827200}\n{\"id\":\"t338\",\"title\":\"Agent 338\",\"updated_at\":1799827200}\n{\"id\":\"t339\",\"title\":\"Agent 339\",\"updated_at\":1799827200}\n{\"id\":\"t340\",\"title\":\"Agent 340\",\"updated_at\":1799827200}\n{\"id\":\"t341\",\"title\":\"Agent 341\",\"updated_at\":1799827200}\n{\"id\":\"t342\",\"title\":\"Agent 342\",\"updated_at\":1799827200}\n{\"id\":\"t343\",\"title\":\"Agent 343\",\"updated_at\":1799827200}\n{\"id\":\"t344\",\"title\":\"Agent 344\",\"updated_at\":1799827200}\n{\"id\":\"t345\",\"title\":\"Agent 345\",\"updated_at\":1799827200}\n{\"id\":\"t346\",\"title\":\"Agent 346\",\"updated_at\":1799827200}\n{\"id\":\"t347\",\"title\":\"Agent 347\",\"updated_at\":1799827200}\n{\"id\":\"t348\",\"title\":\"Agent 348\",\"updated_at\":1799827200}\n{\"id\":\"t349\",\"title\":\"Agent 349\",\"updated_at\":1799827200}\n{\"id\":\"t350\",\"title\":\"Agent 350\",\"updated_at\":1799827200}\n{\"id\":\"t351\",\"title\":\"Agent 351\",\"updated_at\":1799827200}\n{\"id\":\"t352\",\"title\":\"Agent 352\",\"updated_at\":1799827200}\n{\"id\":\"t353\",\"title\":\"Agent 353\",\"updated_at\":1799827200}\n{\"id\":\"t354\",\"title\":\"Agent 354\",\"updated_at\":1799827200}\n{\"id\":\"t355\",\"title\":\"Agent 355\",\"updated_at\":1799827200}\n{\"id\":\"t356\",\"title\":\"Agent 356\",\"updated_at\":1799827200}\n{\"id\":\"t357\",\"title\":\"Agent 357\",\"updated_at\":1799827200}\n{\"id\":\"t358\",\"title\":\"Agent 358\",\"updated_at\":1799827200}\n{\"id\":\"t359\",\"title\":\"Agent 359\",\"updated_at\":1799827200}\n{\"id\":\"t360\",\"title\":\"Agent 360\",\"updated_at\":1799827200}\n{\"id\":\"t361\",\"title\":\"Agent 361\",\"updated_at\":1799827200}\n{\"id\":\"t362\",\"title\":\"Agent 362\",\"updated_at\":1799827200}\n{\"id\":\"t363\",\"title\":\"Agent 363\",\"updated_at\":1799827200}\n{\"id\":\"t364\",\"title\":\"Agent 364\",\"updated_at\":1799827200}\n{\"id\":\"t365\",\"title\":\"Agent 365\",\"updated_at\":1799827200}\n{\"id\":\"t366\",\"title\":\"Agent 366\",\"updated_at\":1799827200}\n{\"id\":\"t367\",\"title\":\"Agent 367\",\"updated_at\":1799827200}\n{\"id\":\"t368\",\"title\":\"Agent 368\",\"updated_at\":1799827200}\n{\"id\":\"t369\",\"title\":\"Agent 369\",\"updated_at\":1799827200}\n{\"id\":\"t370\",\"title\":\"Agent 370\",\"updated_at\":1799827200}\n{\"id\":\"t371\",\"title\":\"Agent 371\",\"updated_at\":1799827200}\n{\"id\":\"t372\",\"title\":\"Agent 372\",\"updated_at\":1799827200}\n{\"id\":\"t373\",\"title\":\"Agent 373\",\"updated_at\":1799827200}\n{\"id\":\"t374\",\"title\":\"Agent 374\",\"updated_at\":1799827200}\n{\"id\":\"t375\",\"title\":\"Agent 375\",\"updated_at\":1799827200}\n{\"id\":\"t376\",\"title\":\"Agent 376\",\"updated_at\":1799827200}\n{\"id\":\"t377\",\"title\":\"Agent 377\",\"updated_at\":1799827200}\n{\"id\":\"t378\",\"title\":\"Agent 378\",\"updated_at\":1799827200}\n{\"id\":\"t379\",\"title\":\"Agent 379\",\"updated_at\":1799827200}\n{\"id\":\"t380\",\"title\":\"Agent 380\",\"updated_at\":1799827200}\n{\"id\":\"t381\",\"title\":\"Agent 381\",\"updated_at\":1799827200}\n{\"id\":\"t382\",\"title\":\"Agent 382\",\"updated_at\":1799827200}\n{\"id\":\"t383\",\"title\":\"Agent 383\",\"updated_at\":1799827200}\n{\"id\":\"t384\",\"title\":\"Agent 384\",\"updated_at\":1799827200}\n{\"id\":\"t385\",\"title\":\"Agent 385\",\"updated_at\":1799827200}\n{\"id\":\"t386\",\"title\":\"Agent 386\",\"updated_at\":1799827200}\n{\"id\":\"t387\",\"title\":\"Agent 387\",\"updated_at\":1799827200}\n{\"id\":\"t388\",\"title\":\"Agent 388\",\"updated_at\":1799827200}\n{\"id\":\"t389\",\"title\":\"Agent 389\",\"updated_at\":1799827200}\n{\"id\":\"t390\",\"title\":\"Agent 390\",\"updated_at\":1799827200}\n{\"id\":\"t391\",\"title\":\"Agent 391\",\"updated_at\":1799827200}\n{\"id\":\"t392\",\"title\":\"Agent 392\",\"updated_at\":1799827200}\n{\"id\":\"t393\",\"title\":\"Agent 393\",\"updated_at\":1799827200}\n{\"id\":\"t394\",\"title\":\"Agent 394\",\"updated_at\":1799827200}\n{\"id\":\"t395\",\"title\":\"Agent 395\",\"updated_at\":1799827200}\n{\"id\":\"t396\",\"title\":\"Agent 396\",\"updated_at\":1799827200}\n{\"id\":\"t397\",\"title\":\"Agent 397\",\"updated_at\":1799827200}\n{\"id\":\"t398\",\"title\":\"Agent 398\",\"updated_at\":1799827200}\n{\"id\":\"t399\",\"title\":\"Agent 399\",\"updated_at\":1799827200}\n{\"id\":\"t400\",\"title\":\"Agent 400\",\"updated_at\":1799827200}\n{\"id\":\"t401\",\"title\":\"Agent 401\",\"updated_at\":1799827200}\n{\"id\":\"t402\",\"title\":\"Agent 402\",\"updated_at\":1799827200}\n{\"id\":\"t403\",\"title\":\"Agent 403\",\"updated_at\":1799827200}\n{\"id\":\"t404\",\"title\":\"Agent 404\",\"updated_at\":1799827200}\n{\"id\":\"t405\",\"title\":\"Agent 405\",\"updated_at\":1799827200}\n{\"id\":\"t406\",\"title\":\"Agent 406\",\"updated_at\":1799827200}\n{\"id\":\"t407\",\"title\":\"Agent 407\",\"updated_at\":1799827200}\n{\"id\":\"t408\",\"title\":\"Agent 408\",\"updated_at\":1799827200}\n{\"id\":\"t409\",\"title\":\"Agent 409\",\"updated_at\":1799827200}\n{\"id\":\"t410\",\"title\":\"Agent 410\",\"updated_at\":1799827200}\n{\"id\":\"t411\",\"title\":\"Agent 411\",\"updated_at\":1799827200}\n{\"id\":\"t412\",\"title\":\"Agent 412\",\"updated_at\":1799827200}\n{\"id\":\"t413\",\"title\":\"Agent 413\",\"updated_at\":1799827200}\n{\"id\":\"t414\",\"title\":\"Agent 414\",\"updated_at\":1799827200}\n{\"id\":\"t415\",\"title\":\"Agent 415\",\"updated_at\":1799827200}\n{\"id\":\"t416\",\"title\":\"Agent 416\",\"updated_at\":1799827200}\n{\"id\":\"t417\",\"title\":\"Agent 417\",\"updated_at\":1799827200}\n{\"id\":\"t418\",\"title\":\"Agent 418\",\"updated_at\":1799827200}\n{\"id\":\"t419\",\"title\":\"Agent 419\",\"updated_at\":1799827200}\n{\"id\":\"t420\",\"title\":\"Agent 420\",\"updated_at\":1799827200}\n{\"id\":\"t421\",\"title\":\"Agent 421\",\"updated_at\":1799827200}\n{\"id\":\"t422\",\"title\":\"Agent 422\",\"updated_at\":1799827200}\n{\"id\":\"t423\",\"title\":\"Agent 423\",\"updated_at\":1799827200}\n{\"id\":\"t424\",\"title\":\"Agent 424\",\"updated_at\":1799827200}\n{\"id\":\"t425\",\"title\":\"Agent 425\",\"updated_at\":1799827200}\n{\"id\":\"t426\",\"title\":\"Agent 426\",\"updated_at\":1799827200}\n{\"id\":\"t427\",\"title\":\"Agent 427\",\"updated_at\":1799827200}\n{\"id\":\"t428\",\"title\":\"Agent 428\",\"updated_at\":1799827200}\n{\"id\":\"t429\",\"title\":\"Agent 429\",\"updated_at\":1799827200}\n{\"id\":\"t430\",\"title\":\"Agent 430\",\"updated_at\":1799827200}\n{\"id\":\"t431\",\"title\":\"Agent 431\",\"updated_at\":1799827200}\n{\"id\":\"t432\",\"title\":\"Agent 432\",\"updated_at\":1799827200}\n{\"id\":\"t433\",\"title\":\"Agent 433\",\"updated_at\":1799827200}\n{\"id\":\"t434\",\"title\":\"Agent 434\",\"updated_at\":1799827200}\n{\"id\":\"t435\",\"title\":\"Agent 435\",\"updated_at\":1799827200}\n{\"id\":\"t436\",\"title\":\"Agent 436\",\"updated_at\":1799827200}\n{\"id\":\"t437\",\"title\":\"Agent 437\",\"updated_at\":1799827200}\n{\"id\":\"t438\",\"title\":\"Agent 438\",\"updated_at\":1799827200}\n{\"id\":\"t439\",\"title\":\"Agent 439\",\"updated_at\":1799827200}\n{\"id\":\"t440\",\"title\":\"Agent 440\",\"updated_at\":1799827200}\n{\"id\":\"t441\",\"title\":\"Agent 441\",\"updated_at\":1799827200}\n{\"id\":\"t442\",\"title\":\"Agent 442\",\"updated_at\":1799827200}\n{\"id\":\"t443\",\"title\":\"Agent 443\",\"updated_at\":1799827200}\n{\"id\":\"t444\",\"title\":\"Agent 444\",\"updated_at\":1799827200}\n{\"id\":\"t445\",\"title\":\"Agent 445\",\"updated_at\":1799827200}\n{\"id\":\"t446\",\"title\":\"Agent 446\",\"updated_at\":1799827200}\n{\"id\":\"t447\",\"title\":\"Agent 447\",\"updated_at\":1799827200}\n{\"id\":\"t448\",\"title\":\"Agent 448\",\"updated_at\":1799827200}\n{\"id\":\"t449\",\"title\":\"Agent 449\",\"updated_at\":1799827200}\n{\"id\":\"t450\",\"title\":\"Agent 450\",\"updated_at\":1799827200}\n{\"id\":\"t451\",\"title\":\"Agent 451\",\"updated_at\":1799827200}\n{\"id\":\"t452\",\"title\":\"Agent 452\",\"updated_at\":1799827200}\n{\"id\":\"t453\",\"title\":\"Agent 453\",\"updated_at\":1799827200}\n{\"id\":\"t454\",\"title\":\"Agent 454\",\"updated_at\":1799827200}\n{\"id\":\"t455\",\"title\":\"Agent 455\",\"updated_at\":1799827200}\n{\"id\":\"t456\",\"title\":\"Agent 456\",\"updated_at\":1799827200}\n{\"id\":\"t457\",\"title\":\"Agent 457\",\"updated_at\":1799827200}\n{\"id\":\"t458\",\"title\":\"Agent 458\",\"updated_at\":1799827200}\n{\"id\":\"t459\",\"title\":\"Agent 459\",\"updated_at\":1799827200}\n{\"id\":\"t460\",\"title\":\"Agent 460\",\"updated_at\":1799827200}\n{\"id\":\"t461\",\"title\":\"Agent 461\",\"updated_at\":1799827200}\n{\"id\":\"t462\",\"title\":\"Agent 462\",\"updated_at\":1799827200}\n{\"id\":\"t463\",\"title\":\"Agent 463\",\"updated_at\":1799827200}\n{\"id\":\"t464\",\"title\":\"Agent 464\",\"updated_at\":1799827200}\n{\"id\":\"t465\",\"title\":\"Agent 465\",\"updated_at\":1799827200}\n{\"id\":\"t466\",\"title\":\"Agent 466\",\"updated_at\":1799827200}\n{\"id\":\"t467\",\"title\":\"Agent 467\",\"updated_at\":1799827200}\n{\"id\":\"t468\",\"title\":\"Agent 468\",\"updated_at\":1799827200}\n{\"id\":\"t469\",\"title\":\"Agent 469\",\"updated_at\":1799827200}\n{\"id\":\"t470\",\"title\":\"Agent 470\",\"updated_at\":1799827200}\n{\"id\":\"t471\",\"title\":\"Agent 471\",\"updated_at\":1799827200}\n{\"id\":\"t472\",\"title\":\"Agent 472\",\"updated_at\":1799827200}\n{\"id\":\"t473\",\"title\":\"Agent 473\",\"updated_at\":1799827200}\n{\"id\":\"t474\",\"title\":\"Agent 474\",\"updated_at\":1799827200}\n{\"id\":\"t475\",\"title\":\"Agent 475\",\"updated_at\":1799827200}\n{\"id\":\"t476\",\"title\":\"Agent 476\",\"updated_at\":1799827200}\n{\"id\":\"t477\",\"title\":\"Agent 477\",\"updated_at\":1799827200}\n{\"id\":\"t478\",\"title\":\"Agent 478\",\"updated_at\":1799827200}\n{\"id\":\"t479\",\"title\":\"Agent 479\",\"updated_at\":1799827200}\n{\"id\":\"t480\",\"title\":\"Agent 480\",\"updated_at\":1799827200}\n{\"id\":\"t481\",\"title\":\"Agent 481\",\"updated_at\":1799827200}\n{\"id\":\"t482\",\"title\":\"Agent 482\",\"updated_at\":1799827200}\n{\"id\":\"t483\",\"title\":\"Agent 483\",\"updated_at\":1799827200}\n{\"id\":\"t484\",\"title\":\"Agent 484\",\"updated_at\":1799827200}\n{\"id\":\"t485\",\"title\":\"Agent 485\",\"updated_at\":1799827200}\n{\"id\":\"t486\",\"title\":\"Agent 486\",\"updated_at\":1799827200}\n{\"id\":\"t487\",\"title\":\"Agent 487\",\"updated_at\":1799827200}\n{\"id\":\"t488\",\"title\":\"Agent 488\",\"updated_at\":1799827200}\n{\"id\":\"t489\",\"title\":\"Agent 489\",\"updated_at\":1799827200}\n{\"id\":\"t490\",\"title\":\"Agent 490\",\"updated_at\":1799827200}\n{\"id\":\"t491\",\"title\":\"Agent 491\",\"updated_at\":1799827200}\n{\"id\":\"t492\",\"title\":\"Agent 492\",\"updated_at\":1799827200}\n{\"id\":\"t493\",\"title\":\"Agent 493\",\"updated_at\":1799827200}\n{\"id\":\"t494\",\"title\":\"Agent 494\",\"updated_at\":1799827200}\n{\"id\":\"t495\",\"title\":\"Agent 495\",\"updated_at\":1799827200}\n{\"id\":\"t496\",\"title\":\"Agent 496\",\"updated_at\":1799827200}\n{\"id\":\"t497\",\"title\":\"Agent 497\",\"updated_at\":1799827200}\n{\"id\":\"t498\",\"title\":\"Agent 498\",\"updated_at\":1799827200}\n{\"id\":\"t499\",\"title\":\"Agent 499\",\"updated_at\":1799999990}\n{\"id\":\"t500\",\"title\":\"Agent 500\",\"updated_at\":1799999990}\n{\"id\":\"t501\",\"title\":\"Agent 501\",\"updated_at\":1799999990}\n"
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "codex",
+					"name": "Agent 499",
+					"handle": "agent-499",
+					"current": false,
+					"activeAt": 1799999990
+				},
+				{
+					"runtime": "codex",
+					"name": "Agent 500",
+					"handle": "agent-500",
+					"current": false,
+					"activeAt": 1799999990
+				},
+				{
+					"runtime": "codex",
+					"name": "Agent 501",
+					"handle": "agent-501",
+					"current": false,
+					"activeAt": 1799999990
+				}
+			]
+		},
+		{
+			"name": "codex index over the size cap is ignored",
+			"files": [
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"a\",\"title\":\"Hidden\"}\n",
+					"pad": 1048577
+				}
+			],
+			"now": 1800000000,
+			"agents": []
+		},
+		{
+			"name": "codex rows without an id stay separate",
+			"files": [
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"title\":\"No Id One\",\"updated_at\":1799999995}\n{\"title\":\"No Id Two\",\"updated_at\":1799999994}\n{\"id\":\"\",\"title\":\"Empty Id\",\"updated_at\":1799999993}\n"
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "codex",
+					"name": "No Id One",
+					"handle": "no-id-one",
+					"current": false,
+					"activeAt": 1799999995
+				},
+				{
+					"runtime": "codex",
+					"name": "No Id Two",
+					"handle": "no-id-two",
+					"current": false,
+					"activeAt": 1799999994
+				},
+				{
+					"runtime": "codex",
+					"name": "Empty Id",
+					"handle": "empty-id",
+					"current": false,
+					"activeAt": 1799999993
+				}
+			]
+		},
+		{
+			"name": "codex same id with equal times keeps the later row",
+			"files": [
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"a\",\"title\":\"First Take\",\"updated_at\":1799999995}\n{\"id\":\"a\",\"title\":\"Second Take\",\"updated_at\":1799999995}\n"
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "codex",
+					"name": "Second Take",
+					"handle": "second-take",
+					"current": false,
+					"activeAt": 1799999995
+				}
+			]
+		},
+		{
+			"name": "codex later row without a time loses to an earlier timed row",
+			"files": [
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"a\",\"title\":\"Timed Row\",\"updated_at\":1799999995}\n{\"id\":\"a\",\"title\":\"Untimed Row\"}\n"
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "codex",
+					"name": "Timed Row",
+					"handle": "timed-row",
+					"current": false,
+					"activeAt": 1799999995
+				}
+			]
+		},
+		{
+			"name": "grok environment names and agent files",
+			"env": {
+				"GROK_AGENT_NAME": "Warren",
+				"GROK_BOT_NAME": "Warren"
+			},
+			"files": [
+				{
+					"path": "home/.grok/agents/w.json",
+					"content": "{\"name\":\"Warren\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.grok/agents/o.json",
+					"content": "{\"name\":\"Other Bot\",\"updatedAt\":1799999980}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.grok/agents/n.json",
+					"content": "{\"title\":\"Titled\",\"name\":\"ignored name\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "grok",
+					"name": "Warren",
+					"handle": "warren",
+					"current": true
+				},
+				{
+					"runtime": "grok",
+					"name": "Other Bot",
+					"handle": "other-bot",
+					"current": false,
+					"activeAt": 1799999980
+				},
+				{
+					"runtime": "grok",
+					"name": "Titled",
+					"handle": "titled",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "grok bot name only is current",
+			"env": {
+				"GROK_BOT_NAME": "Botty"
+			},
+			"files": [
+				{
+					"path": "home/.grok/agents/b.json",
+					"content": "{\"name\":\"Botty\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.grok/agents/c.json",
+					"content": "{\"name\":\"Second\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "grok",
+					"name": "Botty",
+					"handle": "botty",
+					"current": true
+				},
+				{
+					"runtime": "grok",
+					"name": "Second",
+					"handle": "second",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "grok agent and bot both set",
+			"env": {
+				"GROK_AGENT_NAME": "Agent Smith",
+				"GROK_BOT_NAME": "Bot Jones"
+			},
+			"files": [],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "grok",
+					"name": "Agent Smith",
+					"handle": "agent-smith",
+					"current": true
+				},
+				{
+					"runtime": "grok",
+					"name": "Bot Jones",
+					"handle": "bot-jones",
+					"current": false
+				}
+			]
+		},
+		{
+			"name": "grok GROK_HOME absolute and file id fallback",
+			"env": {
+				"GROK_HOME": "@ROOT@/grok-home"
+			},
+			"files": [
+				{
+					"path": "grok-home/agents/idle-agent-id.json",
+					"content": "{\"name\":\"continue the long running migration work for me\",\"prompt\":\"continue the long running migration work for me now\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "grok",
+					"name": "grok-idleagentid",
+					"handle": "grok-idleagentid",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "dg session files name the sessions",
+			"sessionId": "d-2",
+			"files": [
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"alpha-agent\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "dg/sessions/d-2.json",
+					"content": "{\"sessionId\":\"d-2\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"beta-agent\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "dg/sessions/d-3.json",
+					"content": "{\"sessionId\":\"d-3\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"agent\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "dg/sessions/d-4.json",
+					"content": "{\"sessionId\":\"d-4\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":12}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "beta-agent",
+					"handle": "beta-agent",
+					"current": true,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "dg",
+					"name": "alpha-agent",
+					"handle": "alpha-agent",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "dg sole session by working directory is current",
+			"cwd": "work",
+			"files": [
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"alpha-agent\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "dg/sessions/d-2.json",
+					"content": "{\"sessionId\":\"d-2\",\"token\":\"t\",\"cwd\":\"@ROOT@/elsewhere\",\"agentIdentity\":\"beta-agent\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "alpha-agent",
+					"handle": "alpha-agent",
+					"current": true,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "dg",
+					"name": "beta-agent",
+					"handle": "beta-agent",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "dg two sessions in the working directory pick none",
+			"cwd": "work",
+			"files": [
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"alpha-agent\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "dg/sessions/d-2.json",
+					"content": "{\"sessionId\":\"d-2\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"beta-agent\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "alpha-agent",
+					"handle": "alpha-agent",
+					"current": false,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "dg",
+					"name": "beta-agent",
+					"handle": "beta-agent",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "dg session cwd reached through a symlink",
+			"cwd": "work",
+			"files": [
+				{
+					"path": "linked",
+					"symlinkTo": "work"
+				},
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/linked\",\"agentIdentity\":\"alpha-agent\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "alpha-agent",
+					"handle": "alpha-agent",
+					"current": true,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "dg stale file session dropped unless current",
+			"sessionId": "d-1",
+			"files": [
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"old-current\"}",
+					"mtime": 1799820000
+				},
+				{
+					"path": "dg/sessions/d-2.json",
+					"content": "{\"sessionId\":\"d-2\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"old-other\"}",
+					"mtime": 1799820000
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "old-current",
+					"handle": "old-current",
+					"current": true,
+					"activeAt": 1799820000
+				}
+			]
+		},
+		{
+			"name": "dg daemon rows add sessions with no file",
+			"files": [
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"from-file\"}",
+					"mtime": 1799996400
+				}
+			],
+			"daemon": {
+				"columns": "full",
+				"rows": [
+					{
+						"id": "d-1",
+						"cwd": "/x",
+						"agent_identity": "dup-of-file",
+						"state": "active",
+						"friendly_name": "dup"
+					},
+					{
+						"id": "d-9",
+						"cwd": "/x",
+						"agent_identity": "from-db",
+						"state": "active",
+						"friendly_name": null
+					},
+					{
+						"id": "d-8",
+						"cwd": "/x",
+						"agent_identity": "gone",
+						"state": "stopped"
+					},
+					{
+						"id": "d-7",
+						"cwd": "/x",
+						"agent_identity": null,
+						"state": "active"
+					}
+				]
+			},
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "from-file",
+					"handle": "from-file",
+					"current": true,
+					"activeAt": 1799996400
+				},
+				{
+					"runtime": "dg",
+					"name": "from-db",
+					"handle": "from-db",
+					"current": false
+				}
+			]
+		},
+		{
+			"name": "dg daemon table without friendly_name",
+			"daemon": {
+				"columns": "no-friendly",
+				"rows": [
+					{
+						"id": "d-9",
+						"cwd": "/x",
+						"agent_identity": "from-db",
+						"state": "active"
+					}
+				]
+			},
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "from-db",
+					"handle": "from-db",
+					"current": false
+				}
+			]
+		},
+		{
+			"name": "dg daemon table missing the identity columns",
+			"daemon": {
+				"columns": "missing",
+				"rows": [
+					{
+						"id": "d-9",
+						"cwd": "/x",
+						"agent_identity": "ignored",
+						"state": "active"
+					}
+				]
+			},
+			"now": 1800000000,
+			"agents": []
+		},
+		{
+			"name": "dg identity claims a handle before a stale claude title",
+			"sessionId": "d-1",
+			"files": [
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"shared-name\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.claude/sessions/c-1.json",
+					"content": "{\"id\":\"c-1\",\"name\":\"Shared Name\"}",
+					"mtime": 1799999900
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "dg",
+					"name": "shared-name",
+					"handle": "shared-name",
+					"current": true,
+					"activeAt": 1799996400
+				}
+			]
+		},
+		{
+			"name": "claude fallback handle skips a taken handle",
+			"files": [
+				{
+					"path": "home/.claude/sessions/abcdef012345-x.json",
+					"content": "{\"id\":\"abcdef012345-x\",\"name\":\"a prompt style label that has too many words for a title\",\"prompt\":\"a prompt style label that has too many words for a title and more\"}",
+					"mtime": 1799999990
+				},
+				{
+					"path": "home/.claude/sessions/abcdef012345-y.json",
+					"content": "{\"id\":\"abcdef012345-y\",\"name\":\"another prompt style label with far too many words in it\",\"prompt\":\"another prompt style label with far too many words in it as well\"}",
+					"mtime": 1799999980
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "claude",
+					"name": "claude-abcdef012345",
+					"handle": "claude-abcdef012345",
+					"current": false,
+					"activeAt": 1799999990
+				},
+				{
+					"runtime": "claude",
+					"name": "claude-abcdef012345y",
+					"handle": "claude-abcdef012345y",
+					"current": false,
+					"activeAt": 1799999980
+				}
+			]
+		},
+		{
+			"name": "mixed runtimes cap per handle across runtimes",
+			"env": {
+				"CLAUDE_CODE_SESSION_ID": "c-1",
+				"CODEX_THREAD_ID": "t-1",
+				"GROK_AGENT_NAME": "Groky"
+			},
+			"files": [
+				{
+					"path": "home/.claude/sessions/c-1.json",
+					"content": "{\"id\":\"c-1\",\"name\":\"Team Lead\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "home/.codex/session_index.jsonl",
+					"content": "{\"id\":\"t-1\",\"thread_name\":\"Team Lead\",\"updated_at\":1799999995}\n{\"id\":\"t-2\",\"thread_name\":\"Reviewer\",\"updated_at\":1799999994}\n"
+				},
+				{
+					"path": "home/.grok/agents/g.json",
+					"content": "{\"name\":\"Scribe\"}",
+					"mtime": 1799996400
+				},
+				{
+					"path": "dg/sessions/d-1.json",
+					"content": "{\"sessionId\":\"d-1\",\"token\":\"t\",\"cwd\":\"@ROOT@/work\",\"agentIdentity\":\"Team Lead\"}",
+					"mtime": 1799996400
+				}
+			],
+			"now": 1800000000,
+			"agents": [
+				{
+					"runtime": "codex",
+					"name": "Team Lead",
+					"handle": "team-lead",
+					"current": true,
+					"activeAt": 1799999995
+				},
+				{
+					"runtime": "grok",
+					"name": "Groky",
+					"handle": "groky",
+					"current": true
+				},
+				{
+					"runtime": "codex",
+					"name": "Reviewer",
+					"handle": "reviewer",
+					"current": false,
+					"activeAt": 1799999994
+				},
+				{
+					"runtime": "grok",
+					"name": "Scribe",
+					"handle": "scribe",
+					"current": false,
+					"activeAt": 1799996400
+				}
+			]
+		}
+	]
+}
