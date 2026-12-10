@@ -22,6 +22,8 @@ public sealed partial class RelayLoop : IAsyncDisposable
     private bool _stopped;
     private bool _busy;
     private int _probeCursor;
+    private int _fetchesInFlight;
+    private bool _cursorHeld;
 
     public RelayLoop(RelayLoopOptions options)
     {
@@ -67,36 +69,79 @@ public sealed partial class RelayLoop : IAsyncDisposable
     )
     {
         ArgumentNullException.ThrowIfNull(relays);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            _stop.Token
-        );
-        ICatchUpSession session;
-        Seen start;
-        long startedAt;
+        FetchStart begin;
         lock (_gate)
+            begin = BeginFetch();
+        await FinishFetchAsync(begin, relays, cancellationToken);
+    }
+
+    private FetchStart BeginFetch()
+    {
+        var begin = new FetchStart(
+            _seen,
+            Now(),
+            _options.Pipeline.BeginCatchUp(),
+            PubsOf(_keys)
+        );
+        _fetchesInFlight++;
+        return begin;
+    }
+
+    private async ValueTask FinishFetchAsync(
+        FetchStart begin,
+        IReadOnlyList<string> relays,
+        CancellationToken cancellationToken
+    )
+    {
+        var succeeded = false;
+        try
         {
-            startedAt = Now();
-            start = _seen;
-            session = _options.Pipeline.BeginCatchUp();
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                _stop.Token
+            );
+            var events = await _options.Pool.QueryAsync(
+                relays,
+                InboxFilters.CatchUp(begin.Pubs, begin.Start.Cursor, begin.StartedAt),
+                QueryWait,
+                linked.Token
+            );
+            lock (_gate)
+            {
+                if (_stopped)
+                {
+                    succeeded = true;
+                    return;
+                }
+                List<string> skipped = [];
+                var opened = Open(events, _seen.Ids, skipped);
+                List<string> remembered =
+                [
+                    .. begin.Session.Apply(opened, _keys, begin.StartedAt),
+                    .. skipped,
+                ];
+                var caught = begin.Start.Remember(begin.StartedAt, remembered);
+                _seen =
+                    _fetched || !ReferenceEquals(_seen, begin.Start)
+                        ? Seen.Merge(caught, _seen)
+                        : caught;
+                _fetched = true;
+                _cursorHeld = false;
+                PhoneStore.WriteCursor(_options.Db, _seen.Cursor);
+                succeeded = true;
+            }
         }
-        var events = await _options.Pool.QueryAsync(
-            relays,
-            InboxFilters.CatchUp(PubsOf(_keys), start.Cursor, startedAt),
-            QueryWait,
-            linked.Token
-        );
-        lock (_gate)
+        finally
         {
-            if (_stopped)
-                return;
-            List<string> skipped = [];
-            var opened = Open(events, start.Ids, skipped);
-            List<string> remembered = [.. session.Apply(opened, _keys, startedAt), .. skipped];
-            var caught = start.Remember(startedAt, remembered);
-            _seen = _fetched ? Seen.Merge(caught, _seen) : caught;
-            _fetched = true;
-            PhoneStore.WriteCursor(_options.Db, _seen.Cursor);
+            lock (_gate)
+            {
+                _fetchesInFlight--;
+                if (!succeeded)
+                {
+                    _cursorHeld = true;
+                    _seen = _seen with { Cursor = Math.Min(begin.Start.Cursor, _seen.Cursor) };
+                }
+            }
         }
     }
 
@@ -112,6 +157,11 @@ public sealed partial class RelayLoop : IAsyncDisposable
     )
     {
         await FetchAsync(relays, cancellationToken);
+        ReopenSubscription();
+    }
+
+    private void ReopenSubscription()
+    {
         lock (_gate)
         {
             if (_stopped)
@@ -248,9 +298,9 @@ public sealed partial class RelayLoop : IAsyncDisposable
                     break;
                 case LiveVerdict.Admitted:
                     live.Known.Add(id);
-                    live.State = live.State.Remember(now, [id]);
-                    _seen = live.State;
-                    PhoneStore.WriteCursor(_options.Db, _seen.Cursor);
+                    _seen = _seen.Remember(_cursorHeld ? _seen.Cursor : now, [id]);
+                    if (_fetchesInFlight == 0)
+                        PhoneStore.WriteCursor(_options.Db, _seen.Cursor);
                     break;
             }
         }
@@ -296,12 +346,17 @@ public sealed partial class RelayLoop : IAsyncDisposable
         return ordered;
     }
 
+    private readonly record struct FetchStart(
+        Seen Start,
+        long StartedAt,
+        ICatchUpSession Session,
+        IReadOnlyList<string> Pubs
+    );
+
     private sealed class LiveState(Seen seen)
     {
         public BoundedIdSet Known { get; } = new(Seen.IdLimit, seen.Ids);
 
         public BoundedIdSet Strangers { get; } = new(Seen.IdLimit);
-
-        public Seen State { get; set; } = seen;
     }
 }

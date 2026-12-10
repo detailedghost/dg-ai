@@ -24,8 +24,12 @@ internal sealed class RecordingPipeline : IInboxPipeline
 
     public Action? Work { get; set; }
 
+    public Func<Exception?>? BeginFault { get; set; }
+
     public ICatchUpSession BeginCatchUp()
     {
+        if (BeginFault?.Invoke() is { } fault)
+            throw fault;
         lock (_gate)
             Begun++;
         return new Session(this);
