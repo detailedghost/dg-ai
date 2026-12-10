@@ -84,22 +84,22 @@ const SLUG_INPUTS: (string | undefined)[] = [
 	"x".repeat(33),
 	`${"x".repeat(31)}-y`,
 	`${"x".repeat(31)} y`,
-	"é",
-	"Café",
-	"İstanbul",
-	"Kelvin",
+	"\u00e9",
+	"Caf\u00e9",
+	"\u0130stanbul",
+	"\u212aelvin",
 	"tab\tname",
-	" nbsp ",
-	"﻿feff﻿",
+	"\u00a0nbsp\u00a0",
+	"\ufefffeff\ufeff",
 	"\u0085nel\u0085",
-	" ls ",
-	"᠎mongol᠎",
+	"\u2028ls\u2029",
+	"\u180emongol\u180e",
 	"1st",
 	"-lead",
-	"日本語",
+	"\u65e5\u672c\u8a9e",
 ];
 
-const SEPARATOR_INPUTS = ["a b", "a  b", "!!foo", "foo!!", "Café", "x".repeat(40), "a b"];
+const SEPARATOR_INPUTS = ["a b", "a  b", "!!foo", "foo!!", "Caf\u00e9", "x".repeat(40), "a\u2003b"];
 
 const FALLBACK_CASES: { runtime: AgentRuntime; id: string | undefined; used: string[] }[] = [
 	{ runtime: "codex", id: "019a3f2c-1111-7abc", used: [] },
@@ -128,7 +128,7 @@ const CHOOSE_CASES: ChooseInput[] = [
 	{ runtime: "codex", id: "019a3f2c-1111", label: "continue", bareWordIsPrompt: true },
 	{ runtime: "codex", id: "019a3f2c-1111", label: "Continue", bareWordIsPrompt: true },
 	{ runtime: "codex", id: "019a3f2c-1111", label: "continue", bareWordIsPrompt: false },
-	{ runtime: "codex", id: "019a3f2c-1111", label: "café au lait" },
+	{ runtime: "codex", id: "019a3f2c-1111", label: "caf\u00e9 au lait" },
 	{ runtime: "codex", id: "019a3f2c-1111", label: "x".repeat(40) },
 	{ runtime: "grok", id: undefined, label: "continue", bareWordIsPrompt: true },
 	{ runtime: "grok", id: "zz", label: "continue", bareWordIsPrompt: true },
@@ -181,7 +181,7 @@ const TAIL_CASES: { text: string; max: number }[] = [
 	{ text: "a\nb", max: 0 },
 	{ text: "a\nb", max: -1 },
 	{ text: "\n\n", max: 3 },
-	{ text: "x y\nz", max: 3 },
+	{ text: "x\u2028y\nz", max: 3 },
 ];
 
 function rulesFile() {
@@ -258,7 +258,7 @@ const SCENARIOS: Scenario[] = [
 		name: "claude files that must be skipped",
 		files: [
 			{ path: "home/.claude/sessions/bad.json", content: "{not json", mtime: NOW - HOUR },
-			{ path: "home/.claude/sessions/bom.json", content: `﻿${j({ id: "bom", name: "bom-name" })}`, mtime: NOW - HOUR },
+			{ path: "home/.claude/sessions/bom.json", content: `\ufeff${j({ id: "bom", name: "bom-name" })}`, mtime: NOW - HOUR },
 			{ path: "home/.claude/sessions/array.json", content: "[1,2]", mtime: NOW - HOUR },
 			{ path: "home/.claude/sessions/big.json", content: j({ id: "big", name: "too-big" }), pad: 65_537, mtime: NOW - HOUR },
 			{ path: "home/.claude/sessions/exact.json", content: j({ id: "exact", name: "exact-size" }), pad: 65_536, mtime: NOW - HOUR },
