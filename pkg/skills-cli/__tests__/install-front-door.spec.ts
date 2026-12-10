@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { finishLauncherLayout } from "../src/install/layout";
@@ -550,13 +550,15 @@ describe.skipIf(!POSIX)("the SQLite library beside the front door", () => {
 	});
 });
 
-const repairSqliteLibrary = async (
+type RepairArgs = [
 	root: string,
 	version: string,
-	pick: Parameters<typeof fetchMissingSqliteLibrary>[2],
+	pick: () => Promise<PickedProgram | undefined>,
 	platform: NodeJS.Platform,
-	options: Parameters<typeof fetchMissingSqliteLibrary>[4],
-): Promise<void> => {
+	options: { env?: NodeJS.ProcessEnv },
+];
+
+const repairSqliteLibrary = async (...[root, version, pick, platform, options]: RepairArgs): Promise<void> => {
 	const bytes = await fetchMissingSqliteLibrary(root, version, pick, platform, options);
 	if (bytes) placeSqliteLibrary(root, version, bytes, platform);
 };
@@ -591,6 +593,35 @@ describe.skipIf(!POSIX)("repairing the SQLite library heals an install that an o
 		}, "linux", { env });
 
 		expect(resolved).toBe(false);
+	});
+
+	test("sends every fetch with a timeout signal", async () => {
+		box = scratch("repair-timeout");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const served = serve("7.0.0", { sqlite: SQLITE_BODY });
+		const inner = globalThis.fetch;
+		const signals: (AbortSignal | null | undefined)[] = [];
+		globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+			signals.push(init?.signal);
+			return inner(input, init);
+		}) as typeof fetch;
+		await repairSqliteLibrary(box.root, "7.0.0", async () => served.picked, "linux", { env });
+
+		expect(signals.length).toBeGreaterThanOrEqual(2);
+		expect(signals.every((signal) => signal instanceof AbortSignal)).toBe(true);
+	});
+
+	test("places nothing and does not recreate the version directory when it was pruned after the fetch", async () => {
+		box = scratch("repair-pruned");
+		const env = hermeticEnv(box);
+		await installWithoutLibrary(box, env);
+		const bytes = await fetchMissingSqliteLibrary(box.root, "7.0.0", async () => serve("7.0.0", { sqlite: SQLITE_BODY }).picked, "linux", { env });
+		rmSync(join(box.root, "bin", "7.0.0"), { recursive: true });
+		const lines = await stderrOf(async () => placeSqliteLibrary(box!.root, "7.0.0", bytes!, "linux"));
+
+		expect(lines).toEqual([]);
+		expect(existsSync(join(box.root, "bin", "7.0.0"))).toBe(false);
 	});
 
 	test("does nothing when the front door is turned off for an install that has one", async () => {

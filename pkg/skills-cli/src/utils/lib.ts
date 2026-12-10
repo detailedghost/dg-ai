@@ -231,6 +231,8 @@ export const compiledAssetName = (key: string): string => `dg-${key}${key.starts
 
 export const UA = { "User-Agent": "dg-ai-extension" };
 
+export const FETCH_TIMEOUT_MS = 30_000;
+
 export const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 const LAST_PREFIXED_VERSION = "1.21.1";
 
@@ -365,7 +367,7 @@ export async function listReleases(): Promise<Release[]> {
 	for (let page = 1; page <= RELEASES_PAGE_CAP; page++) {
 		const res = await fetch(
 			`https://api.github.com/repos/${REPO}/releases?per_page=${RELEASES_PER_PAGE}&page=${page}`,
-			{ headers: UA },
+			{ headers: UA, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
 		);
 		if (!res.ok) throw new Error(`GitHub API ${res.status} listing releases`);
 		const batch = (await res.json()) as Release[];
