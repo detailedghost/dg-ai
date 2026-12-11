@@ -315,7 +315,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 					subject: { type: "string", minLength: 1 },
 					start: dateSchema("New start"),
 					end: dateSchema("New end"),
-					isAllDay: { type: "boolean" },
+					isAllDay: { type: "boolean", description: "Set true with date-only start and end, both required, to use days in your time zone." },
 					location: { type: "string" },
 					body: { type: "string", description: "Plain text; markup is sent as text." },
 					attendees: { ...attendeesSchema, description: "The full required attendee list; it replaces the current one." },
@@ -329,7 +329,9 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 				const attendees = attendeesOf(args);
 				const set: Update[] = [];
 				if (args.subject !== undefined) set.push(["Subject", { Subject: requireText(args, "subject", { nonEmpty: true }) }]);
-				const wallDays = args.isAllDay !== false;
+				const wallDays = args.isAllDay === true;
+				if (wallDays && (isDate(args.start) || isDate(args.end)) && (args.start === undefined || args.end === undefined))
+					throw new Error("An all-day update needs both start and end.");
 				let zoned = false;
 				for (const name of ["start", "end"] as const) {
 					if (args[name] === undefined) continue;

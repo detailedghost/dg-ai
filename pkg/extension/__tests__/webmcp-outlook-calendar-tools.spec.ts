@@ -430,7 +430,7 @@ describe("the Outlook calendar tools", () => {
 		it("moves an all-day event with one SetItemField per bound and per zone", async () => {
 			const { run, sent } = setup();
 
-			await inZone("Asia/Tokyo", () => run("dg_outlook_calendar_update", { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29" }));
+			await inZone("Asia/Tokyo", () => run("dg_outlook_calendar_update", { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29", isAllDay: true }));
 
 			const updates = (sent[0]?.body.ItemChanges as { Updates: Update[] }[])[0]?.Updates ?? [];
 			const zone = { __type: "TimeZoneDefinitionType:#Exchange", Id: "Tokyo Standard Time" };
@@ -439,13 +439,14 @@ describe("the Outlook calendar tools", () => {
 				{ __type: "CalendarItem:#Exchange", StartTimeZone: zone },
 				{ __type: "CalendarItem:#Exchange", End: "2026-12-29T00:00:00.000" },
 				{ __type: "CalendarItem:#Exchange", EndTimeZone: zone },
+				{ __type: "CalendarItem:#Exchange", IsAllDayEvent: true },
 			]);
 		});
 
 		it("sends the user's Windows zone as the request TimeZoneContext for all-day bounds", async () => {
 			const { run, sent } = setup();
 
-			await inZone("Asia/Tokyo", () => run("dg_outlook_calendar_update", { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29" }));
+			await inZone("Asia/Tokyo", () => run("dg_outlook_calendar_update", { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29", isAllDay: true }));
 
 			expect(sent[0]?.header.TimeZoneContext).toEqual({
 				__type: "TimeZoneContext:#Exchange",
@@ -455,7 +456,7 @@ describe("the Outlook calendar tools", () => {
 
 		it("keeps an all-day event one day when updated from another zone", async () => {
 			const { run, sent } = setup();
-			const dates = { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29" };
+			const dates = { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29", isAllDay: true };
 
 			await inZone("America/Los_Angeles", () => run("dg_outlook_calendar_update", dates));
 			await inZone("Pacific/Auckland", () => run("dg_outlook_calendar_update", dates));
@@ -470,6 +471,37 @@ describe("the Outlook calendar tools", () => {
 				"Pacific Standard Time",
 				"New Zealand Standard Time",
 			]);
+		});
+
+		it("keeps date-only bounds as UTC instants with no zone when isAllDay is omitted", async () => {
+			const { run, sent } = setup();
+
+			await inZone("Asia/Tokyo", () => run("dg_outlook_calendar_update", { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29" }));
+
+			const updates = (sent[0]?.body.ItemChanges as { Updates: Update[] }[])[0]?.Updates ?? [];
+			expect(updates.map((update) => update.Item)).toEqual([
+				{ __type: "CalendarItem:#Exchange", Start: "2026-12-28T00:00:00.000Z" },
+				{ __type: "CalendarItem:#Exchange", End: "2026-12-29T00:00:00.000Z" },
+			]);
+			expect(sent[0]?.header).not.toHaveProperty("TimeZoneContext");
+		});
+
+		it("keeps date-only bounds as UTC instants with no zone when isAllDay is false", async () => {
+			const { run, sent } = setup();
+
+			await run("dg_outlook_calendar_update", { id: "AAMkEvent1=", start: "2026-12-28", end: "2026-12-29", isAllDay: false });
+
+			expect(sent[0]?.header).not.toHaveProperty("TimeZoneContext");
+		});
+
+		it.each([
+			["only start", { start: "2026-12-28" }],
+			["only end", { end: "2026-12-29" }],
+		])("refuses an all-day update with %s before it calls OWA", async (_label, bounds) => {
+			const { fail, sent } = setup();
+
+			expect(await fail("dg_outlook_calendar_update", { id: "AAMkEvent2=", isAllDay: true, ...bounds })).toBe("An all-day update needs both start and end.");
+			expect(sent).toEqual([]);
 		});
 
 		it("sends a timed update as an instant with no time zone", async () => {
