@@ -41,7 +41,7 @@ public static class HttpBodies
         writer.PropertyName("boundPort");
         writer.Number(identity.Port);
         writer.PropertyName("keySource");
-        writer.String(KeySourceInterim);
+        writer.String(identity.KeySource);
         writer.PropertyName("lastError");
         if (facts.LastError is { } lastError)
             writer.String(lastError);
@@ -58,7 +58,7 @@ public static class HttpBodies
         writer.PropertyName("protocol");
         writer.Number(ChatFormat.ProtocolVersion);
         writer.PropertyName("userVersion");
-        writer.Number(0);
+        writer.Number(identity.UserVersion);
         writer.PropertyName("extension");
         writer.Null();
         writer.EndObject();

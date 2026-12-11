@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using Dg.Core.Abstractions;
 using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Core.Redact;
@@ -8,6 +9,7 @@ using Dg.Daemon.Http;
 using Dg.Daemon.Log;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.State;
+using Dg.Daemon.Store;
 using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Serve;
@@ -42,23 +44,60 @@ public static class DaemonServe
         var time = TimeProvider.System;
         var logger = new DaemonLogger(paths.LogDir, time);
         IHttpHost? host = null;
+        StoreInterpreter? store = null;
         try
         {
             OwnerToken.Ensure(paths);
             var daemonId = DaemonId.Ensure(paths);
+            var (opened, exit) = OpenStore(paths, options, logger);
+            if (opened is null)
+                return exit;
+            store = opened.Interpreter;
+            store.RecoverClaims();
             var instanceId = Guid.NewGuid().ToString("D");
             var candidates = PortCandidates.For(options.Env);
             host = options.Host ?? new SocketHost(logger);
             if (await BindAsync(host, candidates, paths.PidPath, logger, time, ct).ConfigureAwait(false) is not { } port)
                 return 0;
-            var identity = new DaemonIdentity(instanceId, daemonId, port, wslMode);
-            return await ServeAsync(options, host, paths, logger, identity, ct).ConfigureAwait(false);
+            var identity = new DaemonIdentity(instanceId, daemonId, port, wslMode)
+            {
+                KeySource = opened.Meta.KeySource,
+                UserVersion = opened.UserVersion,
+            };
+            return await ServeAsync(options, host, paths, logger, identity, store, ct).ConfigureAwait(false);
         }
         finally
         {
+            store?.Dispose();
             if (host is not null)
                 await host.DisposeAsync().ConfigureAwait(false);
             await logger.FlushAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static (StoreOpened? Opened, int Exit) OpenStore(DgPaths paths, ServeOptions options, DaemonLogger logger)
+    {
+        AStoreOpenOutcome outcome;
+        try
+        {
+            outcome = StoreBootstrap.Open(paths, new StoreSeams(options.Env));
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or TypeInitializationException)
+        {
+            return (null, ExitCodes.NotNative);
+        }
+        switch (outcome)
+        {
+            case StoreOpened opened:
+                foreach (var warning in opened.Warnings)
+                    logger.Warn(warning);
+                return (opened, 0);
+            case StoreBlocked blocked:
+                options.Error.WriteLine(Redaction.Text(blocked.Text));
+                options.Error.Flush();
+                return (null, DaemonExitCodes.GeneralFailure);
+            default:
+                return (null, ExitCodes.NotNative);
         }
     }
 
@@ -108,6 +147,7 @@ public static class DaemonServe
         DgPaths paths,
         DaemonLogger logger,
         DaemonIdentity identity,
+        StoreInterpreter store,
         CancellationToken ct
     )
     {
@@ -115,7 +155,7 @@ public static class DaemonServe
         var control = new ServeControl();
         var bridge = new HttpBridge();
         var interpreters = InterpreterRegistry.Create(
-            new InterpreterContext(time, logger, paths.PidPath, bridge, new SendFrameInterpreter(), control)
+            new InterpreterContext(time, logger, paths.PidPath, bridge, new SendFrameInterpreter(), control, store)
         );
         var runtime = new DaemonRuntime(DaemonState.Start(identity), RootReducer.Reduce, interpreters, time, logger);
         bridge.Attach(runtime);

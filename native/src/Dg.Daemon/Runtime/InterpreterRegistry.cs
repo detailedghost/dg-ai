@@ -1,6 +1,7 @@
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
 using Dg.Daemon.Serve;
+using Dg.Daemon.Store;
 
 namespace Dg.Daemon.Runtime;
 
@@ -10,7 +11,8 @@ public sealed record InterpreterContext(
     string PidPath,
     HttpBridge Http,
     SendFrameInterpreter Sends,
-    ServeControl Control
+    ServeControl Control,
+    StoreInterpreter Store
 );
 
 public static class InterpreterRegistry
@@ -22,5 +24,6 @@ public static class InterpreterRegistry
             new LogInterpreter(context.Logger),
             new HttpInterpreter(context.Http),
             new ServeInterpreter(context.PidPath, context.Control),
+            context.Store,
         ];
 }

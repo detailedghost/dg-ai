@@ -1,3 +1,5 @@
+using Dg.Daemon.Store;
+
 namespace Dg.Daemon.Tests.State;
 
 public sealed class ShutdownReducerTests : IDisposable
@@ -62,11 +64,11 @@ public sealed class ShutdownReducerTests : IDisposable
             harness.Send(new ShutdownStageDone(stage));
         }
 
-        Assert.Equal([ShutdownStage.RemovePidFile, ShutdownStage.Exit], expected);
+        Assert.Equal([ShutdownStage.RemovePidFile, ShutdownStage.CloseStores, ShutdownStage.Exit], expected);
         Assert.Equal(expected.SkipLast(1).ToList(), visited);
         Assert.Equal(ShutdownStage.Exit, harness.State.Shutdown.Stage);
         Assert.Equal(
-            new IDaemonEffect[] { new RemoveOwnPidFile("instance-1"), new ExitProcess(0) },
+            new IDaemonEffect[] { new RemoveOwnPidFile("instance-1"), new CloseStores(), new ExitProcess(0) },
             harness.Effects.ToArray()
         );
     }
@@ -98,6 +100,8 @@ public sealed class ShutdownReducerTests : IDisposable
         var removal = Assert.Single(harness.Effects.OfType<RemoveOwnPidFile>());
 
         harness.Send(new EffectFailed(removal, "disk gone"));
+        Assert.Equal(ShutdownStage.CloseStores, harness.State.Shutdown.Stage);
+        harness.Send(new EffectFailed(Assert.Single(harness.Effects.OfType<CloseStores>()), "store gone"));
 
         Assert.Equal(ShutdownStage.Exit, harness.State.Shutdown.Stage);
         Assert.Equal([new ExitProcess(0)], harness.Effects.OfType<ExitProcess>().ToList());
@@ -111,6 +115,7 @@ public sealed class ShutdownReducerTests : IDisposable
         harness.Send(new ShutdownRequested("SIGTERM"));
         var removal = Assert.Single(harness.Effects.OfType<RemoveOwnPidFile>());
         harness.Send(new ShutdownStageDone(ShutdownStage.RemovePidFile));
+        harness.Send(new ShutdownStageDone(ShutdownStage.CloseStores));
         var before = harness.Effects.Count;
 
         harness.Send(new EffectFailed(removal, "late"));

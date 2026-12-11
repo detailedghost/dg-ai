@@ -1,0 +1,402 @@
+{
+	"source": "the Bun ChatStore with a fixed key, a fixed clock, fixed claim ids and injected nonces",
+	"name": "odd-ids",
+	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+	"keyId": "1741d107474eab7aeb607f4b090592cb",
+	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
+	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"keySource": "file",
+	"formatVersion": 1,
+	"openAt": "2026-03-14T09:00:00.000Z",
+	"claimLeaseMs": 30000,
+	"nonces": [
+		"+s/aNDEDe2oHnEFP",
+		"bgTN+ds1peZ35jWz",
+		"JCL+Zj1KtvIpPxPn",
+		"XxmIg6UcOjrSNC++",
+		"CkB3GpEpyB99krdQ"
+	],
+	"uuids": [
+		"00000000-0000-4000-8000-000000000001",
+		"00000000-0000-4000-8000-000000000002"
+	],
+	"ops": [
+		{
+			"op": "insertMessage",
+			"sessionId": "quote\"s",
+			"id": "id\"quote",
+			"role": "user",
+			"body": "body with \"quotes\" and \\ backslash",
+			"at": "2026-03-14T09:00:01.000Z"
+		},
+		{
+			"op": "insertMessage",
+			"sessionId": "unié",
+			"id": "row-é- -😀",
+			"role": "user",
+			"body": "unicode id row 世界",
+			"at": "2026-03-14T09:00:02.000Z",
+			"attachmentId": "att-é"
+		},
+		{
+			"op": "insertMessage",
+			"sessionId": "ctl\u0007",
+			"id": "row\u001f\ttab",
+			"role": "agent",
+			"body": "control characters in ids",
+			"at": "2026-03-14T09:00:03.000Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "quote\"s",
+			"at": "2026-03-14T09:00:04.000Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "unié",
+			"at": "2026-03-14T09:00:05.000Z"
+		},
+		{
+			"op": "insertStatusEvent",
+			"sessionId": "unié",
+			"state": "running",
+			"at": "2026-03-14T09:00:06.000Z"
+		},
+		{
+			"op": "saveSession",
+			"session": {
+				"sessionId": "sess-é😀",
+				"token": "tok-é\"\\",
+				"cwd": "/work/sess-é😀",
+				"agentIdentity": "claude",
+				"role": "agent",
+				"state": "active",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900,
+				"friendlyName": "café"
+			}
+		}
+	],
+	"results": [
+		{
+			"seq": 1
+		},
+		{
+			"seq": 2
+		},
+		{
+			"seq": 3
+		},
+		{
+			"claimId": "00000000-0000-4000-8000-000000000001",
+			"seq": 1,
+			"id": "id\"quote",
+			"sessionId": "quote\"s",
+			"role": "user",
+			"body": "body with \"quotes\" and \\ backslash",
+			"createdAt": "2026-03-14T09:00:01.000Z"
+		},
+		{
+			"claimId": "00000000-0000-4000-8000-000000000002",
+			"seq": 2,
+			"id": "row-é- -😀",
+			"sessionId": "unié",
+			"role": "user",
+			"body": "unicode id row 世界",
+			"createdAt": "2026-03-14T09:00:02.000Z",
+			"attachmentId": "att-é"
+		},
+		{
+			"seq": 1
+		},
+		null
+	],
+	"tables": {
+		"archived_sessions": {
+			"orderBy": "id",
+			"rows": []
+		},
+		"crypto_meta": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": 1,
+					"format_version": 1,
+					"key_id": "1741d107474eab7aeb607f4b090592cb",
+					"key_source": "file",
+					"wrapped_data_key": {
+						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+					}
+				}
+			]
+		},
+		"messages": {
+			"orderBy": "seq",
+			"rows": [
+				{
+					"seq": 1,
+					"id": "id\"quote",
+					"session_id": "quote\"s",
+					"role": "user",
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"body_ciphertext": {
+						"blob": "CzneOUuAeyhD3/O4SzYd83mlvMKa2xGXvUugJuwrovv1/A=="
+					},
+					"body_iv": {
+						"blob": "+s/aNDEDe2oHnEFP"
+					},
+					"body_tag": {
+						"blob": "MYjElJ6+/d6qLThutSXKXg=="
+					},
+					"attachment_id": null,
+					"claim_id": "00000000-0000-4000-8000-000000000001",
+					"claimed_at": 1773478804000,
+					"delivered_at": null,
+					"subagent_name": null
+				},
+				{
+					"seq": 2,
+					"id": "row-é- -😀",
+					"session_id": "unié",
+					"role": "user",
+					"created_at": "2026-03-14T09:00:02.000Z",
+					"body_ciphertext": {
+						"blob": "Si8ItnPb3qPeJI5M5eFyALvw7vU8"
+					},
+					"body_iv": {
+						"blob": "bgTN+ds1peZ35jWz"
+					},
+					"body_tag": {
+						"blob": "qHX68dcxUU7b8vIJeSrixg=="
+					},
+					"attachment_id": "att-é",
+					"claim_id": "00000000-0000-4000-8000-000000000002",
+					"claimed_at": 1773478805000,
+					"delivered_at": null,
+					"subagent_name": null
+				},
+				{
+					"seq": 3,
+					"id": "row\u001f\ttab",
+					"session_id": "ctl\u0007",
+					"role": "agent",
+					"created_at": "2026-03-14T09:00:03.000Z",
+					"body_ciphertext": {
+						"blob": "dDjivsVywpXrb26ZppoUc2WBGfF6Dewuww=="
+					},
+					"body_iv": {
+						"blob": "JCL+Zj1KtvIpPxPn"
+					},
+					"body_tag": {
+						"blob": "uPU5S6IVcEGadt/WFQDFLQ=="
+					},
+					"attachment_id": null,
+					"claim_id": null,
+					"claimed_at": null,
+					"delivered_at": null,
+					"subagent_name": null
+				}
+			]
+		},
+		"sessions": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "__overwatch__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "__scheduler__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "ctl\u0007",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:03.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "quote\"s",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "sess-é😀",
+					"workset": null,
+					"role": "agent",
+					"created_at": "2026-03-14T09:00:00.500Z",
+					"cwd": "/work/sess-é😀",
+					"agent_identity": "claude",
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": 1773478800500,
+					"last_activity_at": 1773478800900,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": {
+						"blob": "lOzeDRkmn7Y="
+					},
+					"token_iv": {
+						"blob": "CkB3GpEpyB99krdQ"
+					},
+					"token_tag": {
+						"blob": "AoTSFjWjvenpExQZ6H80LQ=="
+					},
+					"friendly_name": "café"
+				},
+				{
+					"id": "unié",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:02.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				}
+			]
+		},
+		"status_events": {
+			"orderBy": "seq",
+			"rows": [
+				{
+					"seq": 1,
+					"session_id": "unié",
+					"created_at": "2026-03-14T09:00:06.000Z",
+					"progress_ciphertext": {
+						"blob": "CibddyUW0A=="
+					},
+					"progress_iv": {
+						"blob": "XxmIg6UcOjrSNC++"
+					},
+					"progress_tag": {
+						"blob": "DilDxakii4OyR4GjgZxX5Q=="
+					}
+				}
+			]
+		}
+	},
+	"reads": {
+		"sessions": [
+			{
+				"sessionId": "sess-é😀",
+				"token": "tok-é\"\\",
+				"cwd": "/work/sess-é😀",
+				"agentIdentity": "claude",
+				"friendlyName": "café",
+				"role": "agent",
+				"state": "active",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900
+			}
+		],
+		"messages": {
+			"quote\"s": [
+				{
+					"seq": 1,
+					"id": "id\"quote",
+					"role": "user",
+					"body": "body with \"quotes\" and \\ backslash",
+					"createdAt": "2026-03-14T09:00:01.000Z"
+				}
+			],
+			"unié": [
+				{
+					"seq": 2,
+					"id": "row-é- -😀",
+					"role": "user",
+					"body": "unicode id row 世界",
+					"createdAt": "2026-03-14T09:00:02.000Z",
+					"attachmentId": "att-é"
+				}
+			],
+			"ctl\u0007": [
+				{
+					"seq": 3,
+					"id": "row\u001f\ttab",
+					"role": "agent",
+					"body": "control characters in ids",
+					"createdAt": "2026-03-14T09:00:03.000Z"
+				}
+			]
+		},
+		"statusEvents": {
+			"unié": [
+				{
+					"seq": 1,
+					"state": "running",
+					"createdAt": "2026-03-14T09:00:06.000Z"
+				}
+			]
+		}
+	}
+}

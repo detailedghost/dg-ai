@@ -12,6 +12,7 @@ export type FixtureArea = {
 
 const AREAS: ReadonlyArray<{ name: string; load: () => Promise<FixtureArea> }> = [
 	{ name: "core", load: async () => (await import("./daemon-core-fixtures")).coreArea },
+	{ name: "store", load: async () => (await import("./daemon-store-fixtures")).storeArea },
 ];
 
 const owned = (name: string): boolean => name.endsWith(".json");

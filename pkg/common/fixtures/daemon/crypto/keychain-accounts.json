@@ -1,0 +1,62 @@
+{
+	"source": "keychainAccountFor and keychainAccountsForPaths of pkg/dg-daemon/src/crypto/keychain-backends.ts",
+	"accounts": [
+		{
+			"stateDir": "/home/someone/.dg",
+			"homeDir": "/home/someone",
+			"account": "chat-store-kek"
+		},
+		{
+			"stateDir": "/home/someone/.dg/",
+			"homeDir": "/home/someone",
+			"account": "chat-store-kek"
+		},
+		{
+			"stateDir": "/tmp/dg-a",
+			"homeDir": "/home/someone",
+			"account": "chat-store-kek:46905f74d818"
+		},
+		{
+			"stateDir": "/tmp/dg-b/",
+			"homeDir": "/home/someone",
+			"account": "chat-store-kek:afe8841e66f1"
+		},
+		{
+			"stateDir": "/var/lib/dg-state",
+			"homeDir": "/home/other",
+			"account": "chat-store-kek:cfa54cb38a0d"
+		}
+	],
+	"pairs": [
+		{
+			"homeDir": "/home/someone",
+			"env": {},
+			"current": "chat-store-kek:b1e3fdee60cf",
+			"legacy": "chat-store-kek"
+		},
+		{
+			"homeDir": "/home/someone",
+			"env": {
+				"DG_HOME": "/tmp/dg-home"
+			},
+			"current": "chat-store-kek:f79529688898",
+			"legacy": "chat-store-kek:6a00ba6b6b34"
+		},
+		{
+			"homeDir": "/home/someone",
+			"env": {
+				"DG_HOME": "/home/someone/.dg"
+			},
+			"current": "chat-store-kek:0ca504dc8796",
+			"legacy": "chat-store-kek"
+		},
+		{
+			"homeDir": "/home/someone",
+			"env": {
+				"XDG_STATE_HOME": "/tmp/xdg-state"
+			},
+			"current": "chat-store-kek:6315b6c5ee17",
+			"legacy": "chat-store-kek"
+		}
+	]
+}

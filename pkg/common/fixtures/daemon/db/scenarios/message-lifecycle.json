@@ -1,0 +1,385 @@
+{
+	"source": "the Bun ChatStore with a fixed key, a fixed clock, fixed claim ids and injected nonces",
+	"name": "message-lifecycle",
+	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+	"keyId": "1741d107474eab7aeb607f4b090592cb",
+	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
+	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"keySource": "file",
+	"formatVersion": 1,
+	"openAt": "2026-03-14T09:00:00.000Z",
+	"claimLeaseMs": 30000,
+	"nonces": [
+		"qxDwben3h7oKstgz",
+		"1zgrDyHhOLhc+E69",
+		"CVCRJgJ/mELL4vqe",
+		"v4dbmcCyEaZLuUmi"
+	],
+	"uuids": [
+		"00000000-0000-4000-8000-000000000001",
+		"00000000-0000-4000-8000-000000000002",
+		"00000000-0000-4000-8000-000000000003",
+		"00000000-0000-4000-8000-000000000004",
+		"00000000-0000-4000-8000-000000000005"
+	],
+	"ops": [
+		{
+			"op": "insertMessage",
+			"sessionId": "life-1",
+			"id": "m1",
+			"role": "user",
+			"body": "first question",
+			"at": "2026-03-14T09:00:01.000Z"
+		},
+		{
+			"op": "insertMessage",
+			"sessionId": "life-1",
+			"id": "m2",
+			"role": "user",
+			"body": "second question with an attachment",
+			"at": "2026-03-14T09:00:02.000Z",
+			"attachmentId": "att-1"
+		},
+		{
+			"op": "insertMessage",
+			"sessionId": "life-1",
+			"id": "m3",
+			"role": "agent",
+			"body": "an answer from a subagent",
+			"at": "2026-03-14T09:00:03.000Z",
+			"subagentName": "reviewer"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "life-1",
+			"at": "2026-03-14T09:00:04.000Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "life-1",
+			"at": "2026-03-14T09:00:05.000Z"
+		},
+		{
+			"op": "ack",
+			"sessionId": "life-1",
+			"claimId": "00000000-0000-4000-8000-000000000001",
+			"at": "2026-03-14T09:00:06.000Z"
+		},
+		{
+			"op": "ack",
+			"sessionId": "life-1",
+			"claimId": "not-a-real-claim",
+			"at": "2026-03-14T09:00:06.500Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "life-1",
+			"at": "2026-03-14T09:00:07.000Z"
+		},
+		{
+			"op": "ack",
+			"sessionId": "life-1",
+			"claimId": "00000000-0000-4000-8000-000000000002",
+			"at": "2026-03-14T09:00:08.000Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "life-1",
+			"at": "2026-03-14T09:00:09.000Z"
+		},
+		{
+			"op": "insertMessage",
+			"sessionId": "life-2",
+			"id": "n1",
+			"role": "user",
+			"body": "another session",
+			"at": "2026-03-14T09:00:10.000Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "life-2",
+			"at": "2026-03-14T09:00:11.000Z"
+		}
+	],
+	"results": [
+		{
+			"seq": 1
+		},
+		{
+			"seq": 2
+		},
+		{
+			"seq": 3
+		},
+		{
+			"claimId": "00000000-0000-4000-8000-000000000001",
+			"seq": 1,
+			"id": "m1",
+			"sessionId": "life-1",
+			"role": "user",
+			"body": "first question",
+			"createdAt": "2026-03-14T09:00:01.000Z"
+		},
+		{
+			"claimId": "00000000-0000-4000-8000-000000000002",
+			"seq": 2,
+			"id": "m2",
+			"sessionId": "life-1",
+			"role": "user",
+			"body": "second question with an attachment",
+			"createdAt": "2026-03-14T09:00:02.000Z",
+			"attachmentId": "att-1"
+		},
+		true,
+		false,
+		null,
+		true,
+		null,
+		{
+			"seq": 4
+		},
+		{
+			"claimId": "00000000-0000-4000-8000-000000000005",
+			"seq": 4,
+			"id": "n1",
+			"sessionId": "life-2",
+			"role": "user",
+			"body": "another session",
+			"createdAt": "2026-03-14T09:00:10.000Z"
+		}
+	],
+	"tables": {
+		"archived_sessions": {
+			"orderBy": "id",
+			"rows": []
+		},
+		"crypto_meta": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": 1,
+					"format_version": 1,
+					"key_id": "1741d107474eab7aeb607f4b090592cb",
+					"key_source": "file",
+					"wrapped_data_key": {
+						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+					}
+				}
+			]
+		},
+		"messages": {
+			"orderBy": "seq",
+			"rows": [
+				{
+					"seq": 1,
+					"id": "m1",
+					"session_id": "life-1",
+					"role": "user",
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"body_ciphertext": {
+						"blob": "hxY1117mdBJzQfOLm/0="
+					},
+					"body_iv": {
+						"blob": "qxDwben3h7oKstgz"
+					},
+					"body_tag": {
+						"blob": "rH+DL33eLKiLEDcovQNXyA=="
+					},
+					"attachment_id": null,
+					"claim_id": "00000000-0000-4000-8000-000000000001",
+					"claimed_at": 1773478804000,
+					"delivered_at": 1773478806000,
+					"subagent_name": null
+				},
+				{
+					"seq": 2,
+					"id": "m2",
+					"session_id": "life-1",
+					"role": "user",
+					"created_at": "2026-03-14T09:00:02.000Z",
+					"body_ciphertext": {
+						"blob": "rpldXKXhUd1shi4HKR368lE8ZMxULkdnSoV6BcAjrVQu4Q=="
+					},
+					"body_iv": {
+						"blob": "1zgrDyHhOLhc+E69"
+					},
+					"body_tag": {
+						"blob": "N5DvrR3IhOv2yJ1bAWv6VQ=="
+					},
+					"attachment_id": "att-1",
+					"claim_id": "00000000-0000-4000-8000-000000000002",
+					"claimed_at": 1773478805000,
+					"delivered_at": 1773478808000,
+					"subagent_name": null
+				},
+				{
+					"seq": 3,
+					"id": "m3",
+					"session_id": "life-1",
+					"role": "agent",
+					"created_at": "2026-03-14T09:00:03.000Z",
+					"body_ciphertext": {
+						"blob": "tRXwNJfjxLR4QG3iByDxbyBlG+NgsZnJMA=="
+					},
+					"body_iv": {
+						"blob": "CVCRJgJ/mELL4vqe"
+					},
+					"body_tag": {
+						"blob": "01KI3s9rKbOVMeevINdyVQ=="
+					},
+					"attachment_id": null,
+					"claim_id": null,
+					"claimed_at": null,
+					"delivered_at": null,
+					"subagent_name": "reviewer"
+				},
+				{
+					"seq": 4,
+					"id": "n1",
+					"session_id": "life-2",
+					"role": "user",
+					"created_at": "2026-03-14T09:00:10.000Z",
+					"body_ciphertext": {
+						"blob": "hVbFYvJWCw+/dM/1sRVN"
+					},
+					"body_iv": {
+						"blob": "v4dbmcCyEaZLuUmi"
+					},
+					"body_tag": {
+						"blob": "4dvohBDwDGmL0k3KAg3NYQ=="
+					},
+					"attachment_id": null,
+					"claim_id": "00000000-0000-4000-8000-000000000005",
+					"claimed_at": 1773478811000,
+					"delivered_at": null,
+					"subagent_name": null
+				}
+			]
+		},
+		"sessions": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "__overwatch__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "__scheduler__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "life-1",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "life-2",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:10.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				}
+			]
+		},
+		"status_events": {
+			"orderBy": "seq",
+			"rows": []
+		}
+	},
+	"reads": {
+		"sessions": [],
+		"messages": {
+			"life-1": [
+				{
+					"seq": 1,
+					"id": "m1",
+					"role": "user",
+					"body": "first question",
+					"createdAt": "2026-03-14T09:00:01.000Z"
+				},
+				{
+					"seq": 2,
+					"id": "m2",
+					"role": "user",
+					"body": "second question with an attachment",
+					"createdAt": "2026-03-14T09:00:02.000Z",
+					"attachmentId": "att-1"
+				},
+				{
+					"seq": 3,
+					"id": "m3",
+					"role": "agent",
+					"body": "an answer from a subagent",
+					"createdAt": "2026-03-14T09:00:03.000Z",
+					"subagentName": "reviewer"
+				}
+			],
+			"life-2": [
+				{
+					"seq": 4,
+					"id": "n1",
+					"role": "user",
+					"body": "another session",
+					"createdAt": "2026-03-14T09:00:10.000Z"
+				}
+			]
+		},
+		"statusEvents": {}
+	}
+}

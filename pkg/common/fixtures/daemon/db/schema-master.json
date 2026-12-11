@@ -1,0 +1,186 @@
+{
+	"source": "sqlite_master of a database made by SCHEMA_STEPS",
+	"userVersion": 16,
+	"rows": [
+		{
+			"type": "index",
+			"name": "idx_agent_messages_claim_id",
+			"tbl_name": "agent_messages",
+			"sql": "CREATE INDEX idx_agent_messages_claim_id ON agent_messages(claim_id) WHERE claim_id IS NOT NULL"
+		},
+		{
+			"type": "index",
+			"name": "idx_agent_messages_pending",
+			"tbl_name": "agent_messages",
+			"sql": "CREATE INDEX idx_agent_messages_pending ON agent_messages(recipient_identity, seq) WHERE delivered_at IS NULL"
+		},
+		{
+			"type": "index",
+			"name": "idx_archived_sessions_at",
+			"tbl_name": "archived_sessions",
+			"sql": "CREATE INDEX idx_archived_sessions_at ON archived_sessions(archived_at)"
+		},
+		{
+			"type": "index",
+			"name": "idx_assets_session_state",
+			"tbl_name": "assets",
+			"sql": "CREATE INDEX idx_assets_session_state ON assets(session_id, state)"
+		},
+		{
+			"type": "index",
+			"name": "idx_feed_items_dedupe",
+			"tbl_name": "feed_items",
+			"sql": "CREATE UNIQUE INDEX idx_feed_items_dedupe ON feed_items(job_id, fingerprint)"
+		},
+		{
+			"type": "index",
+			"name": "idx_feed_items_job_seq",
+			"tbl_name": "feed_items",
+			"sql": "CREATE INDEX idx_feed_items_job_seq ON feed_items(job_id, seq)"
+		},
+		{
+			"type": "index",
+			"name": "idx_feed_items_unread",
+			"tbl_name": "feed_items",
+			"sql": "CREATE INDEX idx_feed_items_unread ON feed_items(job_id, seq) WHERE read_at IS NULL"
+		},
+		{
+			"type": "index",
+			"name": "idx_messages_claim_id",
+			"tbl_name": "messages",
+			"sql": "CREATE INDEX idx_messages_claim_id ON messages(claim_id) WHERE claim_id IS NOT NULL"
+		},
+		{
+			"type": "index",
+			"name": "idx_messages_pending",
+			"tbl_name": "messages",
+			"sql": "CREATE INDEX idx_messages_pending ON messages(session_id, role, seq) WHERE delivered_at IS NULL"
+		},
+		{
+			"type": "index",
+			"name": "idx_messages_session_seq",
+			"tbl_name": "messages",
+			"sql": "CREATE INDEX idx_messages_session_seq ON messages(session_id, seq)"
+		},
+		{
+			"type": "index",
+			"name": "idx_overwatch_merges_at",
+			"tbl_name": "overwatch_merges",
+			"sql": "CREATE INDEX idx_overwatch_merges_at ON overwatch_merges(at)"
+		},
+		{
+			"type": "index",
+			"name": "idx_scheduled_jobs_due",
+			"tbl_name": "scheduled_jobs",
+			"sql": "CREATE INDEX idx_scheduled_jobs_due ON scheduled_jobs(next_run_at) WHERE enabled = 1"
+		},
+		{
+			"type": "index",
+			"name": "idx_sessions_state",
+			"tbl_name": "sessions",
+			"sql": "CREATE INDEX idx_sessions_state ON sessions(state)"
+		},
+		{
+			"type": "index",
+			"name": "idx_status_events_session",
+			"tbl_name": "status_events",
+			"sql": "CREATE INDEX idx_status_events_session ON status_events(session_id, seq)"
+		},
+		{
+			"type": "table",
+			"name": "agent_messages",
+			"tbl_name": "agent_messages",
+			"sql": "CREATE TABLE agent_messages (\n\t\tseq INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tid TEXT NOT NULL UNIQUE,\n\t\tsender_session_id TEXT NOT NULL REFERENCES sessions(id),\n\t\tsender_identity TEXT NOT NULL,\n\t\trecipient_identity TEXT NOT NULL,\n\t\tcreated_at TEXT NOT NULL,\n\t\tbody_ciphertext BLOB NOT NULL,\n\t\tbody_iv BLOB NOT NULL,\n\t\tbody_tag BLOB NOT NULL,\n\t\tclaim_id TEXT,\n\t\tclaimed_at INTEGER,\n\t\tdelivered_at INTEGER\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "archived_sessions",
+			"tbl_name": "archived_sessions",
+			"sql": "CREATE TABLE archived_sessions (\n\t\tid TEXT PRIMARY KEY,\n\t\tworkset TEXT,\n\t\trole TEXT,\n\t\tcwd TEXT,\n\t\tagent_identity TEXT,\n\t\treason TEXT NOT NULL,\n\t\tcreated_at TEXT NOT NULL,\n\t\tarchived_at INTEGER NOT NULL,\n\t\tlast_activity_at INTEGER,\n\t\tclosed_at INTEGER\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "assets",
+			"tbl_name": "assets",
+			"sql": "CREATE TABLE \"assets\" (\n\t\tid TEXT PRIMARY KEY,\n\t\tsession_id TEXT NOT NULL REFERENCES sessions(id),\n\t\tcreated_at TEXT NOT NULL,\n\t\tfilename_ciphertext BLOB NOT NULL,\n\t\tfilename_iv BLOB NOT NULL,\n\t\tfilename_tag BLOB NOT NULL,\n\t\tcontent_type TEXT NOT NULL,\n\t\tbyte_length INTEGER NOT NULL,\n\t\tdeleted_at TEXT,\n\t\tstate TEXT NOT NULL CHECK (state IN ('active', 'deleted'))\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "command_invocations",
+			"tbl_name": "command_invocations",
+			"sql": "CREATE TABLE command_invocations (\n\t\tseq INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tid TEXT NOT NULL UNIQUE,\n\t\tsession_id TEXT NOT NULL REFERENCES sessions(id),\n\t\tcreated_at TEXT NOT NULL,\n\t\targv_ciphertext BLOB NOT NULL,\n\t\targv_iv BLOB NOT NULL,\n\t\targv_tag BLOB NOT NULL,\n\t\tstdout_ciphertext BLOB NOT NULL,\n\t\tstdout_iv BLOB NOT NULL,\n\t\tstdout_tag BLOB NOT NULL,\n\t\tstderr_ciphertext BLOB NOT NULL,\n\t\tstderr_iv BLOB NOT NULL,\n\t\tstderr_tag BLOB NOT NULL,\n\t\ttruncated INTEGER NOT NULL\n\t, label TEXT) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "command_manifests",
+			"tbl_name": "command_manifests",
+			"sql": "CREATE TABLE command_manifests (\n\t\tsession_id TEXT PRIMARY KEY REFERENCES sessions(id),\n\t\tupdated_at TEXT NOT NULL,\n\t\tcommands_ciphertext BLOB NOT NULL,\n\t\tcommands_iv BLOB NOT NULL,\n\t\tcommands_tag BLOB NOT NULL,\n\t\tsubagents_ciphertext BLOB NOT NULL,\n\t\tsubagents_iv BLOB NOT NULL,\n\t\tsubagents_tag BLOB NOT NULL\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "crypto_meta",
+			"tbl_name": "crypto_meta",
+			"sql": "CREATE TABLE crypto_meta (\n\t\tid INTEGER PRIMARY KEY CHECK (id = 1),\n\t\tformat_version INTEGER NOT NULL,\n\t\tkey_id TEXT NOT NULL,\n\t\tkey_source TEXT NOT NULL,\n\t\twrapped_data_key BLOB NOT NULL\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "feed_items",
+			"tbl_name": "feed_items",
+			"sql": "CREATE TABLE \"feed_items\" (\n\t\tseq INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tid TEXT NOT NULL UNIQUE,\n\t\tjob_id TEXT NOT NULL REFERENCES \"scheduled_jobs\"(id) ON DELETE CASCADE,\n\t\tfingerprint TEXT NOT NULL,\n\t\tcreated_at TEXT NOT NULL,\n\t\ttitle_ciphertext BLOB NOT NULL,\n\t\ttitle_iv BLOB NOT NULL,\n\t\ttitle_tag BLOB NOT NULL,\n\t\tmeta_ciphertext BLOB,\n\t\tmeta_iv BLOB,\n\t\tmeta_tag BLOB,\n\t\turl_ciphertext BLOB,\n\t\turl_iv BLOB,\n\t\turl_tag BLOB,\n\t\tread_at TEXT\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "inbox_auth_caches",
+			"tbl_name": "inbox_auth_caches",
+			"sql": "CREATE TABLE inbox_auth_caches (\n\t\tname TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 128),\n\t\tprovider TEXT NOT NULL CHECK(provider IN ('protonmail', 'gmail', 'outlook')),\n\t\tcache_ciphertext BLOB NOT NULL,\n\t\tcache_iv BLOB NOT NULL CHECK(length(cache_iv) = 12),\n\t\tcache_tag BLOB NOT NULL CHECK(length(cache_tag) = 16),\n\t\tPRIMARY KEY(name, provider)\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "inbox_profiles",
+			"tbl_name": "inbox_profiles",
+			"sql": "CREATE TABLE inbox_profiles (\n\t\tname TEXT PRIMARY KEY CHECK(length(name) BETWEEN 1 AND 128),\n\t\tprovider TEXT NOT NULL CHECK(provider IN ('protonmail', 'gmail', 'outlook')),\n\t\tprofile_ciphertext BLOB NOT NULL,\n\t\tprofile_iv BLOB NOT NULL CHECK(length(profile_iv) = 12),\n\t\tprofile_tag BLOB NOT NULL CHECK(length(profile_tag) = 16)\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "messages",
+			"tbl_name": "messages",
+			"sql": "CREATE TABLE messages (\n\t\tseq INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tid TEXT NOT NULL UNIQUE,\n\t\tsession_id TEXT NOT NULL REFERENCES sessions(id),\n\t\trole TEXT NOT NULL,\n\t\tcreated_at TEXT NOT NULL,\n\t\tbody_ciphertext BLOB NOT NULL,\n\t\tbody_iv BLOB NOT NULL,\n\t\tbody_tag BLOB NOT NULL,\n\t\tattachment_id TEXT,\n\t\tclaim_id TEXT,\n\t\tclaimed_at INTEGER,\n\t\tdelivered_at INTEGER\n\t, subagent_name TEXT) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "overwatch_lanes",
+			"tbl_name": "overwatch_lanes",
+			"sql": "CREATE TABLE overwatch_lanes (\n\t\tchat_key TEXT PRIMARY KEY,\n\t\tchat_ciphertext BLOB NOT NULL,\n\t\tchat_iv BLOB NOT NULL,\n\t\tchat_tag BLOB NOT NULL,\n\t\ttask_ciphertext BLOB NOT NULL,\n\t\ttask_iv BLOB NOT NULL,\n\t\ttask_tag BLOB NOT NULL,\n\t\tstage TEXT NOT NULL CHECK (stage IN ('review', 'ci', 'e2e', 'merge', 'done')),\n\t\tmr_ciphertext BLOB,\n\t\tmr_iv BLOB,\n\t\tmr_tag BLOB,\n\t\teta_ciphertext BLOB,\n\t\teta_iv BLOB,\n\t\teta_tag BLOB,\n\t\tnext_ciphertext BLOB,\n\t\tnext_iv BLOB,\n\t\tnext_tag BLOB,\n\t\turl_ciphertext BLOB,\n\t\turl_iv BLOB,\n\t\turl_tag BLOB,\n\t\tkind TEXT NOT NULL CHECK (kind IN ('chat', 'background')),\n\t\tpublisher_ciphertext BLOB NOT NULL,\n\t\tpublisher_iv BLOB NOT NULL,\n\t\tpublisher_tag BLOB NOT NULL,\n\t\tupdated_at TEXT NOT NULL\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "overwatch_merges",
+			"tbl_name": "overwatch_merges",
+			"sql": "CREATE TABLE overwatch_merges (\n\t\tid TEXT PRIMARY KEY,\n\t\tmr_ciphertext BLOB NOT NULL,\n\t\tmr_iv BLOB NOT NULL,\n\t\tmr_tag BLOB NOT NULL,\n\t\ttitle_ciphertext BLOB NOT NULL,\n\t\ttitle_iv BLOB NOT NULL,\n\t\ttitle_tag BLOB NOT NULL,\n\t\tat TEXT NOT NULL\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "overwatch_settings",
+			"tbl_name": "overwatch_settings",
+			"sql": "CREATE TABLE overwatch_settings (\n\t\tid INTEGER PRIMARY KEY CHECK (id = 1),\n\t\tgo_live_ciphertext BLOB,\n\t\tgo_live_iv BLOB,\n\t\tgo_live_tag BLOB,\n\t\tgo_no_go_ciphertext BLOB,\n\t\tgo_no_go_iv BLOB,\n\t\tgo_no_go_tag BLOB\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "scheduled_jobs",
+			"tbl_name": "scheduled_jobs",
+			"sql": "CREATE TABLE \"scheduled_jobs\" (\n\t\tid TEXT PRIMARY KEY,\n\t\tlabel TEXT NOT NULL UNIQUE,\n\t\tcreated_at TEXT NOT NULL,\n\t\targv_ciphertext BLOB NOT NULL,\n\t\targv_iv BLOB NOT NULL,\n\t\targv_tag BLOB NOT NULL,\n\t\tcwd TEXT NOT NULL,\n\t\tinterval_ms INTEGER,\n\t\tcron_expr TEXT,\n\t\tenabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),\n\t\tnotify_identity TEXT,\n\t\tlast_run_at TEXT,\n\t\tnext_run_at TEXT NOT NULL,\n\t\tlast_exit_code INTEGER,\n\t\tlast_error_ciphertext BLOB,\n\t\tlast_error_iv BLOB,\n\t\tlast_error_tag BLOB,\n\t\tlast_stderr_ciphertext BLOB,\n\t\tlast_stderr_iv BLOB,\n\t\tlast_stderr_tag BLOB, moved_at TEXT, renamed_from TEXT,\n\t\tCHECK (interval_ms IS NOT NULL OR cron_expr IS NOT NULL)\n\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "sessions",
+			"tbl_name": "sessions",
+			"sql": "CREATE TABLE sessions (\n\t\tid TEXT PRIMARY KEY,\n\t\tworkset TEXT,\n\t\trole TEXT,\n\t\tcreated_at TEXT NOT NULL\n\t, cwd TEXT, agent_identity TEXT, state TEXT NOT NULL DEFAULT 'active', cli_attached INTEGER NOT NULL DEFAULT 0, created_at_ms INTEGER, last_activity_at INTEGER, cli_quiet_since INTEGER, cli_detached_at INTEGER, closed_at INTEGER, token_ciphertext BLOB, token_iv BLOB, token_tag BLOB, friendly_name TEXT) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "status_events",
+			"tbl_name": "status_events",
+			"sql": "CREATE TABLE status_events (\n\t\tseq INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tsession_id TEXT NOT NULL REFERENCES sessions(id),\n\t\tcreated_at TEXT NOT NULL,\n\t\tprogress_ciphertext BLOB NOT NULL,\n\t\tprogress_iv BLOB NOT NULL,\n\t\tprogress_tag BLOB NOT NULL\n\t) STRICT"
+		}
+	]
+}

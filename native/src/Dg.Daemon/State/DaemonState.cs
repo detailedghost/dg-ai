@@ -3,7 +3,12 @@ using Dg.Daemon.Serve;
 
 namespace Dg.Daemon.State;
 
-public sealed record DaemonIdentity(string InstanceId, string DaemonId, int Port, string WslNetworkingMode);
+public sealed record DaemonIdentity(string InstanceId, string DaemonId, int Port, string WslNetworkingMode)
+{
+    public string KeySource { get; init; } = HttpBodies.KeySourceInterim;
+
+    public int UserVersion { get; init; }
+}
 
 public sealed record DaemonState
 {

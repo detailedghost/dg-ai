@@ -1,0 +1,346 @@
+{
+	"source": "the Bun ChatStore with a fixed key, a fixed clock, fixed claim ids and injected nonces",
+	"name": "sessions-archive",
+	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+	"keyId": "1741d107474eab7aeb607f4b090592cb",
+	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
+	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"keySource": "file",
+	"formatVersion": 1,
+	"openAt": "2026-03-14T09:00:00.000Z",
+	"claimLeaseMs": 30000,
+	"nonces": [
+		"c6/4xjWsux1d3OXy",
+		"Ob3779u4W3MkAqb/",
+		"hcT/YBk21Y976fUU",
+		"dhexBHf53PedoWvr",
+		"LIenia86OxviCD2c",
+		"yIaUGDWVubDRVQG+",
+		"OXcpnzbKxlQ5P8Aq"
+	],
+	"uuids": [],
+	"ops": [
+		{
+			"op": "saveSession",
+			"session": {
+				"sessionId": "keep-1",
+				"token": "token-keep-1-secret-value",
+				"cwd": "/work/keep-1",
+				"agentIdentity": "claude",
+				"role": "agent",
+				"state": "active",
+				"cliAttached": true,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900,
+				"friendlyName": "amber-otter",
+				"workset": "w1",
+				"cliQuietSince": 1773478800700,
+				"cliDetachedAt": 1773478800800
+			}
+		},
+		{
+			"op": "saveSession",
+			"session": {
+				"sessionId": "keep-2",
+				"token": "token-keep-2-secret-value",
+				"cwd": "/work/keep-2",
+				"agentIdentity": "claude",
+				"role": "orchestrator",
+				"state": "active",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900
+			}
+		},
+		{
+			"op": "saveSession",
+			"session": {
+				"sessionId": "gone-1",
+				"token": "token-gone-1-secret-value",
+				"cwd": "/work/gone-1",
+				"agentIdentity": "claude",
+				"role": "agent",
+				"state": "active",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900,
+				"friendlyName": "quiet-heron"
+			}
+		},
+		{
+			"op": "saveSession",
+			"session": {
+				"sessionId": "gone-2",
+				"token": "token-gone-2-secret-value",
+				"cwd": "/work/gone-2",
+				"agentIdentity": "claude",
+				"role": "agent",
+				"state": "active",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900
+			}
+		},
+		{
+			"op": "saveSession",
+			"session": {
+				"sessionId": "keep-1",
+				"token": "token-keep-1-secret-value",
+				"cwd": "/work/keep-1",
+				"agentIdentity": "claude",
+				"role": "agent",
+				"state": "active",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478801500
+			}
+		},
+		{
+			"op": "insertMessage",
+			"sessionId": "gone-1",
+			"id": "g1",
+			"role": "user",
+			"body": "message of a session that gets archived",
+			"at": "2026-03-14T09:00:01.000Z"
+		},
+		{
+			"op": "insertMessage",
+			"sessionId": "gone-2",
+			"id": "g2",
+			"role": "agent",
+			"body": "another archived session message",
+			"at": "2026-03-14T09:00:01.100Z"
+		},
+		{
+			"op": "archiveSession",
+			"session": {
+				"sessionId": "gone-1",
+				"token": "token-gone-1-secret-value",
+				"cwd": "/work/gone-1",
+				"agentIdentity": "claude",
+				"role": "agent",
+				"state": "closed",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900,
+				"closedAt": 1773478802000
+			},
+			"reason": "expired",
+			"at": "2026-03-14T09:00:02.100Z"
+		},
+		{
+			"op": "archiveSession",
+			"session": {
+				"sessionId": "gone-2",
+				"token": "token-gone-2-secret-value",
+				"cwd": "/work/gone-2",
+				"agentIdentity": "claude",
+				"role": "agent",
+				"state": "closed",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900
+			},
+			"reason": "closed",
+			"at": "2026-03-14T09:00:03.000Z"
+		},
+		{
+			"op": "pruneArchive",
+			"at": "2026-03-14T09:00:03.500Z",
+			"maxRows": 100,
+			"ttlMs": 1000000
+		},
+		{
+			"op": "pruneArchive",
+			"at": "2026-03-14T09:00:04.000Z",
+			"maxRows": 1,
+			"ttlMs": 1000000
+		},
+		{
+			"op": "pruneArchive",
+			"at": "2026-03-14T09:00:05.000Z",
+			"maxRows": 100,
+			"ttlMs": 1000
+		}
+	],
+	"results": [
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"seq": 1
+		},
+		{
+			"seq": 2
+		},
+		null,
+		null,
+		{
+			"sessions": 0,
+			"messages": 0
+		},
+		{
+			"sessions": 1,
+			"messages": 1
+		},
+		{
+			"sessions": 1,
+			"messages": 1
+		}
+	],
+	"tables": {
+		"archived_sessions": {
+			"orderBy": "id",
+			"rows": []
+		},
+		"crypto_meta": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": 1,
+					"format_version": 1,
+					"key_id": "1741d107474eab7aeb607f4b090592cb",
+					"key_source": "file",
+					"wrapped_data_key": {
+						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+					}
+				}
+			]
+		},
+		"messages": {
+			"orderBy": "seq",
+			"rows": []
+		},
+		"sessions": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "__overwatch__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "__scheduler__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "keep-1",
+					"workset": null,
+					"role": "agent",
+					"created_at": "2026-03-14T09:00:00.500Z",
+					"cwd": "/work/keep-1",
+					"agent_identity": "claude",
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": 1773478800500,
+					"last_activity_at": 1773478801500,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": {
+						"blob": "Gl5TnT/EIGzYPiNrUlbSjRYrV37vK+qofQ=="
+					},
+					"token_iv": {
+						"blob": "LIenia86OxviCD2c"
+					},
+					"token_tag": {
+						"blob": "TLMkz0S/LccVgZhTt5QRkw=="
+					},
+					"friendly_name": "amber-otter"
+				},
+				{
+					"id": "keep-2",
+					"workset": null,
+					"role": "orchestrator",
+					"created_at": "2026-03-14T09:00:00.500Z",
+					"cwd": "/work/keep-2",
+					"agent_identity": "claude",
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": 1773478800500,
+					"last_activity_at": 1773478800900,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": {
+						"blob": "ZZuGlJ/ZkekwgobufKgkptPnDl1/f4offA=="
+					},
+					"token_iv": {
+						"blob": "Ob3779u4W3MkAqb/"
+					},
+					"token_tag": {
+						"blob": "2V4A+Itr6bW7KVAHZpnchw=="
+					},
+					"friendly_name": null
+				}
+			]
+		},
+		"status_events": {
+			"orderBy": "seq",
+			"rows": []
+		}
+	},
+	"reads": {
+		"sessions": [
+			{
+				"sessionId": "keep-1",
+				"token": "token-keep-1-secret-value",
+				"cwd": "/work/keep-1",
+				"agentIdentity": "claude",
+				"friendlyName": "amber-otter",
+				"role": "agent",
+				"state": "active",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478801500
+			},
+			{
+				"sessionId": "keep-2",
+				"token": "token-keep-2-secret-value",
+				"cwd": "/work/keep-2",
+				"agentIdentity": "claude",
+				"role": "orchestrator",
+				"state": "active",
+				"cliAttached": false,
+				"createdAt": 1773478800500,
+				"lastActivityAt": 1773478800900
+			}
+		],
+		"messages": {
+			"gone-1": [],
+			"gone-2": []
+		},
+		"statusEvents": {}
+	}
+}

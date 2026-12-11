@@ -1,0 +1,255 @@
+{
+	"source": "the Bun ChatStore with a fixed key, a fixed clock, fixed claim ids and injected nonces",
+	"name": "status-events",
+	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+	"keyId": "1741d107474eab7aeb607f4b090592cb",
+	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
+	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"keySource": "file",
+	"formatVersion": 1,
+	"openAt": "2026-03-14T09:00:00.000Z",
+	"claimLeaseMs": 30000,
+	"nonces": [
+		"yzXapovGzXOAKBc+",
+		"OPkldN6SWpbDfieM",
+		"Le0Tq+LiboBu3R3n",
+		"vVJPJiP/LX9MX9f4"
+	],
+	"uuids": [],
+	"ops": [
+		{
+			"op": "insertStatusEvent",
+			"sessionId": "status-1",
+			"state": "running",
+			"at": "2026-03-14T09:00:01.000Z"
+		},
+		{
+			"op": "insertStatusEvent",
+			"sessionId": "status-1",
+			"state": "awaiting-input",
+			"at": "2026-03-14T09:00:02.000Z"
+		},
+		{
+			"op": "insertStatusEvent",
+			"sessionId": "status-2",
+			"state": "running",
+			"at": "2026-03-14T09:00:02.500Z"
+		},
+		{
+			"op": "insertStatusEvent",
+			"sessionId": "status-1",
+			"state": "agent-gone",
+			"at": "2026-03-14T09:00:03.000Z"
+		}
+	],
+	"results": [
+		{
+			"seq": 1
+		},
+		{
+			"seq": 2
+		},
+		{
+			"seq": 3
+		},
+		{
+			"seq": 4
+		}
+	],
+	"tables": {
+		"archived_sessions": {
+			"orderBy": "id",
+			"rows": []
+		},
+		"crypto_meta": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": 1,
+					"format_version": 1,
+					"key_id": "1741d107474eab7aeb607f4b090592cb",
+					"key_source": "file",
+					"wrapped_data_key": {
+						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+					}
+				}
+			]
+		},
+		"messages": {
+			"orderBy": "seq",
+			"rows": []
+		},
+		"sessions": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "__overwatch__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "__scheduler__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "status-1",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "status-2",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:02.500Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				}
+			]
+		},
+		"status_events": {
+			"orderBy": "seq",
+			"rows": [
+				{
+					"seq": 1,
+					"session_id": "status-1",
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"progress_ciphertext": {
+						"blob": "cTisl6FvJg=="
+					},
+					"progress_iv": {
+						"blob": "yzXapovGzXOAKBc+"
+					},
+					"progress_tag": {
+						"blob": "J5VgVQ6bc+GAxXrY6IjlGA=="
+					}
+				},
+				{
+					"seq": 2,
+					"session_id": "status-1",
+					"created_at": "2026-03-14T09:00:02.000Z",
+					"progress_ciphertext": {
+						"blob": "jMB29zTwrOoDvWZhO9I="
+					},
+					"progress_iv": {
+						"blob": "OPkldN6SWpbDfieM"
+					},
+					"progress_tag": {
+						"blob": "z5ExQNmTYzEbHAqzMC/OBw=="
+					}
+				},
+				{
+					"seq": 3,
+					"session_id": "status-2",
+					"created_at": "2026-03-14T09:00:02.500Z",
+					"progress_ciphertext": {
+						"blob": "ZLOSuG1hcw=="
+					},
+					"progress_iv": {
+						"blob": "Le0Tq+LiboBu3R3n"
+					},
+					"progress_tag": {
+						"blob": "vgnbXbXRj3IiZ2iipt4Ykg=="
+					}
+				},
+				{
+					"seq": 4,
+					"session_id": "status-1",
+					"created_at": "2026-03-14T09:00:03.000Z",
+					"progress_ciphertext": {
+						"blob": "UBqkZZnQE0GGRA=="
+					},
+					"progress_iv": {
+						"blob": "vVJPJiP/LX9MX9f4"
+					},
+					"progress_tag": {
+						"blob": "nCC6xkeKV2vL4/oY393rQQ=="
+					}
+				}
+			]
+		}
+	},
+	"reads": {
+		"sessions": [],
+		"messages": {},
+		"statusEvents": {
+			"status-1": [
+				{
+					"seq": 1,
+					"state": "running",
+					"createdAt": "2026-03-14T09:00:01.000Z"
+				},
+				{
+					"seq": 2,
+					"state": "awaiting-input",
+					"createdAt": "2026-03-14T09:00:02.000Z"
+				},
+				{
+					"seq": 4,
+					"state": "agent-gone",
+					"createdAt": "2026-03-14T09:00:03.000Z"
+				}
+			],
+			"status-2": [
+				{
+					"seq": 3,
+					"state": "running",
+					"createdAt": "2026-03-14T09:00:02.500Z"
+				}
+			]
+		}
+	}
+}

@@ -41,3 +41,6 @@
 - [2026-12-10] upload-artifact drops the execute bit; native-daemon-parity.ts chmods dg after it copies the artifact into the layout.
 - [2026-12-10] daemon-harness.ts runs the native dg when DG_DAEMON_TEST_BIN is set and appends each spawn to DG_DAEMON_TEST_BIN_LOG; native-daemon-parity.ts fails a listed spec that starts no native process.
 - [2026-12-10] Bun json() and the thrown-handler error hook send X-Content-Type-Options: nosniff; the Host refusal and the 404 do not. DaemonResponse.NoSniff mirrors that per response, and SocketHost writes the header from it.
+- [2026-12-10] SQLite breaks planner ties by index creation order, so a schema snapshot lists sqlite_master in rowid order; sorting it by name made ack pick idx_messages_session_seq instead of idx_messages_claim_id.
+- [2026-12-10] A fake tool test that replaces the whole child environment must keep DOTNET_ROOT, because the setsid word re-runs the test apphost and a box with .NET outside /usr/share/dotnet cannot start it.
+- [2026-12-10] A fixture script can fix randomBytes and randomUUID of an already-written Bun module with mock.module("node:crypto") from bun:test, then dynamic-import the module; assigning to the node:crypto default export does not reach named imports.

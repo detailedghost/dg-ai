@@ -4,6 +4,7 @@
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
 		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
+		"pkg/dg-daemon/__tests__/store/claim-recovery.spec.ts",
 		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
 	],
 	"bunOnly": [
@@ -497,12 +498,6 @@
 			"kind": "pending-slice",
 			"slice": 9,
 			"reason": "needs session reaping and the /cli upgrade"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/store/claim-recovery.spec.ts",
-			"kind": "pending-slice",
-			"slice": 4,
-			"reason": "needs the stale-claim recovery step of the store at daemon boot"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/store/scheduled-jobs-moved-columns.spec.ts",

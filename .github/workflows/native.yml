@@ -87,9 +87,26 @@ jobs:
         if: matrix.rid == 'linux-x64'
         run: bun scripts/daemon-fixtures.ts --check
 
+      - name: Check that the daemon schema snapshot still matches the Bun migration steps
+        if: matrix.rid == 'linux-x64'
+        run: bun scripts/daemon-schema-snapshot.ts --check
+
       - name: Run the native tests, including the phone listener tests
         working-directory: native
         run: dotnet test --solution Dg.slnx -c Release
+
+      - name: Write the daemon databases that the C# store makes for the Bun store to read
+        if: matrix.rid == 'linux-x64'
+        working-directory: native/tests/Dg.Daemon.Tests
+        env:
+          DG_DAEMON_INTEROP_DIR: ${{ runner.temp }}/dg-daemon-interop
+        run: dotnet run -c Release -- -class Dg.Daemon.Tests.Store.StoreInteropWriterTests
+
+      - name: Check that the Bun store reads every row of the databases that C# wrote
+        if: matrix.rid == 'linux-x64'
+        env:
+          DG_DAEMON_INTEROP_DIR: ${{ runner.temp }}/dg-daemon-interop
+        run: bun test pkg/dg-daemon/__tests__/native/store-fixtures.spec.ts
 
       - name: Check that every NativeAOT size lever is on
         env:

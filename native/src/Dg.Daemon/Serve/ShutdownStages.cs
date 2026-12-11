@@ -1,4 +1,5 @@
 using Dg.Daemon.State;
+using Dg.Daemon.Store;
 
 namespace Dg.Daemon.Serve;
 
@@ -10,6 +11,7 @@ public static class ShutdownStages
         stage switch
         {
             ShutdownStage.RemovePidFile => [new RemoveOwnPidFile(state.Identity.InstanceId)],
+            ShutdownStage.CloseStores => [new CloseStores()],
             ShutdownStage.Exit => [new ExitProcess(0)],
             _ => [],
         };

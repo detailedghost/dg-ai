@@ -1,12 +1,13 @@
 using Dg.Daemon.Runtime;
 using Dg.Daemon.State;
+using Dg.Daemon.Store;
 
 namespace Dg.Daemon.Serve;
 
 public static class ServeReducer
 {
     public static bool Handles(IDaemonMessage message) =>
-        message is Started or ShutdownRequested or ShutdownStageDone or EffectFailed { Effect: RemoveOwnPidFile };
+        message is Started or ShutdownRequested or ShutdownStageDone or EffectFailed { Effect: RemoveOwnPidFile or CloseStores };
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
         message switch
@@ -23,6 +24,7 @@ public static class ServeReducer
             ShutdownRequested => state.Shutdown.Stage is null ? Enter(state, ShutdownStages.First) : Unchanged(state),
             ShutdownStageDone done => Leave(state, done.Stage),
             EffectFailed { Effect: RemoveOwnPidFile } => Leave(state, ShutdownStage.RemovePidFile),
+            EffectFailed { Effect: CloseStores } => Leave(state, ShutdownStage.CloseStores),
             _ => throw new InvalidOperationException($"unhandled message {message.GetType().Name}"),
         };
 

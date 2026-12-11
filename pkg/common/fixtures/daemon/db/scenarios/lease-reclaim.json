@@ -1,0 +1,217 @@
+{
+	"source": "the Bun ChatStore with a fixed key, a fixed clock, fixed claim ids and injected nonces",
+	"name": "lease-reclaim",
+	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+	"keyId": "1741d107474eab7aeb607f4b090592cb",
+	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
+	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"keySource": "file",
+	"formatVersion": 1,
+	"openAt": "2026-03-14T09:00:00.000Z",
+	"claimLeaseMs": 200,
+	"nonces": [
+		"BQ6ypaRlEQc+14qL"
+	],
+	"uuids": [
+		"00000000-0000-4000-8000-000000000001",
+		"00000000-0000-4000-8000-000000000002",
+		"00000000-0000-4000-8000-000000000003",
+		"00000000-0000-4000-8000-000000000004"
+	],
+	"ops": [
+		{
+			"op": "insertMessage",
+			"sessionId": "lease-1",
+			"id": "l1",
+			"role": "user",
+			"body": "claimed and never acked",
+			"at": "2026-03-14T09:00:01.000Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "lease-1",
+			"at": "2026-03-14T09:00:02.000Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "lease-1",
+			"at": "2026-03-14T09:00:02.100Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "lease-1",
+			"at": "2026-03-14T09:00:02.500Z"
+		},
+		{
+			"op": "ack",
+			"sessionId": "lease-1",
+			"claimId": "00000000-0000-4000-8000-000000000001",
+			"at": "2026-03-14T09:00:02.600Z"
+		},
+		{
+			"op": "ack",
+			"sessionId": "lease-1",
+			"claimId": "00000000-0000-4000-8000-000000000003",
+			"at": "2026-03-14T09:00:02.700Z"
+		},
+		{
+			"op": "claimNext",
+			"sessionId": "lease-1",
+			"at": "2026-03-14T09:00:09.000Z"
+		}
+	],
+	"results": [
+		{
+			"seq": 1
+		},
+		{
+			"claimId": "00000000-0000-4000-8000-000000000001",
+			"seq": 1,
+			"id": "l1",
+			"sessionId": "lease-1",
+			"role": "user",
+			"body": "claimed and never acked",
+			"createdAt": "2026-03-14T09:00:01.000Z"
+		},
+		null,
+		{
+			"claimId": "00000000-0000-4000-8000-000000000003",
+			"seq": 1,
+			"id": "l1",
+			"sessionId": "lease-1",
+			"role": "user",
+			"body": "claimed and never acked",
+			"createdAt": "2026-03-14T09:00:01.000Z"
+		},
+		false,
+		true,
+		null
+	],
+	"tables": {
+		"archived_sessions": {
+			"orderBy": "id",
+			"rows": []
+		},
+		"crypto_meta": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": 1,
+					"format_version": 1,
+					"key_id": "1741d107474eab7aeb607f4b090592cb",
+					"key_source": "file",
+					"wrapped_data_key": {
+						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+					}
+				}
+			]
+		},
+		"messages": {
+			"orderBy": "seq",
+			"rows": [
+				{
+					"seq": 1,
+					"id": "l1",
+					"session_id": "lease-1",
+					"role": "user",
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"body_ciphertext": {
+						"blob": "hBYovdnkoDdAO75vp8LB+rfACVTxwfM="
+					},
+					"body_iv": {
+						"blob": "BQ6ypaRlEQc+14qL"
+					},
+					"body_tag": {
+						"blob": "Q5zyC5KE9VPXjW/tKAvXRA=="
+					},
+					"attachment_id": null,
+					"claim_id": "00000000-0000-4000-8000-000000000003",
+					"claimed_at": 1773478802500,
+					"delivered_at": 1773478802700,
+					"subagent_name": null
+				}
+			]
+		},
+		"sessions": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "__overwatch__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "__scheduler__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "lease-1",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				}
+			]
+		},
+		"status_events": {
+			"orderBy": "seq",
+			"rows": []
+		}
+	},
+	"reads": {
+		"sessions": [],
+		"messages": {
+			"lease-1": [
+				{
+					"seq": 1,
+					"id": "l1",
+					"role": "user",
+					"body": "claimed and never acked",
+					"createdAt": "2026-03-14T09:00:01.000Z"
+				}
+			]
+		},
+		"statusEvents": {}
+	}
+}

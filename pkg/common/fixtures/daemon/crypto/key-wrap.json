@@ -1,0 +1,78 @@
+{
+	"source": "wrapDataKey, unwrapDataKey and fingerprintKey of pkg/dg-daemon/src/crypto/key-resolution.ts",
+	"wrapped": [
+		{
+			"name": "main",
+			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+			"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
+			"nonce": "+/du5Yw+q3du77yL",
+			"blob": "+/du5Yw+q3du77yLtB+tlb0lZ4c3jcykQuTdPjxftB+0lA/GJ3tZ1/W3JheaNJy03PB2Ew7aRFk53niJ",
+			"keyId": "1741d107474eab7aeb607f4b090592cb"
+		},
+		{
+			"name": "other-kek",
+			"kek": "9lQn1sF3dxs3Ay4Px8LTWEBw4DTc9Izxe2W0OVVA2hA=",
+			"dataKey": "zyZq0AkmyLFJbFrZml9f7KWUM8fBVVFh03rPvyRyI2g=",
+			"nonce": "xi7ljvsNnSHuO/wf",
+			"blob": "xi7ljvsNnSHuO/wfxJCMdzlezCFYRQ2+gYod3sT6OzxKUKJ9ds7GwOQnAeL/ivsEm2KvsgwhI+mAtteG",
+			"keyId": "9095ac9dfb32fbef514bf1770bcbfee4"
+		},
+		{
+			"name": "zero-bytes",
+			"kek": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			"dataKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			"nonce": "AAAAAAAAAAAAAAAA",
+			"blob": "AAAAAAAAAAAAAAAA0dMITJmqip/auz6D6yjBXc6nQD1NYGtuB07F07rznRhyYAPKN6YqdNGi9Y51BjWO",
+			"keyId": "d4eb0ec309960c5cfca8a1d42aa5ea96"
+		}
+	],
+	"wrongKek": {
+		"kek": "9BKn1VnLW11Qq47hqvSqt/Oc1UglNbmkcU46glaXyv0=",
+		"blob": "+/du5Yw+q3du77yLtB+tlb0lZ4c3jcykQuTdPjxftB+0lA/GJ3tZ1/W3JheaNJy03PB2Ew7aRFk53niJ",
+		"error": "Unsupported state or unable to authenticate data"
+	},
+	"shortBlobs": [
+		{
+			"length": 0,
+			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+			"blob": "",
+			"error": "Invalid initialization vector"
+		},
+		{
+			"length": 5,
+			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+			"blob": "+/du5Yw=",
+			"error": "Invalid authentication tag length: 0"
+		},
+		{
+			"length": 11,
+			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+			"blob": "+/du5Yw+q3du77w=",
+			"error": "Invalid authentication tag length: 0"
+		},
+		{
+			"length": 12,
+			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+			"blob": "+/du5Yw+q3du77yL",
+			"error": "Invalid authentication tag length: 0"
+		},
+		{
+			"length": 13,
+			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+			"blob": "+/du5Yw+q3du77yLtA==",
+			"error": "Invalid authentication tag length: 1"
+		},
+		{
+			"length": 27,
+			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+			"blob": "+/du5Yw+q3du77yLtB+tlb0lZ4c3jcykQuTd",
+			"error": "Invalid authentication tag length: 15"
+		},
+		{
+			"length": 28,
+			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+			"blob": "+/du5Yw+q3du77yLtB+tlb0lZ4c3jcykQuTdPg==",
+			"error": "Unsupported state or unable to authenticate data"
+		}
+	]
+}
