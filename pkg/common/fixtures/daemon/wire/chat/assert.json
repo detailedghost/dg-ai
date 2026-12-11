@@ -1,0 +1,554 @@
+{
+	"rows": [
+		{
+			"name": "string-valid",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"x\"",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "string-empty-allowed",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"\"",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "string-empty-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"\"",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty string"
+		},
+		{
+			"name": "string-feff-only-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"﻿\"",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty string"
+		},
+		{
+			"name": "string-feff-only-allowed",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"﻿\"",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "string-line-separator-only-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\" \"",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty string"
+		},
+		{
+			"name": "string-no-break-space-only-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\" \"",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty string"
+		},
+		{
+			"name": "string-zero-width-no-break-and-space-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"﻿ ﻿\"",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty string"
+		},
+		{
+			"name": "string-object-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "{}",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty string"
+		},
+		{
+			"name": "string-array",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "[1,[2]]",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-object",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "{\"a\":1}",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-1e21",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "1e21",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-fraction",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "0.000001",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-true",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "true",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-whitespace-only-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\" \\t\\n  　\"",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty string"
+		},
+		{
+			"name": "string-nel-only-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"\"",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": true
+		},
+		{
+			"name": "string-mongolian-vowel-separator-only-non-empty",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"᠎\"",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": true
+		},
+		{
+			"name": "string-lone-surrogate",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"\\ud800\"",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-lone-low-surrogate",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"\\udc00\"",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-surrogate-pair",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"\\ud83d\\ude00\"",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "string-reversed-surrogates",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "\"\\ude00\\ud83d\"",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-number",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "5",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-null",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "null",
+			"path": "p",
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-absent",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "null",
+			"path": "p",
+			"absent": true,
+			"valid": false,
+			"error": "p must be string"
+		},
+		{
+			"name": "string-non-empty-number",
+			"exports": [
+				"assert/requireString"
+			],
+			"input": "5",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty string"
+		},
+		{
+			"name": "record-valid",
+			"exports": [
+				"assert/requireRecord"
+			],
+			"input": "{}",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "record-with-keys",
+			"exports": [
+				"assert/requireRecord"
+			],
+			"input": "{\"a\":1}",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "record-array",
+			"exports": [
+				"assert/requireRecord"
+			],
+			"input": "[]",
+			"path": "p",
+			"valid": false,
+			"error": "p must be an object"
+		},
+		{
+			"name": "record-null",
+			"exports": [
+				"assert/requireRecord"
+			],
+			"input": "null",
+			"path": "p",
+			"valid": false,
+			"error": "p must be an object"
+		},
+		{
+			"name": "record-string",
+			"exports": [
+				"assert/requireRecord"
+			],
+			"input": "\"x\"",
+			"path": "p",
+			"valid": false,
+			"error": "p must be an object"
+		},
+		{
+			"name": "record-absent",
+			"exports": [
+				"assert/requireRecord"
+			],
+			"input": "null",
+			"path": "p",
+			"absent": true,
+			"valid": false,
+			"error": "p must be an object"
+		},
+		{
+			"name": "number-valid",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "1.5",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "number-zero",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "0",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "number-negative-zero",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "-0",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "number-2pow53-plus-1",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "9007199254740993",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "number-1e400",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "1e400",
+			"path": "p",
+			"valid": false,
+			"error": "p must be a finite number"
+		},
+		{
+			"name": "number-negative-1e400",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "-1e400",
+			"path": "p",
+			"valid": false,
+			"error": "p must be a finite number"
+		},
+		{
+			"name": "number-null-from-nan",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "null",
+			"path": "p",
+			"valid": false,
+			"error": "p must be a finite number"
+		},
+		{
+			"name": "number-string",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "\"1\"",
+			"path": "p",
+			"valid": false,
+			"error": "p must be a finite number"
+		},
+		{
+			"name": "number-true",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "true",
+			"path": "p",
+			"valid": false,
+			"error": "p must be a finite number"
+		},
+		{
+			"name": "number-absent",
+			"exports": [
+				"assert/requireFiniteNumber"
+			],
+			"input": "null",
+			"path": "p",
+			"absent": true,
+			"valid": false,
+			"error": "p must be a finite number"
+		},
+		{
+			"name": "one-of-single-valid",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "\"a\"",
+			"path": "p",
+			"allowed": [
+				"a"
+			],
+			"valid": true
+		},
+		{
+			"name": "one-of-single-invalid",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "\"b\"",
+			"path": "p",
+			"allowed": [
+				"a"
+			],
+			"valid": false,
+			"error": "p must be \"a\""
+		},
+		{
+			"name": "one-of-two-valid",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "\"b\"",
+			"path": "p",
+			"allowed": [
+				"a",
+				"b"
+			],
+			"valid": true
+		},
+		{
+			"name": "one-of-two-invalid",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "\"c\"",
+			"path": "p",
+			"allowed": [
+				"a",
+				"b"
+			],
+			"valid": false,
+			"error": "p must be \"a\" or \"b\""
+		},
+		{
+			"name": "one-of-three-valid",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "\"c\"",
+			"path": "p",
+			"allowed": [
+				"a",
+				"b",
+				"c"
+			],
+			"valid": true
+		},
+		{
+			"name": "one-of-three-invalid",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "\"d\"",
+			"path": "p",
+			"allowed": [
+				"a",
+				"b",
+				"c"
+			],
+			"valid": false,
+			"error": "p must be \"a\", \"b\", or \"c\""
+		},
+		{
+			"name": "one-of-four-invalid",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "\"e\"",
+			"path": "p",
+			"allowed": [
+				"a",
+				"b",
+				"c",
+				"d"
+			],
+			"valid": false,
+			"error": "p must be \"a\", \"b\", \"c\", or \"d\""
+		},
+		{
+			"name": "one-of-number",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "1",
+			"path": "p",
+			"allowed": [
+				"1",
+				"2"
+			],
+			"valid": false,
+			"error": "p must be \"1\" or \"2\""
+		},
+		{
+			"name": "one-of-absent",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "null",
+			"path": "p",
+			"absent": true,
+			"allowed": [
+				"a",
+				"b"
+			],
+			"valid": false,
+			"error": "p must be \"a\" or \"b\""
+		},
+		{
+			"name": "one-of-case-sensitive",
+			"exports": [
+				"assert/requireOneOf"
+			],
+			"input": "\"A\"",
+			"path": "p",
+			"allowed": [
+				"a"
+			],
+			"valid": false,
+			"error": "p must be \"a\""
+		}
+	]
+}

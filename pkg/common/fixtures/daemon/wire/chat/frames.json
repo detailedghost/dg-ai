@@ -1,0 +1,2271 @@
+{
+	"rows": [
+		{
+			"name": "valid-user-message",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"user-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-user-message-7f3a9c\",\"messageId\":\"m-1\",\"body\":\"hello\",\"subagentName\":\"agent_1\"}",
+			"valid": true,
+			"secrets": [
+				"tok-user-message-7f3a9c"
+			],
+			"type": "user-message",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-user-message-empty-message-id",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"user-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-user-message-7f3a9c\",\"messageId\":\"\",\"body\":\"hello\",\"subagentName\":\"agent_1\"}",
+			"valid": false,
+			"error": "chat frame.messageId must be a non-empty string",
+			"secrets": [
+				"tok-user-message-7f3a9c"
+			],
+			"type": "user-message"
+		},
+		{
+			"name": "invalid-user-message-body-number",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"user-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-user-message-7f3a9c\",\"messageId\":\"m-1\",\"body\":5,\"subagentName\":\"agent_1\"}",
+			"valid": false,
+			"error": "chat frame.body must be string",
+			"secrets": [
+				"tok-user-message-7f3a9c"
+			],
+			"type": "user-message"
+		},
+		{
+			"name": "invalid-user-message-subagent-name-bad",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"user-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-user-message-7f3a9c\",\"messageId\":\"m-1\",\"body\":\"hello\",\"subagentName\":\"-x\"}",
+			"valid": false,
+			"error": "chat frame.subagentName must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)",
+			"secrets": [
+				"tok-user-message-7f3a9c"
+			],
+			"type": "user-message"
+		},
+		{
+			"name": "token-missing-user-message",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"user-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"messageId\":\"m-1\",\"body\":\"hello\",\"subagentName\":\"agent_1\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "user-message",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-user-message",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"user-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\",\"messageId\":\"m-1\",\"body\":\"hello\",\"subagentName\":\"agent_1\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "user-message",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-ack",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"messageId\":\"m-1\"}",
+			"valid": true,
+			"type": "ack",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-ack-message-id-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.messageId must be a non-empty string",
+			"type": "ack"
+		},
+		{
+			"name": "token-present-ack",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-ack-7f3a9c\",\"messageId\":\"m-1\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"ack\" frames",
+			"secrets": [
+				"tok-ack-7f3a9c"
+			],
+			"type": "ack",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-agent-message",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"agent-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"body\":\"hi\",\"attachmentId\":\"a-1\"}",
+			"valid": true,
+			"type": "agent-message",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-agent-message-body-only",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"agent-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"body\":\"\"}",
+			"valid": true,
+			"type": "agent-message",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-agent-message-body-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"agent-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"attachmentId\":\"a-1\"}",
+			"valid": false,
+			"error": "chat frame.body must be string",
+			"type": "agent-message"
+		},
+		{
+			"name": "invalid-agent-message-attachment-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"agent-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"body\":\"hi\",\"attachmentId\":\"\"}",
+			"valid": false,
+			"error": "chat frame.attachmentId must be a non-empty string",
+			"type": "agent-message"
+		},
+		{
+			"name": "token-present-agent-message",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"agent-message\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-agent-message-7f3a9c\",\"body\":\"hi\",\"attachmentId\":\"a-1\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"agent-message\" frames",
+			"secrets": [
+				"tok-agent-message-7f3a9c"
+			],
+			"type": "agent-message",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-progress",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"progress\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"state\":\"running\"}",
+			"valid": true,
+			"type": "progress",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-progress-state-unknown",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"progress\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"state\":\"paused\"}",
+			"valid": false,
+			"error": "chat frame.state must be \"running\", \"awaiting-input\", or \"agent-gone\"",
+			"type": "progress"
+		},
+		{
+			"name": "token-present-progress",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"progress\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-progress-7f3a9c\",\"state\":\"running\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"progress\" frames",
+			"secrets": [
+				"tok-progress-7f3a9c"
+			],
+			"type": "progress",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-command-invocation",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-invocation\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-command-invocation-7f3a9c\",\"commandLabel\":\"build\",\"params\":{\"target\":\"x\"}}",
+			"valid": true,
+			"secrets": [
+				"tok-command-invocation-7f3a9c"
+			],
+			"type": "command-invocation",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-command-invocation-params-array",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-invocation\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-command-invocation-7f3a9c\",\"commandLabel\":\"build\",\"params\":[]}",
+			"valid": false,
+			"error": "chat frame.params must be an object",
+			"secrets": [
+				"tok-command-invocation-7f3a9c"
+			],
+			"type": "command-invocation"
+		},
+		{
+			"name": "invalid-command-invocation-label-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-invocation\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-command-invocation-7f3a9c\",\"commandLabel\":\"\",\"params\":{\"target\":\"x\"}}",
+			"valid": false,
+			"error": "chat frame.commandLabel must be a non-empty string",
+			"secrets": [
+				"tok-command-invocation-7f3a9c"
+			],
+			"type": "command-invocation"
+		},
+		{
+			"name": "token-missing-command-invocation",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-invocation\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"commandLabel\":\"build\",\"params\":{\"target\":\"x\"}}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "command-invocation",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-command-invocation",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-invocation\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\",\"commandLabel\":\"build\",\"params\":{\"target\":\"x\"}}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "command-invocation",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-command-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"ok\":true,\"output\":\"done\"}",
+			"valid": true,
+			"type": "command-result",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-command-result-error",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"ok\":false,\"error\":\"failed\"}",
+			"valid": true,
+			"type": "command-result",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-command-result-ok-string",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"ok\":\"yes\",\"output\":\"done\"}",
+			"valid": false,
+			"error": "chat frame.ok must be a boolean",
+			"type": "command-result"
+		},
+		{
+			"name": "invalid-command-result-output-number",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"ok\":true,\"output\":5}",
+			"valid": false,
+			"error": "chat frame.output must be string",
+			"type": "command-result"
+		},
+		{
+			"name": "token-present-command-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-command-result-7f3a9c\",\"ok\":true,\"output\":\"done\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"command-result\" frames",
+			"secrets": [
+				"tok-command-result-7f3a9c"
+			],
+			"type": "command-result",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-manifest-publish",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"manifest-publish\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"commands\":[{\"label\":\"Build\",\"argv\":[\"dg\",\"{target}\"],\"params\":[{\"name\":\"target\",\"type\":\"string\"}]}]}",
+			"valid": true,
+			"type": "manifest-publish",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-manifest-publish-commands-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"manifest-publish\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.commands must be an array",
+			"type": "manifest-publish"
+		},
+		{
+			"name": "invalid-manifest-publish-placeholder-embedded",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"manifest-publish\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"commands\":[{\"label\":\"x\",\"argv\":[\"a{target}\"],\"params\":[{\"name\":\"target\",\"type\":\"string\"}]}]}",
+			"valid": false,
+			"error": "chat frame.commands[0].argv[0] embeds param placeholder \"{target}\" within a larger element — a placeholder must occupy the WHOLE argv element",
+			"type": "manifest-publish"
+		},
+		{
+			"name": "token-present-manifest-publish",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"manifest-publish\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-manifest-publish-7f3a9c\",\"commands\":[{\"label\":\"Build\",\"argv\":[\"dg\",\"{target}\"],\"params\":[{\"name\":\"target\",\"type\":\"string\"}]}]}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"manifest-publish\" frames",
+			"secrets": [
+				"tok-manifest-publish-7f3a9c"
+			],
+			"type": "manifest-publish",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-session-list",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-list\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sessions\":[{\"sessionId\":\"a\",\"agentIdentity\":\"claude\",\"friendlyName\":\"Claude\",\"role\":\"agent\",\"workset\":\"w\",\"presence\":\"cli\"}]}",
+			"valid": true,
+			"type": "session-list",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-session-list-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-list\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sessions\":[]}",
+			"valid": true,
+			"type": "session-list",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-session-list-role-unknown",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-list\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sessions\":[{\"sessionId\":\"a\",\"agentIdentity\":\"claude\",\"role\":\"x\"}]}",
+			"valid": false,
+			"error": "chat frame.sessions[0].role must be \"orchestrator\" or \"agent\"",
+			"type": "session-list"
+		},
+		{
+			"name": "invalid-session-list-sessions-object",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-list\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sessions\":{}}",
+			"valid": false,
+			"error": "chat frame.sessions must be an array",
+			"type": "session-list"
+		},
+		{
+			"name": "token-present-session-list",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-list\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-list-7f3a9c\",\"sessions\":[{\"sessionId\":\"a\",\"agentIdentity\":\"claude\",\"friendlyName\":\"Claude\",\"role\":\"agent\",\"workset\":\"w\",\"presence\":\"cli\"}]}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"session-list\" frames",
+			"secrets": [
+				"tok-session-list-7f3a9c"
+			],
+			"type": "session-list",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-session-create",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-create\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-create-7f3a9c\",\"role\":\"agent\",\"workset\":\"w\",\"agentIdentity\":\"claude\"}",
+			"valid": true,
+			"secrets": [
+				"tok-session-create-7f3a9c"
+			],
+			"type": "session-create",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-session-create-role-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-create\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-create-7f3a9c\",\"workset\":\"w\",\"agentIdentity\":\"claude\"}",
+			"valid": false,
+			"error": "chat frame.role must be \"orchestrator\" or \"agent\"",
+			"secrets": [
+				"tok-session-create-7f3a9c"
+			],
+			"type": "session-create"
+		},
+		{
+			"name": "invalid-session-create-workset-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-create\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-create-7f3a9c\",\"role\":\"agent\",\"workset\":\"\",\"agentIdentity\":\"claude\"}",
+			"valid": false,
+			"error": "chat frame.workset must be a non-empty string",
+			"secrets": [
+				"tok-session-create-7f3a9c"
+			],
+			"type": "session-create"
+		},
+		{
+			"name": "token-missing-session-create",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-create\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"role\":\"agent\",\"workset\":\"w\",\"agentIdentity\":\"claude\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "session-create",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-session-create",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-create\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\",\"role\":\"agent\",\"workset\":\"w\",\"agentIdentity\":\"claude\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "session-create",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-session-pending",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-pending\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"newSession\":{\"sessionId\":\"n-1\",\"token\":\"new-session-token-4d2f\"}}",
+			"valid": true,
+			"secrets": [
+				"new-session-token-4d2f"
+			],
+			"type": "session-pending",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-session-pending-token-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-pending\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"newSession\":{\"sessionId\":\"n-1\",\"token\":\"\"}}",
+			"valid": false,
+			"error": "chat frame.newSession.token must be a non-empty string",
+			"type": "session-pending"
+		},
+		{
+			"name": "invalid-session-pending-new-session-array",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-pending\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"newSession\":[]}",
+			"valid": false,
+			"error": "chat frame.newSession must be an object",
+			"type": "session-pending"
+		},
+		{
+			"name": "token-present-session-pending",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-pending\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-pending-7f3a9c\",\"newSession\":{\"sessionId\":\"n-1\",\"token\":\"new-session-token-4d2f\"}}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"session-pending\" frames",
+			"secrets": [
+				"tok-session-pending-7f3a9c",
+				"new-session-token-4d2f"
+			],
+			"type": "session-pending",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-keepalive",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"keepalive\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-keepalive-7f3a9c\"}",
+			"valid": true,
+			"secrets": [
+				"tok-keepalive-7f3a9c"
+			],
+			"type": "keepalive",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-keepalive-session-id-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"keepalive\",\"sessionId\":\"\",\"protocolVersion\":1,\"token\":\"tok-keepalive-7f3a9c\"}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string",
+			"secrets": [
+				"tok-keepalive-7f3a9c"
+			],
+			"type": "keepalive"
+		},
+		{
+			"name": "token-missing-keepalive",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"keepalive\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "keepalive",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-keepalive",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"keepalive\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "keepalive",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-session-close",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-close\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-close-7f3a9c\"}",
+			"valid": true,
+			"secrets": [
+				"tok-session-close-7f3a9c"
+			],
+			"type": "session-close",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-session-close-protocol-version-string",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-close\",\"sessionId\":\"session-1\",\"protocolVersion\":\"1\",\"token\":\"tok-session-close-7f3a9c\"}",
+			"valid": false,
+			"error": "chat frame.protocolVersion must be a finite number",
+			"secrets": [
+				"tok-session-close-7f3a9c"
+			],
+			"type": "session-close"
+		},
+		{
+			"name": "token-missing-session-close",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-close\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "session-close",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-session-close",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-close\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "session-close",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-session-disconnect",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-disconnect\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-disconnect-7f3a9c\"}",
+			"valid": true,
+			"secrets": [
+				"tok-session-disconnect-7f3a9c"
+			],
+			"type": "session-disconnect",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-session-disconnect-session-id-number",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-disconnect\",\"sessionId\":7,\"protocolVersion\":1,\"token\":\"tok-session-disconnect-7f3a9c\"}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string",
+			"secrets": [
+				"tok-session-disconnect-7f3a9c"
+			],
+			"type": "session-disconnect"
+		},
+		{
+			"name": "token-missing-session-disconnect",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-disconnect\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "session-disconnect",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-session-disconnect",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-disconnect\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "session-disconnect",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-session-closed",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": true,
+			"type": "session-closed",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-session-closed-session-id-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string",
+			"type": "session-closed"
+		},
+		{
+			"name": "token-present-session-closed",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-closed-7f3a9c\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"session-closed\" frames",
+			"secrets": [
+				"tok-session-closed-7f3a9c"
+			],
+			"type": "session-closed",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-session-disconnected",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-disconnected\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": true,
+			"type": "session-disconnected",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-session-disconnected-protocol-version-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-disconnected\",\"sessionId\":\"session-1\"}",
+			"valid": false,
+			"error": "chat frame.protocolVersion must be a finite number",
+			"type": "session-disconnected"
+		},
+		{
+			"name": "token-present-session-disconnected",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-disconnected\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-session-disconnected-7f3a9c\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"session-disconnected\" frames",
+			"secrets": [
+				"tok-session-disconnected-7f3a9c"
+			],
+			"type": "session-disconnected",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-history-request",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"history-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-history-request-7f3a9c\"}",
+			"valid": true,
+			"secrets": [
+				"tok-history-request-7f3a9c"
+			],
+			"type": "history-request",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-history-request-session-id-null",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"history-request\",\"sessionId\":null,\"protocolVersion\":1,\"token\":\"tok-history-request-7f3a9c\"}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string",
+			"secrets": [
+				"tok-history-request-7f3a9c"
+			],
+			"type": "history-request"
+		},
+		{
+			"name": "token-missing-history-request",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"history-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "history-request",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-history-request",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"history-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "history-request",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-history-response",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"history-response\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"messages\":[{\"id\":1,\"body\":\"x\"}]}",
+			"valid": true,
+			"type": "history-response",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-history-response-messages-object",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"history-response\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"messages\":{}}",
+			"valid": false,
+			"error": "chat frame.messages must be an array",
+			"type": "history-response"
+		},
+		{
+			"name": "token-present-history-response",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"history-response\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-history-response-7f3a9c\",\"messages\":[{\"id\":1,\"body\":\"x\"}]}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"history-response\" frames",
+			"secrets": [
+				"tok-history-response-7f3a9c"
+			],
+			"type": "history-response",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-config-get",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-get\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-config-get-7f3a9c\",\"key\":\"k\"}",
+			"valid": true,
+			"secrets": [
+				"tok-config-get-7f3a9c"
+			],
+			"type": "config-get",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-config-get-key-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-get\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-config-get-7f3a9c\",\"key\":\"\"}",
+			"valid": false,
+			"error": "chat frame.key must be a non-empty string",
+			"secrets": [
+				"tok-config-get-7f3a9c"
+			],
+			"type": "config-get"
+		},
+		{
+			"name": "token-missing-config-get",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-get\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"key\":\"k\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "config-get",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-config-get",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-get\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\",\"key\":\"k\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "config-get",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-config-set",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-set\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-config-set-7f3a9c\",\"key\":\"k\",\"value\":{\"a\":1}}",
+			"valid": true,
+			"secrets": [
+				"tok-config-set-7f3a9c"
+			],
+			"type": "config-set",
+			"direction": "inbound"
+		},
+		{
+			"name": "valid-config-set-null-value",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-set\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-config-set-7f3a9c\",\"key\":\"k\",\"value\":null}",
+			"valid": true,
+			"secrets": [
+				"tok-config-set-7f3a9c"
+			],
+			"type": "config-set",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-config-set-value-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-set\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-config-set-7f3a9c\",\"key\":\"k\"}",
+			"valid": false,
+			"error": "chat frame.value is required",
+			"secrets": [
+				"tok-config-set-7f3a9c"
+			],
+			"type": "config-set"
+		},
+		{
+			"name": "token-missing-config-set",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-set\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"key\":\"k\",\"value\":{\"a\":1}}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "config-set",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-config-set",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-set\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\",\"key\":\"k\",\"value\":{\"a\":1}}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "config-set",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-error",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"error\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"message\":\"bad\",\"code\":\"invalid-session\"}",
+			"valid": true,
+			"type": "error",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-error-no-code",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"error\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"message\":\"bad\"}",
+			"valid": true,
+			"type": "error",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-error-code-unknown",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"error\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"message\":\"bad\",\"code\":\"other\"}",
+			"valid": false,
+			"error": "chat frame.code is not a known error code",
+			"type": "error"
+		},
+		{
+			"name": "invalid-error-message-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"error\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"message\":\"\",\"code\":\"invalid-session\"}",
+			"valid": false,
+			"error": "chat frame.message must be a non-empty string",
+			"type": "error"
+		},
+		{
+			"name": "token-present-error",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"error\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-error-7f3a9c\",\"message\":\"bad\",\"code\":\"invalid-session\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"error\" frames",
+			"secrets": [
+				"tok-error-7f3a9c"
+			],
+			"type": "error",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-config-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"key\":\"k\",\"value\":{\"a\":[1,2]}}",
+			"valid": true,
+			"type": "config-result",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-config-result-null-value",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"key\":\"k\",\"value\":null}",
+			"valid": true,
+			"type": "config-result",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-config-result-error",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"key\":\"k\",\"error\":\"not found\"}",
+			"valid": true,
+			"type": "config-result",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-config-result-key-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"value\":{\"a\":[1,2]}}",
+			"valid": false,
+			"error": "chat frame.key must be a non-empty string",
+			"type": "config-result"
+		},
+		{
+			"name": "token-present-config-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-config-result-7f3a9c\",\"key\":\"k\",\"value\":{\"a\":[1,2]}}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"config-result\" frames",
+			"secrets": [
+				"tok-config-result-7f3a9c"
+			],
+			"type": "config-result",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-overwatch-state",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-state\",\"sessionId\":\"__overwatch__\",\"protocolVersion\":1,\"board\":{\"goLive\":\"2024-02-01T00:00:00Z\",\"goNoGo\":\"2024-01-31T12:00:00+01:00\",\"lanes\":[{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}],\"merges\":[{\"mr\":\"!11\",\"title\":\"earlier merge\",\"at\":\"2024-01-01T00:00:00Z\"}]}}",
+			"valid": true,
+			"type": "overwatch-state",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-overwatch-state-empty-board",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-state\",\"sessionId\":\"__overwatch__\",\"protocolVersion\":1,\"board\":{\"lanes\":[],\"merges\":[]}}",
+			"valid": true,
+			"type": "overwatch-state",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-overwatch-state-session-id-wrong",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-state\",\"sessionId\":\"other\",\"protocolVersion\":1,\"board\":{\"goLive\":\"2024-02-01T00:00:00Z\",\"goNoGo\":\"2024-01-31T12:00:00+01:00\",\"lanes\":[{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}],\"merges\":[{\"mr\":\"!11\",\"title\":\"earlier merge\",\"at\":\"2024-01-01T00:00:00Z\"}]}}",
+			"valid": false,
+			"error": "chat frame.sessionId must be \"__overwatch__\"",
+			"type": "overwatch-state"
+		},
+		{
+			"name": "invalid-overwatch-state-lane-url-foreign",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-state\",\"sessionId\":\"__overwatch__\",\"protocolVersion\":1,\"board\":{\"lanes\":[{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://example.org/x\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}],\"merges\":[]}}",
+			"valid": false,
+			"error": "chat frame.board.lanes[0].url must start with \"https://claude.ai/\"",
+			"type": "overwatch-state"
+		},
+		{
+			"name": "invalid-overwatch-state-merges-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-state\",\"sessionId\":\"__overwatch__\",\"protocolVersion\":1,\"board\":{\"lanes\":[]}}",
+			"valid": false,
+			"error": "chat frame.board.merges must be an array",
+			"type": "overwatch-state"
+		},
+		{
+			"name": "token-present-overwatch-state",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-state\",\"sessionId\":\"__overwatch__\",\"protocolVersion\":1,\"token\":\"tok-overwatch-state-7f3a9c\",\"board\":{\"goLive\":\"2024-02-01T00:00:00Z\",\"goNoGo\":\"2024-01-31T12:00:00+01:00\",\"lanes\":[{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}],\"merges\":[{\"mr\":\"!11\",\"title\":\"earlier merge\",\"at\":\"2024-01-01T00:00:00Z\"}]}}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"overwatch-state\" frames",
+			"secrets": [
+				"tok-overwatch-state-7f3a9c"
+			],
+			"type": "overwatch-state",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-overwatch-open",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open\",\"sessionId\":\"__overwatch__\",\"protocolVersion\":1,\"requestId\":\"r-1\"}",
+			"valid": true,
+			"type": "overwatch-open",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-overwatch-open-request-id-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open\",\"sessionId\":\"__overwatch__\",\"protocolVersion\":1,\"requestId\":\"\"}",
+			"valid": false,
+			"error": "chat frame.requestId must be a non-empty string",
+			"type": "overwatch-open"
+		},
+		{
+			"name": "token-present-overwatch-open",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open\",\"sessionId\":\"__overwatch__\",\"protocolVersion\":1,\"token\":\"tok-overwatch-open-7f3a9c\",\"requestId\":\"r-1\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"overwatch-open\" frames",
+			"secrets": [
+				"tok-overwatch-open-7f3a9c"
+			],
+			"type": "overwatch-open",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-overwatch-open-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-overwatch-open-result-7f3a9c\",\"requestId\":\"r-1\",\"ok\":false,\"error\":\"nope\"}",
+			"valid": true,
+			"secrets": [
+				"tok-overwatch-open-result-7f3a9c"
+			],
+			"type": "overwatch-open-result",
+			"direction": "inbound"
+		},
+		{
+			"name": "valid-overwatch-open-result-ok",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-overwatch-open-result-7f3a9c\",\"requestId\":\"r-1\",\"ok\":true}",
+			"valid": true,
+			"secrets": [
+				"tok-overwatch-open-result-7f3a9c"
+			],
+			"type": "overwatch-open-result",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-overwatch-open-result-error-required-when-not-ok",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-overwatch-open-result-7f3a9c\",\"requestId\":\"r-1\",\"ok\":false}",
+			"valid": false,
+			"error": "chat frame.error is required when ok is false",
+			"secrets": [
+				"tok-overwatch-open-result-7f3a9c"
+			],
+			"type": "overwatch-open-result"
+		},
+		{
+			"name": "invalid-overwatch-open-result-ok-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-overwatch-open-result-7f3a9c\",\"requestId\":\"r-1\",\"error\":\"nope\"}",
+			"valid": false,
+			"error": "chat frame.ok must be a boolean",
+			"secrets": [
+				"tok-overwatch-open-result-7f3a9c"
+			],
+			"type": "overwatch-open-result"
+		},
+		{
+			"name": "token-missing-overwatch-open-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"ok\":false,\"error\":\"nope\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "overwatch-open-result",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-overwatch-open-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"overwatch-open-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\",\"requestId\":\"r-1\",\"ok\":false,\"error\":\"nope\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "overwatch-open-result",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-pw-ext-credential-store",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-store\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-store-7f3a9c\",\"requestId\":\"r-1\",\"site\":\"example.org\",\"name\":\"login\",\"value\":\"pw-secret-value-81c2\",\"meta\":{\"provider\":\"example\"}}",
+			"valid": true,
+			"secrets": [
+				"tok-pw-ext-credential-store-7f3a9c",
+				"pw-secret-value-81c2"
+			],
+			"type": "pw-ext-credential-store",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-pw-ext-credential-store-value-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-store\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-store-7f3a9c\",\"requestId\":\"r-1\",\"site\":\"example.org\",\"name\":\"login\",\"value\":\"\",\"meta\":{\"provider\":\"example\"}}",
+			"valid": false,
+			"error": "chat frame.value must be a non-empty string within the credential size limit",
+			"secrets": [
+				"tok-pw-ext-credential-store-7f3a9c"
+			],
+			"type": "pw-ext-credential-store"
+		},
+		{
+			"name": "invalid-pw-ext-credential-store-meta-secret-key",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-store\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-store-7f3a9c\",\"requestId\":\"r-1\",\"site\":\"example.org\",\"name\":\"login\",\"value\":\"pw-secret-value-81c2\",\"meta\":{\"token\":\"x\"}}",
+			"valid": false,
+			"error": "credential meta.token looks secret; store secrets only as the credential value",
+			"secrets": [
+				"tok-pw-ext-credential-store-7f3a9c",
+				"pw-secret-value-81c2"
+			],
+			"type": "pw-ext-credential-store"
+		},
+		{
+			"name": "invalid-pw-ext-credential-store-site-invalid",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-store\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-store-7f3a9c\",\"requestId\":\"r-1\",\"site\":\"Example.ORG\",\"name\":\"login\",\"value\":\"pw-secret-value-81c2\",\"meta\":{\"provider\":\"example\"}}",
+			"valid": false,
+			"error": "credential site or name is not valid",
+			"secrets": [
+				"tok-pw-ext-credential-store-7f3a9c",
+				"pw-secret-value-81c2"
+			],
+			"type": "pw-ext-credential-store"
+		},
+		{
+			"name": "token-missing-pw-ext-credential-store",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-store\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"site\":\"example.org\",\"name\":\"login\",\"value\":\"pw-secret-value-81c2\",\"meta\":{\"provider\":\"example\"}}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"secrets": [
+				"pw-secret-value-81c2"
+			],
+			"type": "pw-ext-credential-store",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-pw-ext-credential-store",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-store\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\",\"requestId\":\"r-1\",\"site\":\"example.org\",\"name\":\"login\",\"value\":\"pw-secret-value-81c2\",\"meta\":{\"provider\":\"example\"}}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"secrets": [
+				"pw-secret-value-81c2"
+			],
+			"type": "pw-ext-credential-store",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-pw-ext-credential-stored",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-stored\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"ok\":true,\"name\":\"pw/example.org/login\"}",
+			"valid": true,
+			"type": "pw-ext-credential-stored",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-pw-ext-credential-stored-error",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-stored\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"ok\":false,\"error\":\"no\"}",
+			"valid": true,
+			"type": "pw-ext-credential-stored",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-pw-ext-credential-stored-ok-missing",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-stored\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"name\":\"pw/example.org/login\"}",
+			"valid": false,
+			"error": "chat frame.ok must be a boolean",
+			"type": "pw-ext-credential-stored"
+		},
+		{
+			"name": "token-present-pw-ext-credential-stored",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-stored\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-stored-7f3a9c\",\"requestId\":\"r-1\",\"ok\":true,\"name\":\"pw/example.org/login\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"pw-ext-credential-stored\" frames",
+			"secrets": [
+				"tok-pw-ext-credential-stored-7f3a9c"
+			],
+			"type": "pw-ext-credential-stored",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-pw-ext-credential-read",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-read\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-read-7f3a9c\",\"requestId\":\"r-1\",\"name\":\"pw/example.org/login\",\"site\":\"example.org\",\"check\":true}",
+			"valid": true,
+			"secrets": [
+				"tok-pw-ext-credential-read-7f3a9c"
+			],
+			"type": "pw-ext-credential-read",
+			"direction": "inbound"
+		},
+		{
+			"name": "valid-pw-ext-credential-read-plain",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-read\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-read-7f3a9c\",\"requestId\":\"r-1\",\"name\":\"pw/example.org/login\",\"site\":\"example.org\"}",
+			"valid": true,
+			"secrets": [
+				"tok-pw-ext-credential-read-7f3a9c"
+			],
+			"type": "pw-ext-credential-read",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-pw-ext-credential-read-name-not-stored",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-read\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-read-7f3a9c\",\"requestId\":\"r-1\",\"name\":\"login\",\"site\":\"example.org\",\"check\":true}",
+			"valid": false,
+			"error": "credential must be a stored name such as pw/example.org/login",
+			"secrets": [
+				"tok-pw-ext-credential-read-7f3a9c"
+			],
+			"type": "pw-ext-credential-read"
+		},
+		{
+			"name": "invalid-pw-ext-credential-read-check-false",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-read\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-read-7f3a9c\",\"requestId\":\"r-1\",\"name\":\"pw/example.org/login\",\"site\":\"example.org\",\"check\":false}",
+			"valid": false,
+			"error": "chat frame.check must be true when set",
+			"secrets": [
+				"tok-pw-ext-credential-read-7f3a9c"
+			],
+			"type": "pw-ext-credential-read"
+		},
+		{
+			"name": "token-missing-pw-ext-credential-read",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-read\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"name\":\"pw/example.org/login\",\"site\":\"example.org\",\"check\":true}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "pw-ext-credential-read",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-pw-ext-credential-read",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-read\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\",\"requestId\":\"r-1\",\"name\":\"pw/example.org/login\",\"site\":\"example.org\",\"check\":true}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "pw-ext-credential-read",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "valid-pw-ext-credential-value",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-value\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"ok\":true,\"value\":\"read-secret-value-3b9e\"}",
+			"valid": true,
+			"secrets": [
+				"read-secret-value-3b9e"
+			],
+			"type": "pw-ext-credential-value",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-pw-ext-credential-value-checked",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-value\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"ok\":true,\"checked\":true}",
+			"valid": true,
+			"type": "pw-ext-credential-value",
+			"direction": "outbound"
+		},
+		{
+			"name": "valid-pw-ext-credential-value-error",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-value\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"ok\":false,\"error\":\"missing\"}",
+			"valid": true,
+			"type": "pw-ext-credential-value",
+			"direction": "outbound"
+		},
+		{
+			"name": "invalid-pw-ext-credential-value-ok-with-error",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-value\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"ok\":true,\"value\":\"read-secret-value-3b9e\",\"error\":\"x\"}",
+			"valid": false,
+			"error": "chat frame must hold no error when ok",
+			"secrets": [
+				"read-secret-value-3b9e"
+			],
+			"type": "pw-ext-credential-value"
+		},
+		{
+			"name": "invalid-pw-ext-credential-value-value-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-value\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"requestId\":\"r-1\",\"ok\":true,\"value\":\"\"}",
+			"valid": false,
+			"error": "chat frame.value must be a non-empty string within the credential size limit",
+			"type": "pw-ext-credential-value"
+		},
+		{
+			"name": "token-present-pw-ext-credential-value",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-value\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-value-7f3a9c\",\"requestId\":\"r-1\",\"ok\":true,\"value\":\"read-secret-value-3b9e\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"pw-ext-credential-value\" frames",
+			"secrets": [
+				"tok-pw-ext-credential-value-7f3a9c",
+				"read-secret-value-3b9e"
+			],
+			"type": "pw-ext-credential-value",
+			"category": "outbound-token"
+		},
+		{
+			"name": "valid-pw-ext-stop",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-stop\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-stop-7f3a9c\"}",
+			"valid": true,
+			"secrets": [
+				"tok-pw-ext-stop-7f3a9c"
+			],
+			"type": "pw-ext-stop",
+			"direction": "inbound"
+		},
+		{
+			"name": "invalid-pw-ext-stop-session-id-empty",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-stop\",\"sessionId\":\"\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-stop-7f3a9c\"}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string",
+			"secrets": [
+				"tok-pw-ext-stop-7f3a9c"
+			],
+			"type": "pw-ext-stop"
+		},
+		{
+			"name": "token-missing-pw-ext-stop",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-stop\",\"sessionId\":\"session-1\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "pw-ext-stop",
+			"category": "inbound-token-missing"
+		},
+		{
+			"name": "token-empty-pw-ext-stop",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-stop\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"type": "pw-ext-stop",
+			"category": "inbound-token-empty"
+		},
+		{
+			"name": "unknown-key-config-set",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-set\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-config-set-7f3a9c\",\"key\":\"k\",\"value\":{\"a\":1,\"x-unknown\":true},\"x-top\":\"kept\"}",
+			"valid": true,
+			"secrets": [
+				"tok-config-set-7f3a9c"
+			],
+			"type": "config-set",
+			"direction": "inbound",
+			"category": "unknown-key",
+			"forwarded": {
+				"value": "{\"a\":1,\"x-unknown\":true}"
+			}
+		},
+		{
+			"name": "unknown-key-config-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"config-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"key\":\"k\",\"value\":{\"a\":[1,{\"x-unknown\":1}],\"x-unknown\":null},\"x-top\":\"kept\"}",
+			"valid": true,
+			"type": "config-result",
+			"direction": "outbound",
+			"category": "unknown-key",
+			"forwarded": {
+				"value": "{\"a\":[1,{\"x-unknown\":1}],\"x-unknown\":null}"
+			}
+		},
+		{
+			"name": "unknown-key-history-response",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"history-response\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"messages\":[{\"id\":1,\"x-unknown\":\"y\"},{\"id\":2,\"body\":\"b\"}],\"x-top\":\"kept\"}",
+			"valid": true,
+			"type": "history-response",
+			"direction": "outbound",
+			"category": "unknown-key",
+			"forwarded": {
+				"messages": "[{\"id\":1,\"x-unknown\":\"y\"},{\"id\":2,\"body\":\"b\"}]"
+			}
+		},
+		{
+			"name": "unknown-key-command-invocation",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"command-invocation\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-command-invocation-7f3a9c\",\"commandLabel\":\"build\",\"params\":{\"target\":\"x\",\"x-unknown\":[1,2]},\"x-top\":\"kept\"}",
+			"valid": true,
+			"secrets": [
+				"tok-command-invocation-7f3a9c"
+			],
+			"type": "command-invocation",
+			"direction": "inbound",
+			"category": "unknown-key",
+			"forwarded": {
+				"params": "{\"target\":\"x\",\"x-unknown\":[1,2]}"
+			}
+		},
+		{
+			"name": "unknown-key-pw-ext-credential-store",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-credential-store\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-credential-store-7f3a9c\",\"requestId\":\"r-1\",\"site\":\"example.org\",\"name\":\"login\",\"value\":\"pw-secret-value-81c2\",\"meta\":{\"provider\":\"example\",\"x-unknown\":\"meta\"},\"x-top\":\"kept\"}",
+			"valid": true,
+			"secrets": [
+				"tok-pw-ext-credential-store-7f3a9c",
+				"pw-secret-value-81c2"
+			],
+			"type": "pw-ext-credential-store",
+			"direction": "inbound",
+			"category": "unknown-key",
+			"forwarded": {
+				"meta": "{\"provider\":\"example\",\"x-unknown\":\"meta\"}"
+			}
+		},
+		{
+			"name": "unknown-key-manifest-publish",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"manifest-publish\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"commands\":[{\"label\":\"Build\",\"argv\":[\"dg\",\"{target}\"],\"params\":[{\"name\":\"target\",\"type\":\"string\"}],\"x-unknown\":1}],\"x-top\":\"kept\"}",
+			"valid": true,
+			"type": "manifest-publish",
+			"direction": "outbound",
+			"category": "unknown-key",
+			"forwarded": {
+				"commands": "[{\"label\":\"Build\",\"argv\":[\"dg\",\"{target}\"],\"params\":[{\"name\":\"target\",\"type\":\"string\"}],\"x-unknown\":1}]"
+			}
+		},
+		{
+			"name": "relay-seam-inbox-request",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"inbox-browser-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-inbox-request-1e5d\",\"requestId\":\"r-1\"}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got inbox-browser-request",
+			"secrets": [
+				"tok-inbox-request-1e5d"
+			],
+			"type": "inbox-browser-request",
+			"category": "relay-seam",
+			"feature": "inbox"
+		},
+		{
+			"name": "relay-seam-inbox-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"inbox-browser-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-inbox-result-1e5d\",\"requestId\":\"r-1\"}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got inbox-browser-result",
+			"secrets": [
+				"tok-inbox-result-1e5d"
+			],
+			"type": "inbox-browser-result",
+			"category": "relay-seam",
+			"feature": "inbox"
+		},
+		{
+			"name": "relay-seam-proto-request",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"proto-browser-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-proto-request-1e5d\",\"requestId\":\"r-1\"}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got proto-browser-request",
+			"secrets": [
+				"tok-proto-request-1e5d"
+			],
+			"type": "proto-browser-request",
+			"category": "relay-seam",
+			"feature": "proto"
+		},
+		{
+			"name": "relay-seam-proto-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"proto-browser-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-proto-result-1e5d\",\"requestId\":\"r-1\"}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got proto-browser-result",
+			"secrets": [
+				"tok-proto-result-1e5d"
+			],
+			"type": "proto-browser-result",
+			"category": "relay-seam",
+			"feature": "proto"
+		},
+		{
+			"name": "relay-seam-pw-ext-request",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-browser-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-request-1e5d\",\"requestId\":\"r-1\"}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got pw-ext-browser-request",
+			"secrets": [
+				"tok-pw-ext-request-1e5d"
+			],
+			"type": "pw-ext-browser-request",
+			"category": "relay-seam",
+			"feature": "pw-ext"
+		},
+		{
+			"name": "relay-seam-pw-ext-result",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"pw-ext-browser-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-result-1e5d\",\"requestId\":\"r-1\"}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got pw-ext-browser-result",
+			"secrets": [
+				"tok-pw-ext-result-1e5d"
+			],
+			"type": "pw-ext-browser-result",
+			"category": "relay-seam",
+			"feature": "pw-ext"
+		},
+		{
+			"name": "duplicate-key-last-wins",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"s\",\"protocolVersion\":1,\"messageId\":\"\",\"messageId\":\"m-2\"}",
+			"valid": true
+		},
+		{
+			"name": "duplicate-key-last-wins-invalid",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"s\",\"protocolVersion\":1,\"messageId\":\"m-2\",\"messageId\":\"\"}",
+			"valid": false,
+			"error": "chat frame.messageId must be a non-empty string"
+		},
+		{
+			"name": "finite-number-1e400",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"s\",\"protocolVersion\":1e400,\"messageId\":\"m-1\"}",
+			"valid": false,
+			"error": "chat frame.protocolVersion must be a finite number"
+		},
+		{
+			"name": "lone-surrogate-escape",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"\\ud800\",\"protocolVersion\":1,\"messageId\":\"m-1\"}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string"
+		},
+		{
+			"name": "lone-low-surrogate-escape",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"a\\udc00\",\"protocolVersion\":1,\"messageId\":\"m-1\"}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string"
+		},
+		{
+			"name": "paired-surrogate-escape",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"ack\",\"sessionId\":\"\\ud83d\\ude00\",\"protocolVersion\":1,\"messageId\":\"m-1\"}",
+			"valid": true
+		},
+		{
+			"name": "leading-byte-order-mark",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "﻿{\"type\":\"ack\",\"sessionId\":\"s\",\"protocolVersion\":1,\"messageId\":\"m-1\"}",
+			"valid": false,
+			"parse": "fail"
+		},
+		{
+			"name": "type-absent",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got undefined"
+		},
+		{
+			"name": "type-object",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":{\"a\":1},\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got [object Object]"
+		},
+		{
+			"name": "type-array",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":[\"a\",[\"b\",null],[]],\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got a,b,,"
+		},
+		{
+			"name": "type-object-own-to-string-null",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":{\"toString\":null},\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "No default value"
+		},
+		{
+			"name": "type-object-own-to-string-string",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":{\"toString\":\"x\"},\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "No default value"
+		},
+		{
+			"name": "type-object-own-value-of-only",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":{\"valueOf\":1},\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got [object Object]"
+		},
+		{
+			"name": "type-object-own-to-string-and-value-of",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":{\"valueOf\":1,\"toString\":2},\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "No default value"
+		},
+		{
+			"name": "type-array-holding-own-to-string-object",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":[{\"toString\":null}],\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "No default value"
+		},
+		{
+			"name": "type-nested-arrays-holding-own-to-string-object",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":[1,[null,{\"toString\":\"a\"}]],\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "No default value"
+		},
+		{
+			"name": "type-nested-arrays-holding-value-of-object",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":[1,[{\"valueOf\":null}]],\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got 1,[object Object]"
+		},
+		{
+			"name": "type-null",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":null,\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got null"
+		},
+		{
+			"name": "type-true",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":true,\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got true"
+		},
+		{
+			"name": "type-1e21",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":1e21,\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got 1e+21"
+		},
+		{
+			"name": "type-fraction",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":0.000001,\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got 0.000001"
+		},
+		{
+			"name": "type-unknown-string",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"nope\",\"sessionId\":\"s\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.type must be one of the ratified discriminants, got nope"
+		},
+		{
+			"name": "frame-array",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "[]",
+			"valid": false,
+			"error": "chat frame must be an object"
+		},
+		{
+			"name": "frame-null",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "chat frame must be an object"
+		},
+		{
+			"name": "frame-string",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "\"x\"",
+			"valid": false,
+			"error": "chat frame must be an object"
+		},
+		{
+			"name": "session-id-only-feff",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"\\ufeff\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string"
+		},
+		{
+			"name": "session-id-only-line-separator",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"\\u2028\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string"
+		},
+		{
+			"name": "session-id-only-nel-accepted",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"\\u0085\",\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "session-id-only-zero-width-space-accepted",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"\\u200b\",\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "session-id-only-mongolian-vowel-separator",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"\\u180e\",\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "session-id-only-ideographic-space",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"\\u3000\",\"protocolVersion\":1}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string"
+		},
+		{
+			"name": "protocol-version-1.5-accepted",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"s\",\"protocolVersion\":1.5}",
+			"valid": true
+		},
+		{
+			"name": "protocol-version-2pow53-plus-1-accepted",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"s\",\"protocolVersion\":9007199254740993}",
+			"valid": true
+		},
+		{
+			"name": "protocol-version-negative-zero-accepted",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"s\",\"protocolVersion\":-0}",
+			"valid": true
+		},
+		{
+			"name": "protocol-version-string",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"s\",\"protocolVersion\":\"1\"}",
+			"valid": false,
+			"error": "chat frame.protocolVersion must be a finite number"
+		},
+		{
+			"name": "token-null-on-outbound",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"session-closed\",\"sessionId\":\"s\",\"protocolVersion\":1,\"token\":null}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"session-closed\" frames"
+		},
+		{
+			"name": "token-lone-surrogate-on-inbound",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"keepalive\",\"sessionId\":\"s\",\"protocolVersion\":1,\"token\":\"\\ud800\"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"secrets": [
+				"\ud800"
+			]
+		},
+		{
+			"name": "token-blank-on-inbound",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"keepalive\",\"sessionId\":\"s\",\"protocolVersion\":1,\"token\":\"  \\u2029 \"}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"secrets": [
+				"    "
+			]
+		},
+		{
+			"name": "size-at-limit-multibyte",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"agent-message\",\"sessionId\":\"s\",\"protocolVersion\":1,\"body\":\"@@PAD@@\"}",
+			"pad": {
+				"unit": "é",
+				"count": 524253
+			},
+			"valid": true,
+			"bytes": 1048576,
+			"type": "agent-message"
+		},
+		{
+			"name": "size-over-limit-multibyte",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "{\"type\":\"agent-message\",\"sessionId\":\"s\",\"protocolVersion\":1,\"body\":\"a@@PAD@@\"}",
+			"pad": {
+				"unit": "é",
+				"count": 524253
+			},
+			"valid": false,
+			"error": "chat frame exceeds CHAT_MAX_PAYLOAD_BYTES (1048576)",
+			"bytes": 1048577,
+			"type": "agent-message"
+		},
+		{
+			"name": "frame-absent",
+			"exports": [
+				"chat-frame/validateChatFrame",
+				"chat-format/createChatFrameValidator"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "chat frame must be an object"
+		}
+	]
+}

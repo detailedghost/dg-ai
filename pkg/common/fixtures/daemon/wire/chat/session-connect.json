@@ -1,0 +1,396 @@
+{
+	"rows": [
+		{
+			"name": "attach-empty",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{}",
+			"valid": true,
+			"result": {
+				"intent": "attach"
+			}
+		},
+		{
+			"name": "attach-with-session",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"sessionId\":\"s-1\"}",
+			"valid": true,
+			"result": {
+				"intent": "attach",
+				"sessionId": "s-1"
+			}
+		},
+		{
+			"name": "attach-explicit-intent",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"intent\":\"attach\",\"sessionId\":\"s-1\"}",
+			"valid": true,
+			"result": {
+				"intent": "attach",
+				"sessionId": "s-1"
+			}
+		},
+		{
+			"name": "attach-intent-other",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"intent\":\"detach\"}",
+			"valid": false,
+			"error": "attach request.intent must be \"attach\""
+		},
+		{
+			"name": "attach-intent-null",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"intent\":null}",
+			"valid": false,
+			"error": "attach request.intent must be \"attach\""
+		},
+		{
+			"name": "attach-code",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"code\":\"c\"}",
+			"valid": false,
+			"error": "attach request takes only a sessionId"
+		},
+		{
+			"name": "attach-all",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"all\":true}",
+			"valid": false,
+			"error": "attach request takes only a sessionId"
+		},
+		{
+			"name": "attach-all-null",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"all\":null}",
+			"valid": false,
+			"error": "attach request takes only a sessionId"
+		},
+		{
+			"name": "attach-session-empty",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"sessionId\":\"\"}",
+			"valid": false,
+			"error": "attach request.sessionId must be a non-empty string"
+		},
+		{
+			"name": "attach-session-number",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"sessionId\":4}",
+			"valid": false,
+			"error": "attach request.sessionId must be a non-empty string"
+		},
+		{
+			"name": "attach-session-feff",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "{\"sessionId\":\"﻿\"}",
+			"valid": false,
+			"error": "attach request.sessionId must be a non-empty string"
+		},
+		{
+			"name": "attach-not-object",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "[]",
+			"valid": false,
+			"error": "attach request must be an object"
+		},
+		{
+			"name": "decide-match",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": true,
+			"result": {
+				"action": "return",
+				"sessionIds": [
+					"a"
+				]
+			}
+		},
+		{
+			"name": "decide-match-among-others",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"b\",\"callerSessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"},{\"sessionId\":\"b\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": true,
+			"result": {
+				"action": "return",
+				"sessionIds": [
+					"b"
+				]
+			}
+		},
+		{
+			"name": "decide-no-session",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 400,
+				"message": "Choose a session to attach."
+			}
+		},
+		{
+			"name": "decide-caller-itself",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"callerSessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-closed",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"closed\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-orchestrator",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"orchestrator\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-gone",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"gone\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-no-presence",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-unknown-session",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"z\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-empty-registry",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-empty-session-id",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-empty-session-id-matches-empty-entry",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"\",\"registry\":[{\"sessionId\":\"\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": true,
+			"result": {
+				"action": "return",
+				"sessionIds": [
+					""
+				]
+			}
+		},
+		{
+			"name": "decide-skips-closed-duplicate",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"closed\"},{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": true,
+			"result": {
+				"action": "return",
+				"sessionIds": [
+					"a"
+				]
+			}
+		},
+		{
+			"name": "decide-first-match-wins",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"callerSessionId\":\"b\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"},{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": true,
+			"result": {
+				"action": "return",
+				"sessionIds": [
+					"a"
+				]
+			}
+		},
+		{
+			"name": "decide-presence-case-sensitive",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"CLI\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-state-case-sensitive",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"Active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-role-case-sensitive",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"Agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-session-id-case-sensitive",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"A\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "decide-caller-differs",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"callerSessionId\":\"other\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": true,
+			"result": {
+				"action": "return",
+				"sessionIds": [
+					"a"
+				]
+			}
+		},
+		{
+			"name": "decide-caller-and-matching-both-listed",
+			"exports": [
+				"session-connect/decideLocalAttach"
+			],
+			"input": "{\"sessionId\":\"a\",\"callerSessionId\":\"a\",\"registry\":[{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"},{\"sessionId\":\"a\",\"role\":\"agent\",\"presence\":\"cli\",\"state\":\"active\"}]}",
+			"valid": false,
+			"result": {
+				"action": "reject",
+				"status": 404,
+				"message": "That session is not active."
+			}
+		},
+		{
+			"name": "attach-absent",
+			"exports": [
+				"session-connect/validateAttachRequest"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "attach request must be an object"
+		}
+	]
+}

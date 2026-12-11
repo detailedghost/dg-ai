@@ -1,0 +1,397 @@
+{
+	"frameTypes": [
+		"user-message",
+		"ack",
+		"agent-message",
+		"progress",
+		"command-invocation",
+		"command-result",
+		"manifest-publish",
+		"session-list",
+		"session-create",
+		"session-pending",
+		"keepalive",
+		"session-close",
+		"session-disconnect",
+		"session-closed",
+		"session-disconnected",
+		"history-request",
+		"history-response",
+		"config-get",
+		"config-set",
+		"error",
+		"config-result",
+		"overwatch-state",
+		"overwatch-open",
+		"overwatch-open-result",
+		"pw-ext-credential-store",
+		"pw-ext-credential-stored",
+		"pw-ext-credential-read",
+		"pw-ext-credential-value",
+		"pw-ext-stop"
+	],
+	"inboundTypes": [
+		"user-message",
+		"command-invocation",
+		"session-create",
+		"session-close",
+		"session-disconnect",
+		"keepalive",
+		"history-request",
+		"config-get",
+		"config-set",
+		"overwatch-open-result",
+		"pw-ext-credential-store",
+		"pw-ext-credential-read",
+		"pw-ext-stop"
+	],
+	"modules": {
+		"assert": {
+			"fail": {
+				"mark": "not-ported",
+				"reason": "WireResult.Fail replaces the throwing helper"
+			},
+			"isRecord": {
+				"mark": "not-ported",
+				"reason": "internal predicate; requireRecord holds the rows"
+			},
+			"requireFiniteNumber": {
+				"mark": "validator"
+			},
+			"requireOneOf": {
+				"mark": "validator"
+			},
+			"requireRecord": {
+				"mark": "validator"
+			},
+			"requireString": {
+				"mark": "validator"
+			},
+			"requireStringArray": {
+				"mark": "owned-by-slice-10",
+				"reason": "credentials-format and its array checks are ported with the credentials slice"
+			},
+			"requireStringRecord": {
+				"mark": "owned-by-slice-10",
+				"reason": "credentials-format and its record checks are ported with the credentials slice"
+			}
+		},
+		"chat-format": {
+			"CHAT_ASSETS_PATH": {
+				"mark": "constant",
+				"value": "/assets"
+			},
+			"CHAT_CLI_PATH": {
+				"mark": "constant",
+				"value": "/cli"
+			},
+			"CHAT_CODE_KEY": {
+				"mark": "constant",
+				"value": "_chatcode"
+			},
+			"CHAT_DEFAULT_PORT": {
+				"mark": "constant",
+				"value": 47823
+			},
+			"CHAT_HEALTH_PATH": {
+				"mark": "constant",
+				"value": "/healthz"
+			},
+			"CHAT_JOBS_PATH": {
+				"mark": "constant",
+				"value": "/jobs"
+			},
+			"CHAT_LEGACY_HEALTH_PATH": {
+				"mark": "constant",
+				"value": "/health"
+			},
+			"CHAT_MARKER_KEY": {
+				"mark": "constant",
+				"value": "_chat"
+			},
+			"CHAT_MAX_ASSET_BYTES": {
+				"mark": "constant",
+				"value": 26214400
+			},
+			"CHAT_MAX_MANIFEST_BYTES": {
+				"mark": "constant",
+				"value": 65536
+			},
+			"CHAT_MAX_MESSAGE_BODY_BYTES": {
+				"mark": "constant",
+				"value": 262144
+			},
+			"CHAT_MAX_PAYLOAD_BYTES": {
+				"mark": "constant",
+				"value": 1048576
+			},
+			"CHAT_PORT_FALLBACK_COUNT": {
+				"mark": "constant",
+				"value": 9
+			},
+			"CHAT_PROTOCOL_VERSION": {
+				"mark": "constant",
+				"value": 1
+			},
+			"CHAT_START_PATH": {
+				"mark": "constant",
+				"value": "/start"
+			},
+			"CHAT_STATUS_PATH": {
+				"mark": "constant",
+				"value": "/status"
+			},
+			"CHAT_WS_PATH": {
+				"mark": "constant",
+				"value": "/ws"
+			},
+			"JOB_CREDENTIALS_PATH_PATTERN": {
+				"mark": "owned-by-slice-16",
+				"reason": "the job credentials route is ported with the job routes"
+			},
+			"OVERWATCH_ETA_MAX_LENGTH": {
+				"mark": "constant",
+				"value": 80
+			},
+			"OVERWATCH_MAX_LANES": {
+				"mark": "constant",
+				"value": 100
+			},
+			"OVERWATCH_MAX_MERGES": {
+				"mark": "constant",
+				"value": 100
+			},
+			"OVERWATCH_MERGE_TITLE_MAX_LENGTH": {
+				"mark": "constant",
+				"value": 200
+			},
+			"OVERWATCH_MR_MAX_LENGTH": {
+				"mark": "constant",
+				"value": 80
+			},
+			"OVERWATCH_NEXT_MAX_LENGTH": {
+				"mark": "constant",
+				"value": 200
+			},
+			"OVERWATCH_SESSION_ID": {
+				"mark": "constant",
+				"value": "__overwatch__"
+			},
+			"OVERWATCH_URL_MAX_LENGTH": {
+				"mark": "constant",
+				"value": 2048
+			},
+			"PAGE_RELAY_WIRE": {
+				"mark": "owned-by-slice-12",
+				"reason": "the inbox and proto relay tables join the page relay wire in the relay slices"
+			},
+			"SERVICE_API_CREDENTIALS_PATH": {
+				"mark": "constant",
+				"value": "/service-api/v1/credentials"
+			},
+			"agentDisplayName": {
+				"mark": "owned-by-slice-7",
+				"reason": "the session roster display name is used by the session routes"
+			},
+			"applyOverwatchLaneUpdate": {
+				"mark": "owned-by-slice-17",
+				"reason": "the lane merge belongs to the overwatch dispatch"
+			},
+			"authorizeFrame": {
+				"mark": "owned-by-slice-8",
+				"reason": "the socket capability check belongs to the chat socket"
+			},
+			"chatFrameRules": {
+				"mark": "owned-by-slice-12",
+				"reason": "the relay tables join the rules in the relay slices; this slice emits the hand sets"
+			},
+			"createChatFrameValidator": {
+				"mark": "validator"
+			},
+			"deriveJobState": {
+				"mark": "owned-by-slice-20",
+				"reason": "job verb format helper"
+			},
+			"fitHistoryPage": {
+				"mark": "owned-by-slice-8",
+				"reason": "the history tail budget belongs to the chat socket"
+			},
+			"formatDurationMs": {
+				"mark": "owned-by-slice-20",
+				"reason": "job verb format helper"
+			},
+			"formatIntervalMs": {
+				"mark": "owned-by-slice-20",
+				"reason": "job verb format helper"
+			},
+			"formatSchedule": {
+				"mark": "owned-by-slice-20",
+				"reason": "job verb format helper"
+			},
+			"historyItemCost": {
+				"mark": "owned-by-slice-8",
+				"reason": "the history tail budget belongs to the chat socket"
+			},
+			"isLinkFrame": {
+				"mark": "validator"
+			},
+			"jobCredentialsPath": {
+				"mark": "owned-by-slice-16",
+				"reason": "the job credentials route is ported with the job routes"
+			},
+			"jsonByteLength": {
+				"mark": "not-ported",
+				"reason": "the byte count is WireSize.JsonByteLength; the size rows hold the byte counts"
+			},
+			"parseEvery": {
+				"mark": "owned-by-slice-15",
+				"reason": "the interval parser belongs to the job config"
+			},
+			"tryValidateSessionBootstrap": {
+				"mark": "not-ported",
+				"reason": "a try wrapper; callers read the WireResult of validateSessionBootstrap"
+			},
+			"validateCommandManifest": {
+				"mark": "validator"
+			},
+			"validateDaemonHandle": {
+				"mark": "owned-by-slice-2",
+				"reason": "the daemon handle is ported with the substrate"
+			},
+			"validateIsoTimestamp": {
+				"mark": "validator"
+			},
+			"validateLinkFrame": {
+				"mark": "validator"
+			},
+			"validateOverwatchAction": {
+				"mark": "validator"
+			},
+			"validateOverwatchLane": {
+				"mark": "validator"
+			},
+			"validateOverwatchLaneUpdate": {
+				"mark": "validator"
+			},
+			"validateOverwatchMerge": {
+				"mark": "validator"
+			},
+			"validateSessionAdopt": {
+				"mark": "validator"
+			},
+			"validateSessionBootstrap": {
+				"mark": "validator"
+			}
+		},
+		"chat-frame": {
+			"CHAT_FRAME_RULES": {
+				"mark": "owned-by-slice-12",
+				"reason": "the relay tables join the rules in the relay slices"
+			},
+			"CHAT_FRAME_TYPES": {
+				"mark": "owned-by-slice-12",
+				"reason": "the frame type set gains the relay types in the relay slices; the hand set is emitted in the manifest"
+			},
+			"INBOUND_FRAME_TYPES": {
+				"mark": "owned-by-slice-12",
+				"reason": "the inbound set gains the relay types in the relay slices; the hand set is emitted in the manifest"
+			},
+			"validateChatFrame": {
+				"mark": "validator"
+			}
+		},
+		"session-connect": {
+			"CHAT_ATTACH_PATH": {
+				"mark": "constant",
+				"value": "/attach"
+			},
+			"CHAT_CODE_PATH": {
+				"mark": "constant",
+				"value": "/chat/code"
+			},
+			"CHAT_EXCHANGE_PATH": {
+				"mark": "constant",
+				"value": "/chat/exchange"
+			},
+			"CHAT_SESSIONS_CLEAR_PATH": {
+				"mark": "constant",
+				"value": "/sessions/clear"
+			},
+			"CHAT_SESSIONS_LOCAL_PATH": {
+				"mark": "constant",
+				"value": "/sessions/local"
+			},
+			"decideLocalAttach": {
+				"mark": "validator"
+			},
+			"validateAttachRequest": {
+				"mark": "validator"
+			}
+		},
+		"pw-ext-credential-format": {
+			"PW_EXT_CREDENTIAL_NAME": {
+				"mark": "validator"
+			},
+			"PW_EXT_CREDENTIAL_PREFIX": {
+				"mark": "constant",
+				"value": "pw"
+			},
+			"PW_EXT_CREDENTIAL_SITE": {
+				"mark": "validator"
+			},
+			"PW_EXT_CREDENTIAL_SOURCES": {
+				"mark": "constant",
+				"value": [
+					"cookie",
+					"header",
+					"local",
+					"session"
+				]
+			},
+			"parsePwExtCredentialRef": {
+				"mark": "validator"
+			},
+			"pwExtCredentialName": {
+				"mark": "validator"
+			},
+			"validatePwExtCredentialRead": {
+				"mark": "validator"
+			},
+			"validatePwExtCredentialStore": {
+				"mark": "validator"
+			},
+			"validatePwExtCredentialStored": {
+				"mark": "validator"
+			},
+			"validatePwExtCredentialValue": {
+				"mark": "validator"
+			}
+		},
+		"cli-wire": {
+			"ASSET_FILENAME_HEADER": {
+				"mark": "constant",
+				"value": "X-Dg-Filename"
+			},
+			"CLI_GRANT_PREFIX_HEADER": {
+				"mark": "constant",
+				"value": "X-Dg-Grant-Prefix"
+			},
+			"CLI_GRANT_TOKEN_HEADER": {
+				"mark": "constant",
+				"value": "X-Dg-Grant-Token"
+			},
+			"CLI_SESSION_ID_HEADER": {
+				"mark": "constant",
+				"value": "X-Dg-Session-Id"
+			},
+			"CLI_SESSION_TOKEN_HEADER": {
+				"mark": "constant",
+				"value": "X-Dg-Session-Token"
+			},
+			"OWNER_TOKEN_HEADER": {
+				"mark": "constant",
+				"value": "X-Dg-Owner-Token"
+			}
+		}
+	}
+}

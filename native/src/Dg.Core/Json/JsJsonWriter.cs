@@ -78,6 +78,40 @@ public struct JsJsonWriter
     public void Value(JsValue value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        var stack = new List<(JsValue Node, int Next)>();
+        Open(value, stack);
+        while (stack.Count > 0)
+        {
+            var (node, next) = stack[^1];
+            if (node.Kind == JsKind.Array)
+            {
+                if (next >= node.Items.Count)
+                {
+                    EndArray();
+                    stack.RemoveAt(stack.Count - 1);
+                    continue;
+                }
+                stack[^1] = (node, next + 1);
+                Open(node.Items[next], stack);
+            }
+            else
+            {
+                if (next >= node.Properties.Count)
+                {
+                    EndObject();
+                    stack.RemoveAt(stack.Count - 1);
+                    continue;
+                }
+                stack[^1] = (node, next + 1);
+                var property = node.Properties[next];
+                PropertyName(property.Key);
+                Open(property.Value, stack);
+            }
+        }
+    }
+
+    private void Open(JsValue value, List<(JsValue Node, int Next)> stack)
+    {
         switch (value.Kind)
         {
             case JsKind.Null:
@@ -94,18 +128,11 @@ public struct JsJsonWriter
                 break;
             case JsKind.Array:
                 BeginArray();
-                foreach (var item in value.Items)
-                    Value(item);
-                EndArray();
+                stack.Add((value, 0));
                 break;
             default:
                 BeginObject();
-                foreach (var property in value.Properties)
-                {
-                    PropertyName(property.Key);
-                    Value(property.Value);
-                }
-                EndObject();
+                stack.Add((value, 0));
                 break;
         }
     }

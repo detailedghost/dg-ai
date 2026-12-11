@@ -1,0 +1,155 @@
+{
+	"rows": [
+		{
+			"name": "proto-identifier-valid",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"abc-DEF_9\"",
+			"valid": true
+		},
+		{
+			"name": "proto-identifier-final-line-feed",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"abc\\n\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-non-ascii-digit",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"a١\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-final-non-ascii-digit",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"abc١\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-fullwidth-digit",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"a１\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-final-carriage-return-line-feed",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"abc\\r\\n\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-leading-line-feed",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"\\nabc\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-leading-underscore",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"_a\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-leading-hyphen",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"-a\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-single",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"a\"",
+			"valid": true
+		},
+		{
+			"name": "proto-identifier-at-limit",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+			"valid": true
+		},
+		{
+			"name": "proto-identifier-over-limit",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-empty",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-space",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"a b\"",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-number",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "5",
+			"valid": false,
+			"error": "prototype identifier must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-custom-path",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"bad slug\"",
+			"path": "slug",
+			"valid": false,
+			"error": "slug must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "proto-identifier-custom-path-valid",
+			"exports": [
+				"proto-format/validateProtoIdentifier"
+			],
+			"input": "\"good\"",
+			"path": "slug",
+			"valid": true
+		}
+	]
+}
