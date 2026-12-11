@@ -50,7 +50,7 @@ public sealed class SocketHostTests(ServeHarness serve) : IClassFixture<ServeHar
     [Fact]
     public async Task Request_ContentLengthAboveLimit_Returns413()
     {
-        var request = $"POST /x HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nContent-Length: {2 * 1024 * 1024}\r\n\r\n";
+        var request = $"POST /x HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nContent-Length: {RepoPaths.ChatLimit("CHAT_MAX_ASSET_BYTES") + 1}\r\n\r\n";
 
         var reply = await serve.RawExchangeAsync(request, TestContext.Current.CancellationToken);
 
@@ -58,7 +58,7 @@ public sealed class SocketHostTests(ServeHarness serve) : IClassFixture<ServeHar
     }
 
     [Fact]
-    public async Task Request_BodyWithContentLength_IsReadAndAnswered()
+    public async Task Request_BodyForARouteThatReadsNone_IsAnswered()
     {
         var body = new string('b', 5000);
         var request = $"POST /nope HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nContent-Length: {Encoding.ASCII.GetByteCount(body)}\r\n\r\n{body}";
@@ -66,15 +66,5 @@ public sealed class SocketHostTests(ServeHarness serve) : IClassFixture<ServeHar
         var reply = await serve.RawExchangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.StartsWith("HTTP/1.1 404", reply);
-    }
-
-    [Fact]
-    public async Task WebSocketUpgrade_MissingKey_Returns400()
-    {
-        var request = $"GET /ws HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n\r\n";
-
-        var reply = await serve.RawExchangeAsync(request, TestContext.Current.CancellationToken);
-
-        Assert.StartsWith("HTTP/1.1 400", reply);
     }
 }

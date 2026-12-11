@@ -1,0 +1,48 @@
+using Dg.Daemon.Http;
+using Dg.Daemon.Serve;
+
+namespace Dg.Daemon.State;
+
+public static class RootReducer
+{
+    public static IReadOnlyList<AreaReducer> Areas { get; } =
+        [
+            new("Serve", ServeReducer.Handles, ServeReducer.Reduce),
+            new("Http", HttpReducer.Handles, HttpReducer.Reduce),
+        ];
+
+    public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
+        Reduce(Areas, state, message, facts);
+
+    internal static ReduceResult Reduce(
+        IReadOnlyList<AreaReducer> areas,
+        DaemonState state,
+        IDaemonMessage message,
+        MessageFacts facts
+    )
+    {
+        ArgumentNullException.ThrowIfNull(areas);
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(message);
+        var current = state;
+        List<IDaemonEffect>? effects = null;
+        var handled = false;
+        for (var i = 0; i < areas.Count; i++)
+        {
+            var area = areas[i];
+            if (!area.Handles(message))
+                continue;
+            handled = true;
+            var result = area.Reduce(current, message, facts);
+            current = result.State;
+            if (result.Effects.Count > 0)
+            {
+                effects ??= [];
+                effects.AddRange(result.Effects);
+            }
+        }
+        return handled
+            ? new ReduceResult(current, effects ?? [])
+            : throw new InvalidOperationException($"unhandled message {message.GetType().Name}");
+    }
+}

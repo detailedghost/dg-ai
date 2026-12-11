@@ -9,4 +9,23 @@
   <ItemGroup>
     <ProjectReference Include="../Dg.Core/Dg.Core.csproj" />
   </ItemGroup>
+  <Target Name="WriteDaemonBuild" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <DaemonPackageJson>$(MSBuildThisFileDirectory)../../../pkg/dg-daemon/package.json</DaemonPackageJson>
+      <DaemonPackageText>$([System.IO.File]::ReadAllText($(DaemonPackageJson)))</DaemonPackageText>
+      <DaemonPackageVersion>$([System.Text.RegularExpressions.Regex]::Match($(DaemonPackageText), '&quot;version&quot;:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value)</DaemonPackageVersion>
+      <DaemonBuildFile>$(IntermediateOutputPath)DaemonBuild.g.cs</DaemonBuildFile>
+    </PropertyGroup>
+    <Error Condition="'$(DaemonPackageVersion)' == ''" Text="pkg/dg-daemon/package.json has no version" />
+    <WriteLinesToFile
+      File="$(DaemonBuildFile)"
+      Lines="namespace Dg.Daemon%3B;public static class DaemonBuild { public const string PackageVersion = &quot;$(DaemonPackageVersion)&quot;%3B }"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <Compile Include="$(DaemonBuildFile)" />
+      <FileWrites Include="$(DaemonBuildFile)" />
+    </ItemGroup>
+  </Target>
 </Project>

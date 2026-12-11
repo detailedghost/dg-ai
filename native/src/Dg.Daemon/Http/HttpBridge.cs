@@ -1,0 +1,93 @@
+using System.Collections.Concurrent;
+using Dg.Daemon.Host;
+using Dg.Daemon.Runtime;
+
+namespace Dg.Daemon.Http;
+
+public sealed class HttpBridge(TimeProvider? time = null) : IDaemonHandler
+{
+    public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(255);
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly ConcurrentDictionary<long, Exchange> _open = new();
+    private IMessagePoster? _poster;
+    private long _lastId;
+
+    public void Attach(IMessagePoster poster)
+    {
+        ArgumentNullException.ThrowIfNull(poster);
+        _poster = poster;
+    }
+
+    public async ValueTask<DaemonResponse> HandleAsync(DaemonRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var poster = _poster ?? throw new InvalidOperationException("Attach the bridge to a runtime before it serves.");
+        var id = Interlocked.Increment(ref _lastId);
+        var exchange = new Exchange(request.BodySource);
+        _open[id] = exchange;
+        using var registration = ct.Register(
+            static state =>
+            {
+                var (bridge, requestId, open) = ((HttpBridge, long, Exchange))state!;
+                bridge.Abort(requestId, open);
+            },
+            (this, id, exchange)
+        );
+        try
+        {
+            poster.Post(new HttpRequestReceived(id, request with { BodySource = null }));
+            try
+            {
+                return await exchange.Answer.Task.WaitAsync(IdleTimeout, _time).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                Abort(id, exchange);
+                return await exchange.Answer.Task.ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _open.TryRemove(id, out _);
+        }
+    }
+
+    public ValueTask OnSocketAsync(DaemonRequest request, IDaemonSocket socket, CancellationToken ct) =>
+        ValueTask.CompletedTask;
+
+    public bool Complete(long requestId, DaemonResponse response) =>
+        _open.TryGetValue(requestId, out var exchange) && exchange.Answer.TrySetResult(response);
+
+    public ValueTask<BodyRead?> ReadBodyAsync(long requestId, long cap, CancellationToken ct)
+    {
+        if (!_open.TryGetValue(requestId, out var exchange))
+            return ValueTask.FromResult<BodyRead?>(null);
+        return exchange.Body is null ? ValueTask.FromResult<BodyRead?>(BodyRead.Empty) : Read(exchange.Body, cap, ct);
+    }
+
+    private static async ValueTask<BodyRead?> Read(IRequestBody body, long cap, CancellationToken ct) =>
+        await body.ReadAsync(cap, ct).ConfigureAwait(false);
+
+    public void Abort(long requestId)
+    {
+        if (_open.TryGetValue(requestId, out var exchange))
+            Abort(requestId, exchange);
+    }
+
+    private void Abort(long requestId, Exchange exchange)
+    {
+        if (!_open.TryGetValue(requestId, out var current) || !ReferenceEquals(current, exchange))
+            return;
+        if (exchange.Answer.TrySetCanceled())
+            _poster?.Post(new HttpClientAborted(requestId));
+    }
+
+    private sealed class Exchange(IRequestBody? body)
+    {
+        public IRequestBody? Body { get; } = body;
+
+        public TaskCompletionSource<DaemonResponse> Answer { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+}

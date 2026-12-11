@@ -1,0 +1,16 @@
+using Dg.Daemon.State;
+
+namespace Dg.Daemon.Serve;
+
+public static class ShutdownStages
+{
+    public static ShutdownStage First => ShutdownStage.StopIdleController;
+
+    public static IReadOnlyList<IDaemonEffect> EffectsFor(ShutdownStage stage, DaemonState state) =>
+        stage switch
+        {
+            ShutdownStage.RemovePidFile => [new RemoveOwnPidFile(state.Identity.InstanceId)],
+            ShutdownStage.Exit => [new ExitProcess(0)],
+            _ => [],
+        };
+}

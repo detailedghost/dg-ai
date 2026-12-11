@@ -1,0 +1,26 @@
+using Dg.Daemon.Http;
+using Dg.Daemon.Log;
+using Dg.Daemon.Serve;
+
+namespace Dg.Daemon.Runtime;
+
+public sealed record InterpreterContext(
+    TimeProvider Time,
+    DaemonLogger Logger,
+    string PidPath,
+    HttpBridge Http,
+    SendFrameInterpreter Sends,
+    ServeControl Control
+);
+
+public static class InterpreterRegistry
+{
+    public static IReadOnlyList<IEffectInterpreter> Create(InterpreterContext context) =>
+        [
+            new TimerInterpreter(context.Time),
+            context.Sends,
+            new LogInterpreter(context.Logger),
+            new HttpInterpreter(context.Http),
+            new ServeInterpreter(context.PidPath, context.Control),
+        ];
+}

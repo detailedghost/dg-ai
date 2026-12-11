@@ -6,16 +6,19 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
+using Dg.Daemon.Log;
+using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Host;
 
-public sealed class SocketHost : IHttpHost
+public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
 {
     private const int MaxHeadBytes = 16 * 1024;
-    private const int MaxBodyBytes = 1024 * 1024;
+    private const long MaxBodyBytes = ChatFormat.MaxAssetBytes;
     private const int Backlog = 32;
     private const int MaxConnections = 64;
     private const int MaxDrainBytes = 64 * 1024;
+    private const int InitialBodyBytes = 64 * 1024;
     private const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static readonly byte[] HeadEnd = "\r\n\r\n"u8.ToArray();
     private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(30);
@@ -54,7 +57,7 @@ public sealed class SocketHost : IHttpHost
                 {
                     client = await listener.AcceptAsync(ct).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
                 {
                     return;
                 }
@@ -85,7 +88,10 @@ public sealed class SocketHost : IHttpHost
             {
                 await Task.WhenAll(_connections.Keys).ConfigureAwait(false);
             }
-            catch (Exception) { }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Note($"connection tasks ended with a fault: {ex.GetType().Name}: {ex.Message}");
+            }
         }
     }
 
@@ -109,7 +115,7 @@ public sealed class SocketHost : IHttpHost
         return ValueTask.CompletedTask;
     }
 
-    private static async Task ServeConnectionAsync(Socket client, IDaemonHandler handler, CancellationToken ct)
+    private async Task ServeConnectionAsync(Socket client, IDaemonHandler handler, CancellationToken ct)
     {
         await using var stream = new NetworkStream(client, ownsSocket: true);
         try
@@ -133,14 +139,20 @@ public sealed class SocketHost : IHttpHost
             if (!response.UpgradeToWebSocket)
             {
                 await WriteAsync(stream, response, ct).ConfigureAwait(false);
+                if (request.BodySource is StreamBody { Taken: false })
+                    await DrainAsync(client, stream).ConfigureAwait(false);
                 return;
             }
             await UpgradeAsync(stream, handler, request, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or SocketException or WebSocketException or InvalidOperationException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
+        catch (Exception ex) when (ex is IOException or SocketException or WebSocketException or InvalidOperationException)
         {
+            Note($"connection fault: {ex.GetType().Name}: {ex.Message}");
         }
     }
+
+    private void Note(string text) => logger?.Warn(text);
 
     private static async Task DrainAsync(Socket client, Stream stream)
     {
@@ -161,15 +173,16 @@ public sealed class SocketHost : IHttpHost
         }
     }
 
-    private static async Task<DaemonResponse> RespondAsync(IDaemonHandler handler, DaemonRequest request, CancellationToken ct)
+    private async Task<DaemonResponse> RespondAsync(IDaemonHandler handler, DaemonRequest request, CancellationToken ct)
     {
         try
         {
             return await handler.HandleAsync(request, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            return DaemonResponse.Text(500, "internal error");
+            logger?.Error($"unhandled request error: {ex.Message.ReplaceLineEndings(" ")}");
+            return DaemonResponse.InternalError;
         }
     }
 
@@ -215,7 +228,7 @@ public sealed class SocketHost : IHttpHost
             if (!TryParseHead(Encoding.Latin1.GetString(buffer, 0, headEnd), out var request))
                 return new ReadResult(null, DaemonResponse.Text(400, "malformed request"));
             var bodyStart = headEnd + HeadEnd.Length;
-            return await WithBodyAsync(stream, request, buffer.AsMemory(bodyStart, filled - bodyStart), ct).ConfigureAwait(false);
+            return WithBody(request, stream, buffer.AsMemory(bodyStart, filled - bodyStart));
         }
         finally
         {
@@ -223,30 +236,52 @@ public sealed class SocketHost : IHttpHost
         }
     }
 
-    private static async Task<ReadResult> WithBodyAsync(
-        Stream stream,
-        DaemonRequest head,
-        ReadOnlyMemory<byte> already,
-        CancellationToken ct
-    )
+    private static ReadResult WithBody(DaemonRequest head, Stream stream, ReadOnlyMemory<byte> already)
     {
         if (head.Header("Transfer-Encoding") is not null)
             return new ReadResult(null, DaemonResponse.Text(400, "chunked bodies are not supported"));
-        var length = 0;
+        long length = 0;
         if (
             head.Header("Content-Length") is { } raw
-            && !int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out length)
+            && !long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out length)
         )
             return new ReadResult(null, DaemonResponse.Text(400, "bad content-length"));
         if (length > MaxBodyBytes)
-            return new ReadResult(null, DaemonResponse.Text(413, "request body too large"));
+            return new ReadResult(null, DaemonResponse.Empty(413));
         if (length == 0)
             return new ReadResult(head, null);
-        var body = new byte[length];
-        var have = Math.Min(already.Length, length);
-        already.Span[..have].CopyTo(body);
-        await stream.ReadExactlyAsync(body.AsMemory(have), ct).ConfigureAwait(false);
-        return new ReadResult(head with { Body = body }, null);
+        var buffered = already.Span[..(int)Math.Min(already.Length, length)].ToArray();
+        return new ReadResult(head with { BodySource = new StreamBody(stream, buffered, (int)length) }, null);
+    }
+
+    private sealed class StreamBody(Stream stream, byte[] buffered, int length) : IRequestBody
+    {
+        private int _taken;
+
+        public bool Taken => Volatile.Read(ref _taken) != 0;
+
+        public async ValueTask<BodyRead> ReadAsync(long cap, CancellationToken ct)
+        {
+            if (length > cap)
+                return BodyRead.Over;
+            if (Interlocked.Exchange(ref _taken, 1) != 0)
+                throw new InvalidOperationException("the request body was read already");
+            var body = new byte[Math.Min(length, Math.Max(buffered.Length, InitialBodyBytes))];
+            buffered.CopyTo(body, 0);
+            var filled = buffered.Length;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(ReadDeadline);
+            while (filled < length)
+            {
+                if (filled == body.Length)
+                    Array.Resize(ref body, (int)Math.Min(length, body.Length * 2L));
+                var read = await stream.ReadAsync(body.AsMemory(filled), deadline.Token).ConfigureAwait(false);
+                if (read == 0)
+                    throw new EndOfStreamException();
+                filled += read;
+            }
+            return new BodyRead(body, false);
+        }
     }
 
     private static bool TryParseHead(string head, out DaemonRequest request)
@@ -290,6 +325,8 @@ public sealed class SocketHost : IHttpHost
             .Append("\r\nConnection: close\r\n");
         if (response.ContentType.Length > 0)
             head.Append("Content-Type: ").Append(response.ContentType).Append("\r\n");
+        if (response.NoSniff)
+            head.Append("X-Content-Type-Options: nosniff\r\n");
         if (response.Status != 204)
             head.Append("Content-Length: ").Append(response.Body.Length).Append("\r\n");
         head.Append("\r\n");

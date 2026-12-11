@@ -1,0 +1,13 @@
+using Dg.Core.Output;
+using Dg.Daemon.Host;
+
+namespace Dg.Daemon.Serve;
+
+public sealed record ServeOptions(IReadOnlyDictionary<string, string?> Env, OutputWriter Error)
+{
+    public IHttpHost? Host { get; init; }
+
+    public IShutdownSignals? Signals { get; init; }
+
+    public Func<bool>? IsWsl { get; init; }
+}

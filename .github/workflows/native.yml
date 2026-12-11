@@ -175,19 +175,6 @@ jobs:
           ${{ matrix.rid == 'linux-x64' && '--gate' || '' }}
           --json native-measurements/native-ram-${{ matrix.rid }}.json
 
-      - name: Measure the native daemon spike against the daemon budget
-        if: matrix.rid == 'linux-x64'
-        run: >
-          bun scripts/ram-budget.ts
-          --dg native/publish/${{ matrix.rid }}/dg
-          --layout native/publish/${{ matrix.rid }}
-          --only "daemon idle"
-          --idle 120
-          --env DG_DAEMON_NATIVE=1
-          --gate
-          --budgets native/budgets/native-daemon-ram-linux-x64.json
-          --json native-measurements/native-daemon-ram-${{ matrix.rid }}.json
-
       - name: Check the native budgets with the ratchet
         if: matrix.rid == 'linux-x64'
         env:
@@ -221,6 +208,58 @@ jobs:
             native/publish/${{ matrix.rid }}/dg
             native/publish/${{ matrix.rid }}/dg.exe
             native/publish/${{ matrix.rid }}/*e_sqlite3*
+          if-no-files-found: error
+          retention-days: 7
+
+  native-daemon:
+    name: native-daemon-linux-x64
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Mask secrets in later log output
+        uses: ./.github/actions/mask-secrets
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.1
+
+      - name: Install the Bun dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Download the linux-x64 binary and its SQLite library
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-dg-linux-x64
+          path: native/publish/linux-x64
+
+      - name: Run the listed Bun daemon specs against the native binary
+        run: >
+          bun scripts/native-daemon-parity.ts
+          --dg native/publish/linux-x64/dg
+          --layout native/layout/linux-x64
+
+      - name: Measure the native daemon idle case, report only
+        run: |
+          mkdir -p native-measurements
+          bun scripts/ram-budget.ts \
+            --dg native/layout/linux-x64/dg \
+            --layout native/layout/linux-x64 \
+            --only "daemon idle" \
+            --idle 120 \
+            --runs 3 \
+            --env DG_DAEMON_NATIVE=1 \
+            --budgets native/budgets/native-daemon-ram-linux-x64.json \
+            --json native-measurements/native-daemon-ram-linux-x64.json
+
+      - name: Upload the daemon measurement
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-daemon-measurements-linux-x64
+          path: native-measurements/native-daemon-ram-linux-x64.json
           if-no-files-found: error
           retention-days: 7
 

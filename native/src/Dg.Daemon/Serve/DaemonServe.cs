@@ -1,0 +1,192 @@
+using System.Net.Sockets;
+using Dg.Core.Daemon;
+using Dg.Core.Paths;
+using Dg.Core.Redact;
+using Dg.Daemon.Errors;
+using Dg.Daemon.Host;
+using Dg.Daemon.Http;
+using Dg.Daemon.Log;
+using Dg.Daemon.Runtime;
+using Dg.Daemon.State;
+using Dg.Daemon.Wire;
+
+namespace Dg.Daemon.Serve;
+
+public static class DaemonServe
+{
+    private static readonly TimeSpan HostStopBudget = TimeSpan.FromSeconds(5);
+
+    public static async ValueTask<int> RunAsync(ServeOptions options, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        try
+        {
+            return await StartAsync(options, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return 0;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            options.Error.WriteLine(Redaction.Text($"dg daemon: {ex.Message}"));
+            options.Error.Flush();
+            return ex is DaemonCliException cli ? cli.ExitCode : DaemonExitCodes.GeneralFailure;
+        }
+    }
+
+    private static async Task<int> StartAsync(ServeOptions options, CancellationToken ct)
+    {
+        var paths = DgPaths.Resolve(DgPathSeams.Current(options.Env)).GetOrThrow();
+        var wslMode = WslGuard.Check(options.Env, options.IsWsl);
+        var time = TimeProvider.System;
+        var logger = new DaemonLogger(paths.LogDir, time);
+        IHttpHost? host = null;
+        try
+        {
+            OwnerToken.Ensure(paths);
+            var daemonId = DaemonId.Ensure(paths);
+            var instanceId = Guid.NewGuid().ToString("D");
+            var candidates = PortCandidates.For(options.Env);
+            host = options.Host ?? new SocketHost(logger);
+            if (await BindAsync(host, candidates, paths.PidPath, logger, time, ct).ConfigureAwait(false) is not { } port)
+                return 0;
+            var identity = new DaemonIdentity(instanceId, daemonId, port, wslMode);
+            return await ServeAsync(options, host, paths, logger, identity, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (host is not null)
+                await host.DisposeAsync().ConfigureAwait(false);
+            await logger.FlushAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<int?> BindAsync(
+        IHttpHost host,
+        IReadOnlyList<int> candidates,
+        string pidPath,
+        DaemonLogger logger,
+        TimeProvider time,
+        CancellationToken ct
+    )
+    {
+        string? lastError = null;
+        foreach (var candidate in candidates)
+        {
+            try
+            {
+                host.Bind(candidate);
+                return candidate;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                lastError = BindFailure(ex, candidate);
+            }
+            if (await BindRival.AwaitAsync(pidPath, time, ct).ConfigureAwait(false) is { } rival)
+            {
+                logger.Warn(
+                    $"port {candidate} bind conflict: deferring to daemon instance {rival.InstanceId} already live on {rival.Port}"
+                );
+                return null;
+            }
+        }
+        throw new DaemonCliException(
+            $"no available port in the configured range ({lastError})",
+            DaemonExitCodes.NoPortAvailable
+        );
+    }
+
+    private static string BindFailure(Exception failure, int port) =>
+        failure is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse }
+            ? $"Error: Failed to start server. Is port {port} in use?"
+            : $"{failure.GetType().Name}: {failure.Message}";
+
+    private static async Task<int> ServeAsync(
+        ServeOptions options,
+        IHttpHost host,
+        DgPaths paths,
+        DaemonLogger logger,
+        DaemonIdentity identity,
+        CancellationToken ct
+    )
+    {
+        var time = TimeProvider.System;
+        var control = new ServeControl();
+        var bridge = new HttpBridge();
+        var interpreters = InterpreterRegistry.Create(
+            new InterpreterContext(time, logger, paths.PidPath, bridge, new SendFrameInterpreter(), control)
+        );
+        var runtime = new DaemonRuntime(DaemonState.Start(identity), RootReducer.Reduce, interpreters, time, logger);
+        bridge.Attach(runtime);
+        using var hostStop = new CancellationTokenSource();
+        control.Attach(runtime, hostStop);
+        using var signals = (options.Signals ?? new PosixShutdownSignals()).Subscribe(name =>
+            runtime.Post(new ShutdownRequested(name))
+        );
+        using var cancel = ct.Register(() => runtime.Post(new ShutdownRequested("cancel")));
+        var handle = new DaemonHandle(
+            Environment.ProcessId,
+            identity.Port,
+            identity.InstanceId,
+            new DaemonVersions(DaemonBuild.PackageVersion, ChatFormat.ProtocolVersion)
+        );
+        PidFile.Write(paths.PidPath, handle);
+        try
+        {
+            var running = runtime.RunAsync(CancellationToken.None);
+            runtime.Post(new Started());
+            var serving = ObserveHostAsync(host, bridge, hostStop, runtime, control, logger);
+            await running.ConfigureAwait(false);
+            await WaitForHostAsync(serving, logger).ConfigureAwait(false);
+            return control.ExitCode;
+        }
+        finally
+        {
+            foreach (var interpreter in interpreters)
+                (interpreter as IDisposable)?.Dispose();
+        }
+    }
+
+    private static async Task ObserveHostAsync(
+        IHttpHost host,
+        HttpBridge bridge,
+        CancellationTokenSource hostStop,
+        DaemonRuntime runtime,
+        ServeControl control,
+        DaemonLogger logger
+    )
+    {
+        string? failure = null;
+        try
+        {
+            await host.ServeAsync(bridge, hostStop.Token).ConfigureAwait(false);
+            if (!hostStop.IsCancellationRequested)
+                failure = "the HTTP host stopped before shutdown";
+        }
+        catch (OperationCanceledException) when (hostStop.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            failure = $"the HTTP host failed: {ex.Message.ReplaceLineEndings(" ")}";
+        }
+        if (failure is null)
+            return;
+        logger.Error(failure);
+        if (hostStop.IsCancellationRequested)
+            return;
+        control.Fail(DaemonExitCodes.GeneralFailure);
+        runtime.Post(new ShutdownRequested("host-failed"));
+    }
+
+    private static async Task WaitForHostAsync(Task serving, DaemonLogger logger)
+    {
+        try
+        {
+            await serving.WaitAsync(HostStopBudget).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            logger.Warn("the HTTP host did not stop in time");
+        }
+    }
+}

@@ -1,5 +1,3 @@
-using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
 using Dg.Daemon.Serve;
@@ -23,28 +21,6 @@ internal sealed class DaemonServeCommand(IReadOnlyDictionary<string, string?> en
     {
         if (!env.TryGetValue("DG_DAEMON_NATIVE", out var flag) || flag != "1")
             return ExitCodes.NotNative;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Stop(context, stop));
-        using var sigint = PosixSignalRegistration.Create(PosixSignal.SIGINT, context => Stop(context, stop));
-        try
-        {
-            return await SpikeServe.RunAsync(env, stop.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return 0;
-        }
-        catch (SocketException ex)
-        {
-            error.WriteLine($"dg: daemon cannot bind its port: {ex.Message}");
-            error.Flush();
-            return 1;
-        }
-    }
-
-    private static void Stop(PosixSignalContext context, CancellationTokenSource stop)
-    {
-        context.Cancel = true;
-        stop.Cancel();
+        return await DaemonServe.RunAsync(new ServeOptions(env, error), ct).ConfigureAwait(false);
     }
 }

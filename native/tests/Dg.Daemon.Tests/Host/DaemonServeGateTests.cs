@@ -30,7 +30,7 @@ public sealed class DaemonServeGateTests : IDisposable
     }
 
     [Fact]
-    public async Task Serve_PortAlreadyBound_ReportsOnTheErrorSinkAndExits1()
+    public async Task Serve_PortAlreadyBoundWithNoLiveDaemon_ReportsOnTheErrorSinkAndExits2()
     {
         var port = ServeHarness.FreePort();
         using var occupant = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
@@ -45,8 +45,8 @@ public sealed class DaemonServeGateTests : IDisposable
 
         var exit = await command.RunAsync(ReadOnlyMemory<string>.Empty, cts.Token);
 
-        Assert.Equal(1, exit);
-        Assert.StartsWith("dg: daemon cannot bind its port", System.Text.Encoding.UTF8.GetString(stderr.ToArray()));
+        Assert.Equal(2, exit);
+        Assert.StartsWith("dg daemon: no available port in the configured range (", System.Text.Encoding.UTF8.GetString(stderr.ToArray()));
     }
 
     [Fact]

@@ -63,6 +63,21 @@ public sealed class WebSocketAdapterTests
     }
 
     [Fact]
+    public async Task SendTextAsync_AfterTheSocketIsCloseSent_DoesNotThrow()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var (server, client) = await PairAsync(cts.Token);
+        using var serverSocket = server;
+        using var clientSocket = client;
+        var adapter = new WebSocketAdapter(server);
+        await adapter.CloseAsync(1000, "bye", cts.Token);
+
+        var failure = await Record.ExceptionAsync(async () => await adapter.SendTextAsync("late", cts.Token));
+
+        Assert.Null(failure);
+    }
+
+    [Fact]
     public async Task ReceiveTextAsync_MessageAboveCap_ClosesWith1009()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -79,6 +94,41 @@ public sealed class WebSocketAdapterTests
         Assert.Null(frame);
         Assert.Equal(WebSocketMessageType.Close, closed.MessageType);
         Assert.Equal(WebSocketCloseStatus.MessageTooBig, closed.CloseStatus);
+    }
+
+    [Fact]
+    public async Task ReceiveTextAsync_MessageAbove64KiB_ReleasesTheOversizedBufferBackToTheInitialCapacity()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var (server, client) = await PairAsync(cts.Token);
+        using var serverSocket = server;
+        using var clientSocket = client;
+        var adapter = new WebSocketAdapter(server);
+        var initial = adapter.ReceiveCapacity;
+        var large = new string('x', 500 * 1024);
+
+        await client.SendAsync(Encoding.UTF8.GetBytes(large), WebSocketMessageType.Text, true, cts.Token);
+        var frame = await adapter.ReceiveTextAsync(cts.Token);
+
+        Assert.Equal(large, frame);
+        Assert.Equal(initial, adapter.ReceiveCapacity);
+    }
+
+    [Fact]
+    public async Task ReceiveTextAsync_MessageUpTo64KiB_KeepsTheGrownBufferForTheNextMessage()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var (server, client) = await PairAsync(cts.Token);
+        using var serverSocket = server;
+        using var clientSocket = client;
+        var adapter = new WebSocketAdapter(server);
+        var initial = adapter.ReceiveCapacity;
+
+        await client.SendAsync(Encoding.UTF8.GetBytes(new string('x', 32 * 1024)), WebSocketMessageType.Text, true, cts.Token);
+        await adapter.ReceiveTextAsync(cts.Token);
+
+        Assert.True(adapter.ReceiveCapacity > initial);
+        Assert.True(adapter.ReceiveCapacity <= 64 * 1024);
     }
 
     private static async Task<(WebSocket Server, WebSocket Client)> PairAsync(CancellationToken ct)

@@ -1,0 +1,518 @@
+{
+	"native": [
+		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
+		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
+		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
+	],
+	"bunOnly": [
+		{
+			"path": "pkg/dg-daemon/__tests__/assets/asset-cleanup.spec.ts",
+			"kind": "pending-slice",
+			"slice": 14,
+			"reason": "needs staged assets and session-close cleanup"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/assets/asset-http.spec.ts",
+			"kind": "pending-slice",
+			"slice": 14,
+			"reason": "needs the /assets routes"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/assets/asset-upload.spec.ts",
+			"kind": "pending-slice",
+			"slice": 14,
+			"reason": "needs POST /assets"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/assets/config-directory.spec.ts",
+			"kind": "pending-slice",
+			"slice": 14,
+			"reason": "needs the asset directory config frames"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-add-config.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "spawns the Bun entry for the job add verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-add-git.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs a repository source and its build"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-add-local.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "spawns the Bun entry for a local source"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-add.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "spawns the Bun entry for the job add verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-aliases.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "spawns the Bun entry for the job verb aliases"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-credential-env.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs a credential write"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-enable-disable.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "needs the job enable and disable verbs"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-enable-wizard.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs the enable wizard"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-list-renamed.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "spawns the Bun entry for the job list verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-list-status.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "needs the job list status verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-local-change.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs a local source change"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-local-headless.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs a local source with no terminal"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-login-unit.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "needs the job login unit verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-logs.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "spawns the Bun entry for the job logs verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-remove.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "needs the job remove verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-schedule.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "needs the job schedule verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-setup-refresh.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs the setup refresh"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-setup.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs the setup flow"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-source.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs a source"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-start-stop-restart.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "needs the job start, stop and restart verbs"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-update-git.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs a repository source update"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-update.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs a source update"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-verbs.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "needs the job verbs"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/jobs.spec.ts",
+			"kind": "pending-slice",
+			"slice": 20,
+			"reason": "needs the jobs verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/origin.spec.ts",
+			"kind": "pending-slice",
+			"slice": 19,
+			"reason": "spawns the Bun entry for the origin verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/start.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives cmdStart in process with Bun seams; the native proof is a C# test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/stop.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives cmdStop in process with Bun seams; the native proof is a C# test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/completion-tree.spec.ts",
+			"kind": "pending-slice",
+			"slice": 18,
+			"reason": "spawns the Bun entry for the completion verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/dispatch/command-bounds.spec.ts",
+			"kind": "pending-slice",
+			"slice": 17,
+			"reason": "needs command dispatch bounds"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/dispatch/command-invocation.spec.ts",
+			"kind": "pending-slice",
+			"slice": 17,
+			"reason": "needs command dispatch"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/dispatch/mention-routing.spec.ts",
+			"kind": "pending-slice",
+			"slice": 17,
+			"reason": "needs mention routing on recv"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/job-add-plugin-manifest.spec.ts",
+			"kind": "pending-slice",
+			"slice": 21,
+			"reason": "needs a plugin source manifest"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/launcher-credential-env.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the job launcher and a bound credential"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/migrate-scheduled-rows.spec.ts",
+			"kind": "legacy-start",
+			"reason": "migrates legacy scheduled rows at start time"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/runner.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the job runner in process; the owner slice maps each case to a C# test"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/scheduled-migration-boot.spec.ts",
+			"kind": "legacy-start",
+			"reason": "migrates legacy scheduled rows at boot"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/scheduled-runner.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the job runtime and its run results"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/tick.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the daemon job tick"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/agent-message-retention.spec.ts",
+			"kind": "pending-slice",
+			"slice": 9,
+			"reason": "needs the agent message store and the /cli recv path"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
+			"kind": "pending-slice",
+			"slice": 7,
+			"reason": "needs session registration and POST /chat/code"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
+			"kind": "pending-slice",
+			"slice": 9,
+			"reason": "needs /ws chat delivery and /cli recv"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/cli-recv-wake.spec.ts",
+			"kind": "pending-slice",
+			"slice": 9,
+			"reason": "needs the /cli recv wake"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/credentials-frame.spec.ts",
+			"kind": "pending-slice",
+			"slice": 10,
+			"reason": "needs the credentials frame and grants"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/heap-leak.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "drives a job; reads the Bun heap"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/http-polish.spec.ts",
+			"kind": "pending-slice",
+			"slice": 14,
+			"reason": "needs every chat route of the table, assets included"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/inbox-relay.spec.ts",
+			"kind": "pending-slice",
+			"slice": 13,
+			"reason": "needs the inbox and the relay"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/job-credentials-route.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the job credentials route"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/jobs-http.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the jobs routes"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/jobs-migrate-boot.spec.ts",
+			"kind": "legacy-start",
+			"reason": "migrates legacy job rows at boot"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/local-pages.spec.ts",
+			"kind": "pending-slice",
+			"slice": 14,
+			"reason": "needs the page shells, inbox, /ws and the asset directory config"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
+			"kind": "pending-slice",
+			"slice": 7,
+			"reason": "its POST /start case needs session registration"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/outside-service.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the services runtime"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/overwatch-frames.spec.ts",
+			"kind": "pending-slice",
+			"slice": 17,
+			"reason": "needs the overwatch frames"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/overwatch-http.spec.ts",
+			"kind": "pending-slice",
+			"slice": 17,
+			"reason": "needs the overwatch routes"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/proto-relay.spec.ts",
+			"kind": "pending-slice",
+			"slice": 13,
+			"reason": "needs the proto frames and the relay"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/pw-ext-credential-read.spec.ts",
+			"kind": "pending-slice",
+			"slice": 13,
+			"reason": "needs the pw-ext frames, credentials and the relay"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/pw-ext-credential.spec.ts",
+			"kind": "pending-slice",
+			"slice": 13,
+			"reason": "needs the pw-ext frames, credentials and the relay"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/pw-ext-relay.spec.ts",
+			"kind": "pending-slice",
+			"slice": 13,
+			"reason": "needs the pw-ext frames and the relay"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/pw-ext-stop.spec.ts",
+			"kind": "pending-slice",
+			"slice": 13,
+			"reason": "needs the pw-ext frames and the relay"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/secret-intake.spec.ts",
+			"kind": "pending-slice",
+			"slice": 10,
+			"reason": "needs the credentials intake operation and the secret pages"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/service-api-refresh.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the service API refresh"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/service-api.spec.ts",
+			"kind": "pending-slice",
+			"slice": 10,
+			"reason": "needs the service API credentials route"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/service-autostart.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs service autostart"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/service-shutdown.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs service shutdown"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/services-http.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the services routes"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/session-adopt.spec.ts",
+			"kind": "pending-slice",
+			"slice": 9,
+			"reason": "needs /ws adopt and /cli session-create frames"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
+			"kind": "pending-slice",
+			"slice": 7,
+			"reason": "needs session registration and the session cap"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
+			"kind": "pending-slice",
+			"slice": 8,
+			"reason": "needs the /ws connection handshake and the session list frame"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/session-friendly-name.spec.ts",
+			"kind": "pending-slice",
+			"slice": 8,
+			"reason": "needs the /ws session list frame"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/single-instance.spec.ts",
+			"kind": "pending-slice",
+			"slice": 5,
+			"reason": "needs the one-shot prestart and single-instance handling"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/status-command.spec.ts",
+			"kind": "pending-slice",
+			"slice": 19,
+			"reason": "needs session registration and the status verb"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/upgrade-origin-and-host.spec.ts",
+			"kind": "pending-slice",
+			"slice": 9,
+			"reason": "needs the /ws and /cli upgrade checks"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/wsl-startup-refusal.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "its spawn cases skip off WSL, so no native process starts; WslGuardTests is the native proof"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/services/supervisor-state-dir.spec.ts",
+			"kind": "pending-slice",
+			"slice": 16,
+			"reason": "needs the services supervisor"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/session/capability-set.spec.ts",
+			"kind": "pending-slice",
+			"slice": 9,
+			"reason": "needs the /cli capability token"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/session/frame-security.spec.ts",
+			"kind": "pending-slice",
+			"slice": 8,
+			"reason": "needs /ws frame handling"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/session/idle-ttl.spec.ts",
+			"kind": "pending-slice",
+			"slice": 9,
+			"reason": "needs the idle controller and a parked /cli recv"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/session/restart.spec.ts",
+			"kind": "pending-slice",
+			"slice": 7,
+			"reason": "needs session registration and the restart path"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/session/session-ttl.spec.ts",
+			"kind": "pending-slice",
+			"slice": 9,
+			"reason": "needs session reaping and the /cli upgrade"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/store/claim-recovery.spec.ts",
+			"kind": "pending-slice",
+			"slice": 4,
+			"reason": "needs the stale-claim recovery step of the store at daemon boot"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/store/scheduled-jobs-moved-columns.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the schema step in process; the owner slice maps each case to a C# test"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/utils/daemon-harness-native-bin.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "tests the harness command builder with a fake binary; no native serve starts"
+		}
+	]
+}

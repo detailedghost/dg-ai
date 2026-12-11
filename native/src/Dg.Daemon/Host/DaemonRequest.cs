@@ -11,6 +11,8 @@ public sealed record DaemonRequest(
 {
     public string Query { get; init; } = "";
 
+    public IRequestBody? BodySource { get; init; }
+
     public string? Header(string name) => Headers.TryGetValue(name, out var value) ? value : null;
 
     private bool PrintMembers(StringBuilder builder)
