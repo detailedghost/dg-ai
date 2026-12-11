@@ -1,5 +1,12 @@
 # Changelog
 
+## v9.13.1 (2026-12-11)
+
+### Fixes
+
+- fix(phone): record concurrent test pool sends without losing events ([#308](https://github.com/detailedghost/dg-ai/pull/308))
+- perf(phone): cap the native gen0 budget at 1 MiB ([#306](https://github.com/detailedghost/dg-ai/pull/306))
+
 ## v9.13.0 (2026-12-10)
 
 ### Features
