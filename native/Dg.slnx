@@ -13,6 +13,7 @@
     <Project Path="tests/Dg.Completion.Tests/Dg.Completion.Tests.csproj" />
     <Project Path="tests/Dg.Config.Tests/Dg.Config.Tests.csproj" />
     <Project Path="tests/Dg.Core.Tests/Dg.Core.Tests.csproj" />
+    <Project Path="tests/Dg.Daemon.Tests/Dg.Daemon.Tests.csproj" />
     <Project Path="tests/Dg.Hooks.Tests/Dg.Hooks.Tests.csproj" />
     <Project Path="tests/Dg.Parity.Tests/Dg.Parity.Tests.csproj" />
     <Project Path="tests/Dg.Phone.Tests/Dg.Phone.Tests.csproj" />

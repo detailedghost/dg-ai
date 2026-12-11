@@ -1,0 +1,314 @@
+using System.Buffers;
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Dg.Daemon.Host;
+
+public sealed class SocketHost : IHttpHost
+{
+    private const int MaxHeadBytes = 16 * 1024;
+    private const int MaxBodyBytes = 1024 * 1024;
+    private const int Backlog = 32;
+    private const int MaxConnections = 64;
+    private const int MaxDrainBytes = 64 * 1024;
+    private const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+    private static readonly byte[] HeadEnd = "\r\n\r\n"u8.ToArray();
+    private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ReadDeadline = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DrainDeadline = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan AcceptRetryDelay = TimeSpan.FromMilliseconds(50);
+
+    private readonly ConcurrentDictionary<Task, byte> _connections = new();
+    private Socket? _listener;
+
+    public void Bind(int port)
+    {
+        var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        try
+        {
+            listener.Bind(new IPEndPoint(IPAddress.Loopback, port));
+            listener.Listen(Backlog);
+        }
+        catch
+        {
+            listener.Dispose();
+            throw;
+        }
+        _listener = listener;
+    }
+
+    public async Task ServeAsync(IDaemonHandler handler, CancellationToken ct)
+    {
+        var listener = _listener ?? throw new InvalidOperationException("Bind the host before it serves.");
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                Socket client;
+                try
+                {
+                    client = await listener.AcceptAsync(ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (SocketException)
+                {
+                    await Task.Delay(AcceptRetryDelay, ct).ConfigureAwait(false);
+                    continue;
+                }
+                if (_connections.Count >= MaxConnections || !TryTune(client))
+                {
+                    client.Dispose();
+                    continue;
+                }
+                var connection = ServeConnectionAsync(client, handler, ct);
+                _connections[connection] = 0;
+                _ = connection.ContinueWith(
+                    done => _connections.TryRemove(done, out _),
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default
+                );
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            try
+            {
+                await Task.WhenAll(_connections.Keys).ConfigureAwait(false);
+            }
+            catch (Exception) { }
+        }
+    }
+
+    private static bool TryTune(Socket client)
+    {
+        try
+        {
+            client.NoDelay = true;
+            return true;
+        }
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _listener?.Dispose();
+        _listener = null;
+        return ValueTask.CompletedTask;
+    }
+
+    private static async Task ServeConnectionAsync(Socket client, IDaemonHandler handler, CancellationToken ct)
+    {
+        await using var stream = new NetworkStream(client, ownsSocket: true);
+        try
+        {
+            ReadResult? read;
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                deadline.CancelAfter(ReadDeadline);
+                read = await ReadRequestAsync(stream, deadline.Token).ConfigureAwait(false);
+            }
+            if (read is null)
+                return;
+            if (read.Value.Failure is { } failure)
+            {
+                await WriteAsync(stream, failure, ct).ConfigureAwait(false);
+                await DrainAsync(client, stream).ConfigureAwait(false);
+                return;
+            }
+            var request = read.Value.Request!;
+            var response = await RespondAsync(handler, request, ct).ConfigureAwait(false);
+            if (!response.UpgradeToWebSocket)
+            {
+                await WriteAsync(stream, response, ct).ConfigureAwait(false);
+                return;
+            }
+            await UpgradeAsync(stream, handler, request, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or WebSocketException or InvalidOperationException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
+    }
+
+    private static async Task DrainAsync(Socket client, Stream stream)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(4096);
+        try
+        {
+            client.Shutdown(SocketShutdown.Send);
+            using var deadline = new CancellationTokenSource(DrainDeadline);
+            var total = 0;
+            int read;
+            while (total < MaxDrainBytes && (read = await stream.ReadAsync(buffer, deadline.Token).ConfigureAwait(false)) > 0)
+                total += read;
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static async Task<DaemonResponse> RespondAsync(IDaemonHandler handler, DaemonRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return await handler.HandleAsync(request, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return DaemonResponse.Text(500, "internal error");
+        }
+    }
+
+    private static async Task UpgradeAsync(Stream stream, IDaemonHandler handler, DaemonRequest request, CancellationToken ct)
+    {
+        if (
+            request.Header("Sec-WebSocket-Key") is not { Length: > 0 } key
+            || !string.Equals(request.Header("Upgrade"), "websocket", StringComparison.OrdinalIgnoreCase)
+            || request.Header("Sec-WebSocket-Version") != "13"
+        )
+        {
+            await WriteAsync(stream, DaemonResponse.Text(400, "bad websocket handshake"), ct).ConfigureAwait(false);
+            return;
+        }
+        var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + WebSocketGuid)));
+        var head = $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct).ConfigureAwait(false);
+        using var socket = WebSocket.CreateFromStream(
+            stream,
+            new WebSocketCreationOptions { IsServer = true, KeepAliveInterval = KeepAlive }
+        );
+        await handler.OnSocketAsync(request, new WebSocketAdapter(socket), ct).ConfigureAwait(false);
+    }
+
+    private readonly record struct ReadResult(DaemonRequest? Request, DaemonResponse? Failure);
+
+    private static async Task<ReadResult?> ReadRequestAsync(Stream stream, CancellationToken ct)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(MaxHeadBytes);
+        try
+        {
+            var filled = 0;
+            int headEnd;
+            while ((headEnd = buffer.AsSpan(0, filled).IndexOf(HeadEnd)) < 0)
+            {
+                if (filled == MaxHeadBytes)
+                    return new ReadResult(null, DaemonResponse.Text(431, "request head too large"));
+                var read = await stream.ReadAsync(buffer.AsMemory(filled, MaxHeadBytes - filled), ct).ConfigureAwait(false);
+                if (read == 0)
+                    return null;
+                filled += read;
+            }
+            if (!TryParseHead(Encoding.Latin1.GetString(buffer, 0, headEnd), out var request))
+                return new ReadResult(null, DaemonResponse.Text(400, "malformed request"));
+            var bodyStart = headEnd + HeadEnd.Length;
+            return await WithBodyAsync(stream, request, buffer.AsMemory(bodyStart, filled - bodyStart), ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static async Task<ReadResult> WithBodyAsync(
+        Stream stream,
+        DaemonRequest head,
+        ReadOnlyMemory<byte> already,
+        CancellationToken ct
+    )
+    {
+        if (head.Header("Transfer-Encoding") is not null)
+            return new ReadResult(null, DaemonResponse.Text(400, "chunked bodies are not supported"));
+        var length = 0;
+        if (
+            head.Header("Content-Length") is { } raw
+            && !int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out length)
+        )
+            return new ReadResult(null, DaemonResponse.Text(400, "bad content-length"));
+        if (length > MaxBodyBytes)
+            return new ReadResult(null, DaemonResponse.Text(413, "request body too large"));
+        if (length == 0)
+            return new ReadResult(head, null);
+        var body = new byte[length];
+        var have = Math.Min(already.Length, length);
+        already.Span[..have].CopyTo(body);
+        await stream.ReadExactlyAsync(body.AsMemory(have), ct).ConfigureAwait(false);
+        return new ReadResult(head with { Body = body }, null);
+    }
+
+    private static bool TryParseHead(string head, out DaemonRequest request)
+    {
+        request = null!;
+        var lines = head.Split("\r\n");
+        var requestLine = lines[0].Split(' ');
+        if (requestLine.Length != 3 || !requestLine[2].StartsWith("HTTP/1.", StringComparison.Ordinal))
+            return false;
+        var headers = new Dictionary<string, string>(lines.Length, StringComparer.OrdinalIgnoreCase);
+        for (var i = 1; i < lines.Length; i++)
+        {
+            var colon = lines[i].IndexOf(':');
+            if (colon < 1)
+                return false;
+            var name = lines[i][..colon];
+            var value = lines[i][(colon + 1)..].Trim();
+            headers[name] = headers.TryGetValue(name, out var previous) ? $"{previous}, {value}" : value;
+        }
+        var target = requestLine[1];
+        var query = target.IndexOf('?');
+        request = new DaemonRequest(
+            requestLine[0],
+            query < 0 ? target : target[..query],
+            headers,
+            ReadOnlyMemory<byte>.Empty
+        )
+        {
+            Query = query < 0 ? "" : target[(query + 1)..],
+        };
+        return true;
+    }
+
+    private static async Task WriteAsync(Stream stream, DaemonResponse response, CancellationToken ct)
+    {
+        var head = new StringBuilder(128)
+            .Append("HTTP/1.1 ")
+            .Append(response.Status)
+            .Append(' ')
+            .Append(Reason(response.Status))
+            .Append("\r\nConnection: close\r\n");
+        if (response.ContentType.Length > 0)
+            head.Append("Content-Type: ").Append(response.ContentType).Append("\r\n");
+        if (response.Status != 204)
+            head.Append("Content-Length: ").Append(response.Body.Length).Append("\r\n");
+        head.Append("\r\n");
+        await stream.WriteAsync(Encoding.Latin1.GetBytes(head.ToString()), ct).ConfigureAwait(false);
+        if (response.Body.Length > 0)
+            await stream.WriteAsync(response.Body, ct).ConfigureAwait(false);
+        await stream.FlushAsync(ct).ConfigureAwait(false);
+    }
+
+    private static string Reason(int status) =>
+        status switch
+        {
+            101 => "Switching Protocols",
+            200 => "OK",
+            204 => "No Content",
+            400 => "Bad Request",
+            404 => "Not Found",
+            413 => "Payload Too Large",
+            431 => "Request Header Fields Too Large",
+            _ => "Internal Server Error",
+        };
+}

@@ -1,0 +1,52 @@
+using System.Runtime.InteropServices;
+
+namespace Dg.Core.Process;
+
+internal static partial class Posix
+{
+    public const int SigKill = 9;
+    public const int SigPipe = 13;
+    public const int SigTerm = 15;
+    public const int NoSuchProcess = 3;
+
+    [LibraryImport("libc", SetLastError = true)]
+    public static partial int kill(int pid, int signal);
+
+    [LibraryImport("libc", SetLastError = true)]
+    public static partial int setsid();
+
+    [LibraryImport("libc", SetLastError = true)]
+    public static partial int dup2(int source, int target);
+
+    [LibraryImport("libc", SetLastError = true)]
+    public static partial nint signal(int signal, nint handler);
+
+    [LibraryImport("libc", SetLastError = true)]
+    private static partial int execv(nint path, nint argv);
+
+    public static int Exec(string[] argv)
+    {
+        var strings = new nint[argv.Length];
+        var table = Marshal.AllocHGlobal((argv.Length + 1) * nint.Size);
+        try
+        {
+            for (var i = 0; i < argv.Length; i++)
+            {
+                strings[i] = Marshal.StringToCoTaskMemUTF8(argv[i]);
+                Marshal.WriteIntPtr(table, i * nint.Size, strings[i]);
+            }
+            Marshal.WriteIntPtr(table, argv.Length * nint.Size, 0);
+            execv(strings[0], table);
+            return Marshal.GetLastPInvokeError();
+        }
+        finally
+        {
+            foreach (var s in strings)
+            {
+                if (s != 0)
+                    Marshal.FreeCoTaskMem(s);
+            }
+            Marshal.FreeHGlobal(table);
+        }
+    }
+}

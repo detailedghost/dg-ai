@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Dg.Daemon/Dg.Daemon.csproj" />
+    <ProjectReference Include="../../src/Dg.Core/Dg.Core.csproj" />
+  </ItemGroup>
+</Project>

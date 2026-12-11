@@ -3,6 +3,7 @@ using Dg.Config;
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
 using Dg.Core.Paths;
+using Dg.Daemon;
 using Dg.Hooks;
 using Dg.Hooks.Engine;
 using Dg.Phone.Listener;
@@ -27,6 +28,7 @@ internal static class CompositionRoot
             new VersionCommand(version, OutputWriter.Out),
             .. ConfigCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
             .. PluginCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
+            .. DaemonCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Err),
             new PhoneListenCommand(version),
         ];
     }

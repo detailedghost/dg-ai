@@ -1,0 +1,9 @@
+{
+	"version": 1,
+	"cases": {
+		"daemon idle": {
+			"peakMB": 30,
+			"growthMB": 4.31
+		}
+	}
+}

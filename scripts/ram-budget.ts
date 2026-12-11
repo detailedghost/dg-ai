@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /** Peak RSS of a compiled dg per command and per long-running process, checked against budgets. */
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -25,6 +25,7 @@ const { values } = parseArgs({
 	args: Bun.argv.slice(2),
 	options: {
 		dg: { type: "string" },
+		layout: { type: "string" },
 		gate: { type: "boolean", default: false },
 		only: { type: "string" },
 		idle: { type: "string", default: "5" },
@@ -39,7 +40,7 @@ const { values } = parseArgs({
 });
 const USAGE = [
 	"usage: bun scripts/ram-budget.ts --dg <compiled dg>",
-	"  [--gate] [--only a,b] [--idle s] [--runs n] [--latency-runs n] [--backlog n] [--fresh-binary] [--env K=V] [--budgets file] [--json file]",
+	"  [--gate] [--only a,b] [--idle s] [--runs n] [--latency-runs n] [--backlog n] [--fresh-binary] [--layout dir] [--env K=V] [--budgets file] [--json file]",
 ].join("\n");
 
 function usageError(detail: string): never {
@@ -222,10 +223,16 @@ function stopSeedJob(ctx: Ctx, state: { jobId: string } | undefined): void {
 	if (job.state === "running") throw new Error(`seed bg job ${state.jobId} is still running after cancel`);
 }
 
+function assertNativeExe(pid: number, dg: string): void {
+	const actual = readlinkSync(`/proc/${pid}/exe`);
+	const expected = realpathSync(dg);
+	if (actual !== expected) throw new Error(`exe check failed: /proc/${pid}/exe is ${actual}, not the native dg at ${expected}`);
+}
+
 async function serve(
 	ctx: Ctx,
 	args: string[],
-	opts: { env?: Record<string, string>; ready?: (ctx: Ctx) => Promise<void>; drive?: (ctx: Ctx) => Promise<void> } = {},
+	opts: { env?: Record<string, string>; ready?: (ctx: Ctx) => Promise<void>; drive?: (ctx: Ctx) => Promise<void>; exe?: boolean; readyMs?: boolean } = {},
 ): Promise<Sample> {
 	const started = performance.now();
 	const child = spawn(ctx.dg, args, { cwd: ctx.work, env: opts.env ?? ctx.env, stdio: "ignore" });
@@ -233,12 +240,14 @@ async function serve(
 	const exited = () => child.exitCode !== null || child.signalCode !== null;
 	try {
 		await (opts.ready?.(ctx) ?? sleep(3000));
+		const readyMs = performance.now() - started;
+		if (opts.exe) assertNativeExe(pid, ctx.dg);
 		await opts.drive?.(ctx);
 		const before = memory(pid);
 		await idle(pid, args.join(" "));
 		const end = memory(pid);
 		if (!end || exited()) throw new Error(`dg ${args.join(" ")} exited early with ${child.exitCode ?? child.signalCode}`);
-		return { peak: end.hwm, idle: end.rss, anon: end.anon, pss: end.pss, growth: end.rss - (before?.rss ?? end.rss), ms: performance.now() - started };
+		return { peak: end.hwm, idle: end.rss, anon: end.anon, pss: end.pss, growth: end.rss - (before?.rss ?? end.rss), ms: opts.readyMs ? readyMs : performance.now() - started };
 	} finally {
 		child.kill("SIGTERM");
 		await new Promise((done) => (exited() ? done(undefined) : child.once("exit", done)));
@@ -354,6 +363,25 @@ function daemonReady(ctx: Ctx): Promise<void> {
 	return waitFor(() => spawnSync(ctx.dg, ["daemon", "status"], { env: ctx.env, encoding: "utf8" }).status === 0);
 }
 
+function freePort(): number {
+	const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() });
+	const port = probe.port as number;
+	probe.stop(true);
+	return port;
+}
+
+function healthzReady(ctx: Ctx): Promise<void> {
+	const authority = `127.0.0.1:${ctx.env.DG_PORT}`;
+	return waitFor(async () => {
+		try {
+			const response = await fetch(`http://${authority}/healthz`, { headers: { Host: authority }, signal: AbortSignal.timeout(2000) });
+			return response.status === 200;
+		} catch {
+			return false;
+		}
+	});
+}
+
 const JOBS = 15;
 
 const HOOK_EDIT = JSON.stringify({
@@ -407,7 +435,11 @@ const CASES: Case[] = [
 	{
 		name: "daemon idle",
 		long: true,
-		measure: (ctx) => serve(ctx, ["daemon", "serve"], { ready: daemonReady }),
+		measure: (ctx) => {
+			const port = EXTRA_ENV.DG_PORT ?? String(freePort());
+			const env = { ...ctx.env, DG_PORT: port };
+			return serve({ ...ctx, env }, ["daemon", "serve"], { ready: healthzReady, exe: true, readyMs: true });
+		},
 	},
 	{
 		name: "daemon with 15 jobs",
@@ -462,6 +494,12 @@ function seedWork(work: string): void {
 	spawnSync("git", ["init", "-q", work]);
 }
 
+function copyLayout(layout: string, root: string): void {
+	for (const name of readdirSync(layout)) {
+		if (name === "dg-core" || name.startsWith("libe_sqlite3")) copyFileSync(join(layout, name), join(root, name));
+	}
+}
+
 const fmt = (bytes: number) => (bytes / MB).toFixed(1);
 
 async function main(): Promise<number> {
@@ -474,6 +512,7 @@ async function main(): Promise<number> {
 			cpSync(DG, bin);
 			evictFromPageCache(bin);
 		}
+		if (values.layout) copyLayout(resolve(values.layout), root);
 		const work = join(root, "work");
 		seedWork(work);
 		const ctx: Ctx = { dg: bin, home: root, work, env: fencedEnv(join(root, "main"), 47_401) };
