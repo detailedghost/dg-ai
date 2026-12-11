@@ -7,6 +7,9 @@ describe("windowsZoneId", () => {
 		["America/Los_Angeles", "Pacific Standard Time"],
 		["Europe/London", "GMT Standard Time"],
 		["Asia/Tokyo", "Tokyo Standard Time"],
+		["Europe/Kiev", "FLE Standard Time"],
+		["America/Buenos_Aires", "Argentina Standard Time"],
+		["Asia/Calcutta", "India Standard Time"],
 		["UTC", "UTC"],
 	])("maps %s to %s", (iana, windows) => {
 		expect(windowsZoneId(iana)).toBe(windows);
