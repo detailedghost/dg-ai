@@ -5,10 +5,17 @@ export type DaemonIdentity = "ours" | "foreign" | "unknown";
 
 const PID_FILE_START_SLACK_MS = 2000;
 const DAEMON_ARG = /(^|[\\/])dg-daemon([\\/.]|$)/;
+const DG_PROGRAM = /(^|[\\/])dg(\.exe)?$/;
 
-/** True for the argv of a `dg-daemon serve` process, or the old `__serve` one, however it was launched. */
+const isNativeServeArgs = (args: readonly string[]): boolean =>
+	args.some((arg, index) => DG_PROGRAM.test(arg) && args[index + 1] === "daemon" && args[index + 2] === "serve");
+
+/** True for the argv of a `dg-daemon serve` process, the old `__serve` one, or the native `dg daemon serve`, however it was launched. */
 export function isDaemonServeArgs(args: readonly string[]): boolean {
-	return (args.includes("serve") || args.includes("__serve")) && args.some((arg) => DAEMON_ARG.test(arg));
+	return (
+		((args.includes("serve") || args.includes("__serve")) && args.some((arg) => DAEMON_ARG.test(arg))) ||
+		isNativeServeArgs(args)
+	);
 }
 
 /** Ours needs a dg-daemon serve command line and a start no later than the pid file write, give or take the slack. */

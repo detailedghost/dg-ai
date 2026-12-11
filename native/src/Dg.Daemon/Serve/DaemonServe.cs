@@ -1,9 +1,12 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Net.Sockets;
 using Dg.Core.Abstractions;
 using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Core.Redact;
 using Dg.Daemon.Errors;
+using Dg.Daemon.Gate;
 using Dg.Daemon.Host;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
@@ -42,6 +45,13 @@ public static class DaemonServe
         var paths = DgPaths.Resolve(DgPathSeams.Current(options.Env)).GetOrThrow();
         var wslMode = WslGuard.Check(options.Env, options.IsWsl);
         var time = TimeProvider.System;
+        var context = new PrestartContext(paths, options.Env, options.CoreRunner, time)
+        {
+            ActiveDaemonPath = options.ActiveDaemonPath,
+        };
+        var prestart = await PrestartGate.RunAsync(context, ct).ConfigureAwait(false);
+        if (prestart.Exit is { } prestartExit)
+            return prestartExit;
         var logger = new DaemonLogger(paths.LogDir, time);
         IHttpHost? host = null;
         StoreInterpreter? store = null;
@@ -59,10 +69,15 @@ public static class DaemonServe
             host = options.Host ?? new SocketHost(logger);
             if (await BindAsync(host, candidates, paths.PidPath, logger, time, ct).ConfigureAwait(false) is not { } port)
                 return 0;
+            foreach (var warning in prestart.Warnings)
+                options.Error.WriteLine(warning);
+            options.Error.Flush();
             var identity = new DaemonIdentity(instanceId, daemonId, port, wslMode)
             {
                 KeySource = opened.Meta.KeySource,
                 UserVersion = opened.UserVersion,
+                Home = Env(options.Env, "DG_HOME") is null ? null : paths.LegacyHome,
+                StateDir = paths.StateDir,
             };
             return await ServeAsync(options, host, paths, logger, identity, store, ct).ConfigureAwait(false);
         }
@@ -96,10 +111,22 @@ public static class DaemonServe
                 options.Error.WriteLine(Redaction.Text(blocked.Text));
                 options.Error.Flush();
                 return (null, DaemonExitCodes.GeneralFailure);
+            case StoreNeedsBunMigration stale:
+                options.Error.WriteLine(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"dg daemon: daemon.db is at schema version {stale.UserVersion} after the one-shot; this binary needs {DaemonDb.SchemaVersion}"
+                    )
+                );
+                options.Error.Flush();
+                return (null, DaemonExitCodes.GeneralFailure);
             default:
-                return (null, ExitCodes.NotNative);
+                throw new UnreachableException();
         }
     }
+
+    private static string? Env(IReadOnlyDictionary<string, string?> env, string name) =>
+        env.TryGetValue(name, out var value) && !string.IsNullOrEmpty(value) ? value : null;
 
     private static async Task<int?> BindAsync(
         IHttpHost host,
@@ -156,6 +183,9 @@ public static class DaemonServe
         var bridge = new HttpBridge();
         var interpreters = InterpreterRegistry.Create(
             new InterpreterContext(time, logger, paths.PidPath, bridge, new SendFrameInterpreter(), control, store)
+            {
+                ActiveDaemonPath = ActiveDaemonPathFor(options),
+            }
         );
         var runtime = new DaemonRuntime(DaemonState.Start(identity), RootReducer.Reduce, interpreters, time, logger);
         bridge.Attach(runtime);
@@ -187,6 +217,11 @@ public static class DaemonServe
                 (interpreter as IDisposable)?.Dispose();
         }
     }
+
+    private static string? ActiveDaemonPathFor(ServeOptions options) =>
+        Env(options.Env, "DG_PATH_FENCE") is not null
+            ? null
+            : options.ActiveDaemonPath ?? ActiveDaemonFile.PathFor(DgPathSeams.Current(options.Env));
 
     private static async Task ObserveHostAsync(
         IHttpHost host,

@@ -6,14 +6,16 @@ namespace Dg.Daemon;
 
 public static class DaemonCommands
 {
-    public static ICommand[] Create(IReadOnlyDictionary<string, string?> env, OutputWriter error)
+    public static ICommand[] Create(IReadOnlyDictionary<string, string?> env, OutputWriter error, ICoreRunner runner)
     {
         ArgumentNullException.ThrowIfNull(env);
-        return [new DaemonServeCommand(env, error)];
+        ArgumentNullException.ThrowIfNull(runner);
+        return [new DaemonServeCommand(env, error, runner)];
     }
 }
 
-internal sealed class DaemonServeCommand(IReadOnlyDictionary<string, string?> env, OutputWriter error) : ICommand
+internal sealed class DaemonServeCommand(IReadOnlyDictionary<string, string?> env, OutputWriter error, ICoreRunner runner)
+    : ICommand
 {
     public string Name => "daemon serve";
 
@@ -21,6 +23,6 @@ internal sealed class DaemonServeCommand(IReadOnlyDictionary<string, string?> en
     {
         if (!env.TryGetValue("DG_DAEMON_NATIVE", out var flag) || flag != "1")
             return ExitCodes.NotNative;
-        return await DaemonServe.RunAsync(new ServeOptions(env, error), ct).ConfigureAwait(false);
+        return await DaemonServe.RunAsync(new ServeOptions(env, error) { CoreRunner = runner }, ct).ConfigureAwait(false);
     }
 }

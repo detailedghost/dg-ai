@@ -113,7 +113,7 @@ export async function cmdStatus(): Promise<void> {
 
 const launcherHead = (argv: readonly string[]): string => argv.slice(0, 2).join(" ");
 
-function migrateJobsConfig(
+export function migrateJobsConfig(
 	paths: DgPaths,
 	store: ChatStore,
 	logger: ReturnType<typeof createLogger>,

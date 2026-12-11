@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Dg.Core.Abstractions;
 using Dg.Core.Daemon;
 using Dg.Core.Output;
 using Dg.Core.Paths;
@@ -33,12 +34,22 @@ internal sealed class ServeRun : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly ServeOptions _options;
 
-    public ServeRun(string? port = null, Func<bool>? isWsl = null, IHttpHost? host = null, Action<Dictionary<string, string?>>? tweak = null, bool start = true)
+    public ServeRun(
+        string? port = null,
+        Func<bool>? isWsl = null,
+        IHttpHost? host = null,
+        Action<Dictionary<string, string?>>? tweak = null,
+        bool start = true,
+        ICoreRunner? runner = null,
+        bool unfenced = false
+    )
     {
         Port = int.TryParse(port, out var parsed) ? parsed : ServeHarness.FreePort();
         Env = ServeHarness.Env(Root, Port, "1");
         if (port is not null)
             Env["DG_PORT"] = port;
+        if (unfenced)
+            Env.Remove("DG_PATH_FENCE");
         tweak?.Invoke(Env);
         foreach (var sub in new[] { "home", "dg", "run" })
             Directory.CreateDirectory(Path.Combine(Root, sub));
@@ -47,6 +58,8 @@ internal sealed class ServeRun : IAsyncDisposable
             Signals = Signals,
             IsWsl = isWsl,
             Host = host,
+            CoreRunner = runner ?? FakeCoreRunner.Stamping(Env),
+            ActiveDaemonPath = ActiveDaemonPath,
         };
         if (start)
             Start();
@@ -55,6 +68,8 @@ internal sealed class ServeRun : IAsyncDisposable
     public void Start() => Exit = DaemonServe.RunAsync(_options, _stop.Token).AsTask();
 
     public string Root { get; } = Directory.CreateTempSubdirectory("dg-daemon-serve-run-").FullName;
+
+    public string ActiveDaemonPath => Path.Combine(Root, "active", "active-daemon.json");
 
     public int Port { get; }
 

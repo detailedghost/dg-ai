@@ -38,7 +38,7 @@ public sealed class DaemonServeGateTests : IDisposable
         var env = ServeHarness.Env(_root, port, "1");
         using var stderr = new MemoryStream();
         var command = Array.Find(
-            DaemonCommands.Create(env, new OutputWriter(stderr)),
+            DaemonCommands.Create(env, new OutputWriter(stderr), FakeCoreRunner.Stamping(env)),
             static c => c.Name == "daemon serve"
         )!;
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));

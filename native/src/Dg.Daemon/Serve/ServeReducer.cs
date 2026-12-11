@@ -1,3 +1,5 @@
+using Dg.Daemon.Errors;
+using Dg.Daemon.Gate;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.State;
 using Dg.Daemon.Store;
@@ -7,7 +9,11 @@ namespace Dg.Daemon.Serve;
 public static class ServeReducer
 {
     public static bool Handles(IDaemonMessage message) =>
-        message is Started or ShutdownRequested or ShutdownStageDone or EffectFailed { Effect: RemoveOwnPidFile or CloseStores };
+        message
+            is Started
+                or ShutdownRequested
+                or ShutdownStageDone
+                or EffectFailed { Effect: RemoveActiveDaemon or WriteActiveDaemon or RemoveOwnPidFile or CloseStores };
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
         message switch
@@ -19,14 +25,26 @@ public static class ServeReducer
                         DaemonLogLevel.Info,
                         $"dg daemon listening on 127.0.0.1:{state.Identity.Port} (instance {state.Identity.InstanceId})"
                     ),
+                    new WriteActiveDaemon(RecordOf(state.Identity)),
                 ]
             ),
             ShutdownRequested => state.Shutdown.Stage is null ? Enter(state, ShutdownStages.First) : Unchanged(state),
             ShutdownStageDone done => Leave(state, done.Stage),
+            EffectFailed { Effect: WriteActiveDaemon } => ClaimFailed(state),
+            EffectFailed { Effect: RemoveActiveDaemon } => Leave(state, ShutdownStage.RemoveActiveDaemon),
             EffectFailed { Effect: RemoveOwnPidFile } => Leave(state, ShutdownStage.RemovePidFile),
             EffectFailed { Effect: CloseStores } => Leave(state, ShutdownStage.CloseStores),
             _ => throw new InvalidOperationException($"unhandled message {message.GetType().Name}"),
         };
+
+    private static ActiveDaemonRecord RecordOf(DaemonIdentity identity) =>
+        new(identity.Pid, identity.Port, identity.InstanceId, identity.Home, identity.StateDir, DaemonBuild.PackageVersion);
+
+    private static ReduceResult ClaimFailed(DaemonState state)
+    {
+        var shutdown = state.Shutdown.Stage is null ? Enter(state, ShutdownStages.First) : Unchanged(state);
+        return shutdown with { Effects = [new FailServe(DaemonExitCodes.GeneralFailure), .. shutdown.Effects] };
+    }
 
     private static ReduceResult Unchanged(DaemonState state) => new(state, []);
 

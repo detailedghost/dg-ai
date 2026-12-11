@@ -49,7 +49,7 @@ public sealed class ServeHarness : IAsyncLifetime
 
     public static ICommand ServeCommand(IReadOnlyDictionary<string, string?> env) =>
         Array.Find(
-            DaemonCommands.Create(env, new OutputWriter(Stream.Null)),
+            DaemonCommands.Create(env, new OutputWriter(Stream.Null), FakeCoreRunner.Stamping(env)),
             static command => command.Name == "daemon serve"
         ) ?? throw new InvalidOperationException("DaemonCommands.Create registered no `daemon serve` command");
 

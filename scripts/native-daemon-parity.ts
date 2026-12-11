@@ -13,7 +13,7 @@ const CORE_LOG = "dg-core-calls.log";
 const SPEC_TIMEOUT_MS = 600_000;
 
 const USAGE = [
-	"usage: bun scripts/native-daemon-parity.ts [--dg <published dg>] [--layout <dir>] [--layout-only] [--jobs n] [--keep-going] [--json file] [--logs dir] [spec...]",
+	"usage: bun scripts/native-daemon-parity.ts [--dg <published dg>] [--layout <dir>] [--layout-only] [--shim-log <file>] [--jobs n] [--keep-going] [--json file] [--logs dir] [spec...]",
 	"  --dg defaults to $DG_DAEMON_TEST_BIN, then native/publish/linux-x64/dg.",
 	"  With no spec, runs every spec of the `native` list of pkg/dg-daemon/__tests__/native-parity.json.",
 ].join("\n");
@@ -25,6 +25,7 @@ const { values, positionals } = parseArgs({
 		dg: { type: "string" },
 		layout: { type: "string" },
 		"layout-only": { type: "boolean", default: false },
+		"shim-log": { type: "string" },
 		jobs: { type: "string", default: "1" },
 		"keep-going": { type: "boolean", default: false },
 		json: { type: "string" },
@@ -54,7 +55,7 @@ const shimScript = (log: string): string =>
 	].join("\n");
 
 /** Copies dg and its SQLite library, restores the execute bit an artifact download drops, and adds the dg-core shim. */
-function layOut(source: string, layout: string): { dg: string; coreLog: string } {
+function layOut(source: string, layout: string, shimLog?: string): { dg: string; coreLog: string } {
 	mkdirSync(layout, { recursive: true });
 	const dg = join(layout, "dg");
 	copyFileSync(source, dg);
@@ -62,7 +63,7 @@ function layOut(source: string, layout: string): { dg: string; coreLog: string }
 	for (const name of readdirSync(dirname(source))) {
 		if (name.includes("e_sqlite3")) copyFileSync(join(dirname(source), name), join(layout, name));
 	}
-	const coreLog = join(layout, CORE_LOG);
+	const coreLog = shimLog === undefined ? join(layout, CORE_LOG) : resolve(shimLog);
 	writeFileSync(coreLog, "", { mode: 0o600 });
 	chmodSync(coreLog, 0o600);
 	const core = join(layout, "dg-core");
@@ -123,7 +124,7 @@ async function main(): Promise<number> {
 	const keep = values.layout !== undefined;
 	const layout = keep ? resolve(values.layout as string) : mkdtempSync(join(tmpdir(), "dg-native-parity-"));
 	try {
-		const { dg, coreLog } = layOut(DG, layout);
+		const { dg, coreLog } = layOut(DG, layout, values["shim-log"]);
 		if (values["layout-only"]) {
 			console.log(`laid out ${basename(dg)}, its SQLite library and dg-core in ${layout}`);
 			return 0;

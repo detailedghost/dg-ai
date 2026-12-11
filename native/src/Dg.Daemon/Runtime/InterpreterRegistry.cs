@@ -1,3 +1,4 @@
+using Dg.Daemon.Gate;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
 using Dg.Daemon.Serve;
@@ -13,7 +14,10 @@ public sealed record InterpreterContext(
     SendFrameInterpreter Sends,
     ServeControl Control,
     StoreInterpreter Store
-);
+)
+{
+    public string? ActiveDaemonPath { get; init; }
+}
 
 public static class InterpreterRegistry
 {
@@ -24,6 +28,7 @@ public static class InterpreterRegistry
             new LogInterpreter(context.Logger),
             new HttpInterpreter(context.Http),
             new ServeInterpreter(context.PidPath, context.Control),
+            new ActiveDaemonInterpreter(context.ActiveDaemonPath, context.Time),
             context.Store,
         ];
 }

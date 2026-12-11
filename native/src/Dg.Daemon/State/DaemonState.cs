@@ -1,4 +1,5 @@
 using Dg.Daemon.Http;
+using Dg.Daemon.Runtime;
 using Dg.Daemon.Serve;
 
 namespace Dg.Daemon.State;
@@ -8,6 +9,12 @@ public sealed record DaemonIdentity(string InstanceId, string DaemonId, int Port
     public string KeySource { get; init; } = HttpBodies.KeySourceInterim;
 
     public int UserVersion { get; init; }
+
+    public int Pid { get; init; } = OwnProcess.Id;
+
+    public string? Home { get; init; }
+
+    public string StateDir { get; init; } = "";
 }
 
 public sealed record DaemonState

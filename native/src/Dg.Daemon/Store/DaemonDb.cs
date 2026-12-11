@@ -91,7 +91,7 @@ public sealed partial class DaemonDb : IDisposable
         File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
-    private readonly record struct FileState(int UserVersion, bool Blank);
+    internal readonly record struct FileState(int UserVersion, bool Blank);
 
     private static FileState ReadFileState(string dbPath)
     {
@@ -116,9 +116,9 @@ public sealed partial class DaemonDb : IDisposable
         }
     }
 
-    private static bool HasPendingWal(string dbPath) => new FileInfo(dbPath + "-wal") is { Exists: true, Length: > 0 };
+    internal static bool HasPendingWal(string dbPath) => new FileInfo(dbPath + "-wal") is { Exists: true, Length: > 0 };
 
-    private static FileState ReadThroughWal(string dbPath)
+    internal static FileState ReadThroughWal(string dbPath)
     {
         using var connection = new SqliteConnection(
             new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()

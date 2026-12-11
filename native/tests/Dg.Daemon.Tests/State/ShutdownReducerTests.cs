@@ -23,6 +23,7 @@ public sealed class ShutdownReducerTests : IDisposable
         var exits = new List<ExitProcess>();
         var interpreters = new IEffectInterpreter[]
         {
+            new Scripted(effect => effect is RemoveActiveDaemon, _ => new ShutdownStageDone(ShutdownStage.RemoveActiveDaemon)),
             new Scripted(effect => effect is RemoveOwnPidFile, _ => throw new IOException("read-only")),
             new Scripted(effect => effect is ExitProcess, effect => { exits.Add((ExitProcess)effect); return null; }),
         };
@@ -64,11 +65,20 @@ public sealed class ShutdownReducerTests : IDisposable
             harness.Send(new ShutdownStageDone(stage));
         }
 
-        Assert.Equal([ShutdownStage.RemovePidFile, ShutdownStage.CloseStores, ShutdownStage.Exit], expected);
+        Assert.Equal(
+            [ShutdownStage.RemoveActiveDaemon, ShutdownStage.RemovePidFile, ShutdownStage.CloseStores, ShutdownStage.Exit],
+            expected
+        );
         Assert.Equal(expected.SkipLast(1).ToList(), visited);
         Assert.Equal(ShutdownStage.Exit, harness.State.Shutdown.Stage);
         Assert.Equal(
-            new IDaemonEffect[] { new RemoveOwnPidFile("instance-1"), new CloseStores(), new ExitProcess(0) },
+            new IDaemonEffect[]
+            {
+                new RemoveActiveDaemon("instance-1"),
+                new RemoveOwnPidFile("instance-1"),
+                new CloseStores(),
+                new ExitProcess(0),
+            },
             harness.Effects.ToArray()
         );
     }
@@ -97,6 +107,7 @@ public sealed class ShutdownReducerTests : IDisposable
     {
         var harness = new ReducerHarness(TestStates.Start());
         harness.Send(new ShutdownRequested("SIGTERM"));
+        harness.Send(new ShutdownStageDone(ShutdownStage.RemoveActiveDaemon));
         var removal = Assert.Single(harness.Effects.OfType<RemoveOwnPidFile>());
 
         harness.Send(new EffectFailed(removal, "disk gone"));
@@ -113,6 +124,7 @@ public sealed class ShutdownReducerTests : IDisposable
     {
         var harness = new ReducerHarness(TestStates.Start());
         harness.Send(new ShutdownRequested("SIGTERM"));
+        harness.Send(new ShutdownStageDone(ShutdownStage.RemoveActiveDaemon));
         var removal = Assert.Single(harness.Effects.OfType<RemoveOwnPidFile>());
         harness.Send(new ShutdownStageDone(ShutdownStage.RemovePidFile));
         harness.Send(new ShutdownStageDone(ShutdownStage.CloseStores));

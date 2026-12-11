@@ -1,10 +1,11 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Dg.Core.Abstractions;
 using Dg.Core.Output;
 
 namespace Dg.Routing;
 
-public sealed class CoreLauncher(string path)
+public sealed class CoreLauncher(string path) : ICoreRunner
 {
     private const string Reinstall =
         "curl -fsSL https://github.com/detailedghost/dg-ai/releases/latest/download/bootstrap.sh | sh";
@@ -51,9 +52,22 @@ public sealed class CoreLauncher(string path)
         return 126;
     }
 
-    internal int Spawn(string[] args)
+    public int Run(string[] argv)
     {
-        var info = new ProcessStartInfo(path) { UseShellExecute = false };
+        ArgumentNullException.ThrowIfNull(argv);
+        if (Check(path) is { } problem)
+        {
+            OutputWriter.Err.WriteLine(problem);
+            OutputWriter.Err.Flush();
+            return File.Exists(path) ? 126 : 127;
+        }
+        OutputWriter.Err.Flush();
+        return ExitCodes.FromChild(Spawn(argv, stdoutToStderr: true));
+    }
+
+    internal int Spawn(string[] args, bool stdoutToStderr = false)
+    {
+        var info = new ProcessStartInfo(path) { UseShellExecute = false, RedirectStandardOutput = stdoutToStderr };
         foreach (var arg in args)
         {
             info.ArgumentList.Add(arg);
@@ -64,6 +78,11 @@ public sealed class CoreLauncher(string path)
             if (process is null)
             {
                 return 126;
+            }
+            if (stdoutToStderr)
+            {
+                using var stderr = Console.OpenStandardError();
+                process.StandardOutput.BaseStream.CopyTo(stderr);
             }
             process.WaitForExit();
             return process.ExitCode;

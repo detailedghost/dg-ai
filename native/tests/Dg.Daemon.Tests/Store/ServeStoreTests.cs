@@ -58,20 +58,27 @@ public sealed class ServeStoreTests
     }
 
     [Fact]
-    public async Task Serve_DatabaseBelowSixteen_ReturnsNotNativeAndWritesNothing()
+    public async Task Serve_DatabaseBelowSixteen_LeavesTheFileToTheOneShotAndWritesNoSidecarBeforeIt()
     {
-        await using var run = new ServeRun(start: false);
+        var seen = new List<(string Hash, bool Wal, bool Shm)>();
+        ServeRun? holder = null;
+        var runner = new FakeCoreRunner(_ =>
+        {
+            var paths = FakeCoreRunner.PathsOf(holder!.Env);
+            seen.Add((Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(paths.DbPath))), File.Exists(paths.DbPath + "-wal"), File.Exists(paths.DbPath + "-shm")));
+            return 78;
+        });
+        await using var run = new ServeRun(start: false, runner: runner);
+        holder = run;
         using var home = StoreHome.Over(run.Env);
         CreateAtVersion(home, 15);
-        var hash = SHA256.HashData(File.ReadAllBytes(home.DbPath));
+        var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(home.DbPath)));
         run.Start();
 
         var exit = await run.Exit.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
-        Assert.Equal(ExitCodes.NotNative, exit);
-        Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(home.DbPath)));
-        Assert.False(File.Exists(home.WalPath));
-        Assert.False(File.Exists(home.ShmPath));
+        Assert.Equal(78, exit);
+        Assert.Equal([(hash, false, false)], seen);
         Assert.Null(run.PidFileNow());
     }
 }

@@ -175,6 +175,14 @@ export async function main(argv: readonly string[]): Promise<number> {
 		]);
 		return printCompletions(tree as CompletionNode, argv.slice(1));
 	}
+	if (argv.length === 1 && argv[0] === "__prestart") {
+		try {
+			const { runPrestart } = await import("./prestart");
+			return await runPrestart();
+		} catch (err) {
+			return failure(err);
+		}
+	}
 	if (argv.length === 1 && argv[0] === "serve") {
 		try {
 			await serveWithoutProgram();

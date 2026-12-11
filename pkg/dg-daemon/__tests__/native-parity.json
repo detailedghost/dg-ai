@@ -3,6 +3,7 @@
 		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
+		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
 		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
 		"pkg/dg-daemon/__tests__/store/claim-recovery.spec.ts",
 		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
@@ -256,6 +257,11 @@
 			"reason": "needs the daemon job tick"
 		},
 		{
+			"path": "pkg/dg-daemon/__tests__/prestart.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "injects Bun seams (platform, backends, warn) into runPrestart; the native proof is DaemonPrestartTests"
+		},
+		{
 			"path": "pkg/dg-daemon/__tests__/server/agent-message-retention.spec.ts",
 			"kind": "pending-slice",
 			"slice": 9,
@@ -442,9 +448,8 @@
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/single-instance.spec.ts",
-			"kind": "pending-slice",
-			"slice": 5,
-			"reason": "needs the one-shot prestart and single-instance handling"
+			"kind": "bun-runtime",
+			"reason": "drives the Bun stop-after-bind order and the port fallback in process; the one-shot of prestart.spec.ts and the C# Prestart tests cover the native order"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/status-command.spec.ts",

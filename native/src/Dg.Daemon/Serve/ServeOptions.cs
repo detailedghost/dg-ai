@@ -1,3 +1,4 @@
+using Dg.Core.Abstractions;
 using Dg.Core.Output;
 using Dg.Daemon.Host;
 
@@ -10,4 +11,8 @@ public sealed record ServeOptions(IReadOnlyDictionary<string, string?> Env, Outp
     public IShutdownSignals? Signals { get; init; }
 
     public Func<bool>? IsWsl { get; init; }
+
+    public ICoreRunner? CoreRunner { get; init; }
+
+    public string? ActiveDaemonPath { get; init; }
 }
