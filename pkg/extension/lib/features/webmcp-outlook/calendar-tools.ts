@@ -1,3 +1,4 @@
+import { windowsZoneId } from "@dg/common";
 import type { WebMcpTool } from "../webmcp-shim";
 import type { OwaItem, OwaService } from "./service";
 import {
@@ -57,6 +58,15 @@ function instant(args: Args, name: string, localDay = false): string {
 	const time = !valid ? Number.NaN : localDay && value.length === 10 ? localMidnight(value) : Date.parse(value);
 	if (Number.isNaN(time)) throw new Error(`${name} must be an ISO date or date-time.`);
 	return new Date(time).toISOString();
+}
+
+const isDate = (value: unknown): value is string => typeof value === "string" && value.length === 10;
+
+function wallDay(args: Args, name: "start" | "end"): Record<string, unknown> {
+	instant(args, name);
+	const key = name === "start" ? "Start" : "End";
+	const zone = { __type: "TimeZoneDefinitionType:#Exchange", Id: windowsZoneId(Intl.DateTimeFormat().resolvedOptions().timeZone) };
+	return { [key]: `${args[name]}T00:00:00.000`, [`${key}TimeZone`]: zone };
 }
 
 function intervalOf(args: Args, localDay = false): { start: string; end: string } {
@@ -245,7 +255,7 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 					subject: { type: "string", minLength: 1 },
 					start: dateSchema("Start"),
 					end: dateSchema("End"),
-					isAllDay: { type: "boolean", default: false, description: "An all-day event; give start and end as dates. Its days are UTC days." },
+					isAllDay: { type: "boolean", default: false, description: "An all-day event; give start and end as dates. Its days are days in your time zone." },
 					location: { type: "string" },
 					body: { type: "string", description: "Plain text; markup is sent as text." },
 					attendees: attendeesSchema,
@@ -257,15 +267,17 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 			async execute(args, { signal } = {}) {
 				const subject = requireText(args, "subject", { nonEmpty: true });
 				const { start, end } = intervalOf(args);
+				const isAllDay = optionalFlag(args, "isAllDay", false);
+				const bounds =
+					isAllDay && isDate(args.start) && isDate(args.end) ? { ...wallDay(args, "start"), ...wallDay(args, "end") } : { Start: start, End: end };
 				const attendees = attendeesOf(args);
 				const send = optionalFlag(args, "sendInvitations", false);
 				const folder = await calendarRef(args, signal);
 				const item: Record<string, unknown> = {
 					__type: "CalendarItem:#Exchange",
 					Subject: subject,
-					Start: start,
-					End: end,
-					IsAllDayEvent: optionalFlag(args, "isAllDay", false),
+					...bounds,
+					IsAllDayEvent: isAllDay,
 					...(args.location === undefined ? {} : { Location: locationOf(requireText(args, "location")) }),
 					...(args.body === undefined ? {} : { Body: htmlBody(requireText(args, "body")) }),
 					...(attendees?.length ? { RequiredAttendees: attendeeList(attendees) } : {}),
@@ -307,8 +319,9 @@ export function createOutlookCalendarTools(service: OwaService): WebMcpTool[] {
 				const attendees = attendeesOf(args);
 				const set: [string, Record<string, unknown>][] = [];
 				if (args.subject !== undefined) set.push(["Subject", { Subject: requireText(args, "subject", { nonEmpty: true }) }]);
-				if (args.start !== undefined) set.push(["Start", { Start: instant(args, "start") }]);
-				if (args.end !== undefined) set.push(["End", { End: instant(args, "end") }]);
+				const wallDays = args.isAllDay !== false;
+				if (args.start !== undefined) set.push(["Start", wallDays && isDate(args.start) ? wallDay(args, "start") : { Start: instant(args, "start") }]);
+				if (args.end !== undefined) set.push(["End", wallDays && isDate(args.end) ? wallDay(args, "end") : { End: instant(args, "end") }]);
 				if (args.location !== undefined) set.push(["EnhancedLocation", { Location: locationOf(requireText(args, "location")) }]);
 				if (args.body !== undefined) set.push(["Body", { Body: htmlBody(requireText(args, "body")) }]);
 				if (attendees) set.push(["RequiredAttendees", { RequiredAttendees: attendeeList(attendees) }]);
