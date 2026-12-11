@@ -11,13 +11,26 @@
   </ItemGroup>
   <PropertyGroup>
     <DaemonSchemaSnapshot>$(MSBuildThisFileDirectory)../../../pkg/common/data/daemon-schema-v16.sql</DaemonSchemaSnapshot>
+    <DgPagesDist Condition="'$(DgPagesDist)' == ''">$(MSBuildThisFileDirectory)../../../pkg/pages/dist</DgPagesDist>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Dg.Core/Dg.Core.csproj" />
     <EmbeddedResource Include="$(DaemonSchemaSnapshot)" LogicalName="daemon-schema-v16.sql" />
+    <EmbeddedResource Include="$(DgPagesDist)/chat.html" LogicalName="pages/chat.html" />
+    <EmbeddedResource Include="$(DgPagesDist)/board.html" LogicalName="pages/board.html" />
+    <EmbeddedResource Include="$(DgPagesDist)/secret.html" LogicalName="pages/secret.html" />
+    <EmbeddedResource Include="$(DgPagesDist)/chat.js" LogicalName="pages/chat.js" />
+    <EmbeddedResource Include="$(DgPagesDist)/board.js" LogicalName="pages/board.js" />
+    <EmbeddedResource Include="$(DgPagesDist)/secret.js" LogicalName="pages/secret.js" />
   </ItemGroup>
   <Target Name="RequireDaemonSchemaSnapshot" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(DaemonSchemaSnapshot)')" Text="pkg/common/data/daemon-schema-v16.sql is missing; run bun scripts/daemon-schema-snapshot.ts" />
+  </Target>
+  <Target Name="CheckPagesDist" BeforeTargets="PrepareForBuild">
+    <Error
+      Condition="!Exists('$(DgPagesDist)/chat.html') Or !Exists('$(DgPagesDist)/board.html') Or !Exists('$(DgPagesDist)/secret.html') Or !Exists('$(DgPagesDist)/chat.js') Or !Exists('$(DgPagesDist)/board.js') Or !Exists('$(DgPagesDist)/secret.js')"
+      Text="pkg/pages/dist is missing. Run bun pkg/pages/build.ts from the repo root."
+    />
   </Target>
   <Target Name="WriteDaemonBuild" BeforeTargets="CoreCompile">
     <PropertyGroup>

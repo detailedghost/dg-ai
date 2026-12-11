@@ -1,0 +1,35 @@
+using System.Security.Cryptography;
+using Dg.Core.Credentials;
+using Dg.Core.Daemon;
+using Dg.Core.Paths;
+using Dg.Daemon.Config;
+using Dg.Daemon.State;
+
+namespace Dg.Daemon.Runtime;
+
+public sealed class FactSources(DgPaths paths)
+{
+    private const int IdBytes = 16;
+    private const int TokenBytes = 32;
+    private const int CodeBytes = 24;
+    private const int NameDraws = 40;
+
+    public Secret? OwnerToken => Dg.Core.Daemon.OwnerToken.Read(paths) is { } token ? new Secret(token) : null;
+
+    public string? PinnedOrigin => OriginPin.Get(paths.DaemonConfigPath);
+
+    public RandomBlock NewRandomBlock()
+    {
+        var draws = new double[NameDraws];
+        Span<byte> bytes = stackalloc byte[NameDraws * sizeof(ulong)];
+        RandomNumberGenerator.Fill(bytes);
+        for (var i = 0; i < draws.Length; i++)
+            draws[i] = (BitConverter.ToUInt64(bytes.Slice(i * sizeof(ulong), sizeof(ulong))) >> 11) * (1.0 / (1UL << 53));
+        return new RandomBlock(
+            RandomNumberGenerator.GetBytes(IdBytes),
+            RandomNumberGenerator.GetBytes(TokenBytes),
+            RandomNumberGenerator.GetBytes(CodeBytes),
+            draws
+        );
+    }
+}

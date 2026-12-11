@@ -1,0 +1,632 @@
+{
+	"scenarios": [
+		{
+			"name": "sessions-clear-owner",
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "start-b",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idB": "/sessionId",
+						"tokenB": "/token"
+					}
+				},
+				{
+					"name": "clear-owner",
+					"request": {
+						"method": "POST",
+						"path": "/sessions/clear",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"closed": [
+									"@@var:idA@@",
+									"@@var:idB@@"
+								]
+							}
+						}
+					}
+				},
+				{
+					"name": "list-after",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@"
+						}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"sessions": []
+							}
+						}
+					}
+				},
+				{
+					"name": "clear-no-credential",
+					"request": {
+						"method": "POST",
+						"path": "/sessions/clear",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "sessions-clear-pinned-origin",
+			"config": {
+				"pinnedOrigin": "@@extension-origin@@"
+			},
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "clear-other-origin",
+					"request": {
+						"method": "POST",
+						"path": "/sessions/clear",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "moz-extension://other"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: Origin does not match a pinned extension origin"
+						}
+					}
+				},
+				{
+					"name": "clear-pinned-origin",
+					"request": {
+						"method": "POST",
+						"path": "/sessions/clear",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "@@extension-origin@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"closed": [
+									"@@var:idA@@"
+								]
+							}
+						}
+					}
+				},
+				{
+					"name": "clear-owner-and-origin",
+					"request": {
+						"method": "POST",
+						"path": "/sessions/clear",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json",
+							"Origin": "@@extension-origin@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"closed": []
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "sessions-clear-unpinned",
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "clear-origin-unpinned",
+					"request": {
+						"method": "POST",
+						"path": "/sessions/clear",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "@@extension-origin@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: no authenticated extension origin is pinned"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "sessions-local",
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "start-b",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idB": "/sessionId",
+						"tokenB": "/token"
+					}
+				},
+				{
+					"name": "list",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@"
+						}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"sessions": [
+									{
+										"sessionId": "@@var:idA@@",
+										"cwd": "@@cwd@@",
+										"agentIdentity": "agent",
+										"friendlyName": "@@friendly-name@@"
+									},
+									{
+										"sessionId": "@@var:idB@@",
+										"cwd": "@@cwd@@",
+										"agentIdentity": "agent",
+										"friendlyName": "@@friendly-name@@"
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"name": "named",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"query": "session=@@var:idA@@",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@"
+						}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"sessions": [
+									{
+										"sessionId": "@@var:idA@@",
+										"token": "@@var:tokenA@@",
+										"cwd": "@@cwd@@",
+										"agentIdentity": "agent",
+										"friendlyName": "@@friendly-name@@"
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"name": "unknown",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"query": "session=nope",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@"
+						}
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "empty-name",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"query": "session=",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@"
+						}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"sessions": [
+									{
+										"sessionId": "@@var:idA@@",
+										"cwd": "@@cwd@@",
+										"agentIdentity": "agent",
+										"friendlyName": "@@friendly-name@@"
+									},
+									{
+										"sessionId": "@@var:idB@@",
+										"cwd": "@@cwd@@",
+										"agentIdentity": "agent",
+										"friendlyName": "@@friendly-name@@"
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"name": "with-origin",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Origin": "https://evil.example"
+						}
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: /sessions/local is loopback-only"
+						}
+					}
+				},
+				{
+					"name": "no-owner",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"headers": {}
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "wrong-owner",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"headers": {
+							"X-Dg-Owner-Token": "wrong-owner-token"
+						}
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				}
+			]
+		}
+	]
+}

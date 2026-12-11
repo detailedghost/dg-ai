@@ -1,5 +1,6 @@
 using Dg.Daemon.Host;
 using Dg.Daemon.Http;
+using Dg.Daemon.Sessions;
 using Dg.Daemon.State;
 
 namespace Dg.Daemon.Runtime;
@@ -48,10 +49,22 @@ public sealed class TurnEngine(DaemonState initial, Reducer reduce, ITurnPorts p
             return;
         }
         Volatile.Write(ref _state, result.State);
-        foreach (var effect in result.Effects)
+        foreach (var listed in result.Effects)
         {
             if (_cut)
                 return;
+            var effect = listed;
+            if (effect is IGuardedEffect guarded)
+            {
+                if (!guarded.Holds(_state))
+                    continue;
+                if (guarded.Message is { } step)
+                {
+                    Step(step, depth + 1);
+                    continue;
+                }
+                effect = guarded.Effect!;
+            }
             Apply(effect, depth);
         }
     }
@@ -101,6 +114,7 @@ public sealed class TurnEngine(DaemonState initial, Reducer reduce, ITurnPorts p
         {
             HttpRequestReceived received => received.RequestId,
             HttpBodyRead read => read.RequestId,
+            CwdResolved resolved => resolved.RequestId,
             EffectFailed { Effect: ReadBody read } => read.RequestId,
             _ => 0,
         };

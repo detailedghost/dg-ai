@@ -41,6 +41,8 @@ function fail(detail: string): never {
 if (process.platform === "win32") fail("native-daemon-parity runs on Linux and macOS only");
 const DG = resolve(values.dg ?? process.env.DG_DAEMON_TEST_BIN ?? join(ROOT, "native", "publish", "linux-x64", "dg"));
 if (!existsSync(DG)) fail(`the native dg ${DG} does not exist`);
+const PAGES = Bun.spawnSync([process.execPath, join(ROOT, "pkg", "pages", "build.ts")], { cwd: ROOT, stdout: "inherit", stderr: "inherit" });
+if (PAGES.exitCode !== 0) fail("bun pkg/pages/build.ts failed");
 const JOBS = Number(values.jobs);
 if (!Number.isInteger(JOBS) || JOBS < 1) fail(`--jobs must be a whole number of 1 or more, got "${values.jobs}"`);
 

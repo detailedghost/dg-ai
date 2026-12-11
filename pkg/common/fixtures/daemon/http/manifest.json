@@ -1,0 +1,67 @@
+{
+	"listedHeaders": [
+		"content-type",
+		"x-content-type-options",
+		"x-frame-options",
+		"cache-control",
+		"content-security-policy"
+	],
+	"required": [
+		"start-ok",
+		"start-parser-texts",
+		"start-capacity-429",
+		"start-owner-before-capacity",
+		"attach-branches",
+		"attach-limiter",
+		"chat-code-bearer",
+		"chat-code-owner",
+		"chat-exchange-limiter",
+		"page-codes-cap-17",
+		"sessions-clear-owner",
+		"sessions-clear-pinned-origin",
+		"sessions-clear-unpinned",
+		"sessions-local",
+		"guards-host",
+		"guards-owner",
+		"local-pages",
+		"not-found",
+		"pair-404",
+		"status-ok"
+	],
+	"files": {
+		"start": [
+			"start-ok",
+			"start-parser-texts",
+			"start-capacity-429",
+			"start-owner-before-capacity"
+		],
+		"attach": [
+			"attach-branches",
+			"attach-limiter"
+		],
+		"chat-code": [
+			"chat-code-bearer",
+			"chat-code-owner",
+			"chat-exchange-limiter",
+			"page-codes-cap-17"
+		],
+		"sessions": [
+			"sessions-clear-owner",
+			"sessions-clear-pinned-origin",
+			"sessions-clear-unpinned",
+			"sessions-local"
+		],
+		"guards": [
+			"guards-host",
+			"guards-owner"
+		],
+		"pages": [
+			"local-pages"
+		],
+		"routes": [
+			"not-found",
+			"pair-404",
+			"status-ok"
+		]
+	}
+}

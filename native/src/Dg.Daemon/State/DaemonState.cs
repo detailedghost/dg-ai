@@ -1,6 +1,7 @@
 using Dg.Daemon.Http;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Serve;
+using Dg.Daemon.Sessions;
 
 namespace Dg.Daemon.State;
 
@@ -22,6 +23,7 @@ public sealed record DaemonState
     public required DaemonIdentity Identity { get; init; }
     public required ShutdownState Shutdown { get; init; }
     public required HttpState Http { get; init; }
+    public SessionsState Sessions { get; init; } = SessionsState.Empty;
 
     public static DaemonState Start(DaemonIdentity identity) =>
         new()

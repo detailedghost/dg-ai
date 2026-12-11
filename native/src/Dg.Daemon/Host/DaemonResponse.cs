@@ -8,6 +8,8 @@ public sealed record DaemonResponse(int Status, string ContentType, ReadOnlyMemo
 
     public bool NoSniff { get; init; }
 
+    public IReadOnlyList<KeyValuePair<string, string>> Headers { get; init; } = [];
+
     public static DaemonResponse Empty(int status) => new(status, "", ReadOnlyMemory<byte>.Empty);
 
     public static DaemonResponse Text(int status, string text) =>

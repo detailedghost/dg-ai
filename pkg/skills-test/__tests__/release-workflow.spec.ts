@@ -1027,6 +1027,19 @@ describe("the release builds the C# front door on six native runners", () => {
 		expect(runs.findIndex((run) => run.includes("bun scripts/native-completion.ts"))).toBeLessThan(publishAt);
 	});
 
+	test("it builds the page files after the Bun install and before the front door is published", () => {
+		const runs = frontSteps.map((s) => s.run ?? "");
+		const installAt = runs.findIndex((run) => run.includes("bun install"));
+		const pagesAt = runs.findIndex((run) => run.includes("bun pkg/pages/build.ts"));
+		const publishAt = runs.findIndex((run) => /dotnet publish/.test(run));
+
+		expect(pagesAt).toBeGreaterThan(-1);
+		expect(installAt).toBeGreaterThan(-1);
+		expect(pagesAt).toBeGreaterThan(installAt);
+		expect(pagesAt).toBeLessThan(publishAt);
+		expect(runs.filter((run) => run.includes("bun pkg/pages/build.ts"))).toHaveLength(1);
+	});
+
 	test("it names the asset dg-front-<rid>, runs it, and fails unless --version prints the release version", () => {
 		const check = frontSteps.find((s) => /--version/.test(s.run ?? ""));
 

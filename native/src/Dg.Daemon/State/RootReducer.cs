@@ -1,5 +1,6 @@
 using Dg.Daemon.Http;
 using Dg.Daemon.Serve;
+using Dg.Daemon.Sessions;
 
 namespace Dg.Daemon.State;
 
@@ -7,6 +8,7 @@ public static class RootReducer
 {
     public static IReadOnlyList<AreaReducer> Areas { get; } =
         [
+            new("Sessions", SessionsReducer.Handles, SessionsReducer.Reduce),
             new("Serve", ServeReducer.Handles, ServeReducer.Reduce),
             new("Http", HttpReducer.Handles, HttpReducer.Reduce),
         ];

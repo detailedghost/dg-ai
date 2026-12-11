@@ -11,6 +11,7 @@ using Dg.Daemon.Host;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
 using Dg.Daemon.Runtime;
+using Dg.Daemon.Sessions;
 using Dg.Daemon.State;
 using Dg.Daemon.Store;
 using Dg.Daemon.Wire;
@@ -182,12 +183,16 @@ public static class DaemonServe
         var control = new ServeControl();
         var bridge = new HttpBridge();
         var interpreters = InterpreterRegistry.Create(
-            new InterpreterContext(time, logger, paths.PidPath, bridge, new SendFrameInterpreter(), control, store)
+            new InterpreterContext(time, logger, paths.PidPath, paths.SessionsDir, bridge, new SendFrameInterpreter(), control, store)
             {
                 ActiveDaemonPath = ActiveDaemonPathFor(options),
             }
         );
-        var runtime = new DaemonRuntime(DaemonState.Start(identity), RootReducer.Reduce, interpreters, time, logger);
+        var initial = DaemonState.Start(identity) with
+        {
+            Sessions = SessionsState.Empty with { Config = SessionConfig.FromEnv(options.Env) },
+        };
+        var runtime = new DaemonRuntime(initial, RootReducer.Reduce, interpreters, time, logger, new FactSources(paths));
         bridge.Attach(runtime);
         using var hostStop = new CancellationTokenSource();
         control.Attach(runtime, hostStop);
@@ -205,6 +210,7 @@ public static class DaemonServe
         try
         {
             var running = runtime.RunAsync(CancellationToken.None);
+            runtime.Post(store.Run(new LoadSessions(), runtime) ?? throw new InvalidOperationException("the session load gave no result"));
             runtime.Post(new Started());
             var serving = ObserveHostAsync(host, bridge, hostStop, runtime, control, logger);
             await running.ConfigureAwait(false);

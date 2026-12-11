@@ -7,6 +7,14 @@ public enum RouteId
 {
     Health,
     Status,
+    Page,
+    Start,
+    Attach,
+    ChatCode,
+    ChatExchange,
+    SessionsClear,
+    SessionsLocal,
+    Reserved,
 }
 
 public sealed record HttpRoute(
@@ -15,7 +23,11 @@ public sealed record HttpRoute(
     string Path,
     bool BeforeHostGuard = false,
     long? BodyCap = null,
-    bool NeedsLastError = false
+    bool NeedsLastError = false,
+    bool NeedsOwner = false,
+    bool NeedsPinned = false,
+    bool NeedsRandom = false,
+    bool Prefix = false
 );
 
 public static class HttpRoutes
@@ -27,18 +39,47 @@ public static class HttpRoutes
             new(RouteId.Health, null, ChatFormat.HealthPath, BeforeHostGuard: true),
             new(RouteId.Health, null, ChatFormat.LegacyHealthPath, BeforeHostGuard: true),
             new(RouteId.Status, "GET", ChatFormat.StatusPath, NeedsLastError: true),
+            new(RouteId.Page, "GET", "/chat"),
+            new(RouteId.Page, "GET", "/board"),
+            new(RouteId.Page, "GET", "/secret"),
+            new(RouteId.Page, "GET", "/chat.js"),
+            new(RouteId.Page, "GET", "/board.js"),
+            new(RouteId.Page, "GET", "/secret.js"),
+            new(RouteId.Start, "POST", ChatFormat.StartPath, BodyCap: JsonBodyCap, NeedsOwner: true),
+            new(RouteId.Attach, "POST", SessionConnect.AttachPath, BodyCap: JsonBodyCap),
+            new(RouteId.ChatCode, "POST", SessionConnect.CodePath, BodyCap: JsonBodyCap, NeedsOwner: true, NeedsPinned: true, NeedsRandom: true),
+            new(RouteId.ChatExchange, "POST", SessionConnect.ExchangePath, BodyCap: JsonBodyCap),
+            new(RouteId.Reserved, null, "/secret-intake"),
+            new(RouteId.SessionsClear, "POST", SessionConnect.SessionsClearPath, NeedsOwner: true, NeedsPinned: true),
+            new(RouteId.SessionsLocal, "GET", SessionConnect.SessionsLocalPath, NeedsOwner: true),
+            new(RouteId.Reserved, null, ChatFormat.WsPath),
+            new(RouteId.Reserved, null, ChatFormat.CliPath),
+            new(RouteId.Reserved, null, ChatFormat.AssetsPath),
+            new(RouteId.Reserved, null, ChatFormat.AssetsPath, Prefix: true),
+            new(RouteId.Reserved, null, "/overwatch"),
+            new(RouteId.Reserved, null, "/overwatch/action"),
+            new(RouteId.Reserved, null, ChatFormat.ServiceApiCredentialsPath),
+            new(RouteId.Reserved, null, ChatFormat.JobsPath),
+            new(RouteId.Reserved, null, ChatFormat.JobsPath, Prefix: true),
         ];
 
     public static HttpRoute? Find(IReadOnlyList<HttpRoute> table, DaemonRequest head)
     {
         foreach (var route in table)
         {
-            if (
-                string.Equals(route.Path, head.Path, StringComparison.Ordinal)
-                && (route.Method is null || string.Equals(route.Method, head.Method, StringComparison.Ordinal))
-            )
+            if (Matches(route, head))
                 return route;
         }
         return null;
     }
+
+    private static bool Matches(HttpRoute route, DaemonRequest head) =>
+        (route.Method is null || string.Equals(route.Method, head.Method, StringComparison.Ordinal))
+        && (
+            route.Prefix
+                ? head.Path.Length > route.Path.Length
+                    && head.Path[route.Path.Length] == '/'
+                    && head.Path.StartsWith(route.Path, StringComparison.Ordinal)
+                : string.Equals(route.Path, head.Path, StringComparison.Ordinal)
+        );
 }

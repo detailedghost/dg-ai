@@ -1,0 +1,470 @@
+{
+	"scenarios": [
+		{
+			"name": "attach-branches",
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "start-b",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idB": "/sessionId",
+						"tokenB": "/token"
+					}
+				},
+				{
+					"name": "no-authorization",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: attach requires a local page"
+						}
+					}
+				},
+				{
+					"name": "bearer-no-origin",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "bearer-foreign-origin",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Authorization": "Bearer @@var:tokenA@@",
+							"Origin": "https://evil.example"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: attach requires a local page"
+						}
+					}
+				},
+				{
+					"name": "local-no-session",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "Choose a session to attach."
+						}
+					}
+				},
+				{
+					"name": "target-idle",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{\"sessionId\":\"@@var:idB@@\"}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "That session is not active."
+						}
+					}
+				},
+				{
+					"name": "body-not-json",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{"
+					},
+					"response": {
+						"status": 400,
+						"compare": "status",
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "JSON Parse error: Expected '}'"
+						}
+					}
+				},
+				{
+					"name": "target-cli-attached",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{\"sessionId\":\"@@var:idB@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"sessions": [
+									{
+										"port": "@@port@@",
+										"sessionId": "@@var:idB@@",
+										"token": "@@var:tokenB@@",
+										"agentIdentity": "agent",
+										"friendlyName": "@@friendly-name@@"
+									}
+								]
+							}
+						}
+					},
+					"cliAttach": "idB"
+				},
+				{
+					"name": "target-is-caller",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "That session is not active."
+						}
+					}
+				},
+				{
+					"name": "target-unknown",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{\"sessionId\":\"unknown\"}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "That session is not active."
+						}
+					}
+				},
+				{
+					"name": "intent-detach",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{\"intent\":\"detach\"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "attach request.intent must be \"attach\""
+						}
+					}
+				},
+				{
+					"name": "stale-token",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer stale-token-value"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 403,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "attach-limiter",
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "thirty-answers",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{}",
+						"times": 30
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "Choose a session to attach."
+						}
+					}
+				},
+				{
+					"name": "thirty-first-refused",
+					"request": {
+						"method": "POST",
+						"path": "/attach",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 429,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "too many attach requests"
+						}
+					}
+				}
+			]
+		}
+	]
+}

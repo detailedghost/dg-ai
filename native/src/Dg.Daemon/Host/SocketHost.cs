@@ -327,6 +327,8 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
             head.Append("Content-Type: ").Append(response.ContentType).Append("\r\n");
         if (response.NoSniff)
             head.Append("X-Content-Type-Options: nosniff\r\n");
+        foreach (var (name, value) in response.Headers)
+            head.Append(name).Append(": ").Append(value).Append("\r\n");
         if (response.Status != 204)
             head.Append("Content-Length: ").Append(response.Body.Length).Append("\r\n");
         head.Append("\r\n");
@@ -343,8 +345,12 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
             200 => "OK",
             204 => "No Content",
             400 => "Bad Request",
+            401 => "Unauthorized",
+            403 => "Forbidden",
             404 => "Not Found",
             413 => "Payload Too Large",
+            415 => "Unsupported Media Type",
+            429 => "Too Many Requests",
             431 => "Request Header Fields Too Large",
             _ => "Internal Server Error",
         };

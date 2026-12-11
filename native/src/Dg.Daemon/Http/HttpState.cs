@@ -3,7 +3,15 @@ using Dg.Daemon.Host;
 
 namespace Dg.Daemon.Http;
 
-public sealed record PendingRequest(long RequestId, string Route, long Cap, DaemonRequest Head);
+public sealed record PendingStart(string Cwd, string Role, string? Workset, string AgentIdentity)
+{
+    public string? SessionId { get; init; }
+}
+
+public sealed record PendingRequest(long RequestId, string Route, long Cap, DaemonRequest Head)
+{
+    public PendingStart? Start { get; init; }
+}
 
 public sealed record HttpState
 {
@@ -11,6 +19,12 @@ public sealed record HttpState
 
     public IReadOnlyDictionary<long, PendingRequest> Pending { get; init; } =
         new ReadOnlyDictionary<long, PendingRequest>(new Dictionary<long, PendingRequest>());
+
+    public PageCodes Codes { get; init; } = PageCodes.Empty;
+
+    public AttachLimiter AttachLimiter { get; init; } = AttachLimiter.Empty;
+
+    public AttachLimiter ExchangeLimiter { get; init; } = AttachLimiter.Empty;
 
     public HttpState With(PendingRequest request)
     {
@@ -25,5 +39,15 @@ public sealed record HttpState
         var next = new Dictionary<long, PendingRequest>(Pending);
         next.Remove(requestId);
         return this with { Pending = new ReadOnlyDictionary<long, PendingRequest>(next) };
+    }
+
+    public PendingRequest? FindStart(string sessionId)
+    {
+        foreach (var pending in Pending.Values)
+        {
+            if (pending.Start?.SessionId == sessionId)
+                return pending;
+        }
+        return null;
     }
 }

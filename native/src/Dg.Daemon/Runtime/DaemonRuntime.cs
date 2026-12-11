@@ -13,13 +13,15 @@ public sealed class DaemonRuntime : IMessagePoster, ITurnPorts
     private readonly IReadOnlyList<IEffectInterpreter> _interpreters;
     private readonly TimeProvider _time;
     private readonly DaemonLogger _logger;
+    private readonly FactSources? _sources;
 
     public DaemonRuntime(
         DaemonState initial,
         Reducer reducer,
         IReadOnlyList<IEffectInterpreter> interpreters,
         TimeProvider time,
-        DaemonLogger logger
+        DaemonLogger logger,
+        FactSources? sources = null
     )
     {
         ArgumentNullException.ThrowIfNull(initial);
@@ -31,6 +33,7 @@ public sealed class DaemonRuntime : IMessagePoster, ITurnPorts
         _interpreters = interpreters;
         _time = time;
         _logger = logger;
+        _sources = sources;
     }
 
     public DaemonState State => _engine.State;
@@ -50,7 +53,7 @@ public sealed class DaemonRuntime : IMessagePoster, ITurnPorts
     }
 
     MessageFacts ITurnPorts.FactsFor(IDaemonMessage message) =>
-        MessageFactsTable.For(message, _time.GetUtcNow(), _logger);
+        MessageFactsTable.For(message, _time.GetUtcNow(), _logger, _sources);
 
     IDaemonMessage? ITurnPorts.Execute(IDaemonEffect effect)
     {

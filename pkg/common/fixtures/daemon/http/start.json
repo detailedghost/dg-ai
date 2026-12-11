@@ -1,0 +1,649 @@
+{
+	"scenarios": [
+		{
+			"name": "start-ok",
+			"steps": [
+				{
+					"name": "start",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\",\"role\":\"orchestrator\",\"workset\":\" w1 \",\"agentIdentity\":\" claude \"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "claude",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "list-local",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@"
+						}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"sessions": [
+									{
+										"sessionId": "@@var:idA@@",
+										"cwd": "@@cwd@@",
+										"agentIdentity": "claude",
+										"friendlyName": "@@friendly-name@@"
+									}
+								]
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "start-parser-texts",
+			"steps": [
+				{
+					"name": "origin-header",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json",
+							"Origin": "https://evil.example"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: /start accepts only local CLI callers"
+						}
+					}
+				},
+				{
+					"name": "no-owner-token",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "wrong-owner-token",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "not-the-owner-token",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "no-content-type",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 415,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "Content-Type must be application/json"
+						}
+					}
+				},
+				{
+					"name": "text-content-type",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "text/plain"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 415,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "Content-Type must be application/json"
+						}
+					}
+				},
+				{
+					"name": "body-open-brace",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "invalid JSON body"
+						}
+					}
+				},
+				{
+					"name": "body-null",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "null"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "body must be an object"
+						}
+					}
+				},
+				{
+					"name": "body-number",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "7"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "body must be an object"
+						}
+					}
+				},
+				{
+					"name": "body-empty-object",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "cwd is required"
+						}
+					}
+				},
+				{
+					"name": "cwd-blank",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"   \"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "cwd is required"
+						}
+					}
+				},
+				{
+					"name": "cwd-number",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":5}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "cwd is required"
+						}
+					}
+				},
+				{
+					"name": "body-array",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "[]"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "cwd is required"
+						}
+					}
+				},
+				{
+					"name": "cwd-missing",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd-missing@@\"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "cwd does not resolve: @@cwd-missing@@"
+						}
+					}
+				},
+				{
+					"name": "role-and-identity-defaults",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\",\"role\":\"nonsense\",\"agentIdentity\":\"  \"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "start-capacity-429",
+			"env": {
+				"DG_MAX_SESSIONS": "2"
+			},
+			"steps": [
+				{
+					"name": "first",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					}
+				},
+				{
+					"name": "second",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					}
+				},
+				{
+					"name": "third-refused",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 429,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: daemon already holds the maximum of 2 active sessions"
+						}
+					}
+				},
+				{
+					"name": "fourth-refused",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 429,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: daemon already holds the maximum of 2 active sessions"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "start-owner-before-capacity",
+			"env": {
+				"DG_MAX_SESSIONS": "1"
+			},
+			"steps": [
+				{
+					"name": "first",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					}
+				},
+				{
+					"name": "no-owner-at-capacity",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "owner-at-capacity",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 429,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: daemon already holds the maximum of 1 active sessions"
+						}
+					}
+				}
+			]
+		}
+	]
+}

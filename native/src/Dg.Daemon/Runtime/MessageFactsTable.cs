@@ -1,22 +1,32 @@
 using Dg.Core.Redact;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
+using Dg.Daemon.Sessions;
 using Dg.Daemon.State;
+using Dg.Daemon.Store;
 
 namespace Dg.Daemon.Runtime;
 
 public static class MessageFactsTable
 {
-    public static MessageFacts For(IDaemonMessage message, DateTimeOffset now, DaemonLogger logger) =>
-        message switch
+    public static MessageFacts For(IDaemonMessage message, DateTimeOffset now, DaemonLogger logger, FactSources? sources = null)
+    {
+        var facts = new MessageFacts(now);
+        switch (message)
         {
-            HttpRequestReceived received when NeedsLastError(received) => new MessageFacts(now)
-            {
-                LastError = logger.LastError is { } raw ? Redaction.Text(raw) : null,
-            },
-            _ => new MessageFacts(now),
-        };
-
-    private static bool NeedsLastError(HttpRequestReceived received) =>
-        HttpRoutes.Find(HttpRoutes.Table, received.Head) is { NeedsLastError: true };
+            case HttpRequestReceived received when HttpRoutes.Find(HttpRoutes.Table, received.Head) is { } route:
+                facts = facts with
+                {
+                    LastError = route.NeedsLastError && logger.LastError is { } raw ? Redaction.Text(raw) : null,
+                    OwnerToken = route.NeedsOwner ? sources?.OwnerToken : null,
+                    PinnedOrigin = route.NeedsPinned ? sources?.PinnedOrigin : null,
+                    Random = route.NeedsRandom ? sources?.NewRandomBlock() : null,
+                };
+                break;
+            case HttpBodyRead or CwdResolved or SessionsLoaded:
+                facts = facts with { Random = sources?.NewRandomBlock() };
+                break;
+        }
+        return facts;
+    }
 }

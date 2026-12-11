@@ -68,9 +68,9 @@ public sealed partial class RootReducerTests
     private static AreaReducer Skipped() => Area("skipped", _ => false, 1000, "never");
 
     [Fact]
-    public void Areas_ProductionList_IsServeThenHttpInThatOrder()
+    public void Areas_ProductionList_IsSessionsThenServeThenHttpInThatOrder()
     {
-        Assert.Equal(["Serve", "Http"], RootReducer.Areas.Select(area => area.Name).ToList());
+        Assert.Equal(["Sessions", "Serve", "Http"], RootReducer.Areas.Select(area => area.Name).ToList());
     }
 
     [Fact]

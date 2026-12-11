@@ -2,6 +2,7 @@ using Dg.Daemon.Gate;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
 using Dg.Daemon.Serve;
+using Dg.Daemon.Sessions;
 using Dg.Daemon.Store;
 
 namespace Dg.Daemon.Runtime;
@@ -10,6 +11,7 @@ public sealed record InterpreterContext(
     TimeProvider Time,
     DaemonLogger Logger,
     string PidPath,
+    string SessionsDir,
     HttpBridge Http,
     SendFrameInterpreter Sends,
     ServeControl Control,
@@ -30,5 +32,6 @@ public static class InterpreterRegistry
             new ServeInterpreter(context.PidPath, context.Control),
             new ActiveDaemonInterpreter(context.ActiveDaemonPath, context.Time),
             context.Store,
+            new SessionsInterpreter(context.SessionsDir),
         ];
 }

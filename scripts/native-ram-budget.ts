@@ -192,6 +192,8 @@ if (import.meta.main) {
 	if (!Number.isInteger(runs) || runs < 1) usageError(`--runs must be a whole number of 1 or more, got "${values.runs}"`);
 	const bin = resolve(values.dg);
 	if (!existsSync(bin)) usageError(`${bin} does not exist`);
+	const pages = spawnSync(process.execPath, [join(ROOT, "pkg", "pages", "build.ts")], { cwd: ROOT, stdio: "inherit" });
+	if (pages.status !== 0) usageError("bun pkg/pages/build.ts failed");
 
 	const budgetPath = values.budgets ?? join(ROOT, "native", "budgets", `native-ram-${values.rid}.json`);
 	const gating = values.gate && process.platform === "linux";

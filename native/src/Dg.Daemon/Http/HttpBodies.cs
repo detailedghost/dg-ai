@@ -1,6 +1,10 @@
 using System.Buffers;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Dg.Core.Credentials;
 using Dg.Core.Json;
 using Dg.Daemon.Host;
+using Dg.Daemon.Sessions;
 using Dg.Daemon.State;
 using Dg.Daemon.Wire;
 
@@ -27,7 +31,7 @@ public static class HttpBodies
         return DaemonResponse.Json(buffer.WrittenMemory.ToArray());
     }
 
-    public static DaemonResponse Status(DaemonIdentity identity, MessageFacts facts)
+    public static DaemonResponse Status(DaemonIdentity identity, MessageFacts facts, int sessionCount = 0)
     {
         var buffer = new ArrayBufferWriter<byte>();
         var writer = new JsJsonWriter(buffer);
@@ -50,7 +54,7 @@ public static class HttpBodies
         writer.PropertyName("wslNetworkingMode");
         writer.String(identity.WslNetworkingMode);
         writer.PropertyName("sessionCount");
-        writer.Number(0);
+        writer.Number(sessionCount);
         writer.PropertyName("versions");
         writer.BeginObject();
         writer.PropertyName("package");
@@ -65,4 +69,45 @@ public static class HttpBodies
         writer.EndObject();
         return DaemonResponse.Json(buffer.WrittenMemory.ToArray());
     }
+
+    public static DaemonResponse Started(SessionRecord record, int port) =>
+        Reply(
+            new StartedReply(port, record.SessionId, record.Token, record.AgentIdentity, record.FriendlyName, false),
+            HttpJsonContext.Default.StartedReply,
+            []
+        );
+
+    public static DaemonResponse Attached(SessionRecord record, int port) =>
+        Reply(
+            new AttachedReply([new AttachedSession(port, record.SessionId, record.Token, record.AgentIdentity, record.FriendlyName)]),
+            HttpJsonContext.Default.AttachedReply,
+            []
+        );
+
+    public static DaemonResponse Exchanged(SessionRecord record, int port) =>
+        Reply(
+            new ExchangedReply(port, record.SessionId, record.Token, record.AgentIdentity, record.FriendlyName),
+            HttpJsonContext.Default.ExchangedReply,
+            HttpAnswers.NoStoreHeader
+        );
+
+    public static DaemonResponse Code(string code) =>
+        Reply(new CodeReply(new Secret(code)), HttpJsonContext.Default.CodeReply, HttpAnswers.NoStoreHeader);
+
+    public static DaemonResponse Closed(IReadOnlyList<string> sessionIds) =>
+        Reply(new ClosedReply(sessionIds), HttpJsonContext.Default.ClosedReply, []);
+
+    public static DaemonResponse LocalSessionList(IReadOnlyList<ProjectedLocalSession> sessions)
+    {
+        var items = new List<LocalSessionItem>(sessions.Count);
+        foreach (var session in sessions)
+            items.Add(new LocalSessionItem(session.SessionId, session.Token, session.Cwd, session.AgentIdentity, session.FriendlyName));
+        return Reply(new LocalSessionsReply(items), HttpJsonContext.Default.LocalSessionsReply, []);
+    }
+
+    private static DaemonResponse Reply<T>(
+        T reply,
+        JsonTypeInfo<T> info,
+        IReadOnlyList<KeyValuePair<string, string>> headers
+    ) => DaemonResponse.Json(JsonSerializer.SerializeToUtf8Bytes(reply, info)) with { Headers = headers };
 }

@@ -1,0 +1,153 @@
+{
+	"scenarios": [
+		{
+			"name": "local-pages",
+			"steps": [
+				{
+					"name": "get-chat",
+					"request": {
+						"method": "GET",
+						"path": "/chat",
+						"headers": {}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "text/html; charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": "DENY",
+							"cache-control": "no-store",
+							"content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self' ws://127.0.0.1:@@port@@; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"
+						},
+						"body": {
+							"file": "chat.html"
+						}
+					}
+				},
+				{
+					"name": "get-board",
+					"request": {
+						"method": "GET",
+						"path": "/board",
+						"headers": {}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "text/html; charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": "DENY",
+							"cache-control": "no-store",
+							"content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self' ws://127.0.0.1:@@port@@; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"
+						},
+						"body": {
+							"file": "board.html"
+						}
+					}
+				},
+				{
+					"name": "get-secret",
+					"request": {
+						"method": "GET",
+						"path": "/secret",
+						"headers": {}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "text/html; charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": "DENY",
+							"cache-control": "no-store",
+							"content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self' ws://127.0.0.1:@@port@@; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"
+						},
+						"body": {
+							"file": "secret.html"
+						}
+					}
+				},
+				{
+					"name": "get-chat-js",
+					"request": {
+						"method": "GET",
+						"path": "/chat.js",
+						"headers": {}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "text/javascript; charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": "DENY",
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"file": "chat.js"
+						}
+					}
+				},
+				{
+					"name": "get-board-js",
+					"request": {
+						"method": "GET",
+						"path": "/board.js",
+						"headers": {}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "text/javascript; charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": "DENY",
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"file": "board.js"
+						}
+					}
+				},
+				{
+					"name": "get-secret-js",
+					"request": {
+						"method": "GET",
+						"path": "/secret.js",
+						"headers": {}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "text/javascript; charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": "DENY",
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"file": "secret.js"
+						}
+					}
+				},
+				{
+					"name": "post-chat",
+					"request": {
+						"method": "POST",
+						"path": "/chat",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				}
+			]
+		}
+	]
+}

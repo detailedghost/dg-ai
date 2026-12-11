@@ -4,7 +4,11 @@
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
 		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
+		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
+		"pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
+		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
 		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
+		"pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
 		"pkg/dg-daemon/__tests__/store/claim-recovery.spec.ts",
 		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
 	],
@@ -268,12 +272,6 @@
 			"reason": "needs the agent message store and the /cli recv path"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
-			"kind": "pending-slice",
-			"slice": 7,
-			"reason": "needs session registration and POST /chat/code"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
 			"kind": "pending-slice",
 			"slice": 9,
@@ -331,12 +329,6 @@
 			"kind": "pending-slice",
 			"slice": 14,
 			"reason": "needs the page shells, inbox, /ws and the asset directory config"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
-			"kind": "pending-slice",
-			"slice": 7,
-			"reason": "its POST /start case needs session registration"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/outside-service.spec.ts",
@@ -429,12 +421,6 @@
 			"reason": "needs /ws adopt and /cli session-create frames"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
-			"kind": "pending-slice",
-			"slice": 7,
-			"reason": "needs session registration and the session cap"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
 			"kind": "pending-slice",
 			"slice": 8,
@@ -495,8 +481,8 @@
 		{
 			"path": "pkg/dg-daemon/__tests__/session/restart.spec.ts",
 			"kind": "pending-slice",
-			"slice": 7,
-			"reason": "needs session registration and the restart path"
+			"slice": 9,
+			"reason": "its CLI presence half needs the /cli socket"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/session/session-ttl.spec.ts",
