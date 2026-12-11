@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 0
+current_slice: 1
 pr_strategy: single
 slices:
   - id: 1
@@ -218,6 +218,13 @@ slices:
       qa: [dg:qa-devops]
 execution:
   profile: balance
+permissions:
+  run_commands: true
+  git_push: true
+  gh_pr_create: true
+  slice_commits: true
+  housekeeping_commit: true
+  auto_cleanup_worktree: false
 ---
 
 # C# stage 2, part 2: the daemon in C#
@@ -254,55 +261,55 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 1 — spike-measure
 
 #### Engineering
-- [ ] Create native/src/Dg.Daemon and native/tests/Dg.Daemon.Tests, add both to native/Dg.slnx, and reference Dg.Daemon from Dg.Cli.csproj
-- [ ] Define the host seam in Dg.Daemon/Host: IHttpHost (bind 127.0.0.1:<port>, stop), DaemonRequest and DaemonResponse records, IDaemonSocket (send text, close with code and reason, receive)
+- [x] Create native/src/Dg.Daemon and native/tests/Dg.Daemon.Tests, add both to native/Dg.slnx, and reference Dg.Daemon from Dg.Cli.csproj
+- [x] Define the host seam in Dg.Daemon/Host: IHttpHost (bind 127.0.0.1:<port>, stop), DaemonRequest and DaemonResponse records, IDaemonSocket (send text, close with code and reason, receive)
 - [ ] Implement HttpListenerHost behind IHttpHost
-- [ ] Add DaemonCommands.Create to CompositionRoot.Commands; register `daemon serve`, which returns ExitCodes.NotNative unless DG_DAEMON_NATIVE is `1`
-- [ ] Spike serve: bind the DG_PORT port, answer GET /healthz with the Host and Origin rule of handleHealthCheck (http.ts 222-238), echo text frames on /ws, open one SQLite file in WAL mode and run one AES-256-GCM encrypt
+- [x] Add DaemonCommands.Create to CompositionRoot.Commands; register `daemon serve`, which returns ExitCodes.NotNative unless DG_DAEMON_NATIVE is `1`
+- [x] Spike serve: bind the DG_PORT port, answer GET /healthz with the Host and Origin rule of handleHealthCheck (http.ts 222-238), echo text frames on /ws, open one SQLite file in WAL mode and run one AES-256-GCM encrypt
 - [ ] Dg.Core/Process ProcessLauncher.StartGroup: on Linux and macOS through a hidden front door word that calls setsid and then execv; on Windows with a new process group
-- [ ] ProcessLauncher.KillTree(pid, grace, probe): SIGTERM to the process group, a liveness probe each `probe` interval (default 50 ms), SIGKILL after `grace`; on Windows `taskkill /T /F /PID <pid>` as pkg/common/src/node/process.ts does; grace and probe are parameters because dispatch (500 ms), credentials exec (2,000 ms), job stop and Capture use different values
-- [ ] ProcessLauncher.StartDetached: the child gets a new session and null stdio, and does not hold the caller's stdout or stderr pipe
-- [ ] scripts/ram-budget.ts: add `--layout <dir>` (copies dg, dg-core and libe_sqlite3 into the temp home layout), a native ready check (poll GET /healthz with a loopback Host until 200; the poll time is the start-to-ready time) and an exe assertion (the run fails when /proc/<pid>/exe of the measured process is not the native dg); cover the three with specs in scripts/ram-budget/__tests__; then measure the spike daemon with `--dg <native dg> --layout <dir> --only "daemon idle" --idle 120 --env DG_DAEMON_NATIVE=1`
-- [ ] First step, before any csproj edit: publish the unmodified dg on linux-x64 and record the before numbers (raw and zstd bytes; version, completion and hooks peak RSS and p50 through scripts/native-ram-budget.ts); record the after numbers at the end of the slice with the same machine and the same publish command; write every number into the slice summary and say if it is a local or a CI number
-- [ ] native.yml: add pkg/dg-daemon/**, pkg/common/src/**, pkg/common/__tests__/**, pkg/common/data/**, pkg/common/fixtures/daemon/**, scripts/daemon-*.ts and scripts/native-daemon-*.ts to the paths filter; run the Host and Process tests on all 6 RIDs
-- [ ] Create native/budgets/native-daemon-ram-linux-x64.json with the `daemon idle` case at peakMB 30 (owner decision R1) and growthMB 4.31 (owner decision R8, the Bun limit) and run the case with `--gate --budgets` on that file
-- [ ] Leave native/budgets/native-linux-x64.json and native/budgets/native-ram-linux-x64.json as they are; the dg size and the version, completion and hooks numbers are report-only until the last slice raises those budgets
-- [ ] If HttpListenerHost fails a D5 check (NativeAOT publish warnings, Host 204 and 400 parity, Windows bind without elevation): add SocketHost (Socket accept loop, HTTP/1.1 request parser, WebSocket.CreateFromStream) behind the same IHttpHost and delete HttpListenerHost
-- [ ] The spike serve is `SpikeServe`, one throwaway static class with no DaemonState, message or effect type; slice 3 deletes it; it uses stand-in instanceId and daemonId values that slices 2 and 3 replace; the Host seam types (DaemonRequest, DaemonResponse, IDaemonSocket) are final and are sealed records or interfaces
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] ProcessLauncher.KillTree(pid, grace, probe): SIGTERM to the process group, a liveness probe each `probe` interval (default 50 ms), SIGKILL after `grace`; on Windows `taskkill /T /F /PID <pid>` as pkg/common/src/node/process.ts does; grace and probe are parameters because dispatch (500 ms), credentials exec (2,000 ms), job stop and Capture use different values
+- [x] ProcessLauncher.StartDetached: the child gets a new session and null stdio, and does not hold the caller's stdout or stderr pipe
+- [x] scripts/ram-budget.ts: add `--layout <dir>` (copies dg, dg-core and libe_sqlite3 into the temp home layout), a native ready check (poll GET /healthz with a loopback Host until 200; the poll time is the start-to-ready time) and an exe assertion (the run fails when /proc/<pid>/exe of the measured process is not the native dg); cover the three with specs in scripts/ram-budget/__tests__; then measure the spike daemon with `--dg <native dg> --layout <dir> --only "daemon idle" --idle 120 --env DG_DAEMON_NATIVE=1`
+- [x] First step, before any csproj edit: publish the unmodified dg on linux-x64 and record the before numbers (raw and zstd bytes; version, completion and hooks peak RSS and p50 through scripts/native-ram-budget.ts); record the after numbers at the end of the slice with the same machine and the same publish command; write every number into the slice summary and say if it is a local or a CI number
+- [x] native.yml: add pkg/dg-daemon/**, pkg/common/src/**, pkg/common/__tests__/**, pkg/common/data/**, pkg/common/fixtures/daemon/**, scripts/daemon-*.ts and scripts/native-daemon-*.ts to the paths filter; run the Host and Process tests on all 6 RIDs
+- [x] Create native/budgets/native-daemon-ram-linux-x64.json with the `daemon idle` case at peakMB 30 (owner decision R1) and growthMB 4.31 (owner decision R8, the Bun limit) and run the case with `--gate --budgets` on that file
+- [x] Leave native/budgets/native-linux-x64.json and native/budgets/native-ram-linux-x64.json as they are; the dg size and the version, completion and hooks numbers are report-only until the last slice raises those budgets
+- [x] If HttpListenerHost fails a D5 check (NativeAOT publish warnings, Host 204 and 400 parity, Windows bind without elevation): add SocketHost (Socket accept loop, HTTP/1.1 request parser, WebSocket.CreateFromStream) behind the same IHttpHost and delete HttpListenerHost
+- [x] The spike serve is `SpikeServe`, one throwaway static class with no DaemonState, message or effect type; slice 3 deletes it; it uses stand-in instanceId and daemonId values that slices 2 and 3 replace; the Host seam types (DaemonRequest, DaemonResponse, IDaemonSocket) are final and are sealed records or interfaces
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
 - [ ] Before HttpListenerHost: run a probe on Linux and on Windows that sends `Host: evil.example` to an HttpListener bound to the prefix `http://127.0.0.1:<port>/`; when the listener answers 400 by itself and app code does not see the request, do not build HttpListenerHost and build SocketHost; when both hosts exist, record the daemon peak RSS and the dg size of each
-- [ ] One measured layout for the whole bundle: a folder with dg, dg-core and libe_sqlite3 from one named `dotnet publish` command of Dg.Cli; write the command into the slice summary; every before and after run uses it
-- [ ] ProcessLauncher takes one `ProcessStart` sealed record (program, arguments, cwd, a full replacement environment or inherit, stdin mode null, empty, text or inherit, stdout and stderr mode pipe, inherit or file); the program resolves through ExecutableLookup.Which and starts by full path
-- [ ] The signatures of StartGroup, KillTree and StartDetached and their error type are final after this slice; later slices add files and do not change them
-- [ ] The hidden setsid word stays (Code Structure, Process launcher: a posix_spawn child is outside System.Diagnostics.Process): it is checked on argv[0] before routing, is absent from the Dg.Routing route table and the completion tree, resolves the program with ExecutableLookup.Which and starts the full path; record the front door RSS before and after the word
-- [ ] DaemonRequest keeps headers and body bytes out of the generated ToString (PrintMembers override)
+- [x] One measured layout for the whole bundle: a folder with dg, dg-core and libe_sqlite3 from one named `dotnet publish` command of Dg.Cli; write the command into the slice summary; every before and after run uses it
+- [x] ProcessLauncher takes one `ProcessStart` sealed record (program, arguments, cwd, a full replacement environment or inherit, stdin mode null, empty, text or inherit, stdout and stderr mode pipe, inherit or file); the program resolves through ExecutableLookup.Which and starts by full path
+- [x] The signatures of StartGroup, KillTree and StartDetached and their error type are final after this slice; later slices add files and do not change them
+- [x] The hidden setsid word stays (Code Structure, Process launcher: a posix_spawn child is outside System.Diagnostics.Process): it is checked on argv[0] before routing, is absent from the Dg.Routing route table and the completion tree, resolves the program with ExecutableLookup.Which and starts the full path; record the front door RSS before and after the word
+- [x] DaemonRequest keeps headers and body bytes out of the generated ToString (PrintMembers override)
 - [ ] The KillTree and StartDetached tests use the test binary started again with an argument as the child and the grandchild on all 6 RIDs; no shell
-- [ ] native/budgets/native-daemon-ram-linux-x64.json holds only the `daemon idle` case in this slice
-- [ ] No new package enters native/Directory.Packages.props; when the `daemon serve` registration changes the output of scripts/native-routes.ts or a Dg.Parity.Tests golden, regenerate it in this slice
+- [x] native/budgets/native-daemon-ram-linux-x64.json holds only the `daemon idle` case in this slice
+- [x] No new package enters native/Directory.Packages.props; when the `daemon serve` registration changes the output of scripts/native-routes.ts or a Dg.Parity.Tests golden, regenerate it in this slice
 
 #### Testing Criteria
 ##### Contracts
-- [ ] GET /healthz with Host `127.0.0.1:<port>` and no Origin returns 200 with the JSON keys daemon, protocolVersion, instanceId and daemonId
-- [ ] GET /healthz with Host `evil.example` returns 204 with an empty body
-- [ ] GET /healthz with Origin `https://example.com` returns 204 with an empty body
-- [ ] A GET of another path with Host `evil.example` returns 400 with the body `refused: Host header is not the loopback authority`
-- [ ] A WebSocket client that connects to /ws gets its text frame back
-- [ ] A TCP connect to the first non-loopback IPv4 address of the machine on the daemon port is refused; when the machine has no such address the test reports a skip with that reason
+- [x] GET /healthz with Host `127.0.0.1:<port>` and no Origin returns 200 with the JSON keys daemon, protocolVersion, instanceId and daemonId
+- [x] GET /healthz with Host `evil.example` returns 204 with an empty body
+- [x] GET /healthz with Origin `https://example.com` returns 204 with an empty body
+- [x] A GET of another path with Host `evil.example` returns 400 with the body `refused: Host header is not the loopback authority`
+- [x] A WebSocket client that connects to /ws gets its text frame back
+- [x] A TCP connect to the first non-loopback IPv4 address of the machine on the daemon port is refused; when the machine has no such address the test reports a skip with that reason
 - [ ] On the win-x64 and win-arm64 CI legs the bind succeeds without elevation
 - [ ] StartGroup: the child's stdout is read to the end and its exit code is reported; KillTree leaves no process of the group alive, a grandchild included (Linux, macOS, Windows)
 - [ ] StartDetached: the caller's stdout pipe reaches end of file while the child still runs (Linux, macOS, Windows)
-- [ ] `dg daemon serve` without DG_DAEMON_NATIVE=1 returns NotNative and the front door launches dg-core
+- [x] `dg daemon serve` without DG_DAEMON_NATIVE=1 returns NotNative and the front door launches dg-core
 - [ ] dotnet publish of Dg.Cli with PublishAot gives zero IL and trim warnings on all 6 RIDs; this one publish run is also the D5 warning check
 - [ ] On Windows the StartGroup test proves the grandchild is gone through KillTree, not through group membership
-- [ ] ToString of a DaemonRequest with an `Authorization` header does not contain the header value
-- [ ] scripts/ram-budget.ts fails the run when the measured pid is not the native dg, and does not take the before sample until /healthz answers 200 (specs in scripts/ram-budget/__tests__)
+- [x] ToString of a DaemonRequest with an `Authorization` header does not contain the header value
+- [x] scripts/ram-budget.ts fails the run when the measured pid is not the native dg, and does not take the before sample until /healthz answers 200 (specs in scripts/ram-budget/__tests__)
 - [ ] The Host probe result for Linux and for Windows is in the slice summary
 
 #### Acceptance Criteria
-- [ ] The slice summary holds: dg size before and after (raw and zstd), the version, completion and hooks RSS and p50 before and after, the spike daemon peak RSS and growth from the `daemon idle` case, the start-to-ready time, and the D5 result (HttpListenerHost or SocketHost, with the failed check named for SocketHost)
-- [ ] The `daemon idle` gate passes at peakMB 30 and growthMB 4.31; a growth failure or an exe-check failure fails the slice; execution stops for the owner only when the spike daemon peak RSS is above 30 MB
+- [x] The slice summary holds: dg size before and after (raw and zstd), the version, completion and hooks RSS and p50 before and after, the spike daemon peak RSS and growth from the `daemon idle` case, the start-to-ready time, and the D5 result (HttpListenerHost or SocketHost, with the failed check named for SocketHost)
+- [x] The `daemon idle` gate passes at peakMB 30 and growthMB 4.31; a growth failure or an exe-check failure fails the slice; execution stops for the owner only when the spike daemon peak RSS is above 30 MB
 
 ### Slice 2 — substrate
 
@@ -1301,6 +1308,8 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 
 ## Slice Summaries
 
+- **Slice 1 (spike-measure), df0cb75e, needs-attention.** D5: a Linux HttpListener on `http://127.0.0.1:<port>/` answered 404 itself for `Host: evil.example` and app code never saw the request, so SocketHost was built and HttpListenerHost was not; the Windows probe is CI-pending. Measured layout command: `dotnet publish native/src/Dg.Cli -r linux-x64 -c Release -o <dir> -p:TreatWarningsAsErrors=true -p:EnableTrimAnalyzer=true -p:EnableAotAnalyzer=true -p:EnableSingleFileAnalyzer=true` (dg and libe_sqlite3.so; the spike needs no dg-core). Local linux-x64 numbers, before (7c80622f) -> after: dg raw 9553360 -> 9657744 B, zstd -19 3798647 -> 3836999 B; version peak RSS 9199616 -> 9355264 B, p50 2.79 -> 3.5 ms; completion 10162176 -> 10350592 B, 3.15 -> 3.79 ms; hooks 10612736 -> 10678272 B, 3.05 -> 3.32 ms; listener 22716416 -> 22675456 B. The setsid word alone adds about 4 KB RSS and 4256 B. Spike daemon `daemon idle` (120 s): peak 16.8 MB, growth 0.2 MB, start-to-ready 102 ms, exe check passed, gate (30 / 4.31) passed. Open: Windows/macOS process tests, Windows bind, 6-RID publish (CI-pending); Windows StartGroup has no new process group (KillTree uses taskkill /T /F).
+
 ## Agent Notes
 
 - (slice 5) O1 decided by the owner: (b). A fourth check: when a legacy source path of a layout entry exists at a path other than its target, serve runs the one-shot and a daemon verb other than `completion` returns NotNative.
@@ -1309,6 +1318,12 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 21) Complexity set to `high` after step 6 (job-local.ts, signal and prompt work).
 - (slice 2) Dg.Phone keeps its own stricter DaemonHandle and PrivateFile copies (owner decision R3); the follow-up PR after #305 and perf/native-listener-rss removes them.
 - (slice 5) 19#2 decided by the owner: keep the wider Bun isDaemonServeArgs check.
+- (slice 1, orchestrator) No Workflow tool in this session: stages ran as separate Agent calls in the runner order (Red, Yellow, Green, MiniQA, up to 2 correction rounds, final re-review). Reviews used Claude agents only.
+- (slice 1, dg:csharp) Host seam: IHttpHost.Bind(port) and ServeAsync(IDaemonHandler, ct); IDaemonHandler.HandleAsync(DaemonRequest) returns a DaemonResponse that may set UpgradeToWebSocket, then OnSocketAsync(request, IDaemonSocket); IDaemonSocket is SendTextAsync, CloseAsync(code, reason), ReceiveTextAsync (null on close); DaemonRequest has an init Query property and Path has no query.
+- (slice 1, dg:csharp) Process API: ProcessStart(Program, Arguments) with init Cwd, Environment (null = inherit), Stdin, StdinText, Stdout, Stderr, StdoutFile, StderrFile; ProcessLauncher.StartGroup returns ChildProcess (Pid, Stdout, Stderr, WaitForExitAsync); StartDetached returns the pid; KillTree(pid, grace, probe = 50 ms); ProcessLaunchException; SetsidWord.TryRun(args) is the hidden word, called by Dg.Cli Program.cs and the Dg.Core.Tests ModuleInitializer. StartGroup and StartDetached wait up to 5 s for the child to lead its group, then kill it and throw.
+- (slice 1, dg:csharp) SocketHost: 64-connection cap, 10 s head and body deadline, Shutdown(Send) plus a bounded drain on early error replies, tracked connection tasks; WebSocketAdapter: one send gate for every send and close, 1 MiB message cap closes 1009. DaemonCommands.Create(env, error); serve cancels on SIGTERM and SIGINT.
+- (slice 1, residual for slice 3) Final review left: WebSocketAdapter.SendTextAsync does not check socket state after it takes the send gate, so a send queued behind CloseAsync may hit a CloseSent socket (test SendTextAsync_RacingClose_NeverThrowsInvalidOperation passes locally); SocketHost swallows connection faults with no log (catch (Exception) around Task.WhenAll, InvalidOperationException in the connection filter, RespondAsync turns any exception into 500 with no log); ObjectDisposedException from AcceptAsync is not caught. Slice 3 builds the real serve on this host and should close these with the logger.
+- (slice 1, dg:qa-writer) Run native tests with `dotnet run -c Release` inside the test project dir; `dotnet test` on a project path fails on SDK 11.
 
 ## Issues Remediation
 
