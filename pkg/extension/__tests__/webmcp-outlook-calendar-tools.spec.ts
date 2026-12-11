@@ -497,10 +497,12 @@ describe("the Outlook calendar tools", () => {
 		it.each([
 			["only start", { start: "2026-12-28" }],
 			["only end", { end: "2026-12-29" }],
+			["a date and a date-time", { start: "2026-12-28", end: "2026-12-29T00:00:00Z" }],
+			["a date-time and a date", { start: "2026-12-28T00:00:00Z", end: "2026-12-29" }],
 		])("refuses an all-day update with %s before it calls OWA", async (_label, bounds) => {
 			const { fail, sent } = setup();
 
-			expect(await fail("dg_outlook_calendar_update", { id: "AAMkEvent2=", isAllDay: true, ...bounds })).toBe("An all-day update needs both start and end.");
+			expect(await fail("dg_outlook_calendar_update", { id: "AAMkEvent2=", isAllDay: true, ...bounds })).toBe("An all-day update needs date-only start and end.");
 			expect(sent).toEqual([]);
 		});
 
