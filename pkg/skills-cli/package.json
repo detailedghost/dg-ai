@@ -22,7 +22,7 @@
 		"@dg/inbox": "workspace:*",
 		"@dg/ssms": "workspace:*",
 		"commander": "^15.1.0",
-		"entities": "^7.0.1",
+		"entities": "^9.0.0",
 		"marked": "^18.3.0",
 		"pg": "^8.23.1",
 		"playwright-core": "1.65.1",
