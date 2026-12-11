@@ -3,7 +3,8 @@ import { isDgToolName, redactText, WEBMCP_TOOL_CLASSES } from "@dg/common";
 import { createOwaService } from "@/lib/features/webmcp-outlook/service";
 import { createOutlookCalendarTools } from "@/lib/features/webmcp-outlook/calendar-tools";
 
-type Sent = { action: string; body: Record<string, unknown> };
+type Sent = { action: string; body: Record<string, unknown>; header: Record<string, unknown> };
+type Update = { Item: Record<string, unknown> };
 
 const success = { ResponseClass: "Success", ResponseCode: "NoError" };
 const messages = (Items: unknown[]) => ({ Body: { ResponseMessages: { Items } } });
@@ -39,8 +40,13 @@ function setup(replies: Record<string, unknown> = {}) {
 		headers: () => ({ "x-owa-canary": "fixture-canary" }),
 		fetch: async (input, init) => {
 			const action = new URL(String(input)).searchParams.get("action") as string;
-			const body = JSON.parse(String(init?.body)).Body as Record<string, unknown>;
-			sent.push({ action, body });
+			const request = JSON.parse(String(init?.body)) as { Body: Record<string, unknown>; Header: Record<string, unknown> };
+			const body = request.Body;
+			for (const change of (body.ItemChanges as { Updates: Update[] }[] | undefined) ?? [])
+				for (const update of change.Updates)
+					if (Object.keys(update.Item).filter((key) => key !== "__type").length !== 1)
+						throw new Error("ErrorIncorrectUpdatePropertyCount");
+			sent.push({ action, body, header: request.Header });
 			return Response.json(replies[action] ?? messages([success]));
 		},
 	});
@@ -335,6 +341,10 @@ describe("the Outlook calendar tools", () => {
 				StartTimeZone: { __type: "TimeZoneDefinitionType:#Exchange", Id: "Eastern Standard Time" },
 				EndTimeZone: { __type: "TimeZoneDefinitionType:#Exchange", Id: "Eastern Standard Time" },
 			});
+			expect(sent[0]?.header.TimeZoneContext).toEqual({
+				__type: "TimeZoneContext:#Exchange",
+				TimeZoneDefinition: { __type: "TimeZoneDefinitionType:#Exchange", Id: "Eastern Standard Time" },
+			});
 		});
 
 		it("sends a timed event as an instant with no time zone", async () => {
@@ -346,6 +356,7 @@ describe("the Outlook calendar tools", () => {
 			expect(item.Start).toBe("2026-12-08T16:00:00.000Z");
 			expect(item).not.toHaveProperty("StartTimeZone");
 			expect(item).not.toHaveProperty("EndTimeZone");
+			expect(sent[0]?.header).not.toHaveProperty("TimeZoneContext");
 		});
 
 		it("falls back to UTC for an IANA zone with no Windows entry", async () => {
@@ -416,16 +427,30 @@ describe("the Outlook calendar tools", () => {
 			]);
 		});
 
-		it("moves an all-day event on local days with the zone on each bound", async () => {
+		it("moves an all-day event with one SetItemField per bound and per zone", async () => {
 			const { run, sent } = setup();
 
 			await inZone("Asia/Tokyo", () => run("dg_outlook_calendar_update", { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29" }));
 
-			const updates = (sent[0]?.body.ItemChanges as { Updates: { Item: Record<string, unknown> }[] }[])[0]?.Updates ?? [];
-			expect(updates.map((update) => update.Item)).toMatchObject([
-				{ Start: "2026-12-28T00:00:00.000", StartTimeZone: { Id: "Tokyo Standard Time" } },
-				{ End: "2026-12-29T00:00:00.000", EndTimeZone: { Id: "Tokyo Standard Time" } },
+			const updates = (sent[0]?.body.ItemChanges as { Updates: Update[] }[])[0]?.Updates ?? [];
+			const zone = { __type: "TimeZoneDefinitionType:#Exchange", Id: "Tokyo Standard Time" };
+			expect(updates.map((update) => update.Item)).toEqual([
+				{ __type: "CalendarItem:#Exchange", Start: "2026-12-28T00:00:00.000" },
+				{ __type: "CalendarItem:#Exchange", StartTimeZone: zone },
+				{ __type: "CalendarItem:#Exchange", End: "2026-12-29T00:00:00.000" },
+				{ __type: "CalendarItem:#Exchange", EndTimeZone: zone },
 			]);
+		});
+
+		it("sends the user's Windows zone as the request TimeZoneContext for all-day bounds", async () => {
+			const { run, sent } = setup();
+
+			await inZone("Asia/Tokyo", () => run("dg_outlook_calendar_update", { id: "AAMkEvent2=", start: "2026-12-28", end: "2026-12-29" }));
+
+			expect(sent[0]?.header.TimeZoneContext).toEqual({
+				__type: "TimeZoneContext:#Exchange",
+				TimeZoneDefinition: { __type: "TimeZoneDefinitionType:#Exchange", Id: "Tokyo Standard Time" },
+			});
 		});
 
 		it("keeps an all-day event one day when updated from another zone", async () => {
@@ -436,11 +461,15 @@ describe("the Outlook calendar tools", () => {
 			await inZone("Pacific/Auckland", () => run("dg_outlook_calendar_update", dates));
 
 			for (const call of sent) {
-				const [start, end] = (call.body.ItemChanges as { Updates: { Item: Record<string, unknown> }[] }[])[0]?.Updates.map((update) => update.Item) ?? [];
-				expect(start?.Start).toBe("2026-12-28T00:00:00.000");
-				expect(end?.End).toBe("2026-12-29T00:00:00.000");
-				expect((start?.StartTimeZone as { Id: string }).Id).toBe((end?.EndTimeZone as { Id: string }).Id);
+				const items = (call.body.ItemChanges as { Updates: Update[] }[])[0]?.Updates.map((update) => update.Item) ?? [];
+				expect(items[0]?.Start).toBe("2026-12-28T00:00:00.000");
+				expect(items[2]?.End).toBe("2026-12-29T00:00:00.000");
+				expect((items[1]?.StartTimeZone as { Id: string }).Id).toBe((items[3]?.EndTimeZone as { Id: string }).Id);
 			}
+			expect(sent.map((call) => (call.header.TimeZoneContext as { TimeZoneDefinition: { Id: string } }).TimeZoneDefinition.Id)).toEqual([
+				"Pacific Standard Time",
+				"New Zealand Standard Time",
+			]);
 		});
 
 		it("sends a timed update as an instant with no time zone", async () => {

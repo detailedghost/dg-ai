@@ -69,6 +69,7 @@ export function createOwaService({
 		action: string,
 		body: Record<string, unknown>,
 		signal?: AbortSignal,
+		timeZone?: string,
 	): Promise<OwaItem[]> {
 		const held = await session(path, signal);
 		live(signal);
@@ -88,7 +89,18 @@ export function createOwaService({
 				},
 				body: JSON.stringify({
 					__type: `${action}JsonRequest:#Exchange`,
-					Header: { __type: "JsonRequestHeaders:#Exchange", RequestServerVersion: "Exchange2016" },
+					Header: {
+						__type: "JsonRequestHeaders:#Exchange",
+						RequestServerVersion: "Exchange2016",
+						...(timeZone === undefined
+							? {}
+							: {
+									TimeZoneContext: {
+										__type: "TimeZoneContext:#Exchange",
+										TimeZoneDefinition: { __type: "TimeZoneDefinitionType:#Exchange", Id: timeZone },
+									},
+								}),
+					},
 					Body: body,
 				}),
 			});
@@ -108,10 +120,10 @@ export function createOwaService({
 	}
 
 	return {
-		call(action: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<OwaItem[]> {
+		call(action: string, body: Record<string, unknown>, signal?: AbortSignal, timeZone?: string): Promise<OwaItem[]> {
 			const path = servicePathOf(location);
 			const anchor = headers(path)?.["x-anchormailbox"];
-			return limit(() => send(path, anchor, action, body, signal));
+			return limit(() => send(path, anchor, action, body, signal, timeZone));
 		},
 	};
 }
