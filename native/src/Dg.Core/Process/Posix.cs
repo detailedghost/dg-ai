@@ -8,9 +8,13 @@ internal static partial class Posix
     public const int SigPipe = 13;
     public const int SigTerm = 15;
     public const int NoSuchProcess = 3;
+    public const int FileExists = 17;
 
     [LibraryImport("libc", SetLastError = true)]
     public static partial int kill(int pid, int signal);
+
+    [LibraryImport("libc", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int link(string existing, string created);
 
     [LibraryImport("libc", SetLastError = true)]
     public static partial int setsid();

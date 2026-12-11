@@ -1,0 +1,700 @@
+{
+	"source": "redactText, redactSecrets, redactLiterals, maskJsonStrings and redactUnknown of pkg/common/src/redact.ts; env, noted and secrets are the whole inputs of a row",
+	"rows": [
+		{
+			"name": "plain-text-untouched",
+			"fn": "text",
+			"message": "nothing to hide here",
+			"expected": "nothing to hide here"
+		},
+		{
+			"name": "email-at-string-start",
+			"fn": "text",
+			"message": "user.name+tag@example.com wrote back",
+			"expected": "[redacted] wrote back"
+		},
+		{
+			"name": "email-after-text",
+			"fn": "text",
+			"message": "mail me: Jane@Example.ORG now",
+			"expected": "mail me: [redacted] now"
+		},
+		{
+			"name": "email-after-allowed-character",
+			"fn": "text",
+			"message": "x.y@example.com and a-b@c.io",
+			"expected": "[redacted] and [redacted]"
+		},
+		{
+			"name": "email-kept-by-redact-secrets",
+			"fn": "secrets",
+			"message": "contact a@b.co token=abc",
+			"expected": "contact a@b.co token=abc"
+		},
+		{
+			"name": "bearer-header",
+			"fn": "text",
+			"message": "Authorization: Bearer abcDEF123456xyz==",
+			"expected": "[redacted] [redacted]"
+		},
+		{
+			"name": "bearer-lowercase-scheme",
+			"fn": "text",
+			"message": "got bearer abcDEF123456xyz here",
+			"expected": "got [redacted] here"
+		},
+		{
+			"name": "cookie-header-pair",
+			"fn": "text",
+			"message": "Cookie: session=abcdef; theme=dark",
+			"expected": "[redacted]; theme=dark"
+		},
+		{
+			"name": "set-cookie-header",
+			"fn": "text",
+			"message": "Set-Cookie: id=abc123; Path=/",
+			"expected": "[redacted]; Path=/"
+		},
+		{
+			"name": "x-api-key-header",
+			"fn": "text",
+			"message": "x-api-key: k-1234567890",
+			"expected": "[redacted]"
+		},
+		{
+			"name": "url-token-query",
+			"fn": "text",
+			"message": "http://h/start?token=abcdef&other=1#frag",
+			"expected": "http://h/start?token=[redacted]&other=1#frag"
+		},
+		{
+			"name": "url-code-and-key-query",
+			"fn": "text",
+			"message": "GET /cb?code=zzz&key=yyy&session=xxx",
+			"expected": "GET /cb?code=[redacted]&key=[redacted]&session=[redacted]"
+		},
+		{
+			"name": "chat-fragment",
+			"fn": "text",
+			"message": "open http://127.0.0.1:9/start#_chat=AbC_123-xyz now",
+			"expected": "open http://127.0.0.1:9/start#_chat=[redacted] now"
+		},
+		{
+			"name": "env-style-assignment",
+			"fn": "text",
+			"message": "MY_API_TOKEN=supersecretvalue1 and PATH=/usr/bin",
+			"expected": "MY_API_TOKEN=[redacted] and PATH=/usr/bin"
+		},
+		{
+			"name": "provider-key-prefixes",
+			"fn": "text",
+			"message": "sk-abcdefgh12 ghp_abcdefghijkl AKIAABCDEFGHIJ xoxb-abcdefgh1",
+			"expected": "[redacted] [redacted] [redacted] [redacted]"
+		},
+		{
+			"name": "jwt-shape",
+			"fn": "text",
+			"message": "jwt eyJhbGciOiJI.eyJzdWIiOiIx.SflKxwRJSMeK done",
+			"expected": "jwt [redacted] done"
+		},
+		{
+			"name": "json-secret-keys",
+			"fn": "text",
+			"message": "{\"token\":\"abcdefghij\",\"password\":\"hunter2hunter2\",\"note\":\"shorty\",\"apiKey\":\"12345678\"}",
+			"expected": "{\"token\":\"[redacted]\",\"password\":\"[redacted]\",\"note\":\"shorty\",\"apiKey\":\"[redacted]\"}"
+		},
+		{
+			"name": "json-secret-value-with-escape",
+			"fn": "text",
+			"message": "{\"secret\":\"abc\\\"defghij\",\"x\":1}",
+			"expected": "{\"secret\":\"[redacted]\",\"x\":1}"
+		},
+		{
+			"name": "kelvin-sign-in-cookie-name",
+			"fn": "text",
+			"message": "cooKie: abcdefgh",
+			"expected": "cooKie: abcdefgh"
+		},
+		{
+			"name": "kelvin-sign-in-api-key-header",
+			"fn": "text",
+			"message": "x-api-Key: abcdefgh",
+			"expected": "x-api-Key: abcdefgh"
+		},
+		{
+			"name": "kelvin-sign-in-set-cookie",
+			"fn": "text",
+			"message": "set-cooKie: abcdefgh",
+			"expected": "set-cooKie: abcdefgh"
+		},
+		{
+			"name": "kelvin-sign-in-key-query",
+			"fn": "text",
+			"message": "?Key=abcdefgh",
+			"expected": "?Key=abcdefgh"
+		},
+		{
+			"name": "long-s-in-session-query",
+			"fn": "text",
+			"message": "?ſession=abcdefgh",
+			"expected": "?ſession=abcdefgh"
+		},
+		{
+			"name": "long-s-in-bearer-scheme-neighbor",
+			"fn": "text",
+			"message": "Bearer ſabc123",
+			"expected": "Bearer ſabc123"
+		},
+		{
+			"name": "ascii-case-insensitive-still-matches",
+			"fn": "text",
+			"message": "COOKIE: abc and Cookie: def and SET-COOKIE: g",
+			"expected": "[redacted] and [redacted] and [redacted]"
+		},
+		{
+			"name": "explicit-secret-masked",
+			"fn": "text",
+			"message": "the value hunter-two-secret leaked",
+			"secrets": [
+				"hunter-two-secret"
+			],
+			"expected": "the value [redacted] leaked"
+		},
+		{
+			"name": "explicit-secret-overlapping-occurrences",
+			"fn": "text",
+			"message": "aaaaaaaaaaaa",
+			"secrets": [
+				"aaaaaaaa"
+			],
+			"expected": "[redacted]"
+		},
+		{
+			"name": "secret-shorter-than-eight-left-alone",
+			"fn": "text",
+			"message": "the value short7! leaked",
+			"secrets": [
+				"short7!"
+			],
+			"expected": "the value short7! leaked"
+		},
+		{
+			"name": "secret-of-eight-masked",
+			"fn": "text",
+			"message": "the value exactly8 leaked",
+			"secrets": [
+				"exactly8"
+			],
+			"expected": "the value [redacted] leaked"
+		},
+		{
+			"name": "literal-short-masked",
+			"fn": "text",
+			"message": "the value s3 leaked and s3 again",
+			"literals": [
+				"s3"
+			],
+			"expected": "the value [redacted] leaked and [redacted] again"
+		},
+		{
+			"name": "literal-empty-ignored",
+			"fn": "text",
+			"message": "nothing changes",
+			"literals": [
+				""
+			],
+			"expected": "nothing changes"
+		},
+		{
+			"name": "literal-whitespace-collapsed-form",
+			"fn": "literals",
+			"message": "line one two",
+			"secrets": [
+				"line  one\t two"
+			],
+			"expected": "[redacted]"
+		},
+		{
+			"name": "literal-json-escaped-form",
+			"fn": "literals",
+			"message": "said \\\"quoted\\\"\\nnext",
+			"secrets": [
+				"\"quoted\"\nnext"
+			],
+			"expected": "said [redacted]"
+		},
+		{
+			"name": "literal-line-break-free-form",
+			"fn": "literals",
+			"message": "ab cdef",
+			"secrets": [
+				"ab \ncd\ref"
+			],
+			"expected": "[redacted]"
+		},
+		{
+			"name": "literal-url-encoded",
+			"fn": "text",
+			"message": "callback?x=my%20secret%2Fvalue%26more",
+			"literals": [
+				"my secret/value&more"
+			],
+			"expected": "callback?x=[redacted]"
+		},
+		{
+			"name": "literal-url-encoded-lowercase-hex",
+			"fn": "text",
+			"message": "callback?x=my%20secret%2fvalue%26more",
+			"literals": [
+				"my secret/value&more"
+			],
+			"expected": "callback?x=[redacted]"
+		},
+		{
+			"name": "literal-plus-form",
+			"fn": "text",
+			"message": "body=my+secret+value",
+			"literals": [
+				"my secret value"
+			],
+			"expected": "body=[redacted]"
+		},
+		{
+			"name": "literal-form-encoded-specials",
+			"fn": "text",
+			"message": "body=a%2Bb%3Dc%26d+e",
+			"literals": [
+				"a+b=c&d e"
+			],
+			"expected": "body=[redacted]"
+		},
+		{
+			"name": "literal-url-encoded-non-ascii",
+			"fn": "text",
+			"message": "q=%C3%A9%F0%9F%98%80",
+			"literals": [
+				"é😀"
+			],
+			"expected": "q=[redacted]"
+		},
+		{
+			"name": "literal-url-encoded-unreserved-marks",
+			"fn": "text",
+			"message": "q=a-b_c.d!e~f*g'h(i)j%20k",
+			"literals": [
+				"a-b_c.d!e~f*g'h(i)j k"
+			],
+			"expected": "q=[redacted]"
+		},
+		{
+			"name": "clipped-start-before-ellipsis",
+			"fn": "text",
+			"message": "failed with supersec… and more",
+			"secrets": [
+				"supersecretvalue"
+			],
+			"expected": "failed with supersec… and more"
+		},
+		{
+			"name": "clipped-start-of-three-characters",
+			"fn": "text",
+			"message": "cut sup… here",
+			"secrets": [
+				"supersecretvalue"
+			],
+			"expected": "cut sup… here"
+		},
+		{
+			"name": "clipped-start-of-two-characters-kept",
+			"fn": "text",
+			"message": "cut su… here",
+			"secrets": [
+				"supersecretvalue"
+			],
+			"expected": "cut su… here"
+		},
+		{
+			"name": "clipped-start-of-literal-form",
+			"fn": "text",
+			"message": "cut my%20sec… here",
+			"literals": [
+				"my secret"
+			],
+			"expected": "cut my%20sec… here"
+		},
+		{
+			"name": "escape-sequence-spans-masked-range",
+			"fn": "text",
+			"message": "key pw-ab\\u0041tail end",
+			"secrets": [
+				"pw-ab\\u00"
+			],
+			"expected": "key [redacted]tail end"
+		},
+		{
+			"name": "escape-sequence-short-form-spans-masked-range",
+			"fn": "text",
+			"message": "key pw-abcd\\ntail",
+			"secrets": [
+				"pw-abcd\\"
+			],
+			"expected": "key [redacted]tail"
+		},
+		{
+			"name": "escape-sequence-outside-mask-kept",
+			"fn": "text",
+			"message": "line\\nbreak Bearer abcdefgh\\tend",
+			"expected": "line\\nbreak Bearer [redacted]\\tend"
+		},
+		{
+			"name": "escape-sequence-at-end-of-text",
+			"fn": "text",
+			"message": "tail secret-12345 \\",
+			"secrets": [
+				"secret-12345"
+			],
+			"expected": "tail [redacted] \\"
+		},
+		{
+			"name": "noted-secret-masked",
+			"fn": "text",
+			"message": "owner token note-token-123456 used",
+			"noted": [
+				"note-token-123456"
+			],
+			"expected": "owner token [redacted] used"
+		},
+		{
+			"name": "noted-secret-short-ignored",
+			"fn": "text",
+			"message": "owner token short used",
+			"noted": [
+				"short"
+			],
+			"expected": "owner token short used"
+		},
+		{
+			"name": "environment-secret-masked",
+			"fn": "text",
+			"message": "env value env-secret-value leaked",
+			"env": {
+				"MY_API_TOKEN": "env-secret-value"
+			},
+			"expected": "env value [redacted] leaked"
+		},
+		{
+			"name": "environment-secret-short-ignored",
+			"fn": "text",
+			"message": "env value tiny leaked",
+			"env": {
+				"MY_API_TOKEN": "tiny"
+			},
+			"expected": "env value tiny leaked"
+		},
+		{
+			"name": "environment-name-without-secret-word-ignored",
+			"fn": "text",
+			"message": "env value plain-env-value leaked",
+			"env": {
+				"MY_HOME_DIR": "plain-env-value"
+			},
+			"expected": "env value plain-env-value leaked"
+		},
+		{
+			"name": "environment-name-lowercase-matches",
+			"fn": "text",
+			"message": "env value lower-env-value leaked",
+			"env": {
+				"my_password": "lower-env-value"
+			},
+			"expected": "env value [redacted] leaked"
+		},
+		{
+			"name": "extra-pattern-with-group",
+			"fn": "text",
+			"message": "ticket internal-4821 and internal-77",
+			"extraPatterns": [
+				{
+					"source": "(internal-)[0-9]+",
+					"replacement": "$1<id>"
+				}
+			],
+			"expected": "ticket [redacted] and [redacted]"
+		},
+		{
+			"name": "extra-pattern-no-group",
+			"fn": "text",
+			"message": "ticket internal-4821",
+			"extraPatterns": [
+				{
+					"source": "internal-[0-9]+",
+					"replacement": "[redacted]"
+				}
+			],
+			"expected": "ticket [redacted]"
+		},
+		{
+			"name": "adjacent-masks-merge",
+			"fn": "text",
+			"message": "Bearer abcdef12 sk-abcdefgh12",
+			"expected": "Bearer [redacted] [redacted]"
+		},
+		{
+			"name": "unicode-text-around-secret",
+			"fn": "text",
+			"message": "é😀 hunter-two-secret こんにちは",
+			"secrets": [
+				"hunter-two-secret"
+			],
+			"expected": "é😀 [redacted] こんにちは"
+		},
+		{
+			"name": "mask-json-strings-values",
+			"fn": "maskJson",
+			"message": "{\"user\":\"a@b.co\",\"note\":\"plain\",\"n\":3,\"arr\":[\"x@y.io\",1,null]}",
+			"mask": "redact",
+			"expected": "{\"user\":\"[redacted]\",\"note\":\"plain\",\"n\":3,\"arr\":[\"[redacted]\",1,null]}"
+		},
+		{
+			"name": "mask-json-strings-secret-key",
+			"fn": "maskJson",
+			"message": "{\"token\":\"abcdefghij\",\"password\":\"short\",\"inner\":{\"secret\":\"abcdefghijk\"}}",
+			"mask": "redact",
+			"expected": "{\"token\":\"[redacted]\",\"password\":\"short\",\"inner\":{\"secret\":\"[redacted]\"}}"
+		},
+		{
+			"name": "mask-json-strings-keys-masked",
+			"fn": "maskJson",
+			"message": "{\"a@b.co\":1,\"k\":\"v\"}",
+			"mask": "redact",
+			"expected": "{\"[redacted]\":1,\"k\":\"v\"}"
+		},
+		{
+			"name": "mask-json-strings-bracket-callback",
+			"fn": "maskJson",
+			"message": "{\"a\":\"x\",\"b\":[\"y\"]}",
+			"mask": "bracket",
+			"expected": "{\"<a\":\"x\",\"b\":[\"y>\"]}"
+		},
+		{
+			"name": "mask-json-strings-escapes",
+			"fn": "maskJson",
+			"message": "{\"a\":\"line\\nbreak \\\"q\\\" \\u00e9 \\ud83d\\ude00\"}",
+			"mask": "bracket",
+			"expected": "{\"<a\":\"line\\nbreak \\\"q\\\" é 😀>\"}"
+		},
+		{
+			"name": "mask-json-strings-batch-separator-in-value",
+			"fn": "maskJson",
+			"message": "{\"a\":\"x\\n\\u0000\\ny\",\"b\":\"z@w.io\"}",
+			"mask": "redact",
+			"expected": "{\"a\":\"x\\n\\u0000\\ny\",\"b\":\"[redacted]\"}"
+		},
+		{
+			"name": "mask-json-strings-not-json",
+			"fn": "maskJson",
+			"message": "{not json",
+			"mask": "redact",
+			"expected": null
+		},
+		{
+			"name": "mask-json-strings-empty-object",
+			"fn": "maskJson",
+			"message": "{}",
+			"mask": "redact",
+			"expected": "{}"
+		},
+		{
+			"name": "mask-json-strings-whitespace-kept",
+			"fn": "maskJson",
+			"message": " {\n \"a\" : \"b@c.de\" ,\n \"n\" : [ 1 , 2 ] } ",
+			"mask": "redact",
+			"expected": " {\n \"a\" : \"[redacted]\" ,\n \"n\" : [ 1 , 2 ] } "
+		},
+		{
+			"name": "bearer-nbsp-separator",
+			"fn": "text",
+			"message": "Bearer abcDEF123456xyz tail",
+			"expected": "Bearer[redacted] tail"
+		},
+		{
+			"name": "bearer-feff-separator",
+			"fn": "text",
+			"message": "Bearer﻿abcDEF123456xyz tail",
+			"expected": "Bearer[redacted] tail"
+		},
+		{
+			"name": "bearer-line-separator",
+			"fn": "text",
+			"message": "Bearer abcDEF123456xyz tail",
+			"expected": "Bearer[redacted] tail"
+		},
+		{
+			"name": "bearer-ideographic-space-separator",
+			"fn": "text",
+			"message": "Bearer　abcDEF123456xyz tail",
+			"expected": "Bearer[redacted] tail"
+		},
+		{
+			"name": "header-nbsp-before-colon",
+			"fn": "text",
+			"message": "Cookie : session=abcdef; theme=dark",
+			"expected": "[redacted]; theme=dark"
+		},
+		{
+			"name": "header-feff-after-colon",
+			"fn": "text",
+			"message": "x-api-key:﻿k-1234567890 rest",
+			"expected": "[redacted] rest"
+		},
+		{
+			"name": "header-line-separator-after-colon",
+			"fn": "text",
+			"message": "Authorization: Basic abcdef rest",
+			"expected": "[redacted] abcdef rest"
+		},
+		{
+			"name": "header-ideographic-space-after-colon",
+			"fn": "text",
+			"message": "Set-Cookie:　id=abc123; Path=/",
+			"expected": "[redacted]; Path=/"
+		},
+		{
+			"name": "header-value-stops-at-nbsp",
+			"fn": "text",
+			"message": "Cookie: abc def; more",
+			"expected": "[redacted] def; more"
+		},
+		{
+			"name": "header-value-stops-at-feff",
+			"fn": "text",
+			"message": "x-api-key: abc﻿def more",
+			"expected": "[redacted]﻿def more"
+		},
+		{
+			"name": "header-value-stops-at-line-separator",
+			"fn": "text",
+			"message": "Cookie: abc def more",
+			"expected": "[redacted] def more"
+		},
+		{
+			"name": "header-value-stops-at-ideographic-space",
+			"fn": "text",
+			"message": "Cookie: abc　def more",
+			"expected": "[redacted]　def more"
+		},
+		{
+			"name": "url-query-value-stops-at-nbsp",
+			"fn": "text",
+			"message": "?token=abcdef tail&x=1",
+			"expected": "?token=[redacted] tail&x=1"
+		},
+		{
+			"name": "url-query-value-stops-at-ideographic-space",
+			"fn": "text",
+			"message": "?code=abcdef　tail",
+			"expected": "?code=[redacted]　tail"
+		},
+		{
+			"name": "env-value-stops-at-nbsp",
+			"fn": "text",
+			"message": "MY_API_TOKEN=secretvalue1 after",
+			"expected": "MY_API_TOKEN=[redacted] after"
+		},
+		{
+			"name": "env-value-stops-at-line-separator",
+			"fn": "text",
+			"message": "MY_API_TOKEN=secretvalue1 after",
+			"expected": "MY_API_TOKEN=[redacted] after"
+		},
+		{
+			"name": "env-value-stops-at-feff",
+			"fn": "text",
+			"message": "MY_API_TOKEN=secretvalue1﻿after",
+			"expected": "MY_API_TOKEN=[redacted]﻿after"
+		},
+		{
+			"name": "json-key-nbsp-around-colon",
+			"fn": "text",
+			"message": "{\"token\" : \"abcdefghij\"}",
+			"expected": "{\"token\"[redacted]\"}"
+		},
+		{
+			"name": "json-key-feff-around-colon",
+			"fn": "text",
+			"message": "{\"password\"﻿:﻿\"hunter2hunter2\"}",
+			"expected": "{\"password\"[redacted]\"}"
+		},
+		{
+			"name": "json-key-line-separator-around-colon",
+			"fn": "text",
+			"message": "{\"secret\" : \"abcdefghij\"}",
+			"expected": "{\"secret\"[redacted]\"}"
+		},
+		{
+			"name": "json-key-ideographic-space-around-colon",
+			"fn": "text",
+			"message": "{\"apiKey\"　:　\"12345678\"}",
+			"expected": "{\"apiKey\"[redacted]\"}"
+		},
+		{
+			"name": "non-ascii-letter-before-sk-prefix",
+			"fn": "text",
+			"message": "ésk-abcdefgh12 tail",
+			"expected": "é[redacted] tail"
+		},
+		{
+			"name": "non-ascii-letter-before-akia-prefix",
+			"fn": "text",
+			"message": "éAKIAABCDEFGHIJ tail",
+			"expected": "é[redacted] tail"
+		},
+		{
+			"name": "non-ascii-letter-before-env-name",
+			"fn": "text",
+			"message": "éMY_TOKEN=secretvalue1 tail",
+			"expected": "éMY_TOKEN=[redacted] tail"
+		},
+		{
+			"name": "non-ascii-letter-before-jwt",
+			"fn": "text",
+			"message": "éeyJhbGciOiJI.eyJzdWIiOiIx.SflKxwRJSMeK tail",
+			"expected": "é[redacted] tail"
+		},
+		{
+			"name": "non-ascii-letter-after-provider-key",
+			"fn": "text",
+			"message": "sk-abcdefgh12é tail",
+			"expected": "[redacted]é tail"
+		},
+		{
+			"name": "non-ascii-letter-after-jwt",
+			"fn": "text",
+			"message": "eyJhbGciOiJI.eyJzdWIiOiIx.SflKxwRJSMeKé tail",
+			"expected": "[redacted]é tail"
+		},
+		{
+			"name": "non-ascii-letter-after-akia-key",
+			"fn": "text",
+			"message": "AKIAABCDEFGHIJé tail",
+			"expected": "[redacted]é tail"
+		},
+		{
+			"name": "unknown-string-redacted",
+			"fn": "unknown",
+			"message": "Bearer abcdefgh and a@b.co",
+			"expected": "Bearer [redacted] and [redacted]"
+		},
+		{
+			"name": "line-near-the-log-size-cap",
+			"fn": "text",
+			"repeat": {
+				"text": "a",
+				"count": 4999900,
+				"suffix": " Bearer abcdef123456 done"
+			},
+			"expectedLength": 4999923,
+			"expectedSha256": "397397cc0aa387bad69b0a61511076cfb721849ce2315af01a4b0e138be2497b"
+		}
+	]
+}

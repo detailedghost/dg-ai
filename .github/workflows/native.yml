@@ -83,6 +83,10 @@ jobs:
         if: matrix.rid == 'linux-x64'
         run: bun scripts/phone-fixtures.ts --check
 
+      - name: Check that the daemon fixtures still match what the Bun daemon writes
+        if: matrix.rid == 'linux-x64'
+        run: bun scripts/daemon-fixtures.ts --check
+
       - name: Run the native tests, including the phone listener tests
         working-directory: native
         run: dotnet test --solution Dg.slnx -c Release

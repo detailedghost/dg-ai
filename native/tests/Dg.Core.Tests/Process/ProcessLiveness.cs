@@ -9,9 +9,16 @@ internal static class ProcessLiveness
         var stat = $"/proc/{pid}/stat";
         if (OperatingSystem.IsLinux() && File.Exists(stat))
         {
-            var text = File.ReadAllText(stat);
-            var state = text[(text.LastIndexOf(')') + 2)..][0];
-            return state is not ('Z' or 'X');
+            try
+            {
+                var text = File.ReadAllText(stat);
+                var state = text[(text.LastIndexOf(')') + 2)..][0];
+                return state is not ('Z' or 'X');
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
         try
         {

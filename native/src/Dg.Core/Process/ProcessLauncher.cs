@@ -4,7 +4,7 @@ using Dg.Core.Paths;
 
 namespace Dg.Core.Process;
 
-public static class ProcessLauncher
+public static partial class ProcessLauncher
 {
     private static readonly TimeSpan LeaderTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan DefaultProbe = TimeSpan.FromMilliseconds(50);
@@ -97,7 +97,7 @@ public static class ProcessLauncher
 
     private static void KillWindowsTree(int pid)
     {
-        var info = new ProcessStartInfo("taskkill") { UseShellExecute = false, CreateNoWindow = true };
+        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "taskkill.exe")) { UseShellExecute = false, CreateNoWindow = true };
         info.ArgumentList.Add("/T");
         info.ArgumentList.Add("/F");
         info.ArgumentList.Add("/PID");

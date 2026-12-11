@@ -1,0 +1,558 @@
+{
+	"source": "JSON.parse(Buffer.from(bytes).toString('utf8')); text is JSON.stringify of the result, textIsInput marks a result whose stringify equals the input",
+	"rows": [
+		{
+			"name": "object-with-array",
+			"input": {
+				"hex": "7b2261223a5b312c322c7b2262223a6e756c6c7d5d2c2263223a2264227d"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "whitespace-between-tokens",
+			"input": {
+				"hex": "20090d0a5b2031202c0a32205d200a"
+			},
+			"ok": true,
+			"text": "[1,2]"
+		},
+		{
+			"name": "duplicate-key-first-position-last-value",
+			"input": {
+				"hex": "7b2261223a312c2262223a322c2261223a337d"
+			},
+			"ok": true,
+			"text": "{\"a\":3,\"b\":2}"
+		},
+		{
+			"name": "duplicate-key-three-times",
+			"input": {
+				"hex": "7b226b223a312c226a223a322c226b223a332c226a223a342c226b223a357d"
+			},
+			"ok": true,
+			"text": "{\"k\":5,\"j\":4}"
+		},
+		{
+			"name": "overflow-number-is-infinity",
+			"input": {
+				"hex": "5b31653430302c2d31653430305d"
+			},
+			"ok": true,
+			"text": "[null,null]"
+		},
+		{
+			"name": "negative-zero-number",
+			"input": {
+				"hex": "5b2d302c302c2d302e305d"
+			},
+			"ok": true,
+			"text": "[0,0,0]"
+		},
+		{
+			"name": "exponent-forms",
+			"input": {
+				"hex": "5b3145322c31652b322c31652d322c302e3545312c3065305d"
+			},
+			"ok": true,
+			"text": "[100,100,0.01,5,0]"
+		},
+		{
+			"name": "integer-above-2-pow-53",
+			"input": {
+				"hex": "5b393030373139393235343734303939332c31323334353637383930313233343536373839305d"
+			},
+			"ok": true,
+			"text": "[9007199254740992,12345678901234567000]"
+		},
+		{
+			"name": "lone-high-surrogate-escape",
+			"input": {
+				"hex": "225c756438303022"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "lone-low-surrogate-escape",
+			"input": {
+				"hex": "225c756463303022"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "surrogate-pair-escape",
+			"input": {
+				"hex": "225c75643833645c756465303022"
+			},
+			"ok": true,
+			"text": "\"😀\""
+		},
+		{
+			"name": "high-surrogate-then-text",
+			"input": {
+				"hex": "225c75643833647822"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "lone-surrogate-escape-as-key",
+			"input": {
+				"hex": "7b225c7564383030223a317d"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "all-escapes",
+			"input": {
+				"hex": "225c225c5c5c2f5c625c665c6e5c725c745c753030653922"
+			},
+			"ok": true,
+			"text": "\"\\\"\\\\/\\b\\f\\n\\r\\té\""
+		},
+		{
+			"name": "integer-like-keys-ascending",
+			"input": {
+				"hex": "7b2262223a312c2232223a322c2231223a332c2261223a342c223130223a352c2230223a367d"
+			},
+			"ok": true,
+			"text": "{\"0\":6,\"1\":3,\"2\":2,\"10\":5,\"b\":1,\"a\":4}"
+		},
+		{
+			"name": "array-index-boundary-keys",
+			"input": {
+				"hex": "7b2234323934393637323935223a312c2234323934393637323934223a322c2234323934393637323936223a332c223031223a342c222d31223a352c22312e35223a362c2230223a377d"
+			},
+			"ok": true,
+			"text": "{\"0\":7,\"4294967294\":2,\"4294967295\":1,\"4294967296\":3,\"01\":4,\"-1\":5,\"1.5\":6}"
+		},
+		{
+			"name": "proto-key-is-own-property",
+			"input": {
+				"hex": "7b225f5f70726f746f5f5f223a7b2278223a317d2c2261223a327d"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "empty-containers",
+			"input": {
+				"hex": "7b2261223a5b5d2c2262223a7b7d7d"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "scalar-root-null",
+			"input": {
+				"hex": "6e756c6c"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "scalar-root-number",
+			"input": {
+				"hex": "202031322e352020"
+			},
+			"ok": true,
+			"text": "12.5"
+		},
+		{
+			"name": "leading-byte-order-mark",
+			"input": {
+				"hex": "efbbbf7b7d"
+			},
+			"ok": false
+		},
+		{
+			"name": "utf8-multibyte-text",
+			"input": {
+				"hex": "22c3a920f09f988020e38193e38293e381abe381a1e381af22"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "invalid-utf8-lone-continuation-byte",
+			"input": {
+				"hex": "228022"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "invalid-utf8-ff-byte",
+			"input": {
+				"hex": "22ff22"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "invalid-utf8-truncated-three-byte-sequence",
+			"input": {
+				"hex": "22e28222"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "invalid-utf8-overlong-slash",
+			"input": {
+				"hex": "22c0af22"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "invalid-utf8-encoded-surrogate",
+			"input": {
+				"hex": "22eda08022"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "invalid-utf8-outside-string",
+			"input": {
+				"hex": "5b312cff5d"
+			},
+			"ok": false
+		},
+		{
+			"name": "line-separator-raw-in-string",
+			"input": {
+				"hex": "22e280a8e280a922"
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "comment-line",
+			"input": {
+				"hex": "2f2f206e6f74650a31"
+			},
+			"ok": false
+		},
+		{
+			"name": "comment-block",
+			"input": {
+				"hex": "2f2a206e6f7465202a2f2031"
+			},
+			"ok": false
+		},
+		{
+			"name": "trailing-comma-array",
+			"input": {
+				"hex": "5b312c5d"
+			},
+			"ok": false
+		},
+		{
+			"name": "trailing-comma-object",
+			"input": {
+				"hex": "7b2261223a312c7d"
+			},
+			"ok": false
+		},
+		{
+			"name": "leading-comma-array",
+			"input": {
+				"hex": "5b2c315d"
+			},
+			"ok": false
+		},
+		{
+			"name": "leading-zero-number",
+			"input": {
+				"hex": "3031"
+			},
+			"ok": false
+		},
+		{
+			"name": "plus-sign-number",
+			"input": {
+				"hex": "2b31"
+			},
+			"ok": false
+		},
+		{
+			"name": "bare-fraction",
+			"input": {
+				"hex": "2e35"
+			},
+			"ok": false
+		},
+		{
+			"name": "trailing-dot-number",
+			"input": {
+				"hex": "312e"
+			},
+			"ok": false
+		},
+		{
+			"name": "dangling-exponent",
+			"input": {
+				"hex": "3165"
+			},
+			"ok": false
+		},
+		{
+			"name": "lone-minus",
+			"input": {
+				"hex": "2d"
+			},
+			"ok": false
+		},
+		{
+			"name": "hex-number",
+			"input": {
+				"hex": "30783130"
+			},
+			"ok": false
+		},
+		{
+			"name": "nan-literal",
+			"input": {
+				"hex": "4e614e"
+			},
+			"ok": false
+		},
+		{
+			"name": "infinity-literal",
+			"input": {
+				"hex": "496e66696e697479"
+			},
+			"ok": false
+		},
+		{
+			"name": "undefined-literal",
+			"input": {
+				"hex": "756e646566696e6564"
+			},
+			"ok": false
+		},
+		{
+			"name": "single-quoted-string",
+			"input": {
+				"hex": "276127"
+			},
+			"ok": false
+		},
+		{
+			"name": "unquoted-key",
+			"input": {
+				"hex": "7b613a317d"
+			},
+			"ok": false
+		},
+		{
+			"name": "bad-escape",
+			"input": {
+				"hex": "225c78343122"
+			},
+			"ok": false
+		},
+		{
+			"name": "short-unicode-escape",
+			"input": {
+				"hex": "225c75313222"
+			},
+			"ok": false
+		},
+		{
+			"name": "raw-control-character-in-string",
+			"input": {
+				"hex": "220122"
+			},
+			"ok": false
+		},
+		{
+			"name": "raw-newline-in-string",
+			"input": {
+				"hex": "22610a6222"
+			},
+			"ok": false
+		},
+		{
+			"name": "unterminated-string",
+			"input": {
+				"hex": "22616263"
+			},
+			"ok": false
+		},
+		{
+			"name": "unterminated-array",
+			"input": {
+				"hex": "5b312c32"
+			},
+			"ok": false
+		},
+		{
+			"name": "unterminated-object",
+			"input": {
+				"hex": "7b2261223a31"
+			},
+			"ok": false
+		},
+		{
+			"name": "missing-colon",
+			"input": {
+				"hex": "7b22612220317d"
+			},
+			"ok": false
+		},
+		{
+			"name": "missing-comma",
+			"input": {
+				"hex": "5b3120325d"
+			},
+			"ok": false
+		},
+		{
+			"name": "trailing-garbage",
+			"input": {
+				"hex": "312032"
+			},
+			"ok": false
+		},
+		{
+			"name": "two-documents",
+			"input": {
+				"hex": "7b7d7b7d"
+			},
+			"ok": false
+		},
+		{
+			"name": "empty-input",
+			"input": {
+				"hex": ""
+			},
+			"ok": false
+		},
+		{
+			"name": "whitespace-only-input",
+			"input": {
+				"hex": "20200a"
+			},
+			"ok": false
+		},
+		{
+			"name": "form-feed-whitespace",
+			"input": {
+				"hex": "0c31"
+			},
+			"ok": false
+		},
+		{
+			"name": "no-break-space-whitespace",
+			"input": {
+				"hex": "c2a031"
+			},
+			"ok": false
+		},
+		{
+			"name": "true-prefix-garbage",
+			"input": {
+				"hex": "7472756578"
+			},
+			"ok": false
+		},
+		{
+			"name": "capitalized-literal",
+			"input": {
+				"hex": "54727565"
+			},
+			"ok": false
+		},
+		{
+			"name": "nul-byte-after-value",
+			"input": {
+				"hex": "3100"
+			},
+			"ok": false
+		},
+		{
+			"name": "array-depth-64",
+			"input": {
+				"repeat": {
+					"open": "[",
+					"close": "]",
+					"core": "",
+					"depth": 64
+				}
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "array-depth-65",
+			"input": {
+				"repeat": {
+					"open": "[",
+					"close": "]",
+					"core": "",
+					"depth": 65
+				}
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "array-depth-1000",
+			"input": {
+				"repeat": {
+					"open": "[",
+					"close": "]",
+					"core": "",
+					"depth": 1000
+				}
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "array-depth-4096",
+			"input": {
+				"repeat": {
+					"open": "[",
+					"close": "]",
+					"core": "",
+					"depth": 4096
+				}
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "object-depth-64",
+			"input": {
+				"repeat": {
+					"open": "{\"a\":",
+					"close": "}",
+					"core": "null",
+					"depth": 64
+				}
+			},
+			"ok": true,
+			"textIsInput": true
+		},
+		{
+			"name": "object-depth-1000",
+			"input": {
+				"repeat": {
+					"open": "{\"a\":",
+					"close": "}",
+					"core": "null",
+					"depth": 1000
+				}
+			},
+			"ok": true,
+			"textIsInput": true
+		}
+	]
+}

@@ -1,0 +1,50 @@
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createEmitter } from "../native/tests/fixture-support";
+
+export const DAEMON_FIXTURE_DIR = join(import.meta.dir, "..", "pkg", "common", "fixtures", "daemon");
+
+export type FixtureArea = {
+	name: string;
+	dirs: readonly string[];
+	files(): Promise<Record<string, string>> | Record<string, string>;
+};
+
+const AREAS: ReadonlyArray<{ name: string; load: () => Promise<FixtureArea> }> = [
+	{ name: "core", load: async () => (await import("./daemon-core-fixtures")).coreArea },
+];
+
+const owned = (name: string): boolean => name.endsWith(".json");
+
+export async function runAreas(root: string, check: boolean): Promise<number> {
+	for (const entry of AREAS) {
+		const area = await entry.load();
+		const files = await area.files();
+		for (const dir of area.dirs) {
+			const target = join(root, dir);
+			if (!existsSync(target)) {
+				if (check) {
+					console.error(`stale fixtures: ${dir} (missing); run bun scripts/daemon-fixtures.ts`);
+					return 1;
+				}
+				mkdirSync(target, { recursive: true });
+			}
+			const emitter = createEmitter(target, check, owned);
+			for (const [name, text] of Object.entries(files)) {
+				if (dirname(name) === dir) emitter.emit(name.slice(dir.length + 1), text);
+			}
+			emitter.finish(`run bun scripts/daemon-fixtures.ts (area ${entry.name})`);
+		}
+		for (const name of Object.keys(files)) {
+			if (!area.dirs.includes(dirname(name))) throw new Error(`area ${entry.name} wrote outside its dirs: ${name}`);
+		}
+	}
+	if (check) console.log("daemon fixtures up to date");
+	return 0;
+}
+
+if (import.meta.main) {
+	const at = process.argv.indexOf("--dir");
+	const root = at >= 0 ? (process.argv[at + 1] ?? DAEMON_FIXTURE_DIR) : DAEMON_FIXTURE_DIR;
+	process.exit(await runAreas(root, process.argv.includes("--check")));
+}
