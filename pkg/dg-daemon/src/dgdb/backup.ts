@@ -107,11 +107,15 @@ function realOrSelf(path: string): string {
 }
 
 function integrityOk(path: string): boolean {
-	const db = new Database(path, { readonly: true });
+	let db: Database | undefined;
 	try {
+		db = new Database(path, { readonly: true });
 		return (db.query("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check === "ok";
+	} catch {
+		// A badly damaged file makes SQLite throw instead of reporting; that is a failed check too.
+		return false;
 	} finally {
-		db.close();
+		db?.close();
 	}
 }
 
@@ -199,13 +203,7 @@ export async function verifyBackup(run: AgeRunner, file: string, identity?: stri
 	try {
 		const plain = join(scratch, "check.db");
 		await decryptFile(run, file, plain, identity);
-		const db = new Database(plain, { readonly: true });
-		try {
-			const row = db.query("PRAGMA integrity_check").get() as { integrity_check: string };
-			if (row.integrity_check !== "ok") throw new AgeError(file + " decrypts but fails integrity_check");
-		} finally {
-			db.close();
-		}
+		if (!integrityOk(plain)) throw new AgeError(file + " decrypts but fails integrity_check");
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
 	}
