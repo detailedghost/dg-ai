@@ -27,9 +27,10 @@ import {
 	type PlayerJob,
 	SetupRefusedError,
 	setupNeedsPerson,
+	showsWindow,
 	unsetFillVariables,
 } from "./player-job";
-import { type LaunchPick, pickLaunch } from "../pw/core/browser";
+import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
 import {
@@ -125,7 +126,7 @@ export async function launchLocal(
 	return {
 		async open(record, state) {
 			current = await chromium.launchPersistentContext(profile, {
-				headless: plan.headless,
+				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
 					: { executablePath: plan.pick.executablePath }),
@@ -146,35 +147,65 @@ async function launchWindows(
 	job: PlayerJob,
 	plan: WindowsPlan,
 ): Promise<PlayerSession> {
-	const { closeWindowsBrowser, startWindowsBrowser, windowsProfileDir } =
+	const { browserSurvived, closeWindowsBrowser, startWindowsBrowser, windowsProfileDir } =
 		await import("../pw/core/windows");
 	const { chromium } = await loadCompanion("pw");
 	const profile = await windowsProfileDir("demo");
-	const windows = await startWindowsBrowser({
-		browser: plan.browser,
-		profileDir: profile,
-		headless: false,
-	});
 	let browser: Browser | undefined;
-	const close = async (): Promise<void> => {
-		await browser?.close().catch(() => undefined);
-		await closeWindowsBrowser(profile).catch(() => undefined);
+	let visible: boolean | undefined;
+	let started = false;
+	let ended = false;
+	let stopping: Promise<void> = Promise.resolve();
+	const stopOnce = async (): Promise<void> => {
+		if (!started) return;
+		const current = browser;
+		browser = undefined;
+		visible = undefined;
+		if (current) {
+			await requestBrowserClose(current);
+			await current.close().catch(() => undefined);
+		}
+		const exit = await closeWindowsBrowser(profile).catch(() => undefined);
+		started = exit === undefined || browserSurvived(exit);
 	};
+	const stop = (): Promise<void> => (stopping = stopping.then(stopOnce));
+	const close = async (): Promise<void> => {
+		ended = true;
+		await stop();
+	};
+	const connect = async (show: boolean): Promise<Browser> => {
+		if (browser && visible === show) return browser;
+		await stop();
+		if (ended) throw new Error("the run was stopped");
+		const windows = await startWindowsBrowser({
+			browser: plan.browser,
+			profileDir: profile,
+			headless: !show,
+		});
+		started = true;
+		visible = show;
+		try {
+			if (ended) throw new Error("the run was stopped");
+			browser = await chromium.connectOverCDP(windows.cdpUrl);
+		} catch (error) {
+			await close();
+			throw error;
+		}
+		return browser;
+	};
+	const open = async (record: boolean, state?: StorageState) =>
+		(await connect(showsWindow(job, record, false))).newContext({
+			viewport: VIEWPORT,
+			...(state ? { storageState: state } : {}),
+			...contextOptions(job, record),
+		});
 	try {
-		browser = await chromium.connectOverCDP(windows.cdpUrl);
-		const connected = browser;
-		const open = (record: boolean, state?: StorageState) =>
-			connected.newContext({
-				viewport: VIEWPORT,
-				...(state ? { storageState: state } : {}),
-				...contextOptions(job, record),
-			});
 		await (await open(true)).close();
-		return { open, close };
 	} catch (error) {
 		await close();
 		throw error;
 	}
+	return { open, close };
 }
 
 const DEFAULT_LAUNCHERS: Launchers = {

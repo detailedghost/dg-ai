@@ -37,6 +37,12 @@ wants something that opens with zero tooling, or a file to share.
 `dg prototype ui` opens its page itself: never also run `dg prototype open` for it, and never open a later round, since the tab reloads in place. For a page from `prototype serve`, a mounted route, or a file, run
 `dg prototype open <url-or-file>` once; it is WSL-aware and tries one platform opener. A builder subagent and the main loop must not both open it. Check a render with `dg prototype ui ... --no-open` on a throwaway chain (or `PROTOTYPE_UI_NO_OPEN=1`), and run `dg prototype stop` on it before hand-over; a second opened window can take the user's pick and lose it.
 
+**Show a visible browser at most once per run, and only for a sign-in** (login, MFA, CAPTCHA). Save the
+session with `dg pw state save <name>`, then pass `--from=<name>` to `dg pw open`, or `--state=<name>` to a `dg prototype` command, so every later step reuses it. Run
+every other browser step headless: render checks, `dg pw open --headless`, and the layout fingerprint
+(the capture is already headless). Never open a `dg pw` window to show the result. Hand it over with
+`dg prototype open` in the user's own browser.
+
 ## Rules that apply to every branch
 
 1. **Throwaway from day one, and marked as such.** The only code that leaves the sandbox is UI variant code that must mount on a real route, and it still gets a name that shows it is a prototype. Follow whatever routing convention the project already uses.
@@ -160,8 +166,8 @@ With no host app, or with `--self-contained`, serve the content on the `prototyp
 with `dg prototype ui`. Prose, tables, code, and compare cards are plain HTML inside a
 variant, so no other viewer is needed. See [references/local-formats.md](local-formats.md).
 
-Verify the page renders before handing it over. Load it (an already-installed Playwright, through
-the `pw` skill or an MCP tool, or a headless check of the produced HTML) and confirm the real
+Verify the page renders before handing it over. Load it headless (an already-installed Playwright, through
+the `pw` skill with `dg pw open --headless`, or an MCP tool, or a check of the produced HTML) and confirm the real
 content is present — never install Playwright or download a browser for this check. Never ask "does
 this look right?" about a page you have not confirmed renders.
 

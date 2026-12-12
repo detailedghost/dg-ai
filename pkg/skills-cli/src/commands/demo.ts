@@ -20,7 +20,7 @@ export function addLocalOptions(command: Command): Command {
 		.option("--windows", "WSL: drive the Windows-side browser over CDP")
 		.option(
 			"--wsl-headed",
-			"WSL: headed browser inside WSL (experimental; only when the human asks)",
+			"WSL: allow a sign-in window inside WSL (experimental; only when the human asks)",
 		)
 		.option(
 			"--timeout <min>",

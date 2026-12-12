@@ -307,7 +307,7 @@
 					"flags": [
 						"--wsl-headed"
 					],
-					"description": "WSL: headed browser inside WSL (experimental; only when the human asks)"
+					"description": "WSL: allow a sign-in window inside WSL (experimental; only when the human asks)"
 				},
 				{
 					"flags": [
@@ -363,7 +363,7 @@
 					"flags": [
 						"--wsl-headed"
 					],
-					"description": "WSL: headed browser inside WSL (experimental; only when the human asks)"
+					"description": "WSL: allow a sign-in window inside WSL (experimental; only when the human asks)"
 				},
 				{
 					"flags": [
