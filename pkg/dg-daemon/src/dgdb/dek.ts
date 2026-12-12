@@ -39,6 +39,7 @@ export async function ensureAgeKey(run: AgeRunner, paths: Pick<DgPaths, "configD
 	if (!have && wrappedDekExists(paths)) {
 		throw new AgeError("dg.db already holds a wrapped data key but no age identity was found; restore the identity instead of making a new one");
 	}
+	if (have && wrappedDekExists(paths)) await assertOpensStoredDek(run, paths, have.identity);
 	const made = have ? { identity: have.identity, recipient: await recipientOf(run, have.identity) } : await generateIdentity(run);
 	const source = have ? have.source : await store.write(made.identity);
 	mkdirSync(paths.configDir, { recursive: true });
@@ -57,8 +58,10 @@ function wrappedDekExists(paths: Pick<DgPaths, "stateDir">): boolean {
 	const db = new Database(path, { readonly: true });
 	try {
 		return getMeta(db, "dek_wrapped") instanceof Uint8Array;
-	} catch {
-		return false;
+	} catch (error) {
+		// A dg.db from before the core tables has no core_meta yet, so it holds no data key. Any other read error fails closed.
+		if ((error as Error).message.startsWith("no such table")) return false;
+		throw new AgeError("cannot read the wrapped data key in " + path + ": " + (error as Error).message);
 	} finally {
 		db.close();
 	}
@@ -76,6 +79,10 @@ export async function rewrapDek(db: Database, run: AgeRunner, paths: Pick<DgPath
 	const dek = Buffer.from(await decryptBytes(run, stored, have.identity));
 	if (dek.length !== DEK_BYTES) throw new AgeError("the wrapped data key has the wrong length");
 	const wrapped = await encryptBytes(run, dek, recipientsPath(paths));
+	// Prove the new wrap opens with the identity we hold before it replaces the stored one.
+	if (!Buffer.from(await decryptBytes(run, wrapped, have.identity)).equals(dek)) {
+		throw new AgeError("the rewrapped data key did not survive a wrap and unwrap; check that the identity's recipient is in " + recipientsPath(paths));
+	}
 	db.run("BEGIN IMMEDIATE");
 	try {
 		putMeta(db, "dek_wrapped", wrapped);
@@ -88,6 +95,26 @@ export async function rewrapDek(db: Database, run: AgeRunner, paths: Pick<DgPath
 		throw error;
 	}
 	return true;
+}
+
+/**
+ * The recipients file is missing and is about to be rebuilt from the held identity. Refuse when that identity cannot open
+ * the stored data key, so the rebuilt file never lists a recipient that the data key was not wrapped to.
+ */
+async function assertOpensStoredDek(run: AgeRunner, paths: Pick<DgPaths, "stateDir">, identity: string): Promise<void> {
+	const db = new Database(dgDbPath(paths), { readonly: true });
+	let stored: string | Uint8Array | null;
+	try {
+		stored = getMeta(db, "dek_wrapped");
+	} finally {
+		db.close();
+	}
+	if (!(stored instanceof Uint8Array)) return;
+	try {
+		await decryptBytes(run, stored, identity);
+	} catch {
+		throw new AgeError("the stored age identity does not open the data key in dg.db; restore the identity that belongs to it");
+	}
 }
 
 async function rewrapExistingDek(run: AgeRunner, paths: Pick<DgPaths, "configDir" | "stateDir">, store: IdentityStore): Promise<void> {

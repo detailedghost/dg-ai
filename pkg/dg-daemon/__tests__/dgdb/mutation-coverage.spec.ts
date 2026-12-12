@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
 import { afterEach } from "bun:test";
 import { Database } from "bun:sqlite";
-import { encryptBytes, spawnAge } from "../../src/dgdb/age";
+import { encryptBytes, generateIdentity, spawnAge } from "../../src/dgdb/age";
 import { backupDir, createBackups, listBackups, restoreBackup } from "../../src/dgdb/backup";
 import { getMeta, openDgDb } from "../../src/dgdb/db";
 import { ensureAgeKey, ensureDek, recipientsPath, rewrapDek } from "../../src/dgdb/dek";
-import { createIdentityStore } from "../../src/dgdb/identity";
+import { createIdentityStore, IDENTITY_FILE } from "../../src/dgdb/identity";
 import { fakeAge } from "./fake-age";
 
 afterEach(removeTempDirs);
@@ -195,10 +195,17 @@ describe("restore integrity and placement", () => {
 });
 
 describe("data key guards", () => {
-	it("treats a dg.db it cannot read as holding no data key", async () => {
+	it("refuses to make a new identity when dg.db cannot be read, and treats a dg.db without core_meta as holding no key", async () => {
 		const h = host();
 		mkdirSync(h.paths.stateDir, { recursive: true });
 		writeFileSync(join(h.paths.stateDir, "dg.db"), "this is not a database at all, not even close");
+		await expect(ensureAgeKey(h.run, h.paths, h.store)).rejects.toThrow("cannot read the wrapped data key");
+		expect(existsSync(join(h.paths.stateDir, IDENTITY_FILE))).toBe(false);
+		expect(existsSync(recipientsPath(h.paths))).toBe(false);
+		rmSync(join(h.paths.stateDir, "dg.db"));
+		const bare = new Database(join(h.paths.stateDir, "dg.db"));
+		bare.run("CREATE TABLE other (x TEXT)");
+		bare.close();
 		await expect(ensureAgeKey(h.run, h.paths, h.store)).resolves.toMatchObject({ created: true });
 	});
 
@@ -332,5 +339,79 @@ describe("more mutation coverage", () => {
 		await withEnv({ DG_AGE_DIR: dir, DG_AGE_TIMEOUT_MS: "0" }, async () => {
 			expect((await spawnAge("age", ["--version"])).code).toBe(0);
 		});
+	});
+});
+
+describe("fail-closed data key checks", () => {
+	it("refuses a corrupt dg.db when the identity and recipients are gone, and changes nothing", async () => {
+		const h = host();
+		await ensureAgeKey(h.run, h.paths, h.store);
+		const db = openDgDb(join(h.paths.stateDir, "dg.db"));
+		await ensureDek(db, h.run, h.paths, h.store);
+		db.close();
+		rmSync(join(h.paths.stateDir, IDENTITY_FILE));
+		rmSync(recipientsPath(h.paths));
+		const data = readFileSync(join(h.paths.stateDir, "dg.db"));
+		data.fill(0x5a, 0, 64);
+		writeFileSync(join(h.paths.stateDir, "dg.db"), data);
+		await expect(ensureAgeKey(h.run, h.paths, h.store)).rejects.toThrow("cannot read the wrapped data key");
+		expect(existsSync(join(h.paths.stateDir, IDENTITY_FILE))).toBe(false);
+		expect(existsSync(recipientsPath(h.paths))).toBe(false);
+	});
+
+	it("does not rewrap when the new wrap does not open with the held identity, and keeps the stored wrap", async () => {
+		const h = host();
+		await ensureAgeKey(h.run, h.paths, h.store);
+		const db = openDgDb(join(h.paths.stateDir, "dg.db"));
+		try {
+			await ensureDek(db, h.run, h.paths, h.store);
+			const before = Buffer.from(getMeta(db, "dek_wrapped") as Uint8Array);
+			let decrypts = 0;
+			const lying = async (bin: "age" | "age-keygen", args: string[], stdin?: Uint8Array | string) => {
+				const result = await h.run(bin, args, stdin);
+				if (args[0] === "-d" && result.code === 0) {
+					decrypts++;
+					// The first decrypt opens the stored key; the second is the round trip of the new wrap.
+					if (decrypts === 2) return { ...result, stdout: Buffer.alloc(32, 9) };
+				}
+				return result;
+			};
+			await expect(rewrapDek(db, lying as typeof h.run, h.paths, h.store)).rejects.toThrow("did not survive a wrap and unwrap");
+			expect(decrypts).toBe(2);
+			expect(Buffer.from(getMeta(db, "dek_wrapped") as Uint8Array).equals(before)).toBe(true);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("refuses to rebuild a missing recipients file from an identity that does not open the stored data key", async () => {
+		const h = host();
+		await ensureAgeKey(h.run, h.paths, h.store);
+		const db = openDgDb(join(h.paths.stateDir, "dg.db"));
+		await ensureDek(db, h.run, h.paths, h.store);
+		db.close();
+		rmSync(recipientsPath(h.paths));
+		const other = await generateIdentity(h.run);
+		writeFileSync(join(h.paths.stateDir, IDENTITY_FILE), other.identity + "\n", { mode: 0o600 });
+		await expect(ensureAgeKey(h.run, h.paths, h.store)).rejects.toThrow("does not open the data key");
+		expect(existsSync(recipientsPath(h.paths))).toBe(false);
+	});
+
+	it("rebuilds a missing recipients file from the identity that opens the stored data key", async () => {
+		const h = host();
+		await ensureAgeKey(h.run, h.paths, h.store);
+		const db = openDgDb(join(h.paths.stateDir, "dg.db"));
+		const dek = await ensureDek(db, h.run, h.paths, h.store);
+		db.close();
+		const before = readFileSync(recipientsPath(h.paths), "utf8");
+		rmSync(recipientsPath(h.paths));
+		await expect(ensureAgeKey(h.run, h.paths, h.store)).resolves.toMatchObject({ created: false });
+		expect(readFileSync(recipientsPath(h.paths), "utf8")).toBe(before);
+		const again = openDgDb(join(h.paths.stateDir, "dg.db"));
+		try {
+			expect((await ensureDek(again, h.run, h.paths, h.store)).equals(dek)).toBe(true);
+		} finally {
+			again.close();
+		}
 	});
 });
