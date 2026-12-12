@@ -2,6 +2,7 @@ import { addressChecks } from "../address/doctor";
 import { adrChecks } from "../adr/doctor";
 import { assignChecks } from "../assign/doctor";
 import { batchOpenChecks } from "../batch-open/doctor";
+import { backupChecks } from "../backup/doctor";
 import { bgChecks } from "../bg/doctor";
 import { catchupChecks } from "../catchup/doctor";
 import { chainChecks } from "../chain/doctor";
@@ -87,6 +88,7 @@ export const DOCTOR_REGISTRY: DoctorRegistry = {
 	assign: assignChecks,
 	monolith: monolithChecks,
 	jot: jotChecks,
+	backup: backupChecks,
 	bg: bgChecks,
 	stat: statChecks,
 	sniff: sniffChecks,

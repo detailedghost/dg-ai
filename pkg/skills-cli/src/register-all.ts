@@ -5,6 +5,7 @@ import { registerAssign } from "./commands/assign";
 import { registerBg } from "./commands/bg";
 import { registerCatchup } from "./commands/catchup";
 import { registerChain } from "./commands/chain";
+import { registerBackup } from "./commands/backup";
 import { registerClean } from "./commands/clean";
 import { registerClipboardImage } from "./commands/clipboard-image";
 import { registerCompletion } from "./commands/completion";
@@ -94,6 +95,7 @@ export function registerAll(program: Command): void {
 	registerConfig(program);
 	registerDoctor(program);
 	registerClean(program);
+	registerBackup(program);
 	registerCompletion(program);
 	registerRequireExtension(program);
 }

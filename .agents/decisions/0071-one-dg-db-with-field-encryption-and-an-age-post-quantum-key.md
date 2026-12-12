@@ -1,0 +1,20 @@
+---
+covers: ["pkg/dg-daemon/src/dgdb/**","pkg/common/data/dg-db-schema-v1.sql","pkg/skills-cli/src/backup/**","pkg/skills-cli/src/commands/backup.ts"]
+---
+
+[ADR 0071](../../docs/adr/0071-one-dg-db-with-field-encryption-and-an-age-post-quantum-key.md)
+
+- dg state is one SQLite file, `<state>/dg.db`: WAL, `busy_timeout = 5000`, short `BEGIN IMMEDIATE` writes, never held across network or crypto.
+- There is no database password. Open by the path from `resolveDgPaths`. Only fields are encrypted: AES-256-GCM envelopes with the ADR 0005 AAD.
+- The DEK is 32 random bytes in `core_meta.dek_wrapped`, wrapped by `age` to the `age1pq1` recipients. Unwrap it in memory only.
+- Require age 1.4.0 or later. Refuse any recipient that is not `age1pq1`. Pass the identity on stdin, never in argv or env.
+- The recipient file is `<config>/age-recipients.txt`. The identity is in the keychain (`dg-server`, account suffix `:age-identity`),
+  else `<state>/identity.agekey` at 0600 in a 0700 folder. Never put the identity in the config folder. `DG_AGE_IDENTITY` overrides.
+- Never create a new identity when a recipient exists without one: the DEK is wrapped to the old key.
+- Tables are prefixed by domain (`config_`, `daemon_`, `cred_`, `phone_`, `stat_`, `memory_`, `pw_`). One owner program per prefix; others read through it.
+- Migrate each domain with `migrateDomain`: forward-only, one version per domain in `schema_migrations`, each step in its own transaction.
+- Keep the schema as SQL in `pkg/common/data/dg-db-schema-v1.sql`, equal to `CORE_SCHEMA_SQL`. The C# port reads the same file.
+- Do not edit `pkg/dg-daemon/src/crypto/**`, `src/store/**`, `native/**` or `daemon-schema-v*.sql` for this work while the C# daemon port is open.
+- `dg backup` writes `.db.age` through `VACUUM INTO` and the `age` binary. `restore` goes to a new path only. `prune` keeps the last copy.
+- Leave live browser profiles and `signal-cli` data as plain folders. `age` is for cold snapshots only.
+- `dg clean --legacy` removes nothing until its `.tar.age` archive decrypts and lists.
