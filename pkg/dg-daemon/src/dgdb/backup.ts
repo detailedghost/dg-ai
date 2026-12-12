@@ -1,7 +1,24 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, linkSync, mkdtempSync, openSync, readSync, closeSync, readdirSync, rmSync, statSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+	chmodSync,
+	constants,
+	copyFileSync,
+	existsSync,
+	linkSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	openSync,
+	readSync,
+	closeSync,
+	readdirSync,
+	realpathSync,
+	rmSync,
+	statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { ensurePrivateDir, type DgPaths } from "@dg/common/node";
 import { AgeError, decryptFile, encryptFile, type AgeRunner } from "./age";
 import { dgDbPath } from "./db";
@@ -43,37 +60,96 @@ function snapshot(source: string, target: string): void {
 	}
 }
 
-const partPath = (dir: string, name: string, stamp: string): string => join(dir, name + "-" + stamp + ".db.age.part");
+/** A private scratch folder on the same file system as the backups, mode 0700. */
+function scratchDir(paths: Pick<DgPaths, "stateDir">, prefix: string): string {
+	const root = join(backupDir(paths), ".tmp");
+	ensurePrivateDir(root);
+	return mkdtempSync(join(root, prefix));
+}
+
+const LOCK_STALE_MS = 10 * 60_000;
+
+/** One create at a time per backup folder. A lock older than 10 minutes is treated as left by a crashed run. */
+function lockCreate(dir: string): () => void {
+	const lock = join(dir, ".create.lock");
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			mkdirSync(lock, { mode: 0o700 });
+			return () => rmSync(lock, { recursive: true, force: true });
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+			let stale = false;
+			try {
+				stale = Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS;
+			} catch {}
+			if (!stale) throw new AgeError("another dg backup create is running; retry when it finishes");
+			rmSync(lock, { recursive: true, force: true });
+		}
+	}
+	throw new AgeError("could not lock the backup folder");
+}
+
+function present(path: string): boolean {
+	try {
+		lstatSync(path);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function realOrSelf(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return resolve(path);
+	}
+}
+
+function integrityOk(path: string): boolean {
+	const db = new Database(path, { readonly: true });
+	try {
+		return (db.query("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check === "ok";
+	} finally {
+		db.close();
+	}
+}
 
 export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Date = new Date()): Promise<BackupFile[]> {
 	const recipients = readRecipients(recipientsPath(paths));
 	if (recipients.length === 0) throw new AgeError("no age recipient; run the install step first");
 	const dir = backupDir(paths);
 	ensurePrivateDir(dir);
+	const unlock = lockCreate(dir);
 	const made: BackupFile[] = [];
-	for (const source of backupSources(paths)) {
-		const scratch = mkdtempSync(join(tmpdir(), "dg-backup-"));
-		try {
-			const plain = join(scratch, source.name + ".db");
-			snapshot(source.path, plain);
+	try {
+		for (const source of backupSources(paths)) {
+			const scratch = scratchDir(paths, "create-");
 			const stamp = stampOf(now);
 			const out = join(dir, source.name + "-" + stamp + ".db.age");
-			await encryptFile(run, plain, out + ".part", recipientsPath(paths));
-			chmodSync(out + ".part", 0o600);
+			const part = out + "." + randomBytes(4).toString("hex") + ".part";
 			try {
-				// link fails with EEXIST instead of replacing, so a second backup in the same second never removes the first.
-				linkSync(out + ".part", out);
-			} catch (error) {
-				if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-					throw new AgeError(out + " already exists; a backup of this store was written in the same second");
+				const plain = join(scratch, source.name + ".db");
+				snapshot(source.path, plain);
+				await encryptFile(run, plain, part, recipientsPath(paths));
+				chmodSync(part, 0o600);
+				try {
+					// link fails with EEXIST instead of replacing, so a second backup in the same second never removes the first.
+					linkSync(part, out);
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+						throw new AgeError(out + " already exists; a backup of this store was written in the same second");
+					}
+					throw error;
 				}
-				throw error;
+				made.push({ name: source.name, stamp, file: out, bytes: statSync(out).size });
+			} finally {
+				rmSync(scratch, { recursive: true, force: true });
+				rmSync(part, { force: true });
 			}
-			made.push({ name: source.name, stamp, file: out, bytes: statSync(out).size });
-		} finally {
-			rmSync(scratch, { recursive: true, force: true });
-			rmSync(partPath(dir, source.name, stampOf(now)), { force: true });
 		}
+	} finally {
+		unlock();
 	}
 	return made;
 }
@@ -135,13 +211,44 @@ export async function verifyBackup(run: AgeRunner, file: string, identity?: stri
 	}
 }
 
-/** Restores to a new path only. It refuses an existing file and any live store file. */
+/**
+ * Restores to a new path only. It refuses an existing path (a dangling symlink too) and any live store file or its -wal/-shm.
+ * The backup is decrypted into a private scratch folder, checked with integrity_check, and only then linked into place,
+ * so a failed or corrupt restore leaves nothing at the target.
+ */
 export async function restoreBackup(run: AgeRunner, paths: BackupPaths, file: string, out: string, identity: string): Promise<void> {
 	const target = resolve(out);
-	if (existsSync(target)) throw new AgeError(target + " already exists; restore never overwrites");
-	const live = [dgDbPath(paths), paths.dbPath, paths.credentialsDbPath, paths.memoryDbPath, join(paths.phoneRoot, "phone.db")].map((path) => resolve(path));
-	if (live.includes(target)) throw new AgeError(target + " is a live store file; restore to a new path");
+	if (present(target)) throw new AgeError(target + " already exists; restore never overwrites");
+	const stores = [
+		dgDbPath(paths),
+		paths.dbPath,
+		paths.credentialsDbPath,
+		paths.memoryDbPath,
+		join(paths.phoneRoot, "phone.db"),
+		join(paths.stateDir, "stat", "stat.db"),
+	];
+	const live = stores.flatMap((path) => [path, path + "-wal", path + "-shm"]).map((path) => resolve(path));
+	const realTarget = join(realOrSelf(dirname(target)), basename(target));
+	const realLive = stores.flatMap((path) => [path, path + "-wal", path + "-shm"]).map((path) => join(realOrSelf(dirname(path)), basename(path)));
+	if (live.includes(target) || realLive.includes(realTarget)) throw new AgeError(target + " is a live store file; restore to a new path");
 	await verifyBackup(run, file);
-	await decryptFile(run, file, target, identity);
-	chmodSync(target, 0o600);
+	ensurePrivateDir(backupDir(paths));
+	const scratch = scratchDir(paths, "restore-");
+	try {
+		const plain = join(scratch, "restored.db");
+		await decryptFile(run, file, plain, identity);
+		chmodSync(plain, 0o600);
+		if (!integrityOk(plain)) throw new AgeError(file + " decrypts but fails integrity_check");
+		try {
+			linkSync(plain, target);
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code === "EEXIST") throw new AgeError(target + " already exists; restore never overwrites");
+			if (code !== "EXDEV") throw error;
+			copyFileSync(plain, target, constants.COPYFILE_EXCL);
+		}
+		chmodSync(target, 0o600);
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
 }

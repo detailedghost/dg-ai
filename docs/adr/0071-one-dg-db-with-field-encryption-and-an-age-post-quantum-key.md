@@ -48,7 +48,9 @@ and C# uses `Microsoft.Data.Sqlite`, as they do today.
   Windows DPAPI at `<state>/identity.dpapi`. With no keychain it goes in `<state>/identity.agekey`: mode 0600 in a 0700 folder, mode-checked
   on every read, never overwritten. The identity never goes in the config folder.
 - If a recipient exists but its identity is missing, install stops. It never invents a new identity, because the DEK is wrapped to the old one.
-- The DEK is 32 random bytes, wrapped once to every recipient and stored in `core_meta`. Two racing first runs agree on the first writer.
+- The DEK is 32 random bytes, wrapped to every recipient and stored in `core_meta`. Two racing first runs agree on the first writer.
+  When a recipient is added to the recipients file, the next `dg backup init` wraps the stored DEK to every current recipient again, so a
+  recovery recipient added later can open it. Init refuses to make a new identity when dg.db already holds a wrapped DEK.
 
 **Concurrency.** `PRAGMA journal_mode = WAL`, `busy_timeout = 5000`, and short `BEGIN IMMEDIATE` writes. A write transaction is never held
 across network I/O or a crypto call. Large blobs and backups stay outside the file as `.age` files, so WAL checkpoints stay small. The file
@@ -89,11 +91,19 @@ a `backup` command and tests. Slices 4 to 6 start after that port merges, so eac
 
 The contract is language neutral:
 
-- The schema is plain SQL in `pkg/common/data/`, the way `daemon-schema-v16.sql` is. A spec keeps the TypeScript constant equal to the file;
+- The schema is plain SQL in `pkg/common/data/`, the way `daemon-schema-v16.sql` is. The TypeScript code runs its own constant, and a spec keeps that
+  constant equal to the file;
   C# reads the same file. It uses `STRICT` and `WITHOUT ROWID`, which both runtimes' SQLite already supports (the phone database uses `STRICT`).
 - The field envelope and its AAD are the ones in `envelope.ts` and `Aad.cs`, so the C# `CipherBox` reads dg.db fields unchanged.
 - age is a child process with a fixed argument contract, in both runtimes; no library is linked, so NativeAOT size budgets are untouched.
 - The keychain service, the account naming and the DPAPI backend are the existing ones, with the account suffix `:age-identity`.
+  `identity.ts` imports them read-only from `pkg/dg-daemon/src/crypto`. That import is the one link to code the C# daemon port moves; when the
+  port lands, the import is repointed. Nothing in `src/crypto` changes here.
+- dg.db records versions per domain in `schema_migrations` and never sets `PRAGMA user_version`, so the C# `DaemonDb` guard on `user_version`
+  does not apply to it. `dg.db` joins `resolveDgPaths` in `dg-paths.ts` and the C# `DgPaths` in slice 4, not before.
+- Slice 4 keeps the data key that dg.db creates and re-encrypts each migrated field under it. It does not adopt the data keys of `daemon.db`
+  or `credentials.db`; those stores stay until the migration has verified the copy. The AAD stays the ADR 0005 form; for `cred_*`, `phone_*`
+  and `pw_*`, its `s` and `r` fields name the table and the row key.
 - Slice 4 adds parity fixtures under `pkg/common/fixtures/dgdb/` and a `Dg.Parity.Tests` case, so a TypeScript write is read back by C# and
   the other way round.
 

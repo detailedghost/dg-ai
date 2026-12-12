@@ -23,9 +23,12 @@ import { createIdentityStore, readIdentityFile } from "../../src/dgdb/identity";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
 import { fakeAge } from "./fake-age";
 
+const ORIGINAL_AGE_DIR = process.env.DG_AGE_DIR;
+
 afterEach(() => {
 	removeTempDirs();
-	delete process.env.DG_AGE_DIR;
+	if (ORIGINAL_AGE_DIR === undefined) delete process.env.DG_AGE_DIR;
+	else process.env.DG_AGE_DIR = ORIGINAL_AGE_DIR;
 });
 
 const PQ = "age1pq1" + "q".repeat(60);
@@ -56,7 +59,7 @@ describe("spawnAge", () => {
 
 	it("says how to install age when the program is missing", async () => {
 		process.env.DG_AGE_DIR = join(makeTempDir("dg-spawn-"), "nowhere");
-		await expect(spawnAge("age", ["--version"])).rejects.toThrow("could not run age; install age 1.4.0 or later");
+		await expect(spawnAge("age", ["--version"])).rejects.toThrow("is not a file; install age 1.4.0 or later");
 	});
 });
 
@@ -87,7 +90,8 @@ describe("age edges", () => {
 		writeFileSync(join(dir, "r"), made.recipient + "\n");
 		const sealed = await encryptBytes(run, new Uint8Array([1]), join(dir, "r"));
 		await expect(decryptBytes(run, sealed, other.identity)).rejects.toThrow("age decrypt failed: no identity matched any of the recipients");
-		await expect(generateIdentity(async () => ({ code: 2, stdout: new Uint8Array(), stderr: "bad flag\nmore" }))).rejects.toThrow("age-keygen -pq failed: bad flag");
+		const failing = async () => ({ code: 2, stdout: new Uint8Array(), stderr: "bad flag\nmore" });
+		await expect(generateIdentity(failing)).rejects.toThrow("age-keygen -pq failed: bad flag");
 	});
 
 	it("refuses output that is not a post-quantum pair", async () => {
@@ -217,7 +221,16 @@ describe("backup edges", () => {
 		const { paths } = await host();
 		const dir = join(paths.stateDir, "backup");
 		mkdirSync(dir, { recursive: true });
-		for (const name of ["dg-20261201T000000Z", "dg-20261203T000000Z", "phone-20261203T000000Z", "dg-20261202T000000Z", "Dg-20261204T000000Z", "dg-20261204T000000Zx", "x" + "a".repeat(32) + "-20261204T000000Z"]) {
+		const names = [
+			"dg-20261201T000000Z",
+			"dg-20261203T000000Z",
+			"phone-20261203T000000Z",
+			"dg-20261202T000000Z",
+			"Dg-20261204T000000Z",
+			"dg-20261204T000000Zx",
+			"x" + "a".repeat(32) + "-20261204T000000Z",
+		];
+		for (const name of names) {
 			writeFileSync(join(dir, name + (name.endsWith("Zx") ? "" : ".db.age")), "x");
 		}
 		writeFileSync(join(dir, "dg-20261205T000000Z.db.age.part"), "x");

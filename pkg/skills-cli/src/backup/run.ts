@@ -6,6 +6,7 @@ import {
 	ensureAgeKey,
 	listBackups,
 	pruneBackups,
+	recipientsPath,
 	restoreBackup,
 	spawnAge,
 	verifyBackup,
@@ -37,7 +38,7 @@ export async function runBackup(verb: string, args: string[], options: Record<st
 			case "init": {
 				const result = await ensureAgeKey(run, paths, store);
 				out((result.created ? "created an age post-quantum key; identity in the " : "age key already set up; identity in the ") + result.source);
-				out("recipient file: " + paths.configDir + "/age-recipients.txt");
+				out("recipient file: " + recipientsPath(paths));
 				return 0;
 			}
 			case "create": {

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,9 +19,21 @@ export class AgeError extends Error {
 	}
 }
 
-/** The default runner: age and age-keygen from DG_AGE_DIR when set, else from PATH. */
+/** How long one age call may run before it is killed. A plugin identity that waits for a touch would otherwise hang forever. */
+export const AGE_TIMEOUT_MS = 30_000;
+
+/** The default runner: age and age-keygen from DG_AGE_DIR when set, else from PATH. DG_AGE_DIR must be an absolute folder. */
 export const spawnAge: AgeRunner = async (bin, args, stdin) => {
 	const dir = process.env.DG_AGE_DIR;
+	if (dir) {
+		if (!isAbsolute(dir)) throw new AgeError("DG_AGE_DIR must be an absolute path");
+		const candidate = join(dir, bin);
+		let regular = false;
+		try {
+			regular = statSync(candidate).isFile();
+		} catch {}
+		if (!regular) throw new AgeError(candidate + " is not a file; install age " + MIN_AGE.join(".") + " or later");
+	}
 	const cmd = dir ? join(dir, bin) : bin;
 	let child: ReturnType<typeof Bun.spawn>;
 	try {
@@ -28,12 +41,25 @@ export const spawnAge: AgeRunner = async (bin, args, stdin) => {
 	} catch {
 		throw new AgeError("could not run " + bin + "; install age " + MIN_AGE.join(".") + " or later");
 	}
-	const [out, err, code] = await Promise.all([
-		new Response(child.stdout as ReadableStream).arrayBuffer(),
-		new Response(child.stderr as ReadableStream).text(),
-		child.exited,
-	]);
-	return { code, stdout: new Uint8Array(out), stderr: err };
+	let timedOut = false;
+	// DG_AGE_TIMEOUT_MS shortens the limit for tests; anything invalid falls back to 30 seconds.
+	const override = Number(process.env.DG_AGE_TIMEOUT_MS);
+	const timeoutMs = Number.isFinite(override) && override > 0 ? override : AGE_TIMEOUT_MS;
+	const timer = setTimeout(() => {
+		timedOut = true;
+		child.kill();
+	}, timeoutMs);
+	try {
+		const [out, err, code] = await Promise.all([
+			new Response(child.stdout as ReadableStream).arrayBuffer(),
+			new Response(child.stderr as ReadableStream).text(),
+			child.exited,
+		]);
+		if (timedOut) throw new AgeError(bin + " did not finish within " + timeoutMs / 1000 + " seconds and was stopped");
+		return { code, stdout: new Uint8Array(out), stderr: err };
+	} finally {
+		clearTimeout(timer);
+	}
 };
 
 function must(result: AgeResult, what: string): Uint8Array {

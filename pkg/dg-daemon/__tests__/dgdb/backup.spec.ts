@@ -59,7 +59,8 @@ describe("createBackups", () => {
 		const bytes = readFileSync(made[0].file, "latin1");
 		expect(bytes.startsWith("age-encryption.org/v1")).toBe(true);
 		expect(bytes).not.toContain("SQLite format 3");
-		expect(readdirSync(backupDir(paths)).every((name) => name.endsWith(".db.age"))).toBe(true);
+		expect(readdirSync(backupDir(paths)).every((name) => name.endsWith(".db.age") || name === ".tmp")).toBe(true);
+		expect(readdirSync(join(backupDir(paths), ".tmp"))).toEqual([]);
 	});
 
 	it("refuses to run with no recipient", async () => {

@@ -52,6 +52,11 @@ real("with the real age binary", () => {
 		expect(getMeta(restored, "dek_wrapped")).toBeInstanceOf(Uint8Array);
 		restored.close();
 		const other = await generateIdentity(spawnAge);
-		await expect(decryptBytes(spawnAge, getMeta(openDgDb(join(root, "restored.db")), "dek_wrapped") as Uint8Array, other.identity)).rejects.toThrow();
+		const reopened = openDgDb(join(root, "restored.db"));
+		try {
+			await expect(decryptBytes(spawnAge, getMeta(reopened, "dek_wrapped") as Uint8Array, other.identity)).rejects.toThrow();
+		} finally {
+			reopened.close();
+		}
 	});
 });

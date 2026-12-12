@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, closeSync, existsSync, openSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, lstatSync, openSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { applyConnectionPragmas, ensurePrivateDir } from "@dg/common/node";
 
@@ -33,7 +33,15 @@ export const dgDbPath = (paths: { stateDir: string }): string => join(paths.stat
 /** Creates the file (0600, in a 0700 folder) if needed, then applies WAL and busy_timeout 5000 and the core tables. */
 export function openDgDb(path: string, now: () => number = Date.now): Database {
 	ensurePrivateDir(dirname(path));
-	if (!existsSync(path)) closeSync(openSync(path, "wx", 0o600));
+	if (!existsSync(path)) {
+		try {
+			closeSync(openSync(path, "wx", 0o600));
+		} catch (error) {
+			// Another process created it between the check and the open.
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		}
+	}
+	if (!lstatSync(path).isFile()) throw new Error("dg.db path " + path + " is not a regular file");
 	chmodSync(path, 0o600);
 	const db = new Database(path, { strict: true, create: false, readwrite: true });
 	try {
@@ -61,7 +69,11 @@ function setVersion(db: Database, domain: string, version: number, at: number): 
 	).run(domain, version, at);
 }
 
-/** Forward-only per-domain steps; each runs in its own BEGIN IMMEDIATE and rolls back as a whole. */
+/**
+ * Forward-only per-domain steps; each runs in its own BEGIN IMMEDIATE and rolls back as a whole.
+ * schema_migrations.updated_at is milliseconds since the epoch (daemon.db stores ISO-8601 text instead).
+ * dg.db never sets PRAGMA user_version; the C# DaemonDb guard on user_version does not apply to this file.
+ */
 export function migrateDomain(db: Database, domain: string, steps: readonly DomainStep[], now: () => number = Date.now): void {
 	if (!DOMAIN.test(domain) || domain === CORE_DOMAIN) throw new Error(`dg.db: invalid domain name "${domain}"`);
 	let last = 0;

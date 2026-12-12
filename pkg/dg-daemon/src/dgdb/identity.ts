@@ -1,6 +1,8 @@
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { ensurePrivateDir, type DgPaths } from "@dg/common/node";
+// Read-only imports of the existing keychain backends. The C# daemon port (feature/native_daemon) moves src/crypto;
+// when it lands, point these two imports at the kept TypeScript module or replace them. Nothing in src/crypto is changed here.
 import { dpapiBackend, guardedBackend, keychainAccountFor, macKeychainBackend, secretToolBackend } from "../crypto/keychain-backends";
 import type { KeychainBackend } from "../crypto/key-resolution";
 import { isPqIdentity } from "./age";
@@ -77,7 +79,11 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 			const custom = env[IDENTITY_ENV];
 			if (custom) return { identity: readIdentityFile(custom, platform), source: "env" };
 			const found = await keychain?.lookup();
-			if (found?.status === "found") return { identity: Buffer.from(found.keyBase64, "base64").toString("utf8"), source: "keychain" };
+			if (found?.status === "found") {
+				const identity = Buffer.from(found.keyBase64, "base64").toString("utf8").trim();
+				if (!isPqIdentity(identity)) throw new IdentityError("the age identity in the OS keychain is not a post-quantum identity");
+				return { identity, source: "keychain" };
+			}
 			if (found?.status === "unreachable" && existsSync(mark)) throw unreachable();
 			try {
 				return { identity: readIdentityFile(file, platform), source: "file" };
@@ -104,6 +110,8 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 			} finally {
 				closeSync(fd);
 			}
+			// The open mode is masked by the umask, so set 0600 explicitly.
+			chmodSync(file, 0o600);
 			return "file";
 		},
 	};

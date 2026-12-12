@@ -55,7 +55,8 @@ Keep config, credentials and state in one standard SQLite file, <state>/dg.db, w
 
 #### Engineering
 - [x] dgDbPath(paths) = <stateDir>/dg.db; no edit to dg-paths.ts
-- [x] openDgDb applies applyConnectionPragmas (WAL, busy_timeout 5000) and creates core_meta and schema_migrations from the .sql file
+- [x] openDgDb applies applyConnectionPragmas (WAL, busy_timeout 5000) and creates core_meta and schema_migrations from the TypeScript constant
+      CORE_SCHEMA_SQL, which a spec keeps equal to the .sql file
 - [x] migrateDomain(db, domain, steps) is forward-only per domain and runs each step in BEGIN IMMEDIATE
 - [x] core_meta get and put helpers
 
@@ -74,11 +75,13 @@ Keep config, credentials and state in one standard SQLite file, <state>/dg.db, w
 ### Slice 2 — age-keys-and-dek
 
 #### Engineering
-- [x] age.ts runs the pinned age and age-keygen by child process, secrets on stdin and stdout only; requires age >= 1.4.0 and an age1pq1 recipient
+- [x] age.ts runs age and age-keygen from DG_AGE_DIR or PATH by child process (not pinned), with a 30 second kill timeout, secrets on stdin and stdout
+      only; requires age >= 1.4.0 and an age1pq1 recipient
 - [x] identity.ts stores the identity: DG_AGE_IDENTITY, then keychain (service dg-server), then a 0600 file in a 0700 folder; mode-checked on every read
 - [x] recipients file <config>/age-recipients.txt (public, age -R format); no config.toml parser change in this slice
 - [x] dek.ts creates a random 32-byte data key, wraps it to every recipient, stores it in core_meta, and unwraps it in memory
-- [x] fields use the existing envelope format and AAD of ADR 0005 unchanged (read-only import)
+- [x] fields will use the existing envelope format and AAD of ADR 0005 unchanged; slices 1 to 3 do not import envelope.ts, they only wrap and unwrap
+      the data key
 
 #### Testing Criteria
 ##### Contracts
@@ -115,6 +118,14 @@ Keep config, credentials and state in one standard SQLite file, <state>/dg.db, w
 - [ ] after the C# daemon port lands: cred_, daemon_, memory_ tables with the daemon.db v16 shape and the same envelopes
 - [ ] phone_, stat_, pw_ tables per the ADR table map
 - [ ] phone keys.nsec only in cred_; phone message text and invite secrets as envelopes
+- [ ] key source: slice 4 keeps the data key that dg.db creates (core_meta.dek_wrapped) and re-encrypts each migrated field under it; it does not
+      adopt the daemon.db or credentials.db data keys, which stay in their own stores until migration verifies the copy
+- [ ] version guard: dg.db uses schema_migrations (one row per domain) and never PRAGMA user_version, so the C# DaemonDb user_version guard does not
+      apply to dg.db
+- [ ] AAD stays the ADR 0005 form {d, s, r, v}; for cred_*, phone_* and pw_* the fields s and r name the table and the row key, so a ciphertext cannot
+      be moved to another table or row
+- [ ] add dg.db to resolveDgPaths in dg-paths.ts and to the C# DgPaths in the same slice, with a parity test
+- [ ] identity.ts imports the keychain backends from ../crypto read-only; after the C# port moves src/crypto, repoint that import
 
 #### Testing Criteria
 ##### Contracts
