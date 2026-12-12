@@ -1,0 +1,114 @@
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+export const MIN_AGE = [1, 4, 0] as const;
+const PQ_RECIPIENT = /^age1pq1[02-9ac-hj-np-z]{40,}$/;
+const PQ_IDENTITY = /^AGE-SECRET-KEY-PQ-1[02-9AC-HJ-NP-Z]{20,}$/;
+
+export type AgeResult = { code: number; stdout: Uint8Array; stderr: string };
+/** Runs the age or age-keygen program. Secrets go through stdin only, never argv or env. */
+export type AgeRunner = (bin: "age" | "age-keygen", args: readonly string[], stdin?: Uint8Array | string) => Promise<AgeResult>;
+
+export class AgeError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "AgeError";
+	}
+}
+
+/** The default runner: age and age-keygen from DG_AGE_DIR when set, else from PATH. */
+export const spawnAge: AgeRunner = async (bin, args, stdin) => {
+	const dir = process.env.DG_AGE_DIR;
+	const cmd = dir ? join(dir, bin) : bin;
+	let child: ReturnType<typeof Bun.spawn>;
+	try {
+		child = Bun.spawn([cmd, ...args], { stdin: stdin === undefined ? "ignore" : new Blob([stdin as BlobPart]), stdout: "pipe", stderr: "pipe" });
+	} catch {
+		throw new AgeError("could not run " + bin + "; install age " + MIN_AGE.join(".") + " or later");
+	}
+	const [out, err, code] = await Promise.all([
+		new Response(child.stdout as ReadableStream).arrayBuffer(),
+		new Response(child.stderr as ReadableStream).text(),
+		child.exited,
+	]);
+	return { code, stdout: new Uint8Array(out), stderr: err };
+};
+
+function must(result: AgeResult, what: string): Uint8Array {
+	if (result.code !== 0) throw new AgeError(what + " failed: " + result.stderr.trim().split("\n")[0]);
+	return result.stdout;
+}
+
+export const isPqRecipient = (value: string): boolean => PQ_RECIPIENT.test(value);
+export const isPqIdentity = (value: string): boolean => PQ_IDENTITY.test(value);
+
+export function parseAgeVersion(text: string): [number, number, number] | undefined {
+	const match = /(\d+)\.(\d+)\.(\d+)/.exec(text);
+	return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined;
+}
+
+export function atLeastMin(version: readonly number[]): boolean {
+	for (let i = 0; i < 3; i++) {
+		if (version[i] !== MIN_AGE[i]) return version[i] > MIN_AGE[i];
+	}
+	return true;
+}
+
+/** Throws unless age is 1.4.0 or later, the first release whose keys default to post-quantum. */
+export async function assertAge(run: AgeRunner): Promise<void> {
+	const text = new TextDecoder().decode(must(await run("age", ["--version"]), "age --version"));
+	const version = parseAgeVersion(text);
+	if (!version || !atLeastMin(version)) throw new AgeError("age " + MIN_AGE.join(".") + " or later is required, found " + text.trim());
+}
+
+/** age-keygen -pq: a post-quantum recipient (age1pq1...) and its identity (AGE-SECRET-KEY-PQ-1...). */
+export async function generateIdentity(run: AgeRunner): Promise<{ recipient: string; identity: string }> {
+	const text = new TextDecoder().decode(must(await run("age-keygen", ["-pq"]), "age-keygen -pq"));
+	const identity = text.split("\n").find((line) => line.startsWith("AGE-SECRET-KEY-"))?.trim() ?? "";
+	if (!isPqIdentity(identity)) throw new AgeError("age-keygen -pq did not return a post-quantum identity");
+	return { identity, recipient: await recipientOf(run, identity) };
+}
+
+export async function recipientOf(run: AgeRunner, identity: string): Promise<string> {
+	const recipient = new TextDecoder().decode(must(await run("age-keygen", ["-y"], identity + "\n"), "age-keygen -y")).trim();
+	if (!isPqRecipient(recipient)) throw new AgeError("the identity is not a post-quantum key");
+	return recipient;
+}
+
+/** Parses an age -R recipients file; refuses any recipient that is not age1pq1. */
+export function parseRecipients(text: string): string[] {
+	const found: string[] = [];
+	for (const raw of text.split("\n")) {
+		const line = raw.trim();
+		if (line === "" || line.startsWith("#")) continue;
+		if (!isPqRecipient(line)) throw new AgeError("recipients file: only age1pq1 post-quantum recipients are allowed");
+		if (!found.includes(line)) found.push(line);
+	}
+	return found;
+}
+
+export async function encryptBytes(run: AgeRunner, data: Uint8Array, recipientsFile: string): Promise<Uint8Array> {
+	return must(await run("age", ["-e", "-R", recipientsFile], data), "age encrypt");
+}
+
+export async function encryptFile(run: AgeRunner, inPath: string, outPath: string, recipientsFile: string): Promise<void> {
+	must(await run("age", ["-e", "-R", recipientsFile, "-o", outPath, inPath]), "age encrypt");
+}
+
+/** The identity goes in on stdin; the ciphertext is a file argument, so the secret never touches a disk or argv. */
+export async function decryptFile(run: AgeRunner, inPath: string, outPath: string, identity: string): Promise<void> {
+	must(await run("age", ["-d", "-i", "-", "-o", outPath, inPath], identity + "\n"), "age decrypt");
+}
+
+export async function decryptBytes(run: AgeRunner, data: Uint8Array, identity: string): Promise<Uint8Array> {
+	const dir = mkdtempSync(join(tmpdir(), "dg-age-" + randomBytes(4).toString("hex") + "-"), { encoding: "utf8" });
+	try {
+		const file = join(dir, "in.age");
+		writeFileSync(file, data, { mode: 0o600 });
+		return must(await run("age", ["-d", "-i", "-", file], identity + "\n"), "age decrypt");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}

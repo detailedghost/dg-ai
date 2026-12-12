@@ -2394,6 +2394,72 @@
 			"description": "remove the leftovers of the move from ~/.dg: empty copies that were set aside, and an empty ~/.dg"
 		},
 		{
+			"name": "backup",
+			"description": "age post-quantum keys and cold backups of the dg stores: init, create, list, verify, prune, restore",
+			"commands": [
+				{
+					"name": "init",
+					"description": "make the age post-quantum key if there is none (recipient in the config folder, identity in the keychain or a 0600 file)"
+				},
+				{
+					"name": "create",
+					"description": "write one encrypted .db.age copy of each store to <state>/backup"
+				},
+				{
+					"name": "list",
+					"description": "list the backups, newest first",
+					"options": [
+						{
+							"flags": [
+								"--json"
+							],
+							"description": "print JSON"
+						}
+					]
+				},
+				{
+					"name": "verify",
+					"description": "check a backup (the newest by default); --full decrypts it and runs integrity_check",
+					"options": [
+						{
+							"flags": [
+								"--full"
+							],
+							"description": "decrypt with the stored identity and check the database"
+						}
+					],
+					"path": true
+				},
+				{
+					"name": "prune",
+					"description": "keep the newest copies of each store and remove the rest",
+					"options": [
+						{
+							"flags": [
+								"--keep"
+							],
+							"description": "copies to keep per store",
+							"value": "any"
+						}
+					]
+				},
+				{
+					"name": "restore",
+					"description": "decrypt a backup to a new file; never over an existing or live file",
+					"options": [
+						{
+							"flags": [
+								"--out"
+							],
+							"description": "where to write the database",
+							"value": "path"
+						}
+					],
+					"path": true
+				}
+			]
+		},
+		{
 			"name": "completion",
 			"description": "print the bash, zsh or fish completion script, or write or remove the completion files of dg",
 			"options": [

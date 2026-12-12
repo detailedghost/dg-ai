@@ -138,6 +138,21 @@ description = "Run the dg-daemon unit tests"
 dir = "pkg/dg-daemon"
 run = "bun test"
 
+[tasks."test:dgdb"]
+description = "Run the dg.db, age key, data key and backup tests (the real-age test runs when age is on PATH or DG_AGE_DIR is set)"
+dir = "pkg/dg-daemon"
+run = "bun test __tests__/dgdb"
+
+[tasks."test:dgdb:mutate"]
+description = "Mutation-test the dg.db core, age wrapper, identity store, data key and backup modules"
+dir = "pkg/dg-daemon"
+run = "bunx stryker run stryker.dgdb.conf.mjs"
+
+[tasks."test:backup"]
+description = "Run the dg backup command tests"
+dir = "pkg/skills-cli"
+run = "bun test __tests__/backup-command.spec.ts"
+
 [tasks."test:verify"]
 description = "Run the dg-skills verify unit tests and the fixture review"
 dir = "pkg/skills-cli"
