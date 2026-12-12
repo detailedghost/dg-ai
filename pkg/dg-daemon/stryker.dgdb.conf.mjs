@@ -20,6 +20,7 @@ const config = {
 		"__tests__/dgdb/dek.spec.ts",
 		"__tests__/dgdb/edges.spec.ts",
 		"__tests__/dgdb/identity.spec.ts",
+		"__tests__/dgdb/review-fixes.spec.ts",
 	],
 	bun: { timeout: 60_000 },
 	reporters: ["clear-text", "json"],

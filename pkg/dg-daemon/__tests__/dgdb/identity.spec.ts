@@ -19,12 +19,12 @@ describe("identity file", () => {
 		expect(() => readIdentityFile(file)).toThrow("expected 600");
 	});
 
-	it("refuses a classical identity and accepts a plugin identity line", () => {
+	it("refuses a classical identity and a plugin identity line", () => {
 		const file = join(makeTempDir("dg-id-"), "k");
 		writeFileSync(file, "AGE-SECRET-KEY-1" + "Q".repeat(40) + "\n", { mode: 0o600 });
 		expect(() => readIdentityFile(file)).toThrow(IdentityError);
 		writeFileSync(file, "AGE-PLUGIN-TPM-1ABCDEF\n", { mode: 0o600 });
-		expect(readIdentityFile(file)).toBe("AGE-PLUGIN-TPM-1ABCDEF");
+		expect(() => readIdentityFile(file)).toThrow("plugin identity");
 		writeFileSync(file, "nothing here\n", { mode: 0o600 });
 		expect(() => readIdentityFile(file)).toThrow("not a post-quantum identity");
 	});

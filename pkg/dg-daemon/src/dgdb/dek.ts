@@ -30,6 +30,9 @@ export async function ensureAgeKey(run: AgeRunner, paths: Pick<DgPaths, "configD
 	const have = await store.read();
 	if (recipients.length > 0) {
 		if (!have) throw new AgeError("an age recipient exists but its identity is missing; restore it from your backup or set DG_AGE_IDENTITY");
+		if (!recipients.includes(await recipientOf(run, have.identity))) {
+			throw new AgeError("the stored age identity does not match any recipient in " + file + "; restore the recipients file that belongs to it");
+		}
 		return { created: false, recipients, source: have.source };
 	}
 	const made = have ? { identity: have.identity, recipient: await recipientOf(run, have.identity) } : await generateIdentity(run);

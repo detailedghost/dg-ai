@@ -35,7 +35,7 @@ and C# uses `Microsoft.Data.Sqlite`, as they do today.
 **How a process connects.** There is no database password and none in `config.toml`. The path comes from `resolveDgPaths`
 (`<state>/dg.db`, or `$DG_HOME/state/dg.db`). Opening the file needs nothing. Reading an encrypted field needs the data key (DEK):
 
-1. The process asks the identity store for the age identity: `DG_AGE_IDENTITY` (a file path, or a hardware-plugin identity file), else the
+1. The process asks the identity store for the age identity: `DG_AGE_IDENTITY` (a path to a post-quantum identity file), else the
    OS keychain (service `dg-server`), else `<state>/identity.agekey`.
 2. It unwraps `core_meta.dek_wrapped` with `age -d`, with the identity on stdin. The DEK stays in memory.
 3. Each field is an ADR 0005 envelope: AES-256-GCM, 12-byte IV, 16-byte tag, and the AAD `{"d": domain, "s": session, "r": row, "v": version}`.
@@ -74,7 +74,7 @@ is created mode 0600 in a 0700 folder.
 - `dg track` ([ADR 0068](0068-dg-track-polls-status-pages-with-no-ai.md)) holds no secrets and stays `track.json`.
 
 **Backups.** `dg backup init|create|list|verify|prune|restore` writes `<state>/backup/<name>-<UTC>.db.age`. `create` takes a consistent copy with
-`VACUUM INTO` in a private temp folder, pipes it through the pinned `age`, and renames the result into place. `verify` checks the age header
+`VACUUM INTO` in a private temp folder, encrypts it with the `age` binary, and links the result into place. `verify` checks the age header
 and size, and with `--full` also decrypts and runs `integrity_check`. `prune` keeps the newest N per store (default 14), never the last copy.
 `restore` writes to a new path only, never over an existing file or a live store. Backups need only the public recipient, so a host can encrypt
 to a recipient whose identity is held off the host.
@@ -176,8 +176,9 @@ flowchart TD
 
 1. **Recovery recipient.** Offer a second recipient at install, held off the host, so a lost identity does not lose everything? Recommended: yes.
    Should backups use that off-host recipient alone, so the backup identity never touches the host? Recommended: yes for backups only.
-2. **Headless hosts.** Keep `<state>/identity.agekey` (0600) as the fallback, or require a hardware-plugin identity through `DG_AGE_IDENTITY`
-   where one exists? Recommended: the file by default; a plugin is opt-in.
+2. **Headless hosts.** Keep `<state>/identity.agekey` (0600) as the fallback. Hardware-plugin identities (`AGE-PLUGIN-...`) are refused for now,
+   because they are not post-quantum and `age-keygen -y` cannot read them. Should a later slice support them? Recommended: no, unless Dante wants
+   hardware keys.
 3. **`memory_*` full text.** Keep FTS5 plaintext inside the live file so search works, as `memory.db` is today, or leave the index out and
    search by scan? Recommended: keep it, and say so in `dg doctor`.
 4. **Phone text.** Encrypt `phone_messages.text` with the field envelope in slice 4, or defer? Recommended: invite secrets in slice 4, message

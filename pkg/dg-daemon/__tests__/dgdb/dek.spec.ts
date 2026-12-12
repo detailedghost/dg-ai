@@ -38,7 +38,8 @@ describe("ensureAgeKey", () => {
 		const calls = run.calls.length;
 		const second = await ensureAgeKey(run, paths, store);
 		expect(second).toEqual({ created: false, recipients: first.recipients, source: "file" });
-		expect(run.calls.slice(calls).some((call) => call[0] === "age-keygen")).toBe(false);
+		// The second run derives the recipient once to check it matches, and never generates a new key.
+		expect(run.calls.slice(calls).filter((call) => call[0] === "age-keygen")).toEqual([["age-keygen", "-y"]]);
 	});
 
 	it("refuses to invent a new identity when a recipient exists without its identity", async () => {

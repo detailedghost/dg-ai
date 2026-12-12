@@ -15,6 +15,6 @@ covers: ["pkg/dg-daemon/src/dgdb/**","pkg/common/data/dg-db-schema-v1.sql","pkg/
 - Migrate each domain with `migrateDomain`: forward-only, one version per domain in `schema_migrations`, each step in its own transaction.
 - Keep the schema as SQL in `pkg/common/data/dg-db-schema-v1.sql`, equal to `CORE_SCHEMA_SQL`. The C# port reads the same file.
 - Do not edit `pkg/dg-daemon/src/crypto/**`, `src/store/**`, `native/**` or `daemon-schema-v*.sql` for this work while the C# daemon port is open.
-- `dg backup` writes `.db.age` through `VACUUM INTO` and a pinned `age`. `restore` goes to a new path only. `prune` keeps the last copy.
+- `dg backup` writes `.db.age` through `VACUUM INTO` and the `age` binary. `restore` goes to a new path only. `prune` keeps the last copy.
 - Leave live browser profiles and `signal-cli` data as plain folders. `age` is for cold snapshots only.
 - `dg clean --legacy` removes nothing until its `.tar.age` archive decrypts and lists.

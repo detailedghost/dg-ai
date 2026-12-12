@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdtempSync, openSync, readSync, closeSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdtempSync, openSync, readSync, closeSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ensurePrivateDir, type DgPaths } from "@dg/common/node";
@@ -17,7 +17,7 @@ export type BackupFile = { name: string; stamp: string; file: string; bytes: num
 
 export const backupDir = (paths: Pick<DgPaths, "stateDir">): string => join(paths.stateDir, "backup");
 
-/** dg.db plus any legacy store file that still exists; each becomes its own .db.age. */
+/** dg.db plus any legacy store file that still exists (daemon, credentials, memory, phone, stat); each becomes its own .db.age. */
 export function backupSources(paths: BackupPaths): BackupSource[] {
 	const all: BackupSource[] = [
 		{ name: "dg", path: dgDbPath(paths) },
@@ -25,6 +25,7 @@ export function backupSources(paths: BackupPaths): BackupSource[] {
 		{ name: "credentials", path: paths.credentialsDbPath },
 		{ name: "memory", path: paths.memoryDbPath },
 		{ name: "phone", path: join(paths.phoneRoot, "phone.db") },
+		{ name: "stat", path: join(paths.stateDir, "stat", "stat.db") },
 	];
 	return all.filter((source) => existsSync(source.path));
 }
@@ -42,6 +43,8 @@ function snapshot(source: string, target: string): void {
 	}
 }
 
+const partPath = (dir: string, name: string, stamp: string): string => join(dir, name + "-" + stamp + ".db.age.part");
+
 export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Date = new Date()): Promise<BackupFile[]> {
 	const recipients = readRecipients(recipientsPath(paths));
 	if (recipients.length === 0) throw new AgeError("no age recipient; run the install step first");
@@ -57,10 +60,19 @@ export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Dat
 			const out = join(dir, source.name + "-" + stamp + ".db.age");
 			await encryptFile(run, plain, out + ".part", recipientsPath(paths));
 			chmodSync(out + ".part", 0o600);
-			renameSync(out + ".part", out);
+			try {
+				// link fails with EEXIST instead of replacing, so a second backup in the same second never removes the first.
+				linkSync(out + ".part", out);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+					throw new AgeError(out + " already exists; a backup of this store was written in the same second");
+				}
+				throw error;
+			}
 			made.push({ name: source.name, stamp, file: out, bytes: statSync(out).size });
 		} finally {
 			rmSync(scratch, { recursive: true, force: true });
+			rmSync(partPath(dir, source.name, stampOf(now)), { force: true });
 		}
 	}
 	return made;
