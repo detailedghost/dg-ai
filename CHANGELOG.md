@@ -1,5 +1,15 @@
 # Changelog
 
+## v9.14.0 (2026-12-12)
+
+### Features
+
+- feat(dgdb): ADR 0071, spec 033, and slices 1-3 of encrypted dg.db with age PQ keys ([#312](https://github.com/detailedghost/dg-ai/pull/312))
+
+### Fixes
+
+- fix(extension): send the time zone for all-day Outlook events ([#311](https://github.com/detailedghost/dg-ai/pull/311))
+
 ## v9.13.1 (2026-12-11)
 
 ### Fixes
