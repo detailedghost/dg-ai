@@ -267,6 +267,30 @@ describe("CredentialStore credentials", () => {
 });
 
 describe("CredentialStore grants", () => {
+	it("records a grant use at most once an hour", async () => {
+		await withStores(({ paths, credentials }) => {
+			const token = credentials.createCredentialGrant("phone-friend");
+			expect(credentials.verifyCredentialGrant("phone-friend", token)).toBe(true);
+			const first = credentials.listCredentialGrants()[0].lastUsedAt;
+			expect(first).not.toBeNull();
+			const db = new Database(paths.credentialsDbPath);
+			try {
+				const recent = new Date(Date.now() - 59 * 60 * 1000).toISOString();
+				db.run("UPDATE credential_grants SET last_used_at = ? WHERE prefix = ?", [recent, "phone-friend"]);
+				expect(credentials.verifyCredentialGrant("phone-friend", token)).toBe(true);
+				expect(credentials.listCredentialGrants()[0].lastUsedAt).toBe(recent);
+				const stale = new Date(Date.now() - 61 * 60 * 1000).toISOString();
+				db.run("UPDATE credential_grants SET last_used_at = ? WHERE prefix = ?", [stale, "phone-friend"]);
+				expect(credentials.verifyCredentialGrant("phone-friend", token)).toBe(true);
+				const refreshed = credentials.listCredentialGrants()[0].lastUsedAt;
+				expect(refreshed).not.toBeNull();
+				expect(refreshed! > stale).toBe(true);
+			} finally {
+				db.close();
+			}
+		});
+	});
+
 	it("stores only the token hash, verifies, records use, rotates and revokes", async () => {
 		await withStores(({ paths, credentials }) => {
 			const folded = credentials.createCredentialGrant("Phone-Vault");

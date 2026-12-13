@@ -791,7 +791,10 @@ within 14 days. No command prints a value or a token.
 its SHA-256 in `credential_grants` and writes the token to
 `<dg home>/grants/<prefix>.token` (mode 0600, directory 0700). Running `grant`
 again rotates the token. `revoke` deletes the grant and the file. The daemon
-compares token hashes in constant time and records `last_used_at`.
+compares token hashes in constant time and records `last_used_at`. It
+writes `last_used_at` at most once an hour per grant, so a frequent caller,
+such as the phone listener's 5-second key watch, does not write the database
+each time.
 
 The extension client is `pkg/extension/lib/background/credentials.ts`
 (`getExtensionCredential`, `listExtensionCredentials`). It takes the chat
