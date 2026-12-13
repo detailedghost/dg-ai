@@ -28,6 +28,7 @@ const PHRASES: Record<PwExtVerb, string> = {
 	dialog: "Answering a dialog",
 	fetch: "Fetching data from the page",
 	credential: "Saving a credential",
+	groups: "Listing kept tab groups",
 	"go-back": "Going back",
 	"go-forward": "Going forward",
 	reload: "Reloading the page",
@@ -94,6 +95,10 @@ export function pwExtStep(request: PwExtRequest): string {
 		if (host) step = `Opening ${host}`;
 	} else if (verb === "close" && request.group) {
 		step = "Closing the tab group";
+	} else if (verb === "close" && request.keptKey !== undefined) {
+		step = "Closing a kept tab group";
+	} else if (verb === "close" && request.keptAll) {
+		step = "Closing the kept tab groups";
 	}
 	return step.length > PW_EXT_MAX_STEP_CHARS ? `${step.slice(0, PW_EXT_MAX_STEP_CHARS - 1)}…` : step;
 }

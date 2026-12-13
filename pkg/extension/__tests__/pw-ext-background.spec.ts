@@ -958,6 +958,152 @@ describe("pw --ext new, select and close", () => {
 		}
 	});
 
+	describe("kept groups", () => {
+		const KEPT_KEY = "kept-group-1";
+		const OTHER_KEPT_KEY = "fedcba9876543210";
+		const park = async (h: ReturnType<typeof harness>, sessionId: string, groupKey: string, groupLabel: string) => {
+			await h.agentTabs.bind({ sessionId, agentIdentity: "claude", groupKey, groupLabel });
+			const { tabId } = await h.agentTabs.open({ sessionId, agentIdentity: "claude", url: "https://kept.example.test/" });
+			await h.agentTabs.forget({ sessionId });
+			return tabId;
+		};
+		const lines = (text: string) =>
+			text
+				.split("\n")
+				.filter((line) => line.startsWith("{"))
+				.map((line) => JSON.parse(line) as Record<string, unknown>);
+
+		it("lists the kept groups as JSON lines and leaves out the live group", async () => {
+			const h = harness();
+			await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+
+			const answer = await h.run({ verb: "groups" });
+
+			expect(answer.ok).toBe(true);
+			expect(lines(outcome(answer))).toEqual([
+				{ groupKey: KEPT_KEY, title: "claude · kept-one", tabs: 1, parkedAt: expect.any(Number) },
+			]);
+		});
+
+		it("says so when no group is kept", async () => {
+			const h = harness();
+
+			const answer = await h.run({ verb: "groups" });
+
+			expect(outcome(answer)).toContain("No kept tab groups");
+			expect(lines(outcome(answer))).toEqual([]);
+		});
+
+		it("closes one kept group by key and leaves the live group, other kept groups and the person's tabs", async () => {
+			const h = harness({ tabs: [WEB_TAB, groupTab(8)] });
+			const closing = await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+			const staying = await park(h, "ended-2", OTHER_KEPT_KEY, "claude · kept-two");
+
+			const answer = await h.run({ verb: "close", keptKey: KEPT_KEY });
+
+			expect(outcome(answer)).toContain("Closed 1 tab of 1 kept group");
+			expect(h.fake.tabs.has(closing)).toBe(false);
+			expect(h.fake.tabs.has(staying)).toBe(true);
+			expect([7, 8, 20, 21].every((id) => h.fake.tabs.has(id))).toBe(true);
+			expect(lines(outcome(await h.run({ verb: "groups" }))).map((group) => group.groupKey)).toEqual([OTHER_KEPT_KEY]);
+		});
+
+		it("closes every kept group with keptAll and leaves the live groups and the person's tabs", async () => {
+			const h = harness({ tabs: [WEB_TAB, groupTab(8)] });
+			const first = await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+			const second = await park(h, "ended-2", OTHER_KEPT_KEY, "claude · kept-two");
+
+			const answer = await h.run({ verb: "close", keptAll: true });
+
+			expect(outcome(answer)).toContain("Closed 2 tabs of 2 kept groups");
+			expect(h.fake.tabs.has(first) || h.fake.tabs.has(second)).toBe(false);
+			expect([7, 8, 20, 21].every((id) => h.fake.tabs.has(id))).toBe(true);
+			expect(outcome(await h.run({ verb: "groups" }))).toContain("No kept tab groups");
+		});
+
+		it("stops closing kept groups once the request is canceled", async () => {
+			const controller = new AbortController();
+			const h = harness({ signal: controller.signal });
+			const first = await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+			const second = await park(h, "ended-2", OTHER_KEPT_KEY, "claude · kept-two");
+			const closeParked = h.agentTabs.closeParked.bind(h.agentTabs);
+			h.agentTabs.closeParked = async (input) => {
+				const outcome = await closeParked(input);
+				controller.abort();
+				return outcome;
+			};
+
+			await h.run({ verb: "close", keptAll: true });
+
+			expect([first, second].filter((tabId) => h.fake.tabs.has(tabId))).toHaveLength(1);
+		});
+
+		it("closes no kept group when the request is canceled while it waits for the tab lock", async () => {
+			const controller = new AbortController();
+			const h = harness({ signal: controller.signal });
+			const tabId = await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+			let release = () => {};
+			const holding = h.agentTabsLock.request("agentTabs", () => new Promise<void>((resolve) => (release = resolve)));
+			await Promise.resolve();
+
+			const pending = h.run({ verb: "close", keptKey: KEPT_KEY });
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			controller.abort();
+			release();
+			await holding;
+			await pending;
+
+			expect(h.fake.tabs.has(tabId)).toBe(true);
+		});
+
+		it("reports no kept group when keptAll finds none", async () => {
+			const h = harness();
+
+			expect(outcome(await h.run({ verb: "close", keptAll: true }))).toContain("No kept tab groups");
+		});
+
+		it("refuses a key that names no kept group", async () => {
+			const h = harness();
+
+			expect(await h.run({ verb: "close", keptKey: KEPT_KEY })).toEqual({
+				ok: false,
+				error: "No kept tab group has that key; run pw --ext groups.",
+			});
+		});
+
+		it("keeps the tabs of a kept group a live session took back", async () => {
+			const h = harness();
+			const tabId = await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+			await h.agentTabs.bind({ sessionId: "taker", agentIdentity: "claude", groupKey: KEPT_KEY, groupLabel: "claude · kept-one" });
+
+			await h.run({ verb: "close", keptKey: KEPT_KEY });
+
+			expect(h.fake.tabs.has(tabId)).toBe(true);
+		});
+
+		it("drops the kept sites of each group it closes", async () => {
+			const h = harness({ sites: "ask" });
+			await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+			await h.control.allow("earlier", "https://example.com");
+			await h.control.parkSites("earlier", KEPT_KEY);
+
+			await h.run({ verb: "close", keptKey: KEPT_KEY });
+
+			await h.control.adoptSites("next", KEPT_KEY);
+			expect(await h.control.allowed("next", "https://example.com")).toBe(false);
+		});
+
+		it("asks for no site approval", async () => {
+			const h = harness({ sites: "ask" });
+			await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+
+			await h.run({ verb: "groups" });
+			await h.run({ verb: "close", keptAll: true });
+
+			expect(h.approvalRequests).toEqual([]);
+		});
+	});
+
 	it("closes a named tab without moving the selection", async () => {
 		const h = harness({ tabs: [WEB_TAB, groupTab(8)] });
 		const answer = await h.run({ verb: "close", tabId: 8 });
