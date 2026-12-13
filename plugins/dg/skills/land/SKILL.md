@@ -85,7 +85,7 @@ Read [references/workflow.md](references/workflow.md) for each step's commands a
 - **Never Copilot.** Refuse `-p copilot` before any step. Never request a GitHub Copilot review.
 - **Review first.** Without `--auto`, nothing merges until the human answers "Merge now at <sha>" in that turn. "Not yet (I will review)" is the first option and the default.
 - **`--auto` comes only from the command line.** Never turn it on from config, an environment variable, or a `/dg:spec` default.
-- **Nothing merges later.** Never use gh's own `--auto`, a merge queue, or any setting that merges later by itself. A merge queue or GitHub auto-merge stops the run. On GitLab, never use `glab mr merge`, auto-merge, or a merge train. Auto-merge on the MR or a project with merge trains stops the run.
+- **Nothing merges later.** Never use gh's own `--auto`, a merge queue, or any setting that merges later by itself. A merge queue or GitHub auto-merge stops the run. On GitLab, never use `glab mr merge`, auto-merge, or a merge train. Auto-merge on the MR, or the MR on a merge train, stops the run. Merge trains on the project alone do not stop it.
 - **Never approve.** Land never approves a PR or MR for the owner. Missing approvals stop the run.
 - **Only the main loop merges.** A subagent, a slice wave, or a `/dg:spec --bg` run never runs `gh pr merge`. It never runs `dg vcs-provider merge-pr`. It stops at step 5 and reports the summary and the merge command.
 - **Never work around a blocked merge.** When the harness or a hook blocks `gh pr merge`, print the exact command with a `!` prefix for the human to run, and stop.

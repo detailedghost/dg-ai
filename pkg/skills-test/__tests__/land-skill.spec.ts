@@ -255,6 +255,7 @@ describe("land --stack", () => {
 		expect(STACK).toContain("land: stack-fork:");
 		expect(STACK).toContain("## Stack (merge order)");
 		expect(STACK).toContain("land: stack-order:");
+		expect(STACK).toContain("drop the entries before the first PR when each one is already merged");
 	});
 
 	test("lands each request with every gate of a single land", () => {
@@ -281,6 +282,8 @@ describe("land on GitLab, after the owner answers", () => {
 		const step1 = section(GITLAB, "## Step 1", "## Step 3");
 		expect(step1).toContain("`inMergeTrain` is true → stop with `land: merge-train:");
 		expect(GITLAB).not.toContain("`project.mergeTrains` is true");
+		expect(SKILL).not.toContain("a project with merge trains stops the run");
+		expect(SKILL).toContain("Merge trains on the project alone do not stop it.");
 	});
 
 	test("accepts a merged results pipeline tied to the tested head", () => {
