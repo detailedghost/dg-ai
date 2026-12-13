@@ -1,4 +1,4 @@
-import { ShellError, type ShellOutput, type ShellTag } from "../utils/git";
+import { redactTokens, ShellError, type ShellOutput, type ShellTag } from "../utils/git";
 import { makeBinPreflightTag } from "./preflight";
 import {
 	accountName,
@@ -634,7 +634,7 @@ function mergeRefusal(err: unknown): MergeOutcome | undefined {
 	if (!(err instanceof ShellError)) return undefined;
 	const text = `${err.stderr.toString()} ${err.stdout.toString()}`;
 	const match = MERGE_REFUSALS.find(([pattern]) => pattern.test(text));
-	return match ? { merged: false, reason: match[1], message: text.trim() } : undefined;
+	return match ? { merged: false, reason: match[1], message: redactTokens(text.trim()) } : undefined;
 }
 
 /** Calls the API directly: `glab mr merge` turns on auto-merge by default while a pipeline runs. */

@@ -165,6 +165,19 @@ describe("land on GitLab", () => {
 			expect(step1).toContain(`land: ${state}`);
 	});
 
+	test("checks the project of a given MR URL before it reads the MR", () => {
+		const step1 = section(GITLAB, "## Step 1", "## Step 3");
+		const urlCheck = step1.indexOf("land: other-repo:");
+		expect(urlCheck).toBeGreaterThan(-1);
+		expect(urlCheck).toBeLessThan(step1.indexOf("dg vcs-provider merge-state <n>"));
+	});
+
+	test("sets the children back before it handles a head that moved at the merge", () => {
+		const step5 = section(GITLAB, "## Step 5", "## Step 6");
+		const headMoved = step5.slice(step5.indexOf("`reason` `head-moved`"));
+		expect(headMoved.split("\n")[0]).toContain("dg vcs-provider retarget-pr <child> --base <headRefName>");
+	});
+
 	test("stops on auto-merge or a merge train before any fix or push", () => {
 		const step1 = section(GITLAB, "## Step 1", "## Step 3");
 		expect(step1).toContain("land: auto-merge-on:");

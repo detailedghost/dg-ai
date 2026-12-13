@@ -215,7 +215,7 @@ async function cmdPipelineStatus(args: string[]): Promise<number> {
 			printJson(status);
 			return WAIT_TIMEOUT_EXIT;
 		}
-		await Bun.sleep(interval * 1000);
+		await Bun.sleep(Math.min(interval * 1000, deadline - Date.now()));
 	}
 }
 

@@ -1789,6 +1789,21 @@ describe("vcs-provider-cli land verbs — against a GitLab-origin repo", () => {
 		expect(JSON.parse(stdout).state).toBe("pending");
 	});
 
+	test("pipeline-status --wait never sleeps past the deadline", () => {
+		const repo = gitlabRepo();
+		const statusFile = join(tmp("pipeline-clamp-"), "status");
+		writeFileSync(statusFile, "running");
+		const started = Date.now();
+
+		const { exitCode } = runCli(["pipeline-status", "5", "--sha", SHA, "--wait", "1", "--interval", "30"], {
+			cwd: repo,
+			env: { GLAB_BIN: pipelineGlab(statusFile) },
+		});
+
+		expect(exitCode).toBe(124);
+		expect(Date.now() - started).toBeLessThan(10_000);
+	}, 15_000);
+
 	test("pipeline-status --wait returns as soon as the pipeline finishes", () => {
 		const repo = gitlabRepo();
 		const statusFile = join(tmp("pipeline-done-"), "status");

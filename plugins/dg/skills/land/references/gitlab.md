@@ -10,7 +10,7 @@ Run every `dg vcs-provider` command in `<checkout>`. The provider finds the proj
 
 IN: the arguments. OUT: `n`, `url`, `baseRefName`, `headRefName`, `sha`, `checkout`, `diffBase`, `method`, `squashFlag`.
 
-1. Find `<n>`. A URL gives the number after `/merge_requests/`. With no argument, run `dg vcs-provider list-prs --head "$(git branch --show-current)"` and keep the `OPEN` row. With none, stop with `land: no-mr: open an MR for this branch first.`
+1. Find `<n>`. A URL gives the number after `/merge_requests/`. First run `dg vcs-provider detect`. When its `url` is not the part of the given URL before `/-/merge_requests/`, stop with `land: other-repo: !<n> is in <project>, run land from a checkout of it.` Otherwise the provider reads the number in another project. With no argument, run `dg vcs-provider list-prs --head "$(git branch --show-current)"` and keep the `OPEN` row. With none, stop with `land: no-mr: open an MR for this branch first.`
 2. `dg vcs-provider merge-state <n>`. It prints `state`, `draft`, `fork`, `headRefName`, `baseRefName`, `headSha`, `autoMerge`, `squashOnMerge`, `detailedMergeStatus`, `approvals` and `project`.
    - `state` is not `OPEN` → stop with `land: not-open`.
    - `draft` is true → stop with `land: draft: mark !<n> ready first (glab mr update <n> --ready).`
@@ -107,7 +107,7 @@ Nothing merges later by itself. Never use `glab mr merge`: it turns on auto-merg
    `<squashFlag>` comes from step 1.8. The command merges only when the MR head is `<sha>`, and it removes the source branch on GitLab. The local branch and its worktree stay.
 
    - Exit `0` → success. `mergeCommit` is `mergeCommitSha`, else `squashCommitSha`, else `sha` (a fast-forward).
-   - Exit `1` with `reason` `head-moved` → handle it as a changed head above.
+   - Exit `1` with `reason` `head-moved` → set each child back with `dg vcs-provider retarget-pr <child> --base <headRefName>` first. Then handle it as a changed head above.
    - Any other failure, or the harness, auto mode or a hook blocks it → first read `state` from `dg vcs-provider view-pr <n>`. `MERGED` → success. Otherwise set each child back with `dg vcs-provider retarget-pr <child> --base <headRefName>` and report each one. Then stop with `land: merge-refused:` and the `reason` and `message`. For a block, print `! dg vcs-provider merge-pr <n> --sha <sha> <squashFlag>` for the human to run, and tell the human that the children are on `<headRefName>` again. Never retry it another way.
 
 GATE: the human answered "Merge now" in this turn, or typed `--auto`, and the MR is `MERGED`; or the run stopped at "ready for your review" with the merge command printed.

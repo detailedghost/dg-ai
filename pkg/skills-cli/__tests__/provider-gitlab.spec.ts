@@ -2536,6 +2536,20 @@ describe("mergeAtSha — merge only the tested head", () => {
 		expect(result).toMatchObject({ merged: false, reason });
 	});
 
+	test("redacts a token in the refusal message", async () => {
+		const token = ["glpat", "abcdefghijklmnopqrst"].join("-");
+		fakeMergeGlab(`
+  *"/merge "*)
+    echo "glab: 403 Forbidden for ${token}" >&2
+    exit 1
+    ;;`);
+
+		const result = await createGitlabProvider().mergeAtSha?.({ number: 9 }, { sha: MERGE_STATE_SHA });
+
+		expect(result).toMatchObject({ merged: false, reason: "unauthorized" });
+		expect(JSON.stringify(result)).not.toContain(token);
+	});
+
 	test("rethrows a failure that is not a merge refusal", async () => {
 		fakeMergeGlab(`
   *"/merge "*)
