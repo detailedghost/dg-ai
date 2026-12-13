@@ -85,6 +85,7 @@ export const INSTALLED_SKILL_FILES = [
 	"kick/SKILL.md",
 	"kick/references/args.md",
 	"land/SKILL.md",
+	"land/references/gitlab.md",
 	"land/references/workflow.md",
 	"meaningful/SKILL.md",
 	"meaningful/references/example-plan.json",

@@ -1053,6 +1053,24 @@ describe("listPullRequests — opts.limit and filter flags", () => {
 		expect(calls.join("\n")).toContain("head=other-org:feature-branch");
 	});
 
+	test("opts.base is forwarded as the REST base filter without a repo lookup", async () => {
+		const log = callLogPath();
+		process.env.FAKE_ALL_JSON = writeJson("filter-all-base.json", []);
+		fakeGh(
+			ghScript(`
+  *"/pulls --method GET"*)
+    cat "$FAKE_ALL_JSON"
+    exit 0
+    ;;`),
+		);
+
+		await createGithubProvider().listPullRequests({ base: "feature-parent" });
+
+		const calls = readCalls(log);
+		expect(calls.some((c) => c.includes("repo view"))).toBe(false);
+		expect(calls.join("\n")).toContain("base=feature-parent");
+	});
+
 	test("opts.author raises a ProviderError rather than silently returning the unfiltered list", async () => {
 		process.env.FAKE_ALL_JSON = writeJson("author-all.json", []);
 		fakeGh(
@@ -2052,5 +2070,16 @@ describe("replyToThread — thread without a root comment", () => {
 		);
 
 		expect((caught as ProviderError).code).toBe("INVALID_ARGUMENT");
+	});
+});
+
+describe("markReady", () => {
+	test("marks the pull request ready for review", async () => {
+		const log = callLogPath();
+		fakeGh(ghScript(""));
+
+		await createGithubProvider().markReady({ number: 12 });
+
+		expect(readCalls(log).join("\n")).toContain("pr ready 12");
 	});
 });

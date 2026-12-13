@@ -38,7 +38,7 @@ If a step fails, run dg doctor assign batch-open pw chain proxy spec stash vcs-p
 | `--expensive` | none | Alias: `--profile expensive`. | off |
 | `--proxy <backend>` | `-x` | Delegate slices to a `/dg:proxy` backend: asks per slice in plan mode, and with `-s` for slices lacking `agents.proxy`. | off |
 | `--bg` | `-b` | Execute mode only (`-s`): run unattended here; `/dg:bg` detaches it. Questions become `## Issues Remediation` rows. Invalid with bare plan mode (stop). | off |
-| `--no-land` | none | Execute/fast modes: stop at the draft PR/MR, skip `/dg:land`. For other review rounds or CI-fix ceilings, pass it, then run `gh pr ready` and `/dg:land -r N -c N`. Invalid with bare plan mode. | off (land) |
+| `--no-land` | none | Execute/fast modes: stop at the draft PR/MR, skip `/dg:land`. For other review rounds or CI-fix ceilings, pass it, then `dg vcs-provider ready-pr` and `/dg:land -r N -c N`. Invalid with bare plan mode. | off (land) |
 | `--auto` | none | Execute/fast modes: end with `/dg:land --auto`, which merges after green CI, no review stop. Only from the person's command line, never bundle or config. Invalid with `--no-land`, `--bg`, and bare plan mode. | off (review first) |
 
 Request too big or foggy? Run `/dg:wayfinder` first, pass its map here.
@@ -74,7 +74,7 @@ Fast mode (F1–F8 in fast.md) drops the roundtable, synthesis, the plan approva
 
 ## Execute-mode contract
 
-Read ONLY `context.md` + `plan.md`, never `initial.md` or `roundtable/*`. Reuse `/dg:sdlc`'s worktree setup, SKIP its slice-derivation (`slices[]` and `/dg:assign` already ran), then drive [sdlc engineering.md](../sdlc/references/engineering.md) 4.1–4.3 and [sdlc finish.md](../sdlc/references/finish.md) steps 5–8: draft PR/MR always, then a best-effort `dg pw batch-open <url>` (on failure, print the URL and continue). [references/execute.md](references/execute.md) §6 owns the bookkeeping, §7 marks the PR ready and runs `/dg:land` in the main loop. It stops at "ready for your review" (`--auto` merges). `--no-land`, `--bg`, and GitLab stop at the draft.
+Read ONLY `context.md` + `plan.md`, never `initial.md` or `roundtable/*`. Reuse `/dg:sdlc`'s worktree setup, SKIP its slice-derivation (`slices[]` and `/dg:assign` already ran), then drive [sdlc engineering.md](../sdlc/references/engineering.md) 4.1–4.3 and [sdlc finish.md](../sdlc/references/finish.md) steps 5–8: draft PR/MR always, then a best-effort `dg pw batch-open <url>` (on failure, print the URL and continue). [references/execute.md](references/execute.md) §6 owns the bookkeeping, §7 marks the PR ready and runs `/dg:land` in the main loop. It stops at "ready for your review" (`--auto` merges). `--no-land` and `--bg` stop at the draft.
 
 ## Reference files (lazy-load)
 

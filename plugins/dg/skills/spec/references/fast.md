@@ -184,7 +184,7 @@ carries the same mechanics for an ad-hoc branch, but this path never forks to it
 
 Then land it: [execute.md](execute.md) §7 applies unchanged in both modes. It marks the PR ready and
 runs `/dg:land <url>` in the main loop (`/dg:land <url> --auto` when the person typed `--auto`),
-unless `--no-land` is given or the remote is GitLab. In
+unless `--no-land` is given. In
 `-T` mode `/dg:land` uses the current checkout.
 
 > **GATE:** draft PR/MR opened, URL captured, browser group opened; then `/dg:land` stopped at "ready

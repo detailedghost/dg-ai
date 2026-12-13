@@ -357,6 +357,11 @@ describe("dg-skills CLI", () => {
 			"list-threads",
 			"create-pr",
 			"merged-pr-for-branch",
+			"retarget-pr",
+			"merge-state",
+			"pipeline-status",
+			"merge-pr",
+			"ready-pr",
 		]) {
 			expect(out).toContain(command);
 		}
