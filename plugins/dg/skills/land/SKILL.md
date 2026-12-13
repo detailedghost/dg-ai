@@ -1,13 +1,13 @@
 ---
 name: land
-description: 'Take a ready GitHub PR to "ready for your review": local review rounds, green CI, then ask before merge. "land this". --auto.'
+description: 'Take a ready PR or MR to "ready for your review": local review rounds, green CI, then ask before merge. "land this". --auto.'
 ---
 
 <!-- markdownlint-disable MD013 MD041 MD060 -->
 
 # /dg:land — From Ready to Merged
 
-One command takes an open PR through review and CI to "ready for your
+One command takes an open GitHub PR or GitLab MR through review and CI to "ready for your
 review". The human looks at the PR, then answers the merge gate.
 `/dg:review-loop` finds the issues. `/dg:address` fixes them. This skill
 only orders the steps, waits for CI, and owns the merge gate.
@@ -33,6 +33,7 @@ only orders the steps, waits for CI, and owns the merge gate.
 
 The repo's method is the only one the repo allows. When the repo allows
 more than one, it is `--squash` when allowed. Every merge also deletes the remote branch.
+GitLab sets one merge method per project. [references/gitlab.md](references/gitlab.md) step 1.8 maps the flags to it.
 
 ## Runtime and skill paths
 
@@ -65,11 +66,11 @@ Report missing instructions; never assume a private checkout or cache location.
 
 | # | Step | Stops when |
 |---|---|---|
-| 1 | Resolve the PR, its head SHA, its base, and its checkout. | not GitHub, draft, closed, fork, stacked, no checkout, local and remote heads differ |
+| 1 | Resolve the PR, its head SHA, its base, and its checkout. | not GitHub or GitLab, draft, closed, fork, stacked, no checkout, local and remote heads differ |
 | 2 | `/dg:review-loop -p <backend>` for `N` rounds. `/dg:address` fixes and pushes. | review-loop fails |
 | 3 | Wait for CI. On a failed check, `/dg:address` fixes it, pushes, and step 2 reviews the fix; then wait again. Leave the loop only when CI is green on a reviewed head. After green CI, an opted-in repo (`.agents/decisions/README.md`) also passes `dg adr lint --changed`; a failure goes to `/dg:address -l` as one more cycle. | the `-c` ceiling, the same check failing twice with the same error, a wait timeout, `adr-cli-missing`, `adr-lint-failed`, or `adr-lint-repeat` |
 | 4 | Check the merge state. | behind, conflicting, or blocked: suggest `/dg:catchup` or report |
-| 5 | Ready for your review: summary, open the PR, then ask in the main loop. Merge at the tested SHA only on "Merge now", or at once with `--auto`. | "Not yet" (the default), `--no-merge`, a merge queue, GitHub auto-merge, a changed head, or a blocked merge |
+| 5 | Ready for your review: summary, open the PR, then ask in the main loop. Merge at the tested SHA only on "Merge now", or at once with `--auto`. | "Not yet" (the default), `--no-merge`, a merge queue or merge train, auto-merge, a changed head, or a blocked merge |
 | 6 | Check each child PR. Land moved it to the base before the merge. GitHub can close it, so give the recovery when it did. | never |
 | 7 | Final report. | never |
 
@@ -77,15 +78,16 @@ Read [references/workflow.md](references/workflow.md) for each step's commands a
 
 ## Rules
 
-- **GitHub only.** The merge, CI wait, and merge state use `gh`. On GitLab, stop and say so.
+- **GitHub and GitLab.** On GitHub, the merge, CI wait, and merge state use `gh`. On GitLab, they use `dg vcs-provider` verbs: read [references/gitlab.md](references/gitlab.md). Any other provider stops.
 - **Never Copilot.** Refuse `-p copilot` before any step. Never request a GitHub Copilot review.
 - **Review first.** Without `--auto`, nothing merges until the human answers "Merge now at <sha>" in that turn. "Not yet (I will review)" is the first option and the default.
 - **`--auto` comes only from the command line.** Never turn it on from config, an environment variable, or a `/dg:spec` default.
-- **Nothing merges later.** Never use gh's own `--auto`, a merge queue, or any setting that merges later by itself. A merge queue or GitHub auto-merge stops the run.
-- **Only the main loop merges.** A subagent, a slice wave, or a `/dg:spec --bg` run never runs `gh pr merge`. It stops at step 5 and reports the summary and the merge command.
+- **Nothing merges later.** Never use gh's own `--auto`, a merge queue, or any setting that merges later by itself. A merge queue or GitHub auto-merge stops the run. On GitLab, never use `glab mr merge`, auto-merge, or a merge train. Auto-merge on the MR or a project with merge trains stops the run.
+- **Never approve.** Land never approves a PR or MR for the owner. Missing approvals stop the run.
+- **Only the main loop merges.** A subagent, a slice wave, or a `/dg:spec --bg` run never runs `gh pr merge`. It never runs `dg vcs-provider merge-pr`. It stops at step 5 and reports the summary and the merge command.
 - **Never work around a blocked merge.** When the harness or a hook blocks `gh pr merge`, print the exact command with a `!` prefix for the human to run, and stop.
-- **Merge only the tested head.** Always pass `--match-head-commit <sha>`, where `<sha>` is the head that CI passed on.
-- **Move the children first.** GitHub does not move the open PRs of a deleted branch. It can close them. Before `gh pr merge`, set each child's base to the PR's base. When a move fails, do not merge. When the merge fails, set each child back.
+- **Merge only the tested head.** Always pass `--match-head-commit <sha>` (GitLab: `merge-pr --sha <sha>`), where `<sha>` is the head that CI passed on.
+- **Move the children first.** GitHub does not move the open PRs of a deleted branch. It can close them. GitLab moves only up to four. Before `gh pr merge`, set each child's base to the PR's base. When a move fails, do not merge. When the merge fails, set each child back.
 - **Do not resolve conflicts here.** A behind or conflicting PR goes to `/dg:catchup`. A stacked PR goes to its parent first, or to `/dg:chain`.
 - **No unreviewed CI fix.** Every CI-fix commit gets a review loop before CI runs on it again.
 - **Edit nothing directly.** All code changes happen inside `/dg:address`.

@@ -18,7 +18,7 @@ Each step lists `IN:` and `OUT:`. A gate is a hard stop: print
 
 IN: the arguments. OUT: `pr`, `repo`, `base`, `headRef`, `sha`, `checkout`, `diffBase`, `method`.
 
-1. `dg vcs-provider capabilities`. When `kind` is not `github`, stop with `land: not-github`.
+1. `dg vcs-provider capabilities`. `github` → continue here. `gitlab` → follow [gitlab.md](gitlab.md) for steps 1, 3, 4, 5 and 6. Any other `kind` → stop with `land: unsupported-provider`.
 2. `gh pr view <pr> --json number,url,state,isDraft,isCrossRepository,headRefName,baseRefName,headRefOid`.
    - `state` is not `OPEN` → stop with `land: not-open`.
    - `isDraft` is true → stop with `land: draft: mark #<n> ready first (gh pr ready <n>).`
