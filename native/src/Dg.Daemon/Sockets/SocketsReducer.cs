@@ -21,13 +21,39 @@ public static partial class SocketsReducer
                 or SessionCreated
                 or SendCompleted
                 or TouchSettled
+                or SubagentNamesRead
                 or MessageInserted
                 or MessagesPeeked
                 or StatusEventInserted
                 or CwdResolved
-                or StoreAcked { Effect: SaveSession }
-                or EffectFailed { Effect: PinOrigin or InsertMessage or PeekTailForHistory or ResolveCwd or SaveSession or InsertStatusEvent }
-        || message is TimerFired timer && timer.Key.StartsWith(SocketLimits.AgentGonePrefix, StringComparison.Ordinal);
+                or StoreAcked { Effect: SaveSession or SaveCommandManifest }
+                or RecvClaim
+                or CliSendAccepted
+                or MessageClaimed
+                or AgentMessageClaimed
+                or MessageAckResult
+                or AgentMessageAckResult
+                or AgentMessageInserted
+                or MessageStored
+                or ExecutablesLookedUp
+                or EffectFailed
+                {
+                    Effect: PinOrigin
+                        or ReadSubagentNames
+                        or InsertMessage
+                        or PeekTailForHistory
+                        or ResolveCwd
+                        or SaveSession
+                        or InsertStatusEvent
+                        or InsertAgentMessage
+                        or ClaimNext
+                        or ClaimNextAgentMessage
+                        or AckMessage
+                        or AckAgentMessage
+                        or SaveCommandManifest
+                        or LookupExecutables
+                }
+        || message is TimerFired timer && (timer.Key.StartsWith(SocketLimits.AgentGonePrefix, StringComparison.Ordinal) || IsCliTimer(timer.Key));
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
         message switch
@@ -39,14 +65,26 @@ public static partial class SocketsReducer
             SessionClosed closed => Announce(state, closed, facts),
             SessionsChanged changed => ListChanged(state, changed),
             AgentGone gone => Gone(state, gone, facts),
+            TimerFired timer when IsCliTimer(timer.Key) => CliTimer(state, timer.Key),
             TimerFired timer => GoneFired(state, timer.Key),
             SessionCreated created => Created(state, created, facts),
             SendCompleted completed => Completed(state, completed),
             TouchSettled => new ReduceResult(state with { Sockets = state.Sockets with { Touch = null } }, []),
+            SubagentNamesRead read => SubagentsRead(state, read),
             MessageInserted inserted => Inserted(state, inserted),
             MessagesPeeked peeked => Peeked(state, peeked),
             CwdResolved resolved => Resolved(state, resolved, facts),
             StoreAcked { Effect: SaveSession save } => Saved(state, save),
+            StoreAcked { Effect: SaveCommandManifest } => ManifestSaved(state),
+            RecvClaim claim => Claim(state, claim, facts),
+            CliSendAccepted accepted => SendAccepted(state, accepted, facts),
+            MessageClaimed claimed => HumanClaimed(state, claimed, facts),
+            AgentMessageClaimed claimed => AgentClaimed(state, claimed),
+            MessageAckResult acked => AckResult(state, acked, facts),
+            AgentMessageAckResult => Unchanged(state),
+            AgentMessageInserted => new ReduceResult(state, [new Raise(new MessageStored())]),
+            MessageStored => Stored(state),
+            ExecutablesLookedUp lookedUp => LookedUp(state, lookedUp, facts),
             EffectFailed failed => Failed(state, failed),
             StatusEventInserted => Unchanged(state),
             _ => throw new InvalidOperationException($"unhandled message {message.GetType().Name}"),
@@ -62,6 +100,7 @@ public static partial class SocketsReducer
             Kind = opened.Kind,
             Origin = opened.Origin,
             LocalPage = opened.LocalPage,
+            Capabilities = opened.Capability is { } capability ? [capability] : [],
         };
         return new ReduceResult(
             state with { Sockets = state.Sockets.Put(record) },
@@ -73,8 +112,9 @@ public static partial class SocketsReducer
     {
         if (state.Sockets.Get(closed.SocketId) is not { } record)
             return Unchanged(state);
-        var sockets = state.Sockets.WithoutPendingOf(closed.SocketId).Remove(closed.SocketId);
-        List<IDaemonEffect> effects = [new Raise(new ActivityNoted())];
+        List<IDaemonEffect> effects = [];
+        var sockets = DropRecvsOf(state.Sockets, recv => recv.SocketId == closed.SocketId, null, effects).WithoutPendingOf(closed.SocketId).Remove(closed.SocketId);
+        effects.Add(new Raise(new ActivityNoted()));
         if (record.Kind == SocketKind.Cli)
         {
             foreach (var capability in record.Capabilities)
@@ -138,10 +178,13 @@ public static partial class SocketsReducer
         var awaited = new List<long>(sockets.Awaited);
         var effects = new List<IDaemonEffect>();
         var next = sockets.NextKey;
+        var cliSockets = new List<long>();
         foreach (var connection in sockets.Connections)
         {
             if (!connection.HasCapability(closed.SessionId))
                 continue;
+            if (keepsExtensionState && connection.Kind == SocketKind.Cli)
+                cliSockets.Add(connection.SocketId);
             if (!(keepsExtensionState && Fanout.IsExtensionPeer(connection, facts.PinnedOrigin)))
                 Notify(connection.SocketId);
             sockets = sockets.Put(connection.WithoutCapability(closed.SessionId));
@@ -154,6 +197,17 @@ public static partial class SocketsReducer
                     Notify(connection.SocketId);
             }
         }
+        foreach (var recv in sockets.Recvs)
+        {
+            if (!recv.Parked || recv.SessionId != closed.SessionId)
+                continue;
+            sockets = SettleInto(sockets, recv, null, effects);
+            var key = next++;
+            awaited.Add(key);
+            effects.Add(new SendFrame(recv.SocketId, CliFrames.RecvResult("closed")) { CompletionKey = key });
+        }
+        foreach (var socketId in cliSockets)
+            effects.Add(new CloseSocket(socketId, SocketLimits.GoingAwayCloseCode, ""));
         return new ReduceResult(state with { Sockets = sockets with { Awaited = awaited, NextKey = next } }, effects);
 
         void Notify(long socketId)

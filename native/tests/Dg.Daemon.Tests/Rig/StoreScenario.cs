@@ -154,12 +154,17 @@ internal sealed class StoreScenario
             JsKind.Null => "none",
             JsKind.Boolean => result.AsBoolean() ? "true" : "false",
             JsKind.Number => ((long)result.AsNumber()).ToString(CultureInfo.InvariantCulture),
+            _ when result.Has("from") => DescribeAgentClaim(
+                result.Text("claimId"), result.Long("seq"), result.Text("id"), result.Text("from"), result.Text("to"), result.Text("body"), result.Text("createdAt")),
             _ when result.Has("claimId") => DescribeClaim(
                 result.Text("claimId"), result.Long("seq"), result.Text("id"), result.Text("sessionId"), result.Text("role"),
                 result.Text("body"), result.Text("createdAt"), result.TextOrNull("attachmentId"), result.TextOrNull("subagentName")),
             _ when result.Has("sessions") => $"archive:{result.Long("sessions")}:{result.Long("messages")}",
             _ => $"seq:{result.Long("seq")}",
         };
+
+    private static string DescribeAgentClaim(string claimId, long seq, string id, string from, string to, string body, string createdAt) =>
+        string.Join("|", "agent-claim", claimId, seq, id, from, to, body, createdAt);
 
     private static string DescribeClaim(string claimId, long seq, string id, string sessionId, string role, string body, string createdAt, string? attachmentId, string? subagentName) =>
         string.Join("|", "claim", claimId, seq, id, sessionId, role, body, createdAt, attachmentId ?? "-", subagentName ?? "-");
@@ -190,6 +195,19 @@ internal sealed class StoreScenario
             case "pruneArchive":
                 var counts = rig.PruneArchive(at, (int)op.Long("maxRows"), op.Long("ttlMs"));
                 return $"archive:{counts.Sessions}:{counts.Messages}";
+            case "insertAgentMessage":
+                return $"seq:{rig.InsertAgentMessage(op.Text("sessionId"), op.Text("senderIdentity"), op.Text("recipientIdentity"), op.Text("id"), op.Text("body"), at).Seq}";
+            case "claimNextAgentMessage":
+                return rig.ClaimNextAgentMessage(op.Text("identity"), op.Text("sessionId"), at) is { } agent
+                    ? DescribeAgentClaim(agent.ClaimId, agent.Seq, agent.Id, agent.From, agent.To, agent.Body, agent.CreatedAt)
+                    : "none";
+            case "ackAgentMessage":
+                return rig.AckAgentMessage(op.Text("identity"), op.Text("claimId"), at) ? "true" : "false";
+            case "pruneAgentMessages":
+                return rig.PruneAgentMessages(at).ToString(CultureInfo.InvariantCulture);
+            case "saveCommandManifest":
+                rig.SaveCommandManifest(op.Text("sessionId"), op.At("commands"), op.List("subagents").Select(item => item.AsString()).ToList(), at);
+                return "none";
             case "recoverStaleClaims":
                 return rig.RecoverStaleClaims().ToString(CultureInfo.InvariantCulture);
             default:

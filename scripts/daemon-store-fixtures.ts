@@ -379,9 +379,15 @@ type OpDef =
 	| { op: "ack"; sessionId: string; claimFrom?: number; claimId?: string; at: string }
 	| { op: "pruneMessages"; limit: number }
 	| { op: "pruneArchive"; at: string; maxRows: number; ttlMs: number }
-	| { op: "recoverStaleClaims" };
+	| { op: "recoverStaleClaims" }
+	| { op: "insertAgentMessage"; sessionId: string; senderIdentity: string; recipientIdentity: string; id: string; body: string; at: string }
+	| { op: "claimNextAgentMessage"; identity: string; sessionId: string; at: string }
+	| { op: "ackAgentMessage"; identity: string; claimFrom?: number; claimId?: string; at: string }
+	| { op: "pruneAgentMessages"; at: string }
+	| { op: "saveCommandManifest"; sessionId: string; commands: unknown[]; subagents: string[]; at: string };
 
-type ScenarioDef = { name: string; claimLeaseMs: number; ops: OpDef[] };
+type AgentRead = { identity: string; sessionId: string };
+type ScenarioDef = { name: string; claimLeaseMs: number; ops: OpDef[]; agentReads?: AgentRead[]; manifestReads?: string[] };
 
 const session = (sessionId: string, extra: Partial<SessionDef> = {}): SessionDef => ({
 	sessionId,
@@ -496,6 +502,56 @@ const SCENARIOS: ScenarioDef[] = [
 	},
 ];
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const agentMessage = (sessionId: string, from: string, to: string, id: string, body: string, offset: number): OpDef => ({
+	op: "insertAgentMessage",
+	sessionId,
+	senderIdentity: from,
+	recipientIdentity: to,
+	id,
+	body,
+	at: iso(offset),
+});
+const claimAgent = (identity: string, sessionId: string, offset: number): OpDef => ({ op: "claimNextAgentMessage", identity, sessionId, at: iso(offset) });
+const manifest = (sessionId: string, commands: unknown[], subagents: string[], offset: number): OpDef => ({ op: "saveCommandManifest", sessionId, commands, subagents, at: iso(offset) });
+
+SCENARIOS.push(
+	{
+		name: "agent-messages",
+		claimLeaseMs: 200,
+		ops: [
+			agentMessage("s-a", "alpha", "beta", "am-1", "hello beta", 1000),
+			agentMessage("s-a", "alpha", "beta", "am-2", "second \u00e9 \u{1F600}", 1100),
+			agentMessage("s-b", "beta", "alpha", "am-3", "reply", 1200),
+			agentMessage("s-a", "alpha", "alpha", "am-4", "note to self", 1300),
+			claimAgent("beta", "s-b", 2000),
+			claimAgent("beta", "s-b", 2050),
+			claimAgent("beta", "s-b", 2100),
+			{ op: "ackAgentMessage", identity: "beta", claimFrom: 4, at: iso(2200) },
+			{ op: "ackAgentMessage", identity: "gamma", claimFrom: 5, at: iso(2250) },
+			claimAgent("alpha", "s-a", 2300),
+			claimAgent("alpha", "s-a", 2350),
+			claimAgent("beta", "s-b", 2500),
+			{ op: "recoverStaleClaims" },
+			{ op: "pruneAgentMessages", at: iso(7 * DAY_MS + 1150) },
+		],
+		agentReads: [
+			{ identity: "alpha", sessionId: "s-other" },
+			{ identity: "alpha", sessionId: "s-other" },
+		],
+	},
+	{
+		name: "command-manifests",
+		claimLeaseMs: 30000,
+		ops: [
+			manifest("s-1", [{ label: "Status", params: [], argv: ["git", "status"], extra: { kept: true } }], ["reviewer", "scribe"], 1000),
+			manifest("s-2", [{ label: "Build", params: [{ name: "target", type: "string" }], argv: ["make", "{{target}}"] }], [], 1100),
+			manifest("s-1", [{ label: "Status again \u00e9", params: [], argv: ["git", "status", "--short"] }], ["reviewer"], 1200),
+		],
+		manifestReads: ["s-1", "s-2"],
+	},
+);
+
 const claimUuid = (index: number): string => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 
 const cellOf = (value: unknown): unknown => (value instanceof Uint8Array ? { blob: b64(value) } : value);
@@ -506,6 +562,8 @@ const TABLE_ORDER: Record<string, string> = {
 	messages: "seq",
 	sessions: "id",
 	status_events: "seq",
+	agent_messages: "seq",
+	command_manifests: "session_id",
 };
 
 function dumpTables(dbPath: string) {
@@ -592,18 +650,63 @@ async function runScenario(def: ScenarioDef): Promise<string> {
 				case "recoverStaleClaims":
 					result = store.recoverStaleClaims();
 					break;
+				case "insertAgentMessage":
+					result = store.insertAgentMessage({
+						senderSessionId: op.sessionId,
+						senderIdentity: op.senderIdentity,
+						recipientIdentity: op.recipientIdentity,
+						id: op.id,
+						body: op.body,
+					});
+					break;
+				case "claimNextAgentMessage": {
+					const claimed = store.claimNextAgentMessage(op.identity, op.sessionId);
+					if (claimed) claimResults[index] = claimed.claimId;
+					result = claimed ?? null;
+					break;
+				}
+				case "ackAgentMessage": {
+					const claimId = op.claimId ?? claimResults[op.claimFrom!];
+					if (claimId === undefined) throw new Error(`scenario ${def.name} op ${index} acks a claim that was never made`);
+					result = store.ackAgentMessage(op.identity, claimId);
+					break;
+				}
+				case "pruneAgentMessages":
+					result = store.pruneAgentMessages(new Date());
+					break;
+				case "saveCommandManifest":
+					store.saveCommandManifest({ sessionId: op.sessionId, commands: op.commands as never, subagentNames: op.subagents });
+					break;
 			}
 			results.push(result === undefined ? null : result);
 		});
 		const outOps = def.ops.map((op, index) => {
 			if (op.op === "saveSession" || op.op === "archiveSession") return { ...op, session: sessionJson(op.session) };
 			if (op.op === "ack") return { op: op.op, sessionId: op.sessionId, claimId: op.claimId ?? claimResults[op.claimFrom!], at: op.at };
+			if (op.op === "ackAgentMessage") return { op: op.op, identity: op.identity, claimId: op.claimId ?? claimResults[op.claimFrom!], at: op.at };
 			return op;
 		});
+		const tables = dumpTables(paths.dbPath);
 		const reads = {
 			sessions: store.loadSessions(),
 			messages: Object.fromEntries([...messageSessions].map((id) => [id, store.peekAll(id)])),
 			statusEvents: Object.fromEntries([...eventSessions].map((id) => [id, store.peekStatusEvents(id)])),
+			...(def.agentReads === undefined
+				? {}
+				: {
+						agentMessages: def.agentReads.map((read) => {
+							const claimed = store.claimNextAgentMessage(read.identity, read.sessionId);
+							if (!claimed) throw new Error(`scenario ${def.name} reads no agent message for ${read.identity}`);
+							return { ...read, id: claimed.id, from: claimed.from, to: claimed.to, body: claimed.body };
+						}),
+					}),
+			...(def.manifestReads === undefined
+				? {}
+				: {
+						manifests: Object.fromEntries(
+							def.manifestReads.map((sessionId) => [sessionId, { commands: store.getCommandManifest(sessionId), subagents: store.getSubagentNames(sessionId) }]),
+						),
+					}),
 		};
 		store.close();
 		return render({
@@ -621,7 +724,7 @@ async function runScenario(def: ScenarioDef): Promise<string> {
 			uuids,
 			ops: outOps,
 			results,
-			tables: dumpTables(paths.dbPath),
+			tables,
 			reads,
 		});
 	} finally {

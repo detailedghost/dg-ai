@@ -1,3 +1,4 @@
+using Dg.Core.Json;
 using Dg.Core.Credentials;
 using Dg.Daemon.Crypto;
 using Dg.Daemon.Store;
@@ -15,6 +16,8 @@ internal sealed class StoreRig : IDisposable
     }
 
     public StoreHome Home { get; }
+
+    public List<IDaemonMessage> Posted { get; } = [];
 
     public StoreOpened Opened { get; }
 
@@ -47,9 +50,9 @@ internal sealed class StoreRig : IDisposable
 
     public T Run<T>(IStoreEffect effect)
         where T : IDaemonMessage =>
-        Assert.IsType<T>(Interpreter.Run(effect, new DiscardingPoster()));
+        Assert.IsType<T>(Interpreter.Run(effect, new RecordingPoster(Posted)));
 
-    public IDaemonMessage Run(IStoreEffect effect) => Interpreter.Run(effect, new DiscardingPoster())!;
+    public IDaemonMessage Run(IStoreEffect effect) => Interpreter.Run(effect, new RecordingPoster(Posted))!;
 
     public MessageInserted InsertMessage(string sessionId, string id, string role, string body, DateTimeOffset? at = null, string? attachmentId = null, string? subagentName = null) =>
         Run<MessageInserted>(new InsertMessage(sessionId, id, role, body, at ?? Now) { AttachmentId = attachmentId, SubagentName = subagentName });
@@ -106,10 +109,26 @@ internal sealed class StoreRig : IDisposable
             LastActivityAt = createdAt,
         };
 
+    public AgentMessageInserted InsertAgentMessage(string senderSessionId, string senderIdentity, string recipientIdentity, string id, string body, DateTimeOffset? at = null) =>
+        Run<AgentMessageInserted>(new InsertAgentMessage(senderSessionId, senderIdentity, recipientIdentity, id, body, at ?? Now));
+
+    public ClaimedAgentMessage? ClaimNextAgentMessage(string identity, string sessionId, DateTimeOffset? at = null) =>
+        Run<AgentMessageClaimed>(new ClaimNextAgentMessage(identity, sessionId, at ?? Now)).Message;
+
+    public bool AckAgentMessage(string identity, string claimId, DateTimeOffset? at = null) =>
+        Run<AgentMessageAckResult>(new AckAgentMessage(identity, claimId, at ?? Now)).Acked;
+
+    public long PruneAgentMessages(DateTimeOffset? at = null) => Run<CountResult>(new PruneAgentMessages(at ?? Now)).Count;
+
+    public void SaveCommandManifest(string sessionId, JsValue commands, IReadOnlyList<string> subagents, DateTimeOffset? at = null) =>
+        Run<StoreAcked>(new SaveCommandManifest(sessionId, commands, subagents, at ?? Now));
+
+    public CommandManifestRead ReadCommandManifest(string sessionId) => Run<CommandManifestRead>(new ReadCommandManifest(sessionId));
+
     public void Dispose() => Opened.Interpreter.Dispose();
 
-    private sealed class DiscardingPoster : IMessagePoster
+    private sealed class RecordingPoster(List<IDaemonMessage> sink) : IMessagePoster
     {
-        public void Post(IDaemonMessage message) { }
+        public void Post(IDaemonMessage message) => sink.Add(message);
     }
 }

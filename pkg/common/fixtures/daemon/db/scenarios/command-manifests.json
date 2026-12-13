@@ -1,0 +1,293 @@
+{
+	"source": "the Bun ChatStore with a fixed key, a fixed clock, fixed claim ids and injected nonces",
+	"name": "command-manifests",
+	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
+	"keyId": "1741d107474eab7aeb607f4b090592cb",
+	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
+	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"keySource": "file",
+	"formatVersion": 1,
+	"openAt": "2026-03-14T09:00:00.000Z",
+	"claimLeaseMs": 30000,
+	"nonces": [
+		"23E0dKncLYxHXqSC",
+		"VIaM05JrGMawtLuS",
+		"UXWO9IPD7T03c6Su",
+		"dvA30jYMM3/vzsJU",
+		"/ooKtBmiS/0Hj4UU",
+		"Q+mUtC8s4kZRibm/"
+	],
+	"uuids": [],
+	"ops": [
+		{
+			"op": "saveCommandManifest",
+			"sessionId": "s-1",
+			"commands": [
+				{
+					"label": "Status",
+					"params": [],
+					"argv": [
+						"git",
+						"status"
+					],
+					"extra": {
+						"kept": true
+					}
+				}
+			],
+			"subagents": [
+				"reviewer",
+				"scribe"
+			],
+			"at": "2026-03-14T09:00:01.000Z"
+		},
+		{
+			"op": "saveCommandManifest",
+			"sessionId": "s-2",
+			"commands": [
+				{
+					"label": "Build",
+					"params": [
+						{
+							"name": "target",
+							"type": "string"
+						}
+					],
+					"argv": [
+						"make",
+						"{{target}}"
+					]
+				}
+			],
+			"subagents": [],
+			"at": "2026-03-14T09:00:01.100Z"
+		},
+		{
+			"op": "saveCommandManifest",
+			"sessionId": "s-1",
+			"commands": [
+				{
+					"label": "Status again é",
+					"params": [],
+					"argv": [
+						"git",
+						"status",
+						"--short"
+					]
+				}
+			],
+			"subagents": [
+				"reviewer"
+			],
+			"at": "2026-03-14T09:00:01.200Z"
+		}
+	],
+	"results": [
+		null,
+		null,
+		null
+	],
+	"tables": {
+		"archived_sessions": {
+			"orderBy": "id",
+			"rows": []
+		},
+		"crypto_meta": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": 1,
+					"format_version": 1,
+					"key_id": "1741d107474eab7aeb607f4b090592cb",
+					"key_source": "file",
+					"wrapped_data_key": {
+						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+					}
+				}
+			]
+		},
+		"messages": {
+			"orderBy": "seq",
+			"rows": []
+		},
+		"sessions": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "__overwatch__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "__scheduler__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "s-1",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "s-2",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:01.100Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				}
+			]
+		},
+		"status_events": {
+			"orderBy": "seq",
+			"rows": []
+		},
+		"agent_messages": {
+			"orderBy": "seq",
+			"rows": []
+		},
+		"command_manifests": {
+			"orderBy": "session_id",
+			"rows": [
+				{
+					"session_id": "s-1",
+					"updated_at": "2026-03-14T09:00:01.200Z",
+					"commands_ciphertext": {
+						"blob": "wIPpoVpxPfZMelV/BMwaeYyzYbmtYg93uR0uLyxiFgpcD4qi7zXWmzBaWmg1QwiKvnVqc0CPWcSmKD1ynQ4w4Zts+pKeh+vXqKsv"
+					},
+					"commands_iv": {
+						"blob": "/ooKtBmiS/0Hj4UU"
+					},
+					"commands_tag": {
+						"blob": "GCRPi9X4HXuW3aeoV450yQ=="
+					},
+					"subagents_ciphertext": {
+						"blob": "Hc71Xd1PrWA8aIB/"
+					},
+					"subagents_iv": {
+						"blob": "Q+mUtC8s4kZRibm/"
+					},
+					"subagents_tag": {
+						"blob": "lebdGmLbDyGkUjWziyFY9A=="
+					}
+				},
+				{
+					"session_id": "s-2",
+					"updated_at": "2026-03-14T09:00:01.100Z",
+					"commands_ciphertext": {
+						"blob": "KN3PntTDV3syNlQOnq16wyC/sRbgZOxtwP6YRfGLYBxG2yoEpYdvzn9vGLvTfXTQxuJDOW4og4jRkRkKbvEVk966+r0Vjq4INjaf9/norBNiUjHc7rmbdVMW+VS8"
+					},
+					"commands_iv": {
+						"blob": "UXWO9IPD7T03c6Su"
+					},
+					"commands_tag": {
+						"blob": "4EAaj6hnh/XLvj/KSmCSRg=="
+					},
+					"subagents_ciphertext": {
+						"blob": "EKg="
+					},
+					"subagents_iv": {
+						"blob": "dvA30jYMM3/vzsJU"
+					},
+					"subagents_tag": {
+						"blob": "Eo+UHnU3AXhILJGwAa6O+A=="
+					}
+				}
+			]
+		}
+	},
+	"reads": {
+		"sessions": [],
+		"messages": {},
+		"statusEvents": {},
+		"manifests": {
+			"s-1": {
+				"commands": [
+					{
+						"label": "Status again é",
+						"params": [],
+						"argv": [
+							"git",
+							"status",
+							"--short"
+						]
+					}
+				],
+				"subagents": [
+					"reviewer"
+				]
+			},
+			"s-2": {
+				"commands": [
+					{
+						"label": "Build",
+						"params": [
+							{
+								"name": "target",
+								"type": "string"
+							}
+						],
+						"argv": [
+							"make",
+							"{{target}}"
+						]
+					}
+				],
+				"subagents": []
+			}
+		}
+	}
+}

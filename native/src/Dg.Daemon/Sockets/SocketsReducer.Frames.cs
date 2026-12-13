@@ -50,6 +50,11 @@ public static partial class SocketsReducer
             Link(work, record, parsed);
             return;
         }
+        if (CliFrames.Read(parsed) is { } cli)
+        {
+            CliFrame(work, record, cli);
+            return;
+        }
         var rawSessionId = RawSessionId(parsed);
         if (parsed is { Kind: JsKind.Object } && TypeOf(parsed) is { } kind && Unported.Is(kind))
         {
@@ -222,12 +227,7 @@ public static partial class SocketsReducer
             return;
         }
         work.Sockets = work.Sockets.WithPending(new PendingOp(id, PendingKind.Ack, frame.SessionId, messageId));
-        work.Effects.Add(
-            new InsertMessage(frame.SessionId, messageId, "user", body, work.Facts.Now)
-            {
-                SubagentName = SubagentMention.Resolve(body, []),
-            }
-        );
+        work.Effects.Add(new ReadSubagentNames(frame.SessionId, messageId, body, work.Facts.Now));
     }
 
     private static void CloseRequested(Work work, ConnectionRecord record, ValidatedFrame frame)
@@ -264,14 +264,25 @@ public static partial class SocketsReducer
         work.Send(record.SocketId, SocketFrames.ConfigError(frame.SessionId, key, error));
     }
 
+    private static ReduceResult SubagentsRead(DaemonState state, SubagentNamesRead read) =>
+        new(
+            state,
+            [
+                new InsertMessage(read.Read.SessionId, read.Read.MessageId, "user", read.Read.Body, read.Read.At)
+                {
+                    SubagentName = SubagentMention.Resolve(read.Read.Body, read.Names ?? []),
+                },
+            ]
+        );
+
     private static ReduceResult Inserted(DaemonState state, MessageInserted inserted)
     {
         var (sockets, op) = state.Sockets.TakePending(PendingKind.Ack, inserted.SessionId);
         if (op is null)
-            return Unchanged(state);
+            return new ReduceResult(state, [new Raise(new MessageStored())]);
         return new ReduceResult(
             state with { Sockets = sockets },
-            [new SendFrame(op.SocketId, SocketFrames.Ack(op.SessionId, op.MessageId!))]
+            [new Raise(new MessageStored()), new SendFrame(op.SocketId, SocketFrames.Ack(op.SessionId, op.MessageId!))]
         );
     }
 
@@ -295,8 +306,10 @@ public static partial class SocketsReducer
                     state,
                     [new CloseSocket(pin.SocketId, SocketLimits.InternalErrorCloseCode, SocketLimits.InternalErrorReason)]
                 );
-            case InsertMessage insert:
-                return Abort(state, state.Sockets.TakePending(PendingKind.Ack, insert.SessionId, insert.Id));
+            case InsertMessage insert when state.Sockets.TakePending(PendingKind.Ack, insert.SessionId, insert.Id) is { Found: not null } taken:
+                return Abort(state, taken);
+            case ReadSubagentNames read when state.Sockets.TakePending(PendingKind.Ack, read.SessionId, read.MessageId) is { Found: not null } taken:
+                return Abort(state, taken);
             case PeekTailForHistory peek:
                 return Abort(state, state.Sockets.TakePending(PendingKind.History, peek.SessionId));
             case ResolveCwd resolve when state.Sockets.FindCreate(resolve.RequestId) is { } create:
@@ -308,6 +321,8 @@ public static partial class SocketsReducer
                 );
             case SaveSession save when state.Sockets.FindCreateOf(save.Session.SessionId) is { } create:
                 return CreateFailed(state, create);
+            case InsertMessage or InsertStatusEvent or InsertAgentMessage or ClaimNext or ClaimNextAgentMessage or AckMessage or AckAgentMessage or SaveCommandManifest or LookupExecutables:
+                return CliFailed(state);
             default:
                 return Unchanged(state);
         }

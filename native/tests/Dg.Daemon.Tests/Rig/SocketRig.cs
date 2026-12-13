@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Dg.Core.Credentials;
 using Dg.Daemon.Sessions;
 
 namespace Dg.Daemon.Tests.Rig;
@@ -33,6 +34,13 @@ internal sealed class SocketRig : IDisposable
     {
         var id = ++_next;
         Rig.Send(new SocketOpened(id, kind, origin, localPage));
+        return id;
+    }
+
+    public long OpenCli(Capability? capability, string? origin = null)
+    {
+        var id = ++_next;
+        Rig.Send(new SocketOpened(id, SocketKind.Cli, origin, false) { Capability = capability });
         return id;
     }
 

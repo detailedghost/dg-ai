@@ -76,7 +76,7 @@ public sealed class HttpBridge(TimeProvider? time = null) : IDaemonHandler
         var origin = request.Header("Origin");
         var kind = request.Path == ChatFormat.CliPath ? SocketKind.Cli : SocketKind.Ws;
         sends.Add(id, socket);
-        poster.Post(new SocketOpened(id, kind, origin, Origin.IsLocalPageOrigin(origin, _port)));
+        poster.Post(new SocketOpened(id, kind, origin, Origin.IsLocalPageOrigin(origin, _port)) { Capability = CapabilityOf(kind, request) });
         try
         {
             while (await socket.ReceiveTextAsync(ct).ConfigureAwait(false) is { } text)
@@ -92,6 +92,11 @@ public sealed class HttpBridge(TimeProvider? time = null) : IDaemonHandler
             poster.Post(new SocketClosed(id));
         }
     }
+
+    private static Capability? CapabilityOf(SocketKind kind, DaemonRequest request) =>
+        kind == SocketKind.Cli && request.Header(CliWire.SessionIdHeader) is { Length: > 0 } sessionId && request.SessionToken is { } token
+            ? new Capability(sessionId, token)
+            : null;
 
     public bool Complete(long requestId, DaemonResponse response) =>
         _open.TryGetValue(requestId, out var exchange) && exchange.Answer.TrySetResult(response);

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { DG_CHROME_EXTENSION_ORIGIN, OWNER_TOKEN_HEADER } from "@dg/common";
+import { CLI_SESSION_ID_HEADER, CLI_SESSION_TOKEN_HEADER, DG_CHROME_EXTENSION_ORIGIN, OWNER_TOKEN_HEADER } from "@dg/common";
 import { resolveDgPaths } from "@dg/common/node";
 import {
 	allocatePort,
@@ -21,9 +21,22 @@ import {
 export type OpenExpect = { status: number; text?: string; nosniff?: boolean };
 export type HttpExpect = { status: number; text?: string; json?: unknown; nosniff?: boolean };
 export type TokenSpec = { session: string; via: "query" | "bearer" } | { literal: string; via: "query" | "bearer" };
+export type CliTokenSpec = { session: string } | { literal: string };
+export type CliOpen = {
+	op: "open";
+	socket: string;
+	kind: "cli";
+	origin: string | null;
+	session?: string;
+	sessionId?: string;
+	token?: CliTokenSpec;
+	headers?: Record<string, string>;
+	expect: OpenExpect;
+};
 
 export type Step = { pendingSlice?: number } & (
 	| { op: "open"; socket: string; kind?: "ws"; origin: string | null; token?: TokenSpec; expect: OpenExpect }
+	| CliOpen
 	| { op: "http"; request: { method: string; path: string; headers?: Record<string, string>; body?: string }; bindSession?: string; expect: HttpExpect }
 	| { op: "send"; socket: string; frame: Record<string, unknown> }
 	| { op: "send"; socket: string; text: string }
@@ -46,6 +59,8 @@ export type Scenario = {
 	clockStart: string;
 	sessions?: SessionDef[];
 	seed?: { userMessages: SeedMessages[] };
+	bin?: Record<string, string>;
+	reducerOnly?: boolean;
 	steps: Step[];
 };
 export type Manifest = {
@@ -62,6 +77,8 @@ export type Manifest = {
 };
 
 export const WS_FILES = ["upgrade", "handshake", "link", "frames", "events", "limits"] as const;
+export const CLI_FILES = ["upgrade", "recv", "send", "publish", "presence", "invalid"] as const;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 export const FRAME_WAIT_MS = 2000;
 export const QUIET_MS = 150;
@@ -73,6 +90,7 @@ export type Bound = {
 	cwd: string;
 	daemonId?: string;
 	sessions: Map<string, { id: string; token: string; friendlyName: string; cwd: string; agentIdentity: string }>;
+	claims?: Map<string, string>;
 };
 
 const REPEAT = /@@repeat:(\d+):([^@]*)@@/g;
@@ -109,6 +127,7 @@ export function resolveText(text: string, bound: Bound): string {
 			.replaceAll(`@@group-key:${name}@@`, groupKeyOf(session.cwd, session.agentIdentity))
 			.replaceAll(`@@group-label:${name}@@`, groupLabelOf(session.cwd, session.friendlyName));
 	}
+	for (const [socket, claimId] of bound.claims ?? []) out = out.replaceAll(`@@claim:${socket}@@`, claimId);
 	return out.replace(REPEAT, (_, count: string, piece: string) => piece.repeat(Number(count)));
 }
 
@@ -127,6 +146,9 @@ export function matchFrame(expected: unknown, actual: unknown, path = "frame"): 
 		if (expected === "@@time@@") {
 			return typeof actual === "string" && TIME_PATTERN.test(actual) ? undefined : `${path}: ${JSON.stringify(actual)} is not an ISO time`;
 		}
+		if (expected === "@@claim-id@@") return typeof actual === "string" && actual.length > 0 ? undefined : `${path}: ${JSON.stringify(actual)} is not a claim id`;
+		if (expected === "@@uuid@@") return typeof actual === "string" && UUID_PATTERN.test(actual) ? undefined : `${path}: ${JSON.stringify(actual)} is not a uuid`;
+		if (expected === "@@seq@@") return Number.isInteger(actual) && (actual as number) >= 1 ? undefined : `${path}: ${JSON.stringify(actual)} is not a sequence number`;
 		return expected === actual ? undefined : `${path}: expected ${clip(expected)} got ${clip(actual)}`;
 	}
 	if (Array.isArray(expected)) {
@@ -196,7 +218,17 @@ export async function bootLive(scenario: Scenario): Promise<LiveDaemon> {
 	mkdirSync(join(root, "run"), { recursive: true });
 	const paths = resolveDgPaths({ env: { DG_HOME: dgHome } });
 	const port = allocatePort();
-	const bound: Bound = { port, owner: "", cwd: root, sessions: new Map() };
+	const bound: Bound = { port, owner: "", cwd: root, sessions: new Map(), claims: new Map() };
+	const bin = join(root, "bin");
+	for (const [name, target] of Object.entries(scenario.bin ?? {})) {
+		mkdirSync(bin, { recursive: true });
+		if (target === "") {
+			writeFileSync(join(bin, name), "#!/bin/sh\nexit 0\n");
+			chmodSync(join(bin, name), 0o755);
+		} else symlinkSync(join(bin, target), join(bin, name));
+	}
+	const scenarioEnv = Object.fromEntries(Object.entries(scenario.env ?? {}).map(([key, value]) => [key, resolveText(value, bound)]));
+	const basePath = `${tools}:${process.env.PATH ?? "/usr/bin:/bin"}`;
 	if (scenario.config) {
 		mkdirSync(dirname(paths.daemonConfigPath), { recursive: true });
 		writeFileSync(paths.daemonConfigPath, JSON.stringify(resolveValue(scenario.config, bound)));
@@ -218,8 +250,8 @@ export async function bootLive(scenario: Scenario): Promise<LiveDaemon> {
 			XDG_STATE_HOME: join(root, "home", ".local", "state"),
 			XDG_CACHE_HOME: join(root, "home", ".cache"),
 			XDG_RUNTIME_DIR: join(root, "run"),
-			PATH: `${tools}:${process.env.PATH ?? "/usr/bin:/bin"}`,
-			...scenario.env,
+			...scenarioEnv,
+			PATH: scenarioEnv.PATH === undefined ? basePath : `${scenarioEnv.PATH}:${basePath}`,
 		});
 		await waitForHealth(port, 8000);
 		bound.owner = ownerTokenHeader(port)[OWNER_TOKEN_HEADER] ?? "";
@@ -287,7 +319,19 @@ async function refusal(url: string, headers: Record<string, string>): Promise<{ 
 	return { status: response.status, text: await response.text(), nosniff: response.headers.get(NOSNIFF) === "nosniff" };
 }
 
+function cliUrlOf(step: CliOpen, daemon: LiveDaemon): { url: string; headers: Record<string, string> } {
+	const { bound } = daemon;
+	const headers: Record<string, string> = { Host: `127.0.0.1:${daemon.port}` };
+	if (step.origin !== null) headers.Origin = resolveText(step.origin, bound);
+	const sessionId = step.sessionId !== undefined ? resolveText(step.sessionId, bound) : step.session !== undefined ? bound.sessions.get(step.session)?.id : undefined;
+	if (sessionId !== undefined) headers[CLI_SESSION_ID_HEADER] = sessionId;
+	if (step.token) headers[CLI_SESSION_TOKEN_HEADER] = "literal" in step.token ? resolveText(step.token.literal, bound) : (bound.sessions.get(step.token.session)?.token ?? "");
+	for (const [name, value] of Object.entries(step.headers ?? {})) headers[name] = resolveText(value, bound);
+	return { url: `ws://127.0.0.1:${daemon.port}/cli`, headers };
+}
+
 function urlOf(step: Extract<Step, { op: "open" }>, daemon: LiveDaemon): { url: string; headers: Record<string, string> } {
+	if (step.kind === "cli") return cliUrlOf(step, daemon);
 	const headers: Record<string, string> = { Host: `127.0.0.1:${daemon.port}` };
 	if (step.origin !== null) headers.Origin = resolveText(step.origin, daemon.bound);
 	let query = "";
@@ -422,7 +466,8 @@ async function runStep(step: Step, daemon: LiveDaemon, sockets: Map<string, Sock
 			const raw = await nextFrame(socketOf(step.socket), FRAME_WAIT_MS);
 			if (raw === undefined) throw new Error(`expect ${step.socket}: no frame within ${FRAME_WAIT_MS} ms`);
 			const actual = JSON.parse(raw) as Record<string, unknown>;
-			if (record) return { ...step, frame: normalize(actual, bound) as Record<string, unknown> };
+			noteClaim(step.socket, actual, bound);
+			if (record) return { ...step, frame: normalize(placeholdCli(actual), bound) as Record<string, unknown> };
 			const problem = matchFrame(resolveValue(step.frame, bound), actual);
 			if (problem) throw new Error(`expect ${step.socket}: ${problem}`);
 			return step;
@@ -473,6 +518,26 @@ async function runStep(step: Step, daemon: LiveDaemon, sockets: Map<string, Sock
 			socketOf(step.socket).ws.close();
 			return step;
 	}
+}
+
+function noteClaim(socket: string, frame: Record<string, unknown>, bound: Bound): void {
+	const message = frame.message as Record<string, unknown> | undefined;
+	if (frame.type === "cli-recv-result" && typeof message?.claimId === "string") (bound.claims ??= new Map()).set(socket, message.claimId);
+}
+
+/** Replaces the claim id, a random row id and the row sequence of a delivered cli-recv-result with placeholders. */
+export function placeholdCli(frame: Record<string, unknown>): Record<string, unknown> {
+	const message = frame.message as Record<string, unknown> | undefined;
+	if (frame.type !== "cli-recv-result" || message === undefined) return frame;
+	return {
+		...frame,
+		message: {
+			...message,
+			claimId: "@@claim-id@@",
+			seq: "@@seq@@",
+			...(typeof message.id === "string" && UUID_PATTERN.test(message.id) ? { id: "@@uuid@@" } : {}),
+		},
+	};
 }
 
 function expectAnswer(where: string, expect: HttpExpect, status: number, text: string, nosniff: boolean, bound: Bound): void {

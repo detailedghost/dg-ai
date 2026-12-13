@@ -188,6 +188,7 @@ public static class DaemonServe
             {
                 ActiveDaemonPath = ActiveDaemonPathFor(options),
                 ConfigPath = paths.DaemonConfigPath,
+                ExecutablePath = options.Env.GetValueOrDefault("PATH"),
             }
         );
         var initial = DaemonState.Start(identity) with

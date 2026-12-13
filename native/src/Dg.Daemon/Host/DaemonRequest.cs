@@ -1,4 +1,5 @@
 using System.Text;
+using Dg.Core.Credentials;
 
 namespace Dg.Daemon.Host;
 
@@ -12,6 +13,8 @@ public sealed record DaemonRequest(
     public string Query { get; init; } = "";
 
     public IRequestBody? BodySource { get; init; }
+
+    public Secret? SessionToken { get; init; }
 
     public string? Header(string name) => Headers.TryGetValue(name, out var value) ? value : null;
 

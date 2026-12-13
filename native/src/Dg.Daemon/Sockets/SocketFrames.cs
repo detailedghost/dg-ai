@@ -33,6 +33,12 @@ internal static class SocketFrames
             WireJsonContext.Default.AckFrame
         );
 
+    public static byte[] AgentMessage(string sessionId, string body) =>
+        JsonSerializer.SerializeToUtf8Bytes(
+            new AgentMessageFrame { SessionId = sessionId, Body = body },
+            WireJsonContext.Default.AgentMessageFrame
+        );
+
     public static byte[] Progress(string sessionId, string state) =>
         JsonSerializer.SerializeToUtf8Bytes(
             new ProgressFrame { SessionId = sessionId, State = state },

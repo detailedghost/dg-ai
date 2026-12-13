@@ -26,6 +26,17 @@ public static class Fanout
         return effects;
     }
 
+    public static void ToPagesOf(SocketsState sockets, string sessionId, ReadOnlyMemory<byte> payload, List<IDaemonEffect> effects)
+    {
+        ArgumentNullException.ThrowIfNull(sockets);
+        ArgumentNullException.ThrowIfNull(effects);
+        foreach (var connection in sockets.Connections)
+        {
+            if (connection.Kind == SocketKind.Ws && connection.HasCapability(sessionId))
+                effects.Add(new SendFrame(connection.SocketId, payload));
+        }
+    }
+
     public static IReadOnlyList<IDaemonEffect> ForEachCapableOf(SocketsState sockets, string sessionId, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(sockets);

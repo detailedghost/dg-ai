@@ -220,6 +220,14 @@
 					}
 				}
 			]
+		},
+		"agent_messages": {
+			"orderBy": "seq",
+			"rows": []
+		},
+		"command_manifests": {
+			"orderBy": "session_id",
+			"rows": []
 		}
 	},
 	"reads": {

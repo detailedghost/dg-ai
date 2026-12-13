@@ -5,8 +5,6 @@ namespace Dg.Daemon.Tests.Http;
 
 public sealed class HttpFixtureReplayTests
 {
-    private const string PendingCliSocket = "pending slice 9: /cli socket";
-
     private static readonly string[] Files = ["start", "attach", "chat-code", "sessions", "guards", "pages", "routes"];
 
     public static TheoryData<string, string> Scenarios()
@@ -87,11 +85,7 @@ public sealed class HttpFixtureReplayTests
 
         foreach (var step in scenario.List("steps"))
         {
-            if (step.Has("cliAttach"))
-            {
-                TestContext.Current.SendDiagnosticMessage($"{name}/{step.Text("name")} skipped: {PendingCliSocket}");
-                continue;
-            }
+            using var cli = step.Has("cliAttach") ? await runner.AttachCliAsync(step.Text("cliAttach"), TestContext.Current.CancellationToken) : null;
             var request = step.At("request");
             var times = request.Has("times") ? (int)request.Long("times") : 1;
             for (var i = 0; i < times; i++)

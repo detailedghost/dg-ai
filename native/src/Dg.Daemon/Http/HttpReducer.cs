@@ -6,6 +6,7 @@ using Dg.Daemon.Runtime;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Sockets;
 using Dg.Daemon.State;
+using Dg.Daemon.Store;
 using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Http;
@@ -16,7 +17,7 @@ public static class HttpReducer
     private const string ExchangeKey = "exchange";
 
     public static bool Handles(IDaemonMessage message) =>
-        message is HttpRequestReceived or HttpClientAborted or HttpBodyRead or UpgradePinned or EffectFailed;
+        message is HttpRequestReceived or HttpClientAborted or HttpBodyRead or UpgradePinned or StoreAcked { Effect: SaveSession } or EffectFailed;
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
         message switch
@@ -30,6 +31,8 @@ public static class HttpReducer
                 state,
                 [new Respond(failed.RequestId, DaemonResponse.InternalError)]
             ),
+            StoreAcked { Effect: SaveSession save } => CliAttachSaved(state, save.Session.SessionId),
+            EffectFailed { Effect: SaveSession save } => CliAttachFailed(state, save.Session.SessionId),
             EffectFailed => new ReduceResult(state, []),
             _ => throw new InvalidOperationException($"unhandled message {message.GetType().Name}"),
         };
@@ -58,6 +61,7 @@ public static class HttpReducer
             RouteId.SessionsClear => RouteClear(state, requestId, head, facts),
             RouteId.SessionsLocal => RouteLocal(state, requestId, head, facts),
             RouteId.WsUpgrade => RouteWs(state, requestId, head, facts),
+            RouteId.CliUpgrade => RouteCli(state, requestId, head),
             _ when route.BodyCap is { } cap => AwaitBody(state, requestId, route, head, cap),
             RouteId.Status => Answer(state, requestId, HttpBodies.Status(state.Identity, facts, state.Sessions.ActiveCount)),
             RouteId.Page => Answer(state, requestId, LocalPages.Answer(head.Path, state.Identity.Port) ?? HttpAnswers.NotFound),
@@ -214,6 +218,49 @@ public static class HttpReducer
             ? new ReduceResult(state, [new PinOriginForUpgrade(requestId, origin, canUpgrade)])
             : new ReduceResult(state, [UpgradeResponse(requestId, canUpgrade)]);
     }
+
+    private static ReduceResult RouteCli(DaemonState state, long requestId, DaemonRequest head)
+    {
+        if (HostGuard.IsBrowserOrigin(head.Header("Origin")))
+            return Answer(state, requestId, DaemonResponse.Text(400, "refused: /cli rejects a browser Origin"));
+        if (CliSessionOf(state.Sessions, head) is not { } sessionId)
+            return Answer(state, requestId, HttpAnswers.Refuse(401, "refused: invalid or unknown session capability"));
+        var canUpgrade = WsUpgrade.CanUpgrade(head);
+        if (state.Sessions.Get(sessionId) is { CliAttached: true, CliQuietSince: null, CliDetachedAt: null })
+            return new ReduceResult(state, [UpgradeResponse(requestId, canUpgrade)]);
+        return new ReduceResult(
+            state with { Http = state.Http.WithCliUpgrade(new PendingCliUpgrade(requestId, sessionId, canUpgrade)) },
+            [new Raise(new CliAttached(sessionId))]
+        );
+    }
+
+    private static ReduceResult CliAttachSaved(DaemonState state, string sessionId)
+    {
+        var (http, upgrade) = state.Http.TakeCliUpgrade(sessionId);
+        return upgrade is null
+            ? new ReduceResult(state, [])
+            : new ReduceResult(
+                state with { Http = http },
+                [new Raise(new SessionsChanged(sessionId)), UpgradeResponse(upgrade.RequestId, upgrade.CanUpgrade)]
+            );
+    }
+
+    private static ReduceResult CliAttachFailed(DaemonState state, string sessionId)
+    {
+        var (http, upgrade) = state.Http.TakeCliUpgrade(sessionId);
+        return upgrade is null
+            ? new ReduceResult(state, [])
+            : new ReduceResult(state with { Http = http }, [new Respond(upgrade.RequestId, DaemonResponse.InternalError)]);
+    }
+
+    private static string? CliSessionOf(SessionsState sessions, DaemonRequest head) =>
+        head.Header(CliWire.SessionIdHeader) is { Length: > 0 } sessionId
+        && head.SessionToken is { } token
+        && token.Reveal().Length > 0
+        && sessions.Get(sessionId) is { State: SessionState.Active } record
+        && record.Token.FixedTimeEquals(token)
+            ? sessionId
+            : null;
 
     private static Respond UpgradeResponse(long requestId, bool canUpgrade) =>
         new(requestId, canUpgrade ? DaemonResponse.Upgrade() : DaemonResponse.Text(500, "upgrade failed"));

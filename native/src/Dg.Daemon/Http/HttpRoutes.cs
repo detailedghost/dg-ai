@@ -15,6 +15,7 @@ public enum RouteId
     SessionsClear,
     SessionsLocal,
     WsUpgrade,
+    CliUpgrade,
     Reserved,
 }
 
@@ -54,7 +55,7 @@ public static class HttpRoutes
             new(RouteId.SessionsClear, "POST", SessionConnect.SessionsClearPath, NeedsOwner: true, NeedsPinned: true),
             new(RouteId.SessionsLocal, "GET", SessionConnect.SessionsLocalPath, NeedsOwner: true),
             new(RouteId.WsUpgrade, null, ChatFormat.WsPath, NeedsPinned: true),
-            new(RouteId.Reserved, null, ChatFormat.CliPath),
+            new(RouteId.CliUpgrade, null, ChatFormat.CliPath),
             new(RouteId.Reserved, null, ChatFormat.AssetsPath),
             new(RouteId.Reserved, null, ChatFormat.AssetsPath, Prefix: true),
             new(RouteId.Reserved, null, "/overwatch"),

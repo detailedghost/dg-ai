@@ -43,6 +43,16 @@ internal sealed class HttpFixtureRunner(ServeRun run, string owner, string cwd)
         return resolved;
     }
 
+    public async Task<System.Net.WebSockets.ClientWebSocket> AttachCliAsync(string idVar, CancellationToken ct)
+    {
+        var socket = new System.Net.WebSockets.ClientWebSocket();
+        socket.Options.SetRequestHeader(Dg.Daemon.Wire.CliWire.SessionIdHeader, _bound[idVar]);
+        socket.Options.SetRequestHeader(Dg.Daemon.Wire.CliWire.SessionTokenHeader, _bound[string.Concat("token", idVar.AsSpan(2))]);
+        await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{run.Port}/cli"), ct);
+        await Task.Delay(100, ct);
+        return socket;
+    }
+
     public async Task<Reply> SendAsync(JsValue request, CancellationToken ct)
     {
         var method = request.Text("method");

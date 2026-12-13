@@ -6,6 +6,7 @@ public static class StoreLimits
     public const int DefaultClaimLeaseMs = 30_000;
     public const int HistoryTailBatchRows = 200;
     public const int HistoryPayloadBytes = 1_048_576;
+    public const int AgentMessageRetentionDays = 7;
 }
 
 public static class StoreSessionIds

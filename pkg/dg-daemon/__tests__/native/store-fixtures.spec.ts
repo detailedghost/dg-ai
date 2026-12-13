@@ -43,6 +43,8 @@ type Scenario = {
 		sessions: SessionJson[];
 		messages: Record<string, MessageJson[]>;
 		statusEvents: Record<string, EventJson[]>;
+		agentMessages?: Array<{ identity: string; sessionId: string; id: string; from: string; to: string; body: string }>;
+		manifests?: Record<string, { commands: unknown; subagents: string[] }>;
 	};
 };
 
@@ -102,6 +104,13 @@ describe("the store scenario fixtures", () => {
 	it("has at least one scenario", () => {
 		expect(names.length).toBeGreaterThan(0);
 	});
+
+	it("records agent messages and command manifests from the Bun store", () => {
+		expect(names).toContain("agent-messages");
+		expect(names).toContain("command-manifests");
+		expect(load("agent-messages").reads.agentMessages?.length ?? 0).toBeGreaterThan(0);
+		expect(Object.keys(load("command-manifests").reads.manifests ?? {}).length).toBeGreaterThan(0);
+	});
 });
 
 describe.skipIf(!interopAvailable)(`a database that the C# store created and wrote${interopAvailable ? "" : ` (${SKIP_REASON})`}`, () => {
@@ -124,6 +133,14 @@ describe.skipIf(!interopAvailable)(`a database that the C# store created and wro
 				}
 				for (const [sessionId, events] of Object.entries(scenario.reads.statusEvents)) {
 					expect(store.peekStatusEvents(sessionId)).toEqual(events);
+				}
+				for (const row of scenario.reads.agentMessages ?? []) {
+					const claimed = store.claimNextAgentMessage(row.identity, row.sessionId);
+					expect(claimed).toMatchObject({ id: row.id, from: row.from, to: row.to, body: row.body, role: "agent" });
+				}
+				for (const [sessionId, manifest] of Object.entries(scenario.reads.manifests ?? {})) {
+					expect(store.getCommandManifest(sessionId)).toEqual(manifest.commands as never);
+					expect(store.getSubagentNames(sessionId)).toEqual(manifest.subagents);
 				}
 			} finally {
 				store.close();

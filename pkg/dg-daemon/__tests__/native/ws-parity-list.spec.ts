@@ -24,44 +24,6 @@ describe("native-parity.json after the ws chat slice", () => {
 		expect(bunOnly.has(rel(name))).toBe(false);
 	});
 
-	for (const name of ["server/session-connect.spec.ts", "session/frame-security.spec.ts"]) {
-		it(`keeps ${name} pending slice 9 because it opens the /cli socket`, () => {
-			const entry = bunOnly.get(rel(name));
-
-			expect(usesCli(name)).toBe(true);
-			expect(entry?.kind).toBe("pending-slice");
-			expect(entry?.slice).toBe(9);
-			expect(native.has(rel(name))).toBe(false);
-		});
-	}
-
-	for (const name of ["session/idle-ttl.spec.ts", "session/session-ttl.spec.ts", "session/capability-set.spec.ts"]) {
-		it(`keeps ${name} pending slice 9 because it drives /cli`, () => {
-			const entry = bunOnly.get(rel(name));
-
-			expect(usesCli(name)).toBe(true);
-			expect(entry?.kind).toBe("pending-slice");
-			expect(entry?.slice).toBe(9);
-			expect(native.has(rel(name))).toBe(false);
-		});
-	}
-
-	for (const name of ["server/chat-delivery.spec.ts", "server/upgrade-origin-and-host.spec.ts", "server/session-adopt.spec.ts"]) {
-		it(`keeps ${name} out of the native list while it uses /cli, relay or credentials frames`, () => {
-			const entry = bunOnly.get(rel(name));
-
-			expect(native.has(rel(name))).toBe(false);
-			expect(entry?.kind).toBe("pending-slice");
-			expect(entry?.slice).toBeGreaterThanOrEqual(9);
-		});
-	}
-
-	it("lists no native spec that opens a /cli socket", () => {
-		const offenders = lists.native.filter((path) => CLI_HELPERS.some((helper) => readFileSync(join(REPO, path), "utf8").includes(helper)));
-
-		expect(offenders).toEqual([]);
-	});
-
 	it("lists the ws fixture spec as bun-runtime and the transcript replay spec as native, and the replay starts a native process through the harness", () => {
 		const fixtures = rel("native/ws-fixtures.spec.ts");
 		const replay = rel("native/ws-native-replay.spec.ts");

@@ -2,7 +2,7 @@ import { DG_CHROME_EXTENSION_ORIGIN } from "../pkg/common/src/extension-id";
 import { CHAT_MAX_MESSAGE_BODY_BYTES, CHAT_MAX_PAYLOAD_BYTES } from "../pkg/common/src/chat-format";
 import { HISTORY_TAIL_ROW_LIMIT } from "../pkg/dg-daemon/src/server/frame-handlers";
 import { WS_PAYLOAD_HEADROOM_BYTES } from "../pkg/dg-daemon/src/server/http";
-import { type Manifest, recordLive, type Scenario, type Step, WS_FILES } from "../pkg/dg-daemon/__tests__/native/ws-transcript";
+import { type Manifest, recordLive, type Scenario, type Step, type TokenSpec, WS_FILES } from "../pkg/dg-daemon/__tests__/native/ws-transcript";
 import type { FixtureArea } from "./daemon-fixtures";
 
 type WsFile = (typeof WS_FILES)[number];
@@ -24,7 +24,7 @@ const tokenOf = (name: string): string => `@@token:${name}@@`;
 const envelope = (name: string) => ({ sessionId: idOf(name), protocolVersion: 1 });
 const authed = (name: string, type: string, extra: Record<string, unknown> = {}) => ({ type, ...envelope(name), token: tokenOf(name), ...extra });
 
-const open = (socket: string, origin: string | null, token?: Extract<Step, { op: "open" }>["token"]): Step => ({
+const open = (socket: string, origin: string | null, token?: TokenSpec): Step => ({
 	op: "open",
 	socket,
 	origin,
@@ -68,7 +68,6 @@ const scenario = (name: string, steps: Step[], rest: Partial<Scenario> = {}): Sc
 const verbs = (count: number): string[] => Array.from({ length: count }, (_, at) => `v${at}`);
 
 const LATER_SLICE_FRAMES: ReadonlyArray<[string, number, Record<string, unknown>]> = [
-	["cli-recv", 9, {}],
 	["cli-credentials-request", 10, { requestId: "r1" }],
 	["pw-ext-credential-store", 10, { requestId: "r1" }],
 	["pw-ext-credential-read", 10, { requestId: "r1" }],

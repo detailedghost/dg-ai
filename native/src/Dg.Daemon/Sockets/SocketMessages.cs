@@ -5,7 +5,10 @@ using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Sockets;
 
-public sealed record SocketOpened(long SocketId, SocketKind Kind, string? Origin, bool LocalPage) : IDaemonMessage;
+public sealed record SocketOpened(long SocketId, SocketKind Kind, string? Origin, bool LocalPage) : IDaemonMessage
+{
+    public Capability? Capability { get; init; }
+}
 
 public sealed record SocketFrameReceived(long SocketId, ReadOnlyMemory<byte> Payload, int? WireBytes = null) : IDaemonMessage
 {

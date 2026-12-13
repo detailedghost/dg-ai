@@ -2,6 +2,7 @@ using Dg.Daemon.Host;
 using Dg.Daemon.Http;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Serve;
+using Dg.Daemon.Sockets;
 using Dg.Daemon.State;
 using Dg.Daemon.Store;
 
@@ -65,6 +66,9 @@ public static class SessionsReducer
             StoreAcked => Unchanged(state),
             CountResult { Effect: WalPageCount } wal => WalCounted(state, wal.Count, facts),
             CountResult { Effect: PruneMessages } pruned => RowsPruned(state, pruned.Count),
+            CountResult { Effect: PruneAgentMessages } pruned => pruned.Count > 0
+                ? Log(state, $"pruned {pruned.Count} agent message(s) past the {StoreLimits.AgentMessageRetentionDays}-day retention window")
+                : Unchanged(state),
             CountResult => Unchanged(state),
             ArchivePruned pruned => ArchiveMaintained(state, pruned, facts),
             TimerFired { Key: SweepKey } => SweepFired(state),
@@ -206,7 +210,9 @@ public static class SessionsReducer
         };
         return new ReduceResult(
             state with { Sessions = state.Sessions.Put(attached) },
-            [new SaveSession(ToPersisted(attached)), new Raise(new SessionsChanged(sessionId))]
+            state.Http.HasCliUpgrade(sessionId)
+                ? [new SaveSession(ToPersisted(attached))]
+                : [new SaveSession(ToPersisted(attached)), new Raise(new SessionsChanged(sessionId))]
         );
     }
 
@@ -368,7 +374,7 @@ public static class SessionsReducer
         var sessions = state.Sessions;
         foreach (var record in state.Sessions.Records)
         {
-            if (!Liveness.ShouldReleaseClaim(new ClaimSnapshot(record.CliAttached, record.CliQuietSince, false), now, config.CliReattachGraceMs))
+            if (!Liveness.ShouldReleaseClaim(new ClaimSnapshot(record.CliAttached, record.CliQuietSince, HasLiveCliSocket(state.Sockets, record.SessionId)), now, config.CliReattachGraceMs))
                 continue;
             var detached = record with { CliAttached = false, CliDetachedAt = now };
             sessions = sessions.Put(detached);
@@ -380,7 +386,7 @@ public static class SessionsReducer
         var expired = new List<string>();
         foreach (var record in sessions.Records)
         {
-            var snapshot = new ReapSnapshot(record.State, record.CreatedAt, record.LastActivityAt, record.CliAttached, record.CliDetachedAt, false);
+            var snapshot = new ReapSnapshot(record.State, record.CreatedAt, record.LastActivityAt, record.CliAttached, record.CliDetachedAt, HasLiveCliSocket(state.Sockets, record.SessionId));
             if (Liveness.ShouldReapSession(snapshot, now, limits))
                 expired.Add(record.SessionId);
         }
@@ -393,6 +399,16 @@ public static class SessionsReducer
             sessions with { Maintenance = new MaintenanceRun(null, []) },
             effects
         );
+    }
+
+    private static bool HasLiveCliSocket(SocketsState sockets, string sessionId)
+    {
+        foreach (var connection in sockets.Connections)
+        {
+            if (connection.Kind == SocketKind.Cli && connection.HasCapability(sessionId))
+                return true;
+        }
+        return false;
     }
 
     private static ReduceResult WalCounted(DaemonState state, long pages, MessageFacts facts)
@@ -437,6 +453,7 @@ public static class SessionsReducer
         if (facts.NowMs - sessions.LastRowPruneAt >= sessions.Config.RowPruneIntervalMs)
         {
             sessions = sessions with { LastRowPruneAt = facts.NowMs };
+            effects.Add(new PruneAgentMessages(facts.Now));
             effects.Add(new PruneMessages(StoreLimits.MessageRetentionRowLimit));
         }
         return new ReduceResult(state with { Sessions = sessions }, effects);

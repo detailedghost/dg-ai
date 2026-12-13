@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
+using Dg.Core.Credentials;
 using Dg.Daemon.Log;
 using Dg.Daemon.Wire;
 
@@ -311,6 +312,7 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
         }
         var target = requestLine[1];
         var query = target.IndexOf('?');
+        var token = headers.Remove(CliWire.SessionTokenHeader, out var sessionToken) ? new Secret(sessionToken) : null;
         request = new DaemonRequest(
             requestLine[0],
             query < 0 ? target : target[..query],
@@ -319,6 +321,7 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
         )
         {
             Query = query < 0 ? "" : target[(query + 1)..],
+            SessionToken = token,
         };
         return true;
     }

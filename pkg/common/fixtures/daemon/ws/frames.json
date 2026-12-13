@@ -1077,28 +1077,6 @@
 					"op": "send",
 					"socket": "P",
 					"frame": {
-						"type": "cli-recv",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"token": "@@token:A@@"
-					},
-					"pendingSlice": 9
-				},
-				{
-					"op": "expect",
-					"socket": "P",
-					"pendingSlice": 9,
-					"frame": {
-						"type": "error",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"message": "frame type \"cli-recv\" is not actionable inbound"
-					}
-				},
-				{
-					"op": "send",
-					"socket": "P",
-					"frame": {
 						"type": "cli-credentials-request",
 						"sessionId": "@@id:A@@",
 						"protocolVersion": 1,

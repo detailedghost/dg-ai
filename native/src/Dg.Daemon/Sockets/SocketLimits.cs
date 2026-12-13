@@ -15,7 +15,11 @@ public static class SocketLimits
     public const string InternalErrorReason = "internal error";
     public const int BudgetCloseCode = 1008;
     public const int InternalErrorCloseCode = 1011;
+    public const int GoingAwayCloseCode = 1001;
     public const string AgentGonePrefix = "agent-gone:";
+    public const string RecvTimeoutPrefix = "cli-recv-timeout:";
+    public const string RecvBackstopPrefix = "cli-recv-backstop:";
+    public const string ManifestPrefix = "cli-manifest:";
 
     private const string MinimalPeekedMessage =
         "{\"seq\":1,\"id\":\"a\",\"role\":\"user\",\"body\":\"\",\"createdAt\":\"2024-01-01T00:00:00.000Z\"}";
@@ -24,6 +28,18 @@ public static class SocketLimits
         (int)Math.Ceiling((double)ChatFormat.MaxPayloadBytes / (Encoding.UTF8.GetByteCount(MinimalPeekedMessage) + 1));
 
     public static string AgentGoneKey(string sessionId, long seq) => $"{AgentGonePrefix}{sessionId}:{seq}";
+
+    public static string RecvTimeoutKey(long recvId) => $"{RecvTimeoutPrefix}{recvId}";
+
+    public static string RecvBackstopKey(long recvId) => $"{RecvBackstopPrefix}{recvId}";
+
+    public static string ManifestKey(long seq) => $"{ManifestPrefix}{seq}";
+
+    public static bool TryParseKey(string key, string prefix, out long value)
+    {
+        value = 0;
+        return key.StartsWith(prefix, StringComparison.Ordinal) && long.TryParse(key.AsSpan(prefix.Length), out value);
+    }
 
     public static bool TryParseAgentGoneKey(string key, out long seq)
     {

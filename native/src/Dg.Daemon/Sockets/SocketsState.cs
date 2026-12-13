@@ -42,6 +42,66 @@ public sealed record SocketsState
 
     public FrameTouch? Touch { get; init; }
 
+    public IReadOnlyList<PendingRecv> Recvs { get; init; } = [];
+
+    public IReadOnlyList<ManifestBroadcast> Broadcasts { get; init; } = [];
+
+    public ACliCursor? Cursor { get; init; }
+
+    public PendingRecv? FindRecv(long recvId)
+    {
+        foreach (var recv in Recvs)
+        {
+            if (recv.RecvId == recvId)
+                return recv;
+        }
+        return null;
+    }
+
+    public SocketsState WithRecv(PendingRecv recv)
+    {
+        var next = new List<PendingRecv>(Recvs.Count + 1);
+        var replaced = false;
+        foreach (var held in Recvs)
+        {
+            if (held.RecvId == recv.RecvId)
+            {
+                next.Add(recv);
+                replaced = true;
+            }
+            else
+                next.Add(held);
+        }
+        if (!replaced)
+            next.Add(recv);
+        return this with { Recvs = next };
+    }
+
+    public SocketsState WithoutRecv(long recvId)
+    {
+        var next = new List<PendingRecv>(Recvs.Count);
+        foreach (var held in Recvs)
+        {
+            if (held.RecvId != recvId)
+                next.Add(held);
+        }
+        return this with { Recvs = next };
+    }
+
+    public (SocketsState State, ManifestBroadcast? Found) TakeBroadcast(long seq)
+    {
+        var next = new List<ManifestBroadcast>(Broadcasts.Count);
+        ManifestBroadcast? found = null;
+        foreach (var broadcast in Broadcasts)
+        {
+            if (broadcast.Seq == seq)
+                found = broadcast;
+            else
+                next.Add(broadcast);
+        }
+        return found is null ? (this, null) : (this with { Broadcasts = next }, found);
+    }
+
     public int OpenCount => Connections.Count;
 
     public ConnectionRecord? Get(long socketId)
@@ -194,7 +254,7 @@ public sealed record SocketsState
 
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("OpenCount = ").Append(OpenCount).Append(", Pending = ").Append(Pending.Count);
+        builder.Append("OpenCount = ").Append(OpenCount).Append(", Pending = ").Append(Pending.Count).Append(", Recvs = ").Append(Recvs.Count);
         return true;
     }
 }

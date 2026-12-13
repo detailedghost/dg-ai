@@ -275,7 +275,6 @@ public sealed class ChatFrameRowsTests
     }
 
     [Theory]
-    [InlineData("cli-recv", 9)]
     [InlineData("cli-credentials-request", 10)]
     [InlineData("pw-ext-credential-store", 10)]
     [InlineData("pw-ext-credential-read", 10)]
@@ -310,7 +309,7 @@ public sealed class ChatFrameRowsTests
             .ToList();
 
         Assert.Equal(
-            new[] { "cli-credentials-request", "cli-recv", "command-invocation", "inbox-browser-result", "overwatch-open-result", "pw-ext-credential-read", "pw-ext-credential-store" },
+            new[] { "cli-credentials-request", "command-invocation", "inbox-browser-result", "overwatch-open-result", "pw-ext-credential-read", "pw-ext-credential-store" },
             marked
         );
     }

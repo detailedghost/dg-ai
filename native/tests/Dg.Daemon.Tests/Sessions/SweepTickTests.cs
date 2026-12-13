@@ -92,7 +92,7 @@ public sealed class SweepTickTests
         Assert.All(
             rig.Effects,
             effect => Assert.True(
-                effect is ArchiveSession or RemoveSessionToken or Raise or WriteLog or WalPageCount or MaintainArchive or PruneMessages or StartTimer or CancelTimer,
+                effect is ArchiveSession or RemoveSessionToken or Raise or WriteLog or WalPageCount or MaintainArchive or PruneAgentMessages or PruneMessages or StartTimer or CancelTimer,
                 effect.GetType().Name
             )
         );
@@ -300,6 +300,89 @@ public sealed class SweepTickTests
         Sweep(rig, 3_600_000);
 
         Assert.Contains($"pruned 12 message(s) past the {StoreLimits.MessageRetentionRowLimit}-row per-session cap", rig.LogLines);
+    }
+
+    [Fact]
+    public void Sweep_AgentMessagePrune_RunsOnTheFirstSweepAtOrAfterOneHourAndNotBefore()
+    {
+        var rig = Rig();
+        rig.Send(new Started());
+        const long Hour = 3_600_000;
+
+        Sweep(rig, 60_000);
+        Sweep(rig, Hour - 1);
+        Assert.Empty(rig.EffectsOf<PruneAgentMessages>());
+
+        Sweep(rig, Hour);
+        Assert.Single(rig.EffectsOf<PruneAgentMessages>());
+
+        Sweep(rig, Hour + 60_000);
+        Assert.Single(rig.EffectsOf<PruneAgentMessages>());
+
+        Sweep(rig, Hour + Hour);
+        Assert.Equal(2, rig.EffectsOf<PruneAgentMessages>().Count());
+    }
+
+    [Fact]
+    public void Sweep_AgentMessagePrune_RunsInTheSameGateAsTheMessageRowPrune()
+    {
+        var rig = Rig();
+        rig.Send(new Started());
+
+        Sweep(rig, 3_600_000);
+
+        Assert.Single(rig.EffectsOf<PruneAgentMessages>());
+        Assert.Single(rig.EffectsOf<PruneMessages>());
+    }
+
+    [Fact]
+    public void Sweep_AgentRowsPruned_LogTheRetentionLine()
+    {
+        var rig = Rig();
+        rig.Send(new Started());
+        rig.AgentMessagesPruned = 4;
+
+        Sweep(rig, 3_600_000);
+
+        Assert.Contains(
+            $"pruned 4 agent message(s) past the {StoreLimits.AgentMessageRetentionDays}-day retention window",
+            rig.LogLines
+        );
+    }
+
+    [Fact]
+    public void Sweep_NoAgentRowsPruned_LogsNoAgentPruneLine()
+    {
+        var rig = Rig();
+        rig.Send(new Started());
+
+        Sweep(rig, 3_600_000);
+
+        Assert.DoesNotContain(rig.LogLines, line => line.Contains("agent message(s)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Sweep_StaleAgentRow_IsKeptBeforeTheHourlyGateAndPrunedAtItWhileAFreshRowStays()
+    {
+        using var sockets = new SocketRig(realStore: true, configure: state => state with { Sessions = SessionsState.Empty with { Config = Config } });
+        var rig = sockets.Rig;
+        rig.Send(new Started());
+        const long Hour = 3_600_000;
+        var stale = TestStates.Epoch.AddDays(-8);
+        sockets.Store.InsertAgentMessage("s-a", "alpha", "beta", "stale", "x", stale);
+        sockets.Store.InsertAgentMessage("s-a", "alpha", "beta", "fresh", "x", TestStates.Epoch);
+        using var raw = RawDb.Open(sockets.Store.Home.DbPath);
+
+        Sweep(rig, Hour - 1);
+        Assert.Equal(2, RawDb.Count(raw, "SELECT COUNT(*) FROM agent_messages"));
+
+        Sweep(rig, Hour);
+        Assert.Equal(1, RawDb.Count(raw, "SELECT COUNT(*) FROM agent_messages"));
+        Assert.Equal(1, RawDb.Count(raw, "SELECT COUNT(*) FROM agent_messages WHERE id = 'fresh'"));
+        Assert.Contains(
+            $"pruned 1 agent message(s) past the {StoreLimits.AgentMessageRetentionDays}-day retention window",
+            rig.LogLines
+        );
     }
 
     [Fact]

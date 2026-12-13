@@ -30,7 +30,7 @@ public static class MessageFactsTable
             case SessionClosed:
                 facts = facts with { PinnedOrigin = TryPinnedOrigin(sources, logger) };
                 break;
-            case HttpBodyRead or CwdResolved or SessionsLoaded:
+            case HttpBodyRead or CwdResolved or SessionsLoaded or CliSendAccepted:
                 facts = facts with { Random = sources?.NewRandomBlock() };
                 break;
         }

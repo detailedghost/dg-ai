@@ -16,6 +16,8 @@ internal sealed partial class WsBinding(int port, string owner, string cwd, stri
 
     public Dictionary<string, BoundSession> Sessions { get; } = new(StringComparer.Ordinal);
 
+    public Dictionary<string, string> Claims { get; } = new(StringComparer.Ordinal);
+
     public int Port => port;
 
     public string Owner => owner;
@@ -41,6 +43,8 @@ internal sealed partial class WsBinding(int port, string owner, string cwd, stri
                 .Replace($"@@group-key:{name}@@", GroupKey(session.Cwd, session.AgentIdentity), StringComparison.Ordinal)
                 .Replace($"@@group-label:{name}@@", GroupLabel(session.Cwd, session.FriendlyName), StringComparison.Ordinal);
         }
+        foreach (var (socket, claimId) in Claims)
+            result = result.Replace($"@@claim:{socket}@@", claimId, StringComparison.Ordinal);
         return RepeatPattern().Replace(result, match => string.Concat(Enumerable.Repeat(match.Groups[2].Value, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))));
     }
 
@@ -133,6 +137,12 @@ internal static partial class WsTranscripts
                 return null;
             }
             case JsonValue value when value.TryGetValue<string>(out var text):
+                if (text == "@@claim-id@@")
+                    return actual is JsonValue claim && claim.TryGetValue<string>(out var claimed) && claimed.Length > 0 ? null : $"{path}: {Clip(actual)} is not a claim id";
+                if (text == "@@uuid@@")
+                    return actual is JsonValue id && id.TryGetValue<string>(out var uuid) && Guid.TryParse(uuid, out _) ? null : $"{path}: {Clip(actual)} is not a uuid";
+                if (text == "@@seq@@")
+                    return actual is JsonValue seq && seq.TryGetValue<double>(out var number) && number >= 1 && number == Math.Floor(number) ? null : $"{path}: {Clip(actual)} is not a sequence number";
                 if (text == "@@time@@")
                     return actual is JsonValue time && time.TryGetValue<string>(out var stamp) && TimePattern().IsMatch(stamp) ? null : $"{path}: {Clip(actual)} is not an ISO time";
                 return actual is JsonValue got && got.TryGetValue<string>(out var seen) && seen == text ? null : $"{path}: expected {Clip(expected)} got {Clip(actual)}";

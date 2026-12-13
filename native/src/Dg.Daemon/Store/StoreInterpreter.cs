@@ -16,6 +16,9 @@ public sealed class StoreInterpreter : IEffectInterpreter, IDisposable
     private const string TokenDomain = "session-token";
     private const string MessageDomain = "message-body";
     private const string StatusDomain = "status-progress";
+    private const string AgentMessageDomain = "agent-message-body";
+    private const string ManifestDomain = "command-manifest";
+    private const string SubagentDomain = "subagent-list";
 
     private readonly CipherBox _box;
     private readonly int _formatVersion;
@@ -73,6 +76,13 @@ public sealed class StoreInterpreter : IEffectInterpreter, IDisposable
             RecoverStaleClaims recover => new CountResult(recover, Db.RecoverStaleClaims()),
             InsertStatusEvent status => InsertStatus(status),
             PeekStatusEvents peek => new StatusEventsPeeked(peek.SessionId, PeekStatus(peek.SessionId)),
+            InsertAgentMessage insert => InsertAgent(insert),
+            ClaimNextAgentMessage claim => ClaimAgent(claim),
+            AckAgentMessage ack => new AgentMessageAckResult(ack.Identity, Db.AckAgentMessage(ack.Identity, ack.ClaimId, ack.At.ToUnixTimeMilliseconds())),
+            PruneAgentMessages prune => new CountResult(prune, Db.PruneAgentMessages(prune.At.AddDays(-StoreLimits.AgentMessageRetentionDays))),
+            SaveCommandManifest save => Acked(save, () => SaveManifest(save)),
+            ReadCommandManifest read => ReadManifest(read.SessionId),
+            ReadSubagentNames read => new SubagentNamesRead(read, ReadSubagents(read.SessionId)),
             CloseStores => Close(),
             _ => throw new InvalidOperationException($"the store interpreter does not run {effect.GetType().Name}"),
         };
@@ -162,6 +172,80 @@ public sealed class StoreInterpreter : IEffectInterpreter, IDisposable
         var body = _box.EncryptRecord(insert.Body, AadFor(MessageDomain, insert.SessionId, insert.Id));
         var seq = Db.InsertMessage(insert.SessionId, insert.Id, insert.Role, insert.At, body, insert.AttachmentId, insert.SubagentName);
         return new MessageInserted(insert.SessionId, seq);
+    }
+
+    private byte[] AgentAad(string from, string to, string rowId)
+    {
+        var buffer = new ArrayBufferWriter<byte>(64);
+        var writer = new JsJsonWriter(buffer);
+        writer.BeginArray();
+        writer.String(from);
+        writer.String(to);
+        writer.EndArray();
+        return AadFor(AgentMessageDomain, System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), rowId);
+    }
+
+    private AgentMessageInserted InsertAgent(InsertAgentMessage insert)
+    {
+        var body = _box.EncryptRecord(insert.Body, AgentAad(insert.SenderIdentity, insert.RecipientIdentity, insert.Id));
+        var seq = Db.InsertAgentMessage(insert.SenderSessionId, insert.SenderIdentity, insert.RecipientIdentity, insert.Id, insert.At, body);
+        return new AgentMessageInserted(insert.RecipientIdentity, seq);
+    }
+
+    private AgentMessageClaimed ClaimAgent(ClaimNextAgentMessage claim)
+    {
+        var claimId = _random.NewUuid();
+        var nowMs = claim.At.ToUnixTimeMilliseconds();
+        if (Db.ClaimAgentMessage(claim.Identity, claim.SessionId, claimId, nowMs, nowMs - _claimLeaseMs) is not { } row)
+            return new AgentMessageClaimed(claim.Identity, null);
+        string body;
+        try
+        {
+            body = _box.DecryptText(row.Ciphertext, row.Nonce, row.Tag, AgentAad(row.SenderIdentity, row.RecipientIdentity, row.Id));
+        }
+        catch (EnvelopeException ex)
+        {
+            Db.DropAgentMessageRow(row.Id, nowMs);
+            _warn?.Invoke($"dg daemon: dropped agent_messages row {row.Id} from the queue — its body did not decrypt: {ex.Message}");
+            return new AgentMessageClaimed(claim.Identity, null);
+        }
+        return new AgentMessageClaimed(
+            claim.Identity,
+            new ClaimedAgentMessage(claimId, row.Seq, row.Id, row.SenderIdentity, row.RecipientIdentity, body, row.CreatedAt)
+        );
+    }
+
+    private void SaveManifest(SaveCommandManifest save)
+    {
+        var commands = _box.EncryptBytes(JsJson.Stringify(save.Commands), AadFor(ManifestDomain, save.SessionId, save.SessionId));
+        var buffer = new ArrayBufferWriter<byte>(64);
+        var writer = new JsJsonWriter(buffer);
+        writer.BeginArray();
+        foreach (var name in save.Subagents)
+            writer.String(name);
+        writer.EndArray();
+        var subagents = _box.EncryptBytes(buffer.WrittenSpan, AadFor(SubagentDomain, save.SessionId, save.SessionId));
+        Db.SaveCommandManifest(save.SessionId, save.At, commands, subagents);
+    }
+
+    private CommandManifestRead ReadManifest(string sessionId)
+    {
+        if (Db.ReadCommandManifest(sessionId) is not { } row)
+            return new CommandManifestRead(sessionId, null, null);
+        var commands = JsJson.Parse(_box.Decrypt(row.Commands.Ciphertext, row.Commands.Nonce, row.Commands.Tag, AadFor(ManifestDomain, sessionId, sessionId)));
+        return new CommandManifestRead(sessionId, commands, Subagents(sessionId, row.Subagents));
+    }
+
+    private List<string>? ReadSubagents(string sessionId) =>
+        Db.ReadSubagentNames(sessionId) is { } envelope ? Subagents(sessionId, envelope) : null;
+
+    private List<string> Subagents(string sessionId, Envelope envelope)
+    {
+        var names = JsJson.Parse(_box.Decrypt(envelope.Ciphertext, envelope.Nonce, envelope.Tag, AadFor(SubagentDomain, sessionId, sessionId)));
+        var subagents = new List<string>(names.Items.Count);
+        foreach (var name in names.Items)
+            subagents.Add(name.AsString());
+        return subagents;
     }
 
     private MessageClaimed Claim(ClaimNext claim)

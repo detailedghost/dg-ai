@@ -17,7 +17,10 @@ internal sealed class WsHostDriver : IWsDriver
             env =>
             {
                 foreach (var (key, value) in scenario["env"]?.AsObject() ?? new JsonObject())
-                    env[key] = value!.GetValue<string>();
+                {
+                    var resolved = value!.GetValue<string>().Replace("@@cwd@@", _root, StringComparison.Ordinal);
+                    env[key] = key == "PATH" ? $"{resolved}{Path.PathSeparator}{env.GetValueOrDefault(key)}" : resolved;
+                }
             },
             start: false,
             host: _host
@@ -78,6 +81,27 @@ internal sealed class WsHostDriver : IWsDriver
         if (bearer is not null)
             headers["Authorization"] = $"Bearer {bearer}";
         var (response, opened) = await _host.OpenSocketAsync(Head("GET", "/ws", query, headers, []));
+        if (opened is not null)
+            _sockets[socket] = opened;
+        return new WsAnswer(response.Status, Encoding.UTF8.GetString(response.Body.Span), response.NoSniff);
+    }
+
+    public async Task<WsAnswer> OpenCliAsync(string socket, string? origin, string? sessionId, string? token, IReadOnlyDictionary<string, string> headers)
+    {
+        var all = new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase)
+        {
+            ["Upgrade"] = "websocket",
+            ["Connection"] = "Upgrade",
+            ["Sec-WebSocket-Version"] = "13",
+            ["Sec-WebSocket-Key"] = "dGhlIHNhbXBsZSBub25jZQ==",
+        };
+        if (origin is not null)
+            all["Origin"] = origin;
+        if (sessionId is not null)
+            all[Dg.Daemon.Wire.CliWire.SessionIdHeader] = sessionId;
+        if (token is not null)
+            all[Dg.Daemon.Wire.CliWire.SessionTokenHeader] = token;
+        var (response, opened) = await _host.OpenSocketAsync(Head("GET", Dg.Daemon.Wire.ChatFormat.CliPath, "", all, []));
         if (opened is not null)
             _sockets[socket] = opened;
         return new WsAnswer(response.Status, Encoding.UTF8.GetString(response.Body.Span), response.NoSniff);

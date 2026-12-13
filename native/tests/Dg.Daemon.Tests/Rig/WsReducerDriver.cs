@@ -13,7 +13,7 @@ internal sealed class WsReducerDriver : IWsDriver
     public const int Port = 4100;
     public const string OwnerValue = "owner-token-for-the-ws-replay-0001";
 
-    private readonly StoreHome _home = new();
+    private readonly StoreHome _home;
     private readonly StoreRig _store;
     private readonly ManualTimeProvider _clock;
     private readonly ReducerHarness _harness;
@@ -27,12 +27,24 @@ internal sealed class WsReducerDriver : IWsDriver
     private long _socketId;
     private long _blocks;
     private int _seen;
+    private int _postedSeen;
 
     public WsReducerDriver(JsonNode scenario)
     {
         _seed = scenario["randomSeed"]!.GetValue<long>();
         _clock = new ManualTimeProvider(DateTimeOffset.Parse(scenario["clockStart"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
         Binding = new WsBinding(Port, OwnerValue, _root, "daemon-1");
+        var env = new Dictionary<string, string?>(StringComparer.Ordinal) { ["DG_IDLE_TTL_MS"] = "600000" };
+        foreach (var (key, value) in scenario["env"]?.AsObject() ?? new JsonObject())
+            env[key] = Binding.Text(value!.GetValue<string>());
+        _home = new StoreHome(home =>
+        {
+            foreach (var (key, value) in env)
+            {
+                if (key.StartsWith("DG_", StringComparison.Ordinal))
+                    home[key] = value;
+            }
+        });
         ConfigPath = _home.Paths.DaemonConfigPath;
         if (scenario["config"] is { } config)
         {
@@ -40,7 +52,9 @@ internal sealed class WsReducerDriver : IWsDriver
             File.WriteAllText(ConfigPath, Binding.Resolve(config)!.ToJsonString());
         }
         _store = StoreRig.Open(_home, time: _clock);
-        _harness = new ReducerHarness(TestStates.Start(Port), interpreters: [_store.Interpreter, new FileEffects(ConfigPath)]);
+        var start = TestStates.Start(Port) with { Sessions = SessionsState.Empty with { Config = SessionConfig.FromEnv(env) } };
+        _harness = new ReducerHarness(start, interpreters: [_store.Interpreter, new FileEffects(ConfigPath), new ExecutableLookupInterpreter(env.GetValueOrDefault("PATH"))]);
+        Send(new Started());
     }
 
     public WsBinding Binding { get; }
@@ -59,6 +73,11 @@ internal sealed class WsReducerDriver : IWsDriver
         };
         _harness.Send(message);
         Drain();
+        while (_postedSeen < _harness.Posted.Count)
+        {
+            _harness.Send(_harness.Posted[_postedSeen++]);
+            Drain();
+        }
     }
 
     private void Drain()
@@ -140,6 +159,33 @@ internal sealed class WsReducerDriver : IWsDriver
         return Task.FromResult(Describe(response));
     }
 
+    public Task<WsAnswer> OpenCliAsync(string socket, string? origin, string? sessionId, string? token, IReadOnlyDictionary<string, string> headers)
+    {
+        var all = new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase)
+        {
+            ["Host"] = $"127.0.0.1:{Port}",
+            ["Upgrade"] = "websocket",
+            ["Connection"] = "Upgrade",
+            ["Sec-WebSocket-Version"] = "13",
+            ["Sec-WebSocket-Key"] = "dGhlIHNhbXBsZSBub25jZQ==",
+        };
+        if (origin is not null)
+            all["Origin"] = origin;
+        if (sessionId is not null)
+            all[Dg.Daemon.Wire.CliWire.SessionIdHeader] = sessionId;
+        var id = ++_requestId;
+        var head = new DaemonRequest("GET", Dg.Daemon.Wire.ChatFormat.CliPath, all, ReadOnlyMemory<byte>.Empty) { SessionToken = token is null ? null : new Secret(token) };
+        Send(new HttpRequestReceived(id, head));
+        var response = AnswerOf(id) ?? throw new InvalidOperationException("no answer to the /cli upgrade");
+        if (response.UpgradeToWebSocket)
+        {
+            var opened = ++_socketId;
+            _ids[socket] = opened;
+            Send(new SocketOpened(opened, SocketKind.Cli, origin, false) { Capability = sessionId is not null && token is not null ? new Capability(sessionId, new Secret(token)) : null });
+        }
+        return Task.FromResult(Describe(response));
+    }
+
     public Task SendAsync(string socket, string text)
     {
         Send(new SocketFrameReceived(_ids[socket], Encoding.UTF8.GetBytes(text)));
@@ -154,12 +200,15 @@ internal sealed class WsReducerDriver : IWsDriver
 
     public Task AdvanceAsync(int ms)
     {
-        _clock.Advance(TimeSpan.FromMilliseconds(ms));
-        while (_timers.Where(pair => pair.Value <= _clock.GetUtcNow()).OrderBy(pair => pair.Value).Select(pair => pair.Key).FirstOrDefault() is { } key)
+        var target = _clock.GetUtcNow() + TimeSpan.FromMilliseconds(ms);
+        while (_timers.Where(pair => pair.Value <= target).OrderBy(pair => pair.Value).FirstOrDefault() is { Key: { } key } due)
         {
             _timers.Remove(key);
+            if (due.Value > _clock.GetUtcNow())
+                _clock.Advance(due.Value - _clock.GetUtcNow());
             Send(new TimerFired(key));
         }
+        _clock.Advance(target - _clock.GetUtcNow());
         return Task.CompletedTask;
     }
 

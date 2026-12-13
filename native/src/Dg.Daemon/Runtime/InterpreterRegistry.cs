@@ -22,6 +22,8 @@ public sealed record InterpreterContext(
     public string? ActiveDaemonPath { get; init; }
 
     public string? ConfigPath { get; init; }
+
+    public string? ExecutablePath { get; init; }
 }
 
 public static class InterpreterRegistry
@@ -37,5 +39,6 @@ public static class InterpreterRegistry
             context.Store,
             new SessionsInterpreter(context.SessionsDir),
             new SocketsInterpreter(context.ConfigPath ?? ""),
+            new ExecutableLookupInterpreter(context.ExecutablePath),
         ];
 }

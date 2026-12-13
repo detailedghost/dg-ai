@@ -17,12 +17,15 @@ internal sealed class SessionRig : ITurnPorts
     private readonly List<IDaemonMessage> _messages = [];
     private readonly List<MessageFacts> _facts = [];
     private readonly List<string> _log = [];
+    private readonly Queue<IDaemonMessage> _posted = new();
+    private readonly QueuePoster _poster;
     private long _seed;
     private long _requestId;
 
     public SessionRig(Func<DaemonState, DaemonState>? configure = null, int port = 4100)
     {
         Port = port;
+        _poster = new QueuePoster(_posted);
         var start = TestStates.Start(port);
         _engine = new TurnEngine(configure?.Invoke(start) ?? start, RootReducer.Reduce, this);
     }
@@ -55,6 +58,8 @@ internal sealed class SessionRig : ITurnPorts
 
     public long MessagesPruned { get; set; }
 
+    public long AgentMessagesPruned { get; set; }
+
     public DaemonState State => _engine.State;
 
     public IReadOnlyList<IDaemonEffect> Effects => _effects;
@@ -79,7 +84,16 @@ internal sealed class SessionRig : ITurnPorts
             Send(new ShutdownStageDone(stage));
     }
 
-    public void Send(IDaemonMessage message) => _engine.Run(message);
+    public bool PumpPosted { get; set; }
+
+    public List<IEffectInterpreter> Interpreters { get; } = [];
+
+    public void Send(IDaemonMessage message)
+    {
+        _engine.Run(message);
+        while (PumpPosted && _posted.TryDequeue(out var next))
+            _engine.Run(next);
+    }
 
     public MessageFacts FactsOf(IDaemonMessage message) => _facts[_messages.FindIndex(seen => ReferenceEquals(seen, message))];
 
@@ -206,17 +220,25 @@ internal sealed class SessionRig : ITurnPorts
         effect switch
         {
             _ when Fail(effect) => throw new InvalidOperationException("effect failed"),
-            _ when Store is { } store && store.Handles(effect) => store.Run(effect, new NullPoster()),
+            _ when Store is { } store && store.Handles(effect) => store.Run(effect, _poster),
+            _ when Interpreters.Find(found => found.Handles(effect)) is { } found => found.Run(effect, _poster),
             PinOriginForUpgrade pin => new UpgradePinned(pin.RequestId, pin.CanUpgrade),
             ResolveCwd resolve => new CwdResolved(resolve.RequestId, Resolve(resolve.Cwd)),
             IStoreEffect store when FailStore(store) => throw new InvalidOperationException("disk is full"),
             WalPageCount wal => new CountResult(wal, WalPages),
             MaintainArchive => new ArchivePruned(ArchivePruned),
             PruneMessages prune => new CountResult(prune, MessagesPruned),
+            PruneAgentMessages prune => new CountResult(prune, AgentMessagesPruned),
             LoadSessions => new SessionsLoaded([]),
+            ReadSubagentNames read => new SubagentNamesRead(read, null),
             IStoreEffect store => new StoreAcked(store),
             _ => null,
         };
 
     void ITurnPorts.Log(DaemonLogLevel level, string text) => _log.Add($"{level}: {text}");
+
+    private sealed class QueuePoster(Queue<IDaemonMessage> sink) : IMessagePoster
+    {
+        public void Post(IDaemonMessage message) => sink.Enqueue(message);
+    }
 }

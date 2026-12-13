@@ -5,12 +5,23 @@
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
 		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
 		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
+		"pkg/dg-daemon/__tests__/native/cli-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/ws-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
+		"pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
+		"pkg/dg-daemon/__tests__/server/cli-recv-wake.spec.ts",
 		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
 		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
+		"pkg/dg-daemon/__tests__/server/session-adopt.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
+		"pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-friendly-name.spec.ts",
+		"pkg/dg-daemon/__tests__/server/upgrade-origin-and-host.spec.ts",
+		"pkg/dg-daemon/__tests__/session/capability-set.spec.ts",
+		"pkg/dg-daemon/__tests__/session/frame-security.spec.ts",
+		"pkg/dg-daemon/__tests__/session/idle-ttl.spec.ts",
+		"pkg/dg-daemon/__tests__/session/restart.spec.ts",
+		"pkg/dg-daemon/__tests__/session/session-ttl.spec.ts",
 		"pkg/dg-daemon/__tests__/store/claim-recovery.spec.ts",
 		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
 	],
@@ -263,6 +274,11 @@
 			"reason": "needs the daemon job tick"
 		},
 		{
+			"path": "pkg/dg-daemon/__tests__/native/cli-fixtures.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "records the cli transcripts from the Bun daemon and checks them against disk; the native replay is native/cli-native-replay.spec.ts and CliTranscriptReplayTests"
+		},
+		{
 			"path": "pkg/dg-daemon/__tests__/native/ws-fixtures.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "records the transcripts from the Bun daemon and checks them against disk; the native replay is native/ws-native-replay.spec.ts and WsTranscriptReplayTests"
@@ -274,21 +290,8 @@
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/agent-message-retention.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "needs the agent message store and the /cli recv path"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "needs /ws chat delivery and /cli recv"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/cli-recv-wake.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "needs the /cli recv wake"
+			"kind": "bun-runtime",
+			"reason": "native prunes agent messages on the hourly SweepTick gate, Bun on every tick (timing divergence)"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/credentials-frame.spec.ts",
@@ -422,18 +425,6 @@
 			"reason": "needs the services routes"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/session-adopt.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "needs /ws adopt and /cli session-create frames"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "opens the /cli socket and runs daemon commands"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/single-instance.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "drives the Bun stop-after-bind order and the port fallback in process; the one-shot of prestart.spec.ts and the C# Prestart tests cover the native order"
@@ -445,12 +436,6 @@
 			"reason": "needs session registration and the status verb"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/upgrade-origin-and-host.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "needs the /ws and /cli upgrade checks"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/wsl-startup-refusal.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "its spawn cases skip off WSL, so no native process starts; WslGuardTests is the native proof"
@@ -460,36 +445,6 @@
 			"kind": "pending-slice",
 			"slice": 16,
 			"reason": "needs the services supervisor"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/session/capability-set.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "needs the /cli capability token"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/session/frame-security.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "opens the /cli socket for the recv timeout cases"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/session/idle-ttl.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "needs the idle controller and a parked /cli recv"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/session/restart.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "its CLI presence half needs the /cli socket"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/session/session-ttl.spec.ts",
-			"kind": "pending-slice",
-			"slice": 9,
-			"reason": "needs session reaping and the /cli upgrade"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/store/scheduled-jobs-moved-columns.spec.ts",

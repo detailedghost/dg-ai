@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
 using Dg.Core.Credentials;
@@ -18,6 +19,8 @@ internal interface IWsDriver : IAsyncDisposable
     Task<WsAnswer> HttpAsync(string method, string path, IReadOnlyDictionary<string, string> headers, string? body);
 
     Task<WsAnswer> OpenAsync(string socket, string? origin, string query, string? bearer);
+
+    Task<WsAnswer> OpenCliAsync(string socket, string? origin, string? sessionId, string? token, IReadOnlyDictionary<string, string> headers);
 
     Task SendAsync(string socket, string text);
 
@@ -41,6 +44,8 @@ internal static class WsReplay
     public static async Task RunAsync(JsonNode scenario, IWsDriver driver)
     {
         var binding = driver.Binding;
+        if (!OperatingSystem.IsWindows())
+            MakeBin(scenario, binding.Cwd);
         foreach (var def in scenario["sessions"]?.AsArray() ?? new JsonArray())
         {
             var cwd = binding.Text(def!["cwd"]!.GetValue<string>());
@@ -71,6 +76,25 @@ internal static class WsReplay
             var op = step["op"]!.GetValue<string>();
             var where = $"{name} step {i} ({op})";
             await StepAsync(op, step, where, driver);
+        }
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    private static void MakeBin(JsonNode scenario, string cwd)
+    {
+        if (scenario["bin"] is not JsonObject bin)
+            return;
+        var dir = Directory.CreateDirectory(Path.Combine(cwd, "bin")).FullName;
+        foreach (var (name, target) in bin)
+        {
+            var path = Path.Combine(dir, name);
+            if (target!.GetValue<string>() is { Length: > 0 } link)
+            {
+                File.CreateSymbolicLink(path, Path.Combine(dir, link));
+                continue;
+            }
+            File.WriteAllText(path, "#!/bin/sh\nexit 0\n");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
 
@@ -132,6 +156,20 @@ internal static class WsReplay
         var binding = driver.Binding;
         switch (op)
         {
+            case "open" when step["kind"]?.GetValue<string>() == "cli":
+            {
+                var origin = step["origin"] is { } cliOrigin ? binding.Text(cliOrigin.GetValue<string>()) : null;
+                var sessionId = step["sessionId"] is { } literalId ? binding.Text(literalId.GetValue<string>()) : step["session"] is { } named ? binding.Sessions[named.GetValue<string>()].Id : null;
+                string? secret = null;
+                if (step["token"] is { } cliToken)
+                    secret = cliToken["literal"] is { } cliLiteral ? binding.Text(cliLiteral.GetValue<string>()) : binding.Sessions[cliToken["session"]!.GetValue<string>()].Token.Reveal();
+                var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (key, value) in step["headers"]?.AsObject() ?? new JsonObject())
+                    extra[key] = binding.Text(value!.GetValue<string>());
+                var answer = await driver.OpenCliAsync(step["socket"]!.GetValue<string>(), origin, sessionId, secret, extra);
+                CheckAnswer(where, step["expect"]!, answer, binding);
+                break;
+            }
             case "open":
             {
                 var origin = step["origin"] is { } o ? binding.Text(o.GetValue<string>()) : null;
@@ -175,7 +213,10 @@ internal static class WsReplay
             {
                 var raw = await driver.NextAsync(step["socket"]!.GetValue<string>(), FrameWait);
                 Assert.True(raw is not null, $"{where}: no frame within {FrameWait.TotalMilliseconds} ms");
-                var problem = WsTranscripts.Mismatch(binding.Resolve(step["frame"]), JsonNode.Parse(raw!));
+                var actual = JsonNode.Parse(raw!);
+                if (actual?["type"]?.GetValue<string>() == "cli-recv-result" && actual["message"]?["claimId"]?.GetValue<string>() is { } claimId)
+                    binding.Claims[step["socket"]!.GetValue<string>()] = claimId;
+                var problem = WsTranscripts.Mismatch(binding.Resolve(step["frame"]), actual);
                 Assert.True(problem is null, $"{where}: {problem}");
                 break;
             }

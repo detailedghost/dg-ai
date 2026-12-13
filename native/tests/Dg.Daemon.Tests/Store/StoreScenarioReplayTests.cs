@@ -41,6 +41,20 @@ public sealed class StoreScenarioReplayTests
             Assert.Equal(messages.Items.Select(StoreScenario.DescribeMessage), rig.PeekAll(sessionId).Select(StoreScenario.DescribeMessage));
         foreach (var (sessionId, events) in reads.At("statusEvents").Properties)
             Assert.Equal(events.Items.Select(StoreScenario.DescribeEvent), rig.PeekStatusEvents(sessionId).Select(StoreScenario.DescribeEvent));
+        foreach (var row in reads.Has("agentMessages") ? reads.List("agentMessages") : [])
+        {
+            var claimed = rig.ClaimNextAgentMessage(row.Text("identity"), row.Text("sessionId"));
+            Assert.Equal(
+                string.Join("|", row.Text("id"), row.Text("from"), row.Text("to"), row.Text("body")),
+                claimed is null ? "none" : string.Join("|", claimed.Id, claimed.From, claimed.To, claimed.Body)
+            );
+        }
+        foreach (var (sessionId, manifest) in reads.Has("manifests") ? reads.At("manifests").Properties : [])
+        {
+            var read = rig.ReadCommandManifest(sessionId);
+            Assert.Equal(JsJson.Stringify(manifest.At("commands")), JsJson.Stringify(read.Commands!));
+            Assert.Equal(manifest.List("subagents").Select(item => item.AsString()), read.Subagents);
+        }
     }
 
     [Theory]

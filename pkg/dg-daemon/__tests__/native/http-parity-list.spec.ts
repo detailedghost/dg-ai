@@ -26,17 +26,6 @@ describe("native-parity.json after the sessions and http slice", () => {
 		});
 	}
 
-	for (const name of ["session/restart.spec.ts", "session/idle-ttl.spec.ts", "session/session-ttl.spec.ts", "session/capability-set.spec.ts", "session/frame-security.spec.ts"]) {
-		it(`keeps ${name} pending a later slice because it drives /ws or /cli`, () => {
-			const entry = bunOnly.get(rel(name));
-
-			expect(usesSocket(name)).toBe(true);
-			expect(entry?.kind).toBe("pending-slice");
-			expect([8, 9]).toContain(entry?.slice ?? 0);
-			expect(native.has(rel(name))).toBe(false);
-		});
-	}
-
 	it("lists the dg agent start parity spec as native", () => {
 		expect(native.has(rel("native/agent-start-parity.spec.ts"))).toBe(true);
 	});

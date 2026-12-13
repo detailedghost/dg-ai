@@ -13,12 +13,17 @@ public sealed record PendingRequest(long RequestId, string Route, long Cap, Daem
     public PendingStart? Start { get; init; }
 }
 
+public sealed record PendingCliUpgrade(long RequestId, string SessionId, bool CanUpgrade);
+
 public sealed record HttpState
 {
     public static HttpState Empty { get; } = new();
 
     public IReadOnlyDictionary<long, PendingRequest> Pending { get; init; } =
         new ReadOnlyDictionary<long, PendingRequest>(new Dictionary<long, PendingRequest>());
+
+    public IReadOnlyDictionary<long, PendingCliUpgrade> CliUpgrades { get; init; } =
+        new ReadOnlyDictionary<long, PendingCliUpgrade>(new Dictionary<long, PendingCliUpgrade>());
 
     public PageCodes Codes { get; init; } = PageCodes.Empty;
 
@@ -49,5 +54,34 @@ public sealed record HttpState
                 return pending;
         }
         return null;
+    }
+
+    public HttpState WithCliUpgrade(PendingCliUpgrade upgrade)
+    {
+        var next = new Dictionary<long, PendingCliUpgrade>(CliUpgrades) { [upgrade.RequestId] = upgrade };
+        return this with { CliUpgrades = new ReadOnlyDictionary<long, PendingCliUpgrade>(next) };
+    }
+
+    public (HttpState State, PendingCliUpgrade? Found) TakeCliUpgrade(string sessionId)
+    {
+        foreach (var upgrade in CliUpgrades.Values)
+        {
+            if (upgrade.SessionId != sessionId)
+                continue;
+            var next = new Dictionary<long, PendingCliUpgrade>(CliUpgrades);
+            next.Remove(upgrade.RequestId);
+            return (this with { CliUpgrades = new ReadOnlyDictionary<long, PendingCliUpgrade>(next) }, upgrade);
+        }
+        return (this, null);
+    }
+
+    public bool HasCliUpgrade(string sessionId)
+    {
+        foreach (var upgrade in CliUpgrades.Values)
+        {
+            if (upgrade.SessionId == sessionId)
+                return true;
+        }
+        return false;
     }
 }

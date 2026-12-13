@@ -1,0 +1,88 @@
+{
+	"required": [
+		"upgrade-valid-session",
+		"upgrade-bad-token",
+		"upgrade-unknown-session",
+		"upgrade-browser-origin",
+		"upgrade-grant-headers",
+		"recv-empty-nonblocking",
+		"recv-delivered-immediately",
+		"recv-delivered-after-wait",
+		"recv-timeout",
+		"recv-timeout-zero",
+		"recv-closed-by-session-close",
+		"recv-closed-by-sigterm",
+		"recv-redelivery-after-lease",
+		"recv-ack-stops-redelivery",
+		"send-to-page",
+		"send-to-agent-identity",
+		"send-body-too-large",
+		"progress-frames",
+		"manifest-publish-broadcast",
+		"manifest-subagent-mention-reaches-recv",
+		"manifest-over-cap",
+		"manifest-forbidden-host",
+		"manifest-unresolvable",
+		"manifest-symlink-to-forbidden-host",
+		"presence-attach-progress-quiet",
+		"session-closed-fanout-order",
+		"agent-gone-after-manifest-broadcast",
+		"invalid-recv-block",
+		"invalid-ack-empty-claim",
+		"invalid-send-blank-to",
+		"invalid-progress-state",
+		"cli-frame-on-ws"
+	],
+	"files": {
+		"upgrade": [
+			"upgrade-valid-session",
+			"upgrade-bad-token",
+			"upgrade-unknown-session",
+			"upgrade-browser-origin",
+			"upgrade-grant-headers"
+		],
+		"recv": [
+			"recv-empty-nonblocking",
+			"recv-delivered-immediately",
+			"recv-delivered-after-wait",
+			"recv-timeout",
+			"recv-timeout-zero",
+			"recv-closed-by-session-close",
+			"recv-closed-by-sigterm",
+			"recv-redelivery-after-lease",
+			"recv-ack-stops-redelivery"
+		],
+		"send": [
+			"send-to-page",
+			"send-to-agent-identity",
+			"send-body-too-large",
+			"progress-frames"
+		],
+		"publish": [
+			"manifest-publish-broadcast",
+			"manifest-subagent-mention-reaches-recv",
+			"manifest-over-cap",
+			"manifest-forbidden-host",
+			"manifest-unresolvable",
+			"manifest-symlink-to-forbidden-host"
+		],
+		"presence": [
+			"presence-attach-progress-quiet",
+			"session-closed-fanout-order",
+			"agent-gone-after-manifest-broadcast"
+		],
+		"invalid": [
+			"invalid-recv-block",
+			"invalid-ack-empty-claim",
+			"invalid-send-blank-to",
+			"invalid-progress-state",
+			"cli-frame-on-ws"
+		]
+	},
+	"limits": {
+		"cliRecvMaxTimeoutMs": 300000,
+		"cliRecvBackstopPollMs": 5000,
+		"chatMaxMessageBodyBytes": 262144,
+		"chatMaxManifestBytes": 65536
+	}
+}
