@@ -23,8 +23,10 @@ IN: the arguments. OUT: `n`, `url`, `baseRefName`, `headRefName`, `sha`, `checko
 6. `diffBase` as in workflow.md step 1.6.
 7. **Nothing that merges by itself.** Use the output of step 1.2. Do this before any fix, push or CI wait.
    - `autoMerge` is true → stop with `land: auto-merge-on: cancel auto-merge on !<n> first.`
-   - `project.mergeTrains` is true → stop with `land: merge-train: this project uses merge trains; land does not add an MR to a train. Merge !<n> from the MR page.`
+   - `inMergeTrain` is true → stop with `land: merge-train: !<n> waits on a merge train; landing it alone would race the train. Let the train merge it, or take it off the train first.`
    - Both false and local was ahead in step 1.5 → `git push` now.
+
+   Merge trains on the project do not stop the run. Land never adds an MR to a train. Its merge in step 5.8 skips the train, as "Merge immediately" does. A project that does not allow that refuses the merge, and land stops with `land: merge-refused`.
 8. **Merge method.** GitLab sets the merge method for the project, not for each merge. The MR can only choose to squash. Map the flags with `project.squashOption` and `project.mergeMethod`:
 
    | Flag | Allowed when | `squashFlag` | Result |
@@ -36,7 +38,7 @@ IN: the arguments. OUT: `n`, `url`, `baseRefName`, `headRefName`, `sha`, `checko
 
    A flag that is not allowed → stop with `land: method-not-allowed` and name the allowed flags.
 
-GATE: GitLab, open, not draft, not a fork, not stacked, no auto-merge, no merge train, a clean checkout of the same project on the MR head, local and remote heads equal.
+GATE: GitLab, open, not draft, not a fork, not stacked, no auto-merge, not on a merge train, a clean checkout of the same project on the MR head, local and remote heads equal.
 
 ## Step 3 — CI, and the CI-fix loop
 
@@ -47,7 +49,7 @@ GATE: GitLab, open, not draft, not a fork, not stacked, no auto-merge, no merge 
    dg vcs-provider pipeline-status <n> --sha <sha> --wait <waitTimeout>
    ```
 
-   It polls every 30 seconds while the pipeline is pending. It reads only a pipeline at `sha` on the MR head ref or the source branch.
+   It polls every 30 seconds while the pipeline is pending. It reads a pipeline at `sha` on the MR head ref or the source branch. It also reads a merged results pipeline when its merge commit has `<sha>` as a parent, and uses the newer of the two.
 
    | Exit and `state` | Meaning | Next |
    |---|---|---|
@@ -55,12 +57,12 @@ GATE: GitLab, open, not draft, not a fork, not stacked, no auto-merge, no merge 
    | `0`, `fail` | The pipeline failed. | Step 3.3. |
    | `0`, `none` | No pipeline at `sha` yet, or the project has no CI. | Wait 60 seconds, run it once more. Still `none` → `ci = none`, step 3.4 of workflow.md. |
    | `0`, `head-moved` | Someone pushed. | Stop with `land: head-moved`. |
-   | `0`, `merged-results` | The project tests a merge commit, not the MR head. | Stop with `land: merged-results: this project runs merged results pipelines; land cannot tie them to <sha>. Merge !<n> from the MR page.` |
+   | `0`, `merged-results` | Only merged results or merge-train pipelines exist, and no merge commit has `<sha>` as a parent. | Stop with `land: merged-results: no pipeline tests <sha>. Run the MR pipeline again, then re-run /dg:land.` |
    | `0`, `stopped` | The pipeline was canceled, skipped, or waits for a manual job. | Stop with `land: ci-stopped:` and show `status` and `url`. `/dg:address` cannot fix it. |
    | `124` | The wait timed out. | Stop with `land: ci-timeout`. Re-run `/dg:land` later. |
    | other | The command failed. | Stop with `land: ci-wait-failed` and show the error. Never send a tool error to `/dg:address`. |
 
-3. **Fix the failed jobs.** Do workflow.md step 3.3 as written. `dg address gather-ci-failures <n>` reads the failed jobs of the pipeline at the MR head. An empty list → stop with `land: ci-wait-failed`.
+3. **Fix the failed jobs.** Do workflow.md step 3.3 as written. `dg address gather-ci-failures <n>` reads the failed jobs of the same pipeline that `pipeline-status` read. An empty list → stop with `land: ci-wait-failed`.
 4. Steps 3.4 and 3.5 as in workflow.md.
 
 ## Step 4 — Merge state
@@ -89,8 +91,8 @@ GATE: `mergeable`, no approvals left, and `headSha` still equals `sha`.
 
 Nothing merges later by itself. Never use `glab mr merge`: it turns on auto-merge while a pipeline runs. Never ask for auto-merge or a merge train.
 
-1. **Check again.** Run `dg vcs-provider merge-state <n>`. Auto-merge or a merge train stops the run as in step 1.7.
-2. **Stacked children.** `dg vcs-provider list-prs --base <headRefName>`. Keep rows with `state` `OPEN`. For each child, run `dg vcs-provider merge-state <child>`. `autoMerge` is true → stop with `land: child-auto-merge: cancel auto-merge on !<child> first.` GitLab moves up to four children when a merge deletes the source branch. Land does not trust it and moves each child in 5.8.
+1. **Check again.** Run `dg vcs-provider merge-state <n>`. Auto-merge, or the MR on a merge train, stops the run as in step 1.7.
+2. **Stacked children.** `dg vcs-provider list-prs --base <headRefName>`. Keep rows with `state` `OPEN`. For each child, run `dg vcs-provider merge-state <child>`. `autoMerge` or `inMergeTrain` is true → stop with `land: child-auto-merge: take !<child> off auto-merge or its merge train first.` GitLab moves up to four children when a merge deletes the source branch. Land does not trust it and moves each child in 5.8.
 3. to 7. As in workflow.md steps 5.3 to 5.7, with these changes:
    - The files changed come from `git -C <checkout> diff --name-only <diffBase> <sha>`.
    - The merge command for later is the one in step 5.8 here.
@@ -119,6 +121,10 @@ GitLab does not close the children of a deleted source branch. Check each one wi
 - Open, `baseRefName` is `<baseRefName>` → report it as moved. With a squash merge, add that it will likely need `/dg:catchup` before it lands.
 - Open, `baseRefName` is `<headRefName>` → run `dg vcs-provider retarget-pr <child> --base <baseRefName>` and report it.
 - Closed or merged → report its state.
+
+## Stack mode
+
+`--stack` runs as the stack mode section of workflow.md says. Walk the stack with `dg vcs-provider list-prs --base <headRefName>`. Each MR gets steps 1 to 6 of this file. Land merges each MR itself with `merge-pr --sha` at its tested SHA. It never adds an MR to a merge train and never turns on auto-merge.
 
 ## Step 7 — Final report
 

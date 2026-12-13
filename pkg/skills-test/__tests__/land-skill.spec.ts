@@ -241,6 +241,61 @@ describe("land on GitLab", () => {
 	});
 });
 
+describe("land --stack", () => {
+	const STACK = section(WORKFLOW, "## Stack mode", "## Step 7");
+
+	test("documents --stack in the flag table and refuses it with --no-merge", () => {
+		expect(SKILL).toMatch(/\| `--stack` \| none \|/);
+		expect(SKILL).toContain("[--stack]");
+		expect(WORKFLOW).toContain("`--stack` with `--no-merge`");
+	});
+
+	test("walks the stack in order with list-prs --base and checks the chain block", () => {
+		expect(STACK).toContain("dg vcs-provider list-prs --base <headRefName>");
+		expect(STACK).toContain("land: stack-fork:");
+		expect(STACK).toContain("## Stack (merge order)");
+		expect(STACK).toContain("land: stack-order:");
+	});
+
+	test("lands each request with every gate of a single land", () => {
+		expect(STACK).toContain("steps 1 to 6");
+		expect(STACK).toContain("its own review loop, CI, merge state, approvals");
+		expect(STACK).toContain("Without `--auto`, the merge gate asks for each one.");
+		expect(STACK).toContain("Only the main loop runs stack mode past the first merge gate.");
+	});
+
+	test("ends the stack at the first stop and prints how to go on", () => {
+		expect(STACK).toContain("/dg:land <next> --stack");
+		expect(STACK).toContain("Land does not rebase it.");
+	});
+
+	test("never hands a stack to a merge train or auto-merge on GitLab", () => {
+		const gitlabStack = section(GITLAB, "## Stack mode", "## Step 7");
+		expect(gitlabStack).toContain("never adds an MR to a merge train");
+		expect(gitlabStack).toContain("auto-merge");
+	});
+});
+
+describe("land on GitLab, after the owner answers", () => {
+	test("stops only when the MR itself waits on a merge train", () => {
+		const step1 = section(GITLAB, "## Step 1", "## Step 3");
+		expect(step1).toContain("`inMergeTrain` is true → stop with `land: merge-train:");
+		expect(GITLAB).not.toContain("`project.mergeTrains` is true");
+	});
+
+	test("accepts a merged results pipeline tied to the tested head", () => {
+		const step3 = section(GITLAB, "## Step 3", "## Step 4");
+		expect(step3).toContain("has `<sha>` as a parent");
+		expect(step3).toContain("land: merged-results:");
+	});
+
+	test("spec lands a GitLab MR instead of stopping at the draft", () => {
+		expect(EXECUTE).not.toContain("GitLab remote");
+		expect(skillFile("spec", "SKILL.md")).not.toContain("GitLab stop at the draft");
+		expect(skillFile("spec", "references", "fast.md")).not.toContain("the remote is GitLab");
+	});
+});
+
 describe("spec lands its PR by default", () => {
 	test("spec documents the --no-land opt-out", () => {
 		const spec = skillFile("spec", "SKILL.md");
@@ -260,7 +315,8 @@ describe("spec lands its PR by default", () => {
 
 	test("execute mode marks the PR ready and runs land in the main loop", () => {
 		expect(EXECUTE).toContain("## 7. Land the PR — the default end");
-		expect(EXECUTE).toContain("gh pr ready <number>");
+		expect(EXECUTE).toContain("dg vcs-provider ready-pr <number>");
+		expect(EXECUTE).not.toContain("gh pr ready");
 		expect(EXECUTE).toContain("[`land/SKILL.md`](../../land/SKILL.md)");
 		expect(EXECUTE).toContain("No subagent, slice agent, or `/dg:proxy` backend runs");
 	});

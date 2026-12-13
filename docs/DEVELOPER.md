@@ -255,7 +255,8 @@ provider explicitly. CLI overrides `GH_BIN` and `GLAB_BIN` select executables.
 | `create-pr` | `--title`, `--base`, `--head`, `--body` required; optional `--draft` |
 | `merged-pr-for-branch <branch>` | First matching merged request, or JSON null |
 | `retarget-pr <number>` | Move a request to `--base <branch>` |
-| `merge-state <number>` | GitLab only: MR state, `detailed_merge_status`, approvals and project merge settings |
+| `ready-pr <number>` | Take a draft request out of draft |
+| `merge-state <number>` | GitLab only: MR state, `detailed_merge_status`, approvals, merge train membership and project merge settings |
 | `pipeline-status <number>` | GitLab only: MR pipeline at `--sha <sha>`; `--wait <sec>` polls every `--interval <sec>` and exits 124 on timeout |
 | `merge-pr <number>` | GitLab only: merge at `--sha <sha>` and remove the source branch; `--squash` or `--no-squash`; never auto-merges |
 

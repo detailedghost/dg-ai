@@ -12,7 +12,7 @@ review". The human looks at the PR, then answers the merge gate.
 `/dg:review-loop` finds the issues. `/dg:address` fixes them. This skill
 only orders the steps, waits for CI, and owns the merge gate.
 
-**Usage:** `/dg:land [<pr-number|url>] [-r N] [--no-early-stop] [-c N] [-p <backend>] [-b <ref>] [-w <sec>] [--no-merge] [--auto] [--squash|--merge|--rebase]`
+**Usage:** `/dg:land [<pr-number|url>] [-r N] [--no-early-stop] [-c N] [-p <backend>] [-b <ref>] [-w <sec>] [--no-merge] [--auto] [--stack] [--squash|--merge|--rebase]`
 
 ## Flags
 
@@ -27,6 +27,7 @@ only orders the steps, waits for CI, and owns the merge gate.
 | `--wait-timeout <sec>` | `-w` | The cap for each CI wait. | `1800` |
 | `--no-merge` | none | Stop at "ready for your review" with no question, and print the merge command. | off |
 | `--auto` | none | `--auto` merges right after green CI, with no review stop. This is not GitHub auto-merge. Every other stop still applies. Only the person who types it turns it on. Invalid with `--no-merge`. | off (ask) |
+| `--stack` | none | Land the PR and each PR stacked on it, in order. Each one gets every gate of a single land. Invalid with `--no-merge`. | off |
 | `--squash` | none | Merge method: squash. | the repo's method |
 | `--merge` | none | Merge method: merge commit. | the repo's method |
 | `--rebase` | none | Merge method: rebase. | the repo's method |
@@ -73,6 +74,8 @@ Report missing instructions; never assume a private checkout or cache location.
 | 5 | Ready for your review: summary, open the PR, then ask in the main loop. Merge at the tested SHA only on "Merge now", or at once with `--auto`. | "Not yet" (the default), `--no-merge`, a merge queue or merge train, auto-merge, a changed head, or a blocked merge |
 | 6 | Check each child PR. Land moved it to the base before the merge. GitHub can close it, so give the recovery when it did. | never |
 | 7 | Final report. | never |
+
+With `--stack`, land runs steps 1 to 6 for each PR of the stack in order. Read the stack mode section of the workflow.
 
 Read [references/workflow.md](references/workflow.md) for each step's commands and gates.
 
