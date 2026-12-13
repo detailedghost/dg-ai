@@ -1021,6 +1021,23 @@ describe("pw --ext new, select and close", () => {
 			expect(outcome(await h.run({ verb: "groups" }))).toContain("No kept tab groups");
 		});
 
+		it("stops closing kept groups once the request is canceled", async () => {
+			const controller = new AbortController();
+			const h = harness({ signal: controller.signal });
+			const first = await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+			const second = await park(h, "ended-2", OTHER_KEPT_KEY, "claude · kept-two");
+			const closeParked = h.agentTabs.closeParked.bind(h.agentTabs);
+			h.agentTabs.closeParked = async (input) => {
+				const outcome = await closeParked(input);
+				controller.abort();
+				return outcome;
+			};
+
+			await h.run({ verb: "close", keptAll: true });
+
+			expect([first, second].filter((tabId) => h.fake.tabs.has(tabId))).toHaveLength(1);
+		});
+
 		it("reports no kept group when keptAll finds none", async () => {
 			const h = harness();
 

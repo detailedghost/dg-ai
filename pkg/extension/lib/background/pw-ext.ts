@@ -3003,6 +3003,7 @@ export function createPwExtHandler({
 			if (!keys.length) return ok("### Result\nNo kept tab groups");
 			let closed = 0;
 			for (const groupKey of keys) {
+				if (signal.aborted) return CANCELED;
 				const outcome = await agentTabs.closeParked({ groupKey });
 				if (outcome.removed) await control.dropKeptSites(groupKey);
 				closed += outcome.closed;
