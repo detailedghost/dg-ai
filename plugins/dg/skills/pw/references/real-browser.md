@@ -41,6 +41,8 @@ group, until the human hands you a tab from the extension popup.
 | `select <tabId>` | write | Makes a tab of the group the selected tab |
 | `close [tabId]` | write | Closes a tab of the group; the selected tab by default |
 | `close --group` | write | Closes every tab of the group and keeps nothing for the next session |
+| `groups` | write | Lists the kept groups that ended sessions left behind, as JSON lines: `groupKey`, `title`, `tabs`, `parkedAt` |
+| `close --kept <groupKey>` or `close --kept --all` | write | Closes one kept group, or all of them. A group a live session holds stays |
 | `click <ref or selector>` | write | Clicks one element |
 | `fill <ref or selector> <text>` | write | Sets one text field, or a date or time field (`date` as `YYYY-MM-DD`, `time` as `HH:MM`, plus `datetime-local`, `month` and `week`), or picks one `<select>` option by value, then label, then case-insensitive label. A multi-select is refused |
 | `press <key>` | write | Presses a key on the focused element, or on the page when nothing has focus: `Enter`, `Escape`, `Tab`, `ArrowDown`, `Backspace`, a plain character such as `a`, or a chord such as `Shift+Tab` or `Control+a`. Enter in a form field submits the form when the page does not handle the key |
@@ -80,7 +82,8 @@ group, until the human hands you a tab from the extension popup.
   same agent name takes the group and its tabs back, and its allowed sites,
   except PHI-flagged ones. When the task is done and the tabs are no longer
   needed, run `dg pw --ext close --group`. A kept group that no session takes
-  back for 7 days is closed by the extension. The first visit to each new site opens the allow popup. The
+  back for 7 days is closed by the extension. To clear kept groups sooner, run
+  `dg pw --ext groups`, then `dg pw --ext close --kept <groupKey>` or `--all`. The first visit to each new site opens the allow popup. The
   popup offers "Allow (PHI: no page reads)": a site allowed that way refuses `snapshot`,
   `screenshot` and the other page data verbs for as long as the grant lasts. A site in `pw.phi_sites` does
   the same for good. `eval` and the storage writes never open the

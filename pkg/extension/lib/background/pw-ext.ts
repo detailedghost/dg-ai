@@ -217,7 +217,8 @@ const SITE_REFUSED = {
 const withReason = (text: string, choice: Pick<ApprovalChoice, "answer" | "reason">): string =>
 	choice.answer === "deny" ? `${text}${denyReasonSuffix(choice.reason)}` : text;
 type Asked<T> = { granted: T } | { suffix: string };
-const NO_SITE_ASK: ReadonlySet<PwExtVerb> = new Set(["tabs", "select", "close"]);
+const NO_KEPT_GROUP = "No kept tab group has that key; run pw --ext groups.";
+const NO_SITE_ASK: ReadonlySet<PwExtVerb> = new Set(["tabs", "select", "close", "groups"]);
 const WEB_MCP_VERBS: ReadonlySet<PwExtVerb> = new Set(["tools", "call"]);
 const UNMASK_REFUSED = {
 	deny: "The user clicked Deny in the browser; nothing was unmasked.",
@@ -281,7 +282,7 @@ const NEEDS_LOADED_TAB: ReadonlySet<PwExtVerb> = new Set([
 
 type WebMcpVerb = "webmcp-tools" | "webmcp-call";
 type TabVerbRequest = PwExtRequest & {
-	verb: Exclude<PwExtVerb, "tabs" | "new" | WebMcpVerb | PwExtModuleVerb>;
+	verb: Exclude<PwExtVerb, "tabs" | "new" | "groups" | WebMcpVerb | PwExtModuleVerb>;
 };
 type WebMcpRequest = PwExtRequest & { verb: WebMcpVerb };
 type ModuleRequest = PwExtRequest & { verb: PwExtModuleVerb };
@@ -346,7 +347,7 @@ function pwExtDocumentStart(): number {
 }
 
 function isTabVerb(request: PwExtRequest): request is TabVerbRequest {
-	return request.verb !== "tabs" && request.verb !== "new" && !isWebMcpVerb(request) && !isModuleRequest(request);
+	return request.verb !== "tabs" && request.verb !== "new" && request.verb !== "groups" && !isWebMcpVerb(request) && !isModuleRequest(request);
 }
 
 function isModuleRequest(request: PwExtRequest): request is ModuleRequest {
@@ -2988,6 +2989,27 @@ export function createPwExtHandler({
 			await allowSite(request.url, context, signal, verb);
 			if (signal.aborted) return CANCELED;
 			return openInGroup(request.url ?? NEW_TAB_URL, context, signal);
+		}
+		if (request.verb === "groups") {
+			const kept = await agentTabs.listParked();
+			return ok(
+				["### Kept groups", ...(kept.length ? kept.map((group) => JSON.stringify(group)) : ["No kept tab groups"])].join("\n"),
+			);
+		}
+		if (request.verb === "close" && (request.keptKey !== undefined || request.keptAll === true)) {
+			const kept = (await agentTabs.listParked()).map(({ groupKey }) => groupKey);
+			const keys = request.keptAll === true ? kept : kept.filter((groupKey) => groupKey === request.keptKey);
+			if (request.keptAll !== true && !keys.length) throw new Refusal(NO_KEPT_GROUP);
+			if (!keys.length) return ok("### Result\nNo kept tab groups");
+			let closed = 0;
+			for (const groupKey of keys) {
+				const outcome = await agentTabs.closeParked({ groupKey });
+				if (outcome.removed) await control.dropKeptSites(groupKey);
+				closed += outcome.closed;
+			}
+			return ok(
+				`### Result\nClosed ${closed} tab${closed === 1 ? "" : "s"} of ${keys.length} kept group${keys.length === 1 ? "" : "s"}`,
+			);
 		}
 		if (request.verb === "close" && request.group === true) {
 			const { closed, groupKey } = await agentTabs.closeGroup({ sessionId: context.sessionId });

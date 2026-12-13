@@ -1406,6 +1406,9 @@
 								"name": "credential"
 							},
 							{
+								"name": "groups"
+							},
+							{
 								"name": "go-back"
 							},
 							{
