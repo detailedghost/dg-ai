@@ -3004,7 +3004,7 @@ export function createPwExtHandler({
 			let closed = 0;
 			for (const groupKey of keys) {
 				if (signal.aborted) return CANCELED;
-				const outcome = await agentTabs.closeParked({ groupKey });
+				const outcome = await agentTabs.closeParked({ groupKey, canceled: () => signal.aborted });
 				if (outcome.removed) await control.dropKeptSites(groupKey);
 				closed += outcome.closed;
 			}

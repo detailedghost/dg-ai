@@ -1038,6 +1038,24 @@ describe("pw --ext new, select and close", () => {
 			expect([first, second].filter((tabId) => h.fake.tabs.has(tabId))).toHaveLength(1);
 		});
 
+		it("closes no kept group when the request is canceled while it waits for the tab lock", async () => {
+			const controller = new AbortController();
+			const h = harness({ signal: controller.signal });
+			const tabId = await park(h, "ended-1", KEPT_KEY, "claude · kept-one");
+			let release = () => {};
+			const holding = h.agentTabsLock.request("agentTabs", () => new Promise<void>((resolve) => (release = resolve)));
+			await Promise.resolve();
+
+			const pending = h.run({ verb: "close", keptKey: KEPT_KEY });
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			controller.abort();
+			release();
+			await holding;
+			await pending;
+
+			expect(h.fake.tabs.has(tabId)).toBe(true);
+		});
+
 		it("reports no kept group when keptAll finds none", async () => {
 			const h = harness();
 
