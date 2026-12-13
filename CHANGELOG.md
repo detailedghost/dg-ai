@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.15.1 (2026-12-13)
+
+### Fixes
+
+- fix(daemon): write grant last_used_at at most once an hour ([#315](https://github.com/detailedghost/dg-ai/pull/315))
+
 ## v9.15.0 (2026-12-13)
 
 ### Features
