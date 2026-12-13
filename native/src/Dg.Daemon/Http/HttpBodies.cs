@@ -70,9 +70,9 @@ public static class HttpBodies
         return DaemonResponse.Json(buffer.WrittenMemory.ToArray());
     }
 
-    public static DaemonResponse Started(SessionRecord record, int port) =>
+    public static DaemonResponse Started(SessionRecord record, int port, bool extensionLinked) =>
         Reply(
-            new StartedReply(port, record.SessionId, record.Token, record.AgentIdentity, record.FriendlyName, false),
+            new StartedReply(port, record.SessionId, record.Token, record.AgentIdentity, record.FriendlyName, extensionLinked),
             HttpJsonContext.Default.StartedReply,
             []
         );

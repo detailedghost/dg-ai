@@ -14,6 +14,7 @@ public enum RouteId
     ChatExchange,
     SessionsClear,
     SessionsLocal,
+    WsUpgrade,
     Reserved,
 }
 
@@ -52,7 +53,7 @@ public static class HttpRoutes
             new(RouteId.Reserved, null, "/secret-intake"),
             new(RouteId.SessionsClear, "POST", SessionConnect.SessionsClearPath, NeedsOwner: true, NeedsPinned: true),
             new(RouteId.SessionsLocal, "GET", SessionConnect.SessionsLocalPath, NeedsOwner: true),
-            new(RouteId.Reserved, null, ChatFormat.WsPath),
+            new(RouteId.WsUpgrade, null, ChatFormat.WsPath, NeedsPinned: true),
             new(RouteId.Reserved, null, ChatFormat.CliPath),
             new(RouteId.Reserved, null, ChatFormat.AssetsPath),
             new(RouteId.Reserved, null, ChatFormat.AssetsPath, Prefix: true),

@@ -35,7 +35,27 @@ public sealed class InMemoryHttpHost : IHttpHost
     public async Task<DaemonResponse> SendAsync(DaemonRequest request, CancellationToken abort = default)
     {
         var handler = await _handler.Task.WaitAsync(abort).ConfigureAwait(false);
-        return await handler.HandleAsync(request, abort).ConfigureAwait(false);
+        return await handler.HandleAsync(WithBody(request), abort).ConfigureAwait(false);
+    }
+
+    public async Task<(DaemonResponse Response, InMemorySocket? Socket)> OpenSocketAsync(DaemonRequest request, CancellationToken abort = default)
+    {
+        var handler = await _handler.Task.WaitAsync(abort).ConfigureAwait(false);
+        var response = await handler.HandleAsync(WithBody(request), abort).ConfigureAwait(false);
+        if (!response.UpgradeToWebSocket)
+            return (response, null);
+        var socket = new InMemorySocket();
+        _ = Task.Run(() => handler.OnSocketAsync(request, socket, abort).AsTask(), abort);
+        return (response, socket);
+    }
+
+    private static DaemonRequest WithBody(DaemonRequest request) =>
+        request.BodySource is null && !request.Body.IsEmpty ? request with { BodySource = new MemoryBody(request.Body) } : request;
+
+    private sealed class MemoryBody(ReadOnlyMemory<byte> bytes) : IRequestBody
+    {
+        public ValueTask<BodyRead> ReadAsync(long cap, CancellationToken ct) =>
+            ValueTask.FromResult(bytes.Length > cap ? BodyRead.Over : new BodyRead(bytes, false));
     }
 
     public ValueTask DisposeAsync()

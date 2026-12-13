@@ -7,6 +7,7 @@ using Dg.Daemon.Crypto;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Serve;
 using Dg.Daemon.State;
+using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Store;
 
@@ -270,7 +271,7 @@ public sealed class StoreInterpreter : IEffectInterpreter, IDisposable
             writer.String(subagent);
         }
         writer.EndObject();
-        return scratch.WrittenCount + 1;
+        return ChatFormat.HistoryItemCost(scratch.WrittenCount);
     }
 
     private StatusEventInserted InsertStatus(InsertStatusEvent status)

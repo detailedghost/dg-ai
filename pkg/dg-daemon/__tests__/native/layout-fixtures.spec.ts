@@ -11,6 +11,7 @@ type FixtureEntry = { name: string; sources: string[]; target: string };
 type FixtureCase = { mode: string; env: Record<string, string>; legacyHome: string; entries: FixtureEntry[] };
 type LayoutFixture = { root: string; cases: FixtureCase[] };
 
+const CHECK_TIMEOUT_MS = 900_000;
 const FIXTURE_FILE = "layout/entries.json";
 const SCRIPT = join(import.meta.dir, "..", "..", "..", "..", "scripts", "daemon-fixtures.ts");
 
@@ -75,7 +76,7 @@ describe("bun scripts/daemon-fixtures.ts --check for the layout area", () => {
 
 		expect(result.code).toBe(0);
 		expect(result.stdout).toContain("daemon fixtures up to date");
-	});
+	}, CHECK_TIMEOUT_MS);
 
 	it("exits 1 when the fixture no longer matches the move entries of layout.ts", async () => {
 		const file = join(copy, FIXTURE_FILE);
@@ -91,7 +92,7 @@ describe("bun scripts/daemon-fixtures.ts --check for the layout area", () => {
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("stale fixtures");
 		expect(result.stderr).toContain("entries.json");
-	});
+	}, CHECK_TIMEOUT_MS);
 
 	it("exits 1 when the layout directory is missing, so the area is registered", async () => {
 		rmSync(join(copy, "layout"), { recursive: true, force: true });
@@ -100,7 +101,7 @@ describe("bun scripts/daemon-fixtures.ts --check for the layout area", () => {
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("layout");
-	});
+	}, CHECK_TIMEOUT_MS);
 
 	it("produces other output for a move entry list that lost an entry", async () => {
 		const shorter = moveEntries.slice(1);

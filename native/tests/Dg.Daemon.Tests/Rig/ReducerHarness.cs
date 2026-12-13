@@ -6,7 +6,6 @@ public sealed class ReducerHarness : ITurnPorts
     private readonly List<IDaemonMessage> _posted = [];
     private readonly List<string> _log = [];
     private readonly IReadOnlyList<IEffectInterpreter> _interpreters;
-    private readonly MessageFacts _facts;
     private readonly TurnEngine _engine;
     private readonly Poster _poster;
 
@@ -17,11 +16,13 @@ public sealed class ReducerHarness : ITurnPorts
         IReadOnlyList<IEffectInterpreter>? interpreters = null
     )
     {
-        _facts = facts ?? new MessageFacts(TestStates.Epoch);
+        Facts = facts ?? new MessageFacts(TestStates.Epoch);
         _interpreters = interpreters ?? [];
         _poster = new Poster(_posted);
         _engine = new TurnEngine(initial, reducer ?? RootReducer.Reduce, this);
     }
+
+    public MessageFacts Facts { get; set; }
 
     public DaemonState State => _engine.State;
 
@@ -33,7 +34,7 @@ public sealed class ReducerHarness : ITurnPorts
 
     public void Send(IDaemonMessage message) => _engine.Run(message);
 
-    MessageFacts ITurnPorts.FactsFor(IDaemonMessage message) => _facts;
+    MessageFacts ITurnPorts.FactsFor(IDaemonMessage message) => Facts;
 
     void ITurnPorts.Observe(IDaemonEffect effect) => _effects.Add(effect);
 

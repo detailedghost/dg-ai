@@ -7,6 +7,8 @@ public sealed record HttpRequestReceived(long RequestId, DaemonRequest Head) : I
 
 public sealed record HttpClientAborted(long RequestId) : IDaemonMessage;
 
+public sealed record UpgradePinned(long RequestId, bool CanUpgrade) : IDaemonMessage;
+
 public sealed record HttpBodyRead(long RequestId, ReadOnlyMemory<byte> Body, bool TooLarge) : IDaemonMessage
 {
     public static HttpBodyRead Bytes(long requestId, ReadOnlyMemory<byte> body) => new(requestId, body, false);

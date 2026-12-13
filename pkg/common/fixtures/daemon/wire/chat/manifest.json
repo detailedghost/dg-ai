@@ -190,16 +190,16 @@
 				"value": "/service-api/v1/credentials"
 			},
 			"agentDisplayName": {
-				"mark": "owned-by-slice-7",
-				"reason": "the session roster display name is used by the session routes"
+				"mark": "not-ported",
+				"reason": "the display name is derived by the extension; the daemon sends the session friendly name"
 			},
 			"applyOverwatchLaneUpdate": {
 				"mark": "owned-by-slice-17",
 				"reason": "the lane merge belongs to the overwatch dispatch"
 			},
 			"authorizeFrame": {
-				"mark": "owned-by-slice-8",
-				"reason": "the socket capability check belongs to the chat socket"
+				"mark": "not-ported",
+				"reason": "ported as ChatFormat.AuthorizeFrame; the ws transcripts and the Sockets tests hold its rows"
 			},
 			"chatFrameRules": {
 				"mark": "owned-by-slice-12",
@@ -213,8 +213,8 @@
 				"reason": "job verb format helper"
 			},
 			"fitHistoryPage": {
-				"mark": "owned-by-slice-8",
-				"reason": "the history tail budget belongs to the chat socket"
+				"mark": "not-ported",
+				"reason": "ported as ChatFormat.FitHistoryPage; the history transcripts and the Sockets tests hold its rows"
 			},
 			"formatDurationMs": {
 				"mark": "owned-by-slice-20",
@@ -229,8 +229,8 @@
 				"reason": "job verb format helper"
 			},
 			"historyItemCost": {
-				"mark": "owned-by-slice-8",
-				"reason": "the history tail budget belongs to the chat socket"
+				"mark": "not-ported",
+				"reason": "ported as ChatFormat.HistoryItemCost; the history transcripts and the Sockets tests hold its rows"
 			},
 			"isLinkFrame": {
 				"mark": "validator"

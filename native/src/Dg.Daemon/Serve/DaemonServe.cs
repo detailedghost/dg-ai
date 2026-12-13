@@ -182,10 +182,12 @@ public static class DaemonServe
         var time = TimeProvider.System;
         var control = new ServeControl();
         var bridge = new HttpBridge();
+        var sends = new SendFrameInterpreter();
         var interpreters = InterpreterRegistry.Create(
-            new InterpreterContext(time, logger, paths.PidPath, paths.SessionsDir, bridge, new SendFrameInterpreter(), control, store)
+            new InterpreterContext(time, logger, paths.PidPath, paths.SessionsDir, bridge, sends, control, store)
             {
                 ActiveDaemonPath = ActiveDaemonPathFor(options),
+                ConfigPath = paths.DaemonConfigPath,
             }
         );
         var initial = DaemonState.Start(identity) with
@@ -194,6 +196,7 @@ public static class DaemonServe
         };
         var runtime = new DaemonRuntime(initial, RootReducer.Reduce, interpreters, time, logger, new FactSources(paths));
         bridge.Attach(runtime);
+        bridge.AttachSockets(sends, identity.Port);
         using var hostStop = new CancellationTokenSource();
         control.Attach(runtime, hostStop);
         using var signals = (options.Signals ?? new PosixShutdownSignals()).Subscribe(name =>

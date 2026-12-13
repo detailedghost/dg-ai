@@ -15,7 +15,6 @@ public sealed class ReservedRoutesTests
     [Theory]
     [InlineData("GET", "/secret-intake")]
     [InlineData("POST", "/secret-intake")]
-    [InlineData("GET", "/ws")]
     [InlineData("GET", "/cli")]
     [InlineData("POST", "/assets")]
     [InlineData("GET", "/assets/abc")]

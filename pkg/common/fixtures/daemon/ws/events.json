@@ -1,0 +1,340 @@
+{
+	"scenarios": [
+		{
+			"name": "session-closed-sigterm",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "Q",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "sigterm"
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-closed"
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				},
+				{
+					"op": "expectNone",
+					"socket": "Q"
+				}
+			]
+		},
+		{
+			"name": "session-closed-other-reason",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "session-close",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-closed"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-closed"
+					}
+				}
+			]
+		},
+		{
+			"name": "session-list-on-change",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "Q",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "link-ready"
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@/b\"}"
+					},
+					"bindSession": "B",
+					"expect": {
+						"status": 200,
+						"json": {
+							"port": "@@port@@",
+							"sessionId": "@@id:B@@",
+							"token": "@@token:B@@",
+							"agentIdentity": "agent",
+							"friendlyName": "@@friendly-name:B@@",
+							"extensionLinked": false
+						},
+						"nosniff": true
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:B@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							},
+							{
+								"sessionId": "@@id:B@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:B@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "Q"
+				}
+			]
+		}
+	]
+}

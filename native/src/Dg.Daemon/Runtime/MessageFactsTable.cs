@@ -2,6 +2,7 @@ using Dg.Core.Redact;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
 using Dg.Daemon.Sessions;
+using Dg.Daemon.Sockets;
 using Dg.Daemon.State;
 using Dg.Daemon.Store;
 
@@ -23,10 +24,29 @@ public static class MessageFactsTable
                     Random = route.NeedsRandom ? sources?.NewRandomBlock() : null,
                 };
                 break;
+            case SocketFrameReceived or SessionCreated:
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin };
+                break;
+            case SessionClosed:
+                facts = facts with { PinnedOrigin = TryPinnedOrigin(sources, logger) };
+                break;
             case HttpBodyRead or CwdResolved or SessionsLoaded:
                 facts = facts with { Random = sources?.NewRandomBlock() };
                 break;
         }
         return facts;
+    }
+
+    private static string? TryPinnedOrigin(FactSources? sources, DaemonLogger logger)
+    {
+        try
+        {
+            return sources?.PinnedOrigin;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            logger.Warn($"pinned origin unreadable while closing a session: {ex.Message.ReplaceLineEndings(" ")}");
+            return null;
+        }
     }
 }

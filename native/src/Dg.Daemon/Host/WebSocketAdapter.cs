@@ -1,28 +1,34 @@
 using System.Buffers;
 using System.Net.WebSockets;
 using System.Text;
+using Dg.Daemon.Sockets;
+using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Host;
 
 internal sealed class WebSocketAdapter(WebSocket socket) : IDaemonSocket
 {
     private const int ChunkSize = 4096;
-    private const int MaxMessageBytes = 1024 * 1024;
+    private const int MaxMessageBytes = ChatFormat.MaxPayloadBytes + SocketLimits.PayloadHeadroomBytes;
     private const int RetainedBytes = 64 * 1024;
-    private const int MessageTooBig = 1009;
 
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private ArrayBufferWriter<byte> _message = new(ChunkSize);
 
+    public int LastMessageBytes { get; private set; } = -1;
+
     internal int ReceiveCapacity => _message.Capacity;
 
-    public async ValueTask SendTextAsync(string text, CancellationToken ct)
+    public async ValueTask SendTextAsync(string text, CancellationToken ct) =>
+        await SendBytesAsync(Encoding.UTF8.GetBytes(text), ct).ConfigureAwait(false);
+
+    public async ValueTask SendBytesAsync(ReadOnlyMemory<byte> utf8, CancellationToken ct)
     {
         await _sendGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
-                await socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct).ConfigureAwait(false);
+                await socket.SendAsync(utf8, WebSocketMessageType.Text, true, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -63,16 +69,15 @@ internal sealed class WebSocketAdapter(WebSocket socket) : IDaemonSocket
                 if (_message.WrittenCount > MaxMessageBytes)
                 {
                     Release();
-                    await CloseAsync(MessageTooBig, "message too big", ct).ConfigureAwait(false);
+                    socket.Abort();
                     return null;
                 }
                 if (!result.EndOfMessage)
                     continue;
-                var text =
-                    result.MessageType == WebSocketMessageType.Text ? Encoding.UTF8.GetString(_message.WrittenSpan) : null;
+                LastMessageBytes = _message.WrittenCount;
+                var text = Encoding.UTF8.GetString(_message.WrittenSpan);
                 Release();
-                if (text is not null)
-                    return text;
+                return text;
             }
         }
         catch (WebSocketException)

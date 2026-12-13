@@ -1,0 +1,10 @@
+{
+	"validator": "connect-handshake",
+	"frame": {
+		"type": "connect",
+		"sessionId": "session-1",
+		"token": "token-1",
+		"protocolVersion": 1,
+		"extensionVersion": "1.2.3"
+	}
+}

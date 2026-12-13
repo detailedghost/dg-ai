@@ -3,6 +3,7 @@ using Dg.Daemon.Http;
 using Dg.Daemon.Log;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Sessions;
+using Dg.Daemon.Sockets;
 using Dg.Daemon.Store;
 
 namespace Dg.Daemon.Runtime;
@@ -19,6 +20,8 @@ public sealed record InterpreterContext(
 )
 {
     public string? ActiveDaemonPath { get; init; }
+
+    public string? ConfigPath { get; init; }
 }
 
 public static class InterpreterRegistry
@@ -33,5 +36,6 @@ public static class InterpreterRegistry
             new ActiveDaemonInterpreter(context.ActiveDaemonPath, context.Time),
             context.Store,
             new SessionsInterpreter(context.SessionsDir),
+            new SocketsInterpreter(context.ConfigPath ?? ""),
         ];
 }

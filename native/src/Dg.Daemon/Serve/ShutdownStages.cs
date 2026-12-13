@@ -18,6 +18,8 @@ public static class ShutdownStages
                 [new CancelTimer(SessionsReducer.SweepKey), new Raise(new ShutdownStageDone(stage))],
             ShutdownStage.CloseSessions when state.Sessions.ActiveCount > 0 =>
                 [new Raise(new CloseAllSessions(CloseReason.DaemonShutdown))],
+            ShutdownStage.CloseSessions when state.Sockets.Awaited.Count > 0 =>
+                [new Raise(new ShutdownStageDone(stage))],
             ShutdownStage.RemoveActiveDaemon => [new RemoveActiveDaemon(state.Identity.InstanceId)],
             ShutdownStage.RemovePidFile => [new RemoveOwnPidFile(state.Identity.InstanceId)],
             ShutdownStage.CloseStores => [new CloseStores()],

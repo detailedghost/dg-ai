@@ -10,7 +10,14 @@ public sealed record StartTimer(string Key, TimeSpan Due) : IDaemonEffect;
 
 public sealed record CancelTimer(string Key) : IDaemonEffect;
 
-public sealed record SendFrame(long SocketId, string Text) : IDaemonEffect;
+public sealed record SendFrame(long SocketId, ReadOnlyMemory<byte> Payload) : IDaemonEffect
+{
+    public long? CompletionKey { get; init; }
+}
+
+public sealed record SendCompleted(long Key) : IDaemonMessage;
+
+public sealed record CloseSocket(long SocketId, int Code, string Reason) : IDaemonEffect;
 
 public enum DaemonLogLevel
 {

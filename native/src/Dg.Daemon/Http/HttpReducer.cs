@@ -4,6 +4,7 @@ using Dg.Daemon.Host;
 using Dg.Daemon.Pages;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Sessions;
+using Dg.Daemon.Sockets;
 using Dg.Daemon.State;
 using Dg.Daemon.Wire;
 
@@ -15,7 +16,7 @@ public static class HttpReducer
     private const string ExchangeKey = "exchange";
 
     public static bool Handles(IDaemonMessage message) =>
-        message is HttpRequestReceived or HttpClientAborted or HttpBodyRead or EffectFailed;
+        message is HttpRequestReceived or HttpClientAborted or HttpBodyRead or UpgradePinned or EffectFailed;
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
         message switch
@@ -23,7 +24,12 @@ public static class HttpReducer
             HttpRequestReceived received => Route(state, received.RequestId, received.Head, facts, HttpRoutes.Table),
             HttpClientAborted aborted => Abandon(state, aborted.RequestId),
             HttpBodyRead read => BodyArrived(state, read, facts),
+            UpgradePinned pinned => new ReduceResult(state, [UpgradeResponse(pinned.RequestId, pinned.CanUpgrade)]),
             EffectFailed { Effect: ReadBody failed } => Failed(state, failed.RequestId),
+            EffectFailed { Effect: PinOriginForUpgrade failed } => new ReduceResult(
+                state,
+                [new Respond(failed.RequestId, DaemonResponse.InternalError)]
+            ),
             EffectFailed => new ReduceResult(state, []),
             _ => throw new InvalidOperationException($"unhandled message {message.GetType().Name}"),
         };
@@ -51,6 +57,7 @@ public static class HttpReducer
             RouteId.ChatExchange => RouteExchange(state, requestId, head, facts, route),
             RouteId.SessionsClear => RouteClear(state, requestId, head, facts),
             RouteId.SessionsLocal => RouteLocal(state, requestId, head, facts),
+            RouteId.WsUpgrade => RouteWs(state, requestId, head, facts),
             _ when route.BodyCap is { } cap => AwaitBody(state, requestId, route, head, cap),
             RouteId.Status => Answer(state, requestId, HttpBodies.Status(state.Identity, facts, state.Sessions.ActiveCount)),
             RouteId.Page => Answer(state, requestId, LocalPages.Answer(head.Path, state.Identity.Port) ?? HttpAnswers.NotFound),
@@ -196,6 +203,20 @@ public static class HttpReducer
             projected.Status == 404 ? HttpAnswers.Refuse(404, "refused") : HttpBodies.LocalSessionList(projected.Sessions)
         );
     }
+
+    private static ReduceResult RouteWs(DaemonState state, long requestId, DaemonRequest head, MessageFacts facts)
+    {
+        var decision = WsUpgrade.Decide(head, facts, state.Identity.Port, state.Sessions);
+        if (decision.Refusal is { } refusal)
+            return Answer(state, requestId, refusal);
+        var canUpgrade = WsUpgrade.CanUpgrade(head);
+        return decision.PinOrigin is { } origin
+            ? new ReduceResult(state, [new PinOriginForUpgrade(requestId, origin, canUpgrade)])
+            : new ReduceResult(state, [UpgradeResponse(requestId, canUpgrade)]);
+    }
+
+    private static Respond UpgradeResponse(long requestId, bool canUpgrade) =>
+        new(requestId, canUpgrade ? DaemonResponse.Upgrade() : DaemonResponse.Text(500, "upgrade failed"));
 
     private static ReduceResult Abandon(DaemonState state, long requestId) =>
         state.Http.Pending.ContainsKey(requestId)

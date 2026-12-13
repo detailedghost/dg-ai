@@ -78,7 +78,7 @@ public sealed class WebSocketAdapterTests
     }
 
     [Fact]
-    public async Task ReceiveTextAsync_MessageAboveCap_ClosesWith1009()
+    public async Task ReceiveTextAsync_MessageAboveCap_AbortsTheConnectionWithNoCloseFrame()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var (server, client) = await PairAsync(cts.Token);
@@ -89,11 +89,9 @@ public sealed class WebSocketAdapterTests
         _ = client.SendAsync(new byte[2 * 1024 * 1024], WebSocketMessageType.Text, true, cts.Token);
         var frame = await adapter.ReceiveTextAsync(cts.Token);
         var closeBuffer = new byte[64];
-        var closed = await client.ReceiveAsync(closeBuffer, cts.Token);
 
         Assert.Null(frame);
-        Assert.Equal(WebSocketMessageType.Close, closed.MessageType);
-        Assert.Equal(WebSocketCloseStatus.MessageTooBig, closed.CloseStatus);
+        await Assert.ThrowsAsync<WebSocketException>(async () => await client.ReceiveAsync(closeBuffer, cts.Token));
     }
 
     [Fact]
@@ -129,6 +127,62 @@ public sealed class WebSocketAdapterTests
 
         Assert.True(adapter.ReceiveCapacity > initial);
         Assert.True(adapter.ReceiveCapacity <= 64 * 1024);
+    }
+
+    [Fact]
+    public async Task ReceiveTextAsync_BinaryMessage_ReturnsItsUtf8TextLikeATextMessage()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var (server, client) = await PairAsync(cts.Token);
+        using var serverSocket = server;
+        using var clientSocket = client;
+        var adapter = new WebSocketAdapter(server);
+        const string json = "{\"type\":\"keepalive\"}";
+
+        await client.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Binary, true, cts.Token);
+        var binary = await adapter.ReceiveTextAsync(cts.Token);
+        await client.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, cts.Token);
+        var text = await adapter.ReceiveTextAsync(cts.Token);
+
+        Assert.Equal(json, binary);
+        Assert.Equal(text, binary);
+    }
+
+    [Fact]
+    public async Task ReceiveTextAsync_MalformedBinaryMessage_ReachesTheSocketsReducerAsAnInvalidFrame()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var (server, client) = await PairAsync(cts.Token);
+        using var serverSocket = server;
+        using var clientSocket = client;
+        var adapter = new WebSocketAdapter(server);
+        using var rig = new SocketRig();
+        var id = rig.Open();
+
+        await client.SendAsync(new byte[] { 0xFF, 0xFE, 0x00, 0x7B }, WebSocketMessageType.Binary, true, cts.Token);
+        var text = await adapter.ReceiveTextAsync(cts.Token);
+        rig.Raw(id, text!);
+
+        Assert.NotNull(text);
+        Assert.Equal(1, rig.State.Sockets.Get(id)!.InvalidFrames);
+    }
+
+    [Fact]
+    public async Task LastMessageBytes_InvalidUtf8BinaryMessage_ReportsTheWireSizeNotTheDecodedSize()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var (server, client) = await PairAsync(cts.Token);
+        using var serverSocket = server;
+        using var clientSocket = client;
+        var adapter = new WebSocketAdapter(server);
+        var invalid = new byte[100];
+        Array.Fill(invalid, (byte)0xFF);
+
+        await client.SendAsync(invalid, WebSocketMessageType.Binary, true, cts.Token);
+        var text = await adapter.ReceiveTextAsync(cts.Token);
+
+        Assert.Equal(100, adapter.LastMessageBytes);
+        Assert.Equal(300, Encoding.UTF8.GetByteCount(text!));
     }
 
     private static async Task<(WebSocket Server, WebSocket Client)> PairAsync(CancellationToken ct)

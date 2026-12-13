@@ -49,7 +49,12 @@ public static class ServeReducer
     private static ReduceResult Unchanged(DaemonState state) => new(state, []);
 
     private static ReduceResult Leave(DaemonState state, ShutdownStage done) =>
-        state.Shutdown.Stage == done && done != ShutdownStage.Exit ? Enter(state, done + 1) : Unchanged(state);
+        state.Shutdown.Stage == done && done != ShutdownStage.Exit && !AwaitsSends(state, done)
+            ? Enter(state, done + 1)
+            : Unchanged(state);
+
+    private static bool AwaitsSends(DaemonState state, ShutdownStage done) =>
+        done == ShutdownStage.CloseSessions && state.Sockets.Awaited.Count > 0;
 
     private static ReduceResult Enter(DaemonState state, ShutdownStage from)
     {

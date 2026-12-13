@@ -34,16 +34,21 @@ public sealed class SendFrameQueueTests : IDisposable
                 _sent.Add(text);
         }
 
+        public ValueTask SendBytesAsync(ReadOnlyMemory<byte> utf8, CancellationToken ct) =>
+            SendTextAsync(System.Text.Encoding.UTF8.GetString(utf8.Span), ct);
+
         public ValueTask CloseAsync(int code, string reason, CancellationToken ct) => ValueTask.CompletedTask;
 
         public ValueTask<string?> ReceiveTextAsync(CancellationToken ct) => ValueTask.FromResult<string?>(null);
     }
 
+    private static SendFrame Frame(long socketId, string text) => new(socketId, System.Text.Encoding.UTF8.GetBytes(text));
+
     private static ReduceResult EmitFrames(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
         message is Step
             ? new ReduceResult(
                 state,
-                [new SendFrame(2, "x1"), new SendFrame(1, "a"), new SendFrame(2, "x2"), new SendFrame(1, "b"), new SendFrame(1, "c")]
+                [Frame(2, "x1"), Frame(1, "a"), Frame(2, "x2"), Frame(1, "b"), Frame(1, "c")]
             )
             : new ReduceResult(state, []);
 

@@ -31,6 +31,8 @@ internal sealed class SessionRig : ITurnPorts
 
     public string Loopback => TestStates.Loopback(Port);
 
+    public string LocalOrigin => $"http://{Loopback}";
+
     public DateTimeOffset Now { get; set; } = TestStates.Epoch;
 
     public string? PinnedOrigin { get; set; }
@@ -44,6 +46,10 @@ internal sealed class SessionRig : ITurnPorts
     public RandomBlock? Fixed { get; set; }
 
     public long WalPages { get; set; }
+
+    public IEffectInterpreter? Store { get; set; }
+
+    public Func<IDaemonEffect, bool> Fail { get; set; } = static _ => false;
 
     public ArchivePruneCounts ArchivePruned { get; set; } = new(0, 0);
 
@@ -166,15 +172,24 @@ internal sealed class SessionRig : ITurnPorts
         var token = new byte[32];
         var code = new byte[24];
         for (var i = 0; i < id.Length; i++)
-            id[i] = (byte)((seed * 7) + i);
+            id[i] = Mixed(seed, i, 7);
         for (var i = 0; i < token.Length; i++)
-            token[i] = (byte)((seed * 13) + i + 100);
+            token[i] = Mixed(seed, i, 13);
         for (var i = 0; i < code.Length; i++)
-            code[i] = (byte)((seed * 11) + i + 50);
+            code[i] = Mixed(seed, i, 11);
         var draws = new double[40];
         for (var i = 0; i < draws.Length; i++)
             draws[i] = ((seed * 0.013) + (i * 0.021)) % 1.0;
         return new RandomBlock(id, token, code, draws);
+    }
+
+    private static byte Mixed(long seed, int index, int salt)
+    {
+        var x = ((ulong)seed * 0x9E3779B97F4A7C15UL) ^ ((ulong)(index + 1) * 0xBF58476D1CE4E5B9UL) ^ (ulong)salt;
+        x ^= x >> 31;
+        x *= 0x94D049BB133111EBUL;
+        x ^= x >> 29;
+        return (byte)x;
     }
 
     MessageFacts ITurnPorts.FactsFor(IDaemonMessage message)
@@ -190,6 +205,9 @@ internal sealed class SessionRig : ITurnPorts
     IDaemonMessage? ITurnPorts.Execute(IDaemonEffect effect) =>
         effect switch
         {
+            _ when Fail(effect) => throw new InvalidOperationException("effect failed"),
+            _ when Store is { } store && store.Handles(effect) => store.Run(effect, new NullPoster()),
+            PinOriginForUpgrade pin => new UpgradePinned(pin.RequestId, pin.CanUpgrade),
             ResolveCwd resolve => new CwdResolved(resolve.RequestId, Resolve(resolve.Cwd)),
             IStoreEffect store when FailStore(store) => throw new InvalidOperationException("disk is full"),
             WalPageCount wal => new CountResult(wal, WalPages),

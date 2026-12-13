@@ -1,6 +1,7 @@
 using Dg.Daemon.Host;
 using Dg.Daemon.Http;
 using Dg.Daemon.Sessions;
+using Dg.Daemon.Sockets;
 using Dg.Daemon.State;
 
 namespace Dg.Daemon.Runtime;
@@ -97,6 +98,8 @@ public sealed class TurnEngine(DaemonState initial, Reducer reduce, ITurnPorts p
     private void Fail(IDaemonMessage message, Exception failure, int depth)
     {
         ports.Log(DaemonLogLevel.Error, $"reducer failed for {message.GetType().Name}: {OneLine(failure.Message)}");
+        if (SocketOf(message) is { } socketId)
+            Apply(new CloseSocket(socketId, SocketLimits.InternalErrorCloseCode, SocketLimits.InternalErrorReason), depth);
         AnswerRequest(RequestIdOf(message), depth);
     }
 
@@ -108,6 +111,14 @@ public sealed class TurnEngine(DaemonState initial, Reducer reduce, ITurnPorts p
         if (_state.Http.Pending.ContainsKey(requestId))
             Step(new HttpClientAborted(requestId), depth + 1);
     }
+
+    private static long? SocketOf(IDaemonMessage message) =>
+        message switch
+        {
+            SocketFrameReceived received => received.SocketId,
+            HandshakeReceived handshake => handshake.SocketId,
+            _ => null,
+        };
 
     private static long RequestIdOf(IDaemonMessage message) =>
         message switch

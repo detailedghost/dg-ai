@@ -26,8 +26,9 @@ internal static class ServeSessions
         return dir;
     }
 
-    public static ServeRun NewRun(Action<Dictionary<string, string?>>? tweak = null, bool start = true) =>
+    public static ServeRun NewRun(Action<Dictionary<string, string?>>? tweak = null, bool start = true, IHttpHost? host = null) =>
         new(
+            host: host,
             start: start,
             tweak: env =>
             {

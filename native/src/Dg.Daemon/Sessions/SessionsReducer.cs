@@ -32,6 +32,7 @@ public static class SessionsReducer
                 or SweepTick
                 or SessionClosed
                 or SessionsChanged
+                or ActivityNoted
                 or AgentGone
                 or StoreAcked
                 or CountResult
@@ -58,6 +59,7 @@ public static class SessionsReducer
             SweepTick => Sweep(state, facts),
             SessionClosed closed => Log(state, $"session {closed.SessionId} closed ({CloseReasons.Wire(closed.Reason)})"),
             SessionsChanged => NoteActivity(state, facts),
+            ActivityNoted => NoteActivity(state, facts),
             AgentGone => Unchanged(state),
             StoreAcked { Effect: SaveSession save } => Saved(state, save),
             StoreAcked => Unchanged(state),
@@ -125,24 +127,37 @@ public static class SessionsReducer
             return Unchanged(state);
         if (resolved.Resolved is not { } cwd)
             return Refused(state, pending, start);
+        var (sessions, record) = Mint(state.Sessions, cwd, start.AgentIdentity, start.Workset, start.Role, facts);
+        var tracked = pending with { Start = start with { SessionId = record.SessionId } };
+        return new ReduceResult(
+            state with { Sessions = sessions, Http = state.Http.With(tracked) },
+            [new SaveSession(ToPersisted(record))]
+        );
+    }
+
+    public static (SessionsState Sessions, SessionRecord Record) Mint(
+        SessionsState sessions,
+        string cwd,
+        string agentIdentity,
+        string? workset,
+        string role,
+        MessageFacts facts
+    )
+    {
         var random = facts.Random ?? throw new InvalidOperationException("the message carries no random block");
         var record = new SessionRecord
         {
             SessionId = SessionIds.UuidFrom(random.IdBytes.Span),
             Token = SessionIds.TokenFrom(random.TokenBytes.Span),
             Cwd = cwd,
-            AgentIdentity = start.AgentIdentity,
-            FriendlyName = FriendlyNames.Generate(state.Sessions.ActiveNames(), random.NameDraws),
-            Workset = start.Workset,
-            Role = start.Role,
+            AgentIdentity = agentIdentity,
+            FriendlyName = FriendlyNames.Generate(sessions.ActiveNames(), random.NameDraws),
+            Workset = workset,
+            Role = role,
             CreatedAt = facts.NowMs,
             LastActivityAt = facts.NowMs,
         };
-        var tracked = pending with { Start = start with { SessionId = record.SessionId } };
-        return new ReduceResult(
-            state with { Sessions = state.Sessions.Put(record), Http = state.Http.With(tracked) },
-            [new SaveSession(ToPersisted(record))]
-        );
+        return (sessions.Put(record), record);
     }
 
     private static ReduceResult Refused(DaemonState state, PendingRequest pending, PendingStart start) =>
@@ -157,10 +172,7 @@ public static class SessionsReducer
             return Unchanged(state);
         return new ReduceResult(
             state with { Http = state.Http.Without(pending.RequestId) },
-            [
-                new Raise(new SessionsChanged(record.SessionId)),
-                new Respond(pending.RequestId, HttpBodies.Started(record, state.Identity.Port)),
-            ]
+            [new Raise(new SessionsChanged(record.SessionId)), new Raise(new SessionCreated(record.SessionId, pending.RequestId))]
         );
     }
 

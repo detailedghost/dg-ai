@@ -1,0 +1,331 @@
+{
+	"scenarios": [
+		{
+			"name": "link-ready-extension-peer",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				},
+				{
+					"name": "B",
+					"cwd": "@@cwd@@/b"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "link-ready"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "session-adopt",
+						"bootstrap": {
+							"port": "@@port@@",
+							"sessionId": "@@id:A@@",
+							"token": "@@token:A@@",
+							"agentIdentity": "agent",
+							"friendlyName": "@@friendly-name:A@@",
+							"daemonId": "@@daemon-id@@",
+							"groupKey": "@@group-key:A@@",
+							"groupLabel": "@@group-label:A@@"
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "session-adopt",
+						"bootstrap": {
+							"port": "@@port@@",
+							"sessionId": "@@id:B@@",
+							"token": "@@token:B@@",
+							"agentIdentity": "agent",
+							"friendlyName": "@@friendly-name:B@@",
+							"daemonId": "@@daemon-id@@",
+							"groupKey": "@@group-key:B@@",
+							"groupLabel": "@@group-label:B@@"
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "link-ping"
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "link-ready-page-and-stale-pin",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "link-ready"
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "P"
+				},
+				{
+					"op": "config",
+					"set": {
+						"pinnedOrigin": "moz-extension://elsewhere"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "link-ready"
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "link-ping"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "link-ping"
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "P"
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "frame-before-link-ready",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "user-message",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"messageId": "m1",
+						"body": "hello"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "session @@id:A@@ is not authorized for this frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "link-ready"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "session-adopt",
+						"bootstrap": {
+							"port": "@@port@@",
+							"sessionId": "@@id:A@@",
+							"token": "@@token:A@@",
+							"agentIdentity": "agent",
+							"friendlyName": "@@friendly-name:A@@",
+							"daemonId": "@@daemon-id@@",
+							"groupKey": "@@group-key:A@@",
+							"groupLabel": "@@group-label:A@@"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "session-adopt-on-start",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "link-ready"
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@/b\"}"
+					},
+					"bindSession": "B",
+					"expect": {
+						"status": 200,
+						"json": {
+							"port": "@@port@@",
+							"sessionId": "@@id:B@@",
+							"token": "@@token:B@@",
+							"agentIdentity": "agent",
+							"friendlyName": "@@friendly-name:B@@",
+							"extensionLinked": true
+						},
+						"nosniff": true
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "session-adopt",
+						"bootstrap": {
+							"port": "@@port@@",
+							"sessionId": "@@id:B@@",
+							"token": "@@token:B@@",
+							"agentIdentity": "agent",
+							"friendlyName": "@@friendly-name:B@@",
+							"daemonId": "@@daemon-id@@",
+							"groupKey": "@@group-key:B@@",
+							"groupLabel": "@@group-label:B@@"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "start-extension-linked-false",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "http",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@/b\"}"
+					},
+					"bindSession": "B",
+					"expect": {
+						"status": 200,
+						"json": {
+							"port": "@@port@@",
+							"sessionId": "@@id:B@@",
+							"token": "@@token:B@@",
+							"agentIdentity": "agent",
+							"friendlyName": "@@friendly-name:B@@",
+							"extensionLinked": false
+						},
+						"nosniff": true
+					}
+				}
+			]
+		}
+	]
+}

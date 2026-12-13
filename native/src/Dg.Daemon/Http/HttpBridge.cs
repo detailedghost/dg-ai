@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
+using System.Text;
 using Dg.Daemon.Host;
 using Dg.Daemon.Runtime;
+using Dg.Daemon.Sockets;
+using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Http;
 
@@ -11,7 +14,10 @@ public sealed class HttpBridge(TimeProvider? time = null) : IDaemonHandler
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<long, Exchange> _open = new();
     private IMessagePoster? _poster;
+    private SendFrameInterpreter? _sends;
+    private int _port;
     private long _lastId;
+    private long _lastSocketId;
 
     public void Attach(IMessagePoster poster)
     {
@@ -53,8 +59,39 @@ public sealed class HttpBridge(TimeProvider? time = null) : IDaemonHandler
         }
     }
 
-    public ValueTask OnSocketAsync(DaemonRequest request, IDaemonSocket socket, CancellationToken ct) =>
-        ValueTask.CompletedTask;
+    public void AttachSockets(SendFrameInterpreter sends, int port)
+    {
+        ArgumentNullException.ThrowIfNull(sends);
+        _sends = sends;
+        _port = port;
+    }
+
+    public async ValueTask OnSocketAsync(DaemonRequest request, IDaemonSocket socket, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(socket);
+        if (_poster is not { } poster || _sends is not { } sends)
+            return;
+        var id = Interlocked.Increment(ref _lastSocketId);
+        var origin = request.Header("Origin");
+        var kind = request.Path == ChatFormat.CliPath ? SocketKind.Cli : SocketKind.Ws;
+        sends.Add(id, socket);
+        poster.Post(new SocketOpened(id, kind, origin, Origin.IsLocalPageOrigin(origin, _port)));
+        try
+        {
+            while (await socket.ReceiveTextAsync(ct).ConfigureAwait(false) is { } text)
+            {
+                var wire = socket.LastMessageBytes;
+                poster.Post(new SocketFrameReceived(id, Encoding.UTF8.GetBytes(text), wire >= 0 ? wire : null));
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            sends.Remove(id);
+            poster.Post(new SocketClosed(id));
+        }
+    }
 
     public bool Complete(long requestId, DaemonResponse response) =>
         _open.TryGetValue(requestId, out var exchange) && exchange.Answer.TrySetResult(response);

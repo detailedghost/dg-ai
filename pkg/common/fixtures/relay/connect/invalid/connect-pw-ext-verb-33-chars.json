@@ -1,0 +1,16 @@
+{
+	"validator": "connect-handshake",
+	"frame": {
+		"type": "connect",
+		"sessionId": "session-1",
+		"token": "token-1",
+		"protocolVersion": 1,
+		"pwExtVerbs": [
+			"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+		]
+	},
+	"then": {
+		"validator": "chat-frame",
+		"error": "chat frame.type must be one of the ratified discriminants, got connect"
+	}
+}

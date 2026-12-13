@@ -21,10 +21,13 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
     private const int InitialBodyBytes = 64 * 1024;
     private const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static readonly byte[] HeadEnd = "\r\n\r\n"u8.ToArray();
-    private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ReadDeadline = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan DrainDeadline = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan AcceptRetryDelay = TimeSpan.FromMilliseconds(50);
+
+    public static TimeSpan WebSocketIdleTimeout { get; } = TimeSpan.FromSeconds(120);
+
+    public static TimeSpan WebSocketPingInterval { get; } = TimeSpan.FromSeconds(104);
 
     private readonly ConcurrentDictionary<Task, byte> _connections = new();
     private Socket? _listener;
@@ -202,7 +205,12 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct).ConfigureAwait(false);
         using var socket = WebSocket.CreateFromStream(
             stream,
-            new WebSocketCreationOptions { IsServer = true, KeepAliveInterval = KeepAlive }
+            new WebSocketCreationOptions
+            {
+                IsServer = true,
+                KeepAliveInterval = WebSocketPingInterval,
+                KeepAliveTimeout = WebSocketIdleTimeout - WebSocketPingInterval,
+            }
         );
         await handler.OnSocketAsync(request, new WebSocketAdapter(socket), ct).ConfigureAwait(false);
     }

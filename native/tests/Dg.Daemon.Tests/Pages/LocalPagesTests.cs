@@ -155,7 +155,6 @@ public sealed class LocalPagesTests
     [InlineData("GET", "/nope")]
     [InlineData("POST", "/chat")]
     [InlineData("GET", "/pair")]
-    [InlineData("GET", "/ws")]
     public async Task Serve_NotFoundOnTheRealSocket_CarriesNoHardeningHeaderAndTheBareText(string method, string path)
     {
         await using var run = ServeSessions.NewRun();

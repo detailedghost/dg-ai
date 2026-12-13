@@ -5,10 +5,12 @@
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
 		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
 		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
+		"pkg/dg-daemon/__tests__/native/ws-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
 		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
 		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
+		"pkg/dg-daemon/__tests__/server/session-friendly-name.spec.ts",
 		"pkg/dg-daemon/__tests__/store/claim-recovery.spec.ts",
 		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
 	],
@@ -261,6 +263,11 @@
 			"reason": "needs the daemon job tick"
 		},
 		{
+			"path": "pkg/dg-daemon/__tests__/native/ws-fixtures.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "records the transcripts from the Bun daemon and checks them against disk; the native replay is native/ws-native-replay.spec.ts and WsTranscriptReplayTests"
+		},
+		{
 			"path": "pkg/dg-daemon/__tests__/prestart.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "injects Bun seams (platform, backends, warn) into runPrestart; the native proof is DaemonPrestartTests"
@@ -423,14 +430,8 @@
 		{
 			"path": "pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
 			"kind": "pending-slice",
-			"slice": 8,
-			"reason": "needs the /ws connection handshake and the session list frame"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/session-friendly-name.spec.ts",
-			"kind": "pending-slice",
-			"slice": 8,
-			"reason": "needs the /ws session list frame"
+			"slice": 9,
+			"reason": "opens the /cli socket and runs daemon commands"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/single-instance.spec.ts",
@@ -469,8 +470,8 @@
 		{
 			"path": "pkg/dg-daemon/__tests__/session/frame-security.spec.ts",
 			"kind": "pending-slice",
-			"slice": 8,
-			"reason": "needs /ws frame handling"
+			"slice": 9,
+			"reason": "opens the /cli socket for the recv timeout cases"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/session/idle-ttl.spec.ts",

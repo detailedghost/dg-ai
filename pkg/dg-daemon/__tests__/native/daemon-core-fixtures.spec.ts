@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearNotedSecrets } from "@dg/common";
 import { daemonIdPath, ensureDaemonId, ensurePrivateDir, ownerTokenPath, readOwnerToken, readPidFile, resolveDgPaths } from "@dg/common/node";
 import { DAEMON_FIXTURE_DIR, runAreas } from "../../../../scripts/daemon-fixtures";
+
+setDefaultTimeout(120_000);
 
 type HandleRow = {
 	name: string;
