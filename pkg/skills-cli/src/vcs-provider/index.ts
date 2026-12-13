@@ -189,6 +189,13 @@ async function cmdRetargetPr(args: string[]): Promise<number> {
 	return EXIT.OK;
 }
 
+async function cmdReadyPr(args: string[]): Promise<number> {
+	const number = requireNumberArg(args, "ready-pr");
+	const provider = await getProvider();
+	await provider.markReady({ number });
+	return EXIT.OK;
+}
+
 async function cmdMergeState(args: string[]): Promise<number> {
 	const number = requireNumberArg(args, "merge-state");
 	const provider = await getProvider();
@@ -288,6 +295,11 @@ export const commandSpec = {
 			description: "Move a pull request or merge request to another base branch; requires --base <branch>",
 			args: ["number"],
 			run: cmdRetargetPr,
+		},
+		"ready-pr": {
+			description: "Take a draft pull request or merge request out of draft",
+			args: ["number"],
+			run: cmdReadyPr,
 		},
 		"merge-state": {
 			description: "GitLab only: print the MR state, merge status, approvals and project merge settings as JSON",

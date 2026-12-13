@@ -1912,3 +1912,31 @@ describe("vcs-provider-cli GitLab-only land verbs — against a GitHub-origin re
 		expect(readCalls(log)).toEqual([]);
 	});
 });
+
+describe("vcs-provider-cli ready-pr", () => {
+	test("marks a GitLab MR ready", () => {
+		const { path: log, env: logEnv } = callLogPath();
+		const glabBin = fakeBin("glab", shScript(""));
+
+		const { exitCode } = runCli(["ready-pr", "8"], {
+			cwd: makeGitRepoWithOrigin("https://gitlab.com/acme/widgets.git"),
+			env: { GLAB_BIN: glabBin, ...logEnv },
+		});
+
+		expect(exitCode).toBe(0);
+		expect(readCalls(log).join("\n")).toContain("mr update 8 --ready");
+	});
+
+	test("marks a GitHub PR ready", () => {
+		const { path: log, env: logEnv } = callLogPath();
+		const ghBin = fakeBin("gh", shScript(""));
+
+		const { exitCode } = runCli(["ready-pr", "8"], {
+			cwd: makeGitRepoWithOrigin("https://github.com/acme/widgets.git"),
+			env: { GH_BIN: ghBin, ...logEnv },
+		});
+
+		expect(exitCode).toBe(0);
+		expect(readCalls(log).join("\n")).toContain("pr ready 8");
+	});
+});

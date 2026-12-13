@@ -361,6 +361,7 @@ describe("dg-skills CLI", () => {
 			"merge-state",
 			"pipeline-status",
 			"merge-pr",
+			"ready-pr",
 		]) {
 			expect(out).toContain(command);
 		}

@@ -398,6 +398,7 @@ export interface MergeState {
 	detailedMergeStatus: string;
 	hasConflicts: boolean;
 	autoMerge: boolean;
+	inMergeTrain: boolean;
 	squashOnMerge: boolean;
 	/** Null when the instance has no approvals endpoint. */
 	approvals: MergeRequestApprovals | null;
@@ -454,6 +455,8 @@ export interface Provider {
 	fetchDiffSince(ref: PrRef, sha: string): Promise<string | null>;
 	/** Publishes every comment and the verdict in one review; degrades to "comment" when the provider refuses the verdict. */
 	postReview(ref: PrRef, input: PostReviewInput): Promise<PostedReview>;
+	/** Take the request out of draft. */
+	markReady(ref: PrRef): Promise<void>;
 	/** Change the target/base branch of the specified request. */
 	retargetPullRequest(ref: PrRef, newBase: string): Promise<void>;
 	/** Read the request's current body without modifying it. */

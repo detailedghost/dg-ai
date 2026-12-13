@@ -2072,3 +2072,14 @@ describe("replyToThread — thread without a root comment", () => {
 		expect((caught as ProviderError).code).toBe("INVALID_ARGUMENT");
 	});
 });
+
+describe("markReady", () => {
+	test("marks the pull request ready for review", async () => {
+		const log = callLogPath();
+		fakeGh(ghScript(""));
+
+		await createGithubProvider().markReady({ number: 12 });
+
+		expect(readCalls(log).join("\n")).toContain("pr ready 12");
+	});
+});

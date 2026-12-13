@@ -581,6 +581,10 @@
 					"description": "Move a pull request or merge request to another base branch; requires --base <branch>"
 				},
 				{
+					"name": "ready-pr",
+					"description": "Take a draft pull request or merge request out of draft"
+				},
+				{
 					"name": "merge-state",
 					"description": "GitLab only: print the MR state, merge status, approvals and project merge settings as JSON"
 				},
