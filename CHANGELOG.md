@@ -1,5 +1,12 @@
 # Changelog
 
+## v9.15.0 (2026-12-13)
+
+### Features
+
+- feat(land): land GitLab merge requests and whole stacks ([#314](https://github.com/detailedghost/dg-ai/pull/314))
+- feat(pw): list and close kept tab groups from pw --ext ([#313](https://github.com/detailedghost/dg-ai/pull/313))
+
 ## v9.14.0 (2026-12-12)
 
 ### Features
