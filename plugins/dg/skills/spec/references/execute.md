@@ -160,7 +160,7 @@ Skip this section with `--no-land`. Each skip below prints step 8d's line and th
 `Land it later: gh pr ready <number>, then /dg:land <url>.`
 
 1. **Skip when it cannot land here.** On a GitLab remote (`dg vcs-provider capabilities`
-   reports `kind` other than `github`), skip: `/dg:land` is GitHub only. Under `--bg`, skip: the
+   reports `kind` other than `github`), skip: step 2 needs `gh`. Under `--bg`, skip: the
    merge gate asks a question, and a `--bg` run asks none. When this session is a
    subagent, skip and report the URL to the caller.
 2. **Mark it ready.** `gh pr ready <number>`. The draft said that no human had read the code. The

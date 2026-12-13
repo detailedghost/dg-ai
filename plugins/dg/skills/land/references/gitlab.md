@@ -67,7 +67,7 @@ GATE: GitLab, open, not draft, not a fork, not stacked, no auto-merge, no merge 
 
 `dg vcs-provider merge-state <n>`. When `headSha` is not `sha`, stop with `land: head-moved` and re-run.
 
-First check the approvals. When `approvals.left` is more than 0, stop with `land: needs-approval: !<n> needs <left> more approval(s). Ask a reviewer.` Land never approves an MR.
+First check the approvals. When `approvals.left` is more than 0, stop with `land: needs-approval: !<n> needs <left> more approval(s). Ask a reviewer.` Land never approves an MR. When `approvals` is null, the instance has no approvals endpoint: rely on `detailedMergeStatus` below.
 
 Then read `detailedMergeStatus`:
 
