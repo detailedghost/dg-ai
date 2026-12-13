@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { installBundleShim } from "./bundle-build";
 import * as cliFixtures from "./cli-fixtures";
@@ -1679,4 +1679,221 @@ describe("compiled vcs-provider", () => {
 		expect(unresolved.stderr).toBe("");
 		expectUnresolved(JSON.parse(unresolved.stdout));
 	}, 30_000);
+});
+
+describe("vcs-provider-cli land verbs — against a GitLab-origin repo", () => {
+	const SHA = "e".repeat(40);
+
+	function gitlabRepo(): string {
+		return makeGitRepoWithOrigin("https://gitlab.com/acme/widgets.git");
+	}
+
+	test("list-prs --base narrows to MRs that target that branch", () => {
+		const repo = gitlabRepo();
+		const { path: log, env: logEnv } = callLogPath();
+		const glabBin = fakeBin(
+			"glab",
+			shScript(`
+  *"mr list"*)
+    echo '[]'
+    exit 0
+    ;;`),
+		);
+
+		const { exitCode } = runCli(["list-prs", "--base", "feature-parent"], {
+			cwd: repo,
+			env: { GLAB_BIN: glabBin, ...logEnv },
+		});
+
+		expect(exitCode).toBe(0);
+		expect(readCalls(log).join("\n")).toContain("--target-branch feature-parent");
+	});
+
+	test("merge-state prints the land gate snapshot", () => {
+		const repo = gitlabRepo();
+		const mrPath = writeJson(
+			"land-mr.json",
+			cliFixtures.glMr(5, "feature-5", { sha: SHA, detailed_merge_status: "not_approved", draft: false }),
+		);
+		const glabBin = fakeBin(
+			"glab",
+			shScript(`
+  *"/approvals"*)
+    echo '{"approvals_required":1,"approvals_left":1,"approved":false}'
+    exit 0
+    ;;
+  *"merge_requests/5"*)
+    cat "${mrPath}"
+    exit 0
+    ;;
+  "api projects/:id")
+    echo '{"merge_method":"ff","squash_option":"always"}'
+    exit 0
+    ;;`),
+		);
+
+		const { stdout, exitCode } = runCli(["merge-state", "5"], { cwd: repo, env: { GLAB_BIN: glabBin } });
+
+		expect(exitCode).toBe(0);
+		expect(JSON.parse(stdout)).toMatchObject({
+			number: 5,
+			headSha: SHA,
+			detailedMergeStatus: "not_approved",
+			approvals: { required: 1, left: 1, approved: false },
+			project: { mergeMethod: "ff", squashOption: "always" },
+		});
+	});
+
+	function pipelineGlab(statusFile: string): string {
+		return fakeBin(
+			"glab",
+			shScript(`
+  *"/pipelines"*)
+    printf '[{"id":7,"sha":"${SHA}","ref":"refs/merge-requests/5/head","status":"%s"}]' "$(cat "${statusFile}")"
+    exit 0
+    ;;
+  *"merge_requests/5"*)
+    printf '{"iid":5,"sha":"${SHA}","source_branch":"feature-5"}'
+    exit 0
+    ;;`),
+		);
+	}
+
+	test("pipeline-status without --wait reads the head pipeline once", () => {
+		const repo = gitlabRepo();
+		const statusFile = join(tmp("pipeline-status-"), "status");
+		writeFileSync(statusFile, "running");
+		const { path: log, env: logEnv } = callLogPath();
+
+		const { stdout, exitCode } = runCli(["pipeline-status", "5", "--sha", SHA], {
+			cwd: repo,
+			env: { GLAB_BIN: pipelineGlab(statusFile), ...logEnv },
+		});
+
+		expect(exitCode).toBe(0);
+		expect(JSON.parse(stdout)).toMatchObject({ state: "pending", status: "running", pipelineId: "7" });
+		expect(readCalls(log).filter((c) => c.includes("/pipelines"))).toHaveLength(1);
+	});
+
+	test("pipeline-status --wait exits 124 when the pipeline is still pending at the deadline", () => {
+		const repo = gitlabRepo();
+		const statusFile = join(tmp("pipeline-wait-"), "status");
+		writeFileSync(statusFile, "running");
+
+		const { stdout, exitCode } = runCli(["pipeline-status", "5", "--sha", SHA, "--wait", "1", "--interval", "1"], {
+			cwd: repo,
+			env: { GLAB_BIN: pipelineGlab(statusFile) },
+		});
+
+		expect(exitCode).toBe(124);
+		expect(JSON.parse(stdout).state).toBe("pending");
+	});
+
+	test("pipeline-status --wait returns as soon as the pipeline finishes", () => {
+		const repo = gitlabRepo();
+		const statusFile = join(tmp("pipeline-done-"), "status");
+		writeFileSync(statusFile, "success");
+
+		const { stdout, exitCode } = runCli(["pipeline-status", "5", "--sha", SHA, "--wait", "60", "--interval", "0"], {
+			cwd: repo,
+			env: { GLAB_BIN: pipelineGlab(statusFile) },
+		});
+
+		expect(exitCode).toBe(0);
+		expect(JSON.parse(stdout).state).toBe("pass");
+	});
+
+	test("pipeline-status requires --sha", () => {
+		const { exitCode, stderr } = runCli(["pipeline-status", "5"], { cwd: gitlabRepo() });
+
+		expect(exitCode).not.toBe(0);
+		expect(stderr).toContain("--sha requires a value");
+	});
+
+	test("merge-pr merges at the sha with squash and removes the source branch", () => {
+		const repo = gitlabRepo();
+		const { path: log, env: logEnv } = callLogPath();
+		const glabBin = fakeBin(
+			"glab",
+			shScript(`
+  *"/merge "*)
+    echo '{"state":"merged","merge_commit_sha":"m9","squash_commit_sha":"s9"}'
+    exit 0
+    ;;`),
+		);
+
+		const { stdout, exitCode } = runCli(["merge-pr", "5", "--sha", SHA, "--squash"], {
+			cwd: repo,
+			env: { GLAB_BIN: glabBin, ...logEnv },
+		});
+
+		expect(exitCode).toBe(0);
+		expect(JSON.parse(stdout)).toEqual({ merged: true, mergeCommitSha: "m9", squashCommitSha: "s9" });
+		const call = readCalls(log).join("\n");
+		expect(call).toContain(`sha=${SHA}`);
+		expect(call).toContain("squash=true");
+		expect(call).toContain("should_remove_source_branch=true");
+	});
+
+	test("merge-pr exits non-zero and prints the refusal when the head moved", () => {
+		const repo = gitlabRepo();
+		const glabBin = fakeBin(
+			"glab",
+			shScript(`
+  *"/merge "*)
+    echo "glab: 409 SHA does not match HEAD of source branch" >&2
+    exit 1
+    ;;`),
+		);
+
+		const { stdout, exitCode } = runCli(["merge-pr", "5", "--sha", SHA], { cwd: repo, env: { GLAB_BIN: glabBin } });
+
+		expect(exitCode).toBe(1);
+		expect(JSON.parse(stdout)).toMatchObject({ merged: false, reason: "head-moved" });
+	});
+
+	test("merge-pr refuses --squash with --no-squash before any provider call", () => {
+		const { path: log, env: logEnv } = callLogPath();
+		const glabBin = fakeBin("glab", shScript(""));
+
+		const { exitCode, stderr } = runCli(["merge-pr", "5", "--sha", SHA, "--squash", "--no-squash"], {
+			cwd: gitlabRepo(),
+			env: { GLAB_BIN: glabBin, ...logEnv },
+		});
+
+		expect(exitCode).not.toBe(0);
+		expect(stderr).toContain("--squash and --no-squash");
+		expect(readCalls(log)).toEqual([]);
+	});
+
+	test("retarget-pr moves the MR to the new target branch", () => {
+		const { path: log, env: logEnv } = callLogPath();
+		const glabBin = fakeBin("glab", shScript(""));
+
+		const { exitCode } = runCli(["retarget-pr", "6", "--base", "main"], {
+			cwd: gitlabRepo(),
+			env: { GLAB_BIN: glabBin, ...logEnv },
+		});
+
+		expect(exitCode).toBe(0);
+		expect(readCalls(log).join("\n")).toContain("mr update 6 --target-branch main");
+	});
+});
+
+describe("vcs-provider-cli GitLab-only land verbs — against a GitHub-origin repo", () => {
+	test.each([
+		[["merge-state", "5"]],
+		[["pipeline-status", "5", "--sha", "abc"]],
+		[["merge-pr", "5", "--sha", "abc"]],
+	])("%p refuses with the unsupported exit before any gh call", (args) => {
+		const repo = makeGitRepoWithOrigin("https://github.com/acme/widgets.git");
+		const { path: log, env: logEnv } = callLogPath();
+		const ghBin = fakeBin("gh", shScript(""));
+
+		const { exitCode, stderr } = runCli(args, { cwd: repo, env: { GH_BIN: ghBin, ...logEnv } });
+
+		expect(exitCode).toBe(4);
+		expect(stderr).toContain("not supported on this provider");
+		expect(readCalls(log)).toEqual([]);
+	});
 });

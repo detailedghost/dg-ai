@@ -1,7 +1,7 @@
 import { detectProvider } from "../provider/detect";
 import { getProvider } from "../provider";
-import type { ProviderKind } from "../provider/types";
-import { type CommandSpec, EXIT } from "../utils/legacy-command";
+import { notSupportedMessage, type ProviderKind } from "../provider/types";
+import { type CommandSpec, die, EXIT } from "../utils/legacy-command";
 
 interface DetectOutput {
 	resolved: boolean;
@@ -112,10 +112,12 @@ async function cmdListPrs(args: string[]): Promise<number> {
 	const provider = await getProvider();
 	const limit = parseLimit(args);
 	const head = optionalOption(args, "--head");
+	const base = optionalOption(args, "--base");
 	printJson(
 		await provider.listPullRequests({
 			...(limit === undefined ? {} : { limit }),
 			...(head === undefined ? {} : { head }),
+			...(base === undefined ? {} : { base }),
 		}),
 	);
 	return EXIT.OK;
@@ -169,7 +171,71 @@ async function cmdMergedPrForBranch(args: string[]): Promise<number> {
 	return EXIT.OK;
 }
 
-/** Declare the ten provider verbs; detect degrades to JSON nulls while other failures retain command error status. */
+const WAIT_TIMEOUT_EXIT = 124;
+const DEFAULT_POLL_SECONDS = 30;
+
+function secondsOption(args: string[], name: string): number | undefined {
+	const raw = rawOption(args, name);
+	if (raw === undefined) return undefined;
+	if (!/^[0-9]+$/.test(raw)) throw new Error(`${name} requires a whole number of seconds, got "${raw}"`);
+	return Number(raw);
+}
+
+async function cmdRetargetPr(args: string[]): Promise<number> {
+	const number = requireNumberArg(args, "retarget-pr");
+	const base = requireOption(args, "--base");
+	const provider = await getProvider();
+	await provider.retargetPullRequest({ number }, base);
+	return EXIT.OK;
+}
+
+async function cmdMergeState(args: string[]): Promise<number> {
+	const number = requireNumberArg(args, "merge-state");
+	const provider = await getProvider();
+	if (!provider.mergeState) die(notSupportedMessage("merge-state"), EXIT.UNSUPPORTED);
+	printJson(await provider.mergeState({ number }));
+	return EXIT.OK;
+}
+
+async function cmdPipelineStatus(args: string[]): Promise<number> {
+	const number = requireNumberArg(args, "pipeline-status");
+	const sha = requireOption(args, "--sha");
+	const wait = secondsOption(args, "--wait");
+	const interval = secondsOption(args, "--interval") ?? DEFAULT_POLL_SECONDS;
+	const provider = await getProvider();
+	if (!provider.pipelineStatus) die(notSupportedMessage("pipeline-status"), EXIT.UNSUPPORTED);
+	const deadline = Date.now() + (wait ?? 0) * 1000;
+	for (;;) {
+		const status = await provider.pipelineStatus({ number }, sha);
+		if (wait === undefined || status.state !== "pending") {
+			printJson(status);
+			return EXIT.OK;
+		}
+		if (Date.now() >= deadline) {
+			printJson(status);
+			return WAIT_TIMEOUT_EXIT;
+		}
+		await Bun.sleep(interval * 1000);
+	}
+}
+
+async function cmdMergePr(args: string[]): Promise<number> {
+	const number = requireNumberArg(args, "merge-pr");
+	const sha = requireOption(args, "--sha");
+	const squash = args.includes("--squash");
+	const noSquash = args.includes("--no-squash");
+	if (squash && noSquash) throw new Error("merge-pr takes --squash and --no-squash one at a time");
+	const provider = await getProvider();
+	if (!provider.mergeAtSha) die(notSupportedMessage("merge-pr"), EXIT.UNSUPPORTED);
+	const outcome = await provider.mergeAtSha(
+		{ number },
+		{ sha, ...(squash ? { squash: true } : noSquash ? { squash: false } : {}) },
+	);
+	printJson(outcome);
+	return outcome.merged ? EXIT.OK : EXIT.ERR;
+}
+
+/** Declare the provider verbs; detect degrades to JSON nulls while other failures retain command error status. */
 export const commandSpec = {
 	name: "vcs-provider",
 	description: "Query the detected VCS provider (GitHub or GitLab) for repo info, issues, and pull requests. Run dg vcs-provider <subcommand>.",
@@ -187,7 +253,7 @@ export const commandSpec = {
 			run: cmdAuth,
 		},
 		"list-prs": {
-			description: "List pull requests for the current repo as a bare JSON array; --limit N caps the count, --head <branch> narrows to one source branch",
+			description: "List pull requests for the current repo as a bare JSON array; --limit N caps the count, --head <branch> narrows to one source branch, --base <branch> to one target branch",
 			run: cmdListPrs,
 		},
 		"list-issues": {
@@ -217,6 +283,26 @@ export const commandSpec = {
 			description: "Print the first merged pull request for <branch>, or JSON null",
 			args: ["branch"],
 			run: cmdMergedPrForBranch,
+		},
+		"retarget-pr": {
+			description: "Move a pull request or merge request to another base branch; requires --base <branch>",
+			args: ["number"],
+			run: cmdRetargetPr,
+		},
+		"merge-state": {
+			description: "GitLab only: print the MR state, merge status, approvals and project merge settings as JSON",
+			args: ["number"],
+			run: cmdMergeState,
+		},
+		"pipeline-status": {
+			description: "GitLab only: print the MR pipeline at --sha <sha>; --wait <sec> polls every --interval <sec> (default 30) and exits 124 when still pending",
+			args: ["number"],
+			run: cmdPipelineStatus,
+		},
+		"merge-pr": {
+			description: "GitLab only: merge the MR only at --sha <sha> and remove its source branch; --squash or --no-squash overrides the MR setting; never auto-merges",
+			args: ["number"],
+			run: cmdMergePr,
 		},
 	},
 } satisfies CommandSpec;

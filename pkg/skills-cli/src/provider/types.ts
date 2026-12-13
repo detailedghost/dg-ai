@@ -312,6 +312,7 @@ export interface ListPullRequestsOptions {
 	label?: string;
 	author?: string;
 	head?: string;
+	base?: string;
 	state?: string;
 	limit?: number;
 }
@@ -370,6 +371,62 @@ export interface ProviderCapabilities {
 	readonly nativeStacking: boolean;
 }
 
+/** Project settings that decide how and whether a merge request can merge. */
+export interface ProjectMergeSettings {
+	mergeMethod: string;
+	squashOption: string;
+	mergeTrains: boolean;
+	mergedResultsPipelines: boolean;
+}
+
+export interface MergeRequestApprovals {
+	required: number;
+	left: number;
+	approved: boolean;
+}
+
+/** One read of everything the land gate checks before a merge. */
+export interface MergeState {
+	number: number;
+	url: string;
+	state: PrState;
+	draft: boolean;
+	fork: boolean;
+	headRefName: string;
+	baseRefName: string;
+	headSha: string;
+	detailedMergeStatus: string;
+	hasConflicts: boolean;
+	autoMerge: boolean;
+	squashOnMerge: boolean;
+	/** Null when the instance has no approvals endpoint. */
+	approvals: MergeRequestApprovals | null;
+	project: ProjectMergeSettings;
+}
+
+export type PipelineState = "pass" | "fail" | "pending" | "stopped" | "none" | "merged-results" | "head-moved";
+
+/** The newest pipeline at the tested head; `sha` is the request's current head. */
+export interface PipelineStatus {
+	state: PipelineState;
+	status: string | null;
+	pipelineId: string | null;
+	sha: string;
+	url: string;
+}
+
+/** Omitting `squash` leaves the choice to the request and project settings. */
+export interface MergeAtShaInput {
+	sha: string;
+	squash?: boolean;
+}
+
+export type MergeRefusal = "head-moved" | "cannot-merge" | "unauthorized" | "not-merged";
+
+export type MergeOutcome =
+	| { merged: true; mergeCommitSha: string | null; squashCommitSha: string | null }
+	| { merged: false; reason: MergeRefusal; message: string };
+
 /** Normalized repository operations; omitted repository targeting uses the CLI's current checkout. */
 export interface Provider {
 	readonly capabilities: ProviderCapabilities;
@@ -419,6 +476,12 @@ export interface Provider {
 	ensureLabel(name: string, repo?: RepoRef): Promise<void>;
 	/** File text at `sha`; null when the path is missing at that commit or is a directory or submodule. */
 	getFileAtRef(ref: PrRef, path: string, sha: string): Promise<string | null>;
+	/** GitLab only. */
+	mergeState?(ref: PrRef): Promise<MergeState>;
+	/** GitLab only. */
+	pipelineStatus?(ref: PrRef, sha: string): Promise<PipelineStatus>;
+	/** GitLab only; never enables auto-merge or a merge train. */
+	mergeAtSha?(ref: PrRef, input: MergeAtShaInput): Promise<MergeOutcome>;
 	/** Return false for CLI authentication failure; startup/setup failures may reject. */
 	checkAuth(): Promise<boolean>;
 	/** Login the CLI authenticates as, which is the identity replies are posted under. */

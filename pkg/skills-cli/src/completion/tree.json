@@ -550,7 +550,7 @@
 				},
 				{
 					"name": "list-prs",
-					"description": "List pull requests for the current repo as a bare JSON array; --limit N caps the count, --head <branch> narrows to one source branch"
+					"description": "List pull requests for the current repo as a bare JSON array; --limit N caps the count, --head <branch> narrows to one source branch, --base <branch> to one target branch"
 				},
 				{
 					"name": "list-issues",
@@ -575,6 +575,22 @@
 				{
 					"name": "merged-pr-for-branch",
 					"description": "Print the first merged pull request for <branch>, or JSON null"
+				},
+				{
+					"name": "retarget-pr",
+					"description": "Move a pull request or merge request to another base branch; requires --base <branch>"
+				},
+				{
+					"name": "merge-state",
+					"description": "GitLab only: print the MR state, merge status, approvals and project merge settings as JSON"
+				},
+				{
+					"name": "pipeline-status",
+					"description": "GitLab only: print the MR pipeline at --sha <sha>; --wait <sec> polls every --interval <sec> (default 30) and exits 124 when still pending"
+				},
+				{
+					"name": "merge-pr",
+					"description": "GitLab only: merge the MR only at --sha <sha> and remove its source branch; --squash or --no-squash overrides the MR setting; never auto-merges"
 				}
 			],
 			"options": [

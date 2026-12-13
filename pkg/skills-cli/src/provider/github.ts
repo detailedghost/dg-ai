@@ -483,6 +483,7 @@ async function restFilterFlags(tag: ShellTag, opts?: ListPullRequestsOptions, re
 		const owner = await resolveHeadOwner(tag, repo);
 		flags.push("-F", `head=${owner}:${opts.head}`);
 	}
+	if (opts?.base) flags.push("-F", `base=${opts.base}`);
 	return flags;
 }
 
