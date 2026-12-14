@@ -1,0 +1,49 @@
+{
+	"rows": [
+		{
+			"name": "constant-inbox-default-timeout-ms",
+			"exports": [
+				"inbox-format/INBOX_DEFAULT_TIMEOUT_MS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 30000
+		},
+		{
+			"name": "constant-inbox-max-cache-bytes",
+			"exports": [
+				"inbox-format/INBOX_MAX_CACHE_BYTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 524288
+		},
+		{
+			"name": "constant-inbox-max-message-ids",
+			"exports": [
+				"inbox-format/INBOX_MAX_MESSAGE_IDS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 200
+		},
+		{
+			"name": "constant-inbox-max-page-size",
+			"exports": [
+				"inbox-format/INBOX_MAX_PAGE_SIZE"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 200
+		},
+		{
+			"name": "constant-inbox-max-timeout-ms",
+			"exports": [
+				"inbox-format/INBOX_MAX_TIMEOUT_MS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 120000
+		}
+	]
+}

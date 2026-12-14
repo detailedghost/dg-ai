@@ -4,7 +4,9 @@ import * as chatFormat from "../pkg/common/src/chat-format";
 import * as chatFrame from "../pkg/common/src/chat-frame";
 import * as cliWire from "../pkg/common/src/cli-wire";
 import * as credentialsFormat from "../pkg/common/src/credentials-format";
+import * as inboxFormat from "../pkg/common/src/inbox-format";
 import { INBOX_WIRE } from "../pkg/common/src/inbox-format";
+import * as protoFormat from "../pkg/common/src/proto-format";
 import { PROTO_WIRE, validateProtoIdentifier } from "../pkg/common/src/proto-format";
 import * as pwExt from "../pkg/common/src/pw-ext-credential-format";
 import * as keyboardKeys from "../pkg/common/src/keyboard-keys";
@@ -226,6 +228,11 @@ const predicate = (accepted: boolean): Outcome => ({ ok: accepted, result: accep
 const handRules = chatFormat.chatFrameRules([]);
 const validateHandFrame = chatFormat.createChatFrameValidator(handRules);
 const validatePwExtRelayFrame = chatFormat.createChatFrameValidator(chatFormat.chatFrameRules([PW_EXT_WIRE]));
+const RELAY_FRAME_VALIDATORS: Record<string, (value: unknown) => unknown> = {
+	"pw-ext": validatePwExtRelayFrame,
+	inbox: chatFormat.createChatFrameValidator(chatFormat.chatFrameRules([INBOX_WIRE])),
+	proto: chatFormat.createChatFrameValidator(chatFormat.chatFrameRules([PROTO_WIRE])),
+};
 
 function run(key: string, value: any, spec: Spec): Outcome {
 	const path = spec.path as string;
@@ -243,7 +250,7 @@ function run(key: string, value: any, spec: Spec): Outcome {
 		case "assert/requireStringRecord":
 			return attempt(() => assertModule.requireStringRecord(value, path));
 		case "chat-frame/validateChatFrame":
-			return attempt(() => (spec.feature === "pw-ext" ? validatePwExtRelayFrame : validateHandFrame)(value));
+			return attempt(() => (RELAY_FRAME_VALIDATORS[spec.feature ?? ""] ?? validateHandFrame)(value));
 		case "chat-format/validateIsoTimestamp":
 			return attempt(() => chatFormat.validateIsoTimestamp(value, path));
 		case "chat-format/validateOverwatchLane":
@@ -2778,3 +2785,795 @@ export const wirePwExtArea: FixtureArea = { name: "wire-pw-ext", dirs: ["wire/pw
 export const wireRelayArea: FixtureArea = { name: "wire-relay", dirs: ["wire/relay"], files: () => relayFixtureFiles() };
 
 export const wireUrlArea: FixtureArea = { name: "wire-url", dirs: ["wire/url"], files: () => urlFixtureFiles() };
+
+type PiSpec = {
+	name: string;
+	exports: string[];
+	input: string;
+	pad?: { unit: string; count: number };
+	path?: string;
+	absent?: boolean;
+	type?: string;
+	edge?: string[];
+	secrets?: string[];
+	expect?: boolean;
+	bytes?: number;
+	parse?: "fail";
+};
+
+const PROTO_INBOX_REGISTRY: Record<"proto" | "inbox", { module: string; registered: Registered }> = {
+	proto: {
+		module: "proto-format",
+		registered: {
+			module: protoFormat,
+			marks: {
+				PROTO_DEFAULT_TIMEOUT_MS: C,
+				PROTO_MARKED_URL_MAX_LENGTH: C,
+				PROTO_MARKER_URL_MAX_LENGTH: C,
+				PROTO_MAX_MARKUP_CHARS: notPorted("the Bun CLI bounds a plan before it renders; the daemon never renders a plan"),
+				PROTO_MAX_TIMEOUT_MS: C,
+				PROTO_MAX_VARIATIONS: notPorted("the Bun CLI bounds a plan before it renders; the daemon never renders a plan"),
+				PROTO_PREVIEW_MAX_CHARS: C,
+				PROTO_WIRE: V,
+				STYLE_GUIDE_MAX_CONTROLS: C,
+				assembleAnswerPage: notPorted("the Bun CLI assembles the answer page; the daemon only relays"),
+				canonicalizeStyleGuide: notPorted("the Bun CLI writes the canonical style guide; the daemon only relays"),
+				escapeHtml: notPorted("the Bun CLI escapes the answer page; the daemon only relays"),
+				markedUrlForTimeout: notPorted(
+					"ported as ProtoFormat.MarkedUrlForTimeout; a total function with no rejected input, so the marked-url rows hold its results",
+				),
+				sanitizeVariationHtml: notPorted("the Bun CLI sanitizes variation markup; the daemon only relays"),
+				validateProtoBrowserData: V,
+				validateProtoCliRequest: V,
+				validateProtoIdentifier: notPorted("ported as ChatFormat.ValidateProtoIdentifier; the wire/chat proto-format rows hold its fixtures"),
+				validateProtoMarkedUrl: V,
+				validateProtoNotReadyError: V,
+				validateProtoPlan: notPorted("the Bun CLI validates a plan; the daemon never reads one"),
+				validateProtoRenderLimits: notPorted("the Bun CLI bounds a plan before it renders; the daemon never renders a plan"),
+				validateStyleGuide: V,
+				validateVerdict: V,
+			},
+		},
+	},
+	inbox: {
+		module: "inbox-format",
+		registered: {
+			module: inboxFormat,
+			marks: {
+				INBOX_DEFAULT_TIMEOUT_MS: C,
+				INBOX_MAX_CACHE_BYTES: C,
+				INBOX_MAX_MESSAGE_IDS: C,
+				INBOX_MAX_PAGE_SIZE: C,
+				INBOX_MAX_TIMEOUT_MS: C,
+				INBOX_WIRE: V,
+				validateInboxAuthCache: V,
+				validateInboxBrowserRequest: V,
+				validateInboxBrowserResponse: V,
+				validateInboxCliRequest: V,
+				validateInboxProfile: V,
+				validateInboxProfileName: V,
+				validateInboxProvider: V,
+			},
+		},
+	},
+};
+
+const PI_RESULT_EXPORTS = new Set([
+	"proto-format/markedUrlForTimeout",
+	"proto-format/validateProtoMarkedUrl",
+	"proto-format/PROTO_WIRE",
+	"inbox-format/validateInboxProvider",
+	"inbox-format/validateInboxProfileName",
+	"inbox-format/INBOX_WIRE",
+]);
+
+const PI_TWO_ERRORS = "two-errors";
+
+function runProtoInbox(key: string, value: any, spec: PiSpec): Outcome {
+	const [moduleName, exportName] = key.split("/") as [string, string];
+	const module = (moduleName === "proto-format" ? protoFormat : inboxFormat) as Record<string, any>;
+	switch (exportName) {
+		case "validateProtoMarkedUrl":
+			return attempt(() => module.validateProtoMarkedUrl(value, spec.path));
+		case "markedUrlForTimeout":
+			return { ok: true, result: module.markedUrlForTimeout(value) };
+		case "PROTO_WIRE":
+		case "INBOX_WIRE":
+			return attempt(() => {
+				module[exportName].validators[spec.type as string](value, spec.path ?? "chat frame");
+				const { requestId } = value;
+				return (spec.type as string).endsWith("-result") ? { requestId, ok: value.ok } : { requestId };
+			});
+		default:
+			if (typeof module[exportName] === "function") return attempt(() => module[exportName](value));
+			return { ok: true, result: module[exportName] };
+	}
+}
+
+function piRow(spec: PiSpec, constant: boolean): Record<string, unknown> {
+	const text = spec.pad ? spec.input.replaceAll("@@PAD@@", spec.pad.unit.repeat(spec.pad.count)) : spec.input;
+	const key = spec.exports[0] as string;
+	const row: Record<string, unknown> = { name: spec.name, exports: spec.exports, input: spec.input };
+	if (spec.pad) row.pad = spec.pad;
+	if (spec.path !== undefined) row.path = spec.path;
+	if (spec.absent) row.absent = true;
+	if (spec.parse === "fail") {
+		let threw = false;
+		try {
+			JSON.parse(text);
+		} catch {
+			threw = true;
+		}
+		if (!threw) throw new Error(`${spec.name}: marked parse fail but it parses`);
+		return { ...row, valid: false, parse: "fail", ...(spec.type ? { type: spec.type } : {}), ...(spec.edge?.length ? { edge: spec.edge } : {}) };
+	}
+	const parsed = spec.absent ? undefined : JSON.parse(text);
+	if (spec.bytes !== undefined && Buffer.byteLength(JSON.stringify(parsed)) !== spec.bytes) {
+		throw new Error(`${spec.name}: re-serialized length ${Buffer.byteLength(JSON.stringify(parsed))} is not ${spec.bytes}`);
+	}
+	const outcome = runProtoInbox(key, parsed, spec);
+	row.valid = outcome.ok;
+	if (!outcome.ok) row.error = outcome.error;
+	if (PI_RESULT_EXPORTS.has(key) || constant) {
+		if (outcome.ok) row.result = outcome.result;
+	}
+	if (spec.expect !== undefined && spec.expect !== outcome.ok) {
+		throw new Error(`${spec.name}: expected valid=${spec.expect} but the Bun validator said ${outcome.ok} (${String(outcome.error)})`);
+	}
+	if (spec.edge?.includes(PI_TWO_ERRORS) && outcome.ok) throw new Error(`${spec.name}: a two-errors row must fail`);
+	if (spec.type) row.type = spec.type;
+	if (spec.secrets?.length) row.secrets = spec.secrets;
+	if (spec.edge?.length) row.edge = spec.edge;
+	for (const secret of spec.secrets ?? []) {
+		if (typeof row.error === "string" && row.error.includes(secret)) throw new Error(`${spec.name}: the error text holds a secret`);
+	}
+	return row;
+}
+
+const raw = (value: unknown, ...swaps: Array<[string, string]>): string => {
+	let text = j(value);
+	for (const [from, to] of swaps) {
+		if (!text.includes(from)) throw new Error(`raw: ${from} is not in ${text.slice(0, 80)}`);
+		text = text.replace(from, to);
+	}
+	return text;
+};
+
+type PiAdd = (name: string, input: string, expect: boolean, extra?: Partial<PiSpec>) => void;
+
+function piAdder(specs: PiSpec[], key: string): PiAdd {
+	return (name, input, expect, extra = {}) => specs.push({ name, exports: [key, ...(extra.exports ?? [])], input, expect, ...omitPiExports(extra) });
+}
+
+function omitPiExports(extra: Partial<PiSpec>): Partial<PiSpec> {
+	const { exports: _exports, ...rest } = extra;
+	return rest;
+}
+
+const PROTO_URL_EDGES: Array<[string, string, string[]]> = [
+	["fragment-uppercase-host", "https://Example.COM/app#_proto=demo", ["url-fragment", "url-uppercase-host"]],
+	["default-port-https", "https://example.com:443/a#h", ["url-default-port", "url-fragment"]],
+	["default-port-http-query", "http://example.com:80/a?q=1#h", ["url-default-port"]],
+	["other-port", "https://example.com:8443/a#h", []],
+	["ipv6-host", "http://[::1]:8080/a#h", ["url-ipv6-host"]],
+	["percent-encoded-path", "https://example.com/a%2Fb%20c#h", ["url-percent-encoded-path"]],
+	["percent-encoded-tilde", "https://example.com/%7euser#h", ["url-percent-encoded-path"]],
+	["space-in-path", "https://example.com/a b#h", ["url-percent-encoded-path"]],
+	["uppercase-scheme-dot-segments", "HTTP://EXAMPLE.com/A/../B#h", ["url-uppercase-host"]],
+	["no-path", "https://EXAMPLE.com", ["url-uppercase-host"]],
+	["empty-fragment", "https://example.com/a#", ["url-fragment"]],
+	["non-http-scheme", "ftp://example.com/a#h", ["url-non-http-scheme"]],
+	["javascript-scheme", "javascript:alert(1)#h", ["url-non-http-scheme"]],
+	["file-scheme", "file:///etc/passwd", ["url-non-http-scheme"]],
+	["not-a-url", "not a url#h", []],
+	["leading-space", " https://e.com", []],
+	["final-line-feed", "https://e.com\n", ["final-line-feed"]],
+];
+
+const PROTO_MARKED = "https://example.com/app#_proto=demo";
+
+function protoUrlSpecs(): PiSpec[] {
+	const specs: PiSpec[] = [];
+	const shown = piAdder(specs, "proto-format/markedUrlForTimeout");
+	const marked = piAdder(specs, "proto-format/validateProtoMarkedUrl");
+	const path = "proto cli request.markedUrl";
+	for (const [name, url, edge] of PROTO_URL_EDGES) {
+		shown(`timeout-${name}`, j(url), true, { edge });
+		marked(`marked-${name}`, j(url), !edge.includes("url-non-http-scheme") && name !== "not-a-url", { path, edge });
+	}
+	shown("timeout-garbage", j("garbage"), true);
+	shown("timeout-empty", j(""), true);
+	marked("marked-empty", j(""), false, { path });
+	marked("marked-blank", j("   "), false, { path, edge: ["white-space"] });
+	marked("marked-number", "5", false, { path });
+	marked("marked-absent", "null", false, { path, absent: true });
+	marked("marked-scheme-only", j("https://"), false, { path });
+	marked("marked-data-url", j("data:text/html,x"), false, { path, edge: ["url-non-http-scheme"] });
+	const head = "https://e.com/";
+	marked("marked-at-limit", j(`${head}@@PAD@@`), true, { path, pad: { unit: "a", count: protoFormat.PROTO_MARKED_URL_MAX_LENGTH - head.length } });
+	marked("marked-over-limit", j(`${head}a@@PAD@@`), false, { path, pad: { unit: "a", count: protoFormat.PROTO_MARKED_URL_MAX_LENGTH - head.length } });
+	marked("marked-over-limit-and-not-http", j("ftp://e.com/a@@PAD@@"), false, {
+		path,
+		pad: { unit: "a", count: protoFormat.PROTO_MARKED_URL_MAX_LENGTH },
+		edge: [PI_TWO_ERRORS, "url-non-http-scheme"],
+	});
+	marked("marked-relay-path", j("mailto:a@b.c"), false, { path: "relay frame.markedUrl", edge: ["url-non-http-scheme"] });
+	return specs;
+}
+
+const PROTO_CLI = { type: "cli-proto-request", requestId: "req-1", phase: "scrape", slug: "demo", markedUrl: PROTO_MARKED };
+
+function protoCliSpecs(): PiSpec[] {
+	const specs: PiSpec[] = [];
+	const add = piAdder(specs, "proto-format/validateProtoCliRequest");
+	const base = PROTO_CLI;
+	add("cli-minimal", j(base), true);
+	add("cli-full", j({ ...base, protocolVersion: 1, timeoutMs: 45000 }), true);
+	add("cli-plant", j({ ...base, phase: "plant", timeoutMs: 900000 }), true);
+	add("cli-protocol-version-unchecked", j({ ...base, protocolVersion: 2 }), true);
+	add("cli-timeout-fraction", j({ ...base, timeoutMs: 1.5 }), true);
+	add("cli-fragment-uppercase-host", j({ ...base, markedUrl: "https://Example.COM/app#_proto=demo" }), true, {
+		edge: ["url-fragment", "url-uppercase-host"],
+	});
+	add("cli-null", "null", false);
+	add("cli-array", "[]", false);
+	add("cli-wrong-type", j({ ...base, type: "cli-inbox-request" }), false);
+	add("cli-request-id-missing", j({ ...base, requestId: undefined }), false);
+	add("cli-request-id-blank", j({ ...base, requestId: "　" }), false, { edge: ["white-space"] });
+	add("cli-request-id-lone-surrogate", raw({ ...base, requestId: "r@@" }, ['"r@@"', '"r\\ud800"']), false, { edge: ["lone-surrogate"] });
+	add("cli-request-id-at-128", j({ ...base, requestId: "r".repeat(128) }), true);
+	add("cli-request-id-over-128", j({ ...base, requestId: "r".repeat(129) }), false);
+	add("cli-phase-bogus", j({ ...base, phase: "bogus" }), false);
+	add("cli-slug-at-128", j({ ...base, slug: "a".repeat(128) }), true, { edge: ["identifier-at-128"] });
+	add("cli-slug-over-128", j({ ...base, slug: "a".repeat(129) }), false, { edge: ["identifier-over-128"] });
+	add("cli-slug-final-line-feed", j({ ...base, slug: "abc\n" }), false, { edge: ["final-line-feed"] });
+	add("cli-slug-non-ascii-digit", j({ ...base, slug: "a١" }), false, { edge: ["non-ascii-digit"] });
+	add("cli-marked-url-empty", j({ ...base, markedUrl: "" }), false);
+	add("cli-marked-url-non-http", j({ ...base, markedUrl: "ftp://example.com/a#h" }), false, { edge: ["url-non-http-scheme"] });
+	add("cli-marked-url-over-limit", j({ ...base, markedUrl: "https://e.com/@@PAD@@" }), false, {
+		pad: { unit: "a", count: protoFormat.PROTO_MARKED_URL_MAX_LENGTH },
+	});
+	add("cli-timeout-0", j({ ...base, timeoutMs: 0 }), false, { edge: ["timeout-ms-0"] });
+	add("cli-timeout-minus-1", j({ ...base, timeoutMs: -1 }), false, { edge: ["timeout-ms-minus-1"] });
+	add("cli-timeout-over-max", j({ ...base, timeoutMs: 900001 }), false, { edge: ["timeout-ms-over-max"] });
+	add("cli-timeout-1e400", raw({ ...base, timeoutMs: 7 }, ['"timeoutMs":7', '"timeoutMs":1e400']), false, { edge: ["timeout-ms-1e400"] });
+	add("cli-timeout-string", j({ ...base, timeoutMs: "5" }), false, { edge: ["timeout-ms-string"] });
+	add("cli-timeout-null", j({ ...base, timeoutMs: null }), false);
+	add("cli-unknown-field", j({ ...base, extra: 1 }), false);
+	add("cli-integer-like-unknown-field", j({ ...base, zz: 1, 7: 1 }), false);
+	add("cli-duplicate-phase-last-wins", raw(base, ['"phase":"scrape"', '"phase":"bogus","phase":"plant"']), true, { edge: ["duplicate-key"] });
+	add("cli-phase-and-slug-bad", j({ ...base, phase: "x", slug: "!" }), false, { edge: [PI_TWO_ERRORS] });
+	add("cli-timeout-and-unknown-field", j({ ...base, extra: 1, timeoutMs: 0 }), false, { edge: [PI_TWO_ERRORS] });
+	return specs;
+}
+
+const VERDICT = { action: "approve", slug: "demo", selectedKey: "a", ts: 1700000000000 };
+const STYLE_GUIDE = {
+	meta: { url: "https://example.com/", scrapedAt: 1700000000000, sameOrigin: true },
+	tokens: {
+		customProps: { "--brand": "#123456" },
+		colors: ["#123456"],
+		fontStack: "system-ui",
+		typeScale: ["16px"],
+		spacing: ["4px"],
+		radii: ["2px"],
+		shadows: [],
+	},
+	components: { button: { color: "#fff" }, input: {}, link: {} },
+};
+const PREVIEW_HEAD = "data:image/png;base64,";
+
+function protoBrowserSpecs(): PiSpec[] {
+	const specs: PiSpec[] = [];
+	const data = piAdder(specs, "proto-format/validateProtoBrowserData");
+	const verdictData = { kind: "verdict", verdict: VERDICT };
+	data("data-verdict", j(verdictData), true);
+	data("data-verdict-preview-png", j({ ...verdictData, previewDataUrl: "data:image/png;base64,iVBORw0KGgo=" }), true);
+	data("data-verdict-preview-jpeg-uppercase", j({ ...verdictData, previewDataUrl: "DATA:IMAGE/JPEG;BASE64,abc" }), true);
+	data("data-style-guide", j({ kind: "style-guide", styleGuide: STYLE_GUIDE }), true);
+	data("data-preview-at-600000", j({ ...verdictData, previewDataUrl: `${PREVIEW_HEAD}@@PAD@@` }), true, {
+		pad: { unit: "A", count: protoFormat.PROTO_PREVIEW_MAX_CHARS - PREVIEW_HEAD.length },
+		edge: ["preview-at-600000"],
+	});
+	data("data-preview-over-600000", j({ ...verdictData, previewDataUrl: `${PREVIEW_HEAD}A@@PAD@@` }), false, {
+		pad: { unit: "A", count: protoFormat.PROTO_PREVIEW_MAX_CHARS - PREVIEW_HEAD.length },
+		edge: ["preview-over-600000"],
+	});
+	data("data-null", "null", false);
+	data("data-truncated", `{"kind":"verdict","verdict":`, false, { parse: "fail" });
+	data("data-kind-bogus", j({ kind: "bogus" }), false);
+	data("data-kind-absent", j({ verdict: VERDICT }), false);
+	data("data-style-guide-missing", j({ kind: "style-guide" }), false);
+	data("data-verdict-missing", j({ kind: "verdict" }), false);
+	data("data-preview-empty", j({ ...verdictData, previewDataUrl: "" }), false);
+	data("data-preview-gif", j({ ...verdictData, previewDataUrl: "data:image/gif;base64,R0lGOD==" }), false);
+	data("data-preview-three-pads", j({ ...verdictData, previewDataUrl: "data:image/png;base64,A===" }), false);
+	data("data-preview-final-line-feed", j({ ...verdictData, previewDataUrl: "data:image/png;base64,AB\n" }), false, { edge: ["final-line-feed"] });
+	data("data-preview-non-ascii-digit", j({ ...verdictData, previewDataUrl: "data:image/png;base64,A١" }), false, { edge: ["non-ascii-digit"] });
+	data("data-preview-lone-surrogate", raw({ ...verdictData, previewDataUrl: "@@" }, ['"@@"', '"data:image/png;base64,A\\ud800"']), false, {
+		edge: ["lone-surrogate"],
+	});
+	data("data-bad-verdict-and-bad-preview", j({ ...verdictData, verdict: { ...VERDICT, action: "x" }, previewDataUrl: "x" }), false, {
+		edge: [PI_TWO_ERRORS],
+	});
+
+	const guide = piAdder(specs, "proto-format/validateStyleGuide");
+	const control = { tag: "input", classes: "field" };
+	const tokens = STYLE_GUIDE.tokens;
+	const components = STYLE_GUIDE.components;
+	guide("guide-minimal", j(STYLE_GUIDE), true);
+	guide("guide-full", j({ ...STYLE_GUIDE, meta: { ...STYLE_GUIDE.meta, colorScheme: "dark" }, components: { ...components, select: {}, textarea: { a: "b" } }, controls: [{ ...control, type: "email", wrapperClasses: "w" }] }), true);
+	guide("guide-controls-at-32", j({ ...STYLE_GUIDE, controls: Array(32).fill(control) }), true);
+	guide("guide-null", "null", false);
+	guide("guide-meta-missing", j({ ...STYLE_GUIDE, meta: undefined }), false);
+	guide("guide-meta-url-number", j({ ...STYLE_GUIDE, meta: { ...STYLE_GUIDE.meta, url: 5 } }), false);
+	guide("guide-meta-scraped-at-1e400", raw(STYLE_GUIDE, ['"scrapedAt":1700000000000', '"scrapedAt":1e400']), false);
+	guide("guide-meta-same-origin-string", j({ ...STYLE_GUIDE, meta: { ...STYLE_GUIDE.meta, sameOrigin: "yes" } }), false);
+	guide("guide-meta-color-scheme-bogus", j({ ...STYLE_GUIDE, meta: { ...STYLE_GUIDE.meta, colorScheme: "dim" } }), false);
+	guide("guide-meta-color-scheme-null", j({ ...STYLE_GUIDE, meta: { ...STYLE_GUIDE.meta, colorScheme: null } }), false);
+	guide("guide-tokens-array", j({ ...STYLE_GUIDE, tokens: [] }), false);
+	guide("guide-custom-props-array", j({ ...STYLE_GUIDE, tokens: { ...tokens, customProps: [] } }), false);
+	guide("guide-custom-prop-number", j({ ...STYLE_GUIDE, tokens: { ...tokens, customProps: { "--a": "x", "--b": 1 } } }), false);
+	guide("guide-colors-empty", j({ ...STYLE_GUIDE, tokens: { ...tokens, colors: [] } }), false);
+	guide("guide-color-number", j({ ...STYLE_GUIDE, tokens: { ...tokens, colors: ["a", 2] } }), false);
+	guide("guide-font-stack-missing", j({ ...STYLE_GUIDE, tokens: { ...tokens, fontStack: undefined } }), false);
+	guide("guide-type-scale-string", j({ ...STYLE_GUIDE, tokens: { ...tokens, typeScale: "16px" } }), false);
+	guide("guide-shadows-missing", j({ ...STYLE_GUIDE, tokens: { ...tokens, shadows: undefined } }), false);
+	guide("guide-components-missing", j({ ...STYLE_GUIDE, components: undefined }), false);
+	guide("guide-button-string", j({ ...STYLE_GUIDE, components: { ...components, button: "x" } }), false);
+	guide("guide-link-value-number", j({ ...STYLE_GUIDE, components: { ...components, link: { color: 1 } } }), false);
+	guide("guide-select-null", j({ ...STYLE_GUIDE, components: { ...components, select: null } }), false);
+	guide("guide-controls-object", j({ ...STYLE_GUIDE, controls: {} }), false);
+	guide("guide-controls-over-32", j({ ...STYLE_GUIDE, controls: Array(33).fill(control) }), false);
+	guide("guide-control-string", j({ ...STYLE_GUIDE, controls: [control, "x"] }), false);
+	guide("guide-control-tag-div", j({ ...STYLE_GUIDE, controls: [{ ...control, tag: "div" }] }), false);
+	guide("guide-control-type-number", j({ ...STYLE_GUIDE, controls: [{ ...control, type: 1 }] }), false);
+	guide("guide-control-classes-missing", j({ ...STYLE_GUIDE, controls: [{ tag: "button" }] }), false);
+	guide("guide-control-wrapper-number", j({ ...STYLE_GUIDE, controls: [{ ...control, wrapperClasses: 1 }] }), false);
+	guide("guide-url-and-scraped-at-bad", j({ ...STYLE_GUIDE, meta: { ...STYLE_GUIDE.meta, url: 5, scrapedAt: "x" } }), false, { edge: [PI_TWO_ERRORS] });
+
+	const notReady = piAdder(specs, "proto-format/validateProtoNotReadyError");
+	const nr = { code: "login-page", message: "Sign in first.", landedUrl: "https://example.com/login" };
+	notReady("not-ready-login-page", j(nr), true);
+	notReady("not-ready-message-at-2048", j({ ...nr, code: "mount-missing", message: "m".repeat(2048), landedUrl: "u".repeat(4096) }), true);
+	notReady("not-ready-null", "null", false);
+	notReady("not-ready-code-bogus", j({ ...nr, code: "x" }), false);
+	notReady("not-ready-message-blank", j({ ...nr, message: " " }), false, { edge: ["white-space"] });
+	notReady("not-ready-message-over-2048", j({ ...nr, message: "m".repeat(2049) }), false);
+	notReady("not-ready-landed-missing", j({ ...nr, landedUrl: undefined }), false);
+	notReady("not-ready-landed-over-4096", j({ ...nr, landedUrl: "u".repeat(4097) }), false);
+	notReady("not-ready-code-and-message-bad", j({ ...nr, code: "x", message: "" }), false, { edge: [PI_TWO_ERRORS] });
+
+	const verdict = piAdder(specs, "proto-format/validateVerdict");
+	verdict("verdict-approve", j(VERDICT), true);
+	verdict("verdict-approve-notes", j({ ...VERDICT, notes: "n" }), true);
+	verdict("verdict-reject", j({ ...VERDICT, action: "reject", feedback: "f" }), true);
+	verdict("verdict-tweak", j({ ...VERDICT, action: "tweak", notes: "n" }), true);
+	verdict("verdict-duplicate-action-last-wins", raw(VERDICT, ['"action":"approve"', '"action":"bogus","action":"approve"']), true, { edge: ["duplicate-key"] });
+	verdict("verdict-null", "null", false);
+	verdict("verdict-slug-slash", j({ ...VERDICT, slug: "a/b" }), false);
+	verdict("verdict-selected-key-missing", j({ ...VERDICT, selectedKey: undefined }), false);
+	verdict("verdict-ts-1e400", raw(VERDICT, ['"ts":1700000000000', '"ts":1e400']), false);
+	verdict("verdict-ts-string", j({ ...VERDICT, ts: "1" }), false);
+	verdict("verdict-approve-feedback", j({ ...VERDICT, feedback: "f" }), false);
+	verdict("verdict-approve-feedback-null", j({ ...VERDICT, feedback: null }), false);
+	verdict("verdict-approve-notes-empty", j({ ...VERDICT, notes: "" }), false);
+	verdict("verdict-reject-notes", j({ ...VERDICT, action: "reject", feedback: "f", notes: "n" }), false);
+	verdict("verdict-reject-without-feedback", j({ ...VERDICT, action: "reject" }), false);
+	verdict("verdict-reject-feedback-blank", j({ ...VERDICT, action: "reject", feedback: " " }), false);
+	verdict("verdict-tweak-feedback", j({ ...VERDICT, action: "tweak", feedback: "f", notes: "n" }), false);
+	verdict("verdict-tweak-without-notes", j({ ...VERDICT, action: "tweak" }), false);
+	verdict("verdict-action-bogus", j({ ...VERDICT, action: "x" }), false);
+	verdict("verdict-slug-and-action-bad", j({ ...VERDICT, slug: "!", action: "x" }), false, { edge: [PI_TWO_ERRORS] });
+	return specs;
+}
+
+function protoWireSpecs(): PiSpec[] {
+	const specs: PiSpec[] = [];
+	const add = piAdder(specs, "proto-format/PROTO_WIRE");
+	const envelope = { sessionId: "s-1", protocolVersion: 1 };
+	const request = { ...envelope, type: "proto-browser-request", requestId: "req-1", phase: "scrape", slug: "demo", markedUrl: PROTO_MARKED, timeoutMs: 45000 };
+	const result = { ...envelope, type: "proto-browser-result", token: "t-1", requestId: "req-1", ok: true, data: { kind: "verdict", verdict: VERDICT } };
+	const failed = { ...envelope, type: "proto-browser-result", token: "t-1", requestId: "req-1", ok: false, error: "Extension failed." };
+	const notReady = { ...failed, error: undefined, notReady: { code: "redirected", message: "m", landedUrl: "https://example.com/" } };
+	const progress = { ...envelope, type: "proto-browser-progress", token: "t-1", requestId: "req-1", status: "loading page" };
+	const req = (name: string, value: unknown, expect: boolean, extra: Partial<PiSpec> = {}) =>
+		add(name, typeof value === "string" ? value : j(value), expect, { type: request.type, ...extra });
+	const res = (name: string, value: unknown, expect: boolean, extra: Partial<PiSpec> = {}) =>
+		add(name, typeof value === "string" ? value : j(value), expect, { type: result.type, ...extra });
+	const prog = (name: string, value: unknown, expect: boolean, extra: Partial<PiSpec> = {}) =>
+		add(name, typeof value === "string" ? value : j(value), expect, { type: progress.type, ...extra });
+	req("request", request, true);
+	req("request-without-timeout", { ...request, timeoutMs: undefined }, true);
+	req("request-fraction-timeout", { ...request, timeoutMs: 0.5 }, true);
+	req("request-request-id-empty", { ...request, requestId: "" }, false);
+	req("request-request-id-over-128", { ...request, requestId: "r".repeat(129) }, false);
+	req("request-phase-bogus", { ...request, phase: "bogus" }, false);
+	req("request-slug-bad", { ...request, slug: "-x" }, false);
+	req("request-marked-url-missing", { ...request, markedUrl: undefined }, false);
+	req("request-marked-url-non-http", { ...request, markedUrl: "ftp://example.com/a#h" }, false, { edge: ["url-non-http-scheme"] });
+	req("request-marked-url-over-limit", j({ ...request, markedUrl: "https://e.com/@@PAD@@" }), false, {
+		pad: { unit: "a", count: protoFormat.PROTO_MARKED_URL_MAX_LENGTH },
+	});
+	req("request-timeout-0", { ...request, timeoutMs: 0 }, false);
+	req("request-timeout-string", { ...request, timeoutMs: "5" }, false);
+	req("request-timeout-relay-path", { ...request, timeoutMs: 900001 }, false, { path: "relay frame" });
+	req("request-phase-and-slug-bad", { ...request, phase: "x", slug: "!" }, false, { edge: [PI_TWO_ERRORS] });
+	res("result-verdict", result, true);
+	res("result-style-guide", { ...result, data: { kind: "style-guide", styleGuide: STYLE_GUIDE } }, true);
+	res("result-error", failed, true);
+	res("result-not-ready", notReady, true);
+	res("result-request-id-blank", { ...result, requestId: " " }, false);
+	res("result-ok-string", { ...result, ok: "true" }, false);
+	res("result-ok-with-error", { ...result, error: "x" }, false);
+	res("result-ok-with-not-ready", { ...result, notReady: notReady.notReady }, false);
+	res("result-ok-without-data", { ...result, data: undefined }, false);
+	res("result-ok-bad-data", { ...result, data: { kind: "verdict", verdict: { ...VERDICT, ts: "1" } } }, false);
+	res("result-failed-with-data", { ...failed, data: result.data }, false);
+	res("result-failed-error-and-not-ready", { ...failed, notReady: notReady.notReady }, false);
+	res("result-failed-neither", { ...failed, error: undefined }, false);
+	res("result-error-empty", { ...failed, error: "" }, false);
+	res("result-error-over-2048", { ...failed, error: "e".repeat(2049) }, false);
+	res("result-not-ready-bad-code", { ...notReady, notReady: { ...notReady.notReady, code: "x" } }, false);
+	res("result-unknown-field", { ...failed, extra: 1 }, false);
+	res("result-ok-error-and-unknown-field", { ...result, error: "x", extra: 1 }, false, { edge: [PI_TWO_ERRORS] });
+	prog("progress", progress, true);
+	prog("progress-status-at-512", { ...progress, status: "s".repeat(512) }, true);
+	prog("progress-status-empty", { ...progress, status: "" }, false);
+	prog("progress-status-over-512", { ...progress, status: "s".repeat(513) }, false);
+	prog("progress-request-id-number", { ...progress, requestId: 1 }, false);
+	prog("progress-request-id-and-status-bad", { ...progress, requestId: "", status: "" }, false, { edge: [PI_TWO_ERRORS] });
+	return specs;
+}
+
+function constantPiSpecs(area: "proto" | "inbox"): PiSpec[] {
+	const { module, registered } = PROTO_INBOX_REGISTRY[area];
+	return Object.entries(registered.marks)
+		.filter(([, mark]) => mark.mark === "constant")
+		.map(([name]) => ({ name: `constant-${name.toLowerCase().replaceAll("_", "-")}`, exports: [`${module}/${name}`], input: "null", expect: true }));
+}
+
+function inboxStoreSpecs(): PiSpec[] {
+	const specs: PiSpec[] = [];
+	const provider = piAdder(specs, "inbox-format/validateInboxProvider");
+	provider("provider-protonmail", j("protonmail"), true);
+	provider("provider-gmail", j("gmail"), true);
+	provider("provider-outlook", j("outlook"), true);
+	provider("provider-unknown", j("yahoo"), false);
+	provider("provider-case", j("Gmail"), false);
+	provider("provider-null", "null", false);
+	provider("provider-absent", "null", false, { absent: true });
+	provider("provider-number-not-listed", "5", false, { edge: [PI_TWO_ERRORS] });
+
+	const name = piAdder(specs, "inbox-format/validateInboxProfileName");
+	name("name-simple", j("work.mail_1-a"), true);
+	name("name-at-128", j("a".repeat(128)), true, { edge: ["identifier-at-128"] });
+	name("name-over-128", j("a".repeat(129)), false, { edge: ["identifier-over-128"] });
+	name("name-empty", j(""), false);
+	name("name-blank", j(" "), false, { edge: ["white-space"] });
+	name("name-number", "5", false);
+	name("name-leading-underscore", j("_a"), false);
+	name("name-space", j("a b"), false);
+	name("name-final-line-feed", j("abc\n"), false, { edge: ["final-line-feed"] });
+	name("name-non-ascii-digit", j("a١"), false, { edge: ["non-ascii-digit"] });
+	name("name-two-byte-at-128", j("é".repeat(64)), false);
+	name("name-two-byte-over-128", j("é".repeat(65)), false);
+	name("name-over-128-and-bad-character", j(`${"a".repeat(128)}!`), false, { edge: [PI_TWO_ERRORS] });
+
+	const cache = piAdder(specs, "inbox-format/validateInboxAuthCache");
+	const secret = "CACHE-SECRET-7f3a9c";
+	cache("cache-value", j(`${secret}-oauth`), true, { secrets: [secret] });
+	cache("cache-empty", j(""), true);
+	cache("cache-at-limit", j(`${secret}@@PAD@@`), true, { secrets: [secret], pad: { unit: "c", count: inboxFormat.INBOX_MAX_CACHE_BYTES - secret.length } });
+	cache("cache-over-limit", j(`${secret}c@@PAD@@`), false, { secrets: [secret], pad: { unit: "c", count: inboxFormat.INBOX_MAX_CACHE_BYTES - secret.length } });
+	cache("cache-lone-surrogate-at-limit", `"${secret}\\ud800@@PAD@@"`, true, {
+		secrets: [secret],
+		pad: { unit: "c", count: inboxFormat.INBOX_MAX_CACHE_BYTES - secret.length - 3 },
+		edge: ["lone-surrogate"],
+	});
+	cache("cache-lone-surrogate-over-limit", `"${secret}\\ud800c@@PAD@@"`, false, {
+		secrets: [secret],
+		pad: { unit: "c", count: inboxFormat.INBOX_MAX_CACHE_BYTES - secret.length - 3 },
+		edge: ["lone-surrogate"],
+	});
+	cache("cache-number", "5", false, { edge: [PI_TWO_ERRORS] });
+	cache("cache-null", "null", false);
+
+	const profile = piAdder(specs, "inbox-format/validateInboxProfile");
+	profile("profile-gmail", j({ provider: "gmail" }), true);
+	profile("profile-protonmail", j({ provider: "protonmail", accountHint: "0", tabId: 0 }), true);
+	profile("profile-tab-id-1-point-0", raw({ provider: "gmail", tabId: 7 }, ['"tabId":7', '"tabId":1.0']), true, { edge: ["integer-1-point-0"] });
+	profile(
+		"profile-gmail-settings",
+		j({ provider: "gmail", gmail: { clientId: "id", clientSecretEnv: "GMAIL_SECRET", authMode: "device-code", pageSize: 500, scopes: ["a"] } }),
+		true,
+	);
+	profile("profile-outlook-settings", j({ provider: "outlook", outlook: { tenantId: "t", authority: "a", loginHint: "h", authMode: "silent", pageSize: 200 } }), true);
+	profile("profile-null", "null", false);
+	profile("profile-unknown-field", j({ provider: "gmail", extra: 1 }), false);
+	profile("profile-provider-bogus", j({ provider: "x" }), false);
+	profile("profile-account-hint-empty", j({ provider: "gmail", accountHint: "" }), false);
+	profile("profile-account-hint-over-320", j({ provider: "gmail", accountHint: "a".repeat(321) }), false);
+	profile("profile-tab-id-1-point-5", j({ provider: "gmail", tabId: 1.5 }), false, { edge: ["integer-1-point-5"] });
+	profile("profile-tab-id-over-max", j({ provider: "gmail", tabId: 2147483648 }), false);
+	profile("profile-gmail-not-object", j({ provider: "gmail", gmail: [] }), false);
+	profile("profile-gmail-tenant-id", j({ provider: "gmail", gmail: { tenantId: "x" } }), false);
+	profile("profile-gmail-inline-token", j({ provider: "gmail", gmail: { accessToken: "inline-token-0x77" } }), false, { secrets: ["inline-token-0x77"] });
+	profile("profile-client-id-empty", j({ provider: "gmail", gmail: { clientId: "" } }), false);
+	profile("profile-env-digit-first", j({ provider: "gmail", gmail: { clientSecretEnv: "1ab" } }), false);
+	profile("profile-env-final-line-feed", j({ provider: "gmail", gmail: { refreshTokenEnv: "ab\n" } }), false, { edge: ["final-line-feed"] });
+	profile("profile-env-over-128", j({ provider: "outlook", outlook: { accessTokenEnv: "A".repeat(129) } }), false);
+	profile("profile-gmail-auth-mode-silent", j({ provider: "gmail", gmail: { authMode: "silent" } }), false);
+	profile("profile-outlook-auth-mode-bogus", j({ provider: "outlook", outlook: { authMode: "x" } }), false);
+	profile("profile-gmail-page-size-501", j({ provider: "gmail", gmail: { pageSize: 501 } }), false);
+	profile("profile-outlook-page-size-201", j({ provider: "outlook", outlook: { pageSize: 201 } }), false);
+	profile("profile-scopes-string", j({ provider: "gmail", gmail: { scopes: "a" } }), false);
+	profile("profile-scope-empty", j({ provider: "gmail", gmail: { scopes: ["a", ""] } }), false);
+	profile("profile-unknown-field-and-bad-provider", j({ extra: 1, provider: "x" }), false, { edge: [PI_TWO_ERRORS] });
+	return specs;
+}
+
+const INBOX_CLI = { type: "cli-inbox-request", requestId: "req-1", operation: "profile-list" };
+
+function inboxRequestSpecs(): PiSpec[] {
+	const specs: PiSpec[] = [];
+	const request = piAdder(specs, "inbox-format/validateInboxBrowserRequest");
+	request("request-session-status", j({ operation: "session-status" }), true);
+	request("request-list-folders-tab", j({ operation: "list-folders", tabId: 2147483647, accountHint: "0" }), true);
+	request("request-list-messages", raw({ operation: "list-messages", page: 7, pageSize: 200, folderId: "f" }, ['"page":7', '"page":1.0']), true, {
+		edge: ["integer-1-point-0"],
+	});
+	request("request-mark-read", j({ operation: "mark-read", messageIds: ["a"] }), true);
+	request("request-move-messages", j({ operation: "move-messages", messageIds: Array(200).fill("m"), targetFolderId: "f" }), true);
+	request("request-unlabel-messages", j({ operation: "unlabel-messages", messageIds: ["a"], labelId: "l" }), true);
+	request("request-create-folder", j({ operation: "create-folder", name: "n", type: "label", parentId: "p" }), true);
+	request("request-rename-folder-root", j({ operation: "rename-folder", id: "i", name: "n", moveToRoot: true }), true);
+	request("request-create-filter", j({ operation: "create-filter", name: "n", sieve: "", enabled: true }), true);
+	request("request-update-filter", j({ operation: "update-filter", id: "i" }), true);
+	request("request-delete-filter", j({ operation: "delete-filter", id: "i" }), true);
+	request("request-reorder-filters", j({ operation: "reorder-filters", ids: ["a"] }), true);
+	request("request-null", "null", false);
+	request("request-operation-bogus", j({ operation: "nope" }), false);
+	request("request-unsupported-field", j({ operation: "list-folders", page: 1 }), false);
+	request("request-account-hint-null", j({ operation: "list-folders", accountHint: null }), false);
+	request("request-folder-id-over-1024", j({ operation: "list-messages", folderId: "f".repeat(1025) }), false);
+	request("request-tab-id-negative", j({ operation: "list-folders", tabId: -1 }), false);
+	request("request-page-1-point-5", j({ operation: "list-messages", page: 1.5 }), false, { edge: ["integer-1-point-5"] });
+	request("request-page-size-201", j({ operation: "list-messages", pageSize: 201 }), false);
+	request("request-sieve-number", j({ operation: "create-filter", name: "n", sieve: 5 }), false);
+	request("request-enabled-number", j({ operation: "create-filter", name: "n", enabled: 1 }), false);
+	request("request-move-to-root-string", j({ operation: "rename-folder", id: "i", name: "n", moveToRoot: "yes" }), false);
+	request("request-move-to-root-with-parent", j({ operation: "rename-folder", id: "i", name: "n", moveToRoot: true, parentId: "p" }), false);
+	request("request-type-bogus", j({ operation: "create-folder", name: "n", type: "x" }), false);
+	request("request-message-ids-empty", j({ operation: "move-messages", messageIds: [], targetFolderId: "f" }), false);
+	request("request-message-ids-over-200", j({ operation: "mark-read", messageIds: Array(201).fill("m") }), false);
+	request("request-message-id-blank", j({ operation: "mark-read", messageIds: ["a", "\t\n"] }), false, { edge: ["white-space"] });
+	request("request-target-folder-missing", j({ operation: "move-messages", messageIds: ["a"] }), false);
+	request("request-label-missing", j({ operation: "unlabel-messages", messageIds: ["a"] }), false);
+	request("request-id-missing", j({ operation: "delete-folder" }), false);
+	request("request-name-missing", j({ operation: "create-filter" }), false);
+	request("request-ids-empty", j({ operation: "reorder-filters", ids: [] }), false);
+	request("request-operation-and-tab-bad", j({ operation: "nope", tabId: -1, bogus: 1 }), false, { edge: [PI_TWO_ERRORS] });
+
+	const cli = piAdder(specs, "inbox-format/validateInboxCliRequest");
+	const cacheSecret = "CLI-CACHE-SECRET-41d2";
+	cli("cli-profile-list", j({ ...INBOX_CLI, protocolVersion: 1 }), true);
+	cli("cli-profile-get", j({ ...INBOX_CLI, operation: "profile-get", name: "work" }), true);
+	cli("cli-profile-set", j({ ...INBOX_CLI, operation: "profile-set", name: "work", profile: { provider: "gmail" } }), true);
+	cli("cli-cache-get", j({ ...INBOX_CLI, operation: "cache-get", name: "work", provider: "outlook" }), true);
+	cli("cli-cache-set", j({ ...INBOX_CLI, operation: "cache-set", name: "work", provider: "gmail", cache: cacheSecret }), true, { secrets: [cacheSecret] });
+	cli("cli-browser", j({ ...INBOX_CLI, operation: "browser", request: { operation: "list-folders" }, timeoutMs: 120000 }), true);
+	cli("cli-timeout-1-point-0", raw({ ...INBOX_CLI, timeoutMs: 7 }, ['"timeoutMs":7', '"timeoutMs":1.0']), true, { edge: ["integer-1-point-0"] });
+	cli("cli-request-id-nel", j({ ...INBOX_CLI, requestId: "\u0085" }), true);
+	cli("cli-null", "null", false);
+	cli("cli-type-bogus", j({ ...INBOX_CLI, type: "cli-proto-request" }), false);
+	cli("cli-operation-bogus", j({ ...INBOX_CLI, operation: "bogus" }), false);
+	cli("cli-unsupported-field", j({ ...INBOX_CLI, name: "a" }), false);
+	cli("cli-request-id-blank", j({ ...INBOX_CLI, requestId: "﻿" }), false, { edge: ["white-space"] });
+	cli("cli-request-id-over-128", j({ ...INBOX_CLI, requestId: "é".repeat(65) }), false);
+	cli("cli-protocol-version-2", j({ ...INBOX_CLI, protocolVersion: 2 }), false);
+	cli("cli-timeout-0", j({ ...INBOX_CLI, timeoutMs: 0 }), false, { edge: ["timeout-ms-0"] });
+	cli("cli-timeout-minus-1", j({ ...INBOX_CLI, timeoutMs: -1 }), false, { edge: ["timeout-ms-minus-1"] });
+	cli("cli-timeout-over-max", j({ ...INBOX_CLI, timeoutMs: 120001 }), false, { edge: ["timeout-ms-over-max"] });
+	cli("cli-timeout-1e400", raw({ ...INBOX_CLI, timeoutMs: 7 }, ['"timeoutMs":7', '"timeoutMs":1e400']), false, { edge: ["timeout-ms-1e400"] });
+	cli("cli-timeout-string", j({ ...INBOX_CLI, timeoutMs: "5" }), false, { edge: ["timeout-ms-string"] });
+	cli("cli-timeout-1-point-5", j({ ...INBOX_CLI, timeoutMs: 1.5 }), false, { edge: ["integer-1-point-5"] });
+	cli("cli-profile-get-without-name", j({ ...INBOX_CLI, operation: "profile-get" }), false);
+	cli("cli-profile-set-without-profile", j({ ...INBOX_CLI, operation: "profile-set", name: "a" }), false);
+	cli("cli-cache-get-without-provider", j({ ...INBOX_CLI, operation: "cache-get", name: "a" }), false);
+	cli("cli-cache-set-without-cache", j({ ...INBOX_CLI, operation: "cache-set", name: "a", provider: "gmail" }), false);
+	cli("cli-cache-set-too-large", j({ ...INBOX_CLI, operation: "cache-set", name: "a", provider: "gmail", cache: `${cacheSecret}@@PAD@@` }), false, {
+		secrets: [cacheSecret],
+		pad: { unit: "c", count: inboxFormat.INBOX_MAX_CACHE_BYTES },
+	});
+	cli("cli-browser-without-request", j({ ...INBOX_CLI, operation: "browser" }), false);
+	cli("cli-type-and-operation-bad", j({ ...INBOX_CLI, type: "x", operation: "bogus" }), false, { edge: [PI_TWO_ERRORS] });
+	return specs;
+}
+
+const MESSAGE = { id: "m1", from: "a@example.com", subject: "s", snippet: "x", folderId: "f" };
+const FOLDER = { id: "f1", name: "Inbox" };
+const FILTER = { id: "r1", name: "rule", enabled: true, conditions: ["c"], actions: ["a"] };
+const RESPONSE_LIMIT = 786_432;
+const CONDITION_UNIT = `"${"x".repeat(4000)}",`;
+
+function sizedResponse(target: number, variant: "compact" | "spaced"): { input: string; count: number } {
+	const head = variant === "compact" ? `{"filter":{"id":"r1","name":"rule","enabled":true,"conditions":[@@PAD@@"TAIL"],"actions":[]}}` : `{ "hasMore" : true ,\n\t"filter" : { "id":"r1", "name":"rule", "enabled":true, "conditions":[ @@PAD@@ "\\ud800TAIL" ] , "actions":[ ] } ,\r\n "hasMore" : false }`;
+	const measure = (count: number, tail: number) =>
+		Buffer.byteLength(JSON.stringify(JSON.parse(head.replace("@@PAD@@", CONDITION_UNIT.repeat(count)).replace("TAIL", "y".repeat(tail)))));
+	const empty = measure(0, 0);
+	const unit = measure(1, 0) - empty;
+	let count = Math.floor((target - empty) / unit);
+	if ((target - empty) % unit === 0) count -= 1;
+	const tail = target - measure(count, 0);
+	return { input: head.replace("TAIL", "y".repeat(tail)), count };
+}
+
+function inboxResponseSpecs(): PiSpec[] {
+	const specs: PiSpec[] = [];
+	const add = piAdder(specs, "inbox-format/validateInboxBrowserResponse");
+	add("response-empty", j({}), true);
+	add("response-folders", j({ folders: [FOLDER, { ...FOLDER, id: "f2", type: "label", path: "a/b", parentId: "f1", total: 3, unread: 0, aliases: ["x"] }] }), true);
+	add("response-folder-total-1-point-0", raw({ folder: { ...FOLDER, total: 7 } }, ['"total":7', '"total":1.0']), true, { edge: ["integer-1-point-0"] });
+	add("response-filters", j({ filters: [FILTER, { ...FILTER, id: "r2", sequence: 0, conditions: [], actions: [] }] }), true);
+	add(
+		"response-messages",
+		j({ messages: [MESSAGE, { ...MESSAGE, id: "m2", from: "", subject: "", snippet: "", read: true, isRead: false, categories: ["c"], labels: [], threadId: "t" }], hasMore: true }),
+		true,
+	);
+	add("response-message-lone-surrogate-snippet", raw({ messages: [{ ...MESSAGE, snippet: "@@" }] }, ['"@@"', '"\\ud800"']), true, { edge: ["lone-surrogate"] });
+	add("response-folders-at-2000", `{"folders":[@@PAD@@${j(FOLDER)}]}`, true, { pad: { unit: `${j(FOLDER)},`, count: 1999 } });
+	const at = sizedResponse(RESPONSE_LIMIT, "compact");
+	add("response-at-786432", at.input, true, { pad: { unit: CONDITION_UNIT, count: at.count }, bytes: RESPONSE_LIMIT, edge: ["inbox-response-at-786432"] });
+	const over = sizedResponse(RESPONSE_LIMIT + 1, "compact");
+	add("response-over-786432", over.input, false, { pad: { unit: CONDITION_UNIT, count: over.count }, bytes: RESPONSE_LIMIT + 1, edge: ["inbox-response-over-786432"] });
+	const spacedAt = sizedResponse(RESPONSE_LIMIT, "spaced");
+	add("response-spaced-duplicate-surrogate-at-786432", spacedAt.input, true, {
+		pad: { unit: CONDITION_UNIT, count: spacedAt.count },
+		bytes: RESPONSE_LIMIT,
+		edge: ["inbox-response-at-786432", "white-space", "duplicate-key", "lone-surrogate"],
+	});
+	const spacedOver = sizedResponse(RESPONSE_LIMIT + 1, "spaced");
+	add("response-spaced-duplicate-surrogate-over-786432", spacedOver.input, false, {
+		pad: { unit: CONDITION_UNIT, count: spacedOver.count },
+		bytes: RESPONSE_LIMIT + 1,
+		edge: ["inbox-response-over-786432", "white-space", "duplicate-key", "lone-surrogate"],
+	});
+	add("response-null", "null", false);
+	add("response-truncated", `{"messages":[`, false, { parse: "fail" });
+	add("response-byte-order-mark", "\ufeff{}", false, { parse: "fail" });
+	add("response-array", "[]", false);
+	add("response-unknown-field", j({ extra: 1 }), false);
+	add("response-integer-like-unknown-field", j({ zz: 1, 3: 1 }), false);
+	add("response-folders-not-array", j({ folders: {} }), false);
+	add("response-folders-over-2000", `{"folders":[@@PAD@@${j(FOLDER)}]}`, false, { pad: { unit: `${j(FOLDER)},`, count: 2000 } });
+	add("response-filters-null", j({ filters: null }), false);
+	add("response-messages-over-200", j({ messages: Array(201).fill(MESSAGE) }), false);
+	add("response-folder-string", j({ folders: ["f"] }), false);
+	add("response-folder-unknown-field", j({ folder: { ...FOLDER, color: "red" } }), false);
+	add("response-folder-id-missing", j({ folder: { name: "n" } }), false);
+	add("response-folder-name-blank", j({ folder: { ...FOLDER, name: " " } }), false);
+	add("response-folder-path-over-1024", j({ folder: { ...FOLDER, path: "p".repeat(1025) } }), false);
+	add("response-folder-type-bogus", j({ folder: { ...FOLDER, type: "x" } }), false);
+	add("response-folder-total-1-point-5", j({ folder: { ...FOLDER, total: 1.5 } }), false, { edge: ["integer-1-point-5"] });
+	add("response-folder-unread-negative", j({ folder: { ...FOLDER, unread: -1 } }), false);
+	add("response-folder-aliases-over-64", j({ folder: { ...FOLDER, aliases: Array(65).fill("a") } }), false);
+	add("response-filter-unknown-field", j({ filter: { ...FILTER, html: "<p>" } }), false);
+	add("response-filter-id-number", j({ filter: { ...FILTER, id: 1 } }), false);
+	add("response-filter-enabled-number", j({ filter: { ...FILTER, enabled: 1 } }), false);
+	add("response-filter-conditions-missing", j({ filter: { ...FILTER, conditions: undefined } }), false);
+	add("response-filter-action-empty", j({ filter: { ...FILTER, actions: [""] } }), false);
+	add("response-filter-sequence-string", j({ filter: { ...FILTER, sequence: "1" } }), false);
+	add("response-message-unknown-field", j({ messages: [{ ...MESSAGE, body: "message-body-secret-11" }] }), false, { secrets: ["message-body-secret-11"] });
+	add("response-message-id-missing", j({ messages: [{ ...MESSAGE, id: undefined }] }), false);
+	add("response-message-folder-id-empty", j({ messages: [{ ...MESSAGE, folderId: "" }] }), false);
+	add("response-message-from-number", j({ messages: [{ ...MESSAGE, from: 1 }] }), false);
+	add("response-message-subject-over-2048", j({ messages: [{ ...MESSAGE, subject: "s".repeat(2049) }] }), false);
+	add("response-message-snippet-over-4096", j({ messages: [{ ...MESSAGE, snippet: "x".repeat(4097) }] }), false);
+	add("response-message-thread-id-empty", j({ messages: [{ ...MESSAGE, threadId: "" }] }), false);
+	add("response-message-read-string", j({ messages: [{ ...MESSAGE, read: "yes" }] }), false);
+	add("response-message-is-read-string", j({ messages: [{ ...MESSAGE, isRead: "yes" }] }), false);
+	add("response-message-labels-over-100", j({ messages: [{ ...MESSAGE, labels: Array(101).fill("l") }] }), false);
+	add("response-has-more-number", j({ hasMore: 1 }), false);
+	add("response-unknown-field-and-has-more-bad", j({ extra: 1, hasMore: 1 }), false, { edge: [PI_TWO_ERRORS] });
+	return specs;
+}
+
+function inboxWireSpecs(): PiSpec[] {
+	const specs: PiSpec[] = [];
+	const add = piAdder(specs, "inbox-format/INBOX_WIRE");
+	const envelope = { sessionId: "s-1", protocolVersion: 1 };
+	const request = { ...envelope, type: "inbox-browser-request", requestId: "req-1", request: { operation: "session-status" } };
+	const result = { ...envelope, type: "inbox-browser-result", token: "t-1", requestId: "req-1", ok: true, data: { folders: [FOLDER] } };
+	const failed = { ...envelope, type: "inbox-browser-result", token: "t-1", requestId: "req-1", ok: false, error: "Mail tab not found." };
+	const req = (name: string, value: unknown, expect: boolean, extra: Partial<PiSpec> = {}) => add(name, j(value), expect, { type: request.type, ...extra });
+	const res = (name: string, value: unknown, expect: boolean, extra: Partial<PiSpec> = {}) => add(name, j(value), expect, { type: result.type, ...extra });
+	req("request", request, true);
+	req("request-extra-member-unchecked", { ...request, extra: 1 }, true);
+	req("request-request-id-empty", { ...request, requestId: "" }, false);
+	req("request-request-id-over-128", { ...request, requestId: "r".repeat(129) }, false);
+	req("request-request-missing", { ...request, request: undefined }, false);
+	req("request-operation-bogus", { ...request, request: { operation: "nope" } }, false);
+	req("request-request-id-and-request-bad", { ...request, requestId: "", request: null }, false, { edge: [PI_TWO_ERRORS] });
+	res("result-ok", result, true);
+	res("result-error", failed, true);
+	res("result-request-id-number", { ...result, requestId: 5 }, false);
+	res("result-ok-string", { ...result, ok: "true" }, false);
+	res("result-ok-with-error", { ...result, error: "x" }, false);
+	res("result-ok-without-data", { ...result, data: undefined }, false);
+	res("result-ok-bad-data", { ...result, data: { folders: [{ name: "n" }] } }, false);
+	res("result-failed-with-data", { ...failed, data: {} }, false);
+	res("result-failed-without-error", { ...failed, error: undefined }, false);
+	res("result-error-blank", { ...failed, error: "　" }, false);
+	res("result-error-over-2048", { ...failed, error: "e".repeat(2049) }, false);
+	res("result-unknown-field", { ...failed, extra: 1 }, false);
+	res("result-ok-error-and-unknown-field", { ...result, error: "x", extra: 1 }, false, { edge: [PI_TWO_ERRORS] });
+	return specs;
+}
+
+function piSectioned(file: string, specs: PiSpec[], constants: Set<string>): { rows: Array<Record<string, unknown>> } {
+	const names = new Set<string>();
+	return {
+		rows: specs.map((spec) => {
+			if (names.has(spec.name)) throw new Error(`${file}: duplicate row name ${spec.name}`);
+			names.add(spec.name);
+			return piRow(spec, constants.has(spec.exports[0] as string));
+		}),
+	};
+}
+
+function piManifest(area: "proto" | "inbox", rows: Array<Record<string, unknown>>): Record<string, unknown> {
+	const { module: name, registered } = PROTO_INBOX_REGISTRY[area];
+	const covered = new Map<string, { valid: boolean; invalid: boolean }>();
+	for (const row of rows) {
+		for (const key of row.exports as string[]) {
+			const entry = covered.get(key) ?? { valid: false, invalid: false };
+			if (row.valid) entry.valid = true;
+			else entry.invalid = true;
+			covered.set(key, entry);
+		}
+	}
+	const out: Record<string, Mark> = {};
+	for (const key of Object.keys(registered.module)) {
+		const mark = registered.marks[key];
+		if (mark === undefined) throw new Error(`${name}/${key} has no mark; add it to PROTO_INBOX_REGISTRY of scripts/daemon-wire-fixtures.ts`);
+		if (mark.mark === "validator") {
+			const seen = covered.get(`${name}/${key}`);
+			if (!seen?.valid || !seen.invalid) throw new Error(`${name}/${key} is marked validator but lacks a valid and an invalid fixture`);
+			out[key] = { mark: "validator" };
+		} else if (mark.mark === "constant") out[key] = { mark: "constant", value: JSON.parse(JSON.stringify(registered.module[key])) };
+		else out[key] = mark;
+	}
+	for (const key of Object.keys(registered.marks)) if (!(key in registered.module)) throw new Error(`${name}/${key} is marked but the module has no such export`);
+	return { modules: { [name]: out } };
+}
+
+export function protoInboxFixtureFiles(): Record<string, string> {
+	const out: Record<string, string> = {};
+	const areas: Record<"proto" | "inbox", Record<string, PiSpec[]>> = {
+		proto: {
+			"cli-requests": protoCliSpecs(),
+			"marked-urls": protoUrlSpecs(),
+			browser: protoBrowserSpecs(),
+			frames: protoWireSpecs(),
+			constants: constantPiSpecs("proto"),
+		},
+		inbox: {
+			store: inboxStoreSpecs(),
+			requests: inboxRequestSpecs(),
+			responses: inboxResponseSpecs(),
+			frames: inboxWireSpecs(),
+			constants: constantPiSpecs("inbox"),
+		},
+	};
+	for (const [area, files] of Object.entries(areas) as Array<["proto" | "inbox", Record<string, PiSpec[]>]>) {
+		const { module, registered } = PROTO_INBOX_REGISTRY[area];
+		const constants = new Set(Object.entries(registered.marks).filter(([, mark]) => mark.mark === "constant").map(([key]) => `${module}/${key}`));
+		const sectioned = Object.fromEntries(Object.entries(files).map(([file, specs]) => [file, piSectioned(file, specs, constants)]));
+		out[`wire/${area}/manifest.json`] = render(piManifest(area, Object.values(sectioned).flatMap(({ rows }) => rows)));
+		for (const [file, content] of Object.entries(sectioned)) out[`wire/${area}/${file}.json`] = render(content);
+	}
+	return out;
+}
+
+export const wireProtoInboxArea: FixtureArea = { name: "wire-proto-inbox", dirs: ["wire/proto", "wire/inbox"], files: () => protoInboxFixtureFiles() };

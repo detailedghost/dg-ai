@@ -18,6 +18,7 @@ const AREAS: ReadonlyArray<{ name: string; load: () => Promise<FixtureArea> }> =
 	{ name: "wire-pw-ext", load: async () => (await import("./daemon-wire-fixtures")).wirePwExtArea },
 	{ name: "wire-relay", load: async () => (await import("./daemon-wire-fixtures")).wireRelayArea },
 	{ name: "wire-url", load: async () => (await import("./daemon-wire-fixtures")).wireUrlArea },
+	{ name: "wire-proto-inbox", load: async () => (await import("./daemon-wire-fixtures")).wireProtoInboxArea },
 	{ name: "http", load: async () => (await import("./daemon-http-fixtures")).httpArea },
 	{ name: "ws", load: async () => (await import("./daemon-ws-fixtures")).wsArea },
 	{ name: "cli", load: async () => (await import("./daemon-cli-fixtures")).cliArea },

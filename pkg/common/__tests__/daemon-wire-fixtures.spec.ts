@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as assertModule from "../src/assert";
 import * as chatFormat from "../src/chat-format";
 import * as chatFrame from "../src/chat-frame";
 import * as cliWire from "../src/cli-wire";
 import * as credentialsFormat from "../src/credentials-format";
-import { validateProtoIdentifier } from "../src/proto-format";
+import { INBOX_WIRE } from "../src/inbox-format";
+import { PROTO_WIRE, validateProtoIdentifier } from "../src/proto-format";
 import { isPwExtModuleVerb, PW_EXT_WIRE } from "../src/pw-ext-format";
 import { RELAY_FEATURES } from "../src/relay-features";
 import * as pwExt from "../src/pw-ext-credential-format";
@@ -59,6 +60,13 @@ const allRows = ROW_FILES.flatMap((file) => rows(file).map((row) => ({ file, row
 const handRules = chatFormat.chatFrameRules([]);
 const validateHandFrame = chatFormat.createChatFrameValidator(handRules);
 const validatePwExtRelayFrame = chatFormat.createChatFrameValidator(chatFormat.chatFrameRules([PW_EXT_WIRE]));
+const validateInboxRelayFrame = chatFormat.createChatFrameValidator(chatFormat.chatFrameRules([INBOX_WIRE]));
+const validateProtoRelayFrame = chatFormat.createChatFrameValidator(chatFormat.chatFrameRules([PROTO_WIRE]));
+const RELAY_FRAME_VALIDATORS: Record<string, (value: unknown) => unknown> = {
+	"pw-ext": validatePwExtRelayFrame,
+	inbox: validateInboxRelayFrame,
+	proto: validateProtoRelayFrame,
+};
 
 const MODULES: Record<string, Record<string, unknown>> = {
 	assert: assertModule,
@@ -106,7 +114,7 @@ function run(row: Row): Outcome {
 		case "assert/requireStringRecord":
 			return attempt(() => assertModule.requireStringRecord(value, path));
 		case "chat-frame/validateChatFrame":
-			return attempt(() => (row.feature === "pw-ext" ? validatePwExtRelayFrame : validateHandFrame)(value));
+			return attempt(() => (RELAY_FRAME_VALIDATORS[row.feature ?? ""] ?? validateHandFrame)(value));
 		case "chat-format/validateIsoTimestamp":
 			return attempt(() => chatFormat.validateIsoTimestamp(value, path));
 		case "chat-format/validateOverwatchLane":
@@ -825,6 +833,249 @@ describe("wire url letter table", () => {
 		for (const [point, lower] of letters.lowered) {
 			expect(kept(point)).toBe(true);
 			expect(String.fromCodePoint(point).toLowerCase()).toBe(String.fromCodePoint(lower));
+		}
+	});
+});
+
+const PROTO_INBOX_DIRS = ["proto", "inbox"] as const;
+const PROTO_INBOX_MODULE = { proto: "proto-format", inbox: "inbox-format" } as const;
+const PROTO_INBOX_EDGES = [
+	"identifier-at-128",
+	"identifier-over-128",
+	"final-line-feed",
+	"non-ascii-digit",
+	"preview-at-600000",
+	"preview-over-600000",
+	"timeout-ms-0",
+	"timeout-ms-minus-1",
+	"timeout-ms-over-max",
+	"timeout-ms-1e400",
+	"timeout-ms-string",
+	"integer-1-point-0",
+	"integer-1-point-5",
+	"inbox-response-at-786432",
+	"inbox-response-over-786432",
+	"duplicate-key",
+	"lone-surrogate",
+	"white-space",
+	"url-fragment",
+	"url-uppercase-host",
+	"url-default-port",
+	"url-ipv6-host",
+	"url-percent-encoded-path",
+	"url-non-http-scheme",
+] as const;
+const TWO_ERRORS = "two-errors";
+const PROTO_VALIDATORS = [
+	"validateProtoCliRequest",
+	"validateProtoMarkedUrl",
+	"validateProtoBrowserData",
+	"validateStyleGuide",
+	"validateProtoNotReadyError",
+	"validateVerdict",
+	"PROTO_WIRE",
+] as const;
+const INBOX_VALIDATORS = [
+	"validateInboxProvider",
+	"validateInboxProfileName",
+	"validateInboxProfile",
+	"validateInboxAuthCache",
+	"validateInboxBrowserRequest",
+	"validateInboxBrowserResponse",
+	"validateInboxCliRequest",
+	"INBOX_WIRE",
+] as const;
+const PROTO_NOT_PORTED = [
+	"validateProtoPlan",
+	"validateProtoRenderLimits",
+	"canonicalizeStyleGuide",
+	"escapeHtml",
+	"sanitizeVariationHtml",
+	"assembleAnswerPage",
+] as const;
+const WIRE_FRAME_TYPES: Record<string, string[]> = {
+	"proto-format/PROTO_WIRE": ["proto-browser-request", "proto-browser-result", "proto-browser-progress"],
+	"inbox-format/INBOX_WIRE": ["inbox-browser-request", "inbox-browser-result"],
+};
+const RESULT_BEARING = [
+	"proto-format/markedUrlForTimeout",
+	"proto-format/validateProtoMarkedUrl",
+	"proto-format/PROTO_WIRE",
+	"inbox-format/validateInboxProvider",
+	"inbox-format/validateInboxProfileName",
+	"inbox-format/INBOX_WIRE",
+];
+
+const protoInboxFiles = (dir: string): string[] => {
+	const path = join(FIXTURE_ROOT, dir);
+	return existsSync(path) ? readdirSync(path).filter((name) => name.endsWith(".json") && name !== "manifest.json").sort() : [];
+};
+const protoInboxRows = PROTO_INBOX_DIRS.flatMap((dir) =>
+	protoInboxFiles(dir).flatMap((file) =>
+		wireRows(dir, file.replace(/\.json$/, "")).map((row) => ({ dir, file, row })),
+	),
+);
+
+async function runProtoInbox(row: WireRow): Promise<Outcome> {
+	const [moduleName, exportName] = row.exports[0]?.split("/") as [string, string];
+	const module = (await import(`../src/${moduleName}`)) as Record<string, any>;
+	const value: any = row.absent ? undefined : JSON.parse(inputText(row));
+	switch (exportName) {
+		case "validateProtoMarkedUrl":
+			return attempt(() => module.validateProtoMarkedUrl(value, row.path));
+		case "markedUrlForTimeout":
+			return { ok: true, result: module.markedUrlForTimeout(value) };
+		case "PROTO_WIRE":
+		case "INBOX_WIRE":
+			return attempt(() => {
+				module[exportName].validators[row.type as string](value, row.path ?? "chat frame");
+				const { requestId } = value;
+				return (row.type as string).endsWith("-result") ? { requestId, ok: value.ok } : { requestId };
+			});
+		case "validateProtoCliRequest":
+		case "validateProtoBrowserData":
+		case "validateStyleGuide":
+		case "validateProtoNotReadyError":
+		case "validateVerdict":
+		case "validateInboxProvider":
+		case "validateInboxProfileName":
+		case "validateInboxProfile":
+		case "validateInboxAuthCache":
+		case "validateInboxBrowserRequest":
+		case "validateInboxBrowserResponse":
+		case "validateInboxCliRequest":
+			return attempt(() => module[exportName](value));
+		default:
+			return { ok: true, result: module[exportName] };
+	}
+}
+
+describe("wire proto and inbox fixture layout", () => {
+	for (const dir of PROTO_INBOX_DIRS) {
+		test(`wire/${dir} holds row files with rows of unique names and a manifest`, () => {
+			expect(protoInboxFiles(dir).length).toBeGreaterThan(0);
+			expect(existsSync(join(FIXTURE_ROOT, dir, "manifest.json"))).toBe(true);
+			for (const file of protoInboxFiles(dir)) {
+				const names = wireRows(dir, file.replace(/\.json$/, "")).map((row) => row.name);
+				expect(names.length, file).toBeGreaterThan(0);
+				expect(new Set(names).size, file).toBe(names.length);
+			}
+		});
+	}
+
+	for (const edge of PROTO_INBOX_EDGES) {
+		test(`a row of wire/proto or wire/inbox carries the edge tag ${edge}`, () => {
+			const tags = new Set(protoInboxRows.flatMap(({ row }) => row.edge ?? []));
+			expect(tags.has(edge)).toBe(true);
+		});
+	}
+
+	test("the wire frame rows name the frame type of the validator they run", () => {
+		for (const { row } of protoInboxRows.filter(({ row }) => (row.exports[0] ?? "") in WIRE_FRAME_TYPES)) {
+			expect(WIRE_FRAME_TYPES[row.exports[0] as string]).toContain(row.type as string);
+		}
+	});
+
+	test("the rows of the result-bearing exports carry the result", () => {
+		for (const { row } of protoInboxRows.filter(({ row }) => RESULT_BEARING.includes(row.exports[0] as string) && row.valid && row.parse !== "fail")) {
+			expect(row.result, `${row.exports[0]}/${row.name}`).toBeDefined();
+		}
+	});
+});
+
+describe("wire proto and inbox fixtures through the TS validators", () => {
+	for (const { dir, file, row } of protoInboxRows.filter(({ row }) => row.valid)) {
+		test(`${dir}/${file}/${row.name} gives the fixture result`, async () => {
+			const outcome = await runProtoInbox(row);
+			expect(outcome.error).toBeUndefined();
+			expect(outcome.ok).toBe(true);
+			if (row.result !== undefined) expect(outcome.result).toEqual(row.result);
+		});
+	}
+
+	for (const { dir, file, row } of protoInboxRows.filter(({ row }) => !row.valid && row.parse !== "fail")) {
+		test(`${dir}/${file}/${row.name} is rejected with the fixture text`, async () => {
+			const outcome = await runProtoInbox(row);
+			expect(outcome.ok).toBe(false);
+			expect(outcome.error).toBe(row.error);
+		});
+	}
+
+	for (const { dir, file, row } of protoInboxRows.filter(({ row }) => row.parse === "fail")) {
+		test(`${dir}/${file}/${row.name} does not parse as JSON`, () => {
+			expect(() => JSON.parse(inputText(row))).toThrow();
+		});
+	}
+
+	for (const { dir, file, row } of protoInboxRows.filter(({ row }) => (row.secrets ?? []).length > 0)) {
+		test(`${dir}/${file}/${row.name} puts no secret into its error text`, () => {
+			for (const secret of row.secrets as string[]) expect(row.error ?? "").not.toContain(secret);
+		});
+	}
+});
+
+describe("wire proto and inbox manifests", () => {
+	const manifestOf = (dir: (typeof PROTO_INBOX_DIRS)[number]): Manifest =>
+		JSON.parse(readFileSync(join(FIXTURE_ROOT, dir, "manifest.json"), "utf8")) as Manifest;
+	const rowsFor = (key: string) => protoInboxRows.filter(({ row }) => row.exports.includes(key)).map(({ row }) => row);
+
+	for (const dir of PROTO_INBOX_DIRS) {
+		const moduleName = PROTO_INBOX_MODULE[dir];
+
+		test(`${moduleName}: every runtime export has a known mark and every mark is an export`, async () => {
+			const marks = manifestOf(dir).modules[moduleName] ?? {};
+			const module = (await import(`../src/${moduleName}`)) as Record<string, unknown>;
+			for (const key of Object.keys(module)) {
+				const entry = marks[key];
+				expect(entry, `${moduleName}/${key} has no mark`).toBeDefined();
+				expect(entry?.mark).toMatch(/^(validator|constant|not-ported|owned-by-slice-\d+)$/);
+				if (entry?.mark === "not-ported" || entry?.mark.startsWith("owned-by-slice-"))
+					expect((entry.reason ?? "").trim().length).toBeGreaterThan(0);
+				if (entry?.mark === "constant") expect(entry.value, `${moduleName}/${key}`).toEqual(module[key]);
+			}
+			for (const key of Object.keys(marks)) expect(key in module, `${moduleName}/${key} is not an export`).toBe(true);
+		});
+	}
+
+	test("the ported validators are marked validator and each has a valid and an invalid row", () => {
+		for (const [dir, names] of [["proto", PROTO_VALIDATORS], ["inbox", INBOX_VALIDATORS]] as const) {
+			const moduleName = PROTO_INBOX_MODULE[dir];
+			for (const name of names) {
+				expect(manifestOf(dir).modules[moduleName]?.[name]?.mark, `${moduleName}/${name}`).toBe("validator");
+				const mine = rowsFor(`${moduleName}/${name}`);
+				expect(mine.some((row) => row.valid), `${moduleName}/${name} has no valid row`).toBe(true);
+				expect(mine.some((row) => !row.valid && row.parse !== "fail"), `${moduleName}/${name} has no invalid row`).toBe(true);
+			}
+		}
+	});
+
+	test("the Bun CLI only exports are marked not-ported with a reason", () => {
+		for (const name of PROTO_NOT_PORTED) {
+			const entry = manifestOf("proto").modules["proto-format"]?.[name];
+			expect(entry?.mark, name).toBe("not-ported");
+			expect((entry?.reason ?? "").trim().length, name).toBeGreaterThan(0);
+		}
+	});
+
+	test("each ported validator has a two-errors row that fails on the first check, and each wire frame type has one", () => {
+		for (const [dir, names] of [["proto", PROTO_VALIDATORS], ["inbox", INBOX_VALIDATORS]] as const) {
+			for (const name of names) {
+				const key = `${PROTO_INBOX_MODULE[dir]}/${name}`;
+				const twoErrors = rowsFor(key).filter((row) => (row.edge ?? []).includes(TWO_ERRORS));
+				expect(twoErrors.length, key).toBeGreaterThan(0);
+				expect(twoErrors.every((row) => !row.valid), key).toBe(true);
+				for (const type of WIRE_FRAME_TYPES[key] ?? []) expect(twoErrors.some((row) => row.type === type), `${key} ${type}`).toBe(true);
+			}
+		}
+	});
+
+	test("each wire frame type has a valid and an invalid row", () => {
+		for (const [key, types] of Object.entries(WIRE_FRAME_TYPES)) {
+			for (const type of types) {
+				const mine = rowsFor(key).filter((row) => row.type === type);
+				expect(mine.some((row) => row.valid), `${key} ${type}`).toBe(true);
+				expect(mine.some((row) => !row.valid), `${key} ${type}`).toBe(true);
+			}
 		}
 	});
 });

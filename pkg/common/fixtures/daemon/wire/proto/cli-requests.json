@@ -1,0 +1,345 @@
+{
+	"rows": [
+		{
+			"name": "cli-minimal",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": true
+		},
+		{
+			"name": "cli-full",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"protocolVersion\":1,\"timeoutMs\":45000}",
+			"valid": true
+		},
+		{
+			"name": "cli-plant",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"plant\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":900000}",
+			"valid": true
+		},
+		{
+			"name": "cli-protocol-version-unchecked",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"protocolVersion\":2}",
+			"valid": true
+		},
+		{
+			"name": "cli-timeout-fraction",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":1.5}",
+			"valid": true
+		},
+		{
+			"name": "cli-fragment-uppercase-host",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://Example.COM/app#_proto=demo\"}",
+			"valid": true,
+			"edge": [
+				"url-fragment",
+				"url-uppercase-host"
+			]
+		},
+		{
+			"name": "cli-null",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "proto cli request must be an object"
+		},
+		{
+			"name": "cli-array",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "[]",
+			"valid": false,
+			"error": "proto cli request must be an object"
+		},
+		{
+			"name": "cli-wrong-type",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.type must be \"cli-proto-request\""
+		},
+		{
+			"name": "cli-request-id-missing",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.requestId must be a non-empty string"
+		},
+		{
+			"name": "cli-request-id-blank",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"　\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.requestId must be a non-empty string",
+			"edge": [
+				"white-space"
+			]
+		},
+		{
+			"name": "cli-request-id-lone-surrogate",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"r\\ud800\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.requestId must be a non-empty string",
+			"edge": [
+				"lone-surrogate"
+			]
+		},
+		{
+			"name": "cli-request-id-at-128",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": true
+		},
+		{
+			"name": "cli-request-id-over-128",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.requestId exceeds 128 characters"
+		},
+		{
+			"name": "cli-phase-bogus",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"bogus\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.phase must be \"scrape\" or \"plant\""
+		},
+		{
+			"name": "cli-slug-at-128",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": true,
+			"edge": [
+				"identifier-at-128"
+			]
+		},
+		{
+			"name": "cli-slug-over-128",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.slug must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)",
+			"edge": [
+				"identifier-over-128"
+			]
+		},
+		{
+			"name": "cli-slug-final-line-feed",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"abc\\n\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.slug must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)",
+			"edge": [
+				"final-line-feed"
+			]
+		},
+		{
+			"name": "cli-slug-non-ascii-digit",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"a١\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.slug must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)",
+			"edge": [
+				"non-ascii-digit"
+			]
+		},
+		{
+			"name": "cli-marked-url-empty",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"\"}",
+			"valid": false,
+			"error": "proto cli request.markedUrl must be a non-empty string"
+		},
+		{
+			"name": "cli-marked-url-non-http",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"ftp://example.com/a#h\"}",
+			"valid": false,
+			"error": "proto cli request.markedUrl must be an http(s) URL",
+			"edge": [
+				"url-non-http-scheme"
+			]
+		},
+		{
+			"name": "cli-marked-url-over-limit",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://e.com/@@PAD@@\"}",
+			"pad": {
+				"unit": "a",
+				"count": 32256
+			},
+			"valid": false,
+			"error": "proto cli request.markedUrl exceeds the marker URL limit"
+		},
+		{
+			"name": "cli-timeout-0",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":0}",
+			"valid": false,
+			"error": "proto cli request.timeoutMs must be between 1 and 900000",
+			"edge": [
+				"timeout-ms-0"
+			]
+		},
+		{
+			"name": "cli-timeout-minus-1",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":-1}",
+			"valid": false,
+			"error": "proto cli request.timeoutMs must be between 1 and 900000",
+			"edge": [
+				"timeout-ms-minus-1"
+			]
+		},
+		{
+			"name": "cli-timeout-over-max",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":900001}",
+			"valid": false,
+			"error": "proto cli request.timeoutMs must be between 1 and 900000",
+			"edge": [
+				"timeout-ms-over-max"
+			]
+		},
+		{
+			"name": "cli-timeout-1e400",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":1e400}",
+			"valid": false,
+			"error": "proto cli request.timeoutMs must be a finite number",
+			"edge": [
+				"timeout-ms-1e400"
+			]
+		},
+		{
+			"name": "cli-timeout-string",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":\"5\"}",
+			"valid": false,
+			"error": "proto cli request.timeoutMs must be a finite number",
+			"edge": [
+				"timeout-ms-string"
+			]
+		},
+		{
+			"name": "cli-timeout-null",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":null}",
+			"valid": false,
+			"error": "proto cli request.timeoutMs must be a finite number"
+		},
+		{
+			"name": "cli-unknown-field",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"extra\":1}",
+			"valid": false,
+			"error": "proto cli request has unknown field \"extra\""
+		},
+		{
+			"name": "cli-integer-like-unknown-field",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"7\":1,\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"zz\":1}",
+			"valid": false,
+			"error": "proto cli request has unknown field \"7\""
+		},
+		{
+			"name": "cli-duplicate-phase-last-wins",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"bogus\",\"phase\":\"plant\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": true,
+			"edge": [
+				"duplicate-key"
+			]
+		},
+		{
+			"name": "cli-phase-and-slug-bad",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"x\",\"slug\":\"!\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": false,
+			"error": "proto cli request.phase must be \"scrape\" or \"plant\"",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "cli-timeout-and-unknown-field",
+			"exports": [
+				"proto-format/validateProtoCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"extra\":1,\"timeoutMs\":0}",
+			"valid": false,
+			"error": "proto cli request.timeoutMs must be between 1 and 900000",
+			"edge": [
+				"two-errors"
+			]
+		}
+	]
+}

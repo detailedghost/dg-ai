@@ -62,7 +62,23 @@ public sealed class RelayFrameRowTests
         "valid/error-plain",
     ];
 
-    public static TheoryData<string> ReplayedRows { get; } = [.. PwExtRows.Concat(GenericChatFrameRows).Order(StringComparer.Ordinal)];
+
+    private static readonly string[] Replayed = [.. PwExtRows.Concat(ProtoAndInboxRows).Concat(GenericChatFrameRows).Order(StringComparer.Ordinal)];
+
+    public static TheoryData<string> ReplayedRows { get; } = [.. Replayed];
+
+    public static TheoryData<string> ProtoAndInboxValidRows { get; } =
+        [.. ProtoAndInboxRows.Where(row => row.StartsWith("valid/", StringComparison.Ordinal) && !row.Contains("/cli-", StringComparison.Ordinal))];
+
+    public static TheoryData<string> ProtoAndInboxBodyRefusals { get; } =
+        [
+            "invalid/inbox-result-failed-without-error",
+            "invalid/inbox-result-ok-with-error",
+            "invalid/inbox-result-unknown-field",
+            "invalid/proto-progress-empty-status",
+            "invalid/proto-request-bad-phase",
+            "invalid/proto-result-error-and-not-ready",
+        ];
 
     private static string Directory(string row) => RepoPaths.Combine("pkg", "common", "fixtures", "relay", row[..row.IndexOf('/', StringComparison.Ordinal)]);
 
@@ -99,6 +115,33 @@ public sealed class RelayFrameRowTests
         Assert.Equal(PwExtRows.Order(StringComparer.Ordinal), found);
     }
 
+    [Fact]
+    public void Rows_ProtoAndInboxList_HoldsExactlyTheRowsOfAProtoOrInboxFrameOrValidator()
+    {
+        var found = OnDisk()
+            .Where(row =>
+            {
+                var fixture = Load(row);
+                var validator = fixture.Text("validator");
+                var type = fixture.At("frame").Text("type");
+                return validator.EndsWith(":proto", StringComparison.Ordinal)
+                    || validator.EndsWith(":inbox", StringComparison.Ordinal)
+                    || type.StartsWith("proto-", StringComparison.Ordinal)
+                    || type.StartsWith("inbox-", StringComparison.Ordinal)
+                    || type.StartsWith("cli-proto-", StringComparison.Ordinal)
+                    || type.StartsWith("cli-inbox-", StringComparison.Ordinal);
+            })
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(ProtoAndInboxRows.Order(StringComparer.Ordinal), found);
+    }
+
+    [Fact]
+    public void Rows_EveryListedRow_IsReplayedByTheRowTest()
+    {
+        Assert.Equal(OnDisk().Order(StringComparer.Ordinal), Replayed.Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [MemberData(nameof(ReplayedRows))]
     public void Validate_RelayFixtureRow_IsAcceptedOrRejectedWithTheListedError(string row)
@@ -106,7 +149,7 @@ public sealed class RelayFrameRowTests
         var fixture = Load(row);
         var wrapped = new WireRow(row, fixture);
 
-        var outcome = PwExtWireRunner.Chat(wrapped);
+        var outcome = Chat(wrapped);
 
         if (row.StartsWith("valid/", StringComparison.Ordinal))
         {
@@ -115,6 +158,81 @@ public sealed class RelayFrameRowTests
         }
         Assert.False(outcome.Ok, $"{row}: accepted");
         Assert.Equal(fixture.Text("error"), outcome.Error);
+    }
+
+    private static Outcome Chat(WireRow row) =>
+        row.Json.Text("validator").EndsWith(":proto", StringComparison.Ordinal) || row.Json.Text("validator").EndsWith(":inbox", StringComparison.Ordinal)
+            ? ProtoInboxWireRunner.Chat(row)
+            : PwExtWireRunner.Chat(row);
+
+    [Theory]
+    [MemberData(nameof(ProtoAndInboxValidRows))]
+    public void RelayWire_ValidProtoOrInboxFrame_IsAcceptedByTheArm(string row)
+    {
+        var frame = Load(row).At("frame");
+
+        var result = RelayWire.Validate(frame.Text("type"), frame, "chat frame");
+
+        Assert.True(RelayWire.IsRelayType(frame.Text("type")));
+        Assert.True(result.IsOk, result.Error);
+    }
+
+    [Theory]
+    [MemberData(nameof(ProtoAndInboxBodyRefusals))]
+    public void RelayWire_ProtoOrInboxFrameWithABadBody_FailsWithTheListedError(string row)
+    {
+        var fixture = Load(row);
+        var frame = fixture.At("frame");
+
+        var result = RelayWire.Validate(frame.Text("type"), frame, "chat frame");
+
+        Assert.False(result.IsOk);
+        Assert.Equal(fixture.Text("error"), result.Error);
+    }
+
+    [Theory]
+    [InlineData("proto-browser-request", false)]
+    [InlineData("proto-browser-result", true)]
+    [InlineData("proto-browser-progress", true)]
+    [InlineData("inbox-browser-request", false)]
+    [InlineData("inbox-browser-result", true)]
+    public void RelayWire_ProtoAndInboxFrameTypes_AreRelayTypesWithTheBunInboundSet(string type, bool inbound)
+    {
+        Assert.True(RelayWire.IsRelayType(type));
+        Assert.Equal(inbound, RelayWire.IsInbound(type));
+    }
+
+    [Fact]
+    public void Relay_ProtoFeatureTable_NamesTheFramesOfTheBunTable()
+    {
+        var feature = RelayFeatures.Proto;
+
+        Assert.Equal("proto", feature.Name);
+        Assert.Equal(
+            ["browserProgress", "browserRequest", "browserResult", "cliRequest", "cliResult"],
+            feature.Frames.Keys.Order(StringComparer.Ordinal)
+        );
+        Assert.Equal("cli-proto-request", feature.Frames["cliRequest"]);
+        Assert.Equal("cli-proto-result", feature.Frames["cliResult"]);
+        Assert.Equal("proto-browser-request", feature.Frames["browserRequest"]);
+        Assert.Equal("proto-browser-result", feature.Frames["browserResult"]);
+        Assert.Equal("proto-browser-progress", feature.Frames["browserProgress"]);
+        Assert.Equal(["proto-browser-result", "proto-browser-progress"], feature.Inbound);
+    }
+
+    [Fact]
+    public void Relay_InboxFeatureTable_NamesTheFramesOfTheBunTable()
+    {
+        var feature = RelayFeatures.Inbox;
+
+        Assert.Equal("inbox", feature.Name);
+        Assert.Equal(["browserRequest", "browserResult", "cliRequest", "cliResult"], feature.Frames.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal("cli-inbox-request", feature.Frames["cliRequest"]);
+        Assert.Equal("cli-inbox-result", feature.Frames["cliResult"]);
+        Assert.Equal("inbox-browser-request", feature.Frames["browserRequest"]);
+        Assert.Equal("inbox-browser-result", feature.Frames["browserResult"]);
+        Assert.Equal(["inbox-browser-result"], feature.Inbound);
+        Assert.Equal(30_000, feature.DefaultTimeoutMs);
     }
 
     [Fact]

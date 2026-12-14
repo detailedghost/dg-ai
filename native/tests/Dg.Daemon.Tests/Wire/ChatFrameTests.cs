@@ -107,20 +107,19 @@ public sealed class ChatFrameTests
 
     [Theory]
     [MemberData(nameof(RelaySeamRows))]
-    public void RelayWire_RelayFrameType_IsNotARelayFrameYetAndChatFrameRefusesIt(string name)
+    public void ChatFrame_ProtoOrInboxSeamRow_IsARelayFrameThatTheArmRefusesWithTheFixtureError(string name)
     {
         var row = WireFixtures.Row("frames", name);
         var frame = row.Parsed();
         Assert.NotNull(frame);
         var type = frame.Text("type");
 
-        var arm = RelayWire.Validate(type, frame, "chat frame");
+        var validated = ChatFrame.Validate(frame);
 
-        Assert.False(arm.IsOk);
-        Assert.Equal("not a relay frame", arm.Error);
-        Assert.False(RelayWire.IsInbound(type));
-        Assert.False(ChatFrame.Validate(frame).IsOk);
+        Assert.True(RelayWire.IsRelayType(type));
         Assert.False(row.Valid);
+        Assert.False(validated.IsOk);
+        Assert.Equal(row.Error, validated.Error);
     }
 
     [Fact]

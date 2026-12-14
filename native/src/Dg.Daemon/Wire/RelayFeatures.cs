@@ -1,6 +1,6 @@
 namespace Dg.Daemon.Wire;
 
-public sealed record RelayFeature(string Name, IReadOnlyDictionary<string, string> Frames, IReadOnlyList<string> Inbound, int DefaultTimeoutMs);
+public sealed record RelayFeature(string Name, IReadOnlyDictionary<string, string> Frames, IReadOnlyList<string> Inbound, int? DefaultTimeoutMs);
 
 public static class RelayFeatures
 {
@@ -18,6 +18,35 @@ public static class RelayFeatures
             },
             [PwExtFormat.BrowserResultType],
             PwExtFormat.DefaultTimeoutMs
+        );
+
+    public static RelayFeature Proto { get; } =
+        new(
+            "proto",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["cliRequest"] = ProtoFormat.CliRequestType,
+                ["cliResult"] = ProtoFormat.CliResultType,
+                ["browserRequest"] = ProtoFormat.BrowserRequestType,
+                ["browserResult"] = ProtoFormat.BrowserResultType,
+                ["browserProgress"] = ProtoFormat.BrowserProgressType,
+            },
+            [ProtoFormat.BrowserResultType, ProtoFormat.BrowserProgressType],
+            null
+        );
+
+    public static RelayFeature Inbox { get; } =
+        new(
+            "inbox",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["cliRequest"] = InboxFormat.CliRequestType,
+                ["cliResult"] = InboxFormat.CliResultType,
+                ["browserRequest"] = InboxFormat.BrowserRequestType,
+                ["browserResult"] = InboxFormat.BrowserResultType,
+            },
+            [InboxFormat.BrowserResultType],
+            InboxFormat.DefaultTimeoutMs
         );
 
     public static bool VersionAtLeast(string? version, IReadOnlyList<int> floor)

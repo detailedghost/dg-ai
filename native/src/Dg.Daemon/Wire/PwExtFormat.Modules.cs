@@ -67,6 +67,15 @@ internal ref struct RequestFields
         return default;
     }
 
+    public readonly int Count => _record?.Properties.Count ?? _count;
+
+    public readonly string KeyAt(int index) => _record is not null ? _record.Properties[index].Key : Members[index].Key;
+
+    public readonly PwExtField ValueAt(int index) =>
+        _record is not null
+            ? new PwExtField(_record.Properties[index].Value)
+            : new PwExtField(_json[Members[index].Start..Members[index].End]);
+
     public readonly Range MemberRange(string name)
     {
         foreach (var member in Members)
@@ -400,7 +409,7 @@ public static partial class PwExtFormat
         return value.Has("value") ? $"{path}.value is not used by \"{verb}\"" : null;
     }
 
-    private static string? TextError(scoped PwExtField value, string path, bool nonEmpty = false)
+    internal static string? TextError(scoped PwExtField value, string path, bool nonEmpty = false)
     {
         if (value.IsString)
         {

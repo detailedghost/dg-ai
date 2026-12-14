@@ -1759,7 +1759,7 @@
 			],
 			"input": "{\"type\":\"inbox-browser-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-inbox-request-1e5d\",\"requestId\":\"r-1\"}",
 			"valid": false,
-			"error": "chat frame.type must be one of the ratified discriminants, got inbox-browser-request",
+			"error": "chat frame.token must not be present on outbound \"inbox-browser-request\" frames",
 			"secrets": [
 				"tok-inbox-request-1e5d"
 			],
@@ -1775,7 +1775,7 @@
 			],
 			"input": "{\"type\":\"inbox-browser-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-inbox-result-1e5d\",\"requestId\":\"r-1\"}",
 			"valid": false,
-			"error": "chat frame.type must be one of the ratified discriminants, got inbox-browser-result",
+			"error": "inbox result.ok must be a boolean",
 			"secrets": [
 				"tok-inbox-result-1e5d"
 			],
@@ -1791,7 +1791,7 @@
 			],
 			"input": "{\"type\":\"proto-browser-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-proto-request-1e5d\",\"requestId\":\"r-1\"}",
 			"valid": false,
-			"error": "chat frame.type must be one of the ratified discriminants, got proto-browser-request",
+			"error": "chat frame.token must not be present on outbound \"proto-browser-request\" frames",
 			"secrets": [
 				"tok-proto-request-1e5d"
 			],
@@ -1807,7 +1807,7 @@
 			],
 			"input": "{\"type\":\"proto-browser-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-proto-result-1e5d\",\"requestId\":\"r-1\"}",
 			"valid": false,
-			"error": "chat frame.type must be one of the ratified discriminants, got proto-browser-result",
+			"error": "proto result.ok must be a boolean",
 			"secrets": [
 				"tok-proto-result-1e5d"
 			],

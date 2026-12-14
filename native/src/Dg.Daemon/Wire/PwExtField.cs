@@ -114,6 +114,13 @@ internal readonly ref struct PwExtField
 
     public bool IsString => Kind == JsKind.String;
 
+    public bool IsBoolean => Kind == JsKind.Boolean;
+
+    /// <summary>The escaped body of a raw string member; empty for a tree value.</summary>
+    public ReadOnlySpan<byte> RawStringBody => _isRaw && IsString ? _raw[1..^1] : default;
+
+    public bool IsRaw => _isRaw;
+
     public bool IsTrue => _isRaw ? _raw.SequenceEqual("true"u8) : PwExtScan.IsTrue(_tree);
 
     public double Number => _isRaw ? double.Parse(_raw, NumberStyles.Float, CultureInfo.InvariantCulture) : _tree!.AsNumber();

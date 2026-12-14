@@ -1,0 +1,423 @@
+{
+	"rows": [
+		{
+			"name": "request",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":45000}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1"
+			},
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-without-timeout",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\"}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1"
+			},
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-fraction-timeout",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":0.5}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1"
+			},
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-request-id-empty",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":45000}",
+			"valid": false,
+			"error": "chat frame.requestId must be a non-empty string",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-request-id-over-128",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":45000}",
+			"valid": false,
+			"error": "proto requestId exceeds 128 characters",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-phase-bogus",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"bogus\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":45000}",
+			"valid": false,
+			"error": "chat frame.phase must be \"scrape\" or \"plant\"",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-slug-bad",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"-x\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":45000}",
+			"valid": false,
+			"error": "chat frame.slug must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-marked-url-missing",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"timeoutMs\":45000}",
+			"valid": false,
+			"error": "chat frame.markedUrl must be a non-empty string",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-marked-url-non-http",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"ftp://example.com/a#h\",\"timeoutMs\":45000}",
+			"valid": false,
+			"error": "chat frame.markedUrl must be an http(s) URL",
+			"type": "proto-browser-request",
+			"edge": [
+				"url-non-http-scheme"
+			]
+		},
+		{
+			"name": "request-marked-url-over-limit",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://e.com/@@PAD@@\",\"timeoutMs\":45000}",
+			"pad": {
+				"unit": "a",
+				"count": 32256
+			},
+			"valid": false,
+			"error": "chat frame.markedUrl exceeds the marker URL limit",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-timeout-0",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":0}",
+			"valid": false,
+			"error": "chat frame.timeoutMs must be between 1 and 900000",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-timeout-string",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":\"5\"}",
+			"valid": false,
+			"error": "chat frame.timeoutMs must be a finite number",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-timeout-relay-path",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"scrape\",\"slug\":\"demo\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":900001}",
+			"path": "relay frame",
+			"valid": false,
+			"error": "relay frame.timeoutMs must be between 1 and 900000",
+			"type": "proto-browser-request"
+		},
+		{
+			"name": "request-phase-and-slug-bad",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-request\",\"requestId\":\"req-1\",\"phase\":\"x\",\"slug\":\"!\",\"markedUrl\":\"https://example.com/app#_proto=demo\",\"timeoutMs\":45000}",
+			"valid": false,
+			"error": "chat frame.phase must be \"scrape\" or \"plant\"",
+			"type": "proto-browser-request",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "result-verdict",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}}}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1",
+				"ok": true
+			},
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-style-guide",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"kind\":\"style-guide\",\"styleGuide\":{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}}}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1",
+				"ok": true
+			},
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-error",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"Extension failed.\"}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1",
+				"ok": false
+			},
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-not-ready",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"notReady\":{\"code\":\"redirected\",\"message\":\"m\",\"landedUrl\":\"https://example.com/\"}}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1",
+				"ok": false
+			},
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-request-id-blank",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\" \",\"ok\":true,\"data\":{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}}}",
+			"valid": false,
+			"error": "chat frame.requestId must be a non-empty string",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-ok-string",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":\"true\",\"data\":{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}}}",
+			"valid": false,
+			"error": "proto result.ok must be a boolean",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-ok-with-error",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}},\"error\":\"x\"}",
+			"valid": false,
+			"error": "successful proto result must not contain an error or notReady",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-ok-with-not-ready",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}},\"notReady\":{\"code\":\"redirected\",\"message\":\"m\",\"landedUrl\":\"https://example.com/\"}}",
+			"valid": false,
+			"error": "successful proto result must not contain an error or notReady",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-ok-without-data",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true}",
+			"valid": false,
+			"error": "proto browser data must be an object",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-ok-bad-data",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":\"1\"}}}",
+			"valid": false,
+			"error": "verdict.ts must be a finite number",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-failed-with-data",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"Extension failed.\",\"data\":{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}}}",
+			"valid": false,
+			"error": "failed proto result must not contain data",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-failed-error-and-not-ready",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"Extension failed.\",\"notReady\":{\"code\":\"redirected\",\"message\":\"m\",\"landedUrl\":\"https://example.com/\"}}",
+			"valid": false,
+			"error": "failed proto result must contain exactly one of error or notReady",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-failed-neither",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false}",
+			"valid": false,
+			"error": "failed proto result must contain exactly one of error or notReady",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-error-empty",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"\"}",
+			"valid": false,
+			"error": "proto result.error must be a non-empty string",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-error-over-2048",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"}",
+			"valid": false,
+			"error": "proto result.error exceeds 2048 characters",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-not-ready-bad-code",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"notReady\":{\"code\":\"x\",\"message\":\"m\",\"landedUrl\":\"https://example.com/\"}}",
+			"valid": false,
+			"error": "proto not-ready error.code must be \"login-page\", \"redirected\", \"http-error\", or \"mount-missing\"",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-unknown-field",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"Extension failed.\",\"extra\":1}",
+			"valid": false,
+			"error": "unknown proto result field",
+			"type": "proto-browser-result"
+		},
+		{
+			"name": "result-ok-error-and-unknown-field",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}},\"error\":\"x\",\"extra\":1}",
+			"valid": false,
+			"error": "successful proto result must not contain an error or notReady",
+			"type": "proto-browser-result",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "progress",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-progress\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"status\":\"loading page\"}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1"
+			},
+			"type": "proto-browser-progress"
+		},
+		{
+			"name": "progress-status-at-512",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-progress\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"status\":\"ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\"}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1"
+			},
+			"type": "proto-browser-progress"
+		},
+		{
+			"name": "progress-status-empty",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-progress\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"status\":\"\"}",
+			"valid": false,
+			"error": "chat frame.status must be a non-empty string",
+			"type": "proto-browser-progress"
+		},
+		{
+			"name": "progress-status-over-512",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-progress\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"status\":\"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\"}",
+			"valid": false,
+			"error": "proto progress status exceeds 512 characters",
+			"type": "proto-browser-progress"
+		},
+		{
+			"name": "progress-request-id-number",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-progress\",\"token\":\"t-1\",\"requestId\":1,\"status\":\"loading page\"}",
+			"valid": false,
+			"error": "chat frame.requestId must be a non-empty string",
+			"type": "proto-browser-progress"
+		},
+		{
+			"name": "progress-request-id-and-status-bad",
+			"exports": [
+				"proto-format/PROTO_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"proto-browser-progress\",\"token\":\"t-1\",\"requestId\":\"\",\"status\":\"\"}",
+			"valid": false,
+			"error": "chat frame.requestId must be a non-empty string",
+			"type": "proto-browser-progress",
+			"edge": [
+				"two-errors"
+			]
+		}
+	]
+}

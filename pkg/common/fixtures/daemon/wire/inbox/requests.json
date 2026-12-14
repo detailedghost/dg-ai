@@ -1,0 +1,591 @@
+{
+	"rows": [
+		{
+			"name": "request-session-status",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"session-status\"}",
+			"valid": true
+		},
+		{
+			"name": "request-list-folders-tab",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"list-folders\",\"tabId\":2147483647,\"accountHint\":\"0\"}",
+			"valid": true
+		},
+		{
+			"name": "request-list-messages",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"list-messages\",\"page\":1.0,\"pageSize\":200,\"folderId\":\"f\"}",
+			"valid": true,
+			"edge": [
+				"integer-1-point-0"
+			]
+		},
+		{
+			"name": "request-mark-read",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"mark-read\",\"messageIds\":[\"a\"]}",
+			"valid": true
+		},
+		{
+			"name": "request-move-messages",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"move-messages\",\"messageIds\":[\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\"],\"targetFolderId\":\"f\"}",
+			"valid": true
+		},
+		{
+			"name": "request-unlabel-messages",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"unlabel-messages\",\"messageIds\":[\"a\"],\"labelId\":\"l\"}",
+			"valid": true
+		},
+		{
+			"name": "request-create-folder",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"create-folder\",\"name\":\"n\",\"type\":\"label\",\"parentId\":\"p\"}",
+			"valid": true
+		},
+		{
+			"name": "request-rename-folder-root",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"rename-folder\",\"id\":\"i\",\"name\":\"n\",\"moveToRoot\":true}",
+			"valid": true
+		},
+		{
+			"name": "request-create-filter",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"create-filter\",\"name\":\"n\",\"sieve\":\"\",\"enabled\":true}",
+			"valid": true
+		},
+		{
+			"name": "request-update-filter",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"update-filter\",\"id\":\"i\"}",
+			"valid": true
+		},
+		{
+			"name": "request-delete-filter",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"delete-filter\",\"id\":\"i\"}",
+			"valid": true
+		},
+		{
+			"name": "request-reorder-filters",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"reorder-filters\",\"ids\":[\"a\"]}",
+			"valid": true
+		},
+		{
+			"name": "request-null",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "inbox browser request must be an object"
+		},
+		{
+			"name": "request-operation-bogus",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"nope\"}",
+			"valid": false,
+			"error": "inbox browser request.operation must be one of session-status, list-folders, list-filters, list-messages, create-folder, rename-folder, delete-folder, create-filter, update-filter, delete-filter, reorder-filters, move-messages, mark-read, unlabel-messages"
+		},
+		{
+			"name": "request-unsupported-field",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"list-folders\",\"page\":1}",
+			"valid": false,
+			"error": "inbox browser request.page is not supported"
+		},
+		{
+			"name": "request-account-hint-null",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"list-folders\",\"accountHint\":null}",
+			"valid": false,
+			"error": "inbox browser request.accountHint must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "request-folder-id-over-1024",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"list-messages\",\"folderId\":\"fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}",
+			"valid": false,
+			"error": "inbox browser request.folderId must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "request-tab-id-negative",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"list-folders\",\"tabId\":-1}",
+			"valid": false,
+			"error": "inbox browser request.tabId must be an integer between 0 and 2147483647"
+		},
+		{
+			"name": "request-page-1-point-5",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"list-messages\",\"page\":1.5}",
+			"valid": false,
+			"error": "inbox browser request.page must be an integer between 0 and 1000000",
+			"edge": [
+				"integer-1-point-5"
+			]
+		},
+		{
+			"name": "request-page-size-201",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"list-messages\",\"pageSize\":201}",
+			"valid": false,
+			"error": "inbox browser request.pageSize must be an integer between 1 and 200"
+		},
+		{
+			"name": "request-sieve-number",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"create-filter\",\"name\":\"n\",\"sieve\":5}",
+			"valid": false,
+			"error": "inbox browser request.sieve must be a string of at most 65536 bytes"
+		},
+		{
+			"name": "request-enabled-number",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"create-filter\",\"name\":\"n\",\"enabled\":1}",
+			"valid": false,
+			"error": "inbox browser request.enabled must be a boolean"
+		},
+		{
+			"name": "request-move-to-root-string",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"rename-folder\",\"id\":\"i\",\"name\":\"n\",\"moveToRoot\":\"yes\"}",
+			"valid": false,
+			"error": "inbox browser request.moveToRoot must be a boolean"
+		},
+		{
+			"name": "request-move-to-root-with-parent",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"rename-folder\",\"id\":\"i\",\"name\":\"n\",\"moveToRoot\":true,\"parentId\":\"p\"}",
+			"valid": false,
+			"error": "inbox browser request.moveToRoot conflicts with parentId"
+		},
+		{
+			"name": "request-type-bogus",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"create-folder\",\"name\":\"n\",\"type\":\"x\"}",
+			"valid": false,
+			"error": "inbox browser request.type must be one of folder, label"
+		},
+		{
+			"name": "request-message-ids-empty",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"move-messages\",\"messageIds\":[],\"targetFolderId\":\"f\"}",
+			"valid": false,
+			"error": "inbox browser request.messageIds must be an array of 1 to 200 strings"
+		},
+		{
+			"name": "request-message-ids-over-200",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"mark-read\",\"messageIds\":[\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\",\"m\"]}",
+			"valid": false,
+			"error": "inbox browser request.messageIds must be an array of 1 to 200 strings"
+		},
+		{
+			"name": "request-message-id-blank",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"mark-read\",\"messageIds\":[\"a\",\"\\t\\n\"]}",
+			"valid": false,
+			"error": "inbox browser request.messageIds[1] must be a non-empty string of at most 1024 bytes",
+			"edge": [
+				"white-space"
+			]
+		},
+		{
+			"name": "request-target-folder-missing",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"move-messages\",\"messageIds\":[\"a\"]}",
+			"valid": false,
+			"error": "inbox browser request.targetFolderId must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "request-label-missing",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"unlabel-messages\",\"messageIds\":[\"a\"]}",
+			"valid": false,
+			"error": "inbox browser request.labelId must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "request-id-missing",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"delete-folder\"}",
+			"valid": false,
+			"error": "inbox browser request.id must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "request-name-missing",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"create-filter\"}",
+			"valid": false,
+			"error": "inbox browser request.name must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "request-ids-empty",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"reorder-filters\",\"ids\":[]}",
+			"valid": false,
+			"error": "inbox browser request.ids must be an array of 1 to 1000 strings"
+		},
+		{
+			"name": "request-operation-and-tab-bad",
+			"exports": [
+				"inbox-format/validateInboxBrowserRequest"
+			],
+			"input": "{\"operation\":\"nope\",\"tabId\":-1,\"bogus\":1}",
+			"valid": false,
+			"error": "inbox browser request.operation must be one of session-status, list-folders, list-filters, list-messages, create-folder, rename-folder, delete-folder, create-filter, update-filter, delete-filter, reorder-filters, move-messages, mark-read, unlabel-messages",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "cli-profile-list",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "cli-profile-get",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-get\",\"name\":\"work\"}",
+			"valid": true
+		},
+		{
+			"name": "cli-profile-set",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-set\",\"name\":\"work\",\"profile\":{\"provider\":\"gmail\"}}",
+			"valid": true
+		},
+		{
+			"name": "cli-cache-get",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"cache-get\",\"name\":\"work\",\"provider\":\"outlook\"}",
+			"valid": true
+		},
+		{
+			"name": "cli-cache-set",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"cache-set\",\"name\":\"work\",\"provider\":\"gmail\",\"cache\":\"CLI-CACHE-SECRET-41d2\"}",
+			"valid": true,
+			"secrets": [
+				"CLI-CACHE-SECRET-41d2"
+			]
+		},
+		{
+			"name": "cli-browser",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"browser\",\"request\":{\"operation\":\"list-folders\"},\"timeoutMs\":120000}",
+			"valid": true
+		},
+		{
+			"name": "cli-timeout-1-point-0",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"timeoutMs\":1.0}",
+			"valid": true,
+			"edge": [
+				"integer-1-point-0"
+			]
+		},
+		{
+			"name": "cli-request-id-nel",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"\",\"operation\":\"profile-list\"}",
+			"valid": true
+		},
+		{
+			"name": "cli-null",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "inbox CLI request must be an object"
+		},
+		{
+			"name": "cli-type-bogus",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-proto-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\"}",
+			"valid": false,
+			"error": "inbox CLI request.type must be one of cli-inbox-request"
+		},
+		{
+			"name": "cli-operation-bogus",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"bogus\"}",
+			"valid": false,
+			"error": "inbox CLI request.operation must be one of profile-get, profile-set, profile-list, cache-get, cache-set, browser"
+		},
+		{
+			"name": "cli-unsupported-field",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"name\":\"a\"}",
+			"valid": false,
+			"error": "inbox CLI request.name is not supported"
+		},
+		{
+			"name": "cli-request-id-blank",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"﻿\",\"operation\":\"profile-list\"}",
+			"valid": false,
+			"error": "inbox CLI request.requestId must be a non-empty string of at most 128 bytes",
+			"edge": [
+				"white-space"
+			]
+		},
+		{
+			"name": "cli-request-id-over-128",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\"operation\":\"profile-list\"}",
+			"valid": false,
+			"error": "inbox CLI request.requestId must be a non-empty string of at most 128 bytes"
+		},
+		{
+			"name": "cli-protocol-version-2",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"protocolVersion\":2}",
+			"valid": false,
+			"error": "inbox CLI request.protocolVersion must be an integer between 1 and 1"
+		},
+		{
+			"name": "cli-timeout-0",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"timeoutMs\":0}",
+			"valid": false,
+			"error": "inbox CLI request.timeoutMs must be an integer between 1 and 120000",
+			"edge": [
+				"timeout-ms-0"
+			]
+		},
+		{
+			"name": "cli-timeout-minus-1",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"timeoutMs\":-1}",
+			"valid": false,
+			"error": "inbox CLI request.timeoutMs must be an integer between 1 and 120000",
+			"edge": [
+				"timeout-ms-minus-1"
+			]
+		},
+		{
+			"name": "cli-timeout-over-max",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"timeoutMs\":120001}",
+			"valid": false,
+			"error": "inbox CLI request.timeoutMs must be an integer between 1 and 120000",
+			"edge": [
+				"timeout-ms-over-max"
+			]
+		},
+		{
+			"name": "cli-timeout-1e400",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"timeoutMs\":1e400}",
+			"valid": false,
+			"error": "inbox CLI request.timeoutMs must be an integer between 1 and 120000",
+			"edge": [
+				"timeout-ms-1e400"
+			]
+		},
+		{
+			"name": "cli-timeout-string",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"timeoutMs\":\"5\"}",
+			"valid": false,
+			"error": "inbox CLI request.timeoutMs must be an integer between 1 and 120000",
+			"edge": [
+				"timeout-ms-string"
+			]
+		},
+		{
+			"name": "cli-timeout-1-point-5",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-list\",\"timeoutMs\":1.5}",
+			"valid": false,
+			"error": "inbox CLI request.timeoutMs must be an integer between 1 and 120000",
+			"edge": [
+				"integer-1-point-5"
+			]
+		},
+		{
+			"name": "cli-profile-get-without-name",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-get\"}",
+			"valid": false,
+			"error": "inbox profile name must be a non-empty string of at most 128 bytes"
+		},
+		{
+			"name": "cli-profile-set-without-profile",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"profile-set\",\"name\":\"a\"}",
+			"valid": false,
+			"error": "inbox profile must be an object"
+		},
+		{
+			"name": "cli-cache-get-without-provider",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"cache-get\",\"name\":\"a\"}",
+			"valid": false,
+			"error": "inbox provider must be one of protonmail, gmail, outlook"
+		},
+		{
+			"name": "cli-cache-set-without-cache",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"cache-set\",\"name\":\"a\",\"provider\":\"gmail\"}",
+			"valid": false,
+			"error": "inbox OAuth cache must be a string of at most 524288 bytes"
+		},
+		{
+			"name": "cli-cache-set-too-large",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"cache-set\",\"name\":\"a\",\"provider\":\"gmail\",\"cache\":\"CLI-CACHE-SECRET-41d2@@PAD@@\"}",
+			"pad": {
+				"unit": "c",
+				"count": 524288
+			},
+			"valid": false,
+			"error": "inbox OAuth cache must be a string of at most 524288 bytes",
+			"secrets": [
+				"CLI-CACHE-SECRET-41d2"
+			]
+		},
+		{
+			"name": "cli-browser-without-request",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"cli-inbox-request\",\"requestId\":\"req-1\",\"operation\":\"browser\"}",
+			"valid": false,
+			"error": "inbox browser request must be an object"
+		},
+		{
+			"name": "cli-type-and-operation-bad",
+			"exports": [
+				"inbox-format/validateInboxCliRequest"
+			],
+			"input": "{\"type\":\"x\",\"requestId\":\"req-1\",\"operation\":\"bogus\"}",
+			"valid": false,
+			"error": "inbox CLI request.type must be one of cli-inbox-request",
+			"edge": [
+				"two-errors"
+			]
+		}
+	]
+}

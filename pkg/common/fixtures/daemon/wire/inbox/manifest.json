@@ -1,0 +1,50 @@
+{
+	"modules": {
+		"inbox-format": {
+			"INBOX_DEFAULT_TIMEOUT_MS": {
+				"mark": "constant",
+				"value": 30000
+			},
+			"INBOX_MAX_CACHE_BYTES": {
+				"mark": "constant",
+				"value": 524288
+			},
+			"INBOX_MAX_MESSAGE_IDS": {
+				"mark": "constant",
+				"value": 200
+			},
+			"INBOX_MAX_PAGE_SIZE": {
+				"mark": "constant",
+				"value": 200
+			},
+			"INBOX_MAX_TIMEOUT_MS": {
+				"mark": "constant",
+				"value": 120000
+			},
+			"INBOX_WIRE": {
+				"mark": "validator"
+			},
+			"validateInboxAuthCache": {
+				"mark": "validator"
+			},
+			"validateInboxBrowserRequest": {
+				"mark": "validator"
+			},
+			"validateInboxBrowserResponse": {
+				"mark": "validator"
+			},
+			"validateInboxCliRequest": {
+				"mark": "validator"
+			},
+			"validateInboxProfile": {
+				"mark": "validator"
+			},
+			"validateInboxProfileName": {
+				"mark": "validator"
+			},
+			"validateInboxProvider": {
+				"mark": "validator"
+			}
+		}
+	}
+}

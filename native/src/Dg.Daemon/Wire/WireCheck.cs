@@ -50,6 +50,16 @@ internal static class WireCheck
         return $"{path} must be {Quoted(allowed)}";
     }
 
+    public static string? OneOf(scoped PwExtField value, string path, IReadOnlyList<string> allowed)
+    {
+        for (var i = 0; i < allowed.Count; i++)
+        {
+            if (value.Is(allowed[i]))
+                return null;
+        }
+        return $"{path} must be {Quoted(allowed)}";
+    }
+
     private static string Quoted(IReadOnlyList<string> allowed)
     {
         if (allowed.Count == 0)

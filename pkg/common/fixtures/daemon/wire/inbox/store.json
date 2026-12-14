@@ -1,0 +1,567 @@
+{
+	"rows": [
+		{
+			"name": "provider-protonmail",
+			"exports": [
+				"inbox-format/validateInboxProvider"
+			],
+			"input": "\"protonmail\"",
+			"valid": true,
+			"result": "protonmail"
+		},
+		{
+			"name": "provider-gmail",
+			"exports": [
+				"inbox-format/validateInboxProvider"
+			],
+			"input": "\"gmail\"",
+			"valid": true,
+			"result": "gmail"
+		},
+		{
+			"name": "provider-outlook",
+			"exports": [
+				"inbox-format/validateInboxProvider"
+			],
+			"input": "\"outlook\"",
+			"valid": true,
+			"result": "outlook"
+		},
+		{
+			"name": "provider-unknown",
+			"exports": [
+				"inbox-format/validateInboxProvider"
+			],
+			"input": "\"yahoo\"",
+			"valid": false,
+			"error": "inbox provider must be one of protonmail, gmail, outlook"
+		},
+		{
+			"name": "provider-case",
+			"exports": [
+				"inbox-format/validateInboxProvider"
+			],
+			"input": "\"Gmail\"",
+			"valid": false,
+			"error": "inbox provider must be one of protonmail, gmail, outlook"
+		},
+		{
+			"name": "provider-null",
+			"exports": [
+				"inbox-format/validateInboxProvider"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "inbox provider must be one of protonmail, gmail, outlook"
+		},
+		{
+			"name": "provider-absent",
+			"exports": [
+				"inbox-format/validateInboxProvider"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "inbox provider must be one of protonmail, gmail, outlook"
+		},
+		{
+			"name": "provider-number-not-listed",
+			"exports": [
+				"inbox-format/validateInboxProvider"
+			],
+			"input": "5",
+			"valid": false,
+			"error": "inbox provider must be one of protonmail, gmail, outlook",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "name-simple",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"work.mail_1-a\"",
+			"valid": true,
+			"result": "work.mail_1-a"
+		},
+		{
+			"name": "name-at-128",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+			"valid": true,
+			"result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"edge": [
+				"identifier-at-128"
+			]
+		},
+		{
+			"name": "name-over-128",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+			"valid": false,
+			"error": "inbox profile name must be a non-empty string of at most 128 bytes",
+			"edge": [
+				"identifier-over-128"
+			]
+		},
+		{
+			"name": "name-empty",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"\"",
+			"valid": false,
+			"error": "inbox profile name must be a non-empty string of at most 128 bytes"
+		},
+		{
+			"name": "name-blank",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\" \"",
+			"valid": false,
+			"error": "inbox profile name must be a non-empty string of at most 128 bytes",
+			"edge": [
+				"white-space"
+			]
+		},
+		{
+			"name": "name-number",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "5",
+			"valid": false,
+			"error": "inbox profile name must be a non-empty string of at most 128 bytes"
+		},
+		{
+			"name": "name-leading-underscore",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"_a\"",
+			"valid": false,
+			"error": "inbox profile name must use letters, numbers, dots, underscores or hyphens"
+		},
+		{
+			"name": "name-space",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"a b\"",
+			"valid": false,
+			"error": "inbox profile name must use letters, numbers, dots, underscores or hyphens"
+		},
+		{
+			"name": "name-final-line-feed",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"abc\\n\"",
+			"valid": false,
+			"error": "inbox profile name must use letters, numbers, dots, underscores or hyphens",
+			"edge": [
+				"final-line-feed"
+			]
+		},
+		{
+			"name": "name-non-ascii-digit",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"a١\"",
+			"valid": false,
+			"error": "inbox profile name must use letters, numbers, dots, underscores or hyphens",
+			"edge": [
+				"non-ascii-digit"
+			]
+		},
+		{
+			"name": "name-two-byte-at-128",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"",
+			"valid": false,
+			"error": "inbox profile name must use letters, numbers, dots, underscores or hyphens"
+		},
+		{
+			"name": "name-two-byte-over-128",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"",
+			"valid": false,
+			"error": "inbox profile name must be a non-empty string of at most 128 bytes"
+		},
+		{
+			"name": "name-over-128-and-bad-character",
+			"exports": [
+				"inbox-format/validateInboxProfileName"
+			],
+			"input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!\"",
+			"valid": false,
+			"error": "inbox profile name must be a non-empty string of at most 128 bytes",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "cache-value",
+			"exports": [
+				"inbox-format/validateInboxAuthCache"
+			],
+			"input": "\"CACHE-SECRET-7f3a9c-oauth\"",
+			"valid": true,
+			"secrets": [
+				"CACHE-SECRET-7f3a9c"
+			]
+		},
+		{
+			"name": "cache-empty",
+			"exports": [
+				"inbox-format/validateInboxAuthCache"
+			],
+			"input": "\"\"",
+			"valid": true
+		},
+		{
+			"name": "cache-at-limit",
+			"exports": [
+				"inbox-format/validateInboxAuthCache"
+			],
+			"input": "\"CACHE-SECRET-7f3a9c@@PAD@@\"",
+			"pad": {
+				"unit": "c",
+				"count": 524269
+			},
+			"valid": true,
+			"secrets": [
+				"CACHE-SECRET-7f3a9c"
+			]
+		},
+		{
+			"name": "cache-over-limit",
+			"exports": [
+				"inbox-format/validateInboxAuthCache"
+			],
+			"input": "\"CACHE-SECRET-7f3a9cc@@PAD@@\"",
+			"pad": {
+				"unit": "c",
+				"count": 524269
+			},
+			"valid": false,
+			"error": "inbox OAuth cache must be a string of at most 524288 bytes",
+			"secrets": [
+				"CACHE-SECRET-7f3a9c"
+			]
+		},
+		{
+			"name": "cache-lone-surrogate-at-limit",
+			"exports": [
+				"inbox-format/validateInboxAuthCache"
+			],
+			"input": "\"CACHE-SECRET-7f3a9c\\ud800@@PAD@@\"",
+			"pad": {
+				"unit": "c",
+				"count": 524266
+			},
+			"valid": true,
+			"secrets": [
+				"CACHE-SECRET-7f3a9c"
+			],
+			"edge": [
+				"lone-surrogate"
+			]
+		},
+		{
+			"name": "cache-lone-surrogate-over-limit",
+			"exports": [
+				"inbox-format/validateInboxAuthCache"
+			],
+			"input": "\"CACHE-SECRET-7f3a9c\\ud800c@@PAD@@\"",
+			"pad": {
+				"unit": "c",
+				"count": 524266
+			},
+			"valid": false,
+			"error": "inbox OAuth cache must be a string of at most 524288 bytes",
+			"secrets": [
+				"CACHE-SECRET-7f3a9c"
+			],
+			"edge": [
+				"lone-surrogate"
+			]
+		},
+		{
+			"name": "cache-number",
+			"exports": [
+				"inbox-format/validateInboxAuthCache"
+			],
+			"input": "5",
+			"valid": false,
+			"error": "inbox OAuth cache must be a string of at most 524288 bytes",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "cache-null",
+			"exports": [
+				"inbox-format/validateInboxAuthCache"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "inbox OAuth cache must be a string of at most 524288 bytes"
+		},
+		{
+			"name": "profile-gmail",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\"}",
+			"valid": true
+		},
+		{
+			"name": "profile-protonmail",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"protonmail\",\"accountHint\":\"0\",\"tabId\":0}",
+			"valid": true
+		},
+		{
+			"name": "profile-tab-id-1-point-0",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"tabId\":1.0}",
+			"valid": true,
+			"edge": [
+				"integer-1-point-0"
+			]
+		},
+		{
+			"name": "profile-gmail-settings",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"clientId\":\"id\",\"clientSecretEnv\":\"GMAIL_SECRET\",\"authMode\":\"device-code\",\"pageSize\":500,\"scopes\":[\"a\"]}}",
+			"valid": true
+		},
+		{
+			"name": "profile-outlook-settings",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"outlook\",\"outlook\":{\"tenantId\":\"t\",\"authority\":\"a\",\"loginHint\":\"h\",\"authMode\":\"silent\",\"pageSize\":200}}",
+			"valid": true
+		},
+		{
+			"name": "profile-null",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "inbox profile must be an object"
+		},
+		{
+			"name": "profile-unknown-field",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"extra\":1}",
+			"valid": false,
+			"error": "inbox profile.extra is not supported"
+		},
+		{
+			"name": "profile-provider-bogus",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"x\"}",
+			"valid": false,
+			"error": "inbox provider must be one of protonmail, gmail, outlook"
+		},
+		{
+			"name": "profile-account-hint-empty",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"accountHint\":\"\"}",
+			"valid": false,
+			"error": "inbox profile.accountHint must be a non-empty string of at most 320 bytes"
+		},
+		{
+			"name": "profile-account-hint-over-320",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"accountHint\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+			"valid": false,
+			"error": "inbox profile.accountHint must be a non-empty string of at most 320 bytes"
+		},
+		{
+			"name": "profile-tab-id-1-point-5",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"tabId\":1.5}",
+			"valid": false,
+			"error": "inbox profile.tabId must be an integer between 0 and 2147483647",
+			"edge": [
+				"integer-1-point-5"
+			]
+		},
+		{
+			"name": "profile-tab-id-over-max",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"tabId\":2147483648}",
+			"valid": false,
+			"error": "inbox profile.tabId must be an integer between 0 and 2147483647"
+		},
+		{
+			"name": "profile-gmail-not-object",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":[]}",
+			"valid": false,
+			"error": "inbox profile.gmail must be an object"
+		},
+		{
+			"name": "profile-gmail-tenant-id",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"tenantId\":\"x\"}}",
+			"valid": false,
+			"error": "inbox profile.gmail.tenantId is not supported"
+		},
+		{
+			"name": "profile-gmail-inline-token",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"accessToken\":\"inline-token-0x77\"}}",
+			"valid": false,
+			"error": "inbox profile.gmail.accessToken is not supported",
+			"secrets": [
+				"inline-token-0x77"
+			]
+		},
+		{
+			"name": "profile-client-id-empty",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"clientId\":\"\"}}",
+			"valid": false,
+			"error": "inbox profile.gmail.clientId must be a non-empty string of at most 2048 bytes"
+		},
+		{
+			"name": "profile-env-digit-first",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"clientSecretEnv\":\"1ab\"}}",
+			"valid": false,
+			"error": "inbox profile.gmail.clientSecretEnv must name an environment variable"
+		},
+		{
+			"name": "profile-env-final-line-feed",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"refreshTokenEnv\":\"ab\\n\"}}",
+			"valid": false,
+			"error": "inbox profile.gmail.refreshTokenEnv must name an environment variable",
+			"edge": [
+				"final-line-feed"
+			]
+		},
+		{
+			"name": "profile-env-over-128",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"outlook\",\"outlook\":{\"accessTokenEnv\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}",
+			"valid": false,
+			"error": "inbox profile.outlook.accessTokenEnv must be a non-empty string of at most 128 bytes"
+		},
+		{
+			"name": "profile-gmail-auth-mode-silent",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"authMode\":\"silent\"}}",
+			"valid": false,
+			"error": "inbox profile.gmail.authMode must be one of browser, device-code, env"
+		},
+		{
+			"name": "profile-outlook-auth-mode-bogus",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"outlook\",\"outlook\":{\"authMode\":\"x\"}}",
+			"valid": false,
+			"error": "inbox profile.outlook.authMode must be one of browser, device-code, silent, env"
+		},
+		{
+			"name": "profile-gmail-page-size-501",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"pageSize\":501}}",
+			"valid": false,
+			"error": "inbox profile.gmail.pageSize must be an integer between 1 and 500"
+		},
+		{
+			"name": "profile-outlook-page-size-201",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"outlook\",\"outlook\":{\"pageSize\":201}}",
+			"valid": false,
+			"error": "inbox profile.outlook.pageSize must be an integer between 1 and 200"
+		},
+		{
+			"name": "profile-scopes-string",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"scopes\":\"a\"}}",
+			"valid": false,
+			"error": "inbox profile.gmail.scopes must be an array of 0 to 32 strings"
+		},
+		{
+			"name": "profile-scope-empty",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"provider\":\"gmail\",\"gmail\":{\"scopes\":[\"a\",\"\"]}}",
+			"valid": false,
+			"error": "inbox profile.gmail.scopes[1] must be a non-empty string of at most 2048 bytes"
+		},
+		{
+			"name": "profile-unknown-field-and-bad-provider",
+			"exports": [
+				"inbox-format/validateInboxProfile"
+			],
+			"input": "{\"extra\":1,\"provider\":\"x\"}",
+			"valid": false,
+			"error": "inbox profile.extra is not supported",
+			"edge": [
+				"two-errors"
+			]
+		}
+	]
+}
