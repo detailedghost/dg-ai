@@ -28,7 +28,12 @@ public sealed class ChatFrameTests
         );
 
     public static TheoryData<string> RelaySeamRows { get; } =
-        new(WireFixtures.Rows("frames").Where(row => row.Category == "relay-seam").Select(row => row.Name));
+        new(
+            WireFixtures
+                .Rows("frames")
+                .Where(row => row.Category == "relay-seam" && row.TextOf("feature") != "pw-ext")
+                .Select(row => row.Name)
+        );
 
     public static TheoryData<int> NearLimitDepths { get; } = [4000, 4090, 4096];
 

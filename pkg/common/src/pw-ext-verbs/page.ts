@@ -1,13 +1,14 @@
 import { fail, requireOneOf, requireRecord, requireString } from "../assert";
 import { requireTabId } from "../pw-ext-limits";
+import data from "../../data/pw-ext-verbs.json" with { type: "json" };
 
-export const VERBS = ["eval", "tab-select", "resize"] as const;
+export type PageVerb = "eval" | "tab-select" | "resize";
 
-export const EVAL_MAX_BYTES = 16_384;
-export const RESIZE_MIN = 200;
-export const RESIZE_MAX = 10_000;
+export const VERBS = data.page.verbs as readonly PageVerb[];
 
-export type PageVerb = (typeof VERBS)[number];
+export const EVAL_MAX_BYTES: number = data.page.constants.EVAL_MAX_BYTES;
+export const RESIZE_MIN: number = data.page.constants.RESIZE_MIN;
+export const RESIZE_MAX: number = data.page.constants.RESIZE_MAX;
 
 export type PageRequest =
 	| { verb: "eval"; expression: string; tabId?: number }
@@ -16,11 +17,7 @@ export type PageRequest =
 
 export type PageResult = { ok: true; data: { text: string } } | { ok: false; error: string };
 
-const FIELDS = {
-	eval: ["verb", "expression", "tabId"],
-	"tab-select": ["verb", "tabId"],
-	resize: ["verb", "width", "height", "tabId"],
-} as const satisfies Record<PageVerb, readonly string[]>;
+const FIELDS: Readonly<Record<string, readonly string[]>> = data.page.allowedKeys;
 
 function requireSize(value: unknown, path: string): asserts value is number {
 	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < RESIZE_MIN || value > RESIZE_MAX)
@@ -33,7 +30,7 @@ export function validate(value: unknown): PageRequest {
 	requireOneOf(value.verb, `${path}.verb`, VERBS);
 	const verb = value.verb;
 	for (const key of Object.keys(value))
-		if (!(FIELDS[verb] as readonly string[]).includes(key)) fail(`${path} has unknown field "${key}"`);
+		if (!(FIELDS[verb] ?? []).includes(key)) fail(`${path} has unknown field "${key}"`);
 	if (verb === "tab-select") {
 		requireTabId(value.tabId, path);
 		return { verb, tabId: value.tabId };

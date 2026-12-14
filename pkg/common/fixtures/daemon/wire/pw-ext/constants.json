@@ -1,0 +1,385 @@
+{
+	"rows": [
+		{
+			"name": "pw-ext-limits-pw_ext_max_target_bytes",
+			"exports": [
+				"pw-ext-limits/PW_EXT_MAX_TARGET_BYTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 512
+		},
+		{
+			"name": "pw-ext-limits-pw_ext_max_value_bytes",
+			"exports": [
+				"pw-ext-limits/PW_EXT_MAX_VALUE_BYTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 4096
+		},
+		{
+			"name": "pw-ext-limits-pw_ext_max_key_chars",
+			"exports": [
+				"pw-ext-limits/PW_EXT_MAX_KEY_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 512
+		},
+		{
+			"name": "pw-ext-limits-pw_ext_max_tab_id",
+			"exports": [
+				"pw-ext-limits/PW_EXT_MAX_TAB_ID"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 2147483647
+		},
+		{
+			"name": "pw-ext-step-pw_ext_max_step_chars",
+			"exports": [
+				"pw-ext-step/PW_EXT_MAX_STEP_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 80
+		},
+		{
+			"name": "pw-ext-format-pw_ext_min_extension_version",
+			"exports": [
+				"pw-ext-format/PW_EXT_MIN_EXTENSION_VERSION"
+			],
+			"input": "null",
+			"valid": true,
+			"result": [
+				8,
+				0,
+				0
+			]
+		},
+		{
+			"name": "pw-ext-format-pw_ext_step_extension_version",
+			"exports": [
+				"pw-ext-format/PW_EXT_STEP_EXTENSION_VERSION"
+			],
+			"input": "null",
+			"valid": true,
+			"result": [
+				9,
+				12,
+				0
+			]
+		},
+		{
+			"name": "pw-ext-format-pw_ext_default_timeout_ms",
+			"exports": [
+				"pw-ext-format/PW_EXT_DEFAULT_TIMEOUT_MS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 120000
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_timeout_ms",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_TIMEOUT_MS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 300000
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_text_chars",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_TEXT_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 100000
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_image_chars",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_IMAGE_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 600000
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_url_chars",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_URL_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 2048
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_upload_bytes",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_UPLOAD_BYTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 26214400
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_call_args_bytes",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_CALL_ARGS_BYTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 16384
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_tool_name_chars",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_TOOL_NAME_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 128
+		},
+		{
+			"name": "pw-ext-format-pw_ext_unmask_max_minutes",
+			"exports": [
+				"pw-ext-format/PW_EXT_UNMASK_MAX_MINUTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 60
+		},
+		{
+			"name": "pw-ext-format-pw_ext_unmask_default_minutes",
+			"exports": [
+				"pw-ext-format/PW_EXT_UNMASK_DEFAULT_MINUTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 15
+		},
+		{
+			"name": "pw-ext-format-pw_ext_min_secret_chars",
+			"exports": [
+				"pw-ext-format/PW_EXT_MIN_SECRET_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 4
+		},
+		{
+			"name": "pw-ext-format-pw_ext_fetch_max_body_bytes",
+			"exports": [
+				"pw-ext-format/PW_EXT_FETCH_MAX_BODY_BYTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 16384
+		},
+		{
+			"name": "pw-ext-format-pw_ext_fetch_max_headers",
+			"exports": [
+				"pw-ext-format/PW_EXT_FETCH_MAX_HEADERS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 20
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_path_chars",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_PATH_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 256
+		},
+		{
+			"name": "pw-ext-format-pw_ext_max_tools",
+			"exports": [
+				"pw-ext-format/PW_EXT_MAX_TOOLS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 100
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_entries",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_ENTRIES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 100
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_default_limit",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_DEFAULT_LIMIT"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 50
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_limit",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_LIMIT"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 200
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_filter_chars",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_FILTER_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 200
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_url_chars",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_URL_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 4096
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_headers",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_HEADERS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 40
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_header_value_chars",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_HEADER_VALUE_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 512
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_body_chars",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_BODY_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 8000
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_shape_depth",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_SHAPE_DEPTH"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 8
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_shape_keys",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_SHAPE_KEYS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 40
+		},
+		{
+			"name": "pw-ext-network-pw_ext_network_max_shape_nodes",
+			"exports": [
+				"pw-ext-network/PW_EXT_NETWORK_MAX_SHAPE_NODES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 400
+		},
+		{
+			"name": "pw-ext-network-pw_ext_storage_max_keys",
+			"exports": [
+				"pw-ext-network/PW_EXT_STORAGE_MAX_KEYS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 200
+		},
+		{
+			"name": "webmcp-format-webmcp_script_max_bytes",
+			"exports": [
+				"webmcp-format/WEBMCP_SCRIPT_MAX_BYTES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 262144
+		},
+		{
+			"name": "webmcp-format-webmcp_max_scripts",
+			"exports": [
+				"webmcp-format/WEBMCP_MAX_SCRIPTS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 20
+		},
+		{
+			"name": "webmcp-format-webmcp_max_matches",
+			"exports": [
+				"webmcp-format/WEBMCP_MAX_MATCHES"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 10
+		},
+		{
+			"name": "webmcp-format-webmcp_origin_max_chars",
+			"exports": [
+				"webmcp-format/WEBMCP_ORIGIN_MAX_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 2048
+		},
+		{
+			"name": "phi-sites-phi_sites_max",
+			"exports": [
+				"phi-sites/PHI_SITES_MAX"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 256
+		},
+		{
+			"name": "relay-features-pw_ext_relay",
+			"exports": [
+				"relay-features/PW_EXT_RELAY"
+			],
+			"input": "null",
+			"valid": true,
+			"result": {
+				"name": "pw-ext",
+				"frames": {
+					"cliRequest": "cli-pw-ext-request",
+					"cliResult": "cli-pw-ext-result",
+					"cliCancel": "cli-pw-ext-cancel",
+					"browserRequest": "pw-ext-browser-request",
+					"browserResult": "pw-ext-browser-result",
+					"browserCancel": "pw-ext-browser-cancel"
+				},
+				"inbound": [
+					"pw-ext-browser-result"
+				]
+			}
+		}
+	]
+}

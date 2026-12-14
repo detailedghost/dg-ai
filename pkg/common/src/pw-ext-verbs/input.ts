@@ -1,9 +1,10 @@
 import { fail, requireRecord, requireString } from "../assert";
 import { parseKeyChord } from "../keyboard-keys";
 import { PW_EXT_MAX_TARGET_BYTES, PW_EXT_MAX_VALUE_BYTES, requireTabId } from "../pw-ext-limits";
+import data from "../../data/pw-ext-verbs.json" with { type: "json" };
 
-export const VERBS = ["check", "uncheck", "type", "keydown", "keyup"] as const;
-export type InputVerb = (typeof VERBS)[number];
+export type InputVerb = "check" | "uncheck" | "type" | "keydown" | "keyup";
+export const VERBS = data.input.verbs as readonly InputVerb[];
 
 type Tab = { tabId?: number };
 export type InputRequest =
@@ -13,13 +14,7 @@ export type InputRequest =
 
 export type InputResult = { ok: true; data: { text: string } } | { ok: false; error: string };
 
-const FIELDS = {
-	check: ["tabId", "target"],
-	uncheck: ["tabId", "target"],
-	type: ["tabId", "text", "submit", "trusted"],
-	keydown: ["tabId", "key"],
-	keyup: ["tabId", "key"],
-} as const satisfies Record<InputVerb, readonly string[]>;
+const FIELDS: Readonly<Record<string, readonly string[]>> = data.input.allowedKeys;
 
 const encoder = new TextEncoder();
 
@@ -28,7 +23,7 @@ export function validate(value: unknown): InputRequest {
 	requireRecord(value, path);
 	if (!Object.hasOwn(FIELDS, value.verb as string)) fail(`${path}.verb is not an input verb`);
 	const verb = value.verb as InputVerb;
-	const allowed: readonly string[] = ["verb", ...FIELDS[verb]];
+	const allowed = FIELDS[verb] as readonly string[];
 	for (const key of Object.keys(value)) if (!allowed.includes(key)) fail(`${path} has unknown field "${key}"`);
 	if (value.tabId !== undefined) requireTabId(value.tabId, path);
 	if (verb === "check" || verb === "uncheck") {

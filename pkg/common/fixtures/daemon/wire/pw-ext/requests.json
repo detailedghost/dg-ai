@@ -1,0 +1,2159 @@
+{
+	"rows": [
+		{
+			"name": "check",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"check\",\"target\":\"#agree\"}",
+			"valid": true
+		},
+		{
+			"name": "check-target-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"check\"}",
+			"valid": false,
+			"error": "pw-ext input request.target must be a non-empty string"
+		},
+		{
+			"name": "uncheck",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"uncheck\",\"target\":\"#a\",\"tabId\":3}",
+			"valid": true
+		},
+		{
+			"name": "uncheck-tab-id-negative",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"uncheck\",\"target\":\"#a\",\"tabId\":-1}",
+			"valid": false,
+			"error": "pw-ext input request.tabId must be a non-negative integer"
+		},
+		{
+			"name": "type",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"type\",\"text\":\"hello there\",\"submit\":true,\"trusted\":true}",
+			"valid": true
+		},
+		{
+			"name": "type-submit-false",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"type\",\"text\":\"type-secret-5520\",\"submit\":false}",
+			"valid": false,
+			"error": "pw-ext input request.submit must be true when set",
+			"secrets": [
+				"type-secret-5520"
+			]
+		},
+		{
+			"name": "type-text-blank",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"type\",\"text\":\"   \"}",
+			"valid": false,
+			"error": "pw-ext input request.text must be a non-empty string",
+			"secrets": [
+				"   "
+			]
+		},
+		{
+			"name": "keydown",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"keydown\",\"key\":\"Shift\"}",
+			"valid": true
+		},
+		{
+			"name": "keydown-chord",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"keydown\",\"key\":\"Shift+a\"}",
+			"valid": false,
+			"error": "pw-ext input request.key must be one key such as Shift or a"
+		},
+		{
+			"name": "keyup",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"keyup\",\"key\":\"a\"}",
+			"valid": true
+		},
+		{
+			"name": "keyup-key-empty",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"keyup\",\"key\":\"\"}",
+			"valid": false,
+			"error": "pw-ext input request.key must be a non-empty string"
+		},
+		{
+			"name": "go-back",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"go-back\"}",
+			"valid": true
+		},
+		{
+			"name": "go-back-tab-id-string",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"go-back\",\"tabId\":\"1\"}",
+			"valid": false,
+			"error": "pw-ext navigation request.tabId must be a non-negative integer"
+		},
+		{
+			"name": "go-forward",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"go-forward\",\"tabId\":7}",
+			"valid": true
+		},
+		{
+			"name": "go-forward-unknown-field",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"go-forward\",\"extra\":1}",
+			"valid": false,
+			"error": "pw-ext navigation request has unknown field \"extra\""
+		},
+		{
+			"name": "reload",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"reload\",\"tabId\":2147483647}",
+			"valid": true
+		},
+		{
+			"name": "reload-tab-id-over-max",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"reload\",\"tabId\":2147483648}",
+			"valid": false,
+			"error": "pw-ext navigation request.tabId must be a non-negative integer"
+		},
+		{
+			"name": "reload-tab-id-null",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"reload\",\"tabId\":null}",
+			"valid": false,
+			"error": "pw-ext navigation request.tabId must be a non-negative integer",
+			"edge": [
+				"null-is-not-absent"
+			]
+		},
+		{
+			"name": "eval",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"eval\",\"expression\":\"document.title\"}",
+			"valid": true
+		},
+		{
+			"name": "eval-expression-blank",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"eval\",\"expression\":\"   \"}",
+			"valid": false,
+			"error": "pw-ext page request.expression must be a non-empty string"
+		},
+		{
+			"name": "eval-expression-at-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"eval\",\"expression\":\"@@PAD@@\"}",
+			"pad": {
+				"unit": "é",
+				"count": 8192
+			},
+			"valid": true,
+			"edge": [
+				"byte-limit-at"
+			]
+		},
+		{
+			"name": "eval-expression-one-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"eval\",\"expression\":\"a@@PAD@@\"}",
+			"pad": {
+				"unit": "é",
+				"count": 8192
+			},
+			"valid": false,
+			"error": "pw-ext page request.expression is too long",
+			"edge": [
+				"byte-limit-one-over"
+			]
+		},
+		{
+			"name": "tab-select",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"tab-select\",\"tabId\":2}",
+			"valid": true
+		},
+		{
+			"name": "tab-select-tab-id-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"tab-select\"}",
+			"valid": false,
+			"error": "pw-ext page request.tabId must be a non-negative integer"
+		},
+		{
+			"name": "resize",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"resize\",\"width\":200,\"height\":10000}",
+			"valid": true
+		},
+		{
+			"name": "resize-width-below-min",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"resize\",\"width\":199,\"height\":400}",
+			"valid": false,
+			"error": "pw-ext page request.width must be a whole number between 200 and 10000"
+		},
+		{
+			"name": "resize-one-point-zero",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"resize\",\"width\":800.0,\"height\":600.0,\"tabId\":1.0}",
+			"valid": true,
+			"edge": [
+				"number-1-point-0"
+			]
+		},
+		{
+			"name": "resize-fraction",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"resize\",\"width\":800.5,\"height\":600}",
+			"valid": false,
+			"error": "pw-ext page request.width must be a whole number between 200 and 10000"
+		},
+		{
+			"name": "hover",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"hover\",\"target\":\"getByText('Save')\"}",
+			"valid": true
+		},
+		{
+			"name": "hover-target-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"hover\"}",
+			"valid": false,
+			"error": "request.target must be a non-empty string"
+		},
+		{
+			"name": "dblclick-at",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"dblclick\",\"trusted\":true,\"at\":[10,20]}",
+			"valid": true
+		},
+		{
+			"name": "dblclick-at-without-trusted",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"dblclick\",\"at\":[1,2]}",
+			"valid": false,
+			"error": "request.at needs trusted"
+		},
+		{
+			"name": "dblclick-at-with-target",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"dblclick\",\"trusted\":true,\"at\":[1,2],\"target\":\"#a\"}",
+			"valid": false,
+			"error": "request.at takes no target"
+		},
+		{
+			"name": "dblclick-at-out-of-range",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"dblclick\",\"trusted\":true,\"at\":[1,100001]}",
+			"valid": false,
+			"error": "request.at must be two numbers from 0 to 100000"
+		},
+		{
+			"name": "drag",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"drag\",\"target\":\"#a\",\"to\":\"#b\"}",
+			"valid": true
+		},
+		{
+			"name": "drag-to-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"drag\",\"target\":\"#a\"}",
+			"valid": false,
+			"error": "request.to must be a non-empty string"
+		},
+		{
+			"name": "mousedown",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mousedown\",\"button\":\"left\"}",
+			"valid": true
+		},
+		{
+			"name": "mousedown-bad-button",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mousedown\",\"button\":\"side\"}",
+			"valid": false,
+			"error": "request.button must be one of left, middle, right"
+		},
+		{
+			"name": "mouseup",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mouseup\"}",
+			"valid": true
+		},
+		{
+			"name": "mouseup-unknown-field",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mouseup\",\"x\":1}",
+			"valid": false,
+			"error": "request.x is not used by mouseup"
+		},
+		{
+			"name": "mousemove",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mousemove\",\"x\":0,\"y\":100000}",
+			"valid": true
+		},
+		{
+			"name": "mousemove-over-max",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mousemove\",\"x\":0,\"y\":100001}",
+			"valid": false,
+			"error": "request.y must be a number from 0 to 100000"
+		},
+		{
+			"name": "mousewheel",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mousewheel\",\"dx\":-100000,\"dy\":5,\"target\":\"#list\"}",
+			"valid": true
+		},
+		{
+			"name": "mousewheel-dx-string",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mousewheel\",\"dx\":\"1\",\"dy\":0}",
+			"valid": false,
+			"error": "request.dx must be a number from -100000 to 100000"
+		},
+		{
+			"name": "mousewheel-trusted-false",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mousewheel\",\"dx\":1,\"dy\":0,\"trusted\":false}",
+			"valid": false,
+			"error": "request.trusted must be true when set"
+		},
+		{
+			"name": "localstorage-set",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"localstorage-set\",\"key\":\"theme\",\"value\":\"dark\"}",
+			"valid": true
+		},
+		{
+			"name": "localstorage-set-key-empty",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"localstorage-set\",\"key\":\"\",\"value\":\"stored-secret-1188\"}",
+			"valid": false,
+			"error": "storage request.key must be a non-empty string",
+			"secrets": [
+				"stored-secret-1188"
+			]
+		},
+		{
+			"name": "localstorage-delete",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"localstorage-delete\",\"key\":\"theme\"}",
+			"valid": true
+		},
+		{
+			"name": "localstorage-delete-with-value",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"localstorage-delete\",\"key\":\"t\",\"value\":\"del-secret-2231\"}",
+			"valid": false,
+			"error": "storage request.value is not used by \"localstorage-delete\"",
+			"secrets": [
+				"del-secret-2231"
+			]
+		},
+		{
+			"name": "localstorage-clear",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"localstorage-clear\"}",
+			"valid": true
+		},
+		{
+			"name": "localstorage-clear-with-key",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"localstorage-clear\",\"key\":\"x\"}",
+			"valid": false,
+			"error": "storage request.key is not used by \"localstorage-clear\""
+		},
+		{
+			"name": "sessionstorage-set-at-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"sessionstorage-set\",\"key\":\"k\",\"value\":\"sess-secret-77@@PAD@@\"}",
+			"pad": {
+				"unit": "é",
+				"count": 2041
+			},
+			"valid": true,
+			"edge": [
+				"byte-limit-at"
+			]
+		},
+		{
+			"name": "sessionstorage-set-one-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"sessionstorage-set\",\"key\":\"k\",\"value\":\"sess-secret-77@@PAD@@a\"}",
+			"pad": {
+				"unit": "é",
+				"count": 2041
+			},
+			"valid": false,
+			"error": "storage request.value is too long",
+			"secrets": [
+				"sess-secret-77"
+			],
+			"edge": [
+				"byte-limit-one-over"
+			]
+		},
+		{
+			"name": "sessionstorage-delete",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"sessionstorage-delete\",\"key\":\"k\",\"tabId\":0}",
+			"valid": true
+		},
+		{
+			"name": "sessionstorage-delete-key-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"sessionstorage-delete\"}",
+			"valid": false,
+			"error": "storage request.key must be a non-empty string"
+		},
+		{
+			"name": "sessionstorage-clear",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"sessionstorage-clear\"}",
+			"valid": true
+		},
+		{
+			"name": "sessionstorage-clear-with-value",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"sessionstorage-clear\",\"value\":\"clr-secret-3341\"}",
+			"valid": false,
+			"error": "storage request.value is not used by \"sessionstorage-clear\"",
+			"secrets": [
+				"clr-secret-3341"
+			]
+		},
+		{
+			"name": "storage-key-too-long",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"localstorage-delete\",\"key\":\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\"}",
+			"valid": false,
+			"error": "storage request.key is too long"
+		},
+		{
+			"name": "current",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"current\"}",
+			"valid": true
+		},
+		{
+			"name": "snapshot",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"snapshot\",\"tabId\":4}",
+			"valid": true
+		},
+		{
+			"name": "snapshot-with-step",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"step\":\"Reading the page\"}",
+			"valid": true
+		},
+		{
+			"name": "snapshot-step-blank",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"step\":\" \"}",
+			"valid": false,
+			"error": "pw-ext request.step must be a non-empty string"
+		},
+		{
+			"name": "snapshot-step-too-long",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"step\":\"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\"}",
+			"valid": false,
+			"error": "pw-ext request.step is too long"
+		},
+		{
+			"name": "screenshot",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"screenshot\"}",
+			"valid": true
+		},
+		{
+			"name": "selection",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"selection\"}",
+			"valid": true
+		},
+		{
+			"name": "console",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"console\"}",
+			"valid": true
+		},
+		{
+			"name": "tabs",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"tabs\"}",
+			"valid": true
+		},
+		{
+			"name": "tabs-with-tab-id",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"tabs\",\"tabId\":1}",
+			"valid": false,
+			"error": "pw-ext request.tabId is not used by \"tabs\""
+		},
+		{
+			"name": "open",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"open\",\"url\":\"https://example.org/a\"}",
+			"valid": true
+		},
+		{
+			"name": "open-not-web",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"open\",\"url\":\"chrome://settings\"}",
+			"valid": false,
+			"error": "pw-ext request.url must be an http or https URL"
+		},
+		{
+			"name": "open-url-too-long",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"open\",\"url\":\"https://example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+			"valid": false,
+			"error": "pw-ext request.url exceeds 2048 characters"
+		},
+		{
+			"name": "open-url-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"open\"}",
+			"valid": false,
+			"error": "pw-ext request.url must be a non-empty string"
+		},
+		{
+			"name": "open-arabic-host",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"open\",\"url\":\"https://مثال.إختبار/a\"}",
+			"valid": true
+		},
+		{
+			"name": "open-arabic-punycode-host",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"open\",\"url\":\"https://xn--mgbh0fb.xn--kgbechtv/a\"}",
+			"valid": true
+		},
+		{
+			"name": "open-punycode-overflow-host",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"open\",\"url\":\"http://xn--k316146o/\"}",
+			"valid": false,
+			"error": "pw-ext request.url must be an http or https URL"
+		},
+		{
+			"name": "new",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"new\"}",
+			"valid": true
+		},
+		{
+			"name": "new-with-url",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"new\",\"url\":\"http://localhost:8080/\"}",
+			"valid": true
+		},
+		{
+			"name": "new-with-tab-id",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"new\",\"tabId\":3}",
+			"valid": false,
+			"error": "pw-ext request.tabId is not used by \"new\""
+		},
+		{
+			"name": "select-one-point-zero",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"select\",\"tabId\":1.0}",
+			"valid": true,
+			"edge": [
+				"number-1-point-0"
+			]
+		},
+		{
+			"name": "select-tab-id-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"select\"}",
+			"valid": false,
+			"error": "pw-ext request.tabId must be a non-negative integer"
+		},
+		{
+			"name": "close",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"close\",\"tabId\":9}",
+			"valid": true
+		},
+		{
+			"name": "close-group",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"close\",\"group\":true}",
+			"valid": true
+		},
+		{
+			"name": "close-group-false",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"close\",\"group\":false}",
+			"valid": false,
+			"error": "pw-ext request.group must be true when set"
+		},
+		{
+			"name": "close-group-with-tab-id",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"close\",\"group\":true,\"tabId\":2}",
+			"valid": false,
+			"error": "pw-ext request.group closes the whole group and takes no tabId"
+		},
+		{
+			"name": "click",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"#submit\"}",
+			"valid": true
+		},
+		{
+			"name": "click-at",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"click\",\"trusted\":true,\"at\":[5,5]}",
+			"valid": true
+		},
+		{
+			"name": "click-target-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"click\"}",
+			"valid": false,
+			"error": "pw-ext request.target must be a non-empty string"
+		},
+		{
+			"name": "click-target-at-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"@@PAD@@\"}",
+			"pad": {
+				"unit": "é",
+				"count": 256
+			},
+			"valid": true,
+			"edge": [
+				"byte-limit-at"
+			]
+		},
+		{
+			"name": "click-target-one-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"@@PAD@@a\"}",
+			"pad": {
+				"unit": "é",
+				"count": 256
+			},
+			"valid": false,
+			"error": "pw-ext request.target exceeds 512 bytes",
+			"edge": [
+				"byte-limit-one-over"
+			]
+		},
+		{
+			"name": "click-target-feff",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"\\ufeff\"}",
+			"valid": false,
+			"error": "pw-ext request.target must be a non-empty string",
+			"edge": [
+				"u-feff"
+			]
+		},
+		{
+			"name": "click-target-u-0085",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"\\u0085\"}",
+			"valid": true,
+			"edge": [
+				"u-0085"
+			]
+		},
+		{
+			"name": "count",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"count\",\"target\":\"li\"}",
+			"valid": true
+		},
+		{
+			"name": "count-target-number",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"count\",\"target\":5}",
+			"valid": false,
+			"error": "pw-ext request.target must be a non-empty string"
+		},
+		{
+			"name": "fill",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#q\",\"value\":\"search text\"}",
+			"valid": true
+		},
+		{
+			"name": "fill-secret",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#pw\",\"value\":\"hunter2-secret\",\"secret\":true}",
+			"valid": true
+		},
+		{
+			"name": "fill-secret-false",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#pw\",\"value\":\"fill-secret-9921\",\"secret\":false}",
+			"valid": false,
+			"error": "pw-ext request.secret must be true when set",
+			"secrets": [
+				"fill-secret-9921"
+			]
+		},
+		{
+			"name": "fill-credential",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#pw\",\"credential\":\"pw/example.org/login\"}",
+			"valid": true
+		},
+		{
+			"name": "fill-credential-bad",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#pw\",\"credential\":\"example.org/login\"}",
+			"valid": false,
+			"error": "pw-ext request.credential must be a stored name such as pw/example.org/login"
+		},
+		{
+			"name": "fill-credential-with-value",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#pw\",\"credential\":\"pw/example.org/login\",\"value\":\"cred-secret-4471\"}",
+			"valid": false,
+			"error": "pw-ext request.credential takes no value and no secret flag",
+			"secrets": [
+				"cred-secret-4471"
+			]
+		},
+		{
+			"name": "fill-value-at-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#a\",\"value\":\"@@PAD@@\"}",
+			"pad": {
+				"unit": "a",
+				"count": 4096
+			},
+			"valid": true,
+			"edge": [
+				"byte-limit-at"
+			]
+		},
+		{
+			"name": "fill-value-one-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#a\",\"value\":\"fill-secret-77@@PAD@@\"}",
+			"pad": {
+				"unit": "a",
+				"count": 4083
+			},
+			"valid": false,
+			"error": "pw-ext request.value exceeds 4096 bytes",
+			"secrets": [
+				"fill-secret-77"
+			],
+			"edge": [
+				"byte-limit-one-over"
+			]
+		},
+		{
+			"name": "fill-value-lone-surrogate",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"#a\",\"value\":\"lone-secret-3\\ud800\"}",
+			"valid": false,
+			"error": "pw-ext request.value must be string",
+			"secrets": [
+				"lone-secret-3"
+			]
+		},
+		{
+			"name": "press",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"press\",\"key\":\"Shift+Tab\"}",
+			"valid": true
+		},
+		{
+			"name": "press-bad-chord",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"press\",\"key\":\"Hyper+a\"}",
+			"valid": false,
+			"error": "pw-ext request.key must be a key such as Enter, Tab, a or Shift+Tab"
+		},
+		{
+			"name": "unmask",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"unmask\",\"minutes\":15}",
+			"valid": true
+		},
+		{
+			"name": "unmask-off",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"unmask\",\"off\":true}",
+			"valid": true
+		},
+		{
+			"name": "unmask-minutes-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"unmask\",\"minutes\":61}",
+			"valid": false,
+			"error": "pw-ext request.minutes must be an integer from 1 to 60"
+		},
+		{
+			"name": "unmask-off-with-minutes",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"unmask\",\"off\":true,\"minutes\":5}",
+			"valid": false,
+			"error": "pw-ext request.minutes is not used with off"
+		},
+		{
+			"name": "trusted",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"trusted\",\"off\":true}",
+			"valid": true
+		},
+		{
+			"name": "trusted-without-off",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"trusted\"}",
+			"valid": false,
+			"error": "pw-ext request.off must be true for trusted"
+		},
+		{
+			"name": "pick",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"pick\",\"target\":\"select#size\",\"value\":\"large\"}",
+			"valid": true
+		},
+		{
+			"name": "pick-value-empty",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"pick\",\"target\":\"select#size\",\"value\":\"\",\"trusted\":true}",
+			"valid": false,
+			"error": "pw-ext request.value must be a non-empty string",
+			"secrets": [
+				"select#size"
+			]
+		},
+		{
+			"name": "upload",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"upload\",\"target\":\"input[type=file]\",\"assetId\":\"0123abcd-0123-4abc-8def-0123456789ab\",\"fileName\":\"report.pdf\",\"fileSize\":1024,\"fileType\":\"application/pdf\",\"filePath\":\"/tmp/report.pdf\"}",
+			"valid": true
+		},
+		{
+			"name": "upload-bad-file-name",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"upload\",\"target\":\"input\",\"assetId\":\"0123abcd-0123-4abc-8def-0123456789ab\",\"fileName\":\"a/b.pdf\",\"fileSize\":1,\"fileType\":\"application/pdf\",\"filePath\":\"/tmp/b.pdf\"}",
+			"valid": false,
+			"error": "pw-ext request.fileName must be a plain file name"
+		},
+		{
+			"name": "upload-size-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"upload\",\"target\":\"input\",\"assetId\":\"0123abcd-0123-4abc-8def-0123456789ab\",\"fileName\":\"big.bin\",\"fileSize\":26214401,\"fileType\":\"application/octet-stream\",\"filePath\":\"/tmp/big.bin\"}",
+			"valid": false,
+			"error": "pw-ext request.fileSize must be 0 to 26214400 bytes"
+		},
+		{
+			"name": "upload-bad-asset-id",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"upload\",\"target\":\"input\",\"assetId\":\"0123ABCD-0123-4abc-8def-0123456789ab\"}",
+			"valid": false,
+			"error": "pw-ext request.assetId must be a UUID"
+		},
+		{
+			"name": "tools",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"tools\"}",
+			"valid": true
+		},
+		{
+			"name": "call",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"call\",\"tool\":\"search\",\"args\":{\"q\":\"call-secret-0001\"}}",
+			"valid": true,
+			"secrets": [
+				"call-secret-0001"
+			]
+		},
+		{
+			"name": "call-args-array",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"call\",\"tool\":\"search\",\"args\":[\"call-secret-6610\"]}",
+			"valid": false,
+			"error": "pw-ext request.args must be an object",
+			"secrets": [
+				"call-secret-6610"
+			]
+		},
+		{
+			"name": "call-args-too-big",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"call\",\"tool\":\"search\",\"args\":{\"k\":\"args-secret-4412zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}}",
+			"valid": false,
+			"error": "pw-ext request.args exceeds 16384 bytes",
+			"secrets": [
+				"args-secret-4412"
+			]
+		},
+		{
+			"name": "call-tool-too-long",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"call\",\"tool\":\"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\",\"args\":{\"q\":\"tool-arg-secret-1\"}}",
+			"valid": false,
+			"error": "pw-ext request.tool exceeds 128 characters",
+			"secrets": [
+				"tool-arg-secret-1"
+			]
+		},
+		{
+			"name": "call-args-at-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"call\",\"tool\":\"search\",\"args\":{\"k\":\"args-secret-0101@@PAD@@\"}}",
+			"pad": {
+				"unit": "a",
+				"count": 16360
+			},
+			"valid": true,
+			"secrets": [
+				"args-secret-0101"
+			],
+			"edge": [
+				"byte-limit-at"
+			]
+		},
+		{
+			"name": "call-args-one-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"call\",\"tool\":\"search\",\"args\":{\"k\":\"args-secret-0101@@PAD@@\"}}",
+			"pad": {
+				"unit": "a",
+				"count": 16361
+			},
+			"valid": false,
+			"error": "pw-ext request.args exceeds 16384 bytes",
+			"secrets": [
+				"args-secret-0101"
+			],
+			"edge": [
+				"byte-limit-one-over"
+			]
+		},
+		{
+			"name": "call-args-duplicate-key-shrinks-under-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"call\",\"tool\":\"search\",\"args\":{\"k\":\"@@PAD@@\",\"k\":\"args-secret-0202\"}}",
+			"pad": {
+				"unit": "b",
+				"count": 20000
+			},
+			"valid": true,
+			"secrets": [
+				"args-secret-0202"
+			],
+			"edge": [
+				"duplicate-key-first-position-last-value"
+			]
+		},
+		{
+			"name": "call-args-white-space-shrinks-under-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"call\",\"tool\":\"search\",\"args\":{\"k\":\"args-secret-0303\"@@PAD@@}}",
+			"pad": {
+				"unit": " ",
+				"count": 20000
+			},
+			"valid": true,
+			"secrets": [
+				"args-secret-0303"
+			]
+		},
+		{
+			"name": "webmcp-call-args-at-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"webmcp-format/isDgToolName",
+				"webmcp-format/DG_TOOL_NAME"
+			],
+			"input": "{\"verb\":\"webmcp-call\",\"tool\":\"dg_x_y\",\"args\":{\"k\":\"args-secret-0101@@PAD@@\"}}",
+			"pad": {
+				"unit": "a",
+				"count": 16360
+			},
+			"valid": true,
+			"secrets": [
+				"args-secret-0101"
+			],
+			"edge": [
+				"byte-limit-at"
+			]
+		},
+		{
+			"name": "webmcp-call-args-one-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"webmcp-format/isDgToolName",
+				"webmcp-format/DG_TOOL_NAME"
+			],
+			"input": "{\"verb\":\"webmcp-call\",\"tool\":\"dg_x_y\",\"args\":{\"k\":\"args-secret-0101@@PAD@@\"}}",
+			"pad": {
+				"unit": "a",
+				"count": 16361
+			},
+			"valid": false,
+			"error": "pw-ext request.args exceeds 16384 bytes",
+			"secrets": [
+				"args-secret-0101"
+			],
+			"edge": [
+				"byte-limit-one-over"
+			]
+		},
+		{
+			"name": "webmcp-call-args-duplicate-key-shrinks-under-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"webmcp-format/isDgToolName",
+				"webmcp-format/DG_TOOL_NAME"
+			],
+			"input": "{\"verb\":\"webmcp-call\",\"tool\":\"dg_x_y\",\"args\":{\"k\":\"@@PAD@@\",\"k\":\"args-secret-0202\"}}",
+			"pad": {
+				"unit": "b",
+				"count": 20000
+			},
+			"valid": true,
+			"secrets": [
+				"args-secret-0202"
+			],
+			"edge": [
+				"duplicate-key-first-position-last-value"
+			]
+		},
+		{
+			"name": "webmcp-call-args-white-space-shrinks-under-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"webmcp-format/isDgToolName",
+				"webmcp-format/DG_TOOL_NAME"
+			],
+			"input": "{\"verb\":\"webmcp-call\",\"tool\":\"dg_x_y\",\"args\":{\"k\":\"args-secret-0303\"@@PAD@@}}",
+			"pad": {
+				"unit": " ",
+				"count": 20000
+			},
+			"valid": true,
+			"secrets": [
+				"args-secret-0303"
+			]
+		},
+		{
+			"name": "webmcp-tools",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"webmcp-tools\"}",
+			"valid": true
+		},
+		{
+			"name": "webmcp-tools-with-tab-id",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"webmcp-tools\",\"tabId\":1}",
+			"valid": false,
+			"error": "pw-ext request has unknown field \"tabId\""
+		},
+		{
+			"name": "webmcp-call",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"webmcp-format/isDgToolName",
+				"webmcp-format/DG_TOOL_NAME"
+			],
+			"input": "{\"verb\":\"webmcp-call\",\"tool\":\"dg_mail_search\",\"args\":{\"q\":\"mcp-secret-0002\"}}",
+			"valid": true,
+			"secrets": [
+				"mcp-secret-0002"
+			]
+		},
+		{
+			"name": "webmcp-call-not-dg-tool",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"webmcp-format/isDgToolName",
+				"webmcp-format/DG_TOOL_NAME"
+			],
+			"input": "{\"verb\":\"webmcp-call\",\"tool\":\"dg_mail\",\"args\":{\"q\":\"mcp-arg-secret-2\"}}",
+			"valid": false,
+			"error": "pw-ext request.tool must be a dg_ tool name",
+			"secrets": [
+				"mcp-arg-secret-2"
+			]
+		},
+		{
+			"name": "webmcp-call-final-line-feed",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"webmcp-call\",\"tool\":\"dg_mail_search\\n\",\"args\":{\"q\":\"mcp-arg-secret-3\"}}",
+			"valid": false,
+			"error": "pw-ext request.tool must be a dg_ tool name",
+			"secrets": [
+				"mcp-arg-secret-3"
+			],
+			"edge": [
+				"pattern-final-line-feed"
+			]
+		},
+		{
+			"name": "dialog",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dialog\",\"answer\":\"accept\",\"text\":\"yes\"}",
+			"valid": true
+		},
+		{
+			"name": "dialog-text-with-dismiss",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dialog\",\"answer\":\"dismiss\",\"text\":\"dialog-secret-7\"}",
+			"valid": false,
+			"error": "pw-ext request.text is used only with answer accept",
+			"secrets": [
+				"dialog-secret-7"
+			]
+		},
+		{
+			"name": "dialog-bad-answer",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dialog\",\"answer\":\"maybe\"}",
+			"valid": false,
+			"error": "pw-ext request.answer must be accept or dismiss"
+		},
+		{
+			"name": "network",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"network\",\"filter\":\"api\",\"limit\":200,\"since\":9007199254740991,\"values\":true}",
+			"valid": true
+		},
+		{
+			"name": "network-since-2-pow-53",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"network\",\"since\":9007199254740992}",
+			"valid": false,
+			"error": "pw-ext request.since must be a time in ms or clear",
+			"edge": [
+				"number-2-pow-53"
+			]
+		},
+		{
+			"name": "network-since-clear",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"network\",\"since\":\"clear\"}",
+			"valid": true
+		},
+		{
+			"name": "network-clear-with-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"network\",\"since\":\"clear\",\"limit\":5}",
+			"valid": false,
+			"error": "pw-ext request.since clear takes no other option"
+		},
+		{
+			"name": "network-limit-zero",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"network\",\"limit\":0}",
+			"valid": false,
+			"error": "pw-ext request.limit must be an integer from 1 to 200"
+		},
+		{
+			"name": "storage",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"storage\",\"area\":\"local\",\"key\":\"theme\",\"values\":true}",
+			"valid": true
+		},
+		{
+			"name": "storage-keys-only-with-key",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"storage\",\"keysOnly\":true,\"key\":\"x\"}",
+			"valid": false,
+			"error": "pw-ext request.keysOnly takes no key and no values"
+		},
+		{
+			"name": "storage-bad-area",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"storage\",\"area\":\"cookie\"}",
+			"valid": false,
+			"error": "pw-ext request.area must be local or session"
+		},
+		{
+			"name": "fetch",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/api/items\",\"method\":\"POST\",\"body\":\"{}\",\"contentType\":\"application/json; charset=utf-8\",\"headers\":[[\"X-Token\",\"abc\"]],\"auth\":\"page\",\"values\":true}",
+			"valid": true
+		},
+		{
+			"name": "fetch-absolute",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"https://api.example.org/v1\"}",
+			"valid": true
+		},
+		{
+			"name": "fetch-arabic-host",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"https://مثال.إختبار/v1\"}",
+			"valid": true
+		},
+		{
+			"name": "fetch-body-with-get",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"method\":\"GET\",\"body\":\"body-secret-7731\"}",
+			"valid": false,
+			"error": "pw-ext request.body needs a method other than GET or HEAD",
+			"secrets": [
+				"body-secret-7731"
+			]
+		},
+		{
+			"name": "fetch-method-lower",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"method\":\"post\"}",
+			"valid": false,
+			"error": "pw-ext request.method must be an upper-case HTTP method"
+		},
+		{
+			"name": "fetch-method-final-line-feed",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"method\":\"POST\\n\"}",
+			"valid": false,
+			"error": "pw-ext request.method must be an upper-case HTTP method",
+			"edge": [
+				"pattern-final-line-feed"
+			]
+		},
+		{
+			"name": "fetch-header-name-final-line-feed",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"headers\":[[\"X-Token\\n\",\"hdr-secret-2201\"]]}",
+			"valid": false,
+			"error": "pw-ext request.headers[0] has a bad header name",
+			"secrets": [
+				"X-Token\n",
+				"hdr-secret-2201"
+			],
+			"edge": [
+				"pattern-final-line-feed"
+			]
+		},
+		{
+			"name": "fetch-header-pair-short",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"headers\":[[\"X-Token\"]]}",
+			"valid": false,
+			"error": "pw-ext request.headers[0] must be a name and a value",
+			"secrets": [
+				"X-Token"
+			]
+		},
+		{
+			"name": "fetch-bad-url",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"ftp://x\"}",
+			"valid": false,
+			"error": "pw-ext request.url must be a path that starts with / or an http or https URL"
+		},
+		{
+			"name": "fetch-content-type-bad",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"contentType\":\"json\"}",
+			"valid": false,
+			"error": "pw-ext request.contentType must be a MIME type"
+		},
+		{
+			"name": "fetch-header-lone-surrogate-at-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"headers\":[[\"X-A\",\"\\ud800hdr-secret-9@@PAD@@\"]]}",
+			"pad": {
+				"unit": "a",
+				"count": 4081
+			},
+			"valid": true,
+			"edge": [
+				"lone-surrogate-three-bytes",
+				"byte-limit-at"
+			]
+		},
+		{
+			"name": "fetch-header-lone-surrogate-one-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"headers\":[[\"X-A\",\"\\ud800hdr-secret-9@@PAD@@\"]]}",
+			"pad": {
+				"unit": "a",
+				"count": 4082
+			},
+			"valid": false,
+			"error": "pw-ext request.headers[0] value is too long",
+			"secrets": [
+				"hdr-secret-9"
+			],
+			"edge": [
+				"lone-surrogate-three-bytes",
+				"byte-limit-one-over"
+			]
+		},
+		{
+			"name": "fetch-body-at-limit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"method\":\"PUT\",\"body\":\"@@PAD@@\"}",
+			"pad": {
+				"unit": "é",
+				"count": 8192
+			},
+			"valid": true
+		},
+		{
+			"name": "fetch-body-one-over",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"fetch\",\"url\":\"/x\",\"method\":\"PUT\",\"body\":\"body-secret-5@@PAD@@\"}",
+			"pad": {
+				"unit": "é",
+				"count": 8186
+			},
+			"valid": false,
+			"error": "pw-ext request.body exceeds 16384 bytes",
+			"secrets": [
+				"body-secret-5"
+			]
+		},
+		{
+			"name": "credential",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"credential\",\"name\":\"api\",\"source\":\"header\",\"key\":\"Authorization\",\"path\":\"auth.token\"}",
+			"valid": true
+		},
+		{
+			"name": "credential-path-final-line-feed",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"credential\",\"name\":\"api\",\"source\":\"local\",\"key\":\"k\",\"path\":\"auth.token\\n\"}",
+			"valid": false,
+			"error": "pw-ext request.path must be a dotted path such as accessToken or auth.token",
+			"edge": [
+				"pattern-final-line-feed"
+			]
+		},
+		{
+			"name": "credential-path-arabic-indic-digit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"credential\",\"name\":\"api\",\"source\":\"local\",\"key\":\"k\",\"path\":\"token١\"}",
+			"valid": false,
+			"error": "pw-ext request.path must be a dotted path such as accessToken or auth.token",
+			"edge": [
+				"arabic-indic-digits"
+			]
+		},
+		{
+			"name": "credential-name-arabic-indic-digit",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"credential\",\"name\":\"api١\",\"source\":\"cookie\",\"key\":\"sid\"}",
+			"valid": false,
+			"error": "pw-ext request.name must be 1 to 64 lower-case letters, digits, dots, underscores or hyphens",
+			"edge": [
+				"arabic-indic-digits"
+			]
+		},
+		{
+			"name": "credential-header-key-bad",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"credential\",\"name\":\"api\",\"source\":\"header\",\"key\":\"Bad Header\"}",
+			"valid": false,
+			"error": "pw-ext request.key must be a header name"
+		},
+		{
+			"name": "credential-bad-source",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"credential\",\"name\":\"api\",\"source\":\"env\",\"key\":\"k\"}",
+			"valid": false,
+			"error": "pw-ext request.source must be cookie, header, local or session"
+		},
+		{
+			"name": "integer-like-keys-before-unknown-key",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"zzz\":1,\"10\":1,\"2\":1}",
+			"valid": false,
+			"error": "pw-ext request has unknown field \"2\"",
+			"edge": [
+				"integer-like-keys-before-unknown-key"
+			]
+		},
+		{
+			"name": "integer-like-keys-in-module-verb",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"reload\",\"zzz\":1,\"7\":1}",
+			"valid": false,
+			"error": "pw-ext navigation request has unknown field \"7\"",
+			"edge": [
+				"integer-like-keys-before-unknown-key"
+			]
+		},
+		{
+			"name": "duplicate-key-first-position-last-value",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"snapshot\",\"y\":1,\"x\":2,\"y\":3,\"verb\":\"reload\"}",
+			"valid": false,
+			"error": "pw-ext navigation request has unknown field \"y\"",
+			"edge": [
+				"duplicate-key-first-position-last-value"
+			]
+		},
+		{
+			"name": "duplicate-key-last-value-valid",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"reload\",\"tabId\":\"x\",\"tabId\":3}",
+			"valid": true,
+			"edge": [
+				"duplicate-key-first-position-last-value"
+			]
+		},
+		{
+			"name": "tab-id-null",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"current\",\"tabId\":null}",
+			"valid": false,
+			"error": "pw-ext request.tabId must be a non-negative integer",
+			"edge": [
+				"null-is-not-absent"
+			]
+		},
+		{
+			"name": "tab-id-1e400",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"current\",\"tabId\":1e400}",
+			"valid": false,
+			"error": "pw-ext request.tabId must be a non-negative integer",
+			"edge": [
+				"number-1e400"
+			]
+		},
+		{
+			"name": "pointer-coord-1e400",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"mousemove\",\"x\":1e400,\"y\":0}",
+			"valid": false,
+			"error": "request.x must be a number from 0 to 100000",
+			"edge": [
+				"number-1e400"
+			]
+		},
+		{
+			"name": "tab-id-2-pow-53",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"current\",\"tabId\":9007199254740992}",
+			"valid": false,
+			"error": "pw-ext request.tabId must be a non-negative integer",
+			"edge": [
+				"number-2-pow-53"
+			]
+		},
+		{
+			"name": "unmask-minutes-1-point-0",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"unmask\",\"minutes\":1.0}",
+			"valid": true,
+			"edge": [
+				"number-1-point-0"
+			]
+		},
+		{
+			"name": "unknown-verb",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"bogus\"}",
+			"valid": false,
+			"error": "pw-ext request.verb is not a supported verb"
+		},
+		{
+			"name": "verb-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"tabId\":1}",
+			"valid": false,
+			"error": "pw-ext request.verb is not a supported verb"
+		},
+		{
+			"name": "not-an-object",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "[]",
+			"valid": false,
+			"error": "pw-ext request must be an object"
+		},
+		{
+			"name": "verb-array-of-a-hand-verb",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":[\"snapshot\"]}",
+			"valid": true
+		},
+		{
+			"name": "verb-number",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":5}",
+			"valid": false,
+			"error": "pw-ext request.verb is not a supported verb"
+		},
+		{
+			"name": "phi-sites",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"phiSites\":[\"https://ehr.example.org\",\"http://localhost:8080\",\"http://[::1]:8443\"]}",
+			"valid": true
+		},
+		{
+			"name": "phi-sites-arabic-punycode",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"phiSites\":[\"https://xn--mgbh0fb.xn--kgbechtv\"]}",
+			"valid": true
+		},
+		{
+			"name": "phi-sites-arabic-unicode",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"phiSites\":[\"https://مثال.إختبار\"]}",
+			"valid": false,
+			"error": "pw-ext request.phiSites[0] must be a site key such as \"https://example.org\""
+		},
+		{
+			"name": "phi-sites-not-a-key",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"phiSites\":[\"ehr.example.org\"]}",
+			"valid": false,
+			"error": "pw-ext request.phiSites[0] must be a site key such as \"https://example.org\""
+		},
+		{
+			"name": "phi-sites-not-a-list",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"phiSites\":\"https://a.org\"}",
+			"valid": false,
+			"error": "pw-ext request.phiSites must be a list of at most 256 site keys"
+		},
+		{
+			"name": "phi-sites-too-many",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"snapshot\",\"phiSites\":[\"https://s0.org\",\"https://s1.org\",\"https://s2.org\",\"https://s3.org\",\"https://s4.org\",\"https://s5.org\",\"https://s6.org\",\"https://s7.org\",\"https://s8.org\",\"https://s9.org\",\"https://s10.org\",\"https://s11.org\",\"https://s12.org\",\"https://s13.org\",\"https://s14.org\",\"https://s15.org\",\"https://s16.org\",\"https://s17.org\",\"https://s18.org\",\"https://s19.org\",\"https://s20.org\",\"https://s21.org\",\"https://s22.org\",\"https://s23.org\",\"https://s24.org\",\"https://s25.org\",\"https://s26.org\",\"https://s27.org\",\"https://s28.org\",\"https://s29.org\",\"https://s30.org\",\"https://s31.org\",\"https://s32.org\",\"https://s33.org\",\"https://s34.org\",\"https://s35.org\",\"https://s36.org\",\"https://s37.org\",\"https://s38.org\",\"https://s39.org\",\"https://s40.org\",\"https://s41.org\",\"https://s42.org\",\"https://s43.org\",\"https://s44.org\",\"https://s45.org\",\"https://s46.org\",\"https://s47.org\",\"https://s48.org\",\"https://s49.org\",\"https://s50.org\",\"https://s51.org\",\"https://s52.org\",\"https://s53.org\",\"https://s54.org\",\"https://s55.org\",\"https://s56.org\",\"https://s57.org\",\"https://s58.org\",\"https://s59.org\",\"https://s60.org\",\"https://s61.org\",\"https://s62.org\",\"https://s63.org\",\"https://s64.org\",\"https://s65.org\",\"https://s66.org\",\"https://s67.org\",\"https://s68.org\",\"https://s69.org\",\"https://s70.org\",\"https://s71.org\",\"https://s72.org\",\"https://s73.org\",\"https://s74.org\",\"https://s75.org\",\"https://s76.org\",\"https://s77.org\",\"https://s78.org\",\"https://s79.org\",\"https://s80.org\",\"https://s81.org\",\"https://s82.org\",\"https://s83.org\",\"https://s84.org\",\"https://s85.org\",\"https://s86.org\",\"https://s87.org\",\"https://s88.org\",\"https://s89.org\",\"https://s90.org\",\"https://s91.org\",\"https://s92.org\",\"https://s93.org\",\"https://s94.org\",\"https://s95.org\",\"https://s96.org\",\"https://s97.org\",\"https://s98.org\",\"https://s99.org\",\"https://s100.org\",\"https://s101.org\",\"https://s102.org\",\"https://s103.org\",\"https://s104.org\",\"https://s105.org\",\"https://s106.org\",\"https://s107.org\",\"https://s108.org\",\"https://s109.org\",\"https://s110.org\",\"https://s111.org\",\"https://s112.org\",\"https://s113.org\",\"https://s114.org\",\"https://s115.org\",\"https://s116.org\",\"https://s117.org\",\"https://s118.org\",\"https://s119.org\",\"https://s120.org\",\"https://s121.org\",\"https://s122.org\",\"https://s123.org\",\"https://s124.org\",\"https://s125.org\",\"https://s126.org\",\"https://s127.org\",\"https://s128.org\",\"https://s129.org\",\"https://s130.org\",\"https://s131.org\",\"https://s132.org\",\"https://s133.org\",\"https://s134.org\",\"https://s135.org\",\"https://s136.org\",\"https://s137.org\",\"https://s138.org\",\"https://s139.org\",\"https://s140.org\",\"https://s141.org\",\"https://s142.org\",\"https://s143.org\",\"https://s144.org\",\"https://s145.org\",\"https://s146.org\",\"https://s147.org\",\"https://s148.org\",\"https://s149.org\",\"https://s150.org\",\"https://s151.org\",\"https://s152.org\",\"https://s153.org\",\"https://s154.org\",\"https://s155.org\",\"https://s156.org\",\"https://s157.org\",\"https://s158.org\",\"https://s159.org\",\"https://s160.org\",\"https://s161.org\",\"https://s162.org\",\"https://s163.org\",\"https://s164.org\",\"https://s165.org\",\"https://s166.org\",\"https://s167.org\",\"https://s168.org\",\"https://s169.org\",\"https://s170.org\",\"https://s171.org\",\"https://s172.org\",\"https://s173.org\",\"https://s174.org\",\"https://s175.org\",\"https://s176.org\",\"https://s177.org\",\"https://s178.org\",\"https://s179.org\",\"https://s180.org\",\"https://s181.org\",\"https://s182.org\",\"https://s183.org\",\"https://s184.org\",\"https://s185.org\",\"https://s186.org\",\"https://s187.org\",\"https://s188.org\",\"https://s189.org\",\"https://s190.org\",\"https://s191.org\",\"https://s192.org\",\"https://s193.org\",\"https://s194.org\",\"https://s195.org\",\"https://s196.org\",\"https://s197.org\",\"https://s198.org\",\"https://s199.org\",\"https://s200.org\",\"https://s201.org\",\"https://s202.org\",\"https://s203.org\",\"https://s204.org\",\"https://s205.org\",\"https://s206.org\",\"https://s207.org\",\"https://s208.org\",\"https://s209.org\",\"https://s210.org\",\"https://s211.org\",\"https://s212.org\",\"https://s213.org\",\"https://s214.org\",\"https://s215.org\",\"https://s216.org\",\"https://s217.org\",\"https://s218.org\",\"https://s219.org\",\"https://s220.org\",\"https://s221.org\",\"https://s222.org\",\"https://s223.org\",\"https://s224.org\",\"https://s225.org\",\"https://s226.org\",\"https://s227.org\",\"https://s228.org\",\"https://s229.org\",\"https://s230.org\",\"https://s231.org\",\"https://s232.org\",\"https://s233.org\",\"https://s234.org\",\"https://s235.org\",\"https://s236.org\",\"https://s237.org\",\"https://s238.org\",\"https://s239.org\",\"https://s240.org\",\"https://s241.org\",\"https://s242.org\",\"https://s243.org\",\"https://s244.org\",\"https://s245.org\",\"https://s246.org\",\"https://s247.org\",\"https://s248.org\",\"https://s249.org\",\"https://s250.org\",\"https://s251.org\",\"https://s252.org\",\"https://s253.org\",\"https://s254.org\",\"https://s255.org\",\"https://s256.org\"]}",
+			"valid": false,
+			"error": "pw-ext request.phiSites must be a list of at most 256 site keys"
+		},
+		{
+			"name": "phi-sites-module-verb",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb"
+			],
+			"input": "{\"verb\":\"reload\",\"phiSites\":[\"https://a.org\"],\"step\":\"Reloading\"}",
+			"valid": true
+		},
+		{
+			"name": "phi-sites-after-verb-error",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-format/isPwExtModuleVerb",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"reload\",\"phiSites\":[\"bad\"],\"tabId\":-1}",
+			"valid": false,
+			"error": "pw-ext navigation request.tabId must be a non-negative integer"
+		},
+		{
+			"name": "cli-request",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "cli-request-no-timeout",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "cli-request-timeout-zero",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":0,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext CLI request.timeoutMs must be an integer between 1 and 300000"
+		},
+		{
+			"name": "cli-request-timeout-over",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":300001,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext CLI request.timeoutMs must be an integer between 1 and 300000"
+		},
+		{
+			"name": "cli-request-timeout-fraction",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":1.5,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext CLI request.timeoutMs must be an integer between 1 and 300000"
+		},
+		{
+			"name": "cli-request-wrong-type",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-cancel\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext CLI request.type must be \"cli-pw-ext-request\""
+		},
+		{
+			"name": "cli-request-unknown-field",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"protocolVersion\":1,\"extra\":true}",
+			"valid": false,
+			"error": "pw-ext CLI request has unknown field \"extra\""
+		},
+		{
+			"name": "cli-request-request-id-too-long",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext CLI request.requestId exceeds 128 characters"
+		},
+		{
+			"name": "cli-request-request-id-empty",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext CLI request.requestId must be a non-empty string"
+		},
+		{
+			"name": "cli-request-inner-invalid",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"fill\",\"target\":\"#a\",\"value\":\"inner-secret-8812\",\"secret\":\"yes\"},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext request.secret must be true when set",
+			"secrets": [
+				"inner-secret-8812"
+			]
+		},
+		{
+			"name": "cli-request-inner-unknown",
+			"exports": [
+				"pw-ext-format/validatePwExtCliRequest",
+				"pw-ext-format/validatePwExtRequestId",
+				"pw-ext-format/validatePwExtTimeout"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"type\",\"text\":\"text-secret-5520\",\"unknown\":true},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext input request has unknown field \"unknown\"",
+			"secrets": [
+				"text-secret-5520"
+			]
+		},
+		{
+			"name": "cli-cancel",
+			"exports": [
+				"pw-ext-format/validatePwExtCliCancel",
+				"pw-ext-format/validatePwExtRequestId"
+			],
+			"input": "{\"type\":\"cli-pw-ext-cancel\",\"requestId\":\"req-1\",\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "cli-cancel-unknown-field",
+			"exports": [
+				"pw-ext-format/validatePwExtCliCancel",
+				"pw-ext-format/validatePwExtRequestId"
+			],
+			"input": "{\"type\":\"cli-pw-ext-cancel\",\"requestId\":\"req-1\",\"extra\":1}",
+			"valid": false,
+			"error": "pw-ext CLI cancel has unknown field \"extra\""
+		},
+		{
+			"name": "cli-cancel-wrong-type",
+			"exports": [
+				"pw-ext-format/validatePwExtCliCancel",
+				"pw-ext-format/validatePwExtRequestId"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\"}",
+			"valid": false,
+			"error": "pw-ext CLI cancel.type must be \"cli-pw-ext-cancel\""
+		},
+		{
+			"name": "cli-cancel-request-id-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtCliCancel",
+				"pw-ext-format/validatePwExtRequestId"
+			],
+			"input": "{\"type\":\"cli-pw-ext-cancel\"}",
+			"valid": false,
+			"error": "pw-ext CLI cancel.requestId must be a non-empty string"
+		}
+	]
+}

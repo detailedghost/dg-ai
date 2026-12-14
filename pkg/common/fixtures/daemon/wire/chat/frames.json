@@ -1823,7 +1823,7 @@
 			],
 			"input": "{\"type\":\"pw-ext-browser-request\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-request-1e5d\",\"requestId\":\"r-1\"}",
 			"valid": false,
-			"error": "chat frame.type must be one of the ratified discriminants, got pw-ext-browser-request",
+			"error": "chat frame.token must not be present on outbound \"pw-ext-browser-request\" frames",
 			"secrets": [
 				"tok-pw-ext-request-1e5d"
 			],
@@ -1839,7 +1839,7 @@
 			],
 			"input": "{\"type\":\"pw-ext-browser-result\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"token\":\"tok-pw-ext-result-1e5d\",\"requestId\":\"r-1\"}",
 			"valid": false,
-			"error": "chat frame.type must be one of the ratified discriminants, got pw-ext-browser-result",
+			"error": "chat frame.ok must be a boolean",
 			"secrets": [
 				"tok-pw-ext-result-1e5d"
 			],

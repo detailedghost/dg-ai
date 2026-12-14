@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as assertModule from "../src/assert";
 import * as chatFormat from "../src/chat-format";
@@ -7,6 +7,8 @@ import * as chatFrame from "../src/chat-frame";
 import * as cliWire from "../src/cli-wire";
 import * as credentialsFormat from "../src/credentials-format";
 import { validateProtoIdentifier } from "../src/proto-format";
+import { isPwExtModuleVerb, PW_EXT_WIRE } from "../src/pw-ext-format";
+import { RELAY_FEATURES } from "../src/relay-features";
 import * as pwExt from "../src/pw-ext-credential-format";
 import * as sessionConnect from "../src/session-connect";
 
@@ -38,6 +40,7 @@ type Row = {
 	secrets?: string[];
 	type?: string;
 	category?: string;
+	feature?: string;
 	divergence?: string;
 };
 
@@ -55,6 +58,7 @@ const allRows = ROW_FILES.flatMap((file) => rows(file).map((row) => ({ file, row
 
 const handRules = chatFormat.chatFrameRules([]);
 const validateHandFrame = chatFormat.createChatFrameValidator(handRules);
+const validatePwExtRelayFrame = chatFormat.createChatFrameValidator(chatFormat.chatFrameRules([PW_EXT_WIRE]));
 
 const MODULES: Record<string, Record<string, unknown>> = {
 	assert: assertModule,
@@ -102,7 +106,7 @@ function run(row: Row): Outcome {
 		case "assert/requireStringRecord":
 			return attempt(() => assertModule.requireStringRecord(value, path));
 		case "chat-frame/validateChatFrame":
-			return attempt(() => validateHandFrame(value));
+			return attempt(() => (row.feature === "pw-ext" ? validatePwExtRelayFrame : validateHandFrame)(value));
 		case "chat-format/validateIsoTimestamp":
 			return attempt(() => chatFormat.validateIsoTimestamp(value, path));
 		case "chat-format/validateOverwatchLane":
@@ -401,6 +405,426 @@ describe("wire chat JS behavior rows", () => {
 			const outcome = run(row);
 			expect(outcome.ok, row.name).toBe(row.valid);
 			if (!row.valid) expect(outcome.error, row.name).toBe(row.error);
+		}
+	});
+});
+
+const FIXTURE_ROOT = join(import.meta.dir, "..", "fixtures", "daemon", "wire");
+const PW_EXT_ROW_FILES = ["constants", "keys", "predicates", "requests", "sites", "steps"] as const;
+const RELAY_ROW_FILES = ["pw-ext-frames"] as const;
+const REQUIRED_EDGES = [
+	"integer-like-keys-before-unknown-key",
+	"duplicate-key-first-position-last-value",
+	"null-is-not-absent",
+	"number-1e400",
+	"number-2-pow-53",
+	"number-1-point-0",
+	"byte-limit-at",
+	"byte-limit-one-over",
+	"lone-surrogate-three-bytes",
+	"pattern-final-line-feed",
+	"arabic-indic-digits",
+	"u-feff",
+	"u-0085",
+] as const;
+
+type WireRow = Row & { validator?: string; edge?: string[] };
+
+const wireRows = (dir: string, file: string): WireRow[] => {
+	const path = join(FIXTURE_ROOT, dir, `${file}.json`);
+	return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { rows: WireRow[] }).rows : [];
+};
+
+const pwExtRows = PW_EXT_ROW_FILES.flatMap((file) => wireRows("pw-ext", file).map((row) => ({ file, row })));
+const relayRows = RELAY_ROW_FILES.flatMap((file) => wireRows("relay", file).map((row) => ({ file, row })));
+const urlRows = wireRows("url", "urls");
+
+describe("wire pw-ext fixture layout", () => {
+	for (const file of PW_EXT_ROW_FILES) {
+		test(`wire/pw-ext/${file}.json exists with rows of unique names`, () => {
+			const names = wireRows("pw-ext", file).map((row) => row.name);
+			expect(names.length).toBeGreaterThan(0);
+			expect(new Set(names).size).toBe(names.length);
+		});
+	}
+
+	for (const file of RELAY_ROW_FILES) {
+		test(`wire/relay/${file}.json exists with rows of unique names`, () => {
+			const names = wireRows("relay", file).map((row) => row.name);
+			expect(names.length).toBeGreaterThan(0);
+			expect(new Set(names).size).toBe(names.length);
+		});
+	}
+
+	test("wire/pw-ext/manifest.json exists", () => {
+		expect(existsSync(join(FIXTURE_ROOT, "pw-ext", "manifest.json"))).toBe(true);
+	});
+
+	test("wire/url/urls.json exists with rows of unique names", () => {
+		const names = urlRows.map((row) => row.name);
+		expect(names.length).toBeGreaterThan(0);
+		expect(new Set(names).size).toBe(names.length);
+	});
+
+	test("the rows of wire/pw-ext and wire/relay carry every required edge tag", () => {
+		const tags = new Set([...pwExtRows, ...relayRows].flatMap(({ row }) => row.edge ?? []));
+		for (const edge of REQUIRED_EDGES) expect(tags.has(edge), edge).toBe(true);
+	});
+
+	test("every invalid row with a payload field declares the secrets it carries", () => {
+		const PAYLOAD_KEYS = ["value", "body", "headers", "args", "text"];
+		const carries = (value: unknown): boolean =>
+			typeof value === "object" && value !== null
+				? Object.entries(value).some(([key, inner]) => (PAYLOAD_KEYS.includes(key) && typeof inner !== "undefined") || carries(inner))
+				: false;
+		const invalid = [...pwExtRows, ...relayRows].filter(({ row }) => !row.valid && row.parse !== "fail");
+		const withPayload = invalid.filter(({ row }) => {
+			try {
+				return carries(JSON.parse(inputText(row)));
+			} catch {
+				return false;
+			}
+		});
+		expect(withPayload.length).toBeGreaterThan(0);
+		for (const { file, row } of withPayload) expect((row.secrets ?? []).length, `${file}/${row.name}`).toBeGreaterThan(0);
+	});
+});
+
+const PW_EXT_MODULES = {
+	"pw-ext-format": () => import("../src/pw-ext-format"),
+	"pw-ext-step": () => import("../src/pw-ext-step"),
+	"pw-ext-network": () => import("../src/pw-ext-network"),
+	"pw-ext-limits": () => import("../src/pw-ext-limits"),
+	"keyboard-keys": () => import("../src/keyboard-keys"),
+	"webmcp-format": () => import("../src/webmcp-format"),
+	"phi-sites": () => import("../src/phi-sites"),
+	"relay-features": () => import("../src/relay-features"),
+	"relay-format": () => import("../src/relay-format"),
+} as const;
+
+async function runPwExt(row: WireRow): Promise<Outcome> {
+	const [moduleName, exportName] = row.exports[0]?.split("/") as [keyof typeof PW_EXT_MODULES, string];
+	const module = (await PW_EXT_MODULES[moduleName]()) as Record<string, any>;
+	const value: any = row.absent ? undefined : JSON.parse(inputText(row));
+	switch (row.exports[0]) {
+		case "pw-ext-format/validatePwExtRequest":
+		case "pw-ext-format/validatePwExtCliRequest":
+		case "pw-ext-format/validatePwExtCliCancel":
+		case "pw-ext-format/validatePwExtRequestId":
+		case "pw-ext-format/validatePwExtResponse":
+			return attempt(() => module[exportName](value, ...(row.path === undefined ? [] : [row.path])));
+		case "pw-ext-step/pwExtStep":
+			return attempt(() => module.pwExtStep(value));
+		case "keyboard-keys/parseKeyChord": {
+			const chord = module.parseKeyChord(value);
+			return { ok: chord !== undefined, result: chord ?? null };
+		}
+		case "keyboard-keys/normalizeKey":
+			return { ok: true, result: module.normalizeKey(value) };
+		case "pw-ext-format/isPwExtSecretTooShort":
+		case "pw-ext-format/isPwExtWebUrl":
+		case "phi-sites/isSiteKey":
+			return predicate(module[exportName](value));
+		case "relay-features/PW_EXT_RELAY": {
+			const { name, frames, inbound } = module.PW_EXT_RELAY;
+			return { ok: true, result: { name, frames, inbound } };
+		}
+		default:
+			return { ok: true, result: module[exportName] };
+	}
+}
+
+describe("wire pw-ext fixtures through the TS validators", () => {
+	for (const { file, row } of pwExtRows.filter(({ row }) => row.valid)) {
+		test(`pw-ext/${file}/${row.name} gives the fixture result`, async () => {
+			const outcome = await runPwExt(row);
+			expect(outcome.error).toBeUndefined();
+			expect(outcome.ok).toBe(true);
+			if (row.result !== undefined) expect(outcome.result).toEqual(row.result);
+		});
+	}
+
+	for (const { file, row } of pwExtRows.filter(({ row }) => !row.valid)) {
+		test(`pw-ext/${file}/${row.name} is rejected with the fixture text`, async () => {
+			const outcome = await runPwExt(row);
+			expect(outcome.ok).toBe(false);
+			expect(outcome.error).toBe(row.error);
+			if (row.result !== undefined) expect(outcome.result).toEqual(row.result);
+		});
+	}
+
+	for (const { file, row } of pwExtRows.filter(({ row }) => (row.secrets ?? []).length > 0)) {
+		test(`pw-ext/${file}/${row.name} puts no secret into its error text`, () => {
+			for (const secret of row.secrets as string[]) expect(row.error ?? "").not.toContain(secret);
+		});
+	}
+});
+
+describe("wire relay fixtures through the TS validators", () => {
+	function runRelay(row: WireRow): Outcome {
+		const frame = JSON.parse(inputText(row));
+		const [kind, feature] = (row.validator as string).split(":");
+		if (row.validator === "chat-frame") return attempt(() => chatFrame.validateChatFrame(frame));
+		const table = RELAY_FEATURES.find((candidate) => candidate.name === feature) as any;
+		if (kind === "cli-request") return attempt(() => table.validateCliRequest(frame));
+		return attempt(() => table.validateCliCancel(frame));
+	}
+
+	for (const { row } of relayRows.filter(({ row }) => row.valid)) {
+		test(`relay/${row.name} is accepted`, () => {
+			const outcome = runRelay(row);
+			expect(outcome.error).toBeUndefined();
+			expect(outcome.ok).toBe(true);
+		});
+	}
+
+	for (const { row } of relayRows.filter(({ row }) => !row.valid)) {
+		test(`relay/${row.name} is rejected with the fixture text`, () => {
+			const outcome = runRelay(row);
+			expect(outcome.ok).toBe(false);
+			expect(outcome.error).toBe(row.error);
+		});
+	}
+
+	test("every row names one of the pw-ext validators and the PW_EXT_RELAY export", () => {
+		expect(relayRows.length).toBeGreaterThan(0);
+		for (const { row } of relayRows) {
+			expect(["chat-frame", "cli-request:pw-ext", "cli-cancel:pw-ext"]).toContain(row.validator as string);
+			expect(row.exports).toContain("relay-features/PW_EXT_RELAY");
+		}
+	});
+});
+
+describe("wire pw-ext coverage of pw-ext-verbs.json", () => {
+	const verbsData = () =>
+		JSON.parse(readFileSync(join(import.meta.dir, "..", "data", "pw-ext-verbs.json"), "utf8")) as Record<string, { verbs: string[] }>;
+	const verbOf = (row: WireRow): string | undefined => {
+		try {
+			return (JSON.parse(inputText(row)) as { verb?: string }).verb;
+		} catch {
+			return undefined;
+		}
+	};
+
+	test("each verb of the file has a valid request row, an invalid request row and a step row", () => {
+		const requests = wireRows("pw-ext", "requests");
+		const steps = wireRows("pw-ext", "steps");
+		for (const { verbs } of Object.values(verbsData())) {
+			for (const verb of verbs) {
+				expect(requests.some((row) => row.valid && verbOf(row) === verb), `${verb} has no valid row`).toBe(true);
+				expect(requests.some((row) => !row.valid && verbOf(row) === verb), `${verb} has no invalid row`).toBe(true);
+				expect(steps.filter((row) => verbOf(row) === verb).length, `${verb} has no step row`).toBe(1);
+			}
+		}
+	});
+
+	test("each valid request row of a verb in the file is accepted by the module validator", () => {
+		for (const row of wireRows("pw-ext", "requests").filter((candidate) => candidate.valid)) {
+			const verb = verbOf(row) as string;
+			if (Object.values(verbsData()).some(({ verbs }) => verbs.includes(verb))) expect(isPwExtModuleVerb(verb)).toBe(true);
+		}
+	});
+
+	test("the step rows give one string of at most 80 characters", () => {
+		for (const row of wireRows("pw-ext", "steps")) {
+			expect(typeof row.result).toBe("string");
+			expect((row.result as string).length).toBeLessThanOrEqual(80);
+		}
+	});
+
+	test("each limit and each version constant has a constants row", () => {
+		const names = new Set(wireRows("pw-ext", "constants").map((row) => row.exports[0]));
+		for (const name of [
+			"pw-ext-limits/PW_EXT_MAX_TARGET_BYTES",
+			"pw-ext-limits/PW_EXT_MAX_VALUE_BYTES",
+			"pw-ext-limits/PW_EXT_MAX_KEY_CHARS",
+			"pw-ext-limits/PW_EXT_MAX_TAB_ID",
+			"pw-ext-step/PW_EXT_MAX_STEP_CHARS",
+			"pw-ext-format/PW_EXT_MIN_EXTENSION_VERSION",
+			"pw-ext-format/PW_EXT_STEP_EXTENSION_VERSION",
+			"pw-ext-format/PW_EXT_DEFAULT_TIMEOUT_MS",
+			"pw-ext-format/PW_EXT_MAX_TIMEOUT_MS",
+			"pw-ext-format/PW_EXT_MAX_IMAGE_CHARS",
+			"phi-sites/PHI_SITES_MAX",
+			"pw-ext-network/PW_EXT_NETWORK_MAX_ENTRIES",
+			"webmcp-format/WEBMCP_SCRIPT_MAX_BYTES",
+			"relay-features/PW_EXT_RELAY",
+		])
+			expect(names.has(name), name).toBe(true);
+	});
+
+	test("the parseKeyChord rows hold a chord, a modifier chord and a rejected chord", () => {
+		const keys = wireRows("pw-ext", "keys").filter((row) => row.exports[0] === "keyboard-keys/parseKeyChord");
+		expect(keys.some((row) => row.valid && (row.result as { modifiers: string[] }).modifiers.length === 0)).toBe(true);
+		expect(keys.some((row) => row.valid && (row.result as { modifiers: string[] }).modifiers.length > 0)).toBe(true);
+		expect(keys.some((row) => !row.valid)).toBe(true);
+	});
+});
+
+describe("wire pw-ext manifest", () => {
+	const pwManifest = (): Manifest =>
+		JSON.parse(readFileSync(join(FIXTURE_ROOT, "pw-ext", "manifest.json"), "utf8")) as Manifest;
+
+	test("every runtime export of a registered module has a known mark", async () => {
+		const manifest = pwManifest();
+		for (const [name, load] of Object.entries(PW_EXT_MODULES)) {
+			const marks = manifest.modules[name];
+			expect(marks, name).toBeDefined();
+			const module = (await load()) as Record<string, unknown>;
+			for (const key of Object.keys(module)) {
+				const entry = marks?.[key];
+				expect(entry, `${name}/${key} has no mark`).toBeDefined();
+				expect(entry?.mark).toMatch(/^(validator|constant|not-ported|owned-by-slice-\d+)$/);
+				if (entry?.mark === "not-ported" || entry?.mark.startsWith("owned-by-slice-"))
+					expect((entry.reason ?? "").trim().length).toBeGreaterThan(0);
+			}
+			for (const key of Object.keys(marks ?? {})) expect(key in module, `${name}/${key} is not an export`).toBe(true);
+		}
+	});
+
+	test("a constant mark holds the value of the export", async () => {
+		const manifest = pwManifest();
+		for (const [name, load] of Object.entries(PW_EXT_MODULES)) {
+			const module = (await load()) as Record<string, unknown>;
+			for (const [key, entry] of Object.entries(manifest.modules[name] ?? {}))
+				if (entry.mark === "constant") expect(entry.value, `${name}/${key}`).toEqual(module[key]);
+		}
+	});
+
+	test("every export marked validator has a valid and an invalid row", () => {
+		const manifest = pwManifest();
+		const rows = [...pwExtRows, ...relayRows].map(({ row }) => row);
+		for (const [name, marks] of Object.entries(manifest.modules)) {
+			for (const [key, entry] of Object.entries(marks)) {
+				if (entry.mark !== "validator") continue;
+				const mine = rows.filter((row) => row.exports.includes(`${name}/${key}`));
+				expect(mine.some((row) => row.valid), `${name}/${key} has no valid row`).toBe(true);
+				expect(mine.some((row) => !row.valid), `${name}/${key} has no invalid row`).toBe(true);
+			}
+		}
+	});
+
+	test("the registered modules include the PW_EXT_RELAY and pwExtStep exports the daemon imports", () => {
+		const manifest = pwManifest();
+		expect(manifest.modules["relay-features"]?.PW_EXT_RELAY).toBeDefined();
+		expect(manifest.modules["pw-ext-step"]?.pwExtStep?.mark).toBe("validator");
+	});
+});
+
+describe("wire url fixtures through new URL()", () => {
+	for (const row of urlRows) {
+		test(`url/${row.name} is the new URL() result of Bun`, () => {
+			const input = row.input;
+			const supported = (() => {
+				try {
+					const { protocol } = new URL(input);
+					return protocol === "http:" || protocol === "https:";
+				} catch {
+					return false;
+				}
+			})();
+			expect((row as unknown as { supported: boolean }).supported).toBe(supported);
+			if (!supported) return;
+			const url = new URL(input);
+			const origin = url.origin;
+			url.hash = "";
+			expect(row.result).toEqual({
+				href: url.href,
+				origin,
+				protocol: url.protocol,
+				hostname: url.hostname,
+				port: url.port,
+				pathname: url.pathname,
+				search: url.search,
+			});
+		});
+	}
+});
+
+describe("wire url range probe through new URL()", () => {
+	const blocks = (
+		JSON.parse(readFileSync(join(FIXTURE_ROOT, "url", "ranges.json"), "utf8")) as {
+			blocks: { name: string; start: number; end: number; accepted: Record<string, string> }[];
+		}
+	).blocks;
+
+	test("the probe holds a block for each script the old exclusion covered and each letter block outside the mapped blocks", () => {
+		expect(blocks.map((block) => block.name)).toEqual([
+			"hebrew",
+			"arabic",
+			"syriac",
+			"arabic-supplement",
+			"thaana",
+			"nko",
+			"arabic-extended-a",
+			"devanagari",
+			"thai",
+			"hebrew-presentation-forms",
+			"arabic-presentation-forms-a",
+			"arabic-presentation-forms-b",
+			"latin-1-supplement",
+			"latin-extended-a",
+			"latin-extended-b",
+			"latin-extended-additional",
+			"letterlike-symbols",
+			"linear-b-syllabary",
+			"old-italic",
+			"gothic",
+			"deseret",
+			"osage",
+			"vithkuqi",
+			"warang-citi",
+			"medefaidrin",
+			"adlam",
+		]);
+	});
+
+	for (const block of blocks) {
+		test(`url range ${block.name} lists the code points that new URL() accepts and their hostnames`, () => {
+			const accepted: Record<string, string> = {};
+			for (let point = block.start; point <= block.end; point++) {
+				if (point >= 0xd800 && point <= 0xdfff) continue;
+				try {
+					accepted[point.toString(16).toUpperCase().padStart(4, "0")] = new URL(`http://${String.fromCodePoint(point)}/`).hostname;
+				} catch {
+					continue;
+				}
+			}
+			expect(Object.keys(block.accepted).length).toBeGreaterThan(0);
+			expect(block.accepted).toEqual(accepted);
+		});
+	}
+});
+
+describe("wire url letter table", () => {
+	const letters = JSON.parse(readFileSync(join(FIXTURE_ROOT, "url", "letters.json"), "utf8")) as {
+		ranges: [number, number][];
+		lowered: [number, number][];
+	};
+	const kept = (point: number) => letters.ranges.some(([start, end]) => point >= start && point <= end);
+
+	test("keeps a letter only when new URL() gives the punycode of its lowercase form", () => {
+		for (const point of [0xe9, 0xdf, 0x3b1, 0x131, 0x4e00]) {
+			const text = String.fromCodePoint(point);
+			expect(kept(point)).toBe(true);
+			expect(new URL(`http://${text}/`).hostname).toBe(new URL(`http://${text.toLowerCase()}/`).hostname);
+		}
+	});
+
+	test("leaves out letters that new URL() maps to another form and letters that compose under NFC", () => {
+		for (const point of [0xaa, 0xba, 0xb5, 0x132, 0x13f, 0x1c4, 0x1c5, 0x1c6, 0x1e9a, 0x958, 0xe33, 0x1161, 0x11a8, 0x1ee00]) {
+			expect(kept(point)).toBe(false);
+		}
+		expect(() => new URL("http://xn--hba.com/")).toThrow();
+		expect(() => new URL("http://xn--ypd8q/")).toThrow();
+	});
+
+	test("lists the lowercase form of each kept capital letter", () => {
+		expect(letters.lowered).toContainEqual([0xc0, 0xe0]);
+		expect(letters.lowered).toContainEqual([0x391, 0x3b1]);
+		for (const [point, lower] of letters.lowered) {
+			expect(kept(point)).toBe(true);
+			expect(String.fromCodePoint(point).toLowerCase()).toBe(String.fromCodePoint(lower));
 		}
 	});
 });

@@ -1,0 +1,2042 @@
+{
+	"rows": [
+		{
+			"name": "uppercase-host",
+			"input": "HTTP://Example.COM/a",
+			"supported": true,
+			"result": {
+				"href": "http://example.com/a",
+				"origin": "http://example.com",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/a",
+				"search": ""
+			},
+			"edge": [
+				"uppercase-host"
+			]
+		},
+		{
+			"name": "uppercase-host-trailing-dot",
+			"input": "http://EXAMPLE.com./",
+			"supported": true,
+			"result": {
+				"href": "http://example.com./",
+				"origin": "http://example.com.",
+				"protocol": "http:",
+				"hostname": "example.com.",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"uppercase-host"
+			]
+		},
+		{
+			"name": "non-ascii-host",
+			"input": "http://bücher.example/x",
+			"supported": true,
+			"result": {
+				"href": "http://xn--bcher-kva.example/x",
+				"origin": "http://xn--bcher-kva.example",
+				"protocol": "http:",
+				"hostname": "xn--bcher-kva.example",
+				"port": "",
+				"pathname": "/x",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "non-ascii-host-uppercase",
+			"input": "http://BÜCHER.example/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--bcher-kva.example/",
+				"origin": "http://xn--bcher-kva.example",
+				"protocol": "http:",
+				"hostname": "xn--bcher-kva.example",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host",
+				"uppercase-host"
+			]
+		},
+		{
+			"name": "non-ascii-host-greek",
+			"input": "https://αβγ.gr/",
+			"supported": true,
+			"result": {
+				"href": "https://xn--mxacd.gr/",
+				"origin": "https://xn--mxacd.gr",
+				"protocol": "https:",
+				"hostname": "xn--mxacd.gr",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "non-ascii-host-cjk",
+			"input": "https://日本.jp/",
+			"supported": true,
+			"result": {
+				"href": "https://xn--wgv71a.jp/",
+				"origin": "https://xn--wgv71a.jp",
+				"protocol": "https:",
+				"hostname": "xn--wgv71a.jp",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "non-ascii-host-sharp-s",
+			"input": "http://faß.de/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--fa-hia.de/",
+				"origin": "http://xn--fa-hia.de",
+				"protocol": "http:",
+				"hostname": "xn--fa-hia.de",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "punycode-host",
+			"input": "http://xn--bcher-kva.example/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--bcher-kva.example/",
+				"origin": "http://xn--bcher-kva.example",
+				"protocol": "http:",
+				"hostname": "xn--bcher-kva.example",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "default-port-https",
+			"input": "https://example.com:443/p",
+			"supported": true,
+			"result": {
+				"href": "https://example.com/p",
+				"origin": "https://example.com",
+				"protocol": "https:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/p",
+				"search": ""
+			},
+			"edge": [
+				"default-port"
+			]
+		},
+		{
+			"name": "default-port-http",
+			"input": "http://example.com:80/",
+			"supported": true,
+			"result": {
+				"href": "http://example.com/",
+				"origin": "http://example.com",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"default-port"
+			]
+		},
+		{
+			"name": "default-port-leading-zeros",
+			"input": "http://a.com:0080/",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"default-port"
+			]
+		},
+		{
+			"name": "port-zero",
+			"input": "http://example.com:0/",
+			"supported": true,
+			"result": {
+				"href": "http://example.com:0/",
+				"origin": "http://example.com:0",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "0",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"port-zero"
+			]
+		},
+		{
+			"name": "port-max",
+			"input": "http://example.com:65535/",
+			"supported": true,
+			"result": {
+				"href": "http://example.com:65535/",
+				"origin": "http://example.com:65535",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "65535",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "port-over-max",
+			"input": "http://example.com:99999/",
+			"supported": false
+		},
+		{
+			"name": "port-empty",
+			"input": "http://a.com:/",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "port-non-digit",
+			"input": "http://a.com:8o/",
+			"supported": false
+		},
+		{
+			"name": "ipv6-host",
+			"input": "http://[::1]:8080/a",
+			"supported": true,
+			"result": {
+				"href": "http://[::1]:8080/a",
+				"origin": "http://[::1]:8080",
+				"protocol": "http:",
+				"hostname": "[::1]",
+				"port": "8080",
+				"pathname": "/a",
+				"search": ""
+			},
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "ipv6-host-uppercase",
+			"input": "http://[2001:DB8::1]/",
+			"supported": true,
+			"result": {
+				"href": "http://[2001:db8::1]/",
+				"origin": "http://[2001:db8::1]",
+				"protocol": "http:",
+				"hostname": "[2001:db8::1]",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "ipv6-host-compressed",
+			"input": "http://[0:0:0:0:0:0:0:1]/",
+			"supported": true,
+			"result": {
+				"href": "http://[::1]/",
+				"origin": "http://[::1]",
+				"protocol": "http:",
+				"hostname": "[::1]",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "ipv6-host-longest-zero-run",
+			"input": "http://[1:0:0:2:0:0:0:3]/",
+			"supported": true,
+			"result": {
+				"href": "http://[1:0:0:2::3]/",
+				"origin": "http://[1:0:0:2::3]",
+				"protocol": "http:",
+				"hostname": "[1:0:0:2::3]",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "ipv6-host-ipv4-tail",
+			"input": "http://[::ffff:1.2.3.4]/",
+			"supported": true,
+			"result": {
+				"href": "http://[::ffff:102:304]/",
+				"origin": "http://[::ffff:102:304]",
+				"protocol": "http:",
+				"hostname": "[::ffff:102:304]",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "ipv6-host-default-port",
+			"input": "http://[::1]:80/",
+			"supported": true,
+			"result": {
+				"href": "http://[::1]/",
+				"origin": "http://[::1]",
+				"protocol": "http:",
+				"hostname": "[::1]",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"ipv6-host",
+				"default-port"
+			]
+		},
+		{
+			"name": "ipv6-host-unclosed",
+			"input": "http://[::1/",
+			"supported": false,
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "ipv4-host",
+			"input": "http://127.0.0.1:8080/",
+			"supported": true,
+			"result": {
+				"href": "http://127.0.0.1:8080/",
+				"origin": "http://127.0.0.1:8080",
+				"protocol": "http:",
+				"hostname": "127.0.0.1",
+				"port": "8080",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "ipv4-short",
+			"input": "http://127.1/",
+			"supported": true,
+			"result": {
+				"href": "http://127.0.0.1/",
+				"origin": "http://127.0.0.1",
+				"protocol": "http:",
+				"hostname": "127.0.0.1",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "ipv4-hex",
+			"input": "http://0x7f.1/",
+			"supported": true,
+			"result": {
+				"href": "http://127.0.0.1/",
+				"origin": "http://127.0.0.1",
+				"protocol": "http:",
+				"hostname": "127.0.0.1",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "ipv4-five-parts",
+			"input": "http://1.2.3.4.5/",
+			"supported": false
+		},
+		{
+			"name": "ipv4-part-over",
+			"input": "http://1.2.3.256/",
+			"supported": false
+		},
+		{
+			"name": "numeric-last-label",
+			"input": "http://a.1/",
+			"supported": false
+		},
+		{
+			"name": "percent-encoded-path",
+			"input": "https://example.com/a%2fb%41/c d?q=1 2#frag",
+			"supported": true,
+			"result": {
+				"href": "https://example.com/a%2fb%41/c%20d?q=1%202",
+				"origin": "https://example.com",
+				"protocol": "https:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/a%2fb%41/c%20d",
+				"search": "?q=1%202"
+			},
+			"edge": [
+				"percent-encoded-path",
+				"fragment"
+			]
+		},
+		{
+			"name": "percent-encoded-tilde",
+			"input": "http://example.com/%7Efoo",
+			"supported": true,
+			"result": {
+				"href": "http://example.com/%7Efoo",
+				"origin": "http://example.com",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/%7Efoo",
+				"search": ""
+			},
+			"edge": [
+				"percent-encoded-path"
+			]
+		},
+		{
+			"name": "percent-non-ascii-path",
+			"input": "http://a.com/é?é",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/%C3%A9?%C3%A9",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/%C3%A9",
+				"search": "?%C3%A9"
+			},
+			"edge": [
+				"percent-encoded-path"
+			]
+		},
+		{
+			"name": "percent-encode-set-path",
+			"input": "http://a.com/^`{}|\"<>~ x",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/%5E%60%7B%7D|%22%3C%3E~%20x",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/%5E%60%7B%7D|%22%3C%3E~%20x",
+				"search": ""
+			},
+			"edge": [
+				"percent-encoded-path"
+			]
+		},
+		{
+			"name": "percent-encode-set-query",
+			"input": "http://a.com/?^`{}|\"'<>~ x",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/?^`{}|%22%27%3C%3E~%20x",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": "?^`{}|%22%27%3C%3E~%20x"
+			},
+			"edge": [
+				"percent-encoded-path"
+			]
+		},
+		{
+			"name": "percent-host",
+			"input": "http://ex%41mple.com/",
+			"supported": true,
+			"result": {
+				"href": "http://example.com/",
+				"origin": "http://example.com",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"percent-encoded-path"
+			]
+		},
+		{
+			"name": "space-in-path",
+			"input": "https://example.com/a b?x=y z",
+			"supported": true,
+			"result": {
+				"href": "https://example.com/a%20b?x=y%20z",
+				"origin": "https://example.com",
+				"protocol": "https:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/a%20b",
+				"search": "?x=y%20z"
+			},
+			"edge": [
+				"percent-encoded-path"
+			]
+		},
+		{
+			"name": "dot-segments",
+			"input": "https://example.com/a/./b/../c",
+			"supported": true,
+			"result": {
+				"href": "https://example.com/a/c",
+				"origin": "https://example.com",
+				"protocol": "https:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/a/c",
+				"search": ""
+			},
+			"edge": [
+				"dot-segments"
+			]
+		},
+		{
+			"name": "dot-segments-above-root",
+			"input": "https://example.com/a/../../b",
+			"supported": true,
+			"result": {
+				"href": "https://example.com/b",
+				"origin": "https://example.com",
+				"protocol": "https:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/b",
+				"search": ""
+			},
+			"edge": [
+				"dot-segments"
+			]
+		},
+		{
+			"name": "dot-segments-encoded",
+			"input": "http://a.com/%2e/b/%2E%2e/c",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/c",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/c",
+				"search": ""
+			},
+			"edge": [
+				"dot-segments"
+			]
+		},
+		{
+			"name": "dot-segment-final",
+			"input": "http://a.com/b/.",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/b/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/b/",
+				"search": ""
+			},
+			"edge": [
+				"dot-segments"
+			]
+		},
+		{
+			"name": "fragment-only",
+			"input": "https://example.com/#frag",
+			"supported": true,
+			"result": {
+				"href": "https://example.com/",
+				"origin": "https://example.com",
+				"protocol": "https:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"fragment"
+			]
+		},
+		{
+			"name": "fragment-after-query",
+			"input": "http://user@a.com:8080/p?q#f",
+			"supported": true,
+			"result": {
+				"href": "http://user@a.com:8080/p?q",
+				"origin": "http://a.com:8080",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "8080",
+				"pathname": "/p",
+				"search": "?q"
+			},
+			"edge": [
+				"fragment"
+			]
+		},
+		{
+			"name": "no-path",
+			"input": "https://EXAMPLE.com:8443",
+			"supported": true,
+			"result": {
+				"href": "https://example.com:8443/",
+				"origin": "https://example.com:8443",
+				"protocol": "https:",
+				"hostname": "example.com",
+				"port": "8443",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"uppercase-host"
+			]
+		},
+		{
+			"name": "query-without-path",
+			"input": "http://a.com?b",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/?b",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": "?b"
+			}
+		},
+		{
+			"name": "userinfo",
+			"input": "http://u:p@a.com/",
+			"supported": true,
+			"result": {
+				"href": "http://u:p@a.com/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "empty-userinfo",
+			"input": "http://@a.com/",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "backslashes",
+			"input": "http:\\\\a.com\\b\\c",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/b/c",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/b/c",
+				"search": ""
+			}
+		},
+		{
+			"name": "no-slashes",
+			"input": "http:example.com",
+			"supported": true,
+			"result": {
+				"href": "http://example.com/",
+				"origin": "http://example.com",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "tab-in-host",
+			"input": "http://a\tb.com/",
+			"supported": true,
+			"result": {
+				"href": "http://ab.com/",
+				"origin": "http://ab.com",
+				"protocol": "http:",
+				"hostname": "ab.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "surrounding-spaces",
+			"input": "  http://a.com/  ",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "space-in-host",
+			"input": "http://exa mple.com/",
+			"supported": false
+		},
+		{
+			"name": "caret-in-host",
+			"input": "http://a^b/",
+			"supported": false
+		},
+		{
+			"name": "underscore-in-host",
+			"input": "http://a_b/",
+			"supported": true,
+			"result": {
+				"href": "http://a_b/",
+				"origin": "http://a_b",
+				"protocol": "http:",
+				"hostname": "a_b",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "empty-host",
+			"input": "http://",
+			"supported": false
+		},
+		{
+			"name": "empty-input",
+			"input": "",
+			"supported": false
+		},
+		{
+			"name": "not-a-url",
+			"input": "not a url",
+			"supported": false
+		},
+		{
+			"name": "ipv6-host-trailing-garbage",
+			"input": "http://[::1]x/",
+			"supported": false,
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "ipv6-host-two-compressions",
+			"input": "http://[1::2::3]/",
+			"supported": false,
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "ipv6-host-ipv4-only",
+			"input": "http://[::1.2.3.4]/",
+			"supported": true,
+			"result": {
+				"href": "http://[::102:304]/",
+				"origin": "http://[::102:304]",
+				"protocol": "http:",
+				"hostname": "[::102:304]",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"ipv6-host"
+			]
+		},
+		{
+			"name": "userinfo-without-host",
+			"input": "http://a:b@/",
+			"supported": false
+		},
+		{
+			"name": "userinfo-with-port",
+			"input": "http://u@a.com:8080",
+			"supported": true,
+			"result": {
+				"href": "http://u@a.com:8080/",
+				"origin": "http://a.com:8080",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "8080",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "port-leading-zeros",
+			"input": "http://ExAmPle.Com:08080/",
+			"supported": true,
+			"result": {
+				"href": "http://example.com:8080/",
+				"origin": "http://example.com:8080",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "8080",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"uppercase-host"
+			]
+		},
+		{
+			"name": "empty-query",
+			"input": "http://a.com/?",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/?",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "ipv4-hex-empty",
+			"input": "http://0x/",
+			"supported": true,
+			"result": {
+				"href": "http://0.0.0.0/",
+				"origin": "http://0.0.0.0",
+				"protocol": "http:",
+				"hostname": "0.0.0.0",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "ipv4-octal-bad-digit",
+			"input": "http://09/",
+			"supported": false
+		},
+		{
+			"name": "ipv4-fullwidth-digits",
+			"input": "http://１２７.0.0.1/",
+			"supported": true,
+			"result": {
+				"href": "http://127.0.0.1/",
+				"origin": "http://127.0.0.1",
+				"protocol": "http:",
+				"hostname": "127.0.0.1",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "soft-hyphen-host",
+			"input": "http://ex­ample.com/",
+			"supported": true,
+			"result": {
+				"href": "http://example.com/",
+				"origin": "http://example.com",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "ideographic-full-stop",
+			"input": "http://a。com/",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "fullwidth-host",
+			"input": "http://ｅｘａｍｐｌｅ.com/",
+			"supported": true,
+			"result": {
+				"href": "http://example.com/",
+				"origin": "http://example.com",
+				"protocol": "http:",
+				"hostname": "example.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "feff-host",
+			"input": "http://﻿a.com/",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "feff-path",
+			"input": "https://a.com/﻿",
+			"supported": true,
+			"result": {
+				"href": "https://a.com/%EF%BB%BF",
+				"origin": "https://a.com",
+				"protocol": "https:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/%EF%BB%BF",
+				"search": ""
+			},
+			"edge": [
+				"percent-encoded-path"
+			]
+		},
+		{
+			"name": "u-0085-path",
+			"input": "https://a.com/",
+			"supported": true,
+			"result": {
+				"href": "https://a.com/%C2%85",
+				"origin": "https://a.com",
+				"protocol": "https:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/%C2%85",
+				"search": ""
+			},
+			"edge": [
+				"percent-encoded-path"
+			]
+		},
+		{
+			"name": "punycode-empty",
+			"input": "http://xn--/",
+			"supported": false
+		},
+		{
+			"name": "punycode-bad",
+			"input": "http://xn--a.com/",
+			"supported": false
+		},
+		{
+			"name": "percent-in-host",
+			"input": "http://a%zz.com/",
+			"supported": false
+		},
+		{
+			"name": "asterisk-host",
+			"input": "http://a*b/",
+			"supported": true,
+			"result": {
+				"href": "http://a*b/",
+				"origin": "http://a*b",
+				"protocol": "http:",
+				"hostname": "a*b",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "zero-host",
+			"input": "http://0/",
+			"supported": true,
+			"result": {
+				"href": "http://0.0.0.0/",
+				"origin": "http://0.0.0.0",
+				"protocol": "http:",
+				"hostname": "0.0.0.0",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "ipv4-max-number",
+			"input": "http://4294967295/",
+			"supported": true,
+			"result": {
+				"href": "http://255.255.255.255/",
+				"origin": "http://255.255.255.255",
+				"protocol": "http:",
+				"hostname": "255.255.255.255",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			}
+		},
+		{
+			"name": "ipv4-over-max-number",
+			"input": "http://4294967296/",
+			"supported": false
+		},
+		{
+			"name": "idna-hebrew",
+			"input": "https://שלום.co.il/",
+			"supported": true,
+			"result": {
+				"href": "https://xn--9dbne9b.co.il/",
+				"origin": "https://xn--9dbne9b.co.il",
+				"protocol": "https:",
+				"hostname": "xn--9dbne9b.co.il",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-hebrew-point-after-letter",
+			"input": "http://אְ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--7cb7d/",
+				"origin": "http://xn--7cb7d",
+				"protocol": "http:",
+				"hostname": "xn--7cb7d",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-hebrew-leading-point",
+			"input": "http://ְa/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic",
+			"input": "https://مثال.إختبار/",
+			"supported": true,
+			"result": {
+				"href": "https://xn--mgbh0fb.xn--kgbechtv/",
+				"origin": "https://xn--mgbh0fb.xn--kgbechtv",
+				"protocol": "https:",
+				"hostname": "xn--mgbh0fb.xn--kgbechtv",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-punycode",
+			"input": "https://xn--mgbh0fb.xn--kgbechtv/",
+			"supported": true,
+			"result": {
+				"href": "https://xn--mgbh0fb.xn--kgbechtv/",
+				"origin": "https://xn--mgbh0fb.xn--kgbechtv",
+				"protocol": "https:",
+				"hostname": "xn--mgbh0fb.xn--kgbechtv",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-tatweel",
+			"input": "http://بـب/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--ngba5e/",
+				"origin": "http://xn--ngba5e",
+				"protocol": "http:",
+				"hostname": "xn--ngba5e",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-indic-digits",
+			"input": "http://ب١٢/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--ngb8id/",
+				"origin": "http://xn--ngb8id",
+				"protocol": "http:",
+				"hostname": "xn--ngb8id",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-mixed-digit-kinds",
+			"input": "http://ب۱٢/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-ascii-digit-end",
+			"input": "http://مثال1/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--1-ymcl5hc/",
+				"origin": "http://xn--1-ymcl5hc",
+				"protocol": "http:",
+				"hostname": "xn--1-ymcl5hc",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-bidi-latin-then-arabic",
+			"input": "http://aمثال/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-bidi-digit-label",
+			"input": "http://1.ب/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-bidi-latin-label",
+			"input": "http://a.מבחן/",
+			"supported": true,
+			"result": {
+				"href": "http://a.xn--5dbmtg/",
+				"origin": "http://a.xn--5dbmtg",
+				"protocol": "http:",
+				"hostname": "a.xn--5dbmtg",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-bidi-latin-tatweel",
+			"input": "http://aـ/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-syriac",
+			"input": "http://ܐܒ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--9mbe/",
+				"origin": "http://xn--9mbe",
+				"protocol": "http:",
+				"hostname": "xn--9mbe",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-syriac-mark",
+			"input": "http://ܐܑ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--9mbc/",
+				"origin": "http://xn--9mbc",
+				"protocol": "http:",
+				"hostname": "xn--9mbc",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-thaana",
+			"input": "http://ހށ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--hqbc/",
+				"origin": "http://xn--hqbc",
+				"protocol": "http:",
+				"hostname": "xn--hqbc",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-nko",
+			"input": "http://ߊ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--lsb/",
+				"origin": "http://xn--lsb",
+				"protocol": "http:",
+				"hostname": "xn--lsb",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-thai",
+			"input": "http://ไทย.com/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--o3cw4h.com/",
+				"origin": "http://xn--o3cw4h.com",
+				"protocol": "http:",
+				"hostname": "xn--o3cw4h.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-cjk-compatibility-valid",
+			"input": "http://﨎/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--lf6c/",
+				"origin": "http://xn--lf6c",
+				"protocol": "http:",
+				"hostname": "xn--lf6c",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-hebrew-presentation-mark",
+			"input": "http://אﬞ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--4db0176j/",
+				"origin": "http://xn--4db0176j",
+				"protocol": "http:",
+				"hostname": "xn--4db0176j",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-ligature-symbol",
+			"input": "http://a﷽/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--a-h79h/",
+				"origin": "http://xn--a-h79h",
+				"protocol": "http:",
+				"hostname": "xn--a-h79h",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-combining-half-mark",
+			"input": "http://a︠/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--a-h99h/",
+				"origin": "http://xn--a-h99h",
+				"protocol": "http:",
+				"hostname": "xn--a-h99h",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-small-form-disallowed",
+			"input": "http://ﹰ/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-zero-width-joiner",
+			"input": "http://a‍b/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-punycode-overflow",
+			"input": "http://xn--k316146o/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-punycode-overflow-wrapping-delta",
+			"input": "http://xn--x416146o/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-punycode-overflow-above-max-scalar",
+			"input": "http://xn--en32g/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-punycode-overflow-int-max-scalar",
+			"input": "http://xn--8016146o/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-punycode-surrogate-scalar",
+			"input": "http://xn--ib9b/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-punycode-overflow-in-second-label",
+			"input": "http://a.xn--k316146o/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-tatweel-between-latin",
+			"input": "https://aـb.com/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-punycode-label-decoded",
+			"input": "http://xn--mgbh0fb/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--mgbh0fb/",
+				"origin": "http://xn--mgbh0fb",
+				"protocol": "http:",
+				"hostname": "xn--mgbh0fb",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-arabic-host-uppercase-ascii-tld",
+			"input": "https://مثال.COM/",
+			"supported": true,
+			"result": {
+				"href": "https://xn--mgbh0fb.com/",
+				"origin": "https://xn--mgbh0fb.com",
+				"protocol": "https:",
+				"hostname": "xn--mgbh0fb.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host",
+				"uppercase-host"
+			]
+		},
+		{
+			"name": "idna-thai-label",
+			"input": "http://ไทย/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--o3cw4h/",
+				"origin": "http://xn--o3cw4h",
+				"protocol": "http:",
+				"hostname": "xn--o3cw4h",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-hebrew-label",
+			"input": "http://שלום/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--9dbne9b/",
+				"origin": "http://xn--9dbne9b",
+				"protocol": "http:",
+				"hostname": "xn--9dbne9b",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-devanagari",
+			"input": "http://हिन्दी/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--j2bd4cyah0f/",
+				"origin": "http://xn--j2bd4cyah0f",
+				"protocol": "http:",
+				"hostname": "xn--j2bd4cyah0f",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-arabic-mapped-letter",
+			"input": "http://ٵ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--mgb8m/",
+				"origin": "http://xn--mgb8m",
+				"protocol": "http:",
+				"hostname": "xn--mgb8m",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-arabic-presentation-form",
+			"input": "http://ﭐ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--qib/",
+				"origin": "http://xn--qib",
+				"protocol": "http:",
+				"hostname": "xn--qib",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-arabic-isolated-form",
+			"input": "http://ﻡ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--hhb/",
+				"origin": "http://xn--hhb",
+				"protocol": "http:",
+				"hostname": "xn--hhb",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-cjk-compatibility-mapped",
+			"input": "http://豈/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--oh3a/",
+				"origin": "http://xn--oh3a",
+				"protocol": "http:",
+				"hostname": "xn--oh3a",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-latin-ligature",
+			"input": "http://ﬁ/",
+			"supported": true,
+			"result": {
+				"href": "http://fi/",
+				"origin": "http://fi",
+				"protocol": "http:",
+				"hostname": "fi",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-fullwidth-sign",
+			"input": "http://￠/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--8a/",
+				"origin": "http://xn--8a",
+				"protocol": "http:",
+				"hostname": "xn--8a",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-math-letter",
+			"input": "http://𝐀/",
+			"supported": true,
+			"result": {
+				"href": "http://a/",
+				"origin": "http://a",
+				"protocol": "http:",
+				"hostname": "a",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-cjk-compatibility-supplement",
+			"input": "http://丽/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--viq/",
+				"origin": "http://xn--viq",
+				"protocol": "http:",
+				"hostname": "xn--viq",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-zero-width-non-joiner",
+			"input": "http://ب‌ب/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--ngba799q/",
+				"origin": "http://xn--ngba799q",
+				"protocol": "http:",
+				"hostname": "xn--ngba799q",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-combining-acute",
+			"input": "http://é/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--9ca/",
+				"origin": "http://xn--9ca",
+				"protocol": "http:",
+				"hostname": "xn--9ca",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-dotted-capital-i",
+			"input": "http://İ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--i-9bb/",
+				"origin": "http://xn--i-9bb",
+				"protocol": "http:",
+				"hostname": "xn--i-9bb",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-long-s",
+			"input": "http://ſ/",
+			"supported": true,
+			"result": {
+				"href": "http://s/",
+				"origin": "http://s",
+				"protocol": "http:",
+				"hostname": "s",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-feminine-ordinal",
+			"input": "http://ª.com/",
+			"supported": true,
+			"result": {
+				"href": "http://a.com/",
+				"origin": "http://a.com",
+				"protocol": "http:",
+				"hostname": "a.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-masculine-ordinal",
+			"input": "http://º.com/",
+			"supported": true,
+			"result": {
+				"href": "http://o.com/",
+				"origin": "http://o.com",
+				"protocol": "http:",
+				"hostname": "o.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-micro-sign",
+			"input": "http://µ.com/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--xxa.com/",
+				"origin": "http://xn--xxa.com",
+				"protocol": "http:",
+				"hostname": "xn--xxa.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-latin-ij-ligature",
+			"input": "http://ĳ.com/",
+			"supported": true,
+			"result": {
+				"href": "http://ij.com/",
+				"origin": "http://ij.com",
+				"protocol": "http:",
+				"hostname": "ij.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-latin-dz-digraph-small",
+			"input": "http://ǆ.com/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--d-toa.com/",
+				"origin": "http://xn--d-toa.com",
+				"protocol": "http:",
+				"hostname": "xn--d-toa.com",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-arabic-decomposed-madda",
+			"input": "http://آ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--hgb/",
+				"origin": "http://xn--hgb",
+				"protocol": "http:",
+				"hostname": "xn--hgb",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-arabic-marks-out-of-order",
+			"input": "http://بَّ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--ngb0fj/",
+				"origin": "http://xn--ngb0fj",
+				"protocol": "http:",
+				"hostname": "xn--ngb0fj",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-hebrew-two-points",
+			"input": "http://בְּ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--7cby2d/",
+				"origin": "http://xn--7cby2d",
+				"protocol": "http:",
+				"hostname": "xn--7cby2d",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-devanagari-nukta-letter",
+			"input": "http://क़/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--11b2f/",
+				"origin": "http://xn--11b2f",
+				"protocol": "http:",
+				"hostname": "xn--11b2f",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-arabic-math-letter",
+			"input": "http://𞸀/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--mgb/",
+				"origin": "http://xn--mgb",
+				"protocol": "http:",
+				"hostname": "xn--mgb",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-titlecase-digraph",
+			"input": "http://ǅ/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--d-toa/",
+				"origin": "http://xn--d-toa",
+				"protocol": "http:",
+				"hostname": "xn--d-toa",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-hangul-jamo-pair",
+			"input": "http://가/",
+			"supported": true,
+			"result": {
+				"href": "http://xn--o39a/",
+				"origin": "http://xn--o39a",
+				"protocol": "http:",
+				"hostname": "xn--o39a",
+				"port": "",
+				"pathname": "/",
+				"search": ""
+			},
+			"edge": [
+				"non-ascii-host"
+			],
+			"divergence": "refuses"
+		},
+		{
+			"name": "idna-punycode-compat-mapped-letter",
+			"input": "http://xn--hba.com/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "idna-punycode-hangul-jamo-pair",
+			"input": "http://xn--ypd8q/",
+			"supported": false,
+			"edge": [
+				"non-ascii-host"
+			]
+		},
+		{
+			"name": "non-http-scheme-ftp",
+			"input": "ftp://example.com/x",
+			"supported": false,
+			"edge": [
+				"non-http-scheme"
+			]
+		},
+		{
+			"name": "non-http-scheme-file",
+			"input": "file:///etc/passwd",
+			"supported": false,
+			"edge": [
+				"non-http-scheme"
+			]
+		},
+		{
+			"name": "non-http-scheme-javascript",
+			"input": "javascript:alert(1)",
+			"supported": false,
+			"edge": [
+				"non-http-scheme"
+			]
+		},
+		{
+			"name": "non-http-scheme-extension",
+			"input": "chrome-extension://abc/page.html",
+			"supported": false,
+			"edge": [
+				"non-http-scheme"
+			]
+		}
+	]
+}

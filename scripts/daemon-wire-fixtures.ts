@@ -1,3 +1,4 @@
+/** wire/relay holds the pw-ext validator cases; daemon/relay (slice 13) holds the relay transcripts. */
 import * as assertModule from "../pkg/common/src/assert";
 import * as chatFormat from "../pkg/common/src/chat-format";
 import * as chatFrame from "../pkg/common/src/chat-frame";
@@ -6,8 +7,19 @@ import * as credentialsFormat from "../pkg/common/src/credentials-format";
 import { INBOX_WIRE } from "../pkg/common/src/inbox-format";
 import { PROTO_WIRE, validateProtoIdentifier } from "../pkg/common/src/proto-format";
 import * as pwExt from "../pkg/common/src/pw-ext-credential-format";
+import * as keyboardKeys from "../pkg/common/src/keyboard-keys";
+import * as phiSites from "../pkg/common/src/phi-sites";
+import * as pwExtFormat from "../pkg/common/src/pw-ext-format";
 import { PW_EXT_WIRE } from "../pkg/common/src/pw-ext-format";
+import * as pwExtLimits from "../pkg/common/src/pw-ext-limits";
+import * as pwExtNetwork from "../pkg/common/src/pw-ext-network";
+import * as pwExtStep from "../pkg/common/src/pw-ext-step";
+import * as relayFeatures from "../pkg/common/src/relay-features";
+import * as relayFormat from "../pkg/common/src/relay-format";
+import * as webmcpFormat from "../pkg/common/src/webmcp-format";
+import pwExtVerbs from "../pkg/common/data/pw-ext-verbs.json" with { type: "json" };
 import * as sessionConnect from "../pkg/common/src/session-connect";
+import { domainToUnicode } from "node:url";
 import type { FixtureArea } from "./daemon-fixtures";
 
 const render = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
@@ -213,6 +225,7 @@ const predicate = (accepted: boolean): Outcome => ({ ok: accepted, result: accep
 
 const handRules = chatFormat.chatFrameRules([]);
 const validateHandFrame = chatFormat.createChatFrameValidator(handRules);
+const validatePwExtRelayFrame = chatFormat.createChatFrameValidator(chatFormat.chatFrameRules([PW_EXT_WIRE]));
 
 function run(key: string, value: any, spec: Spec): Outcome {
 	const path = spec.path as string;
@@ -230,7 +243,7 @@ function run(key: string, value: any, spec: Spec): Outcome {
 		case "assert/requireStringRecord":
 			return attempt(() => assertModule.requireStringRecord(value, path));
 		case "chat-frame/validateChatFrame":
-			return attempt(() => validateHandFrame(value));
+			return attempt(() => (spec.feature === "pw-ext" ? validatePwExtRelayFrame : validateHandFrame)(value));
 		case "chat-format/validateIsoTimestamp":
 			return attempt(() => chatFormat.validateIsoTimestamp(value, path));
 		case "chat-format/validateOverwatchLane":
@@ -1511,3 +1524,1257 @@ export const wireArea: FixtureArea = {
 	dirs: ["wire/chat"],
 	files: () => wireFixtureFiles(),
 };
+
+type PwSpec = {
+	name: string;
+	exports: string[];
+	input: string;
+	pad?: { unit: string; count: number };
+	path?: string;
+	secrets?: string[];
+	edge?: string[];
+	validator?: string;
+	expect?: boolean;
+};
+
+const PW_REGISTRY: Record<string, Registered> = {
+	"pw-ext-format": {
+		module: pwExtFormat,
+		marks: {
+			PW_EXT_DEFAULT_TIMEOUT_MS: C,
+			PW_EXT_FETCH_MAX_BODY_BYTES: C,
+			PW_EXT_FETCH_MAX_HEADERS: C,
+			PW_EXT_MAX_CALL_ARGS_BYTES: C,
+			PW_EXT_MAX_IMAGE_CHARS: C,
+			PW_EXT_MAX_KEY_CHARS: C,
+			PW_EXT_MAX_PATH_CHARS: C,
+			PW_EXT_MAX_STEP_CHARS: C,
+			PW_EXT_MAX_TAB_ID: C,
+			PW_EXT_MAX_TARGET_BYTES: C,
+			PW_EXT_MAX_TEXT_CHARS: C,
+			PW_EXT_MAX_TIMEOUT_MS: C,
+			PW_EXT_MAX_TOOLS: C,
+			PW_EXT_MAX_TOOL_NAME_CHARS: C,
+			PW_EXT_MAX_UPLOAD_BYTES: C,
+			PW_EXT_MAX_URL_CHARS: C,
+			PW_EXT_MAX_VALUE_BYTES: C,
+			PW_EXT_MIN_EXTENSION_VERSION: C,
+			PW_EXT_MIN_SECRET_CHARS: C,
+			PW_EXT_NO_TAB_ERROR: notPorted("the CLI prints this text; the daemon never sends it"),
+			PW_EXT_READ_VERBS: notPorted("the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"),
+			PW_EXT_STEP_EXTENSION_VERSION: C,
+			PW_EXT_UNMASK_DEFAULT_MINUTES: C,
+			PW_EXT_UNMASK_MAX_MINUTES: C,
+			PW_EXT_WEBMCP_VERBS: notPorted("the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"),
+			PW_EXT_WIRE: V,
+			PW_EXT_WRITE_VERBS: notPorted("the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"),
+			isPwExtCliResult: notPorted("the CLI matches its own result frame; the daemon writes the result"),
+			isPwExtModuleVerb: V,
+			isPwExtSecretTooShort: V,
+			isPwExtWebUrl: V,
+			pwExtStep: notPorted("re-export of pw-ext-step/pwExtStep; that module holds the rows"),
+			requireTabId: notPorted("re-export of pw-ext-limits/requireTabId; that module holds the mark"),
+			validatePwExtCliCancel: V,
+			validatePwExtCliRequest: V,
+			validatePwExtRequest: V,
+			validatePwExtRequestId: V,
+			validatePwExtResponse: V,
+			validatePwExtTimeout: V,
+		},
+	},
+	"pw-ext-step": { module: pwExtStep, marks: { PW_EXT_MAX_STEP_CHARS: C, pwExtStep: V } },
+	"pw-ext-network": {
+		module: pwExtNetwork,
+		marks: {
+			PW_EXT_NETWORK_DEFAULT_LIMIT: C,
+			PW_EXT_NETWORK_MAX_BODY_CHARS: C,
+			PW_EXT_NETWORK_MAX_ENTRIES: C,
+			PW_EXT_NETWORK_MAX_FILTER_CHARS: C,
+			PW_EXT_NETWORK_MAX_HEADERS: C,
+			PW_EXT_NETWORK_MAX_HEADER_VALUE_CHARS: C,
+			PW_EXT_NETWORK_MAX_LIMIT: C,
+			PW_EXT_NETWORK_MAX_SHAPE_DEPTH: C,
+			PW_EXT_NETWORK_MAX_SHAPE_KEYS: C,
+			PW_EXT_NETWORK_MAX_SHAPE_NODES: C,
+			PW_EXT_NETWORK_MAX_URL_CHARS: C,
+			PW_EXT_STORAGE_MAX_KEYS: C,
+			formatNetwork: notPorted("the extension formats network output; the daemon forwards the response text"),
+			formatStorage: notPorted("the extension formats storage output; the daemon forwards the response text"),
+			isSensitiveHeader: notPorted("the extension masks header values before the response leaves the page"),
+			looksLikeOpaqueId: notPorted("the extension shapes network URLs before the response leaves the page"),
+			looksLikeToken: notPorted("the extension masks storage values before the response leaves the page"),
+			maskCredentialFields: notPorted("the extension masks network bodies before the response leaves the page"),
+			maskStorageValue: notPorted("the extension masks storage values before the response leaves the page"),
+			networkUrlShape: notPorted("the extension shapes network URLs before the response leaves the page"),
+			renderNetworkShape: notPorted("the extension formats network output; the daemon forwards the response text"),
+			shownContentType: notPorted("the extension formats network output; the daemon forwards the response text"),
+			validateNetworkEntries: notPorted("the extension validates its own network buffer"),
+			validateStorageResult: notPorted("the extension validates its own storage read"),
+		},
+	},
+	"pw-ext-limits": {
+		module: pwExtLimits,
+		marks: {
+			PW_EXT_MAX_KEY_CHARS: C,
+			PW_EXT_MAX_TAB_ID: C,
+			PW_EXT_MAX_TARGET_BYTES: C,
+			PW_EXT_MAX_VALUE_BYTES: C,
+			requireTabId: V,
+		},
+	},
+	"keyboard-keys": {
+		module: keyboardKeys,
+		marks: {
+			KEY_MODIFIERS: C,
+			normalizeKey: notPorted("ported as KeyboardKeys.NormalizeKey; a total function with no rejected input, so the keys rows hold its results"),
+			parseKeyChord: V,
+		},
+	},
+	"webmcp-format": {
+		module: webmcpFormat,
+		marks: {
+			BUILT_IN_SCRIPTS: notPorted("the extension owns the Web MCP script registry"),
+			DG_TOOL_NAME: V,
+			WEBMCP_MAX_MATCHES: C,
+			WEBMCP_MAX_SCRIPTS: C,
+			WEBMCP_ORIGIN_MAX_CHARS: C,
+			WEBMCP_SCRIPT_MAX_BYTES: C,
+			WEBMCP_SCRIPT_SOURCES: notPorted("the extension owns the Web MCP script registry"),
+			WEBMCP_TOOL_AREAS: notPorted("the extension asks for Web MCP approvals"),
+			WEBMCP_TOOL_CLASSES: notPorted("the extension asks for Web MCP approvals"),
+			approvalAreaOf: notPorted("the extension asks for Web MCP approvals"),
+			approvalClassOf: notPorted("the extension asks for Web MCP approvals"),
+			isDgToolName: V,
+			mailboxToolAllowed: notPorted("the extension gates the mailbox tools"),
+			matchesCoverOrigin: notPorted("the extension matches script origins"),
+			validateWebMcpScriptRecord: notPorted("the extension validates its own script records"),
+		},
+	},
+	"phi-sites": {
+		module: phiSites,
+		marks: {
+			PHI_SITES_MAX: C,
+			isPhiSite: notPorted("the extension matches pages against the site keys; the daemon has no caller"),
+			isSiteKey: V,
+		},
+	},
+	"relay-features": {
+		module: relayFeatures,
+		marks: {
+			INBOX_RELAY: slice(12, "the inbox relay entry is ported with the inbox wire"),
+			PROTO_RELAY: slice(12, "the proto relay entry is ported with the proto wire"),
+			PW_EXT_RELAY: V,
+			RELAY_FEATURES: slice(12, "the table gains the inbox and proto entries in the proto and inbox slice"),
+		},
+	},
+	"relay-format": {
+		module: relayFormat,
+		marks: {
+			defineRelayFeature: notPorted("a TS typing helper; RelayFeatures holds the feature table as data"),
+			relayFrameTypes: notPorted("ported as the hand switch RelayWire.IsRelayType and RelayWire.IsInbound"),
+			relayValidators: notPorted("ported as the hand switch RelayWire.Validate"),
+		},
+	},
+};
+
+const PW_RESULT_EXPORTS = new Set([
+	"pw-ext-step/pwExtStep",
+	"keyboard-keys/parseKeyChord",
+	"keyboard-keys/normalizeKey",
+	"pw-ext-format/isPwExtSecretTooShort",
+	"pw-ext-format/isPwExtWebUrl",
+	"phi-sites/isSiteKey",
+	"relay-features/PW_EXT_RELAY",
+]);
+
+const PW_CALLED = new Set([
+	"pw-ext-format/validatePwExtRequest",
+	"pw-ext-format/validatePwExtCliRequest",
+	"pw-ext-format/validatePwExtCliCancel",
+]);
+
+function runPw(key: string, value: any, spec: PwSpec): Outcome {
+	const [moduleName, exportName] = key.split("/") as [string, string];
+	const module = PW_REGISTRY[moduleName]?.module as Record<string, any>;
+	if (PW_CALLED.has(key)) return attempt(() => module[exportName](value, ...(spec.path === undefined ? [] : [spec.path])));
+	switch (key) {
+		case "pw-ext-step/pwExtStep":
+			return attempt(() => pwExtStep.pwExtStep(value));
+		case "keyboard-keys/parseKeyChord": {
+			const chord = keyboardKeys.parseKeyChord(value);
+			return { ok: chord !== undefined, result: chord ?? null };
+		}
+		case "keyboard-keys/normalizeKey":
+			return { ok: true, result: keyboardKeys.normalizeKey(value) };
+		case "pw-ext-format/isPwExtSecretTooShort":
+		case "pw-ext-format/isPwExtWebUrl":
+		case "phi-sites/isSiteKey":
+			return predicate(module[exportName](value));
+		case "relay-features/PW_EXT_RELAY": {
+			const { name, frames, inbound } = relayFeatures.PW_EXT_RELAY;
+			return { ok: true, result: { name, frames, inbound } };
+		}
+		default:
+			if (module === undefined || !(exportName in module)) throw new Error(`no pw-ext runner case for ${key}`);
+			return { ok: true, result: JSON.parse(JSON.stringify(module[exportName])) };
+	}
+}
+
+function runRelay(spec: PwSpec, value: any): Outcome {
+	if (spec.validator === "chat-frame") return attempt(() => chatFrame.validateChatFrame(value));
+	if (spec.validator === "cli-request:pw-ext") return attempt(() => relayFeatures.PW_EXT_RELAY.validateCliRequest(value));
+	if (spec.validator === "cli-cancel:pw-ext") return attempt(() => relayFeatures.PW_EXT_RELAY.validateCliCancel(value));
+	throw new Error(`${spec.name}: no relay validator ${String(spec.validator)}`);
+}
+
+const PAYLOAD_KEYS = ["value", "body", "headers", "args", "text"];
+
+function payloadStrings(value: unknown, inPayload = false): string[] {
+	if (typeof value === "string") return inPayload ? [value] : [];
+	if (typeof value !== "object" || value === null) return [];
+	return Object.entries(value).flatMap(([key, inner]) => payloadStrings(inner, inPayload || PAYLOAD_KEYS.includes(key)));
+}
+
+function carriesPayload(value: unknown): boolean {
+	return typeof value === "object" && value !== null
+		? Object.entries(value).some(([key, inner]) => (PAYLOAD_KEYS.includes(key) && inner !== undefined) || carriesPayload(inner))
+		: false;
+}
+
+function emitPwRow(spec: PwSpec, relay: boolean): Record<string, unknown> {
+	const text = spec.pad ? spec.input.replaceAll("@@PAD@@", spec.pad.unit.repeat(spec.pad.count)) : spec.input;
+	const parsed = JSON.parse(text);
+	const outcome = relay ? runRelay(spec, parsed) : runPw(spec.exports[0] as string, parsed, spec);
+	const row: Record<string, unknown> = { name: spec.name };
+	if (spec.validator !== undefined) row.validator = spec.validator;
+	row.exports = spec.exports;
+	row.input = spec.input;
+	if (spec.pad) row.pad = spec.pad;
+	if (spec.path !== undefined) row.path = spec.path;
+	row.valid = outcome.ok;
+	if (!outcome.ok && outcome.error !== undefined) row.error = outcome.error;
+	if (!relay && PW_RESULT_EXPORTS.has(spec.exports[0] as string)) row.result = outcome.result;
+	if (!relay && CONSTANT_EXPORTS.includes(spec.exports[0] as string)) row.result = outcome.result;
+	if (spec.expect !== undefined && spec.expect !== outcome.ok)
+		throw new Error(`${spec.name}: expected valid=${spec.expect} but Bun said ${outcome.ok} (${String(outcome.error)})`);
+	let secrets = spec.secrets ?? [];
+	if (secrets.length === 0 && !outcome.ok && carriesPayload(parsed)) {
+		secrets = [...new Set(payloadStrings(parsed).filter((secret) => secret.length >= 6))];
+		if (secrets.length === 0) throw new Error(`${spec.name}: an invalid row with a payload field needs a string secret of 6 or more characters`);
+	}
+	for (const secret of secrets) {
+		if (typeof row.error === "string" && row.error.includes(secret)) throw new Error(`${spec.name}: the error text holds a secret`);
+	}
+	if (secrets.length > 0) row.secrets = secrets;
+	if (spec.edge) row.edge = spec.edge;
+	return row;
+}
+
+const REQUEST = "pw-ext-format/validatePwExtRequest";
+const CLI_REQUEST = "pw-ext-format/validatePwExtCliRequest";
+const CLI_CANCEL = "pw-ext-format/validatePwExtCliCancel";
+const MODULE_VERB = "pw-ext-format/isPwExtModuleVerb";
+const TAB_ID = "pw-ext-limits/requireTabId";
+
+type VerbData = { verbs: string[] };
+const moduleVerbs = (): string[] => Object.values(pwExtVerbs as Record<string, VerbData>).flatMap(({ verbs }) => verbs);
+
+function requestSpecs(): PwSpec[] {
+	const specs: PwSpec[] = [];
+	const isModule = (verb: unknown) => typeof verb === "string" && moduleVerbs().includes(verb);
+	const req = (name: string, request: Record<string, unknown>, expect: boolean, extra: Partial<PwSpec> = {}) => {
+		const exports = [REQUEST];
+		if (isModule(request.verb)) exports.push(MODULE_VERB);
+		if ("tabId" in request) exports.push(TAB_ID);
+		specs.push({ name, exports: [...exports, ...(extra.exports ?? [])], input: j(request), expect, ...omitExports(extra) });
+	};
+	const raw = (name: string, input: string, expect: boolean, extra: Partial<PwSpec> = {}) =>
+		specs.push({ name, exports: [REQUEST, ...(extra.exports ?? [])], input, expect, ...omitExports(extra) });
+
+	req("check", { verb: "check", target: "#agree" }, true);
+	req("check-target-missing", { verb: "check" }, false);
+	req("uncheck", { verb: "uncheck", target: "#a", tabId: 3 }, true);
+	req("uncheck-tab-id-negative", { verb: "uncheck", target: "#a", tabId: -1 }, false);
+	req("type", { verb: "type", text: "hello there", submit: true, trusted: true }, true);
+	req("type-submit-false", { verb: "type", text: "type-secret-5520", submit: false }, false);
+	req("type-text-blank", { verb: "type", text: "   " }, false, { secrets: ["   "] });
+	req("keydown", { verb: "keydown", key: "Shift" }, true);
+	req("keydown-chord", { verb: "keydown", key: "Shift+a" }, false);
+	req("keyup", { verb: "keyup", key: "a" }, true);
+	req("keyup-key-empty", { verb: "keyup", key: "" }, false);
+	req("go-back", { verb: "go-back" }, true);
+	req("go-back-tab-id-string", { verb: "go-back", tabId: "1" }, false);
+	req("go-forward", { verb: "go-forward", tabId: 7 }, true);
+	req("go-forward-unknown-field", { verb: "go-forward", extra: 1 }, false);
+	req("reload", { verb: "reload", tabId: 2147483647 }, true);
+	req("reload-tab-id-over-max", { verb: "reload", tabId: 2147483648 }, false);
+	raw("reload-tab-id-null", `{"verb":"reload","tabId":null}`, false, { edge: ["null-is-not-absent"], exports: [MODULE_VERB, TAB_ID] });
+	req("eval", { verb: "eval", expression: "document.title" }, true);
+	req("eval-expression-blank", { verb: "eval", expression: "   " }, false);
+	raw("eval-expression-at-limit", `{"verb":"eval","expression":"@@PAD@@"}`, true, { pad: { unit: "é", count: 8192 }, edge: ["byte-limit-at"], exports: [MODULE_VERB] });
+	raw("eval-expression-one-over", `{"verb":"eval","expression":"a@@PAD@@"}`, false, { pad: { unit: "é", count: 8192 }, edge: ["byte-limit-one-over"], exports: [MODULE_VERB] });
+	req("tab-select", { verb: "tab-select", tabId: 2 }, true);
+	req("tab-select-tab-id-missing", { verb: "tab-select" }, false);
+	req("resize", { verb: "resize", width: 200, height: 10000 }, true);
+	req("resize-width-below-min", { verb: "resize", width: 199, height: 400 }, false);
+	raw("resize-one-point-zero", `{"verb":"resize","width":800.0,"height":600.0,"tabId":1.0}`, true, { edge: ["number-1-point-0"], exports: [MODULE_VERB, TAB_ID] });
+	req("resize-fraction", { verb: "resize", width: 800.5, height: 600 }, false);
+	req("hover", { verb: "hover", target: "getByText('Save')" }, true);
+	req("hover-target-missing", { verb: "hover" }, false);
+	req("dblclick-at", { verb: "dblclick", trusted: true, at: [10, 20] }, true);
+	req("dblclick-at-without-trusted", { verb: "dblclick", at: [1, 2] }, false);
+	req("dblclick-at-with-target", { verb: "dblclick", trusted: true, at: [1, 2], target: "#a" }, false);
+	req("dblclick-at-out-of-range", { verb: "dblclick", trusted: true, at: [1, 100001] }, false);
+	req("drag", { verb: "drag", target: "#a", to: "#b" }, true);
+	req("drag-to-missing", { verb: "drag", target: "#a" }, false);
+	req("mousedown", { verb: "mousedown", button: "left" }, true);
+	req("mousedown-bad-button", { verb: "mousedown", button: "side" }, false);
+	req("mouseup", { verb: "mouseup" }, true);
+	req("mouseup-unknown-field", { verb: "mouseup", x: 1 }, false);
+	req("mousemove", { verb: "mousemove", x: 0, y: 100000 }, true);
+	req("mousemove-over-max", { verb: "mousemove", x: 0, y: 100001 }, false);
+	req("mousewheel", { verb: "mousewheel", dx: -100000, dy: 5, target: "#list" }, true);
+	req("mousewheel-dx-string", { verb: "mousewheel", dx: "1", dy: 0 }, false);
+	req("mousewheel-trusted-false", { verb: "mousewheel", dx: 1, dy: 0, trusted: false }, false);
+	req("localstorage-set", { verb: "localstorage-set", key: "theme", value: "dark" }, true);
+	req("localstorage-set-key-empty", { verb: "localstorage-set", key: "", value: "stored-secret-1188" }, false);
+	req("localstorage-delete", { verb: "localstorage-delete", key: "theme" }, true);
+	req("localstorage-delete-with-value", { verb: "localstorage-delete", key: "t", value: "del-secret-2231" }, false);
+	req("localstorage-clear", { verb: "localstorage-clear" }, true);
+	req("localstorage-clear-with-key", { verb: "localstorage-clear", key: "x" }, false);
+	raw("sessionstorage-set-at-limit", `{"verb":"sessionstorage-set","key":"k","value":"sess-secret-77@@PAD@@"}`, true, {
+		pad: { unit: "é", count: 2041 },
+		edge: ["byte-limit-at"],
+		exports: [MODULE_VERB],
+	});
+	raw("sessionstorage-set-one-over", `{"verb":"sessionstorage-set","key":"k","value":"sess-secret-77@@PAD@@a"}`, false, {
+		pad: { unit: "é", count: 2041 },
+		edge: ["byte-limit-one-over"],
+		secrets: ["sess-secret-77"],
+		exports: [MODULE_VERB],
+	});
+	req("sessionstorage-delete", { verb: "sessionstorage-delete", key: "k", tabId: 0 }, true);
+	req("sessionstorage-delete-key-missing", { verb: "sessionstorage-delete" }, false);
+	req("sessionstorage-clear", { verb: "sessionstorage-clear" }, true);
+	req("sessionstorage-clear-with-value", { verb: "sessionstorage-clear", value: "clr-secret-3341" }, false);
+	req("storage-key-too-long", { verb: "localstorage-delete", key: "k".repeat(513) }, false);
+
+	req("current", { verb: "current" }, true);
+	req("snapshot", { verb: "snapshot", tabId: 4 }, true);
+	req("snapshot-with-step", { verb: "snapshot", step: "Reading the page" }, true);
+	req("snapshot-step-blank", { verb: "snapshot", step: " " }, false);
+	req("snapshot-step-too-long", { verb: "snapshot", step: "s".repeat(81) }, false);
+	req("screenshot", { verb: "screenshot" }, true);
+	req("selection", { verb: "selection" }, true);
+	req("console", { verb: "console" }, true);
+	req("tabs", { verb: "tabs" }, true);
+	req("tabs-with-tab-id", { verb: "tabs", tabId: 1 }, false);
+	req("open", { verb: "open", url: "https://example.org/a" }, true);
+	req("open-not-web", { verb: "open", url: "chrome://settings" }, false);
+	req("open-url-too-long", { verb: "open", url: `https://example.org/${"a".repeat(2030)}` }, false);
+	req("open-url-missing", { verb: "open" }, false);
+	req("open-arabic-host", { verb: "open", url: "https://\u0645\u062b\u0627\u0644.\u0625\u062e\u062a\u0628\u0627\u0631/a" }, true);
+	req("open-arabic-punycode-host", { verb: "open", url: "https://xn--mgbh0fb.xn--kgbechtv/a" }, true);
+	req("open-punycode-overflow-host", { verb: "open", url: "http://xn--k316146o/" }, false);
+	req("new", { verb: "new" }, true);
+	req("new-with-url", { verb: "new", url: "http://localhost:8080/" }, true);
+	req("new-with-tab-id", { verb: "new", tabId: 3 }, false);
+	raw("select-one-point-zero", `{"verb":"select","tabId":1.0}`, true, { edge: ["number-1-point-0"], exports: [TAB_ID] });
+	req("select-tab-id-missing", { verb: "select" }, false);
+	req("close", { verb: "close", tabId: 9 }, true);
+	req("close-group", { verb: "close", group: true }, true);
+	req("close-group-false", { verb: "close", group: false }, false);
+	req("close-group-with-tab-id", { verb: "close", group: true, tabId: 2 }, false);
+	req("click", { verb: "click", target: "#submit" }, true);
+	req("click-at", { verb: "click", trusted: true, at: [5, 5] }, true);
+	req("click-target-missing", { verb: "click" }, false);
+	raw("click-target-at-limit", `{"verb":"click","target":"@@PAD@@"}`, true, { pad: { unit: "é", count: 256 }, edge: ["byte-limit-at"] });
+	raw("click-target-one-over", `{"verb":"click","target":"@@PAD@@a"}`, false, { pad: { unit: "é", count: 256 }, edge: ["byte-limit-one-over"] });
+	raw("click-target-feff", `{"verb":"click","target":"\\ufeff"}`, false, { edge: ["u-feff"] });
+	raw("click-target-u-0085", `{"verb":"click","target":"\\u0085"}`, true, { edge: ["u-0085"] });
+	req("count", { verb: "count", target: "li" }, true);
+	req("count-target-number", { verb: "count", target: 5 }, false);
+	req("fill", { verb: "fill", target: "#q", value: "search text" }, true);
+	req("fill-secret", { verb: "fill", target: "#pw", value: "hunter2-secret", secret: true }, true);
+	req("fill-secret-false", { verb: "fill", target: "#pw", value: "fill-secret-9921", secret: false }, false);
+	req("fill-credential", { verb: "fill", target: "#pw", credential: "pw/example.org/login" }, true);
+	req("fill-credential-bad", { verb: "fill", target: "#pw", credential: "example.org/login" }, false);
+	req("fill-credential-with-value", { verb: "fill", target: "#pw", credential: "pw/example.org/login", value: "cred-secret-4471" }, false);
+	raw("fill-value-at-limit", `{"verb":"fill","target":"#a","value":"@@PAD@@"}`, true, { pad: { unit: "a", count: 4096 }, edge: ["byte-limit-at"] });
+	raw("fill-value-one-over", `{"verb":"fill","target":"#a","value":"fill-secret-77@@PAD@@"}`, false, {
+		pad: { unit: "a", count: 4083 },
+		edge: ["byte-limit-one-over"],
+		secrets: ["fill-secret-77"],
+	});
+	raw("fill-value-lone-surrogate", `{"verb":"fill","target":"#a","value":"lone-secret-3\\ud800"}`, false, { secrets: ["lone-secret-3"] });
+	req("press", { verb: "press", key: "Shift+Tab" }, true);
+	req("press-bad-chord", { verb: "press", key: "Hyper+a" }, false);
+	req("unmask", { verb: "unmask", minutes: 15 }, true);
+	req("unmask-off", { verb: "unmask", off: true }, true);
+	req("unmask-minutes-over", { verb: "unmask", minutes: 61 }, false);
+	req("unmask-off-with-minutes", { verb: "unmask", off: true, minutes: 5 }, false);
+	req("trusted", { verb: "trusted", off: true }, true);
+	req("trusted-without-off", { verb: "trusted" }, false);
+	req("pick", { verb: "pick", target: "select#size", value: "large" }, true);
+	req("pick-value-empty", { verb: "pick", target: "select#size", value: "", trusted: true }, false, { secrets: ["select#size"] });
+	req(
+		"upload",
+		{
+			verb: "upload",
+			target: "input[type=file]",
+			assetId: "0123abcd-0123-4abc-8def-0123456789ab",
+			fileName: "report.pdf",
+			fileSize: 1024,
+			fileType: "application/pdf",
+			filePath: "/tmp/report.pdf",
+		},
+		true,
+	);
+	req(
+		"upload-bad-file-name",
+		{
+			verb: "upload",
+			target: "input",
+			assetId: "0123abcd-0123-4abc-8def-0123456789ab",
+			fileName: "a/b.pdf",
+			fileSize: 1,
+			fileType: "application/pdf",
+			filePath: "/tmp/b.pdf",
+		},
+		false,
+	);
+	req(
+		"upload-size-over",
+		{
+			verb: "upload",
+			target: "input",
+			assetId: "0123abcd-0123-4abc-8def-0123456789ab",
+			fileName: "big.bin",
+			fileSize: 26214401,
+			fileType: "application/octet-stream",
+			filePath: "/tmp/big.bin",
+		},
+		false,
+	);
+	req("upload-bad-asset-id", { verb: "upload", target: "input", assetId: "0123ABCD-0123-4abc-8def-0123456789ab" }, false);
+	req("tools", { verb: "tools" }, true);
+	req("call", { verb: "call", tool: "search", args: { q: "call-secret-0001" } }, true, { secrets: ["call-secret-0001"] });
+	req("call-args-array", { verb: "call", tool: "search", args: ["call-secret-6610"] }, false);
+	req("call-args-too-big", { verb: "call", tool: "search", args: { k: `args-secret-4412${"z".repeat(16384)}` } }, false, { secrets: ["args-secret-4412"] });
+	req("call-tool-too-long", { verb: "call", tool: "t".repeat(129), args: { q: "tool-arg-secret-1" } }, false);
+	const WEBMCP = ["webmcp-format/isDgToolName", "webmcp-format/DG_TOOL_NAME"];
+	for (const [prefix, verb, tool, exports] of [
+		["call", "call", "search", []],
+		["webmcp-call", "webmcp-call", "dg_x_y", WEBMCP],
+	] as const) {
+		const head = `{"verb":"${verb}","tool":"${tool}","args":`;
+		raw(`${prefix}-args-at-limit`, `${head}{"k":"args-secret-0101@@PAD@@"}}`, true, {
+			pad: { unit: "a", count: 16360 },
+			edge: ["byte-limit-at"],
+			secrets: ["args-secret-0101"],
+			exports: [...exports],
+		});
+		raw(`${prefix}-args-one-over`, `${head}{"k":"args-secret-0101@@PAD@@"}}`, false, {
+			pad: { unit: "a", count: 16361 },
+			edge: ["byte-limit-one-over"],
+			secrets: ["args-secret-0101"],
+			exports: [...exports],
+		});
+		raw(`${prefix}-args-duplicate-key-shrinks-under-limit`, `${head}{"k":"@@PAD@@","k":"args-secret-0202"}}`, true, {
+			pad: { unit: "b", count: 20000 },
+			edge: ["duplicate-key-first-position-last-value"],
+			secrets: ["args-secret-0202"],
+			exports: [...exports],
+		});
+		raw(`${prefix}-args-white-space-shrinks-under-limit`, `${head}{"k":"args-secret-0303"@@PAD@@}}`, true, {
+			pad: { unit: " ", count: 20000 },
+			secrets: ["args-secret-0303"],
+			exports: [...exports],
+		});
+	}
+	req("webmcp-tools", { verb: "webmcp-tools" }, true);
+	req("webmcp-tools-with-tab-id", { verb: "webmcp-tools", tabId: 1 }, false);
+	req("webmcp-call", { verb: "webmcp-call", tool: "dg_mail_search", args: { q: "mcp-secret-0002" } }, true, {
+		exports: ["webmcp-format/isDgToolName", "webmcp-format/DG_TOOL_NAME"],
+		secrets: ["mcp-secret-0002"],
+	});
+	req("webmcp-call-not-dg-tool", { verb: "webmcp-call", tool: "dg_mail", args: { q: "mcp-arg-secret-2" } }, false, {
+		exports: ["webmcp-format/isDgToolName", "webmcp-format/DG_TOOL_NAME"],
+	});
+	req("webmcp-call-final-line-feed", { verb: "webmcp-call", tool: "dg_mail_search\n", args: { q: "mcp-arg-secret-3" } }, false, { edge: ["pattern-final-line-feed"] });
+	req("dialog", { verb: "dialog", answer: "accept", text: "yes" }, true);
+	req("dialog-text-with-dismiss", { verb: "dialog", answer: "dismiss", text: "dialog-secret-7" }, false);
+	req("dialog-bad-answer", { verb: "dialog", answer: "maybe" }, false);
+	req("network", { verb: "network", filter: "api", limit: 200, since: 9007199254740991, values: true }, true);
+	req("network-since-2-pow-53", { verb: "network", since: 9007199254740992 }, false, { edge: ["number-2-pow-53"] });
+	req("network-since-clear", { verb: "network", since: "clear" }, true);
+	req("network-clear-with-limit", { verb: "network", since: "clear", limit: 5 }, false);
+	req("network-limit-zero", { verb: "network", limit: 0 }, false);
+	req("storage", { verb: "storage", area: "local", key: "theme", values: true }, true);
+	req("storage-keys-only-with-key", { verb: "storage", keysOnly: true, key: "x" }, false);
+	req("storage-bad-area", { verb: "storage", area: "cookie" }, false);
+	req(
+		"fetch",
+		{
+			verb: "fetch",
+			url: "/api/items",
+			method: "POST",
+			body: "{}",
+			contentType: "application/json; charset=utf-8",
+			headers: [["X-Token", "abc"]],
+			auth: "page",
+			values: true,
+		},
+		true,
+	);
+	req("fetch-absolute", { verb: "fetch", url: "https://api.example.org/v1" }, true);
+	req("fetch-arabic-host", { verb: "fetch", url: "https://\u0645\u062b\u0627\u0644.\u0625\u062e\u062a\u0628\u0627\u0631/v1" }, true);
+	req("fetch-body-with-get", { verb: "fetch", url: "/x", method: "GET", body: "body-secret-7731" }, false);
+	req("fetch-method-lower", { verb: "fetch", url: "/x", method: "post" }, false);
+	req("fetch-method-final-line-feed", { verb: "fetch", url: "/x", method: "POST\n" }, false, { edge: ["pattern-final-line-feed"] });
+	req("fetch-header-name-final-line-feed", { verb: "fetch", url: "/x", headers: [["X-Token\n", "hdr-secret-2201"]] }, false, {
+		edge: ["pattern-final-line-feed"],
+	});
+	req("fetch-header-pair-short", { verb: "fetch", url: "/x", headers: [["X-Token"]] }, false, { secrets: ["X-Token"] });
+	req("fetch-bad-url", { verb: "fetch", url: "ftp://x" }, false);
+	req("fetch-content-type-bad", { verb: "fetch", url: "/x", contentType: "json" }, false);
+	raw("fetch-header-lone-surrogate-at-limit", `{"verb":"fetch","url":"/x","headers":[["X-A","\\ud800hdr-secret-9@@PAD@@"]]}`, true, {
+		pad: { unit: "a", count: 4081 },
+		edge: ["lone-surrogate-three-bytes", "byte-limit-at"],
+	});
+	raw("fetch-header-lone-surrogate-one-over", `{"verb":"fetch","url":"/x","headers":[["X-A","\\ud800hdr-secret-9@@PAD@@"]]}`, false, {
+		pad: { unit: "a", count: 4082 },
+		edge: ["lone-surrogate-three-bytes", "byte-limit-one-over"],
+		secrets: ["hdr-secret-9"],
+	});
+	raw("fetch-body-at-limit", `{"verb":"fetch","url":"/x","method":"PUT","body":"@@PAD@@"}`, true, { pad: { unit: "é", count: 8192 } });
+	raw("fetch-body-one-over", `{"verb":"fetch","url":"/x","method":"PUT","body":"body-secret-5@@PAD@@"}`, false, {
+		pad: { unit: "é", count: 8186 },
+		secrets: ["body-secret-5"],
+	});
+	req("credential", { verb: "credential", name: "api", source: "header", key: "Authorization", path: "auth.token" }, true);
+	req("credential-path-final-line-feed", { verb: "credential", name: "api", source: "local", key: "k", path: "auth.token\n" }, false, {
+		edge: ["pattern-final-line-feed"],
+	});
+	req("credential-path-arabic-indic-digit", { verb: "credential", name: "api", source: "local", key: "k", path: "token١" }, false, {
+		edge: ["arabic-indic-digits"],
+	});
+	req("credential-name-arabic-indic-digit", { verb: "credential", name: "api١", source: "cookie", key: "sid" }, false, {
+		edge: ["arabic-indic-digits"],
+	});
+	req("credential-header-key-bad", { verb: "credential", name: "api", source: "header", key: "Bad Header" }, false);
+	req("credential-bad-source", { verb: "credential", name: "api", source: "env", key: "k" }, false);
+
+	raw("integer-like-keys-before-unknown-key", `{"verb":"snapshot","zzz":1,"10":1,"2":1}`, false, { edge: ["integer-like-keys-before-unknown-key"] });
+	raw("integer-like-keys-in-module-verb", `{"verb":"reload","zzz":1,"7":1}`, false, {
+		edge: ["integer-like-keys-before-unknown-key"],
+		exports: [MODULE_VERB],
+	});
+	raw("duplicate-key-first-position-last-value", `{"verb":"snapshot","y":1,"x":2,"y":3,"verb":"reload"}`, false, {
+		edge: ["duplicate-key-first-position-last-value"],
+		exports: [MODULE_VERB],
+	});
+	raw("duplicate-key-last-value-valid", `{"verb":"reload","tabId":"x","tabId":3}`, true, { edge: ["duplicate-key-first-position-last-value"], exports: [MODULE_VERB, TAB_ID] });
+	raw("tab-id-null", `{"verb":"current","tabId":null}`, false, { edge: ["null-is-not-absent"], exports: [TAB_ID] });
+	raw("tab-id-1e400", `{"verb":"current","tabId":1e400}`, false, { edge: ["number-1e400"], exports: [TAB_ID] });
+	raw("pointer-coord-1e400", `{"verb":"mousemove","x":1e400,"y":0}`, false, { edge: ["number-1e400"], exports: [MODULE_VERB] });
+	raw("tab-id-2-pow-53", `{"verb":"current","tabId":9007199254740992}`, false, { edge: ["number-2-pow-53"], exports: [TAB_ID] });
+	raw("unmask-minutes-1-point-0", `{"verb":"unmask","minutes":1.0}`, true, { edge: ["number-1-point-0"] });
+	req("unknown-verb", { verb: "bogus" }, false, { exports: ["pw-ext-step/pwExtStep"] });
+	req("verb-missing", { tabId: 1 }, false);
+	req("not-an-object", [] as unknown as Record<string, unknown>, false);
+	raw("verb-array-of-a-hand-verb", `{"verb":["snapshot"]}`, true);
+	raw("verb-number", `{"verb":5}`, false);
+	req("phi-sites", { verb: "snapshot", phiSites: ["https://ehr.example.org", "http://localhost:8080", "http://[::1]:8443"] }, true);
+	req("phi-sites-arabic-punycode", { verb: "snapshot", phiSites: ["https://xn--mgbh0fb.xn--kgbechtv"] }, true);
+	req("phi-sites-arabic-unicode", { verb: "snapshot", phiSites: ["https://\u0645\u062b\u0627\u0644.\u0625\u062e\u062a\u0628\u0627\u0631"] }, false);
+	req("phi-sites-not-a-key", { verb: "snapshot", phiSites: ["ehr.example.org"] }, false);
+	req("phi-sites-not-a-list", { verb: "snapshot", phiSites: "https://a.org" }, false);
+	req("phi-sites-too-many", { verb: "snapshot", phiSites: Array.from({ length: 257 }, (_, i) => `https://s${i}.org`) }, false);
+	req("phi-sites-module-verb", { verb: "reload", phiSites: ["https://a.org"], step: "Reloading" }, true);
+	req("phi-sites-after-verb-error", { verb: "reload", phiSites: ["bad"], tabId: -1 }, false);
+
+	const cli = (name: string, frame: Record<string, unknown>, expect: boolean, extra: Partial<PwSpec> = {}) =>
+		specs.push({
+			name,
+			exports: [CLI_REQUEST, "pw-ext-format/validatePwExtRequestId", "pw-ext-format/validatePwExtTimeout", ...(extra.exports ?? [])],
+			input: j(frame),
+			expect,
+			...omitExports(extra),
+		});
+	const cliFrame = { type: "cli-pw-ext-request", requestId: "req-1", request: { verb: "snapshot" }, timeoutMs: 30000, protocolVersion: 1 };
+	cli("cli-request", cliFrame, true);
+	cli("cli-request-no-timeout", omit(cliFrame, "timeoutMs"), true);
+	cli("cli-request-timeout-zero", { ...cliFrame, timeoutMs: 0 }, false);
+	cli("cli-request-timeout-over", { ...cliFrame, timeoutMs: 300001 }, false);
+	cli("cli-request-timeout-fraction", { ...cliFrame, timeoutMs: 1.5 }, false);
+	cli("cli-request-wrong-type", { ...cliFrame, type: "cli-pw-ext-cancel" }, false);
+	cli("cli-request-unknown-field", { ...cliFrame, extra: true }, false);
+	cli("cli-request-request-id-too-long", { ...cliFrame, requestId: "r".repeat(129) }, false);
+	cli("cli-request-request-id-empty", { ...cliFrame, requestId: "" }, false);
+	cli("cli-request-inner-invalid", { ...cliFrame, request: { verb: "fill", target: "#a", value: "inner-secret-8812", secret: "yes" } }, false);
+	cli("cli-request-inner-unknown", { ...cliFrame, request: { verb: "type", text: "text-secret-5520", unknown: true } }, false);
+	const cancel = (name: string, frame: Record<string, unknown>, expect: boolean) =>
+		specs.push({ name, exports: [CLI_CANCEL, "pw-ext-format/validatePwExtRequestId"], input: j(frame), expect });
+	cancel("cli-cancel", { type: "cli-pw-ext-cancel", requestId: "req-1", protocolVersion: 1 }, true);
+	cancel("cli-cancel-unknown-field", { type: "cli-pw-ext-cancel", requestId: "req-1", extra: 1 }, false);
+	cancel("cli-cancel-wrong-type", { type: "cli-pw-ext-request", requestId: "req-1" }, false);
+	cancel("cli-cancel-request-id-missing", { type: "cli-pw-ext-cancel" }, false);
+	return specs;
+}
+
+function omitExports(extra: Partial<PwSpec>): Partial<PwSpec> {
+	const { exports: _exports, ...rest } = extra;
+	return rest;
+}
+
+function stepSpecs(): PwSpec[] {
+	const K = "pw-ext-step/pwExtStep";
+	const specs: PwSpec[] = [];
+	const step = (name: string, request: Record<string, unknown>) => specs.push({ name, exports: [K], input: j(request), expect: true });
+	const labeled: Record<string, Record<string, unknown>> = {
+		hover: { verb: "hover", target: "getByText('Save draft')" },
+		dblclick: { verb: "dblclick", trusted: true, at: [1, 2] },
+		type: { verb: "type", text: "never shown", target: 'getByLabel("  Email​ address ")' },
+		check: { verb: "check", target: "#agree" },
+		uncheck: { verb: "uncheck", target: 'getByTitle("Newsletter\u0085")' },
+	};
+	for (const verb of moduleVerbs()) step(`step-${verb}`, labeled[verb] ?? { verb });
+	for (const verb of [
+		"current",
+		"snapshot",
+		"screenshot",
+		"selection",
+		"console",
+		"tools",
+		"tabs",
+		"count",
+		"network",
+		"storage",
+		"press",
+		"upload",
+		"call",
+		"select",
+		"unmask",
+		"dialog",
+		"fetch",
+		"credential",
+		"trusted",
+		"pick",
+		"webmcp-tools",
+		"webmcp-call",
+	])
+		step(`step-${verb}`, { verb });
+	step("step-open-host", { verb: "open", url: "https://Example.org:8443/a" });
+	step("step-open-default-port", { verb: "open", url: "http://example.org:80/a" });
+	step("step-new-no-url", { verb: "new" });
+	step("step-new-host", { verb: "new", url: "https://bücher.example/" });
+	step("step-close", { verb: "close", tabId: 1 });
+	step("step-close-group", { verb: "close", group: true });
+	step("step-click-label", { verb: "click", target: "getByAltText( 'Logo' )" });
+	step("step-click-at", { verb: "click", trusted: true, at: [3, 4] });
+	step("step-click-plain-target", { verb: "click", target: "#submit" });
+	step("step-click-unclosed-quote", { verb: "click", target: "getByText('Save" });
+	step("step-click-feff-label", { verb: "click", target: "getByText('﻿﻿')" });
+	step("step-fill-label", { verb: "fill", target: "getByPlaceholder(\"Search\nthe\tsite\")", value: "never shown" });
+	step("step-click-long-label", { verb: "click", target: `getByText('${"Long label ".repeat(10)}')` });
+	return specs;
+}
+
+function keySpecs(): PwSpec[] {
+	const P = "keyboard-keys/parseKeyChord";
+	const N = "keyboard-keys/normalizeKey";
+	const specs: PwSpec[] = [];
+	const chord = (name: string, text: string, expect: boolean) => specs.push({ name, exports: [P], input: j(text), expect });
+	chord("chord-enter", "Enter", true);
+	chord("chord-shift-tab", "Shift+Tab", true);
+	chord("chord-control-a", "Control+a", true);
+	chord("chord-control-shift-f5", "Control+Shift+F5", true);
+	chord("chord-modifier-alone", "Shift", true);
+	chord("chord-plus", "+", true);
+	chord("chord-shift-plus", "Shift++", true);
+	chord("chord-double-plus", "++", false);
+	chord("chord-trailing-plus", "Shift+", false);
+	chord("chord-empty", "", false);
+	chord("chord-unknown-key", "Foo", false);
+	chord("chord-unknown-modifier", "Hyper+a", false);
+	chord("chord-duplicate-modifier", "Shift+Shift+a", false);
+	chord("chord-modifier-repeated-as-key", "Shift+Shift", false);
+	chord("chord-two-plain-keys", "a+b", false);
+	chord("chord-astral", "\u{1F600}", true);
+	chord("chord-combining", "é", false);
+	chord("chord-lower-case-named", "enter", false);
+	chord("chord-at-length-limit", `${"Shift+".repeat(10)}abcd`, false);
+	chord("chord-over-length-limit", `Shift+${"x".repeat(59)}`, false);
+	const normal = (name: string, text: string) => specs.push({ name, exports: [N], input: j(text), expect: true });
+	normal("normalize-enter", "enter");
+	normal("normalize-shift-tab", "shift+tab");
+	normal("normalize-single", "a");
+	normal("normalize-upper", "BACKSPACE");
+	normal("normalize-function", "f12");
+	normal("normalize-unknown", "hyper+x");
+	normal("normalize-kelvin", "bacKspace");
+	normal("normalize-dotted-capital-i", "İnsert");
+	return specs;
+}
+
+function predicateSpecs(): PwSpec[] {
+	const S = "pw-ext-format/isPwExtSecretTooShort";
+	const W = "pw-ext-format/isPwExtWebUrl";
+	const specs: PwSpec[] = [];
+	const short = (name: string, text: string, edge?: string[]) => specs.push({ name, exports: [S], input: j(text), ...(edge ? { edge } : {}) });
+	short("secret-short", "abc");
+	short("secret-four", "abcd");
+	short("secret-space-run", "a    b");
+	short("secret-feff-run", "ab﻿﻿c", ["u-feff"]);
+	short("secret-u-0085", "a\u0085b", ["u-0085"]);
+	short("secret-line-separators", "a  \nb");
+	short("secret-lone-surrogate", "ab\ud800c");
+	const web = (name: string, text: string, edge?: string[]) => specs.push({ name, exports: [W], input: j(text), ...(edge ? { edge } : {}) });
+	web("web-https", "https://example.org/a");
+	web("web-http-ip", "http://127.0.0.1:8080/");
+	web("web-ftp", "ftp://example.org/");
+	web("web-chrome", "chrome://extensions");
+	web("web-relative", "/a/b");
+	web("web-uppercase", "HTTPS://EXAMPLE.ORG");
+	web("web-bad-port", "http://example.org:99999/");
+	web("web-numeric-last-label", "http://a.1/");
+	web("web-arabic-indic-port", "http://example.org:٨٠/", ["arabic-indic-digits"]);
+	return specs;
+}
+
+function siteSpecs(): PwSpec[] {
+	const K = "phi-sites/isSiteKey";
+	const specs: PwSpec[] = [];
+	const site = (name: string, text: string, edge?: string[]) => specs.push({ name, exports: [K], input: j(text), ...(edge ? { edge } : {}) });
+	site("site-https", "https://ehr.example.org");
+	site("site-http-port", "http://localhost:8080");
+	site("site-ipv6", "http://[::1]:8443");
+	site("site-trailing-slash", "https://ehr.example.org/");
+	site("site-uppercase", "https://EHR.example.org");
+	site("site-default-port", "https://ehr.example.org:443");
+	site("site-port-zero", "http://example.org:0");
+	site("site-empty-label", "https://a..org");
+	site("site-hyphen-label", "https://-a.org");
+	site("site-no-scheme", "ehr.example.org");
+	site("site-final-line-feed", "https://a.org\n", ["pattern-final-line-feed"]);
+	site("site-arabic-indic-digit", "https://a١.org", ["arabic-indic-digits"]);
+	site("site-numeric-host", "http://127.1");
+	site("site-ip", "http://127.0.0.1");
+	site("site-ftp", "ftp://a.org");
+	site("site-trailing-dot", "https://a.org.");
+	site("site-arabic-punycode", "https://xn--mgbh0fb.xn--kgbechtv");
+	site("site-arabic-punycode-port", "http://xn--mgbh0fb:8080");
+	site("site-arabic-unicode-host", "https://\u0645\u062b\u0627\u0644.\u0625\u062e\u062a\u0628\u0627\u0631", ["non-ascii-host"]);
+	site("site-arabic-punycode-overflow", "http://xn--k316146o");
+	site("site-punycode-compat-mapped-letter", "http://xn--hba.com");
+	return specs;
+}
+
+const CONSTANT_EXPORTS = [
+	"pw-ext-limits/PW_EXT_MAX_TARGET_BYTES",
+	"pw-ext-limits/PW_EXT_MAX_VALUE_BYTES",
+	"pw-ext-limits/PW_EXT_MAX_KEY_CHARS",
+	"pw-ext-limits/PW_EXT_MAX_TAB_ID",
+	"pw-ext-step/PW_EXT_MAX_STEP_CHARS",
+	"pw-ext-format/PW_EXT_MIN_EXTENSION_VERSION",
+	"pw-ext-format/PW_EXT_STEP_EXTENSION_VERSION",
+	"pw-ext-format/PW_EXT_DEFAULT_TIMEOUT_MS",
+	"pw-ext-format/PW_EXT_MAX_TIMEOUT_MS",
+	"pw-ext-format/PW_EXT_MAX_TEXT_CHARS",
+	"pw-ext-format/PW_EXT_MAX_IMAGE_CHARS",
+	"pw-ext-format/PW_EXT_MAX_URL_CHARS",
+	"pw-ext-format/PW_EXT_MAX_UPLOAD_BYTES",
+	"pw-ext-format/PW_EXT_MAX_CALL_ARGS_BYTES",
+	"pw-ext-format/PW_EXT_MAX_TOOL_NAME_CHARS",
+	"pw-ext-format/PW_EXT_UNMASK_MAX_MINUTES",
+	"pw-ext-format/PW_EXT_UNMASK_DEFAULT_MINUTES",
+	"pw-ext-format/PW_EXT_MIN_SECRET_CHARS",
+	"pw-ext-format/PW_EXT_FETCH_MAX_BODY_BYTES",
+	"pw-ext-format/PW_EXT_FETCH_MAX_HEADERS",
+	"pw-ext-format/PW_EXT_MAX_PATH_CHARS",
+	"pw-ext-format/PW_EXT_MAX_TOOLS",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_ENTRIES",
+	"pw-ext-network/PW_EXT_NETWORK_DEFAULT_LIMIT",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_LIMIT",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_FILTER_CHARS",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_URL_CHARS",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_HEADERS",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_HEADER_VALUE_CHARS",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_BODY_CHARS",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_SHAPE_DEPTH",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_SHAPE_KEYS",
+	"pw-ext-network/PW_EXT_NETWORK_MAX_SHAPE_NODES",
+	"pw-ext-network/PW_EXT_STORAGE_MAX_KEYS",
+	"webmcp-format/WEBMCP_SCRIPT_MAX_BYTES",
+	"webmcp-format/WEBMCP_MAX_SCRIPTS",
+	"webmcp-format/WEBMCP_MAX_MATCHES",
+	"webmcp-format/WEBMCP_ORIGIN_MAX_CHARS",
+	"phi-sites/PHI_SITES_MAX",
+	"relay-features/PW_EXT_RELAY",
+];
+
+function constantSpecs(): PwSpec[] {
+	return CONSTANT_EXPORTS.map((key) => ({ name: key.replace("/", "-").toLowerCase(), exports: [key], input: "null", expect: true }));
+}
+
+const RELAY_EXPORTS = ["relay-features/PW_EXT_RELAY", "pw-ext-format/PW_EXT_WIRE"];
+
+function relaySpecs(): PwSpec[] {
+	const specs: PwSpec[] = [];
+	const frame = (name: string, value: Record<string, unknown>, expect: boolean, extra: Partial<PwSpec> = {}) =>
+		specs.push({
+			name,
+			validator: "chat-frame",
+			exports: [...RELAY_EXPORTS, ...(extra.exports ?? [])],
+			input: j(value),
+			expect,
+			...omitExports(extra),
+		});
+	const envelope = { sessionId: "s-1", protocolVersion: 1 };
+	const request = { ...envelope, type: "pw-ext-browser-request", requestId: "req-1", request: { verb: "snapshot" }, timeoutMs: 30000 };
+	const cancelFrame = { ...envelope, type: "pw-ext-browser-cancel", requestId: "req-1" };
+	const result = { ...envelope, type: "pw-ext-browser-result", token: "t-1", requestId: "req-1", ok: true, data: { text: "page text" } };
+	const failed = { ...envelope, type: "pw-ext-browser-result", token: "t-1", requestId: "req-1", ok: false, error: "no tab" };
+	const RESPONSE = ["pw-ext-format/validatePwExtResponse"];
+	frame("browser-request", request, true);
+	frame("browser-request-with-step-and-sites", { ...request, request: { verb: "reload", step: "Reloading the page", phiSites: ["https://a.org"] } }, true);
+	frame("browser-request-with-token", { ...request, token: "tok-relay-req-77" }, false, { secrets: ["tok-relay-req-77"] });
+	frame("browser-request-timeout-zero", { ...request, timeoutMs: 0 }, false);
+	frame("browser-request-timeout-missing", omit(request, "timeoutMs"), false);
+	frame("browser-request-unknown-field", { ...request, extra: 1 }, false);
+	frame("browser-request-bad-verb", { ...request, request: { verb: "bogus" } }, false);
+	frame("browser-request-inner-unknown", { ...request, request: { verb: "fill", target: "#a", value: "relay-fill-secret-2", zzz: 1 } }, false);
+	frame("browser-request-session-missing", omit(request, "sessionId"), false);
+	frame("browser-cancel", cancelFrame, true);
+	frame("browser-cancel-unknown-field", { ...cancelFrame, reason: "x" }, false);
+	frame("browser-cancel-request-id-long", { ...cancelFrame, requestId: "r".repeat(129) }, false);
+	frame("browser-result-ok", result, true, { exports: RESPONSE });
+	frame("browser-result-error", failed, true, { exports: RESPONSE });
+	frame(
+		"browser-result-image-and-tools",
+		{
+			...result,
+			data: {
+				text: "shot",
+				image: "data:image/png;base64,iVBORw0KGgo=",
+				tools: [{ name: "search", description: "Search the page", title: "Search", inputSchema: "{}" }],
+			},
+		},
+		true,
+		{ exports: RESPONSE },
+	);
+	frame("browser-result-ok-without-data", omit(result, "data"), false, { exports: RESPONSE });
+	frame("browser-result-ok-with-error", { ...result, error: "x" }, false, { exports: RESPONSE });
+	frame("browser-result-failed-with-data", { ...failed, data: { text: "failed-data-secret-3" } }, false, { exports: RESPONSE });
+	frame("browser-result-error-empty", { ...failed, error: " " }, false);
+	frame("browser-result-error-too-long", { ...failed, error: "e".repeat(2049) }, false);
+	frame("browser-result-ok-not-boolean", { ...result, ok: "true" }, false);
+	frame("browser-result-token-missing", omit(result, "token"), false);
+	frame("browser-result-unknown-field", { ...failed, extra: 1 }, false);
+	frame("browser-result-data-unknown-field", { ...result, data: { text: "data-secret-6612", html: "<p>" } }, false, { exports: RESPONSE });
+	frame("browser-result-image-not-data-url", { ...result, data: { text: "img-secret-0045", image: "https://x/y.png" } }, false, { exports: RESPONSE });
+	frame("browser-result-image-gif", { ...result, data: { text: "img-secret-0046", image: "data:image/gif;base64,R0lGOD==" } }, false, {
+		exports: RESPONSE,
+	});
+	frame(
+		"browser-result-tool-unknown-key",
+		{ ...result, data: { text: "tool-secret-1101", tools: [{ name: "a", description: "d", extra: 1 }] } },
+		false,
+		{ exports: RESPONSE },
+	);
+	frame("browser-result-text-lone-surrogate", { ...result, data: { text: "text-secret-\ud800" } }, false, {
+		exports: RESPONSE,
+		secrets: ["text-secret-"],
+		edge: ["lone-surrogate-three-bytes"],
+	});
+	frame("browser-result-text-u-0085", { ...result, data: { text: "\u0085" } }, true, { exports: RESPONSE, edge: ["u-0085"] });
+	frame("browser-result-error-feff", { ...failed, error: "﻿" }, false, { edge: ["u-feff"] });
+	frame("browser-request-timeout-1-point-0", { ...request, timeoutMs: 1 }, true, { edge: ["number-1-point-0"] });
+	specs[specs.length - 1]!.input = specs[specs.length - 1]!.input.replace('"timeoutMs":1', '"timeoutMs":1.0');
+	frame("browser-request-timeout-1e400", request, false, { edge: ["number-1e400"] });
+	specs[specs.length - 1]!.input = specs[specs.length - 1]!.input.replace('"timeoutMs":30000', '"timeoutMs":1e400');
+	const cli = (name: string, kind: "cli-request:pw-ext" | "cli-cancel:pw-ext", value: Record<string, unknown>, expect: boolean) =>
+		specs.push({
+			name,
+			validator: kind,
+			exports: [...RELAY_EXPORTS, kind === "cli-request:pw-ext" ? CLI_REQUEST : CLI_CANCEL],
+			input: j(value),
+			expect,
+		});
+	const cliRequest = { type: "cli-pw-ext-request", requestId: "req-1", request: { verb: "snapshot" }, timeoutMs: 30000, protocolVersion: 1 };
+	cli("cli-request", "cli-request:pw-ext", cliRequest, true);
+	cli("cli-request-fill-secret", "cli-request:pw-ext", { ...cliRequest, request: { verb: "fill", target: "#pw", value: "cli-secret-5500", secret: true } }, true);
+	cli("cli-request-fill-bad-secret-flag", "cli-request:pw-ext", { ...cliRequest, request: { verb: "fill", target: "#pw", value: "cli-secret-5501", secret: 1 } }, false);
+	cli("cli-request-session-id-field", "cli-request:pw-ext", { ...cliRequest, sessionId: "s-1" }, false);
+	cli("cli-cancel", "cli-cancel:pw-ext", { type: "cli-pw-ext-cancel", requestId: "req-1" }, true);
+	cli("cli-cancel-timeout-field", "cli-cancel:pw-ext", { type: "cli-pw-ext-cancel", requestId: "req-1", timeoutMs: 1 }, false);
+	return specs;
+}
+
+function pwSectioned(file: string, specs: PwSpec[], relay = false): { rows: Array<Record<string, unknown>> } {
+	const names = new Set<string>();
+	return {
+		rows: specs.map((spec) => {
+			if (names.has(spec.name)) throw new Error(`${file}: duplicate row name ${spec.name}`);
+			names.add(spec.name);
+			return emitPwRow(spec, relay);
+		}),
+	};
+}
+
+function pwManifest(rows: Array<Record<string, unknown>>): Record<string, unknown> {
+	const covered = new Map<string, { valid: boolean; invalid: boolean }>();
+	for (const row of rows) {
+		for (const key of row.exports as string[]) {
+			const entry = covered.get(key) ?? { valid: false, invalid: false };
+			if (row.valid) entry.valid = true;
+			else entry.invalid = true;
+			covered.set(key, entry);
+		}
+	}
+	const modules: Record<string, Record<string, Mark>> = {};
+	for (const [name, { module, marks }] of Object.entries(PW_REGISTRY)) {
+		const out: Record<string, Mark> = {};
+		for (const key of Object.keys(module)) {
+			const mark = marks[key];
+			if (mark === undefined) throw new Error(`${name}/${key} has no mark; add it to PW_REGISTRY of scripts/daemon-wire-fixtures.ts`);
+			if (mark.mark === "validator") {
+				const seen = covered.get(`${name}/${key}`);
+				if (!seen?.valid || !seen.invalid) throw new Error(`${name}/${key} is marked validator but lacks a valid and an invalid fixture`);
+				out[key] = { mark: "validator" };
+			} else if (mark.mark === "constant") {
+				out[key] = { mark: "constant", value: JSON.parse(JSON.stringify(module[key])) };
+			} else out[key] = mark;
+		}
+		for (const key of Object.keys(marks)) if (!(key in module)) throw new Error(`${name}/${key} is marked but the module has no such export`);
+		modules[name] = out;
+	}
+	return { modules };
+}
+
+function requireVerbCoverage(requests: Array<Record<string, unknown>>, steps: Array<Record<string, unknown>>): void {
+	const verbOf = (row: Record<string, unknown>): unknown => {
+		const text = row.pad ? (row.input as string).replaceAll("@@PAD@@", "") : (row.input as string);
+		return (JSON.parse(text) as { verb?: unknown } | null)?.verb;
+	};
+	for (const verb of moduleVerbs()) {
+		if (!requests.some((row) => row.valid && verbOf(row) === verb)) throw new Error(`pw-ext-verbs.json verb ${verb} has no valid request fixture`);
+		if (!requests.some((row) => !row.valid && verbOf(row) === verb)) throw new Error(`pw-ext-verbs.json verb ${verb} has no invalid request fixture`);
+		if (steps.filter((row) => verbOf(row) === verb).length !== 1) throw new Error(`pw-ext-verbs.json verb ${verb} needs exactly one step fixture`);
+	}
+}
+
+export function pwExtFixtureFiles(): Record<string, string> {
+	const files = {
+		constants: pwSectioned("constants", constantSpecs()),
+		keys: pwSectioned("keys", keySpecs()),
+		predicates: pwSectioned("predicates", predicateSpecs()),
+		requests: pwSectioned("requests", requestSpecs()),
+		sites: pwSectioned("sites", siteSpecs()),
+		steps: pwSectioned("steps", stepSpecs()),
+	};
+	requireVerbCoverage(files.requests.rows, files.steps.rows);
+	const relayRows = pwSectioned("pw-ext-frames", relaySpecs(), true).rows;
+	const out: Record<string, string> = {
+		"wire/pw-ext/manifest.json": render(pwManifest([...Object.values(files).flatMap(({ rows }) => rows), ...relayRows])),
+	};
+	for (const [name, content] of Object.entries(files)) out[`wire/pw-ext/${name}.json`] = render(content);
+	return out;
+}
+
+export function relayFixtureFiles(): Record<string, string> {
+	return { "wire/relay/pw-ext-frames.json": render(pwSectioned("pw-ext-frames", relaySpecs(), true)) };
+}
+
+type UrlSpec = { name: string; input: string; edge?: string[]; divergence?: "refuses" | "differs" };
+
+const URL_SPECS: UrlSpec[] = [
+	{ name: "uppercase-host", input: "HTTP://Example.COM/a", edge: ["uppercase-host"] },
+	{ name: "uppercase-host-trailing-dot", input: "http://EXAMPLE.com./", edge: ["uppercase-host"] },
+	{ name: "non-ascii-host", input: "http://bücher.example/x", edge: ["non-ascii-host"] },
+	{ name: "non-ascii-host-uppercase", input: "http://BÜCHER.example/", edge: ["non-ascii-host", "uppercase-host"] },
+	{ name: "non-ascii-host-greek", input: "https://αβγ.gr/", edge: ["non-ascii-host"] },
+	{ name: "non-ascii-host-cjk", input: "https://日本.jp/", edge: ["non-ascii-host"] },
+	{ name: "non-ascii-host-sharp-s", input: "http://faß.de/", edge: ["non-ascii-host"] },
+	{ name: "punycode-host", input: "http://xn--bcher-kva.example/", edge: ["non-ascii-host"] },
+	{ name: "default-port-https", input: "https://example.com:443/p", edge: ["default-port"] },
+	{ name: "default-port-http", input: "http://example.com:80/", edge: ["default-port"] },
+	{ name: "default-port-leading-zeros", input: "http://a.com:0080/", edge: ["default-port"] },
+	{ name: "port-zero", input: "http://example.com:0/", edge: ["port-zero"] },
+	{ name: "port-max", input: "http://example.com:65535/" },
+	{ name: "port-over-max", input: "http://example.com:99999/" },
+	{ name: "port-empty", input: "http://a.com:/" },
+	{ name: "port-non-digit", input: "http://a.com:8o/" },
+	{ name: "ipv6-host", input: "http://[::1]:8080/a", edge: ["ipv6-host"] },
+	{ name: "ipv6-host-uppercase", input: "http://[2001:DB8::1]/", edge: ["ipv6-host"] },
+	{ name: "ipv6-host-compressed", input: "http://[0:0:0:0:0:0:0:1]/", edge: ["ipv6-host"] },
+	{ name: "ipv6-host-longest-zero-run", input: "http://[1:0:0:2:0:0:0:3]/", edge: ["ipv6-host"] },
+	{ name: "ipv6-host-ipv4-tail", input: "http://[::ffff:1.2.3.4]/", edge: ["ipv6-host"] },
+	{ name: "ipv6-host-default-port", input: "http://[::1]:80/", edge: ["ipv6-host", "default-port"] },
+	{ name: "ipv6-host-unclosed", input: "http://[::1/", edge: ["ipv6-host"] },
+	{ name: "ipv4-host", input: "http://127.0.0.1:8080/" },
+	{ name: "ipv4-short", input: "http://127.1/" },
+	{ name: "ipv4-hex", input: "http://0x7f.1/" },
+	{ name: "ipv4-five-parts", input: "http://1.2.3.4.5/" },
+	{ name: "ipv4-part-over", input: "http://1.2.3.256/" },
+	{ name: "numeric-last-label", input: "http://a.1/" },
+	{ name: "percent-encoded-path", input: "https://example.com/a%2fb%41/c d?q=1 2#frag", edge: ["percent-encoded-path", "fragment"] },
+	{ name: "percent-encoded-tilde", input: "http://example.com/%7Efoo", edge: ["percent-encoded-path"] },
+	{ name: "percent-non-ascii-path", input: "http://a.com/é?é", edge: ["percent-encoded-path"] },
+	{ name: "percent-encode-set-path", input: 'http://a.com/^`{}|"<>~ x', edge: ["percent-encoded-path"] },
+	{ name: "percent-encode-set-query", input: "http://a.com/?^`{}|\"'<>~ x", edge: ["percent-encoded-path"] },
+	{ name: "percent-host", input: "http://ex%41mple.com/", edge: ["percent-encoded-path"] },
+	{ name: "space-in-path", input: "https://example.com/a b?x=y z", edge: ["percent-encoded-path"] },
+	{ name: "dot-segments", input: "https://example.com/a/./b/../c", edge: ["dot-segments"] },
+	{ name: "dot-segments-above-root", input: "https://example.com/a/../../b", edge: ["dot-segments"] },
+	{ name: "dot-segments-encoded", input: "http://a.com/%2e/b/%2E%2e/c", edge: ["dot-segments"] },
+	{ name: "dot-segment-final", input: "http://a.com/b/.", edge: ["dot-segments"] },
+	{ name: "fragment-only", input: "https://example.com/#frag", edge: ["fragment"] },
+	{ name: "fragment-after-query", input: "http://user@a.com:8080/p?q#f", edge: ["fragment"] },
+	{ name: "no-path", input: "https://EXAMPLE.com:8443", edge: ["uppercase-host"] },
+	{ name: "query-without-path", input: "http://a.com?b" },
+	{ name: "userinfo", input: "http://u:p@a.com/" },
+	{ name: "empty-userinfo", input: "http://@a.com/" },
+	{ name: "backslashes", input: "http:\\\\a.com\\b\\c" },
+	{ name: "no-slashes", input: "http:example.com" },
+	{ name: "tab-in-host", input: "http://a\tb.com/" },
+	{ name: "surrounding-spaces", input: "  http://a.com/  " },
+	{ name: "space-in-host", input: "http://exa mple.com/" },
+	{ name: "caret-in-host", input: "http://a^b/" },
+	{ name: "underscore-in-host", input: "http://a_b/" },
+	{ name: "empty-host", input: "http://" },
+	{ name: "empty-input", input: "" },
+	{ name: "not-a-url", input: "not a url" },
+	{ name: "ipv6-host-trailing-garbage", input: "http://[::1]x/", edge: ["ipv6-host"] },
+	{ name: "ipv6-host-two-compressions", input: "http://[1::2::3]/", edge: ["ipv6-host"] },
+	{ name: "ipv6-host-ipv4-only", input: "http://[::1.2.3.4]/", edge: ["ipv6-host"] },
+	{ name: "userinfo-without-host", input: "http://a:b@/" },
+	{ name: "userinfo-with-port", input: "http://u@a.com:8080" },
+	{ name: "port-leading-zeros", input: "http://ExAmPle.Com:08080/", edge: ["uppercase-host"] },
+	{ name: "empty-query", input: "http://a.com/?" },
+	{ name: "ipv4-hex-empty", input: "http://0x/" },
+	{ name: "ipv4-octal-bad-digit", input: "http://09/" },
+	{ name: "ipv4-fullwidth-digits", input: "http://\uff11\uff12\uff17.0.0.1/", edge: ["non-ascii-host"] },
+	{ name: "soft-hyphen-host", input: "http://ex\u00adample.com/", edge: ["non-ascii-host"] },
+	{ name: "ideographic-full-stop", input: "http://a\u3002com/", edge: ["non-ascii-host"] },
+	{ name: "fullwidth-host", input: "http://\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45.com/", edge: ["non-ascii-host"] },
+	{ name: "feff-host", input: "http://\ufeffa.com/", edge: ["non-ascii-host"] },
+	{ name: "feff-path", input: "https://a.com/\ufeff", edge: ["percent-encoded-path"] },
+	{ name: "u-0085-path", input: "https://a.com/\u0085", edge: ["percent-encoded-path"] },
+	{ name: "punycode-empty", input: "http://xn--/" },
+	{ name: "punycode-bad", input: "http://xn--a.com/" },
+	{ name: "percent-in-host", input: "http://a%zz.com/" },
+	{ name: "asterisk-host", input: "http://a*b/" },
+	{ name: "zero-host", input: "http://0/" },
+	{ name: "ipv4-max-number", input: "http://4294967295/" },
+	{ name: "ipv4-over-max-number", input: "http://4294967296/" },
+	{ name: "idna-hebrew", input: "https://שלום.co.il/", edge: ["non-ascii-host"] },
+	{ name: "idna-hebrew-point-after-letter", input: "http://אְ/", edge: ["non-ascii-host"] },
+	{ name: "idna-hebrew-leading-point", input: "http://ְa/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic", input: "https://مثال.إختبار/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-punycode", input: "https://xn--mgbh0fb.xn--kgbechtv/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-tatweel", input: "http://بـب/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-indic-digits", input: "http://ب١٢/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-mixed-digit-kinds", input: "http://ب۱٢/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-ascii-digit-end", input: "http://مثال1/", edge: ["non-ascii-host"] },
+	{ name: "idna-bidi-latin-then-arabic", input: "http://aمثال/", edge: ["non-ascii-host"] },
+	{ name: "idna-bidi-digit-label", input: "http://1.ب/", edge: ["non-ascii-host"] },
+	{ name: "idna-bidi-latin-label", input: "http://a.מבחן/", edge: ["non-ascii-host"] },
+	{ name: "idna-bidi-latin-tatweel", input: "http://aـ/", edge: ["non-ascii-host"] },
+	{ name: "idna-syriac", input: "http://ܐܒ/", edge: ["non-ascii-host"] },
+	{ name: "idna-syriac-mark", input: "http://ܐܑ/", edge: ["non-ascii-host"] },
+	{ name: "idna-thaana", input: "http://ހށ/", edge: ["non-ascii-host"] },
+	{ name: "idna-nko", input: "http://ߊ/", edge: ["non-ascii-host"] },
+	{ name: "idna-thai", input: "http://ไทย.com/", edge: ["non-ascii-host"] },
+	{ name: "idna-cjk-compatibility-valid", input: "http://﨎/", edge: ["non-ascii-host"] },
+	{ name: "idna-hebrew-presentation-mark", input: "http://אﬞ/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-ligature-symbol", input: "http://a﷽/", edge: ["non-ascii-host"] },
+	{ name: "idna-combining-half-mark", input: "http://a︠/", edge: ["non-ascii-host"] },
+	{ name: "idna-small-form-disallowed", input: "http://ﹰ/", edge: ["non-ascii-host"] },
+	{ name: "idna-zero-width-joiner", input: "http://a‍b/", edge: ["non-ascii-host"] },
+	{ name: "idna-punycode-overflow", input: "http://xn--k316146o/", edge: ["non-ascii-host"] },
+	{ name: "idna-punycode-overflow-wrapping-delta", input: "http://xn--x416146o/", edge: ["non-ascii-host"] },
+	{ name: "idna-punycode-overflow-above-max-scalar", input: "http://xn--en32g/", edge: ["non-ascii-host"] },
+	{ name: "idna-punycode-overflow-int-max-scalar", input: "http://xn--8016146o/", edge: ["non-ascii-host"] },
+	{ name: "idna-punycode-surrogate-scalar", input: "http://xn--ib9b/", edge: ["non-ascii-host"] },
+	{ name: "idna-punycode-overflow-in-second-label", input: "http://a.xn--k316146o/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-tatweel-between-latin", input: "https://a\u0640b.com/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-punycode-label-decoded", input: "http://xn--mgbh0fb/", edge: ["non-ascii-host"] },
+	{ name: "idna-arabic-host-uppercase-ascii-tld", input: "https://\u0645\u062b\u0627\u0644.COM/", edge: ["non-ascii-host", "uppercase-host"] },
+	{ name: "idna-thai-label", input: "http://\u0e44\u0e17\u0e22/", edge: ["non-ascii-host"] },
+	{ name: "idna-hebrew-label", input: "http://\u05e9\u05dc\u05d5\u05dd/", edge: ["non-ascii-host"] },
+	{ name: "idna-devanagari", input: "http://हिन्दी/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-arabic-mapped-letter", input: "http://ٵ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-arabic-presentation-form", input: "http://ﭐ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-arabic-isolated-form", input: "http://ﻡ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-cjk-compatibility-mapped", input: "http://豈/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-latin-ligature", input: "http://ﬁ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-fullwidth-sign", input: "http://￠/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-math-letter", input: "http://\u{1d400}/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-cjk-compatibility-supplement", input: "http://\u{2f800}/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-zero-width-non-joiner", input: "http://ب‌ب/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-combining-acute", input: "http://é/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-dotted-capital-i", input: "http://İ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-long-s", input: "http://ſ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-feminine-ordinal", input: "http://ª.com/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-masculine-ordinal", input: "http://º.com/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-micro-sign", input: "http://µ.com/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-latin-ij-ligature", input: "http://ĳ.com/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-latin-dz-digraph-small", input: "http://ǆ.com/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-arabic-decomposed-madda", input: "http://آ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-arabic-marks-out-of-order", input: "http://بَّ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-hebrew-two-points", input: "http://בְּ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-devanagari-nukta-letter", input: "http://क़/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-arabic-math-letter", input: "http://\u{1ee00}/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-titlecase-digraph", input: "http://ǅ/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-hangul-jamo-pair", input: "http://\u1100\u1161/", edge: ["non-ascii-host"], divergence: "refuses" },
+	{ name: "idna-punycode-compat-mapped-letter", input: "http://xn--hba.com/", edge: ["non-ascii-host"] },
+	{ name: "idna-punycode-hangul-jamo-pair", input: "http://xn--ypd8q/", edge: ["non-ascii-host"] },
+	{ name: "non-http-scheme-ftp", input: "ftp://example.com/x", edge: ["non-http-scheme"] },
+	{ name: "non-http-scheme-file", input: "file:///etc/passwd", edge: ["non-http-scheme"] },
+	{ name: "non-http-scheme-javascript", input: "javascript:alert(1)", edge: ["non-http-scheme"] },
+	{ name: "non-http-scheme-extension", input: "chrome-extension://abc/page.html", edge: ["non-http-scheme"] },
+];
+
+function urlRow(spec: UrlSpec): Record<string, unknown> {
+	const row: Record<string, unknown> = { name: spec.name, input: spec.input };
+	let url: URL | undefined;
+	try {
+		url = new URL(spec.input);
+	} catch {
+		url = undefined;
+	}
+	const supported = url !== undefined && (url.protocol === "http:" || url.protocol === "https:");
+	row.supported = supported;
+	if (supported && url !== undefined) {
+		const origin = url.origin;
+		url.hash = "";
+		row.result = {
+			href: url.href,
+			origin,
+			protocol: url.protocol,
+			hostname: url.hostname,
+			port: url.port,
+			pathname: url.pathname,
+			search: url.search,
+		};
+	}
+	if (spec.edge) row.edge = spec.edge;
+	if (spec.divergence !== undefined) {
+		if (!supported) throw new Error(`url: ${spec.name} is a divergence row, so Bun must accept it`);
+		row.divergence = spec.divergence;
+	}
+	return row;
+}
+
+const URL_RANGE_BLOCKS: { name: string; start: number; end: number }[] = [
+	{ name: "hebrew", start: 0x0590, end: 0x05ff },
+	{ name: "arabic", start: 0x0600, end: 0x06ff },
+	{ name: "syriac", start: 0x0700, end: 0x074f },
+	{ name: "arabic-supplement", start: 0x0750, end: 0x077f },
+	{ name: "thaana", start: 0x0780, end: 0x07bf },
+	{ name: "nko", start: 0x07c0, end: 0x07ff },
+	{ name: "arabic-extended-a", start: 0x08a0, end: 0x08ff },
+	{ name: "devanagari", start: 0x0900, end: 0x097f },
+	{ name: "thai", start: 0x0e00, end: 0x0e7f },
+	{ name: "hebrew-presentation-forms", start: 0xfb1d, end: 0xfb4f },
+	{ name: "arabic-presentation-forms-a", start: 0xfb50, end: 0xfdff },
+	{ name: "arabic-presentation-forms-b", start: 0xfe70, end: 0xfeff },
+	{ name: "latin-1-supplement", start: 0x0080, end: 0x00ff },
+	{ name: "latin-extended-a", start: 0x0100, end: 0x017f },
+	{ name: "latin-extended-b", start: 0x0180, end: 0x024f },
+	{ name: "latin-extended-additional", start: 0x1e00, end: 0x1eff },
+	{ name: "letterlike-symbols", start: 0x2100, end: 0x214f },
+	{ name: "linear-b-syllabary", start: 0x10000, end: 0x100ff },
+	{ name: "old-italic", start: 0x10300, end: 0x1032f },
+	{ name: "gothic", start: 0x10330, end: 0x1034f },
+	{ name: "deseret", start: 0x10400, end: 0x1044f },
+	{ name: "osage", start: 0x104b0, end: 0x104ff },
+	{ name: "vithkuqi", start: 0x10570, end: 0x105bf },
+	{ name: "warang-citi", start: 0x118a0, end: 0x118ff },
+	{ name: "medefaidrin", start: 0x16e40, end: 0x16e9f },
+	{ name: "adlam", start: 0x1e900, end: 0x1e95f },
+];
+
+function urlRangeFile(): string {
+	const blocks = URL_RANGE_BLOCKS.map(({ name, start, end }) => {
+		const accepted: Record<string, string> = {};
+		for (let point = start; point <= end; point++) {
+			if (point >= 0xd800 && point <= 0xdfff) continue;
+			try {
+				const url = new URL(`http://${String.fromCodePoint(point)}/`);
+				accepted[point.toString(16).toUpperCase().padStart(4, "0")] = url.hostname;
+			} catch {
+				continue;
+			}
+		}
+		return { name, start, end, accepted };
+	});
+	return render({ blocks });
+}
+
+const URL_MAPPED_BLOCKS: [number, number][] = [
+	[0x0590, 0x08ff],
+	[0xf900, 0xfaff],
+	[0xfb00, 0xfdff],
+	[0xfe10, 0xffff],
+	[0x1d400, 0x1d7ff],
+	[0x2f800, 0x2fa1f],
+];
+
+function nfcComposingSeconds(): Set<number> {
+	const seconds = new Set<number>();
+	for (let point = 0; point <= 0x10ffff; point++) {
+		if (point >= 0xd800 && point <= 0xdfff) continue;
+		const parts = [...String.fromCodePoint(point).normalize("NFD")];
+		for (let i = 1; i < parts.length; i++) seconds.add(parts[i]!.codePointAt(0)!);
+	}
+	return seconds;
+}
+
+function urlLetterFile(): string {
+	const seconds = nfcComposingSeconds();
+	const ranges: [number, number][] = [];
+	const lowered: [number, number][] = [];
+	for (let point = 0x80; point <= 0x10ffff; point++) {
+		if (point >= 0xd800 && point <= 0xdfff) continue;
+		if (URL_MAPPED_BLOCKS.some(([start, end]) => point >= start && point <= end)) continue;
+		if (seconds.has(point)) continue;
+		const text = String.fromCodePoint(point);
+		const lower = text.toLowerCase();
+		if ([...lower].length !== 1 || !/^[\p{Ll}\p{Lo}\p{Nd}]$/u.test(lower)) continue;
+		let hostname: string;
+		try {
+			hostname = new URL(`http://${text}/`).hostname;
+		} catch {
+			continue;
+		}
+		const kept = lower.codePointAt(0)! < 0x80 ? hostname === lower : hostname.startsWith("xn--") && domainToUnicode(hostname) === lower;
+		if (!kept) continue;
+		const last = ranges.at(-1);
+		if (last !== undefined && last[1] === point - 1) last[1] = point;
+		else ranges.push([point, point]);
+		if (lower !== text) lowered.push([point, lower.codePointAt(0)!]);
+	}
+	return render({ ranges, lowered });
+}
+
+export function urlFixtureFiles(): Record<string, string> {
+	const names = new Set<string>();
+	for (const spec of URL_SPECS) {
+		if (names.has(spec.name)) throw new Error(`url: duplicate row name ${spec.name}`);
+		names.add(spec.name);
+	}
+	return {
+		"wire/url/urls.json": render({ rows: URL_SPECS.map(urlRow) }),
+		"wire/url/ranges.json": urlRangeFile(),
+		"wire/url/letters.json": urlLetterFile(),
+	};
+}
+
+export const wirePwExtArea: FixtureArea = { name: "wire-pw-ext", dirs: ["wire/pw-ext"], files: () => pwExtFixtureFiles() };
+
+export const wireRelayArea: FixtureArea = { name: "wire-relay", dirs: ["wire/relay"], files: () => relayFixtureFiles() };
+
+export const wireUrlArea: FixtureArea = { name: "wire-url", dirs: ["wire/url"], files: () => urlFixtureFiles() };

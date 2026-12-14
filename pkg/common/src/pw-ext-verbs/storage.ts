@@ -1,16 +1,18 @@
 import { fail, requireRecord, requireString } from "../assert";
 import { PW_EXT_MAX_KEY_CHARS, PW_EXT_MAX_VALUE_BYTES, type PwExtResponse, requireTabId } from "../pw-ext-limits";
+import data from "../../data/pw-ext-verbs.json" with { type: "json" };
 
-export const VERBS = [
-	"localstorage-set",
-	"localstorage-delete",
-	"localstorage-clear",
-	"sessionstorage-set",
-	"sessionstorage-delete",
-	"sessionstorage-clear",
-] as const;
+export type StorageVerb =
+	| "localstorage-set"
+	| "localstorage-delete"
+	| "localstorage-clear"
+	| "sessionstorage-set"
+	| "sessionstorage-delete"
+	| "sessionstorage-clear";
 
-export type StorageVerb = (typeof VERBS)[number];
+export const VERBS = data.storage.verbs as readonly StorageVerb[];
+
+const ALLOWED_KEYS: Readonly<Record<string, readonly string[]>> = data.storage.allowedKeys;
 export type StorageArea = "local" | "session";
 export type StorageAction = "set" | "delete" | "clear";
 
@@ -41,7 +43,7 @@ export function validate(value: unknown): StorageRequest {
 	const verb = value.verb as StorageVerb;
 	const action = storageActionOf(verb);
 	for (const name of Object.keys(value))
-		if (name !== "verb" && name !== "tabId" && name !== "key" && name !== "value")
+		if (!(ALLOWED_KEYS[verb] ?? []).includes(name))
 			fail(`${path}.${name} is not used by "${verb}"`);
 	if (value.tabId !== undefined) requireTabId(value.tabId, path);
 	if (action === "clear") {

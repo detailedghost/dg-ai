@@ -1,0 +1,535 @@
+{
+	"rows": [
+		{
+			"name": "step-check",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"check\",\"target\":\"#agree\"}",
+			"valid": true,
+			"result": "Ticking a box"
+		},
+		{
+			"name": "step-uncheck",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"uncheck\",\"target\":\"getByTitle(\\\"Newsletter\\\")\"}",
+			"valid": true,
+			"result": "Clearing Newsletter"
+		},
+		{
+			"name": "step-type",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"type\",\"text\":\"never shown\",\"target\":\"getByLabel(\\\"  Email​ address \\\")\"}",
+			"valid": true,
+			"result": "Typing in Email address"
+		},
+		{
+			"name": "step-keydown",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"keydown\"}",
+			"valid": true,
+			"result": "Pressing a key"
+		},
+		{
+			"name": "step-keyup",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"keyup\"}",
+			"valid": true,
+			"result": "Releasing a key"
+		},
+		{
+			"name": "step-go-back",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"go-back\"}",
+			"valid": true,
+			"result": "Going back"
+		},
+		{
+			"name": "step-go-forward",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"go-forward\"}",
+			"valid": true,
+			"result": "Going forward"
+		},
+		{
+			"name": "step-reload",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"reload\"}",
+			"valid": true,
+			"result": "Reloading the page"
+		},
+		{
+			"name": "step-eval",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"eval\"}",
+			"valid": true,
+			"result": "Running a page check"
+		},
+		{
+			"name": "step-tab-select",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"tab-select\"}",
+			"valid": true,
+			"result": "Switching tab"
+		},
+		{
+			"name": "step-resize",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"resize\"}",
+			"valid": true,
+			"result": "Resizing the window"
+		},
+		{
+			"name": "step-hover",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"hover\",\"target\":\"getByText('Save draft')\"}",
+			"valid": true,
+			"result": "Hovering over Save draft"
+		},
+		{
+			"name": "step-dblclick",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"dblclick\",\"trusted\":true,\"at\":[1,2]}",
+			"valid": true,
+			"result": "Double-clicking a point"
+		},
+		{
+			"name": "step-drag",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"drag\"}",
+			"valid": true,
+			"result": "Dragging an element"
+		},
+		{
+			"name": "step-mousedown",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"mousedown\"}",
+			"valid": true,
+			"result": "Pressing the mouse button"
+		},
+		{
+			"name": "step-mouseup",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"mouseup\"}",
+			"valid": true,
+			"result": "Releasing the mouse button"
+		},
+		{
+			"name": "step-mousemove",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"mousemove\"}",
+			"valid": true,
+			"result": "Moving the pointer"
+		},
+		{
+			"name": "step-mousewheel",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"mousewheel\"}",
+			"valid": true,
+			"result": "Scrolling"
+		},
+		{
+			"name": "step-localstorage-set",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"localstorage-set\"}",
+			"valid": true,
+			"result": "Writing page storage"
+		},
+		{
+			"name": "step-localstorage-delete",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"localstorage-delete\"}",
+			"valid": true,
+			"result": "Writing page storage"
+		},
+		{
+			"name": "step-localstorage-clear",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"localstorage-clear\"}",
+			"valid": true,
+			"result": "Clearing page storage"
+		},
+		{
+			"name": "step-sessionstorage-set",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"sessionstorage-set\"}",
+			"valid": true,
+			"result": "Writing page storage"
+		},
+		{
+			"name": "step-sessionstorage-delete",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"sessionstorage-delete\"}",
+			"valid": true,
+			"result": "Writing page storage"
+		},
+		{
+			"name": "step-sessionstorage-clear",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"sessionstorage-clear\"}",
+			"valid": true,
+			"result": "Clearing page storage"
+		},
+		{
+			"name": "step-current",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"current\"}",
+			"valid": true,
+			"result": "Reading the page address"
+		},
+		{
+			"name": "step-snapshot",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"snapshot\"}",
+			"valid": true,
+			"result": "Reading the page"
+		},
+		{
+			"name": "step-screenshot",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"screenshot\"}",
+			"valid": true,
+			"result": "Taking a screenshot"
+		},
+		{
+			"name": "step-selection",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"selection\"}",
+			"valid": true,
+			"result": "Reading the selection"
+		},
+		{
+			"name": "step-console",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"console\"}",
+			"valid": true,
+			"result": "Reading the console"
+		},
+		{
+			"name": "step-tools",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"tools\"}",
+			"valid": true,
+			"result": "Listing page tools"
+		},
+		{
+			"name": "step-tabs",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"tabs\"}",
+			"valid": true,
+			"result": "Listing tabs"
+		},
+		{
+			"name": "step-count",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"count\"}",
+			"valid": true,
+			"result": "Counting elements"
+		},
+		{
+			"name": "step-network",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"network\"}",
+			"valid": true,
+			"result": "Reading network activity"
+		},
+		{
+			"name": "step-storage",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"storage\"}",
+			"valid": true,
+			"result": "Reading page storage"
+		},
+		{
+			"name": "step-press",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"press\"}",
+			"valid": true,
+			"result": "Pressing a key"
+		},
+		{
+			"name": "step-upload",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"upload\"}",
+			"valid": true,
+			"result": "Uploading a file"
+		},
+		{
+			"name": "step-call",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"call\"}",
+			"valid": true,
+			"result": "Calling a page tool"
+		},
+		{
+			"name": "step-select",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"select\"}",
+			"valid": true,
+			"result": "Switching tab"
+		},
+		{
+			"name": "step-unmask",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"unmask\"}",
+			"valid": true,
+			"result": "Showing hidden values"
+		},
+		{
+			"name": "step-dialog",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"dialog\"}",
+			"valid": true,
+			"result": "Answering a dialog"
+		},
+		{
+			"name": "step-fetch",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"fetch\"}",
+			"valid": true,
+			"result": "Fetching data from the page"
+		},
+		{
+			"name": "step-credential",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"credential\"}",
+			"valid": true,
+			"result": "Saving a credential"
+		},
+		{
+			"name": "step-trusted",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"trusted\"}",
+			"valid": true,
+			"result": "Turning on real input"
+		},
+		{
+			"name": "step-pick",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"pick\"}",
+			"valid": true,
+			"result": "Choosing an option"
+		},
+		{
+			"name": "step-webmcp-tools",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"webmcp-tools\"}",
+			"valid": true,
+			"result": "Listing page tools"
+		},
+		{
+			"name": "step-webmcp-call",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"webmcp-call\"}",
+			"valid": true,
+			"result": "Calling a page tool"
+		},
+		{
+			"name": "step-open-host",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"open\",\"url\":\"https://Example.org:8443/a\"}",
+			"valid": true,
+			"result": "Opening example.org:8443"
+		},
+		{
+			"name": "step-open-default-port",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"open\",\"url\":\"http://example.org:80/a\"}",
+			"valid": true,
+			"result": "Opening example.org"
+		},
+		{
+			"name": "step-new-no-url",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"new\"}",
+			"valid": true,
+			"result": "Opening a page"
+		},
+		{
+			"name": "step-new-host",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"new\",\"url\":\"https://bücher.example/\"}",
+			"valid": true,
+			"result": "Opening xn--bcher-kva.example"
+		},
+		{
+			"name": "step-close",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"close\",\"tabId\":1}",
+			"valid": true,
+			"result": "Closing a tab"
+		},
+		{
+			"name": "step-close-group",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"close\",\"group\":true}",
+			"valid": true,
+			"result": "Closing the tab group"
+		},
+		{
+			"name": "step-click-label",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"getByAltText( 'Logo' )\"}",
+			"valid": true,
+			"result": "Clicking Logo"
+		},
+		{
+			"name": "step-click-at",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"click\",\"trusted\":true,\"at\":[3,4]}",
+			"valid": true,
+			"result": "Clicking a point"
+		},
+		{
+			"name": "step-click-plain-target",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"#submit\"}",
+			"valid": true,
+			"result": "Clicking an element"
+		},
+		{
+			"name": "step-click-unclosed-quote",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"getByText('Save\"}",
+			"valid": true,
+			"result": "Clicking an element"
+		},
+		{
+			"name": "step-click-feff-label",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"getByText('﻿﻿')\"}",
+			"valid": true,
+			"result": "Clicking an element"
+		},
+		{
+			"name": "step-fill-label",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"fill\",\"target\":\"getByPlaceholder(\\\"Search\\nthe\\tsite\\\")\",\"value\":\"never shown\"}",
+			"valid": true,
+			"result": "Filling Searchthesite"
+		},
+		{
+			"name": "step-click-long-label",
+			"exports": [
+				"pw-ext-step/pwExtStep"
+			],
+			"input": "{\"verb\":\"click\",\"target\":\"getByText('Long label Long label Long label Long label Long label Long label Long label Long label Long label Long label ')\"}",
+			"valid": true,
+			"result": "Clicking Long label Long label Long label Long label Long label Long label Long…"
+		}
+	]
+}

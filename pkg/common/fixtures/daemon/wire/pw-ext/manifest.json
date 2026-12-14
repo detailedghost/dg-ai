@@ -1,0 +1,411 @@
+{
+	"modules": {
+		"pw-ext-format": {
+			"PW_EXT_DEFAULT_TIMEOUT_MS": {
+				"mark": "constant",
+				"value": 120000
+			},
+			"PW_EXT_FETCH_MAX_BODY_BYTES": {
+				"mark": "constant",
+				"value": 16384
+			},
+			"PW_EXT_FETCH_MAX_HEADERS": {
+				"mark": "constant",
+				"value": 20
+			},
+			"PW_EXT_MAX_CALL_ARGS_BYTES": {
+				"mark": "constant",
+				"value": 16384
+			},
+			"PW_EXT_MAX_IMAGE_CHARS": {
+				"mark": "constant",
+				"value": 600000
+			},
+			"PW_EXT_MAX_KEY_CHARS": {
+				"mark": "constant",
+				"value": 512
+			},
+			"PW_EXT_MAX_PATH_CHARS": {
+				"mark": "constant",
+				"value": 256
+			},
+			"PW_EXT_MAX_STEP_CHARS": {
+				"mark": "constant",
+				"value": 80
+			},
+			"PW_EXT_MAX_TAB_ID": {
+				"mark": "constant",
+				"value": 2147483647
+			},
+			"PW_EXT_MAX_TARGET_BYTES": {
+				"mark": "constant",
+				"value": 512
+			},
+			"PW_EXT_MAX_TEXT_CHARS": {
+				"mark": "constant",
+				"value": 100000
+			},
+			"PW_EXT_MAX_TIMEOUT_MS": {
+				"mark": "constant",
+				"value": 300000
+			},
+			"PW_EXT_MAX_TOOLS": {
+				"mark": "constant",
+				"value": 100
+			},
+			"PW_EXT_MAX_TOOL_NAME_CHARS": {
+				"mark": "constant",
+				"value": 128
+			},
+			"PW_EXT_MAX_UPLOAD_BYTES": {
+				"mark": "constant",
+				"value": 26214400
+			},
+			"PW_EXT_MAX_URL_CHARS": {
+				"mark": "constant",
+				"value": 2048
+			},
+			"PW_EXT_MAX_VALUE_BYTES": {
+				"mark": "constant",
+				"value": 4096
+			},
+			"PW_EXT_MIN_EXTENSION_VERSION": {
+				"mark": "constant",
+				"value": [
+					8,
+					0,
+					0
+				]
+			},
+			"PW_EXT_MIN_SECRET_CHARS": {
+				"mark": "constant",
+				"value": 4
+			},
+			"PW_EXT_NO_TAB_ERROR": {
+				"mark": "not-ported",
+				"reason": "the CLI prints this text; the daemon never sends it"
+			},
+			"PW_EXT_READ_VERBS": {
+				"mark": "not-ported",
+				"reason": "the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"
+			},
+			"PW_EXT_STEP_EXTENSION_VERSION": {
+				"mark": "constant",
+				"value": [
+					9,
+					12,
+					0
+				]
+			},
+			"PW_EXT_UNMASK_DEFAULT_MINUTES": {
+				"mark": "constant",
+				"value": 15
+			},
+			"PW_EXT_UNMASK_MAX_MINUTES": {
+				"mark": "constant",
+				"value": 60
+			},
+			"PW_EXT_WEBMCP_VERBS": {
+				"mark": "not-ported",
+				"reason": "the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"
+			},
+			"PW_EXT_WIRE": {
+				"mark": "validator"
+			},
+			"PW_EXT_WRITE_VERBS": {
+				"mark": "not-ported",
+				"reason": "the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"
+			},
+			"isPwExtCliResult": {
+				"mark": "not-ported",
+				"reason": "the CLI matches its own result frame; the daemon writes the result"
+			},
+			"isPwExtModuleVerb": {
+				"mark": "validator"
+			},
+			"isPwExtSecretTooShort": {
+				"mark": "validator"
+			},
+			"isPwExtWebUrl": {
+				"mark": "validator"
+			},
+			"pwExtStep": {
+				"mark": "not-ported",
+				"reason": "re-export of pw-ext-step/pwExtStep; that module holds the rows"
+			},
+			"requireTabId": {
+				"mark": "not-ported",
+				"reason": "re-export of pw-ext-limits/requireTabId; that module holds the mark"
+			},
+			"validatePwExtCliCancel": {
+				"mark": "validator"
+			},
+			"validatePwExtCliRequest": {
+				"mark": "validator"
+			},
+			"validatePwExtRequest": {
+				"mark": "validator"
+			},
+			"validatePwExtRequestId": {
+				"mark": "validator"
+			},
+			"validatePwExtResponse": {
+				"mark": "validator"
+			},
+			"validatePwExtTimeout": {
+				"mark": "validator"
+			}
+		},
+		"pw-ext-step": {
+			"PW_EXT_MAX_STEP_CHARS": {
+				"mark": "constant",
+				"value": 80
+			},
+			"pwExtStep": {
+				"mark": "validator"
+			}
+		},
+		"pw-ext-network": {
+			"PW_EXT_NETWORK_DEFAULT_LIMIT": {
+				"mark": "constant",
+				"value": 50
+			},
+			"PW_EXT_NETWORK_MAX_BODY_CHARS": {
+				"mark": "constant",
+				"value": 8000
+			},
+			"PW_EXT_NETWORK_MAX_ENTRIES": {
+				"mark": "constant",
+				"value": 100
+			},
+			"PW_EXT_NETWORK_MAX_FILTER_CHARS": {
+				"mark": "constant",
+				"value": 200
+			},
+			"PW_EXT_NETWORK_MAX_HEADERS": {
+				"mark": "constant",
+				"value": 40
+			},
+			"PW_EXT_NETWORK_MAX_HEADER_VALUE_CHARS": {
+				"mark": "constant",
+				"value": 512
+			},
+			"PW_EXT_NETWORK_MAX_LIMIT": {
+				"mark": "constant",
+				"value": 200
+			},
+			"PW_EXT_NETWORK_MAX_SHAPE_DEPTH": {
+				"mark": "constant",
+				"value": 8
+			},
+			"PW_EXT_NETWORK_MAX_SHAPE_KEYS": {
+				"mark": "constant",
+				"value": 40
+			},
+			"PW_EXT_NETWORK_MAX_SHAPE_NODES": {
+				"mark": "constant",
+				"value": 400
+			},
+			"PW_EXT_NETWORK_MAX_URL_CHARS": {
+				"mark": "constant",
+				"value": 4096
+			},
+			"PW_EXT_STORAGE_MAX_KEYS": {
+				"mark": "constant",
+				"value": 200
+			},
+			"formatNetwork": {
+				"mark": "not-ported",
+				"reason": "the extension formats network output; the daemon forwards the response text"
+			},
+			"formatStorage": {
+				"mark": "not-ported",
+				"reason": "the extension formats storage output; the daemon forwards the response text"
+			},
+			"isSensitiveHeader": {
+				"mark": "not-ported",
+				"reason": "the extension masks header values before the response leaves the page"
+			},
+			"looksLikeOpaqueId": {
+				"mark": "not-ported",
+				"reason": "the extension shapes network URLs before the response leaves the page"
+			},
+			"looksLikeToken": {
+				"mark": "not-ported",
+				"reason": "the extension masks storage values before the response leaves the page"
+			},
+			"maskCredentialFields": {
+				"mark": "not-ported",
+				"reason": "the extension masks network bodies before the response leaves the page"
+			},
+			"maskStorageValue": {
+				"mark": "not-ported",
+				"reason": "the extension masks storage values before the response leaves the page"
+			},
+			"networkUrlShape": {
+				"mark": "not-ported",
+				"reason": "the extension shapes network URLs before the response leaves the page"
+			},
+			"renderNetworkShape": {
+				"mark": "not-ported",
+				"reason": "the extension formats network output; the daemon forwards the response text"
+			},
+			"shownContentType": {
+				"mark": "not-ported",
+				"reason": "the extension formats network output; the daemon forwards the response text"
+			},
+			"validateNetworkEntries": {
+				"mark": "not-ported",
+				"reason": "the extension validates its own network buffer"
+			},
+			"validateStorageResult": {
+				"mark": "not-ported",
+				"reason": "the extension validates its own storage read"
+			}
+		},
+		"pw-ext-limits": {
+			"PW_EXT_MAX_KEY_CHARS": {
+				"mark": "constant",
+				"value": 512
+			},
+			"PW_EXT_MAX_TAB_ID": {
+				"mark": "constant",
+				"value": 2147483647
+			},
+			"PW_EXT_MAX_TARGET_BYTES": {
+				"mark": "constant",
+				"value": 512
+			},
+			"PW_EXT_MAX_VALUE_BYTES": {
+				"mark": "constant",
+				"value": 4096
+			},
+			"requireTabId": {
+				"mark": "validator"
+			}
+		},
+		"keyboard-keys": {
+			"KEY_MODIFIERS": {
+				"mark": "constant",
+				"value": [
+					"Shift",
+					"Control",
+					"Alt",
+					"Meta",
+					"ControlOrMeta"
+				]
+			},
+			"normalizeKey": {
+				"mark": "not-ported",
+				"reason": "ported as KeyboardKeys.NormalizeKey; a total function with no rejected input, so the keys rows hold its results"
+			},
+			"parseKeyChord": {
+				"mark": "validator"
+			}
+		},
+		"webmcp-format": {
+			"BUILT_IN_SCRIPTS": {
+				"mark": "not-ported",
+				"reason": "the extension owns the Web MCP script registry"
+			},
+			"DG_TOOL_NAME": {
+				"mark": "validator"
+			},
+			"WEBMCP_MAX_MATCHES": {
+				"mark": "constant",
+				"value": 10
+			},
+			"WEBMCP_MAX_SCRIPTS": {
+				"mark": "constant",
+				"value": 20
+			},
+			"WEBMCP_ORIGIN_MAX_CHARS": {
+				"mark": "constant",
+				"value": 2048
+			},
+			"WEBMCP_SCRIPT_MAX_BYTES": {
+				"mark": "constant",
+				"value": 262144
+			},
+			"WEBMCP_SCRIPT_SOURCES": {
+				"mark": "not-ported",
+				"reason": "the extension owns the Web MCP script registry"
+			},
+			"WEBMCP_TOOL_AREAS": {
+				"mark": "not-ported",
+				"reason": "the extension asks for Web MCP approvals"
+			},
+			"WEBMCP_TOOL_CLASSES": {
+				"mark": "not-ported",
+				"reason": "the extension asks for Web MCP approvals"
+			},
+			"approvalAreaOf": {
+				"mark": "not-ported",
+				"reason": "the extension asks for Web MCP approvals"
+			},
+			"approvalClassOf": {
+				"mark": "not-ported",
+				"reason": "the extension asks for Web MCP approvals"
+			},
+			"isDgToolName": {
+				"mark": "validator"
+			},
+			"mailboxToolAllowed": {
+				"mark": "not-ported",
+				"reason": "the extension gates the mailbox tools"
+			},
+			"matchesCoverOrigin": {
+				"mark": "not-ported",
+				"reason": "the extension matches script origins"
+			},
+			"validateWebMcpScriptRecord": {
+				"mark": "not-ported",
+				"reason": "the extension validates its own script records"
+			}
+		},
+		"phi-sites": {
+			"PHI_SITES_MAX": {
+				"mark": "constant",
+				"value": 256
+			},
+			"isPhiSite": {
+				"mark": "not-ported",
+				"reason": "the extension matches pages against the site keys; the daemon has no caller"
+			},
+			"isSiteKey": {
+				"mark": "validator"
+			}
+		},
+		"relay-features": {
+			"INBOX_RELAY": {
+				"mark": "owned-by-slice-12",
+				"reason": "the inbox relay entry is ported with the inbox wire"
+			},
+			"PROTO_RELAY": {
+				"mark": "owned-by-slice-12",
+				"reason": "the proto relay entry is ported with the proto wire"
+			},
+			"PW_EXT_RELAY": {
+				"mark": "validator"
+			},
+			"RELAY_FEATURES": {
+				"mark": "owned-by-slice-12",
+				"reason": "the table gains the inbox and proto entries in the proto and inbox slice"
+			}
+		},
+		"relay-format": {
+			"defineRelayFeature": {
+				"mark": "not-ported",
+				"reason": "a TS typing helper; RelayFeatures holds the feature table as data"
+			},
+			"relayFrameTypes": {
+				"mark": "not-ported",
+				"reason": "ported as the hand switch RelayWire.IsRelayType and RelayWire.IsInbound"
+			},
+			"relayValidators": {
+				"mark": "not-ported",
+				"reason": "ported as the hand switch RelayWire.Validate"
+			}
+		}
+	}
+}

@@ -1,13 +1,14 @@
 import { fail, requireRecord, requireString } from "../assert";
 import { PW_EXT_MAX_TARGET_BYTES, requireTabId } from "../pw-ext-limits";
+import data from "../../data/pw-ext-verbs.json" with { type: "json" };
 
-export const VERBS = ["hover", "dblclick", "drag", "mousedown", "mouseup", "mousemove", "mousewheel"] as const;
-export type PointerVerb = (typeof VERBS)[number];
+export type PointerVerb = "hover" | "dblclick" | "drag" | "mousedown" | "mouseup" | "mousemove" | "mousewheel";
+export const VERBS = data.pointer.verbs as readonly PointerVerb[];
 
-export const POINTER_BUTTONS = ["left", "middle", "right"] as const;
-export type PointerButton = (typeof POINTER_BUTTONS)[number];
+export type PointerButton = "left" | "middle" | "right";
+export const POINTER_BUTTONS = data.pointer.constants.POINTER_BUTTONS as readonly PointerButton[];
 
-export const POINTER_MAX_COORD = 100_000;
+export const POINTER_MAX_COORD: number = data.pointer.constants.POINTER_MAX_COORD;
 
 type Base = { tabId?: number };
 type Trusted = { trusted?: true };
@@ -20,15 +21,7 @@ export type PointerRequest =
 
 export type PointerResult = { detail: string } | { error: string };
 
-const KEYS: Record<PointerVerb, readonly string[]> = {
-	hover: ["verb", "tabId", "target", "trusted", "at"],
-	dblclick: ["verb", "tabId", "target", "trusted", "at"],
-	drag: ["verb", "tabId", "target", "to"],
-	mousemove: ["verb", "tabId", "x", "y"],
-	mousedown: ["verb", "tabId", "button"],
-	mouseup: ["verb", "tabId", "button"],
-	mousewheel: ["verb", "tabId", "dx", "dy", "target", "trusted", "at"],
-};
+const KEYS: Readonly<Record<string, readonly string[]>> = data.pointer.allowedKeys;
 
 function requireTarget(value: unknown, path: string): void {
 	requireString(value, path, { nonEmpty: true });
@@ -55,7 +48,7 @@ export function validate(request: unknown): PointerRequest {
 	requireRecord(request, "request");
 	const verb = request.verb;
 	if (!(VERBS as readonly unknown[]).includes(verb)) fail(`request.verb must be one of ${VERBS.join(", ")}`);
-	const allowed = KEYS[verb as PointerVerb];
+	const allowed = KEYS[verb as PointerVerb] ?? [];
 	for (const key of Object.keys(request)) if (!allowed.includes(key)) fail(`request.${key} is not used by ${String(verb)}`);
 	if (request.tabId !== undefined) requireTabId(request.tabId, "request");
 	if (request.trusted !== undefined && request.trusted !== true) fail("request.trusted must be true when set");
