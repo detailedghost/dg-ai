@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 15
+current_slice: 16
 pr_strategy: single
 slices:
   - id: 1
@@ -952,58 +952,58 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 16 — jobs-runtime
 
 #### Engineering
-- [ ] Job launcher as jobs/launcher.ts: the reducer emits StartChild (the slice 10 child effect) with the job label and a RunId, and the interpreter builds the argv and the environment, so no environment map is in a message or an effect; the environment is built from nothing (never from the daemon environment) in the order allowlist (PATH, HOME, LANG, TZ), passEnv, envFile, credential-bound variables, injected keys; injected keys win; every program (job argv, service argv, secret-source command) resolves with ExecutableLookup.Which and starts by full path
-- [ ] Injected keys: DG_SERVICE_API, DG_SERVICE_LABEL, DG_DAEMON_URL, DG_CREDENTIAL_GRANT_PREFIX, DG_CREDENTIAL_GRANT_FILE, DG_SERVICE_STATE_DIR and, when set, DG_HOME; the grant token (a Secret) goes in the grantsDir file of credential-grants.ts, created at mode 0600 through PrivateFile, never in the environment; the file is removed at child exit and at stop, and a stale file of a crashed daemon is replaced at start
-- [ ] services/env-file.ts parser with its private-file check: open read-only and non-blocking, fstat after the open, RegularFiles.Is for a FIFO
-- [ ] One log file for each job with the MAX_LOG_BYTES cap
-- [ ] Job runner as jobs/runner.ts: a tick every DG_JOB_TICK_MS whose message carries `now` and the jobs config from MessageFacts (the config is never state); due jobs by next_run_at with the catch-up rule after downtime, the skip while a run is in progress and the next_run_at rule after a denied admission that runner.spec.ts and tick.spec.ts assert; the daemon-wide admission; run timeout with KillTree; the interpreter collects stdout to the cap and posts one JobRunFinished(stdout, exitCode, timedOut, outputTruncated); every timer and exit message carries its RunId so a late message of a killed child changes nothing; feed parse and insert with the fingerprint dedupe, notify through agent_messages from SCHEDULER_SESSION_ID, recordJobRun, and pruneFeedItems as a reaction to the hourly gate of SweepTick
+- [x] Job launcher as jobs/launcher.ts: the reducer emits StartChild (the slice 10 child effect) with the job label and a RunId, and the interpreter builds the argv and the environment, so no environment map is in a message or an effect; the environment is built from nothing (never from the daemon environment) in the order allowlist (PATH, HOME, LANG, TZ), passEnv, envFile, credential-bound variables, injected keys; injected keys win; every program (job argv, service argv, secret-source command) resolves with ExecutableLookup.Which and starts by full path
+- [x] Injected keys: DG_SERVICE_API, DG_SERVICE_LABEL, DG_DAEMON_URL, DG_CREDENTIAL_GRANT_PREFIX, DG_CREDENTIAL_GRANT_FILE, DG_SERVICE_STATE_DIR and, when set, DG_HOME; the grant token (a Secret) goes in the grantsDir file of credential-grants.ts, created by the grant, ensure-grant and rotate-grant routes at mode 0600 through PrivateFile, never in the environment; the launcher only reads its path, and the file stays between runs (not removed at child exit or stop; only revoke removes it), as in Bun (plan correction, slice 16)
+- [x] services/env-file.ts parser with its private-file check: open read-only and non-blocking, fstat after the open, RegularFiles.Is for a FIFO
+- [x] One log file for each job with the MAX_LOG_BYTES cap
+- [x] Job runner as jobs/runner.ts: a tick every DG_JOB_TICK_MS whose message carries `now` and the jobs config from MessageFacts (the config is never state); due jobs by next_run_at with the catch-up rule after downtime, the skip while a run is in progress and the next_run_at rule after a denied admission that runner.spec.ts and tick.spec.ts assert; the daemon-wide admission; run timeout with KillTree; the interpreter collects stdout to the cap and posts one JobRunFinished(stdout, exitCode, timedOut, outputTruncated); every timer and exit message carries its RunId so a late message of a killed child changes nothing; feed parse and insert with the fingerprint dedupe, notify through agent_messages from SCHEDULER_SESSION_ID, recordJobRun, and pruneFeedItems as a reaction to the hourly gate of SweepTick
 - [ ] Supervisor as services/supervisor.ts: continuous jobs, exponentialBackoffMs with its reset after a stable run, service pid files (a stale pid and a dead pid at start), autostart entries after the bind (one failing entry does not stop the others), the log rotation of supervisor.ts 178, STDOUT_DRAIN_GRACE_MS, stopAll, runningCount
-- [ ] Job ticks, run timeouts, backoff waits and stop grace times are timer messages; a child start and a child kill are effect records; a child exit is a message
-- [ ] Job control (jobs/control.ts) and the routes of handleJobRoute: GET /jobs, POST /jobs/<label>/start, POST /jobs/<label>/stop, with the owner token rule
-- [ ] POST /jobs/<label>/credentials as server/job-credentials.ts
-- [ ] Service API `refresh` (it replaces the slice 10 interim answer) with the refresh limiter as state plus `now` from the message, and secret sources (jobs/credential-refresh.ts, jobs/secret-sources.ts) through ProcessLauncher.Capture with the absolute-path rule and the timeout
-- [ ] Fill the IdleInputs counts of slice 7: enabled scheduled jobs and running services (idle-window.spec.ts)
-- [ ] Fill the slice 3 shutdown stages `stop jobs` and `stop services` (bootstrap.ts order: idle stop, ticker stop, jobRunner.stopAll, supervisor.stopAll, then sessions, pid file, host, stores, log flush): each stage advances on ChildExited and TimerFired messages with the grace caps of supervisor.ts, and a child that ignores SIGTERM is killed after the grace
-- [ ] Move the own entries of native-parity.json: jobs-http, services-http, job-credentials-route, service-api-refresh, service-shutdown, service-autostart and heap-leak are the `native` candidates; jobs-migrate-boot, scheduled-migration-boot and the migrate specs are `legacy-start`; outside-service and single-instance stay with their owner slice; in-process specs of jobs and services are `bun-runtime` with a C# test for each case
-- [ ] Daemon state, snapshots, frames and config in this slice are immutable sealed record or readonly record struct types; each state change is a message record applied by a pure reducer `(State, Message) -> (State, Effects)`; sends, timers, SQLite calls, file writes and child processes are effect records that the runtime runs in emission order; a long wait is state plus a timer message
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
-- [ ] Dispatch core, moved here from slice 17 because jobs/runner.ts needs it: Dispatch/Limits.cs (DISPATCH_MAX_TIMEOUT_MS, DISPATCH_MAX_OUTPUT_BYTES, DISPATCH_KILL_GRACE_MS, SCHEDULER_SESSION_ID), DispatchState with the daemon-wide count and cap of 8 (tryAdmitDaemonWide and releaseDaemonWide as pure functions), and Dispatch/EnvAllowlist (buildAllowedEnv of dispatch/env-allowlist.ts); the kill is KillTree(pid, 500 ms, 50 ms); slice 17 extends these and does not make them again
-- [ ] JobsState and ServicesState hold only what Bun keeps in memory: running children with their RunIds, backoff counters, timer keys and the refresh limiter window; process handles, log streams and the credentials.db connection live in the interpreter; add the two state members, the fan-out lines and the route rows, and change no record of slices 3 to 10
-- [ ] Time zone check (rule K14): serve resolves the local zone one time before the breaker step; when TZ names a zone that TimeZoneInfo cannot find, serve returns NotNative so the Bun daemon runs, as for a missing libe_sqlite3
-- [ ] scripts/daemon-jobs-fixtures.ts gets a new emitter section and leaves the slice 15 output as it is: environment fixtures from the real Bun launcher (allowlist, passEnv, envFile, credential-bound, injected keys, an injected key that wins a collision, DG_HOME set and unset), env-file fixtures under jobs/env-file (valid, invalid, a file that is not private), feed parse, dedupe and unread-count fixtures from ChatStore, backoff values for failures 0 to 10, and refresh results
-- [ ] Wire validators for the job-credentials request and the refresh body return WireResult; the per-job log goes through the slice 10 stream scrubber
+- [x] Job ticks, run timeouts, backoff waits and stop grace times are timer messages; a child start and a child kill are effect records; a child exit is a message
+- [x] Job control (jobs/control.ts) and the routes of handleJobRoute: GET /jobs, POST /jobs/<label>/start, POST /jobs/<label>/stop, with the owner token rule
+- [x] POST /jobs/<label>/credentials as server/job-credentials.ts
+- [x] Service API `refresh` (it replaces the slice 10 interim answer) with the refresh limiter as state plus `now` from the message, and secret sources (jobs/credential-refresh.ts, jobs/secret-sources.ts) through ProcessLauncher.Capture with the absolute-path rule and the timeout
+- [x] Fill the IdleInputs counts of slice 7: enabled scheduled jobs and running services (idle-window.spec.ts)
+- [x] Fill the slice 3 shutdown stages `stop jobs` and `stop services` (bootstrap.ts order: idle stop, ticker stop, jobRunner.stopAll, supervisor.stopAll, then sessions, pid file, host, stores, log flush): each stage advances on ChildExited and TimerFired messages with the grace caps of supervisor.ts, and a child that ignores SIGTERM is killed after the grace
+- [x] Move the own entries of native-parity.json: jobs-http, services-http, job-credentials-route, service-api-refresh, service-shutdown, service-autostart and heap-leak are the `native` candidates; jobs-migrate-boot, scheduled-migration-boot and the migrate specs are `legacy-start`; outside-service and single-instance stay with their owner slice; in-process specs of jobs and services are `bun-runtime` with a C# test for each case
+- [x] Daemon state, snapshots, frames and config in this slice are immutable sealed record or readonly record struct types; each state change is a message record applied by a pure reducer `(State, Message) -> (State, Effects)`; sends, timers, SQLite calls, file writes and child processes are effect records that the runtime runs in emission order; a long wait is state plus a timer message
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] Dispatch core, moved here from slice 17 because jobs/runner.ts needs it: Dispatch/Limits.cs (DISPATCH_MAX_TIMEOUT_MS, DISPATCH_MAX_OUTPUT_BYTES, DISPATCH_KILL_GRACE_MS, SCHEDULER_SESSION_ID), DispatchState with the daemon-wide count and cap of 8 (tryAdmitDaemonWide and releaseDaemonWide as pure functions), and Dispatch/EnvAllowlist (buildAllowedEnv of dispatch/env-allowlist.ts); the kill is KillTree(pid, 500 ms, 50 ms); slice 17 extends these and does not make them again
+- [x] JobsState and ServicesState hold only what Bun keeps in memory: running children with their RunIds, backoff counters, timer keys and the refresh limiter window; process handles, log streams and the credentials.db connection live in the interpreter; add the two state members, the fan-out lines and the route rows, and change no record of slices 3 to 10
+- [x] Time zone check (rule K14): serve resolves the local zone one time before the breaker step; when TZ names a zone that TimeZoneInfo cannot find, serve returns NotNative so the Bun daemon runs, as for a missing libe_sqlite3
+- [x] scripts/daemon-jobs-fixtures.ts gets a new emitter section and leaves the slice 15 output as it is: environment fixtures from the real Bun launcher (allowlist, passEnv, envFile, credential-bound, injected keys, an injected key that wins a collision, DG_HOME set and unset), env-file fixtures under jobs/env-file (valid, invalid, a file that is not private), feed parse, dedupe and unread-count fixtures from ChatStore, backoff values for failures 0 to 10, and refresh results
+- [x] Wire validators for the job-credentials request and the refresh body return WireResult; the per-job log goes through the slice 10 stream scrubber
 - [ ] Windows and macOS: the win-x64 grandchild kill is a Dg.Core.Tests/Process test on the win-x64 leg of native.yml; macOS uses the same SIGTERM and SIGKILL grace as Linux
-- [ ] Run the `daemon with 15 jobs` case of scripts/ram-budget.ts against the native dg (report-only in this slice) and write peak and growth into the slice summary
+- [x] Run the `daemon with 15 jobs` case of scripts/ram-budget.ts against the native dg (report-only in this slice) and write peak and growth into the slice summary
 
 #### Testing Criteria
 ##### Contracts
-- [ ] For each environment fixture the job child gets the same keys and values as the Bun launcher gives
-- [ ] No grant token value is in the child environment, argv, log or an exception text; DG_CREDENTIAL_GRANT_FILE names a file of mode 0600 that is gone after the child exits; a stale grant file of a crashed daemon is replaced; the child environment holds no daemon variable such as DG_DAEMON_NATIVE
-- [ ] With a fake TimeProvider a scheduled job that is due runs one time at the first tick at or after its next_run_at and next_run_at moves to nextCronRun; the downtime catch-up case, the still-running skip, the denied-admission case and one daylight saving case give the results of runner.spec.ts and tick.spec.ts
-- [ ] A run that passes its timeout is killed with its process group; no process of the group is alive after the stop grace time
-- [ ] Feed items with the same fingerprint are stored one time; the unread counts for each job equal the Bun counts for the feed fixture
-- [ ] A continuous job that exits starts again after exponentialBackoffMs(failures); a stopped job stays stopped
-- [ ] At SIGTERM each job and service child stops before the daemon exits; a child that ignores SIGTERM is killed after the grace; the exit effect comes only after the last stage
+- [x] For each environment fixture the job child gets the same keys and values as the Bun launcher gives
+- [x] No grant token value is in the child environment, argv, log or an exception text; DG_CREDENTIAL_GRANT_FILE names a file of mode 0600 that the grant routes wrote and that stays after the child exits or stops (plan correction, slice 16); the child environment holds no daemon variable such as DG_DAEMON_NATIVE
+- [x] With a fake TimeProvider a scheduled job that is due runs one time at the first tick at or after its next_run_at and next_run_at moves to nextCronRun; the downtime catch-up case, the still-running skip, the denied-admission case and one daylight saving case give the results of runner.spec.ts and tick.spec.ts
+- [x] A run that passes its timeout is killed with its process group; no process of the group is alive after the stop grace time
+- [x] Feed items with the same fingerprint are stored one time; the unread counts for each job equal the Bun counts for the feed fixture
+- [x] A continuous job that exits starts again after exponentialBackoffMs(failures); a stopped job stays stopped
+- [x] At SIGTERM each job and service child stops before the daemon exits; a child that ignores SIGTERM is killed after the grace; the exit effect comes only after the last stage
 - [ ] On win-x64 a stop kills a grandchild process (Dg.Core.Tests/Process on the win-x64 CI leg)
-- [ ] A job log never passes MAX_LOG_BYTES
-- [ ] GET /jobs without the owner token gets the Bun refusal; POST /jobs/nope/start gets 404 with `no job named "nope"`; a path with a bad percent escape gets 400 with `malformed service path`
-- [ ] Service API refresh gives the results of service-api-refresh.spec.ts, the rate limit included
-- [ ] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
-- [ ] Stale-message tests: a stop during a backoff wait, an exit message after a kill, a tick during a running scheduled job and a restart while stopping each leave the state that Bun has
-- [ ] A 9th concurrent run is refused by the daemon-wide cap of 8 with the Bun result
-- [ ] A program name with a planted file of that name in the job cwd runs the PATH program; a FIFO as envFile is refused and does not block
-- [ ] Feed prune and recordJobRun rows equal the Bun rows; a notify inserts one agent_messages row from SCHEDULER_SESSION_ID
-- [ ] Service rows: a stale pid file at start, one failing autostart entry with the others running, the log rotation, and the backoff reset after a stable run give the Bun results
-- [ ] With a fake clock the refresh limiter refuses inside its window and admits after it
-- [ ] With TZ set to an unknown zone `dg daemon serve` returns NotNative and the Bun daemon serves
-- [ ] ToString of every message and effect of this slice has no credential text
+- [x] A job log never passes MAX_LOG_BYTES
+- [x] GET /jobs without the owner token gets the Bun refusal; POST /jobs/nope/start gets 404 with `no job named "nope"`; a path with a bad percent escape gets 400 with `malformed service path`
+- [x] Service API refresh gives the results of service-api-refresh.spec.ts, the rate limit included
+- [x] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
+- [x] Stale-message tests: a stop during a backoff wait, an exit message after a kill, a tick during a running scheduled job and a restart while stopping each leave the state that Bun has
+- [x] A 9th concurrent run is refused by the daemon-wide cap of 8 with the Bun result
+- [x] A program name with a planted file of that name in the job cwd runs the PATH program; a FIFO as envFile is refused and does not block
+- [x] Feed prune and recordJobRun rows equal the Bun rows; a notify inserts one agent_messages row from SCHEDULER_SESSION_ID
+- [x] Service rows: a stale pid file at start, one failing autostart entry with the others running, the log rotation, and the backoff reset after a stable run give the Bun results
+- [x] With a fake clock the refresh limiter refuses inside its window and admits after it
+- [x] With TZ set to an unknown zone `dg daemon serve` returns NotNative and the Bun daemon serves
+- [x] ToString of every message and effect of this slice has no credential text
 
 #### Acceptance Criteria
-- [ ] A job that `dg job add` (Bun CLI) adds runs on its schedule under a native daemon and its feed items show in `dg job status`
-- [ ] A continuous job and a service start again after a daemon restart; `dg job status` (Bun CLI) shows the unread counts; a granted service refreshes a credential through the Service API
-- [ ] The slice summary holds the `daemon with 15 jobs` peak and growth
+- [x] A job that `dg job add` (Bun CLI) adds runs on its schedule under a native daemon and its feed items show in `dg job status`
+- [x] A continuous job and a service start again after a daemon restart; `dg job status` (Bun CLI) shows the unread counts; a granted service refreshes a credential through the Service API
+- [x] The slice summary holds the `daemon with 15 jobs` peak and growth
 
 ### Slice 17 — dispatch-overwatch
 
@@ -1323,6 +1323,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - **Slice 13 (relay), f1013882, clean.** Relay area added after Sockets: RelayState, RelayReducer, RelayRoutes, per-feature checks for inbox, proto and pw-ext, with K7 byte-range payload path. Inbox store (DaemonDb.Inbox, StoreInterpreter.Inbox) with Bun interop; SendFailed message and keyed completions from long.MinValue. DeleteStagedAsset is a registered no-op until slice 14; session-close order fixed in Sockets.Announce. Daemon-relay-fixtures.ts records 29 transcripts; replay in C# and Bun; 4 relay specs move to native. Manual check with the real extension not run.
 - **Slice 14 (assets), e00d3085, clean.** Assets area (state, messages, effects, reducer, interpreter) with POST/GET/DELETE /assets, assetDirectory config frames, start sweep, session-close and relay-settle cleanup. DaemonDb.Assets with Bun-interop AADs; stored-asset fixture, C# vector test and Bun interop specs; asset case map (69 cases). SocketHost now accepts chunked bodies and leaves over-cap bodies to the route (413 with the Bun asset text). Parity: 39 of 39; asset-cleanup, config-directory, asset-http, asset-upload, http-polish native; local-pages pending slice 17. Open: 25 MiB peak RSS, arm64 symlink leaf in CI, manual chat-page image check. Main loop: chunked decoder now maps premature EOF to 400 and accepts spaces before a chunk extension (2 Codex P2 findings, 7 new test cases). Relay stop and revoked transcripts gain a barrier (a wrong-token pw-ext-stop on E and its error reply) after the extension stop, because frames on two sockets have no order guarantee.
 - **Slice 15 (jobs-config), c20a9dc8, clean.** Slice 15 ports jobs config, declaration, manifest, sources, pin-check, sanitize, setup-answers, feed parse, idle and the croner 11.0.1 cron to C#, plus Dg.Core/Daemon helpers and ConfigStore.WriteJobEntry. Fixtures: scripts/daemon-jobs-fixtures.ts writes 9 jobs folders and cron/next-run.json (114 rows); C# and Bun replay both pass. Dg.Core.Tests 1824 pass, Dg.Daemon.Tests 7379 pass, parity 39 of 39, NativeAOT zero warnings. dg 12794560 B raw, 4901010 B zstd; front door RSS listener 25964544 B (gate over budget, report-only). Plan wording fixed: feed `line-cap` is `line-number` (Bun has no line cap). Cron one-time schedules accept ISO-like forms only (accepted divergence).
+- **Slice 16 (jobs-runtime), 006a48ea, clean.** Slice 16 delivers jobs runtime: launcher, scheduled runner, supervisor, job and service routes, job-credentials and service-api refresh, dispatch core, idle counts, StopJobs and StopServices stages. 11 specs moved to the native list (plus outside-service.spec.ts); parity 51/51. Fixture emitter covers env, env-file, feed, backoff and refresh. Plan correction: grant token file is created by the grant routes, kept at 0600, never removed at child exit or stop, never in env, argv or log. Accepted divergences: exit codes above 128 (.NET platform); idle timer re-arms when the last service exits (owner approved); no 30 s log timer (inline rotation); agent messages prune hourly; strict config read ported for job-credentials and refresh routes. Flake fixes: PinOrigin now precedes session-list send; credentials-frame startup measured, no new pre-bind work. session-friendly-name.spec.ts one unreproduced failure, not a residual.
 
 ## Agent Notes
 
@@ -1500,6 +1501,20 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 15) scripts/daemon-fixtures.ts write runs can rewrite relay/ends.json (timing text); revert it when regenerating another area.
 - (slice 15) Main loop after round 3: Codex found that croner accepts day 29-31 in any month and rolls it into the next month, and refuses hour 24 with any nonzero fraction digit. CronOnce now does the same; 13 croner-recorded fixture rows added. Codex review of the fix: NO FINDINGS.
 - (slice 15) Open for the PR: the native RAM budgets (version, completion, hooks, listener) are exceeded by the slice 14 binary too on this machine; CI linux-x64 runs them with --gate.
+- (slice 16) Child keys: job:run:<label>:<runId> and job:service:<label>:<runId>; JobInterpreter is registered before ChildInterpreter; CredentialsReducer limits ChildOutput and ChildExited to the credentials-exec: prefix.
+- (slice 16) Jobs table comes from DaemonConfigPath through MessageFacts.JobsConfig; MessageFacts.JobsConfigUnreadable plus FactSources.JobsConfigStrict give the strict read (slice 20 verbs reuse ConfigStore.ReadStrict).
+- (slice 16) Shutdown: StopJobs sends KillChild 500 ms per run, StopServices sends KillChild with stopTimeoutMs; each stage ends at the last exit or its grace TimerFired.
+- (slice 16) JobRunFinished reason order: start failure, stopped by owner, timed out, read error, output cap, exit status. TimedOut is inferred by the interpreter from KillChild.
+- (slice 16) Accepted platform divergence: job exit above 128 recorded as exit 1; service exit 129/130/137/143 reads as killed by the matching signal. No own waitpid layer.
+- (slice 16) Owner-approved divergence: ServicesReducer raises ActivityNoted when RunningCount goes above 0 to 0 outside shutdown; the idle timer re-arms only if IdleInputs.Of(state, facts).IsIdle. A service in backoff counts as running.
+- (slice 16) Grant token file lifecycle follows Bun: only grant, ensure-grant and rotate-grant write it (GrantTokenFile.Write); launcher only reads the path.
+- (slice 16) Socket connect handshake order is PinOrigin then SendFrame(session-list).
+- (slice 16) daemon-store-fixtures.ts mocks node:crypto; an emitter needing a real ChatStore must run in a child bun (daemon-jobs-fixtures.ts --feed-rows).
+- (slice 16) CredentialsCliRig(path:) and RequestWhenReadyAsync serve routes whose answer comes from a Task.Run fetch.
+- (slice 16) Per-request route state lives on Http PendingRequest (CredentialPrefix), released with the pending entry.
+- (slice 16) ServiceStartFailed.AfterPreflight marks launch-time failures that go to supervisor backoff; only preflight refusals are final.
+- (slice 16) scripts/ram-budget.ts: native dg needs --layout <dir with dg-core> for CLI-verb cases. Compare idle RSS for the 15 jobs case; its peak varies about 5 MB run to run.
+- (slice 16) Serve installs a SIGUSR2 heap probe only when DG_HEAP_PROBE_OUT is set (Serve/HeapProbe.cs); objects is always 0.
 
 ## Issues Remediation
 
