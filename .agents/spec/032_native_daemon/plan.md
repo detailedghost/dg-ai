@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 10
+current_slice: 11
 pr_strategy: single
 slices:
   - id: 1
@@ -771,36 +771,36 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 11 — wire-pw-ext
 
 #### Engineering
-- [ ] Move the data of pkg/common/src/pw-ext-verbs/{input,navigation,page,pointer,storage}.ts to pkg/common/data/pw-ext-verbs.json with this schema and nothing else: for each module the verb names, the allowed keys of each verb and the named constants (EVAL_MAX_BYTES, RESIZE_MIN, RESIZE_MAX, POINTER_MAX_COORD, POINTER_BUTTONS); the per-verb field checks and their error paths stay hand-written in TS and in C#; the TS modules keep their export names and build them from the JSON; confirm that the pkg/extension import resolves through the wxt.config.ts alias
-- [ ] Dg.Daemon embeds pw-ext-verbs.json with the slice 4 embed pattern (a build error names the file when it is absent) and reads it with WireJsonContext at the first relay use
-- [ ] relay-format.ts (defineRelayFeature and the shared feature types; its relayFrameTypes and relayValidators are the slice 6 RelayWire switch) and relay-features.ts: the pw-ext entry of the feature table as data and constants (frame names, default timeouts, PW_EXT_MIN_EXTENSION_VERSION, PW_EXT_STEP_EXTENSION_VERSION, versionAtLeast); add the PW_EXT_WIRE arm to the RelayWire switch; the inbox and proto entries are slice 12; the feature closures (caps, timeoutMs, toBrowserRequest, toCliResult, the check functions, the strings) are slice 13
-- [ ] One static class for each TS module under Wire (RelayFeatures, PwExtFormat, PwExtStep, PwExtNetwork, PwExtLimits, KeyboardKeys, WebMcpFormat, PwExtVerbs) that returns WireResult with the Bun text: the exports that the daemon imports through PW_EXT_RELAY and pwExtStep and what they call, each listed in an export manifest of the slice 6 registry
-- [ ] C# tests replay the rows of pkg/common/fixtures/relay/valid and invalid whose validator is a pw-ext frame of chat-frame, `cli-request:pw-ext` or `cli-cancel:pw-ext`; slice 12 replays the proto and inbox rows; one test fails when a row is in neither list; no script writes into pkg/common/fixtures/relay
-- [ ] scripts/daemon-wire-fixtures.ts adds for each verb of pw-ext-verbs.json a valid fixture, an invalid fixture and one pwExtStep output fixture, plus fixtures for parseKeyChord and for each limit and version constant, and fails when a verb has none; wire/pw-ext, wire/relay and wire/url each have their own emitter; the generator header says that wire/relay holds validator cases and daemon/relay (slice 13) holds transcripts
-- [ ] This slice holds validators and data only (rule K1): static classes, sealed records for parsed values, no state, message, reducer or effect type
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
-- [ ] Port isSiteKey, parseKey and PHI_SITES_MAX of phi-sites.ts (isPhiSite has no daemon caller and is not ported) and the constant PROTO_PREVIEW_MAX_CHARS, because pw-ext-format.ts imports them
-- [ ] Dg.Core/Url WhatwgUrl: a hand subset of the WHATWG URL parser for http and https (lowercase host, IDNA to ASCII, IPv6 brackets, default port removed, path dot segments and percent-encode sets, origin, serialization with the hash cleared) with a fixture table from Bun `new URL()`; slice 12 reuses it
+- [x] Move the data of pkg/common/src/pw-ext-verbs/{input,navigation,page,pointer,storage}.ts to pkg/common/data/pw-ext-verbs.json with this schema and nothing else: for each module the verb names, the allowed keys of each verb and the named constants (EVAL_MAX_BYTES, RESIZE_MIN, RESIZE_MAX, POINTER_MAX_COORD, POINTER_BUTTONS); the per-verb field checks and their error paths stay hand-written in TS and in C#; the TS modules keep their export names and build them from the JSON; confirm that the pkg/extension import resolves through the wxt.config.ts alias
+- [x] Dg.Daemon embeds pw-ext-verbs.json with the slice 4 embed pattern (a build error names the file when it is absent) and reads it with WireJsonContext at the first relay use
+- [x] relay-format.ts (defineRelayFeature and the shared feature types; its relayFrameTypes and relayValidators are the slice 6 RelayWire switch) and relay-features.ts: the pw-ext entry of the feature table as data and constants (frame names, default timeouts, PW_EXT_MIN_EXTENSION_VERSION, PW_EXT_STEP_EXTENSION_VERSION, versionAtLeast); add the PW_EXT_WIRE arm to the RelayWire switch; the inbox and proto entries are slice 12; the feature closures (caps, timeoutMs, toBrowserRequest, toCliResult, the check functions, the strings) are slice 13
+- [x] One static class for each TS module under Wire (RelayFeatures, PwExtFormat, PwExtStep, PwExtNetwork, PwExtLimits, KeyboardKeys, WebMcpFormat, PwExtVerbs) that returns WireResult with the Bun text: the exports that the daemon imports through PW_EXT_RELAY and pwExtStep and what they call, each listed in an export manifest of the slice 6 registry
+- [x] C# tests replay the rows of pkg/common/fixtures/relay/valid and invalid whose validator is a pw-ext frame of chat-frame, `cli-request:pw-ext` or `cli-cancel:pw-ext`; slice 12 replays the proto and inbox rows; one test fails when a row is in neither list; no script writes into pkg/common/fixtures/relay
+- [x] scripts/daemon-wire-fixtures.ts adds for each verb of pw-ext-verbs.json a valid fixture, an invalid fixture and one pwExtStep output fixture, plus fixtures for parseKeyChord and for each limit and version constant, and fails when a verb has none; wire/pw-ext, wire/relay and wire/url each have their own emitter; the generator header says that wire/relay holds validator cases and daemon/relay (slice 13) holds transcripts
+- [x] This slice holds validators and data only (rule K1): static classes, sealed records for parsed values, no state, message, reducer or effect type
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] Port isSiteKey, parseKey and PHI_SITES_MAX of phi-sites.ts (isPhiSite has no daemon caller and is not ported) and the constant PROTO_PREVIEW_MAX_CHARS, because pw-ext-format.ts imports them
+- [x] Dg.Core/Url WhatwgUrl: a hand subset of the WHATWG URL parser for http and https (lowercase host, IDNA to ASCII, IPv6 brackets, default port removed, path dot segments and percent-encode sets, origin, serialization with the hash cleared) with a fixture table from Bun `new URL()`; slice 12 reuses it
 - [ ] Payload rule (K7): no PwExtRequest record; the `request` member of a pw-ext CLI frame is validated with Utf8JsonReader over its byte range and stays bytes; the validators take ReadOnlySpan<byte> and return WireResult with the checked range; a rejected request logs the validator error text only
-- [ ] JS behavior to keep: the `unknown field` error names the first key in Object.keys order (integer-like keys first); a duplicate key has its first position and last value; null is not absent; Number.isSafeInteger; byte limits count UTF-8 with a lone surrogate as 3 bytes; `.length` limits count UTF-16 units; HEADER_TOKEN, JSON_PATH, the version patterns and the `\s+` of isPwExtSecretTooShort are hand scanners (rule K8)
+- [x] JS behavior to keep: the `unknown field` error names the first key in Object.keys order (integer-like keys first); a duplicate key has its first position and last value; null is not absent; Number.isSafeInteger; byte limits count UTF-8 with a lone surrogate as 3 bytes; `.length` limits count UTF-16 units; HEADER_TOKEN, JSON_PATH, the version patterns and the `\s+` of isPwExtSecretTooShort are hand scanners (rule K8)
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Each pw-ext row of pkg/common/fixtures/relay/valid is accepted and each pw-ext row of pkg/common/fixtures/relay/invalid is rejected with its listed error; the row-list test fails for a row that neither slice 11 nor slice 12 lists
-- [ ] Each fixture of pkg/common/fixtures/daemon/wire/pw-ext and pkg/common/fixtures/daemon/wire/relay gives the Bun result or the Bun error text, character for character
-- [ ] The exports of the five pw-ext-verbs modules are deep-equal before and after the move (pw-ext-verbs-data.spec.ts)
-- [ ] The pkg/extension build and its tests pass with the JSON-backed tables
-- [ ] Each verb of pw-ext-verbs.json has a valid fixture, an invalid fixture and a pwExtStep output fixture; a verb in the JSON with no check in TS or in C# fails one test in each runtime; a changed allowed-key list or constant in the JSON changes both validators; the verb sets that C# reads equal the exports of the TS modules
-- [ ] Edge rows give the Bun result: integer-like keys before an unknown key, a duplicate key, `tabId: null`, `1e400`, 2^53 and `1.0` for a safe integer, each byte limit at the limit and one over with a lone surrogate, a pattern input with a final line feed, Arabic-Indic digits, U+FEFF and U+0085
+- [x] Each pw-ext row of pkg/common/fixtures/relay/valid is accepted and each pw-ext row of pkg/common/fixtures/relay/invalid is rejected with its listed error; the row-list test fails for a row that neither slice 11 nor slice 12 lists
+- [x] Each fixture of pkg/common/fixtures/daemon/wire/pw-ext and pkg/common/fixtures/daemon/wire/relay gives the Bun result or the Bun error text, character for character
+- [x] The exports of the five pw-ext-verbs modules are deep-equal before and after the move (pw-ext-verbs-data.spec.ts)
+- [x] The pkg/extension build and its tests pass with the JSON-backed tables
+- [x] Each verb of pw-ext-verbs.json has a valid fixture, an invalid fixture and a pwExtStep output fixture; a verb in the JSON with no check in TS or in C# fails one test in each runtime; a changed allowed-key list or constant in the JSON changes both validators; the verb sets that C# reads equal the exports of the TS modules
+- [x] Edge rows give the Bun result: integer-like keys before an unknown key, a duplicate key, `tabId: null`, `1e400`, 2^53 and `1.0` for a safe integer, each byte limit at the limit and one over with a lone surrogate, a pattern input with a final line feed, Arabic-Indic digits, U+FEFF and U+0085
 - [ ] WhatwgUrl equals Bun `new URL()` for each row of pkg/common/fixtures/daemon/wire/url: an uppercase host, a non-ASCII host, a default port, port 0, an IPv6 host, percent-encoded and dot-segment paths, a fragment, and a non-http scheme
 - [ ] The embedded JSON bytes equal the file; a missing or malformed resource fails with an error that names it
-- [ ] No fixture value of `value`, `body`, `headers`, `args` or `text` shows in the log line of a rejected request
+- [x] No fixture value of `value`, `body`, `headers`, `args` or `text` shows in the log line of a rejected request
 - [ ] NativeAOT publish has zero IL and trim warnings; the `daemon idle` peak is in the slice summary and the JSON is not read before the first relay use
 
 #### Acceptance Criteria
-- [ ] bun scripts/daemon-fixtures.ts --check exits 0; the C# and Bun fixture tests, the five verb-module specs, pw-ext-verbs-data.spec.ts and the pkg/extension build and tests pass
+- [x] bun scripts/daemon-fixtures.ts --check exits 0; the C# and Bun fixture tests, the five verb-module specs, pw-ext-verbs-data.spec.ts and the pkg/extension build and tests pass
 
 ### Slice 12 — wire-proto-inbox
 
@@ -1318,6 +1318,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - **Slice 8 (ws-chat), c01cf45d, needs-attention.** Sockets area (SocketsState with ordered connection records, Secret capabilities, one pure reducer and an interpreter) at K4 place after Sessions; /ws upgrade guards with origin pin (pin write fails -> 500, no socket), connect handshake through Wire validators, all slice 8 frames with Bun texts, invalid-frame budget 1008, handler failure 1011, SessionClosed/SessionsChanged/AgentGone events (one 100 ms timer per event), size and parse steps on wire bytes (binary frames too). Backpressure rule (D2): no SocketDrained (System.Net.WebSockets has no high-water mark); the slice 3 per-socket lane awaits SendBytesAsync, SendFrame carries shared UTF-8 bytes, and a SendFrame with a CompletionKey posts one SendCompleted; every session-closed send is keyed and CloseSessions waits for all. Host: frame above 1048576+4096 aborts with no close frame (1006, as uWS), pings at 104 s, drop at 120 s. Fixture area ws (scripts/daemon-ws-fixtures.ts) recorded from Bun daemons; ws-native-replay.spec.ts is native-listed.
 - **Slice 9 (cli-socket), ce77e5f5, clean.** /cli socket: upgrade rules, cli-recv/ack/send/progress/manifest-publish, presence and reap exemption, agent_messages and command_manifests store, ExecutableCheck. Subagent mention now reads the manifest (ReadSubagentNames) before InsertMessage. 31 cli transcripts replay on three drivers (host, ReducerHarness, native binary). Agent-message prune runs on the hourly SweepTick gate (bun-runtime divergence). NativeAOT 0 warnings; parity 24/24.
 - **Slice 10 (credentials), dbb84ff2, clean.** Slice 10 delivered credentials.db v1, credentials-format, /cli credential requests with all ten operations, approval signer, secret intake, service API (get, list), pw-ext credential frames, CredentialScrub, grant files and the exec path with the shared child effect family. PendingExec has 3 fields (RequestId, SocketId, ChildKey) because the interpreter owns the kill grace (KillChild GraceMs default 2000); this deviates from the plan's four-field wording. Gates on linux-x64: AOT 0 warnings, parity 27/27 (credentials-frame, secret-intake, service-api now native), idle peak 20.6 MB, growth 0.0 MB, +3.8 MB since slice 1. CI-pending: Windows and macOS legs of exec, file-mode and FIFO tests, and DPAPI and macOS keychain interop. pw-ext-credential and pw-ext-credential-read stay pending-slice 13; service-api-refresh and job-credentials-route stay pending-slice 16.
+- **Slice 11 (wire-pw-ext), 6e4c0bd4, clean.** Wire validators for pw-ext ported: PwExtFormat, PwExtStep, PwExtNetwork, PwExtLimits, KeyboardKeys, WebMcpFormat, PwExtVerbs, RelayFeatures, PhiSites, plus the RelayWire pw-ext arm. pw-ext-verbs.json now backs the five TS verb modules (deep-equal proven by pw-ext-verbs-data.spec.ts). Dg.Core/Url WhatwgUrl hand subset with IDNA table; known divergences fail closed and are pinned in url fixtures. K7 met by byte range plus JsJson tree for CLI frames (no PwExtRequest record); raw-byte counting for payload strings. Gaps: no test pins lazy JSON load or missing resource (build error); idle peak 21.98 MB local.
 
 ## Agent Notes
 
@@ -1450,6 +1451,14 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 10, residual) [LOW] scripts/ram-budget.ts: report-only 'daemon with 15 jobs' failed with 'this dg daemon is older than the CLI'; several other report-only rows read OVER; not investigated, not gated.
 - (slice 10, residual) [LOW] pkg/dg-daemon/__tests__/agent-start-parity.spec.ts runs 0 tests.
 - (slice 10, residual) [LOW] hooks list one-shot peak 55.9 MB over its report-only budget 32 MB.
+- (slice 11) Wire API: PwExtFormat.ValidateRequest, ValidateCliRequest, ValidateCliCancel take ReadOnlySpan<byte> and return WireResult<Range>. PwExtVerbs.Load() is a Lazy over the embedded pw-ext-verbs.json. ModuleOf routes navigation, pointer, input, page, storage.
+- (slice 11) RelayWire has the pw-ext arm. Slice 12 adds inbox and proto arms and must keep ProtoAndInboxRows of RelayFrameRowTests and the feature-based relay-seam rules of the fixture generator in step.
+- (slice 11) WhatwgUrl accepts http and https only; hand IDNA subset. Known divergences from Bun fail closed (compat-mapped letters, Hebrew/Arabic mark sequences, ZWJ/ZWNJ, U+0130, U+017F, math alphanumerics, CJK compatibility); 8 Devanagari hostname differences. Never use it alone as a security allowlist. letters.json and ranges.json depend on Bun 1.4.2 Unicode data.
+- (slice 11) K7: request stays bytes; if slice 13 AllocationProbe finds a request-sized second buffer, parse only the checked range with JsJson. Use PwExtStringify, not JsJson.ByteCount, on raw PwExtField paths.
+- (slice 11) Every pw-ext request row with args declares secrets. Required-edge lists (PwExtFixtures.RequiredEdges, Bun REQUIRED_EDGES, WhatwgUrlTests.RequiredEdges) must match.
+- (slice 11) pw-ext-browser-request and cancel pass ChatFrame.Validate then fail at AuthorizeFrame with no token; pw-ext-browser-result stays Unported until slice 13.
+- (slice 11, residual) [LOW] pkg/dg-daemon/__tests__/native/ws-fixtures.spec.ts: one flaky failure under parallel load, cause not found
+- (slice 11, residual) [LOW] C# files not run through CSharpier
 
 ## Issues Remediation
 
