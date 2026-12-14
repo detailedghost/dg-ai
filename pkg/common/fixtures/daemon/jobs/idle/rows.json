@@ -1,0 +1,58 @@
+{
+	"rows": [
+		{
+			"name": "idle-0",
+			"op": "idle",
+			"activeSessions": 0,
+			"openConnections": 0,
+			"enabledJobs": 0,
+			"runningServices": 0,
+			"expect": true
+		},
+		{
+			"name": "idle-1",
+			"op": "idle",
+			"activeSessions": 1,
+			"openConnections": 0,
+			"enabledJobs": 0,
+			"runningServices": 0,
+			"expect": false
+		},
+		{
+			"name": "idle-2",
+			"op": "idle",
+			"activeSessions": 0,
+			"openConnections": 1,
+			"enabledJobs": 0,
+			"runningServices": 0,
+			"expect": false
+		},
+		{
+			"name": "idle-3",
+			"op": "idle",
+			"activeSessions": 0,
+			"openConnections": 0,
+			"enabledJobs": 1,
+			"runningServices": 0,
+			"expect": false
+		},
+		{
+			"name": "idle-4",
+			"op": "idle",
+			"activeSessions": 0,
+			"openConnections": 0,
+			"enabledJobs": 0,
+			"runningServices": 1,
+			"expect": false
+		},
+		{
+			"name": "idle-5",
+			"op": "idle",
+			"activeSessions": 2,
+			"openConnections": 3,
+			"enabledJobs": 4,
+			"runningServices": 5,
+			"expect": false
+		}
+	]
+}

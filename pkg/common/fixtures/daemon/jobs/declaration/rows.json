@@ -1,0 +1,1153 @@
+{
+	"rows": [
+		{
+			"name": "key-order",
+			"op": "hash",
+			"dgJson": "{\"b\":[1,2],\"a\":1}",
+			"expect": "8baa73198470c7bb4c3ce142a8fd651affc0310d878bb9bd159e37a573fb4874"
+		},
+		{
+			"name": "nested",
+			"op": "hash",
+			"dgJson": "{\"jobs\":{\"x\":{\"argv\":[\"a\",\"b\"],\"continuous\":true}},\"credentials\":{}}",
+			"expect": "f7dc2a430ce0787a1557d5698f3376607f1b5daf0c9fbcd8c89670a79c97610e"
+		},
+		{
+			"name": "empty",
+			"op": "hash",
+			"dgJson": "{}",
+			"expect": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+		},
+		{
+			"name": "non-bmp",
+			"op": "hash",
+			"dgJson": "{\"\\ud83d\\ude00\":\"\\ud83d\\ude00x\"}",
+			"expect": "aa499925b9b4e86886bbbb53b82c55584fd49eca29ab39fd72476e85c84c5b93"
+		},
+		{
+			"name": "lone-surrogate",
+			"op": "hash",
+			"dgJson": "{\"\\ud800\":\"\\udc00\"}",
+			"expect": "a9b5ebaf2e06f2c0a804b4570e4ac76a08e02a3a2b4b8c5c8e8828f3ba138867"
+		},
+		{
+			"name": "u-2028",
+			"op": "hash",
+			"dgJson": "{\"a\\u2028\":\"\\u2028\\u2029\"}",
+			"expect": "0b58054395965d4b134c22ad0d83b6acc125e785d7ea562635017bc81a9b21c5"
+		},
+		{
+			"name": "number-1e21",
+			"op": "hash",
+			"dgJson": "{\"x\":1e21,\"y\":1e-7,\"z\":123456789012345680000}",
+			"expect": "28eb7891c2d6655daf56682accc83d351c348550dc435f60940d2e7b6f5c1052"
+		},
+		{
+			"name": "negative-zero",
+			"op": "hash",
+			"dgJson": "{\"-0\":-0,\"n\":[-0,0]}",
+			"expect": "9c09147e8b6d51affde47629a55a7f403fd9d24e0fb1a7be10aa14de28304068"
+		},
+		{
+			"name": "key-sort-utf16",
+			"op": "hash",
+			"dgJson": "{\"b\":1,\"a\":2,\"B\":3,\"\\u00e9\":4,\"10\":5,\"2\":6,\"\\ud83d\\ude00\":7,\"\\uffff\":8}",
+			"expect": "c2eb1cb754565054d4c7e6fb20610079f9401dd849d99d6849ea5c6e088951c8"
+		},
+		{
+			"name": "scalars",
+			"op": "hash",
+			"dgJson": "{\"t\":true,\"f\":false,\"n\":null,\"s\":\"\\\"\\\\\\n\\u0001\"}",
+			"expect": "89e6e099c0a7841eac6fe86615855230e64a30b39272f6744e755b0d0a8ca0ba"
+		},
+		{
+			"name": "array-of-objects",
+			"op": "hash",
+			"dgJson": "[{\"b\":1,\"a\":2},{\"d\":[{\"z\":0,\"y\":1}]}]",
+			"expect": "dc81eee26150a8a3eb4dc2c936894cac1dc66ff49bec09976f9ea49335f37211"
+		},
+		{
+			"name": "parse-no-dg",
+			"op": "parse",
+			"packageJson": "{\"name\":\"x\"}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "no \"dg\" key in package.json"
+			}
+		},
+		{
+			"name": "parse-not-object",
+			"op": "parse",
+			"packageJson": "[]",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "no \"dg\" key in package.json"
+			}
+		},
+		{
+			"name": "parse-dg-not-object",
+			"op": "parse",
+			"packageJson": "{\"dg\":[]}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "\"dg\" must be an object"
+			}
+		},
+		{
+			"name": "parse-dg-unknown-keys",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"zz\":1,\"jobs\":{},\"aa\":2}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "unknown key(s): zz, aa"
+			}
+		},
+		{
+			"name": "parse-empty-dg",
+			"op": "parse",
+			"packageJson": "{\"dg\":{}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [],
+				"credentials": {},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-jobs-not-object",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":[]}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "\"jobs\" must be an object keyed by job name"
+			}
+		},
+		{
+			"name": "parse-too-many-jobs",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"j0\":{\"continuous\":true,\"argv\":[\"a\"]},\"j1\":{\"continuous\":true,\"argv\":[\"a\"]},\"j2\":{\"continuous\":true,\"argv\":[\"a\"]},\"j3\":{\"continuous\":true,\"argv\":[\"a\"]},\"j4\":{\"continuous\":true,\"argv\":[\"a\"]},\"j5\":{\"continuous\":true,\"argv\":[\"a\"]},\"j6\":{\"continuous\":true,\"argv\":[\"a\"]},\"j7\":{\"continuous\":true,\"argv\":[\"a\"]},\"j8\":{\"continuous\":true,\"argv\":[\"a\"]},\"j9\":{\"continuous\":true,\"argv\":[\"a\"]},\"j10\":{\"continuous\":true,\"argv\":[\"a\"]},\"j11\":{\"continuous\":true,\"argv\":[\"a\"]},\"j12\":{\"continuous\":true,\"argv\":[\"a\"]},\"j13\":{\"continuous\":true,\"argv\":[\"a\"]},\"j14\":{\"continuous\":true,\"argv\":[\"a\"]},\"j15\":{\"continuous\":true,\"argv\":[\"a\"]},\"j16\":{\"continuous\":true,\"argv\":[\"a\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "a \"dg\" block can declare 16 jobs at most"
+			}
+		},
+		{
+			"name": "parse-bad-job-name",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"Bad\":{\"continuous\":true,\"argv\":[\"a\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"Bad\": name must be 1-64 lowercase letters, digits or hyphens, starting with a letter or digit"
+			}
+		},
+		{
+			"name": "parse-job-not-object",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":5}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": must be an object"
+			}
+		},
+		{
+			"name": "parse-forbidden-cwd",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"a\"],\"cwd\":\"/x\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": the key \"cwd\" is set by dg"
+			}
+		},
+		{
+			"name": "parse-forbidden-grant",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"a\"],\"grant\":\"x\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": the key \"grant\" is set by dg"
+			}
+		},
+		{
+			"name": "parse-argv-too-long",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"argv\" can hold 64 items at most"
+			}
+		},
+		{
+			"name": "parse-credentials-not-array",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"a\"],\"credentials\":\"x\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"credentials\" must be an array of credential names"
+			}
+		},
+		{
+			"name": "parse-minimal-job",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"continuous": true,
+							"argv": [
+								"run"
+							],
+							"cwd": "/repo/src-a"
+						}
+					}
+				],
+				"credentials": {},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-scheduled-job",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"schedule\":\"0 9 * * *\",\"argv\":[\"run\"],\"feed\":true}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"schedule": "0 9 * * *",
+							"argv": [
+								"run"
+							],
+							"feed": true,
+							"cwd": "/repo/src-a"
+						}
+					}
+				],
+				"credentials": {},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-bad-schedule",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"schedule\":\"0 0 31 2 *\",\"argv\":[\"run\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"schedule\": cron expression \"0 0 31 2 *\" has no run after 2026-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "parse-no-mode",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"argv\":[\"run\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": give exactly one of \"continuous\", \"schedule\" or \"every\""
+			}
+		},
+		{
+			"name": "parse-env-file-relative",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"envFile\":\"conf/.env\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"continuous": true,
+							"argv": [
+								"run"
+							],
+							"envFile": "/state/jobs/a/conf/.env",
+							"cwd": "/repo/src-a"
+						}
+					}
+				],
+				"credentials": {},
+				"requires": []
+			},
+			"expectWin32": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"continuous": true,
+							"argv": [
+								"run"
+							],
+							"envFile": "\\state\\jobs\\a\\conf\\.env",
+							"cwd": "/repo/src-a"
+						}
+					}
+				],
+				"credentials": {},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-env-file-absolute",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"envFile\":\"/etc/env\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"envFile\" must be a relative path inside the state folder of the job"
+			}
+		},
+		{
+			"name": "parse-env-file-windows-absolute",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"envFile\":\"C:\\\\env\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"envFile\" must be a relative path inside the state folder of the job"
+			}
+		},
+		{
+			"name": "parse-env-file-escapes",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"envFile\":\"../b/.env\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"envFile\" must be a relative path inside the state folder of the job"
+			}
+		},
+		{
+			"name": "parse-env-file-dot",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"envFile\":\".\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"envFile\" must be a relative path inside the state folder of the job"
+			}
+		},
+		{
+			"name": "parse-env-file-not-string",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"envFile\":5}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"envFile\" must be a relative path inside the state folder of the job"
+			}
+		},
+		{
+			"name": "parse-argv-path-inside",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"./bin/run\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"continuous": true,
+							"argv": [
+								"./bin/run"
+							],
+							"cwd": "/repo/src-a"
+						}
+					}
+				],
+				"credentials": {},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-argv-path-escapes",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"../other/run\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"argv\" must stay inside the repository"
+			}
+		},
+		{
+			"name": "parse-argv-path-unc-escapes",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"//server/other/../share/repo/run.exe\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"argv\" must stay inside the repository"
+			}
+		},
+		{
+			"name": "parse-argv-absolute",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"/usr/bin/run\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": \"argv\" must stay inside the repository"
+			}
+		},
+		{
+			"name": "parse-credentials-listed",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"Api/Key\",\"b\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"continuous": true,
+							"argv": [
+								"run"
+							],
+							"credentials": [
+								"api/key",
+								"b"
+							],
+							"cwd": "/repo/src-a",
+							"grant": "src-a"
+						}
+					}
+				],
+				"credentials": {},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-credentials-empty-list",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"continuous": true,
+							"argv": [
+								"run"
+							],
+							"cwd": "/repo/src-a"
+						}
+					}
+				],
+				"credentials": {},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-credential-details",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"prompt\":\"Key\",\"required\":true,\"env\":\"API_KEY\",\"meta\":{\"account\":{\"prompt\":\"Account\",\"default\":\"me\"}},\"source\":{\"type\":\"aws-secretsmanager\",\"secretId\":\"s\",\"region\":\"us-east-1\",\"key\":\"k\",\"profile\":\"p\"}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"continuous": true,
+							"argv": [
+								"run"
+							],
+							"credentials": [
+								"key"
+							],
+							"cwd": "/repo/src-a",
+							"grant": "src-a",
+							"credentialEnv": {
+								"API_KEY": "key"
+							}
+						}
+					}
+				],
+				"credentials": {
+					"key": {
+						"prompt": "Key",
+						"required": true,
+						"env": "API_KEY",
+						"meta": {
+							"account": {
+								"prompt": "Account",
+								"default": "me"
+							}
+						},
+						"source": {
+							"type": "aws-secretsmanager",
+							"secretId": "s",
+							"region": "us-east-1",
+							"key": "k",
+							"profile": "p"
+						}
+					}
+				},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-credential-env-two-jobs",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\",\"other\"]},\"b\":{\"every\":\"5m\",\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"env\":\"API_KEY\"},\"other\":{\"env\":\"OTHER_KEY\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [
+					{
+						"name": "a",
+						"entry": {
+							"continuous": true,
+							"argv": [
+								"run"
+							],
+							"credentials": [
+								"key",
+								"other"
+							],
+							"cwd": "/repo/src-a",
+							"grant": "src-a",
+							"credentialEnv": {
+								"API_KEY": "key",
+								"OTHER_KEY": "other"
+							}
+						}
+					},
+					{
+						"name": "b",
+						"entry": {
+							"every": "5m",
+							"argv": [
+								"run"
+							],
+							"credentials": [
+								"key"
+							],
+							"cwd": "/repo/src-a",
+							"grant": "src-a",
+							"credentialEnv": {
+								"API_KEY": "key"
+							}
+						}
+					}
+				],
+				"credentials": {
+					"key": {
+						"env": "API_KEY"
+					},
+					"other": {
+						"env": "OTHER_KEY"
+					}
+				},
+				"requires": []
+			}
+		},
+		{
+			"name": "parse-credential-env-bound-twice",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\",\"other\"]}},\"credentials\":{\"key\":{\"env\":\"API_KEY\"},\"other\":{\"env\":\"API_KEY\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "job \"a\": environment variable \"API_KEY\" is bound to two credentials"
+			}
+		},
+		{
+			"name": "parse-credentials-details-not-object",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{},\"credentials\":[]}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "\"credentials\" must be an object"
+			}
+		},
+		{
+			"name": "parse-credential-not-listed",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"other\":{}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"other\" is not in the \"credentials\" list of a job"
+			}
+		},
+		{
+			"name": "parse-credential-declared-twice",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{},\"KEY\":{}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\" is declared two times in \"credentials\" (names ignore letter case)"
+			}
+		},
+		{
+			"name": "parse-credential-unknown-detail",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"zz\":1,\"yy\":2}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": unknown key(s): zz, yy"
+			}
+		},
+		{
+			"name": "parse-credential-prompt-long",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"prompt\":\"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"prompt\" must be a string of 200 characters at most"
+			}
+		},
+		{
+			"name": "parse-credential-required-not-boolean",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"required\":\"yes\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"required\" must be a boolean"
+			}
+		},
+		{
+			"name": "parse-credential-env-optional",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"env\":\"API_KEY\",\"required\":false}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"env\" needs a required credential — a bound credential is required at launch"
+			}
+		},
+		{
+			"name": "parse-credential-env-bad",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"env\":\"PATH\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"env\": environment variable \"PATH\" can change how a program loads code or finds its tools"
+			}
+		},
+		{
+			"name": "parse-credential-env-not-string",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"env\":1}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"env\" must be a variable name"
+			}
+		},
+		{
+			"name": "parse-meta-secret-like",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"meta\":{\"apiToken\":{\"prompt\":\"x\"}}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": the meta key \"apiToken\" looks like a secret"
+			}
+		},
+		{
+			"name": "parse-meta-store-owned",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"meta\":{\"provider\":{\"prompt\":\"x\"}}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": the meta key \"provider\" is set by dg"
+			}
+		},
+		{
+			"name": "parse-meta-structured",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"meta\":{\"scopes\":{\"prompt\":\"x\"}}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": the meta key \"scopes\" cannot be given as text"
+			}
+		},
+		{
+			"name": "parse-meta-bad-shape",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"meta\":{\"account\":{\"prompt\":\"x\",\"other\":1}}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": the meta key \"account\" must be an object with \"prompt\" and \"default\""
+			}
+		},
+		{
+			"name": "parse-meta-no-prompt",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"meta\":{\"account\":{\"default\":\"x\"}}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": the meta key \"account\" needs a \"prompt\" of 200 characters at most"
+			}
+		},
+		{
+			"name": "parse-meta-default-long",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"meta\":{\"account\":{\"prompt\":\"x\",\"default\":\"ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": the meta key \"account\" needs a \"default\" of 200 characters at most"
+			}
+		},
+		{
+			"name": "parse-meta-not-object",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"meta\":[]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"meta\" must be an object"
+			}
+		},
+		{
+			"name": "parse-source-bad-type",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"source\":{\"type\":\"vault\"}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": unknown source type \"vault\""
+			}
+		},
+		{
+			"name": "parse-source-missing-type",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"source\":{}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": unknown source type (missing)"
+			}
+		},
+		{
+			"name": "parse-source-unknown-key",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"source\":{\"type\":\"aws-secretsmanager\",\"zz\":1}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": unknown key \"zz\" in \"source\""
+			}
+		},
+		{
+			"name": "parse-source-bad-region",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"source\":{\"type\":\"aws-secretsmanager\",\"secretId\":\"s\",\"region\":\"US_EAST\"}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"region\" is not valid"
+			}
+		},
+		{
+			"name": "parse-source-dash-secret",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"source\":{\"type\":\"aws-secretsmanager\",\"secretId\":\"-s\",\"region\":\"us-east-1\"}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"secretId\" is not valid"
+			}
+		},
+		{
+			"name": "parse-source-bad-profile",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"source\":{\"type\":\"aws-secretsmanager\",\"secretId\":\"s\",\"region\":\"us-east-1\",\"profile\":\"\"}}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"profile\" is not valid"
+			}
+		},
+		{
+			"name": "parse-source-not-object",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"key\"]}},\"credentials\":{\"key\":{\"source\":\"x\"}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "credential \"key\": \"source\" must be an object"
+			}
+		},
+		{
+			"name": "parse-requires-valid",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"requires\":[\"git\",\"node\"]}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [],
+				"credentials": {},
+				"requires": [
+					"git",
+					"node"
+				]
+			}
+		},
+		{
+			"name": "parse-requires-path",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"requires\":[\"bin/git\"]}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "\"requires\" must be an array of executable names"
+			}
+		},
+		{
+			"name": "parse-requires-empty-string",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"requires\":[\"\"]}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "\"requires\" must be an array of executable names"
+			}
+		},
+		{
+			"name": "parse-build-valid",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"build\":[\"bun\",\"install\"]}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"jobs": [],
+				"credentials": {},
+				"requires": [],
+				"build": [
+					"bun",
+					"install"
+				]
+			}
+		},
+		{
+			"name": "parse-build-empty",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"build\":[]}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "\"build\" must be a non-empty array of non-empty strings"
+			}
+		},
+		{
+			"name": "parse-build-not-array",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"build\":\"make\"}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "\"build\" must be a non-empty array of non-empty strings"
+			}
+		},
+		{
+			"name": "parse-string-too-long",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "a string in the \"dg\" block is longer than 1024 characters"
+			}
+		},
+		{
+			"name": "parse-too-many-credentials",
+			"op": "parse",
+			"packageJson": "{\"dg\":{\"jobs\":{\"a\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\",\"c7\",\"c8\",\"c9\",\"c10\",\"c11\",\"c12\",\"c13\",\"c14\",\"c15\"]},\"b\":{\"continuous\":true,\"argv\":[\"run\"],\"credentials\":[\"z\"]}}}}",
+			"source": "src-a",
+			"sourceDir": "/repo/src-a",
+			"stateRoot": "/state/jobs",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"error": "a \"dg\" block can declare 16 credentials at most"
+			}
+		}
+	]
+}

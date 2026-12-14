@@ -1,0 +1,179 @@
+{
+	"rows": [
+		{
+			"name": "valid-lines",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6ImEiLCJ0aXRsZSI6IlQifQp7ImlkIjoiYiIsInRpdGxlIjoiVSIsIm1ldGEiOiJtIiwidXJsIjoiaHR0cDovL3gifQo=",
+			"expect": {
+				"ok": true,
+				"items": [
+					{
+						"fingerprint": "a",
+						"title": "T"
+					},
+					{
+						"fingerprint": "b",
+						"title": "U",
+						"meta": "m",
+						"url": "http://x"
+					}
+				]
+			}
+		},
+		{
+			"name": "duplicate-ids",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6ImEiLCJ0aXRsZSI6IlQifQp7ImlkIjoiYSIsInRpdGxlIjoiZHVwIn0K",
+			"expect": {
+				"ok": true,
+				"items": [
+					{
+						"fingerprint": "a",
+						"title": "T"
+					}
+				]
+			}
+		},
+		{
+			"name": "blank-lines-and-crlf",
+			"op": "feed",
+			"stdoutBase64": "CgogIAp7ImlkIjoieiIsInRpdGxlIjoidCJ9DQo=",
+			"expect": {
+				"ok": true,
+				"items": [
+					{
+						"fingerprint": "z",
+						"title": "t"
+					}
+				]
+			}
+		},
+		{
+			"name": "line-number",
+			"op": "feed",
+			"stdoutBase64": "CgogIAp7ImlkIjoieiIsInRpdGxlIjoidCJ9DQpiYWQ=",
+			"expect": {
+				"ok": false,
+				"error": "line 5: not valid JSON"
+			}
+		},
+		{
+			"name": "invalid-line",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6IngiLCJ0aXRsZSI6InQifQpub3Bl",
+			"expect": {
+				"ok": false,
+				"error": "line 2: not valid JSON"
+			}
+		},
+		{
+			"name": "not-object",
+			"op": "feed",
+			"stdoutBase64": "W10=",
+			"expect": {
+				"ok": false,
+				"error": "line 1: expected a JSON object"
+			}
+		},
+		{
+			"name": "null-line",
+			"op": "feed",
+			"stdoutBase64": "bnVsbA==",
+			"expect": {
+				"ok": false,
+				"error": "line 1: expected a JSON object"
+			}
+		},
+		{
+			"name": "id-empty",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6IiJ9",
+			"expect": {
+				"ok": false,
+				"error": "line 1: \"id\" must be a non-empty string"
+			}
+		},
+		{
+			"name": "id-number",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6NSwidGl0bGUiOiJ0In0=",
+			"expect": {
+				"ok": false,
+				"error": "line 1: \"id\" must be a non-empty string"
+			}
+		},
+		{
+			"name": "title-missing",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6ImEifQ==",
+			"expect": {
+				"ok": false,
+				"error": "line 1: \"title\" must be a non-empty string"
+			}
+		},
+		{
+			"name": "meta-number",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6ImEiLCJ0aXRsZSI6InQiLCJtZXRhIjoxfQ==",
+			"expect": {
+				"ok": false,
+				"error": "line 1: \"meta\" must be a string"
+			}
+		},
+		{
+			"name": "url-null",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6ImEiLCJ0aXRsZSI6InQiLCJ1cmwiOm51bGx9",
+			"expect": {
+				"ok": true,
+				"items": [
+					{
+						"fingerprint": "a",
+						"title": "t"
+					}
+				]
+			}
+		},
+		{
+			"name": "url-number",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6ImEiLCJ0aXRsZSI6InQiLCJ1cmwiOjJ9",
+			"expect": {
+				"ok": false,
+				"error": "line 1: \"url\" must be a string"
+			}
+		},
+		{
+			"name": "non-utf8",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6ImH/IiwidGl0bGUiOiJ0In0=",
+			"expect": {
+				"ok": true,
+				"items": [
+					{
+						"fingerprint": "a�",
+						"title": "t"
+					}
+				]
+			}
+		},
+		{
+			"name": "empty",
+			"op": "feed",
+			"stdoutBase64": "",
+			"expect": {
+				"ok": true,
+				"items": []
+			}
+		},
+		{
+			"name": "error-after-items",
+			"op": "feed",
+			"stdoutBase64": "eyJpZCI6ImEiLCJ0aXRsZSI6IlQifQp7ImlkIjoiYiJ9Cg==",
+			"expect": {
+				"ok": false,
+				"error": "line 2: \"title\" must be a non-empty string"
+			}
+		}
+	]
+}

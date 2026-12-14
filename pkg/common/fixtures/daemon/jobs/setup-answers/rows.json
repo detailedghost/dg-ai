@@ -1,0 +1,566 @@
+{
+	"rows": [
+		{
+			"name": "not-json",
+			"op": "parse",
+			"text": "x",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup is not valid JSON"
+			}
+		},
+		{
+			"name": "not-object",
+			"op": "parse",
+			"text": "[]",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup must be a JSON object"
+			}
+		},
+		{
+			"name": "version-missing",
+			"op": "parse",
+			"text": "{}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"version\" must be 1"
+			}
+		},
+		{
+			"name": "version-two",
+			"op": "parse",
+			"text": "{\"version\":2}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"version\" must be 1"
+			}
+		},
+		{
+			"name": "version-one-point-zero",
+			"op": "parse",
+			"text": "{\"version\":1.0}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": true,
+				"answers": {}
+			}
+		},
+		{
+			"name": "unknown-top-key",
+			"op": "parse",
+			"text": "{\"version\":1,\"zz\":1}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: unknown key \"zz\""
+			}
+		},
+		{
+			"name": "credentials-null",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":null}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": true,
+				"answers": {}
+			}
+		},
+		{
+			"name": "credentials-not-object",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":[]}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"credentials\" must be an object"
+			}
+		},
+		{
+			"name": "proto-name",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"__proto__\":{}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"__proto__\" is not a valid credential name"
+			}
+		},
+		{
+			"name": "constructor-name",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"constructor\":{}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"constructor\" is not a valid credential name"
+			}
+		},
+		{
+			"name": "not-a-credential",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"q\":{\"skip\":true}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"q\" is not a credential of job \"j\""
+			}
+		},
+		{
+			"name": "control-in-name",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"q\\u0007\":{\"skip\":true}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"q\\u{7}\" is not a credential of job \"j\""
+			}
+		},
+		{
+			"name": "answer-not-object",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":5}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: the answer for \"c\" must be an object"
+			}
+		},
+		{
+			"name": "answer-unknown-key",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"value\":\"x\",\"zz\":1}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: unknown key \"zz\" in the answer for \"c\""
+			}
+		},
+		{
+			"name": "answer-two-kinds",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"value\":\"a\",\"keep\":true}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: the answer for \"c\" gives more than one of \"value\", \"source\", \"keep\" and \"skip\""
+			}
+		},
+		{
+			"name": "answer-no-kind",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"meta\":{}}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: the answer for \"c\" gives none of \"value\", \"source\", \"keep\" and \"skip\""
+			}
+		},
+		{
+			"name": "value-with-extras",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"expiresAt\":\"2030-01-01\",\"value\":\"v\",\"meta\":{\"k\":\"v\",\"a\":\"b\"}}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": true,
+				"answers": {
+					"c": {
+						"kind": "value",
+						"value": "v",
+						"meta": {
+							"k": "v",
+							"a": "b"
+						},
+						"expiresAt": "2030-01-01"
+					}
+				}
+			}
+		},
+		{
+			"name": "value-empty",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"value\":\"\"}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"value\" for \"c\" must be a non-empty text"
+			}
+		},
+		{
+			"name": "value-not-string",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"value\":5}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"value\" for \"c\" must be a non-empty text"
+			}
+		},
+		{
+			"name": "source-true",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"source\":true}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": true,
+				"answers": {
+					"c": {
+						"kind": "source"
+					}
+				}
+			}
+		},
+		{
+			"name": "source-profile",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"source\":{\"profile\":\"p\"},\"expiresAt\":\"x\"}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": true,
+				"answers": {
+					"c": {
+						"kind": "source",
+						"profile": "p",
+						"expiresAt": "x"
+					}
+				}
+			}
+		},
+		{
+			"name": "source-empty-object",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"source\":{}}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"source\" for \"c\" must be true or an object with \"profile\""
+			}
+		},
+		{
+			"name": "source-extra-key",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"source\":{\"profile\":\"p\",\"x\":1}}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"source\" for \"c\" must be true or an object with \"profile\""
+			}
+		},
+		{
+			"name": "source-false",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"source\":false}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"source\" for \"c\" must be true or an object with \"profile\""
+			}
+		},
+		{
+			"name": "profile-dash",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"source\":{\"profile\":\"-p\"}}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: the \"profile\" for \"c\" is not valid"
+			}
+		},
+		{
+			"name": "keep",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"keep\":true}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": true,
+				"answers": {
+					"c": {
+						"kind": "keep"
+					}
+				}
+			}
+		},
+		{
+			"name": "keep-false",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"keep\":false}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"keep\" for \"c\" must be true"
+			}
+		},
+		{
+			"name": "skip-with-meta",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"skip\":true,\"meta\":{}}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"meta\" and \"expiresAt\" do not apply to the \"skip\" answer for \"c\""
+			}
+		},
+		{
+			"name": "meta-not-object",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"value\":\"v\",\"meta\":[]}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"meta\" for \"c\" must map keys to text"
+			}
+		},
+		{
+			"name": "meta-non-text",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"value\":\"v\",\"meta\":{\"k\":1}}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"meta\" for \"c\" must map keys to text"
+			}
+		},
+		{
+			"name": "meta-proto",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"value\":\"v\",\"meta\":{\"__proto__\":\"x\"}}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"meta\" for \"c\" must map keys to text"
+			}
+		},
+		{
+			"name": "expires-not-text",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"value\":\"v\",\"expiresAt\":1}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": false,
+				"error": "--setup: \"expiresAt\" for \"c\" must be text"
+			}
+		},
+		{
+			"name": "integer-like-names",
+			"op": "parse",
+			"text": "{\"version\":1,\"credentials\":{\"c\":{\"keep\":true},\"10\":{\"skip\":true},\"2\":{\"skip\":true}}}",
+			"job": "j",
+			"credentials": [
+				"a/b",
+				"c",
+				"10",
+				"2"
+			],
+			"expect": {
+				"ok": true,
+				"answers": {
+					"2": {
+						"kind": "skip"
+					},
+					"10": {
+						"kind": "skip"
+					},
+					"c": {
+						"kind": "keep"
+					}
+				}
+			}
+		}
+	]
+}

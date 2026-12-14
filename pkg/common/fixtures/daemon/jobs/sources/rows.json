@@ -1,0 +1,409 @@
+{
+	"rows": [
+		{
+			"name": "empty-object",
+			"op": "check",
+			"fileText": "{}",
+			"expect": {
+				"registry": {}
+			}
+		},
+		{
+			"name": "git-record",
+			"op": "check",
+			"fileText": "{\"repo\":{\"kind\":\"git\",\"url\":\"https://example.org/r.git\",\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"jobs\":[\"a\",\"b\"],\"declarationHash\":\"h\",\"credentials\":{\"x\":{\"env\":\"X\"}},\"pin\":{\"kind\":\"commit\",\"value\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"tree\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+			"expect": {
+				"registry": {
+					"repo": {
+						"kind": "git",
+						"url": "https://example.org/r.git",
+						"ref": "main",
+						"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"jobs": [
+							"a",
+							"b"
+						],
+						"declarationHash": "h",
+						"credentials": {
+							"x": {
+								"env": "X"
+							}
+						},
+						"pin": {
+							"kind": "commit",
+							"value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+						},
+						"tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				}
+			}
+		},
+		{
+			"name": "git-ref-null",
+			"op": "check",
+			"fileText": "{\"repo\":{\"kind\":\"git\",\"url\":\"u\",\"ref\":null,\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"jobs\":[],\"declarationHash\":\"\",\"credentials\":{}}}",
+			"expect": {
+				"registry": {
+					"repo": {
+						"kind": "git",
+						"url": "u",
+						"ref": null,
+						"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"jobs": [],
+						"declarationHash": "",
+						"credentials": {}
+					}
+				}
+			}
+		},
+		{
+			"name": "path-record",
+			"op": "check",
+			"fileText": "{\"local\":{\"kind\":\"path\",\"path\":\"/src/local\",\"jobs\":[\"a\"],\"declarationHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"credentials\":{},\"pin\":{\"kind\":\"sha256\",\"value\":\"ab\"}}}",
+			"expect": {
+				"registry": {
+					"local": {
+						"kind": "path",
+						"path": "/src/local",
+						"jobs": [
+							"a"
+						],
+						"declarationHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+						"credentials": {},
+						"pin": {
+							"kind": "sha256",
+							"value": "ab"
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "command-record",
+			"op": "check",
+			"fileText": "{\"solo\":{\"kind\":\"command\"}}",
+			"expect": {
+				"registry": {
+					"solo": {
+						"kind": "command"
+					}
+				}
+			}
+		},
+		{
+			"name": "marks-first",
+			"op": "check",
+			"fileText": "{\"solo\":{\"setupDone\":[\"solo\"],\"prefixAccepted\":false,\"kind\":\"command\"}}",
+			"expect": {
+				"registry": {
+					"solo": {
+						"setupDone": [
+							"solo"
+						],
+						"prefixAccepted": false,
+						"kind": "command"
+					}
+				}
+			}
+		},
+		{
+			"name": "key-order-kept",
+			"op": "check",
+			"fileText": "{\"local\":{\"credentials\":{},\"jobs\":[\"a\"],\"path\":\"/p\",\"kind\":\"path\",\"pin\":{\"value\":\"ab\",\"kind\":\"commit\"}}}",
+			"expect": {
+				"registry": {
+					"local": {
+						"credentials": {},
+						"jobs": [
+							"a"
+						],
+						"path": "/p",
+						"kind": "path",
+						"pin": {
+							"value": "ab",
+							"kind": "commit"
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "integer-source-names",
+			"op": "check",
+			"fileText": "{\"b\":{\"kind\":\"command\"},\"10\":{\"kind\":\"command\"},\"2\":{\"kind\":\"command\"}}",
+			"expect": {
+				"registry": {
+					"2": {
+						"kind": "command"
+					},
+					"10": {
+						"kind": "command"
+					},
+					"b": {
+						"kind": "command"
+					}
+				}
+			}
+		},
+		{
+			"name": "top-array",
+			"op": "check",
+			"fileText": "[]",
+			"expect": {
+				"error": "@@file@@ must be a JSON object keyed by source name"
+			}
+		},
+		{
+			"name": "top-null",
+			"op": "check",
+			"fileText": "null",
+			"expect": {
+				"error": "@@file@@ must be a JSON object keyed by source name"
+			}
+		},
+		{
+			"name": "bad-source-name",
+			"op": "check",
+			"fileText": "{\"Bad Name\":{\"kind\":\"command\"}}",
+			"expect": {
+				"error": "@@file@@: source \"Bad Name\" is not a valid source name"
+			}
+		},
+		{
+			"name": "record-not-object",
+			"op": "check",
+			"fileText": "{\"s\":5}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it is not an object"
+			}
+		},
+		{
+			"name": "kind-unknown",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"zip\"}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"kind\" that is not \"git\", \"path\" or \"command\""
+			}
+		},
+		{
+			"name": "kind-missing",
+			"op": "check",
+			"fileText": "{\"s\":{}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"kind\" that is not \"git\", \"path\" or \"command\""
+			}
+		},
+		{
+			"name": "unknown-key",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"command\",\"x\":1}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has the unknown key \"x\""
+			}
+		},
+		{
+			"name": "prefix-accepted-not-boolean",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"command\",\"prefixAccepted\":1}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"prefixAccepted\" that is not a boolean"
+			}
+		},
+		{
+			"name": "setup-done-bad",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"command\",\"setupDone\":[\"Bad\"]}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"setupDone\" that is not an array of job names"
+			}
+		},
+		{
+			"name": "path-relative",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"path\",\"path\":\"rel\",\"jobs\":[],\"credentials\":{}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"path\" that is not an absolute path"
+			}
+		},
+		{
+			"name": "path-jobs-bad",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"path\",\"path\":\"/p\",\"jobs\":[\"Bad\"],\"credentials\":{}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has \"jobs\" that is not an array of job names"
+			}
+		},
+		{
+			"name": "path-hash-bad",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"path\",\"path\":\"/p\",\"jobs\":[],\"credentials\":{},\"declarationHash\":\"zz\"}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"declarationHash\" that is not 64 hexadecimal characters"
+			}
+		},
+		{
+			"name": "path-credentials-bad",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"path\",\"path\":\"/p\",\"jobs\":[],\"credentials\":[]}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has \"credentials\" that is not an object"
+			}
+		},
+		{
+			"name": "pin-bad-kind",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"path\",\"path\":\"/p\",\"jobs\":[],\"credentials\":{},\"pin\":{\"kind\":\"md5\",\"value\":\"aa\"}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"pin\" that is not a sha256 or commit pin"
+			}
+		},
+		{
+			"name": "pin-upper-hex",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"path\",\"path\":\"/p\",\"jobs\":[],\"credentials\":{},\"pin\":{\"kind\":\"commit\",\"value\":\"AB\"}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"pin\" that is not a sha256 or commit pin"
+			}
+		},
+		{
+			"name": "pin-null",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"path\",\"path\":\"/p\",\"jobs\":[],\"credentials\":{},\"pin\":null}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"pin\" that is not a sha256 or commit pin"
+			}
+		},
+		{
+			"name": "git-url-dash",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"git\",\"url\":\"-x\",\"ref\":null,\"sha\":\"a\",\"jobs\":[],\"declarationHash\":\"h\",\"credentials\":{}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"url\" that is not a string or starts with \"-\""
+			}
+		},
+		{
+			"name": "git-ref-missing",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"git\",\"url\":\"u\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"jobs\":[],\"declarationHash\":\"h\",\"credentials\":{}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"ref\" that is not a string or null"
+			}
+		},
+		{
+			"name": "git-ref-dash",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"git\",\"url\":\"u\",\"ref\":\"-x\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"jobs\":[],\"declarationHash\":\"h\",\"credentials\":{}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"ref\" that starts with \"-\""
+			}
+		},
+		{
+			"name": "git-sha-upper",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"git\",\"url\":\"u\",\"ref\":null,\"sha\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"jobs\":[],\"declarationHash\":\"h\",\"credentials\":{}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"sha\" that is not 40 hexadecimal characters"
+			}
+		},
+		{
+			"name": "git-hash-not-string",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"git\",\"url\":\"u\",\"ref\":null,\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"jobs\":[],\"declarationHash\":1,\"credentials\":{}}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"declarationHash\" that is not a string"
+			}
+		},
+		{
+			"name": "git-tree-bad",
+			"op": "check",
+			"fileText": "{\"s\":{\"kind\":\"git\",\"url\":\"u\",\"ref\":null,\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"jobs\":[],\"declarationHash\":\"h\",\"credentials\":{},\"tree\":\"abc\"}}",
+			"expect": {
+				"error": "the record of \"s\" in @@file@@ is not valid: it has a \"tree\" that is not a git tree id"
+			}
+		},
+		{
+			"name": "rewrite-keeps-key-order",
+			"op": "write",
+			"before": "{\"local\":{\"credentials\":{},\"jobs\":[\"a\"],\"path\":\"/p\",\"kind\":\"path\",\"pin\":{\"value\":\"ab\",\"kind\":\"commit\"}},\"solo\":{\"kind\":\"command\"}}",
+			"steps": [
+				{
+					"kind": "rewrite",
+					"source": "local"
+				}
+			],
+			"after": "{\n  \"solo\": {\n    \"kind\": \"command\"\n  },\n  \"local\": {\n    \"credentials\": {},\n    \"jobs\": [\n      \"a\"\n    ],\n    \"path\": \"/p\",\n    \"kind\": \"path\",\n    \"pin\": {\n      \"value\": \"ab\",\n      \"kind\": \"commit\"\n    }\n  }\n}\n"
+		},
+		{
+			"name": "remove-one",
+			"op": "write",
+			"before": "{\"a\":{\"kind\":\"command\"},\"b\":{\"kind\":\"command\"}}",
+			"steps": [
+				{
+					"kind": "remove",
+					"source": "a"
+				}
+			],
+			"after": "{\n  \"b\": {\n    \"kind\": \"command\"\n  }\n}\n"
+		},
+		{
+			"name": "integer-source-goes-first",
+			"op": "write",
+			"before": "{\"b\":{\"kind\":\"command\"}}",
+			"steps": [
+				{
+					"kind": "mark",
+					"job": "7",
+					"prefixAccepted": false,
+					"setupDone": "7"
+				}
+			],
+			"after": "{\n  \"7\": {\n    \"kind\": \"command\",\n    \"setupDone\": [\n      \"7\"\n    ]\n  },\n  \"b\": {\n    \"kind\": \"command\"\n  }\n}\n"
+		},
+		{
+			"name": "marks-on-path-record",
+			"op": "write",
+			"before": "{\"src-a\":{\"kind\":\"path\",\"path\":\"/p\",\"jobs\":[\"j1\"],\"credentials\":{}}}",
+			"steps": [
+				{
+					"kind": "mark",
+					"job": "j1",
+					"prefixAccepted": true,
+					"setupDone": "j1"
+				},
+				{
+					"kind": "mark",
+					"job": "j1",
+					"prefixAccepted": true,
+					"setupDone": "j2"
+				}
+			],
+			"after": "{\n  \"src-a\": {\n    \"kind\": \"path\",\n    \"path\": \"/p\",\n    \"jobs\": [\n      \"j1\"\n    ],\n    \"credentials\": {},\n    \"prefixAccepted\": true,\n    \"setupDone\": [\n      \"j1\",\n      \"j2\"\n    ]\n  }\n}\n"
+		},
+		{
+			"name": "marks-after-existing-setup",
+			"op": "write",
+			"before": "{\"solo\":{\"setupDone\":[\"solo\"],\"kind\":\"command\"}}",
+			"steps": [
+				{
+					"kind": "mark",
+					"job": "solo",
+					"prefixAccepted": true
+				}
+			],
+			"after": "{\n  \"solo\": {\n    \"setupDone\": [\n      \"solo\"\n    ],\n    \"kind\": \"command\",\n    \"prefixAccepted\": true\n  }\n}\n"
+		},
+		{
+			"name": "mark-without-change-creates-command",
+			"op": "write",
+			"before": "{}",
+			"steps": [
+				{
+					"kind": "mark",
+					"job": "new",
+					"prefixAccepted": false
+				}
+			],
+			"after": "{\n  \"new\": {\n    \"kind\": \"command\"\n  }\n}\n"
+		}
+	]
+}

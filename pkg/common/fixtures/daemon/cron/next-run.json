@@ -1,0 +1,2051 @@
+{
+	"rows": [
+		{
+			"name": "utc-daily",
+			"expr": "0 9 * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"range"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T09:00:00.000Z"
+			}
+		},
+		{
+			"name": "from-on-run",
+			"expr": "0 9 * * *",
+			"from": "2026-01-01T09:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"from-on-run"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-02T09:00:00.000Z"
+			}
+		},
+		{
+			"name": "from-on-run-feb-29",
+			"expr": "0 0 29 2 *",
+			"from": "2024-02-29T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"from-on-run",
+				"feb-29"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2028-02-29T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "from-with-millis",
+			"expr": "0 30 9 * * *",
+			"from": "2026-01-01T00:00:00.900Z",
+			"tz": "UTC",
+			"tags": [
+				"six-field"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T09:30:00.000Z"
+			}
+		},
+		{
+			"name": "month-end-31",
+			"expr": "0 0 31 * *",
+			"from": "2026-04-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"month-end"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-05-31T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "month-end-last",
+			"expr": "0 0 L * *",
+			"from": "2026-02-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"month-end",
+				"L"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-02-28T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "last-day-leap",
+			"expr": "0 0 L 2 *",
+			"from": "2026-03-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"L",
+				"feb-29"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2027-02-28T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "last-weekday",
+			"expr": "0 0 LW * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"L",
+				"W"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-30T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "last-friday",
+			"expr": "0 0 * * 5L",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"L"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-30T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "feb-29",
+			"expr": "0 0 29 2 *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"feb-29"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2028-02-29T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "dom-or-dow",
+			"expr": "0 0 13 * 5",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"dom-and-dow"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "dom-and-dow-plus",
+			"expr": "0 0 13 * +5",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"dom-and-dow"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-02-13T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "nth-weekday",
+			"expr": "0 0 * * 5#2",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"#"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-09T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "nth-monday-name",
+			"expr": "0 0 * * MON#1",
+			"from": "2026-01-06T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"#"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-02-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "nth-fifth",
+			"expr": "0 0 * * 4#5",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"#"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-29T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "nearest-weekday",
+			"expr": "0 0 15W * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"W"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-15T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "nearest-weekday-saturday-first",
+			"expr": "0 0 1W * *",
+			"from": "2026-07-15T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"W"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-08-03T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "nearest-weekday-31",
+			"expr": "0 0 31W * *",
+			"from": "2026-04-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"W"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-05-29T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "question-mark",
+			"expr": "0 0 ? * MON",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"?"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-05T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "question-mark-dom",
+			"expr": "0 0 ? * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"?"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "step-minutes",
+			"expr": "*/15 * * * *",
+			"from": "2026-01-01T00:07:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"step"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T00:15:00.000Z"
+			}
+		},
+		{
+			"name": "step-hours",
+			"expr": "0 */6 * * *",
+			"from": "2026-01-01T07:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"step"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T12:00:00.000Z"
+			}
+		},
+		{
+			"name": "step-days",
+			"expr": "0 0 */2 * *",
+			"from": "2026-01-30T12:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"step"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-31T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "step-months",
+			"expr": "0 0 1 */3 *",
+			"from": "2026-02-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"step"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-04-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "range-step",
+			"expr": "*/20 8-9 * * 1,3",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"step",
+				"range",
+				"list"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-05T08:00:00.000Z"
+			}
+		},
+		{
+			"name": "range-with-step",
+			"expr": "0 1-23/4 * * *",
+			"from": "2026-01-01T02:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"step",
+				"range"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T05:00:00.000Z"
+			}
+		},
+		{
+			"name": "weekday-range",
+			"expr": "0 9-17 * * 1-5",
+			"from": "2026-01-03T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"range"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-05T09:00:00.000Z"
+			}
+		},
+		{
+			"name": "weekday-names",
+			"expr": "0 0 * * MON-FRI",
+			"from": "2026-01-03T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"range"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-05T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "weekday-to-sunday",
+			"expr": "0 0 * * 5-7",
+			"from": "2026-01-05T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"range"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-09T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "month-names",
+			"expr": "0 0 1 JAN,JUL *",
+			"from": "2026-02-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"list"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-07-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "list-hours",
+			"expr": "0 0,12 * * *",
+			"from": "2026-01-01T01:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"list"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T12:00:00.000Z"
+			}
+		},
+		{
+			"name": "list-days",
+			"expr": "0 0 1,15 * *",
+			"from": "2026-01-02T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"list"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-15T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "six-field-seconds",
+			"expr": "30 0 9 * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"six-field"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T09:00:30.000Z"
+			}
+		},
+		{
+			"name": "six-field-step",
+			"expr": "*/10 * * * * *",
+			"from": "2026-01-01T00:00:05.000Z",
+			"tz": "UTC",
+			"tags": [
+				"six-field",
+				"step"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T00:00:10.000Z"
+			}
+		},
+		{
+			"name": "seven-field",
+			"expr": "* * * * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T00:00:01.000Z"
+			}
+		},
+		{
+			"name": "seven-field-year",
+			"expr": "0 0 0 1 1 * 2030",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2030-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "seven-field-past-year",
+			"expr": "0 0 0 1 1 * 2020",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"no-run"
+			],
+			"expect": {
+				"ok": false,
+				"error": "cron expression \"0 0 0 1 1 * 2020\" has no run after 2026-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "yearly",
+			"expr": "@yearly",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"@yearly"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2027-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "annually",
+			"expr": "@annually",
+			"from": "2026-03-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"@annually"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2027-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "monthly",
+			"expr": "@monthly",
+			"from": "2026-01-15T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"@monthly"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-02-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "weekly",
+			"expr": "@weekly",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"@weekly"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-04T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "daily",
+			"expr": "@daily",
+			"from": "2026-01-01T12:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"@daily"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "hourly",
+			"expr": "@hourly",
+			"from": "2026-01-01T12:30:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"@hourly"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T13:00:00.000Z"
+			}
+		},
+		{
+			"name": "midnight",
+			"expr": "@midnight",
+			"from": "2026-01-01T12:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"@midnight"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "nickname-upper-padded",
+			"expr": " @DAILY ",
+			"from": "2026-01-01T12:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"@daily"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "no-run-feb-30",
+			"expr": "0 0 30 2 *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"no-run"
+			],
+			"expect": {
+				"ok": false,
+				"error": "cron expression \"0 0 30 2 *\" has no run after 2026-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "no-run-apr-31",
+			"expr": "0 0 31 4 *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"no-run"
+			],
+			"expect": {
+				"ok": false,
+				"error": "cron expression \"0 0 31 4 *\" has no run after 2026-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "no-run-year-3000",
+			"expr": "0 0 1 1 *",
+			"from": "3000-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"no-run"
+			],
+			"expect": {
+				"ok": false,
+				"error": "cron expression \"0 0 1 1 *\" has no run after 3000-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "no-run-end-of-range",
+			"expr": "0 0 1 1 *",
+			"from": "9999-12-31T23:59:59.000Z",
+			"tz": "UTC",
+			"tags": [
+				"no-run"
+			],
+			"expect": {
+				"ok": false,
+				"error": "cron expression \"0 0 1 1 *\" has no run after 9999-12-31T23:59:59.000Z"
+			}
+		},
+		{
+			"name": "once-iso-utc",
+			"expr": "2026-06-01T10:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-iso-offset",
+			"expr": "2026-06-01T10:00:00.250+02:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T08:00:00.250Z"
+			}
+		},
+		{
+			"name": "once-iso-compact-offset",
+			"expr": "2026-06-01T10:00:00+0200",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T08:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-iso-compact-offset-minus",
+			"expr": "2026-06-01T10:00:00.5-0530",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T15:30:00.500Z"
+			}
+		},
+		{
+			"name": "once-iso-compact-offset-no-seconds",
+			"expr": "2026-06-01T10:00+0200",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T08:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-iso-past",
+			"expr": "2025-06-01T10:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"no-run"
+			],
+			"expect": {
+				"ok": false,
+				"error": "cron expression \"2025-06-01T10:00:00Z\" has no run after 2026-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-iso-local",
+			"expr": "2026-06-01T10:00:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-space-utc",
+			"expr": "2026-06-01 10:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-lower-t-lower-z",
+			"expr": "2026-06-01t10:00:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-lower-z",
+			"expr": "2026-06-01T10:00:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-space-local",
+			"expr": "2026-06-01 10:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-two-spaces",
+			"expr": "2026-06-01  10:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-space-before-z",
+			"expr": "2026-06-01 10:00:00 Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-spaces-before-lower-z",
+			"expr": "2026-06-01 10:00:00  z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-space-compact-offset",
+			"expr": "2026-06-01 10:00:00+0200",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T08:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-space-before-offset",
+			"expr": "2026-06-01 10:00:00 +02:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T08:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-space-fraction",
+			"expr": "2026-06-01 10:00:00.5Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.500Z"
+			}
+		},
+		{
+			"name": "once-space-hour-24",
+			"expr": "2026-06-01 24:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-day-overflow",
+			"expr": "2026-02-30T10:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-02T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-day-31-short-month",
+			"expr": "2026-04-31T10:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-05-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-day-overflow-hour-24",
+			"expr": "2026-04-31T24:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-05-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-day-overflow-local",
+			"expr": "2026-02-30 10:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-02T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-hour-24-zero-fraction",
+			"expr": "2026-06-01T24:00:00.0000Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-02T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "once-sub-milli-fraction",
+			"expr": "2026-06-01T10:00:00.0001Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-06-01T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-gap-fixed",
+			"expr": "30 2 * * *",
+			"from": "2026-03-07T12:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-08T07:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-gap-fixed-from-before",
+			"expr": "30 2 * * *",
+			"from": "2026-03-08T05:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-08T07:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-gap-hourly",
+			"expr": "0 * * * *",
+			"from": "2026-03-08T06:30:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-08T07:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-gap-every-minute",
+			"expr": "*/30 * * * *",
+			"from": "2026-03-08T06:45:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-gap",
+				"step"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-08T07:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-overlap-fixed",
+			"expr": "30 1 * * *",
+			"from": "2026-11-01T04:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-overlap-fixed-from-earlier",
+			"expr": "30 1 * * *",
+			"from": "2026-11-01T05:45:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-02T06:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-overlap-hourly",
+			"expr": "0 * * * *",
+			"from": "2026-11-01T05:10:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T06:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-overlap-hourly-from-later",
+			"expr": "0 * * * *",
+			"from": "2026-11-01T06:10:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T07:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-overlap-step",
+			"expr": "*/20 1 * * *",
+			"from": "2026-11-01T05:30:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap",
+				"step"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:40:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-day-overflow-lower-z",
+			"expr": "2026-02-31T10:00:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-03T10:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-day-overflow-local",
+			"expr": "2026-02-31T10:00:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-03T15:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-feb-29",
+			"expr": "0 0 29 2 *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"feb-29"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2028-02-29T05:00:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-local-gap",
+			"expr": "2026-03-08T02:30:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-08T07:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-space-local-gap",
+			"expr": "2026-03-08 02:30:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-08T07:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-space-local-overlap",
+			"expr": "2026-11-01 01:30",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-lower-z-overlap-later",
+			"expr": "2026-11-01T06:30:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-lower-z-overlap-later-fraction",
+			"expr": "2026-11-01T06:30:00.250z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:30:00.250Z"
+			}
+		},
+		{
+			"name": "ny-once-lower-z-overlap-earlier",
+			"expr": "2026-11-01T05:30:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-upper-z-overlap-later",
+			"expr": "2026-11-01T06:30:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T06:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-lower-z-near-gap",
+			"expr": "2026-03-08T02:30:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-08T02:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-lower-z-gap-adjacent",
+			"expr": "2026-03-08T07:30:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-08T07:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-lower-t-lower-z-overlap",
+			"expr": "2026-11-01t06:30:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-space-lower-z-overlap",
+			"expr": "2026-11-01 06:30:00z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:30:00.000Z"
+			}
+		},
+		{
+			"name": "ny-once-space-spaced-lower-z-overlap",
+			"expr": "2026-11-01 06:30:00 z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-11-01T05:30:00.000Z"
+			}
+		},
+		{
+			"name": "berlin-gap",
+			"expr": "30 2 * * *",
+			"from": "2026-03-28T12:00:00.000Z",
+			"tz": "Europe/Berlin",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-03-29T01:00:00.000Z"
+			}
+		},
+		{
+			"name": "berlin-overlap",
+			"expr": "30 2 * * *",
+			"from": "2026-10-24T12:00:00.000Z",
+			"tz": "Europe/Berlin",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-10-25T00:30:00.000Z"
+			}
+		},
+		{
+			"name": "kolkata-half-hour",
+			"expr": "0 9 * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "Asia/Kolkata",
+			"tags": [],
+			"expect": {
+				"ok": true,
+				"next": "2026-01-01T03:30:00.000Z"
+			}
+		},
+		{
+			"name": "lord-howe-gap",
+			"expr": "15 2 * * *",
+			"from": "2026-10-03T12:00:00.000Z",
+			"tz": "Australia/Lord_Howe",
+			"tags": [
+				"dst-gap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-10-03T15:30:00.000Z"
+			}
+		},
+		{
+			"name": "lord-howe-overlap",
+			"expr": "45 1 * * *",
+			"from": "2026-04-04T12:00:00.000Z",
+			"tz": "Australia/Lord_Howe",
+			"tags": [
+				"dst-overlap"
+			],
+			"expect": {
+				"ok": true,
+				"next": "2026-04-04T14:45:00.000Z"
+			}
+		},
+		{
+			"name": "rejected-empty",
+			"expr": "",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"\": CronPattern: invalid configuration format (''), exactly five, six, or seven space separated parts are required."
+			}
+		},
+		{
+			"name": "rejected-three-parts",
+			"expr": "* * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"* * *\": CronPattern: invalid configuration format ('* * *'), exactly five, six, or seven space separated parts are required."
+			}
+		},
+		{
+			"name": "rejected-eight-parts",
+			"expr": "* * * * * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"* * * * * * * *\": CronPattern: invalid configuration format ('* * * * * * * *'), exactly five, six, or seven space separated parts are required."
+			}
+		},
+		{
+			"name": "rejected-minute-61",
+			"expr": "61 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"61 * * * *\": CronPattern: Invalid value for minute: 61"
+			}
+		},
+		{
+			"name": "rejected-second-60",
+			"expr": "60 * * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"60 * * * * *\": CronPattern: Invalid value for second: 60"
+			}
+		},
+		{
+			"name": "rejected-hour-24",
+			"expr": "0 24 * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 24 * * *\": CronPattern: Invalid value for hour: 24"
+			}
+		},
+		{
+			"name": "rejected-day-32",
+			"expr": "0 0 32 * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 32 * *\": CronPattern: Invalid value for day: 31"
+			}
+		},
+		{
+			"name": "rejected-day-0",
+			"expr": "0 0 0 * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 0 * *\": CronPattern: Invalid value for day: -1"
+			}
+		},
+		{
+			"name": "rejected-dow-8",
+			"expr": "* * * * 8",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"* * * * 8\": CronPattern: Invalid value for dayOfWeek: 8"
+			}
+		},
+		{
+			"name": "rejected-month-13",
+			"expr": "0 0 1 13 *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 1 13 *\": CronPattern: Invalid value for month: 12"
+			}
+		},
+		{
+			"name": "rejected-year-0",
+			"expr": "0 0 0 1 1 * 0",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 0 1 1 * 0\": CronPattern: Invalid value for year: 0 (supported range: 1-9999)"
+			}
+		},
+		{
+			"name": "rejected-reversed-range",
+			"expr": "5-1 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"5-1 * * * *\": CronPattern: From value is larger than to value: '5-1'"
+			}
+		},
+		{
+			"name": "rejected-step-zero",
+			"expr": "*/0 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"*/0 * * * *\": CronPattern: Syntax error, illegal stepping: 0"
+			}
+		},
+		{
+			"name": "rejected-step-too-large",
+			"expr": "*/61 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"*/61 * * * *\": CronPattern: Syntax error, steps cannot be greater than maximum value of part (60)"
+			}
+		},
+		{
+			"name": "rejected-step-nan",
+			"expr": "*/x * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"*/x * * * *\": CronPattern: configuration entry 1 (*/x) contains illegal characters."
+			}
+		},
+		{
+			"name": "rejected-step-missing-prefix",
+			"expr": "/5 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"/5 * * * *\": CronPattern: Syntax error, stepping with missing prefix ('/5') is not allowed. Use wildcard (*/step) or range (min-max/step) instead."
+			}
+		},
+		{
+			"name": "rejected-step-numeric-prefix",
+			"expr": "5/5 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"5/5 * * * *\": CronPattern: Syntax error, stepping with numeric prefix ('5/5') is not allowed. Use wildcard (*/step) or range (min-max/step) instead."
+			}
+		},
+		{
+			"name": "rejected-range-step-zero",
+			"expr": "0-10/0 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0-10/0 * * * *\": CronPattern: Syntax error, illegal stepping: 0"
+			}
+		},
+		{
+			"name": "rejected-range-step-bad",
+			"expr": "1-2-3/4 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"1-2-3/4 * * * *\": CronPattern: Syntax error, illegal range with stepping: '1-2-3/4'"
+			}
+		},
+		{
+			"name": "rejected-range-three",
+			"expr": "1-2-3 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"1-2-3 * * * *\": CronPattern: Syntax error, illegal range: '1-2-3'"
+			}
+		},
+		{
+			"name": "rejected-range-lower-nan",
+			"expr": "-5 * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"-5 * * * *\": CronPattern: Syntax error, illegal lower range (NaN)"
+			}
+		},
+		{
+			"name": "rejected-range-upper-nan",
+			"expr": "5- * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"5- * * * *\": CronPattern: Syntax error, illegal upper range (NaN)"
+			}
+		},
+		{
+			"name": "rejected-nth-out-of-range",
+			"expr": "0 0 * * 5#6",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 * * 5#6\": CronPattern: nth weekday out of range, should be 1-5 or L. Value: 6, Type: string"
+			}
+		},
+		{
+			"name": "rejected-nth-zero",
+			"expr": "0 0 * * 5#0",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 * * 5#0\": CronPattern: nth weekday out of range, should be 1-5 or L. Value: 0, Type: string"
+			}
+		},
+		{
+			"name": "rejected-nth-empty",
+			"expr": "0 0 * * 5#",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 * * 5#\": CronPattern: Syntax error, illegal nth weekday: '5#'"
+			}
+		},
+		{
+			"name": "rejected-l-with-number",
+			"expr": "0 0 L2 * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 L2 * *\": CronPattern: Syntax error, L has to be a value of its own in day-of-month ('L2')."
+			}
+		},
+		{
+			"name": "rejected-lw-in-list",
+			"expr": "0 0 LW,5 * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 LW,5 * *\": CronPattern: Syntax error, LW can not be in a list in day-of-month ('LW,5')."
+			}
+		},
+		{
+			"name": "rejected-l-empty-item",
+			"expr": "0 0 L,,5 * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 L,,5 * *\": CronPattern: Syntax error, L has to be a value of its own in day-of-month ('L,,5')."
+			}
+		},
+		{
+			"name": "rejected-illegal-characters",
+			"expr": "0 0 * * MONDAY",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 * * MONDAY\": CronPattern: Syntax error, a month or day name has to stand alone ('MONDAY')."
+			}
+		},
+		{
+			"name": "rejected-illegal-minute",
+			"expr": "a * * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"a * * * *\": CronPattern: configuration entry 1 (a) contains illegal characters."
+			}
+		},
+		{
+			"name": "rejected-name-not-alone",
+			"expr": "0 0 * JANX *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 * JANX *\": CronPattern: Syntax error, a month or day name has to stand alone ('JANX')."
+			}
+		},
+		{
+			"name": "rejected-empty-list-item",
+			"expr": "0 1,,2 * * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 1,,2 * * *\": CronPattern: configuration entry hour () is empty, check for trailing spaces."
+			}
+		},
+		{
+			"name": "rejected-plus-empty",
+			"expr": "0 0 * * +",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 * * +\": CronPattern: Day-of-week field cannot be empty after '+' modifier."
+			}
+		},
+		{
+			"name": "rejected-w-outside-day",
+			"expr": "0 0 * * 5W",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 * * 5W\": CronPattern: configuration entry 5 (5W) contains illegal characters."
+			}
+		},
+		{
+			"name": "rejected-w-in-range",
+			"expr": "0 0 1-5W * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 1-5W * *\": CronPattern: Syntax error, W is not allowed in a range."
+			}
+		},
+		{
+			"name": "rejected-w-with-step",
+			"expr": "0 0 */5W * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 */5W * *\": CronPattern: Syntax error, W is not allowed in parts with stepping."
+			}
+		},
+		{
+			"name": "rejected-w-with-range-step",
+			"expr": "0 0 1-5/2W * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 1-5/2W * *\": CronPattern: Syntax error, W is not allowed in ranges with stepping."
+			}
+		},
+		{
+			"name": "rejected-w-alone",
+			"expr": "0 0 W * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 W * *\": CronPattern: nearestWeekdays is not a number: 'W'"
+			}
+		},
+		{
+			"name": "rejected-nearest-32",
+			"expr": "0 0 32W * *",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"0 0 32W * *\": CronPattern: Invalid value for nearestWeekdays: 31"
+			}
+		},
+		{
+			"name": "rejected-reboot",
+			"expr": "@reboot",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"@reboot\": CronPattern: @reboot is not supported in this environment. This is an event-based trigger that requires system startup detection."
+			}
+		},
+		{
+			"name": "rejected-unknown-nickname",
+			"expr": "@fortnightly",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"@fortnightly\": CronPattern: invalid configuration format ('@fortnightly'), exactly five, six, or seven space separated parts are required."
+			}
+		},
+		{
+			"name": "rejected-once-not-a-date",
+			"expr": "12:30",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"12:30\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-offset-hour-only",
+			"expr": "2026-06-01T10:00:00+02",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10:00:00+02\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-offset-short-minute",
+			"expr": "2026-06-01T10:00:00+02:0",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10:00:00+02:0\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-offset-short-hour",
+			"expr": "2026-06-01T10:00:00+2:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10:00:00+2:00\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-offset-bad-minute",
+			"expr": "2026-06-01T10:00:00+0260",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10:00:00+0260\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-offset-bad-hour",
+			"expr": "2026-06-01T10:00:00+24:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10:00:00+24:00\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-hour-only",
+			"expr": "2026-06-01T10Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10Z\": CronPattern: invalid configuration format ('2026-06-01T10Z'), exactly five, six, or seven space separated parts are required."
+			}
+		},
+		{
+			"name": "rejected-once-t-space-before-offset",
+			"expr": "2026-06-01T10:00:00 +02:00",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10:00:00 +02:00\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-t-space-before-z",
+			"expr": "2026-06-01T10:00 Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10:00 Z\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-lower-t-space-before-z",
+			"expr": "2026-06-01t10:00:00 Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01t10:00:00 Z\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-leading-spaces",
+			"expr": "  2026-06-01T10:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"  2026-06-01T10:00:00Z\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-trailing-space",
+			"expr": "2026-06-01T10:00:00Z ",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T10:00:00Z \": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-space-after-t",
+			"expr": "2026-06-01T 10:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T 10:00Z\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-z-then-text",
+			"expr": "2026-06-01 10:00Zx",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01 10:00Zx\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-empty-fraction",
+			"expr": "2026-06-01 10:00:00.Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01 10:00:00.Z\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-day-zero",
+			"expr": "2026-06-00T10:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-00T10:00:00Z\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-day-32",
+			"expr": "2026-02-32T10:00:00Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-02-32T10:00:00Z\": Invalid ISO8601 passed to timezone parser."
+			}
+		},
+		{
+			"name": "rejected-once-hour-24-sub-milli-fraction",
+			"expr": "2026-06-01T24:00:00.0001Z",
+			"from": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"tags": [
+				"rejected"
+			],
+			"expect": {
+				"ok": false,
+				"error": "invalid cron expression \"2026-06-01T24:00:00.0001Z\": Invalid ISO8601 passed to timezone parser."
+			}
+		}
+	]
+}
