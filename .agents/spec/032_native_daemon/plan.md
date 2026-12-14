@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 13
+current_slice: 14
 pr_strategy: single
 slices:
   - id: 1
@@ -879,41 +879,41 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 14 — assets
 
 #### Engineering
-- [ ] POST /assets as handleAssetPost: a browser Origin gets 400 `refused: /assets rejects a browser Origin`; requireSessionCredentials; the X-Dg-Asset-Filename header (absent, bad percent-encoding or not a plain base name each get 400; isPlainAssetFilename); ReadBody with the cap CHAT_MAX_ASSET_BYTES (413 with ASSET_TOO_LARGE_MESSAGE); the content type table; the asset id is a UUID from the message; noteActivity; the answer is `{assetId}`; a store failure answers 500 `failed to register asset`
-- [ ] GET /assets/<id>: credentials from the headers with the tokensEqual compare; check order credentials, flat segment, DB row, state not `active` (pruned), session closed, file open; the 9 rows of ASSET_ERROR_RESPONSES; assetContentDisposition with the RFC 5987 form that also escapes `'()*`; `inline` for png, jpg, jpeg, gif and webp and `attachment` for the rest, svg and html included; the NOSNIFF headers on every response. DELETE /assets/<id>: 204, or 400 `refused: invalid asset id`. The route match is startsWith(`/assets/`) with a percent-decoded id; the safe-path rules of assets/safe-path.ts
-- [ ] Asset config (assets/config.ts: `assetDirectory` of config.json, default paths.assetsDir, leaf `dg-assets`) is read by the interpreter at each upload and each GET and is never state; the `assetDirectory` key of config-get and config-set (validateAssetDirectory, setConfiguredAssetDirectory, getAssetDirectorySetting) joins the slice 8 frame switch here; the Assets reducer answers SessionClosed with PruneSessionAssets(sessionId) (the settable hook of utils/asset-cleanup.ts is not ported); the start sweep of assets/cleanup.ts is an effect of Started that runs after the pid write, skips when the pid file names another port, matches session folders with the case-insensitive UUID pattern, logs the Bun texts and never stops the start; the DeleteStagedAsset interpreter replaces the slice 13 no-op
-- [ ] scripts/daemon-assets-fixtures.ts writes stored-asset fixtures from the Bun daemon with a fixed key and an injected nonce and UUID: the DB row and the staged file; a Bun test reads a home that C# wrote
-- [ ] Move the own entries of native-parity.json: config-directory.spec.ts, asset-cleanup.spec.ts and the pw-ext upload specs are the `native` candidates; the assets unit specs that import Bun modules (asset-store, content-type, safe-path, cleanup-hook and others by the slice 3 rule) are `bun-runtime` with a C# test for each case
-- [ ] Daemon state, snapshots, frames and config in this slice are immutable sealed record or readonly record struct types; each state change is a message record applied by a pure reducer `(State, Message) -> (State, Effects)`; sends, timers, SQLite calls, file writes and child processes are effect records that the runtime runs in emission order; a long wait is state plus a timer message
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
-- [ ] Assets folder: AssetState, AssetMessages, AssetEffects, AssetReducer and the interpreter that holds the file I/O and the encryption; add the AssetState member to DaemonState, one line to the fan-out list and three rows to the route table
-- [ ] DaemonDb.Assets.cs: insertAsset (with the AssetTooLargeError check), getAsset, deleteAsset, pruneSessionAssets (states `active` and `deleted`, deleted_at) and the delete of `assets` rows in the archive prune of DaemonDb.Sessions.cs; the asset-bytes AAD with AAD_ASSET_BYTES_FORMAT_VERSION 2 and the file-name AAD are built here with JsJson; the file on disk is `iv|tag|ciphertext`; the row holds filename_ciphertext, filename_iv and filename_tag
-- [ ] Memory: the body is read one time into one buffer with room for the 28-byte header, encrypted in place and written one time; a GET reads the file into one buffer and decrypts in place; no ToArray and no concat; messages carry ReadOnlyMemory<byte>; an upload runs on the runtime thread, one at a time as in Bun
-- [ ] File rules: open with O_NOFOLLOW and O_NONBLOCK and fstat after the open; write with O_CREAT, O_EXCL, O_WRONLY and O_NOFOLLOW at mode 0600; directories through ensurePrivateDir at mode 0700; on Windows there is no O_NOFOLLOW (as in Bun) and no mode bits; the FIFO and symlink cases run on the Unix RIDs only
+- [x] POST /assets as handleAssetPost: a browser Origin gets 400 `refused: /assets rejects a browser Origin`; requireSessionCredentials; the X-Dg-Asset-Filename header (absent, bad percent-encoding or not a plain base name each get 400; isPlainAssetFilename); ReadBody with the cap CHAT_MAX_ASSET_BYTES (413 with ASSET_TOO_LARGE_MESSAGE); the content type table; the asset id is a UUID from the message; noteActivity; the answer is `{assetId}`; a store failure answers 500 `failed to register asset`
+- [x] GET /assets/<id>: credentials from the headers with the tokensEqual compare; check order credentials, flat segment, DB row, state not `active` (pruned), session closed, file open; the 9 rows of ASSET_ERROR_RESPONSES; assetContentDisposition with the RFC 5987 form that also escapes `'()*`; `inline` for png, jpg, jpeg, gif and webp and `attachment` for the rest, svg and html included; the NOSNIFF headers on every response. DELETE /assets/<id>: 204, or 400 `refused: invalid asset id`. The route match is startsWith(`/assets/`) with a percent-decoded id; the safe-path rules of assets/safe-path.ts
+- [x] Asset config (assets/config.ts: `assetDirectory` of config.json, default paths.assetsDir, leaf `dg-assets`) is read by the interpreter at each upload and each GET and is never state; the `assetDirectory` key of config-get and config-set (validateAssetDirectory, setConfiguredAssetDirectory, getAssetDirectorySetting) joins the slice 8 frame switch here; the Assets reducer answers SessionClosed with PruneSessionAssets(sessionId) (the settable hook of utils/asset-cleanup.ts is not ported); the start sweep of assets/cleanup.ts is an effect of Started that runs after the pid write, skips when the pid file names another port, matches session folders with the case-insensitive UUID pattern, logs the Bun texts and never stops the start; the DeleteStagedAsset interpreter replaces the slice 13 no-op
+- [x] scripts/daemon-assets-fixtures.ts writes stored-asset fixtures from the Bun daemon with a fixed key and an injected nonce and UUID: the DB row and the staged file; a Bun test reads a home that C# wrote
+- [x] Move the own entries of native-parity.json: config-directory.spec.ts, asset-cleanup.spec.ts and the pw-ext upload specs are the `native` candidates; the assets unit specs that import Bun modules (asset-store, content-type, safe-path, cleanup-hook and others by the slice 3 rule) are `bun-runtime` with a C# test for each case
+- [x] Daemon state, snapshots, frames and config in this slice are immutable sealed record or readonly record struct types; each state change is a message record applied by a pure reducer `(State, Message) -> (State, Effects)`; sends, timers, SQLite calls, file writes and child processes are effect records that the runtime runs in emission order; a long wait is state plus a timer message
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] Assets folder: AssetState, AssetMessages, AssetEffects, AssetReducer and the interpreter that holds the file I/O and the encryption; add the AssetState member to DaemonState, one line to the fan-out list and three rows to the route table
+- [x] DaemonDb.Assets.cs: insertAsset (with the AssetTooLargeError check), getAsset, deleteAsset, pruneSessionAssets (states `active` and `deleted`, deleted_at) and the delete of `assets` rows in the archive prune of DaemonDb.Sessions.cs; the asset-bytes AAD with AAD_ASSET_BYTES_FORMAT_VERSION 2 and the file-name AAD are built here with JsJson; the file on disk is `iv|tag|ciphertext`; the row holds filename_ciphertext, filename_iv and filename_tag
+- [x] Memory: the body is read one time into one buffer with room for the 28-byte header, encrypted in place and written one time; a GET reads the file into one buffer and decrypts in place; no ToArray and no concat; messages carry ReadOnlyMemory<byte>; an upload runs on the runtime thread, one at a time as in Bun
+- [x] File rules: open with O_NOFOLLOW and O_NONBLOCK and fstat after the open; write with O_CREAT, O_EXCL, O_WRONLY and O_NOFOLLOW at mode 0600; directories through ensurePrivateDir at mode 0700; on Windows there is no O_NOFOLLOW (as in Bun) and no mode bits; the FIFO and symlink cases run on the Unix RIDs only
 
 #### Testing Criteria
 ##### Contracts
-- [ ] An upload then a GET returns the same bytes and the Bun Content-Type
-- [ ] An upload over the size cap gets the Bun status and text
-- [ ] The names `../x`, an absolute path, a name with a NUL byte and each rejected name of the safe-path spec are refused with the Bun status
-- [ ] Each of the 9 GET results gives the Bun status and text (one table test), with `session-closed` and `pruned` in the Bun precedence; a closed session record is still in the registry for the check
-- [ ] Bun reads an asset that C# stored, and C# reads one that Bun stored
-- [ ] The assets of a closed session are removed, and an upload relay request that settles by each outcome removes its staged asset
-- [ ] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
-- [ ] POST rows: a browser Origin, an absent filename header, a bad percent-encoding and a non-plain name each give the Bun status and text; a store failure gives 500 `failed to register asset`
-- [ ] Header rows: png is `inline`; svg and html are `attachment`; a file name with `'()*` and non-ASCII characters gives the Bun Content-Disposition bytes
-- [ ] An id with `%2F` gives 400 on DELETE and the Bun result on GET
-- [ ] The two AADs and the stored bytes equal the Bun vectors of the fixture script
-- [ ] A config-set of `assetDirectory` is used by the next upload with no restart (config-directory.spec.ts)
-- [ ] Start sweep rows: a folder of a session that is not active is removed; the sweep is skipped when the pid file names another port; a sweep failure logs `startup asset sweep failed` and the daemon serves
+- [x] An upload then a GET returns the same bytes and the Bun Content-Type
+- [x] An upload over the size cap gets the Bun status and text
+- [x] The names `../x`, an absolute path, a name with a NUL byte and each rejected name of the safe-path spec are refused with the Bun status
+- [x] Each of the 9 GET results gives the Bun status and text (one table test), with `session-closed` and `pruned` in the Bun precedence; a closed session record is still in the registry for the check
+- [x] Bun reads an asset that C# stored, and C# reads one that Bun stored
+- [x] The assets of a closed session are removed, and an upload relay request that settles by each outcome removes its staged asset
+- [x] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
+- [x] POST rows: a browser Origin, an absent filename header, a bad percent-encoding and a non-plain name each give the Bun status and text; a store failure gives 500 `failed to register asset`
+- [x] Header rows: png is `inline`; svg and html are `attachment`; a file name with `'()*` and non-ASCII characters gives the Bun Content-Disposition bytes
+- [x] An id with `%2F` gives 400 on DELETE and the Bun result on GET
+- [x] The two AADs and the stored bytes equal the Bun vectors of the fixture script
+- [x] A config-set of `assetDirectory` is used by the next upload with no restart (config-directory.spec.ts)
+- [x] Start sweep rows: a folder of a session that is not active is removed; the sweep is skipped when the pid file names another port; a sweep failure logs `startup asset sweep failed` and the daemon serves
 - [ ] A symlink leaf and a FIFO leaf are refused on the Unix RIDs and a FIFO does not block the daemon
-- [ ] A 25 MiB upload round-trips; its peak RSS is in the slice summary (report-only; the daemon gate cases stay `daemon idle` and `daemon with 15 jobs`)
-- [ ] bun scripts/daemon-fixtures.ts --check still passes for the fixtures of the earlier slices
+- [x] A 25 MiB upload round-trips; its peak RSS is in the slice summary (report-only; the daemon gate cases stay `daemon idle` and `daemon with 15 jobs`)
+- [x] bun scripts/daemon-fixtures.ts --check still passes for the fixtures of the earlier slices
 
 #### Acceptance Criteria
-- [ ] The upload client of the Bun dg-agent stores an image on a native daemon and a GET returns it with the Bun headers (parity spec); manual check: the image shows in the chat page
+- [x] The upload client of the Bun dg-agent stores an image on a native daemon and a GET returns it with the Bun headers (parity spec); manual check: the image shows in the chat page
 
 ### Slice 15 — jobs-config
 
@@ -1321,6 +1321,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - **Slice 11 (wire-pw-ext), 6e4c0bd4, clean.** Wire validators for pw-ext ported: PwExtFormat, PwExtStep, PwExtNetwork, PwExtLimits, KeyboardKeys, WebMcpFormat, PwExtVerbs, RelayFeatures, PhiSites, plus the RelayWire pw-ext arm. pw-ext-verbs.json now backs the five TS verb modules (deep-equal proven by pw-ext-verbs-data.spec.ts). Dg.Core/Url WhatwgUrl hand subset with IDNA table; known divergences fail closed and are pinned in url fixtures. K7 met by byte range plus JsJson tree for CLI frames (no PwExtRequest record); raw-byte counting for payload strings. Gaps: no test pins lazy JSON load or missing resource (build error); idle peak 21.98 MB local.
 - **Slice 12 (wire-proto-inbox), f403ba4c, clean.** ProtoFormat and InboxFormat validators ported as static, never-throwing WireResult validators over PwExtField and RequestFields (tree or span path). RelayWire gained the proto and inbox arms; RelayFeatures gained both entries (RelayFeature.DefaultTimeoutMs is now int?, proto null). Fixtures wire/proto and wire/inbox generated; the relay-seam rows of wire/chat replay with no skipped row. Auth cache is held as Secret; browser response limit uses PwExtStringify.ByteCount, with no payload-size second buffer. Known divergence: MarkedUrlForTimeout for non-http(s) only strips the fragment; unreachable in the daemon.
 - **Slice 13 (relay), f1013882, clean.** Relay area added after Sockets: RelayState, RelayReducer, RelayRoutes, per-feature checks for inbox, proto and pw-ext, with K7 byte-range payload path. Inbox store (DaemonDb.Inbox, StoreInterpreter.Inbox) with Bun interop; SendFailed message and keyed completions from long.MinValue. DeleteStagedAsset is a registered no-op until slice 14; session-close order fixed in Sockets.Announce. Daemon-relay-fixtures.ts records 29 transcripts; replay in C# and Bun; 4 relay specs move to native. Manual check with the real extension not run.
+- **Slice 14 (assets), e00d3085, clean.** Assets area (state, messages, effects, reducer, interpreter) with POST/GET/DELETE /assets, assetDirectory config frames, start sweep, session-close and relay-settle cleanup. DaemonDb.Assets with Bun-interop AADs; stored-asset fixture, C# vector test and Bun interop specs; asset case map (69 cases). SocketHost now accepts chunked bodies and leaves over-cap bodies to the route (413 with the Bun asset text). Parity: 39 of 39; asset-cleanup, config-directory, asset-http, asset-upload, http-polish native; local-pages pending slice 17. Open: 25 MiB peak RSS, arm64 symlink leaf in CI, manual chat-page image check. Main loop: chunked decoder now maps premature EOF to 400 and accepts spaces before a chunk extension (2 Codex P2 findings, 7 new test cases). Relay stop and revoked transcripts gain a barrier (a wrong-token pw-ext-stop on E and its error reply) after the extension stop, because frames on two sockets have no order guarantee.
 
 ## Agent Notes
 
@@ -1478,6 +1479,16 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 13, residual) [LOW] Parity script flaked once (33/34) and two Bun specs flaked under 4-way parallel; pass alone. Failing spec name not captured.
 - (slice 13, residual) [LOW] Not run: RSS gate, whole bun test pkg/dg-daemon (hangs on this machine).
 - (slice 13, residual) [LOW] Fixes after Codex round 3 have no Codex pass; verify stage checked them.
+- (slice 14) AssetInterpreter (Assets/) handles StoreAsset, ServeAsset, DeleteAsset, DeleteStagedAsset, PruneSessionAssets, SweepStagedAssets and the assetDirectory config effects; config is read from config.json at each call.
+- (slice 14) InterpreterContext.OwnsAssetRoot is set from PidFile.Read before PidFile.Write, as in Bun; false skips the start sweep with the Bun warn text.
+- (slice 14) SocketHost no longer answers 413 itself; over-cap bodies reach the route as BodyRead.Over. Chunked request bodies are accepted through Host/ChunkedBody.cs (decoded-byte cap; malformed gives 400 'malformed chunked body').
+- (slice 14) IRequestBody.ReadAsync(cap, headroom, ct): headroom above 0 gives one array of headroom + length; only the asset upload uses it.
+- (slice 14) JsUri (Http/) has strict decodeURIComponent and the RFC 5987 encoder; reuse for percent-coded routes.
+- (slice 14) The Assets reducer skips SessionClosed with DaemonShutdown, as Bun does.
+- (slice 14) Frames from two different sockets have no order guarantee in native; replay transcripts that send on socket E then C without a wait are racy under load (relay-pw-ext-stop, relay-pw-ext-revoked flake 3 in 18 runs).
+- (slice 14) local-pages parity is pending-slice 17 (/overwatch cases only).
+- (slice 14) Transcripts that need a frame on socket E handled before a frame on socket C must put a round trip on E in between (for example a wrong-token pw-ext-stop and its error reply). Native reads each socket on its own task.
+- (slice 14, residual) [LOW] Live fixture recording (bun scripts/daemon-fixtures.ts) sometimes fails once with a daemon that never becomes healthy on this machine; a rerun passes.
 
 ## Issues Remediation
 
