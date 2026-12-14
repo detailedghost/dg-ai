@@ -87,7 +87,7 @@ public sealed class TurnEngine(DaemonState initial, Reducer reduce, ITurnPorts p
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            var reason = OneLine(ex.Message);
+            var reason = effect is IQuietEffect ? ex.GetType().Name : OneLine(ex.Message);
             ports.Log(DaemonLogLevel.Error, $"effect {effect.GetType().Name} failed: {reason}");
             next = new EffectFailed(effect, reason);
         }

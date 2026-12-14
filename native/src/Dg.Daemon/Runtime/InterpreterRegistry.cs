@@ -24,6 +24,8 @@ public sealed record InterpreterContext(
     public string? ConfigPath { get; init; }
 
     public string? ExecutablePath { get; init; }
+
+    public CredentialsInterpreter? Credentials { get; init; }
 }
 
 public static class InterpreterRegistry
@@ -40,5 +42,7 @@ public static class InterpreterRegistry
             new SessionsInterpreter(context.SessionsDir),
             new SocketsInterpreter(context.ConfigPath ?? ""),
             new ExecutableLookupInterpreter(context.ExecutablePath),
+            .. context.Credentials is { } credentials ? [credentials] : Array.Empty<IEffectInterpreter>(),
+            new ChildInterpreter(),
         ];
 }

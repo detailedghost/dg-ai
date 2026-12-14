@@ -2,7 +2,7 @@ import * as assertModule from "../pkg/common/src/assert";
 import * as chatFormat from "../pkg/common/src/chat-format";
 import * as chatFrame from "../pkg/common/src/chat-frame";
 import * as cliWire from "../pkg/common/src/cli-wire";
-import { CREDENTIAL_NAME_PATTERN, validateCredentialMeta, validateCredentialValue } from "../pkg/common/src/credentials-format";
+import * as credentialsFormat from "../pkg/common/src/credentials-format";
 import { INBOX_WIRE } from "../pkg/common/src/inbox-format";
 import { PROTO_WIRE, validateProtoIdentifier } from "../pkg/common/src/proto-format";
 import * as pwExt from "../pkg/common/src/pw-ext-credential-format";
@@ -31,8 +31,8 @@ const REGISTRY: Record<string, Registered> = {
 			requireOneOf: V,
 			requireRecord: V,
 			requireString: V,
-			requireStringArray: slice(10, "credentials-format and its array checks are ported with the credentials slice"),
-			requireStringRecord: slice(10, "credentials-format and its record checks are ported with the credentials slice"),
+			requireStringArray: V,
+			requireStringRecord: V,
 		},
 	},
 	"chat-format": {
@@ -130,6 +130,38 @@ const REGISTRY: Record<string, Registered> = {
 			validatePwExtCredentialValue: V,
 		},
 	},
+	"credentials-format": {
+		module: credentialsFormat,
+		marks: {
+			APPROVAL_FIELD_COUNTS: C,
+			APPROVAL_FIELD_MAX_BYTES: C,
+			APPROVAL_KEY: V,
+			APPROVAL_KEY_CREDENTIAL: C,
+			APPROVAL_MAC: V,
+			CREDENTIAL_EXEC_MAX_ARGS: C,
+			CREDENTIAL_EXEC_MAX_BINDINGS: C,
+			CREDENTIAL_EXEC_MAX_BYTES: C,
+			CREDENTIAL_GRANT_PREFIX_PATTERN: V,
+			CREDENTIAL_MAX_META_BYTES: C,
+			CREDENTIAL_MAX_VALUE_BYTES: C,
+			CREDENTIAL_NAME_PATTERN: V,
+			CREDENTIAL_SEALED_PREFIX: C,
+			RESERVED_CREDENTIAL_PREFIXES: C,
+			SECRET_CODE_HEADER: C,
+			SECRET_CODE_KEY: C,
+			SECRET_INTAKE_PATH: C,
+			SECRET_PAGE_PATH: C,
+			credentialNameInPrefix: V,
+			fillSitesOf: V,
+			isInjectionEnvName: V,
+			isReservedCredentialPrefix: V,
+			validateCredentialGrantPrefix: V,
+			validateCredentialMeta: V,
+			validateCredentialName: V,
+			validateCredentialValue: V,
+			validateCredentialsCliRequest: V,
+		},
+	},
 	"cli-wire": {
 		module: cliWire,
 		marks: {
@@ -143,12 +175,7 @@ const REGISTRY: Record<string, Registered> = {
 	},
 };
 
-const BORROWED = [
-	"credentials-format/CREDENTIAL_NAME_PATTERN",
-	"credentials-format/validateCredentialMeta",
-	"credentials-format/validateCredentialValue",
-	"proto-format/validateProtoIdentifier",
-];
+const BORROWED = ["proto-format/validateProtoIdentifier"];
 
 type Spec = {
 	name: string;
@@ -198,6 +225,10 @@ function run(key: string, value: any, spec: Spec): Outcome {
 			return attempt(() => assertModule.requireFiniteNumber(value, path));
 		case "assert/requireOneOf":
 			return attempt(() => assertModule.requireOneOf(value, path, spec.allowed as string[]));
+		case "assert/requireStringArray":
+			return attempt(() => assertModule.requireStringArray(value, path, { nonEmpty: spec.nonEmpty === true }));
+		case "assert/requireStringRecord":
+			return attempt(() => assertModule.requireStringRecord(value, path));
 		case "chat-frame/validateChatFrame":
 			return attempt(() => validateHandFrame(value));
 		case "chat-format/validateIsoTimestamp":
@@ -223,11 +254,33 @@ function run(key: string, value: any, spec: Spec): Outcome {
 		case "proto-format/validateProtoIdentifier":
 			return attempt(() => (path === undefined ? validateProtoIdentifier(value) : validateProtoIdentifier(value, path)));
 		case "credentials-format/CREDENTIAL_NAME_PATTERN":
-			return predicate(CREDENTIAL_NAME_PATTERN.test(value));
+			return predicate(credentialsFormat.CREDENTIAL_NAME_PATTERN.test(value));
+		case "credentials-format/CREDENTIAL_GRANT_PREFIX_PATTERN":
+			return predicate(credentialsFormat.CREDENTIAL_GRANT_PREFIX_PATTERN.test(value));
+		case "credentials-format/APPROVAL_MAC":
+			return predicate(credentialsFormat.APPROVAL_MAC.test(value));
+		case "credentials-format/APPROVAL_KEY":
+			return predicate(credentialsFormat.APPROVAL_KEY.test(value));
+		case "credentials-format/isInjectionEnvName":
+			return predicate(credentialsFormat.isInjectionEnvName(value));
+		case "credentials-format/isReservedCredentialPrefix":
+			return predicate(credentialsFormat.isReservedCredentialPrefix(value));
+		case "credentials-format/credentialNameInPrefix":
+			return predicate(credentialsFormat.credentialNameInPrefix(value.name, value.prefix));
+		case "credentials-format/fillSitesOf": {
+			const sites = credentialsFormat.fillSitesOf(value);
+			return { ok: sites.length > 0, result: sites };
+		}
+		case "credentials-format/validateCredentialName":
+			return attempt(() => credentialsFormat.validateCredentialName(value));
+		case "credentials-format/validateCredentialGrantPrefix":
+			return attempt(() => credentialsFormat.validateCredentialGrantPrefix(value));
 		case "credentials-format/validateCredentialMeta":
-			return attempt(() => validateCredentialMeta(value));
+			return attempt(() => credentialsFormat.validateCredentialMeta(value));
 		case "credentials-format/validateCredentialValue":
-			return attempt(() => validateCredentialValue(value));
+			return attempt(() => credentialsFormat.validateCredentialValue(value));
+		case "credentials-format/validateCredentialsCliRequest":
+			return attempt(() => credentialsFormat.validateCredentialsCliRequest(value));
 		case "pw-ext-credential-format/PW_EXT_CREDENTIAL_NAME":
 			return predicate(pwExt.PW_EXT_CREDENTIAL_NAME.test(value));
 		case "pw-ext-credential-format/PW_EXT_CREDENTIAL_SITE":
@@ -265,6 +318,15 @@ const RESULT_EXPORTS = new Set([
 	"pw-ext-credential-format/PW_EXT_CREDENTIAL_NAME",
 	"pw-ext-credential-format/PW_EXT_CREDENTIAL_SITE",
 	"credentials-format/CREDENTIAL_NAME_PATTERN",
+	"credentials-format/CREDENTIAL_GRANT_PREFIX_PATTERN",
+	"credentials-format/APPROVAL_MAC",
+	"credentials-format/APPROVAL_KEY",
+	"credentials-format/isInjectionEnvName",
+	"credentials-format/isReservedCredentialPrefix",
+	"credentials-format/credentialNameInPrefix",
+	"credentials-format/fillSitesOf",
+	"credentials-format/validateCredentialName",
+	"credentials-format/validateCredentialGrantPrefix",
 ]);
 
 const NATIVE_ISO_ONLY = "native-iso-only";
@@ -900,6 +962,28 @@ function assertSpecs(): Spec[] {
 	add("one-of-number", "requireOneOf", "1", false, { allowed: ["1", "2"] });
 	add("one-of-absent", "requireOneOf", "null", false, { absent: true, allowed: ["a", "b"] });
 	add("one-of-case-sensitive", "requireOneOf", j("A"), false, { allowed: ["a"] });
+	add("string-array-valid", "requireStringArray", `["a","b"]`, true);
+	add("string-array-empty-allowed", "requireStringArray", "[]", true);
+	add("string-array-empty-non-empty", "requireStringArray", "[]", false, { nonEmpty: true });
+	add("string-array-non-empty-valid", "requireStringArray", `["a"]`, true, { nonEmpty: true });
+	add("string-array-object", "requireStringArray", "{}", false);
+	add("string-array-object-non-empty", "requireStringArray", "{}", false, { nonEmpty: true });
+	add("string-array-string", "requireStringArray", j("a"), false);
+	add("string-array-null", "requireStringArray", "null", false);
+	add("string-array-absent", "requireStringArray", "null", false, { absent: true });
+	add("string-array-number-item", "requireStringArray", `["a",1]`, false);
+	add("string-array-null-item", "requireStringArray", `["a",null]`, false);
+	add("string-array-nested-item", "requireStringArray", `["a",["b"]]`, false);
+	add("string-array-lone-surrogate-item", "requireStringArray", `["a","\\ud800"]`, false);
+	add("string-record-valid", "requireStringRecord", `{"a":"x","b":""}`, true);
+	add("string-record-empty", "requireStringRecord", "{}", true);
+	add("string-record-array", "requireStringRecord", "[]", false);
+	add("string-record-null", "requireStringRecord", "null", false);
+	add("string-record-absent", "requireStringRecord", "null", false, { absent: true });
+	add("string-record-number-member", "requireStringRecord", `{"a":"x","b":2}`, false);
+	add("string-record-null-member", "requireStringRecord", `{"a":null}`, false);
+	add("string-record-nested-member", "requireStringRecord", `{"a":{"b":"c"}}`, false);
+	add("string-record-lone-surrogate-member", "requireStringRecord", `{"a":"\\ud800"}`, false);
 	return specs;
 }
 
@@ -1041,6 +1125,171 @@ function pwExtSpecs(): Spec[] {
 	return specs;
 }
 
+function credentialsCliSpecs(): Spec[] {
+	const key = "credentials-format/validateCredentialsCliRequest";
+	const specs: Spec[] = [];
+	const add = (name: string, request: unknown, expect: boolean, extra: Partial<Spec> = {}) =>
+		specs.push({ name, exports: [key], input: typeof request === "string" ? request : j(request), expect, ...extra });
+	const base = { type: "cli-credentials-request", requestId: "r1" };
+	const exec = { bindings: [{ name: "db/pg1", env: "PGPASSWORD" }], argv: ["/bin/true"], cwd: "/tmp", env: { LANG: "C" } };
+	const fields7 = ["a", "b", "c", "d", "e", "f", "g"];
+	const mac = "0".repeat(64);
+	add("cli-set-valid", { ...base, operation: "set", name: "consumer/example", value: "fixture-value", meta: { provider: "example" } }, true);
+	add("cli-get-valid", { ...base, operation: "get", name: "Consumer/Example" }, true);
+	add("cli-list-valid", { ...base, operation: "list" }, true);
+	add("cli-delete-valid", { ...base, operation: "delete", name: "a/b" }, true);
+	add("cli-grant-valid", { ...base, operation: "grant", prefix: "interop" }, true);
+	add("cli-revoke-valid", { ...base, operation: "revoke", prefix: "interop" }, true);
+	add("cli-grant-list-valid", { ...base, operation: "grant-list" }, true);
+	add("cli-intake-valid", { ...base, operation: "intake", name: "a/b", meta: { provider: "example" } }, true);
+	add("cli-exec-valid", { ...base, operation: "exec", exec }, true);
+	add("cli-approval-sign-valid", { ...base, operation: "approval-sign", purpose: "approval", fields: fields7 }, true);
+	add("cli-statcache-sign-valid", { ...base, operation: "approval-sign", purpose: "statcache", fields: ["a", "b", "c"] }, true);
+	add("cli-approval-verify-valid", { ...base, operation: "approval-verify", purpose: "approval", fields: fields7, mac }, true);
+	add("cli-grant-auth-valid", { ...base, operation: "get", name: "a/b", grant: { prefix: "a", token: "fixture-token" } }, true);
+	add("cli-protocol-version-valid", { ...base, operation: "list", protocolVersion: 1 }, true);
+	add("cli-not-a-record", "[]", false);
+	add("cli-null", "null", false);
+	add("cli-absent", "null", false, { absent: true });
+	add("cli-wrong-type", { type: "other", requestId: "r1", operation: "list" }, false);
+	add("cli-unknown-operation", { ...base, operation: "shout" }, false);
+	add("cli-missing-operation", { ...base }, false);
+	add("cli-unsupported-field", { ...base, operation: "list", name: "a/b" }, false);
+	add("cli-request-id-blank", { ...base, requestId: "  ", operation: "list" }, false);
+	add("cli-request-id-too-long", { ...base, requestId: "r".repeat(129), operation: "list" }, false);
+	add("cli-request-id-number", { ...base, requestId: 5, operation: "list" }, false);
+	add("cli-protocol-version-two", { ...base, operation: "list", protocolVersion: 2 }, false);
+	add("cli-name-invalid", { ...base, operation: "get", name: "Bad Name" }, false);
+	add("cli-name-missing", { ...base, operation: "delete" }, false);
+	add("cli-prefix-invalid", { ...base, operation: "grant", prefix: "Bad Prefix" }, false);
+	add("cli-set-value-empty", { ...base, operation: "set", name: "a/b", value: "", meta: {} }, false);
+	add("cli-set-meta-secret-key", { ...base, operation: "set", name: "a/b", value: "fixture-value", meta: { apiToken: "x" } }, false);
+	add("cli-intake-fill-sites", { ...base, operation: "intake", name: "a/b", meta: { fillSites: "example.org" } }, false);
+	add("cli-grant-auth-missing-token", { ...base, operation: "get", name: "a/b", grant: { prefix: "a" } }, false);
+	add("cli-exec-no-bindings", { ...base, operation: "exec", exec: { ...exec, bindings: [] } }, false);
+	add("cli-exec-bad-env-name", { ...base, operation: "exec", exec: { ...exec, bindings: [{ name: "a/b", env: "bad name" }] } }, false);
+	add("cli-exec-relative-cwd", { ...base, operation: "exec", exec: { ...exec, cwd: "tmp" } }, false);
+	add("cli-exec-empty-argv", { ...base, operation: "exec", exec: { ...exec, argv: [] } }, false);
+	add("cli-exec-env-not-string", { ...base, operation: "exec", exec: { ...exec, env: { LANG: 1 } } }, false);
+	add("cli-exec-extra-key", { ...base, operation: "exec", exec: { ...exec, shell: true } }, false);
+	add("cli-approval-bad-purpose", { ...base, operation: "approval-sign", purpose: "nonsense", fields: [] }, false);
+	add("cli-approval-field-count", { ...base, operation: "approval-sign", purpose: "approval", fields: ["a"] }, false);
+	add("cli-approval-field-nul", { ...base, operation: "approval-sign", purpose: "statcache", fields: ["a", "b", "c\u0000"] }, false);
+	add("cli-approval-verify-bad-mac", { ...base, operation: "approval-verify", purpose: "approval", fields: fields7, mac: "ABC" }, false);
+	return specs;
+}
+
+function credentialHelperSpecs(): Spec[] {
+	const K = "credentials-format/";
+	const specs: Spec[] = [];
+	const add = (name: string, exp: string, input: unknown, expect: boolean, extra: Partial<Spec> = {}) =>
+		specs.push({ name, exports: [K + exp], input: j(input), expect, ...extra });
+	const grant = (name: string, text: string, expect: boolean) => add(name, "CREDENTIAL_GRANT_PREFIX_PATTERN", text, expect);
+	grant("grant-prefix-valid", "interop", true);
+	grant("grant-prefix-punctuation", "a.b_c-d", true);
+	grant("grant-prefix-at-limit", "a".repeat(64), true);
+	grant("grant-prefix-over-limit", "a".repeat(65), false);
+	grant("grant-prefix-final-line-feed", "interop\n", false);
+	grant("grant-prefix-non-ascii-digit", "interop\u0661", false);
+	grant("grant-prefix-fullwidth-digit", "a\uff11", false);
+	grant("grant-prefix-leading-line-feed", "\ninterop", false);
+	grant("grant-prefix-uppercase", "Interop", false);
+	grant("grant-prefix-slash", "a/b", false);
+	grant("grant-prefix-leading-dot", ".a", false);
+	grant("grant-prefix-empty", "", false);
+	const hex = "0123456789abcdef".repeat(4);
+	for (const exp of ["APPROVAL_MAC", "APPROVAL_KEY"]) {
+		const tag = exp === "APPROVAL_MAC" ? "approval-mac" : "approval-key";
+		add(`${tag}-valid`, exp, hex, true);
+		add(`${tag}-uppercase`, exp, hex.toUpperCase(), false);
+		add(`${tag}-short`, exp, hex.slice(1), false);
+		add(`${tag}-long`, exp, `${hex}0`, false);
+		add(`${tag}-final-line-feed`, exp, `${hex}\n`, false);
+		add(`${tag}-non-hex`, exp, `g${hex.slice(1)}`, false);
+		add(`${tag}-fullwidth-digit`, exp, `\uff10${hex.slice(1)}`, false);
+		add(`${tag}-empty`, exp, "", false);
+	}
+	const env = (name: string, text: string, expect: boolean) => add(name, "isInjectionEnvName", text, expect);
+	env("injection-loader-prefix", "LD_PRELOAD", true);
+	env("injection-loader-prefix-lowercase", "ld_preload", true);
+	env("injection-loader-prefix-alone", "LD_", true);
+	env("injection-tool-prefix", "GIT_SSH_COMMAND", true);
+	env("injection-runtime-prefix", "PYTHONPATH", true);
+	env("injection-runtime-prefix-lowercase", "bun_install", true);
+	env("injection-exact-path", "PATH", true);
+	env("injection-exact-path-lowercase", "path", true);
+	env("injection-exact-env", "ENV", true);
+	env("injection-exact-node-options", "NODE_OPTIONS", true);
+	env("injection-http-proxy", "HTTP_PROXY", true);
+	env("injection-https-proxy-lowercase", "https_proxy", true);
+	env("injection-path-suffix", "PATHEXT", false);
+	env("injection-env-suffix", "ENVIRONMENT", false);
+	env("injection-path-final-line-feed", "PATH\n", false);
+	env("injection-path-leading-space", " PATH", false);
+	env("injection-plain-secret-name", "PGPASSWORD", false);
+	env("injection-plain-locale", "LANG", false);
+	env("injection-long-s", "\u017fHELLOPTS", false);
+	env("injection-dotless-i", "\u0131FS", false);
+	env("injection-kelvin", "SSL\u212aEYLOGFILE", false);
+	env("injection-empty", "", false);
+	const reserved = (name: string, text: string, expect: boolean) => add(name, "isReservedCredentialPrefix", text, expect);
+	reserved("reserved-pw", "pw", true);
+	reserved("reserved-uppercase", "PW", true);
+	reserved("reserved-mixed-case", "Dg", true);
+	reserved("reserved-phone-vault", "phone-vault", true);
+	reserved("reserved-plural", "extensions", false);
+	reserved("reserved-with-slash", "pw/", false);
+	reserved("reserved-other", "jobs", false);
+	reserved("reserved-empty", "", false);
+	const inPrefix = (name: string, credential: string, prefix: string, expect: boolean) =>
+		add(name, "credentialNameInPrefix", { name: credential, prefix }, expect);
+	inPrefix("in-prefix-valid", "jobs/x", "jobs", true);
+	inPrefix("in-prefix-ignores-case", "Jobs/X", "JOBS", true);
+	inPrefix("in-prefix-kelvin-folds", "\u212aey/a", "key", true);
+	inPrefix("in-prefix-dotted-capital-i-both", "\u0130x/a", "\u0130x", true);
+	inPrefix("in-prefix-dotted-capital-i-name-only", "\u0130x/a", "ix", false);
+	inPrefix("in-prefix-nested-prefix", "a/b/c", "a/b", true);
+	inPrefix("in-prefix-empty-prefix", "/a", "", true);
+	inPrefix("in-prefix-no-slash-boundary", "jobsx/a", "jobs", false);
+	inPrefix("in-prefix-bare-prefix", "jobs", "jobs", false);
+	const sites = (name: string, meta: unknown, expect: boolean) => add(name, "fillSitesOf", meta, expect);
+	sites("fill-sites-list", { fillSites: "a.org, b.org" }, true);
+	sites("fill-sites-padded", { fillSites: " a.org \t,, \u00a0b.org\ufeff ," }, true);
+	sites("fill-sites-unchecked", { fillSites: "Not A Site" }, true);
+	sites("fill-sites-absent", {}, false);
+	sites("fill-sites-array", { fillSites: ["a.org"] }, false);
+	sites("fill-sites-number", { fillSites: 5 }, false);
+	sites("fill-sites-empty", { fillSites: "" }, false);
+	sites("fill-sites-only-commas", { fillSites: " , ," }, false);
+	sites("fill-sites-meta-array", [], false);
+	const name = (row: string, input: unknown, expect: boolean, extra: Partial<Spec> = {}) =>
+		add(row, "validateCredentialName", input, expect, extra);
+	name("name-plain", "a/b", true);
+	name("name-folds-ascii", "Consumer/Example", true);
+	name("name-folds-kelvin", "\u212aey/x", true);
+	name("name-at-limit-folded", "A".repeat(128), true);
+	name("name-over-limit", "A".repeat(129), false);
+	name("name-dotted-capital-i", "\u0130d/x", false);
+	name("name-space", "Bad Name", false);
+	name("name-final-line-feed", "a/b\n", false);
+	name("name-empty", "", false);
+	name("name-number", 5, false);
+	name("name-absent", null, false, { absent: true });
+	const prefix = (row: string, input: unknown, expect: boolean, extra: Partial<Spec> = {}) =>
+		add(row, "validateCredentialGrantPrefix", input, expect, extra);
+	prefix("prefix-plain", "a.b_c-d", true);
+	prefix("prefix-folds-ascii", "Interop", true);
+	prefix("prefix-folds-kelvin", "\u212aey", true);
+	prefix("prefix-at-limit-folded", "A".repeat(64), true);
+	prefix("prefix-over-limit", "A".repeat(65), false);
+	prefix("prefix-dotted-capital-i", "\u0130", false);
+	prefix("prefix-slash", "a/b", false);
+	prefix("prefix-final-line-feed", "a\n", false);
+	prefix("prefix-number", 5, false);
+	prefix("prefix-absent", null, false, { absent: true });
+	return specs;
+}
+
 function credentialSpecs(): Spec[] {
 	const K = "credentials-format/";
 	const specs: Spec[] = [];
@@ -1156,6 +1405,8 @@ function credentialSpecs(): Spec[] {
 	value("value-multibyte-over-limit", j("@@PAD@@"), false, { pad: { unit: "é", count: 32769 } });
 	value("value-lone-surrogate", `"\\ud800"`, true);
 	value("value-absent", "null", false, { absent: true });
+	specs.push(...credentialsCliSpecs());
+	specs.push(...credentialHelperSpecs());
 	specs.push({ name: "meta-absent", exports: ["credentials-format/validateCredentialMeta"], input: "null", absent: true });
 	return specs;
 }

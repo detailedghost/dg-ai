@@ -56,6 +56,7 @@ public static class DaemonServe
         var logger = new DaemonLogger(paths.LogDir, time);
         IHttpHost? host = null;
         StoreInterpreter? store = null;
+        CredentialsInterpreter? credentials = null;
         try
         {
             OwnerToken.Ensure(paths);
@@ -64,6 +65,7 @@ public static class DaemonServe
             if (opened is null)
                 return exit;
             store = opened.Interpreter;
+            credentials = CredentialsBootstrap.Open(paths, opened.Meta, new StoreSeams(options.Env)).Interpreter;
             store.RecoverClaims();
             var instanceId = Guid.NewGuid().ToString("D");
             var candidates = PortCandidates.For(options.Env);
@@ -80,10 +82,11 @@ public static class DaemonServe
                 Home = Env(options.Env, "DG_HOME") is null ? null : paths.LegacyHome,
                 StateDir = paths.StateDir,
             };
-            return await ServeAsync(options, host, paths, logger, identity, store, ct).ConfigureAwait(false);
+            return await ServeAsync(options, host, paths, logger, identity, store, credentials, ct).ConfigureAwait(false);
         }
         finally
         {
+            credentials?.Dispose();
             store?.Dispose();
             if (host is not null)
                 await host.DisposeAsync().ConfigureAwait(false);
@@ -176,6 +179,7 @@ public static class DaemonServe
         DaemonLogger logger,
         DaemonIdentity identity,
         StoreInterpreter store,
+        CredentialsInterpreter credentials,
         CancellationToken ct
     )
     {
@@ -189,6 +193,7 @@ public static class DaemonServe
                 ActiveDaemonPath = ActiveDaemonPathFor(options),
                 ConfigPath = paths.DaemonConfigPath,
                 ExecutablePath = options.Env.GetValueOrDefault("PATH"),
+                Credentials = credentials,
             }
         );
         var initial = DaemonState.Start(identity) with

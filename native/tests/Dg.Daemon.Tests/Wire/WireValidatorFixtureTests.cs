@@ -1,5 +1,6 @@
 using System.Text;
 using Dg.Core.Json;
+using Dg.Daemon.Credentials;
 using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Tests.Wire;
@@ -11,6 +12,9 @@ public sealed class WireValidatorFixtureTests
         ["pw-ext-credential-format/PW_EXT_CREDENTIAL_NAME"] = PwExtCredentialFormat.IsName,
         ["pw-ext-credential-format/PW_EXT_CREDENTIAL_SITE"] = PwExtCredentialFormat.IsSite,
         ["credentials-format/CREDENTIAL_NAME_PATTERN"] = PwExtCredentialFormat.IsCredentialName,
+        ["credentials-format/CREDENTIAL_GRANT_PREFIX_PATTERN"] = CredentialsFormat.IsGrantPrefix,
+        ["credentials-format/APPROVAL_MAC"] = CredentialsFormat.IsMac,
+        ["credentials-format/APPROVAL_KEY"] = ApprovalSigner.IsKey,
     };
 
     public static TheoryData<string, string> ValidRows { get; } = WireFixtures.Names(row => !row.ParseFails && row.Valid);

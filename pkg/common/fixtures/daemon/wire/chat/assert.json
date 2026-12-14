@@ -549,6 +549,226 @@
 			],
 			"valid": false,
 			"error": "p must be \"a\""
+		},
+		{
+			"name": "string-array-valid",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "[\"a\",\"b\"]",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "string-array-empty-allowed",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "[]",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "string-array-empty-non-empty",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "[]",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty array"
+		},
+		{
+			"name": "string-array-non-empty-valid",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "[\"a\"]",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": true
+		},
+		{
+			"name": "string-array-object",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "{}",
+			"path": "p",
+			"valid": false,
+			"error": "p must be an array"
+		},
+		{
+			"name": "string-array-object-non-empty",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "{}",
+			"path": "p",
+			"nonEmpty": true,
+			"valid": false,
+			"error": "p must be a non-empty array"
+		},
+		{
+			"name": "string-array-string",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "\"a\"",
+			"path": "p",
+			"valid": false,
+			"error": "p must be an array"
+		},
+		{
+			"name": "string-array-null",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "null",
+			"path": "p",
+			"valid": false,
+			"error": "p must be an array"
+		},
+		{
+			"name": "string-array-absent",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "null",
+			"path": "p",
+			"absent": true,
+			"valid": false,
+			"error": "p must be an array"
+		},
+		{
+			"name": "string-array-number-item",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "[\"a\",1]",
+			"path": "p",
+			"valid": false,
+			"error": "p[1] must be string"
+		},
+		{
+			"name": "string-array-null-item",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "[\"a\",null]",
+			"path": "p",
+			"valid": false,
+			"error": "p[1] must be string"
+		},
+		{
+			"name": "string-array-nested-item",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "[\"a\",[\"b\"]]",
+			"path": "p",
+			"valid": false,
+			"error": "p[1] must be string"
+		},
+		{
+			"name": "string-array-lone-surrogate-item",
+			"exports": [
+				"assert/requireStringArray"
+			],
+			"input": "[\"a\",\"\\ud800\"]",
+			"path": "p",
+			"valid": false,
+			"error": "p[1] must be string"
+		},
+		{
+			"name": "string-record-valid",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "{\"a\":\"x\",\"b\":\"\"}",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "string-record-empty",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "{}",
+			"path": "p",
+			"valid": true
+		},
+		{
+			"name": "string-record-array",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "[]",
+			"path": "p",
+			"valid": false,
+			"error": "p must be an object"
+		},
+		{
+			"name": "string-record-null",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "null",
+			"path": "p",
+			"valid": false,
+			"error": "p must be an object"
+		},
+		{
+			"name": "string-record-absent",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "null",
+			"path": "p",
+			"absent": true,
+			"valid": false,
+			"error": "p must be an object"
+		},
+		{
+			"name": "string-record-number-member",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "{\"a\":\"x\",\"b\":2}",
+			"path": "p",
+			"valid": false,
+			"error": "p.b must be string"
+		},
+		{
+			"name": "string-record-null-member",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "{\"a\":null}",
+			"path": "p",
+			"valid": false,
+			"error": "p.a must be string"
+		},
+		{
+			"name": "string-record-nested-member",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "{\"a\":{\"b\":\"c\"}}",
+			"path": "p",
+			"valid": false,
+			"error": "p.a must be string"
+		},
+		{
+			"name": "string-record-lone-surrogate-member",
+			"exports": [
+				"assert/requireStringRecord"
+			],
+			"input": "{\"a\":\"\\ud800\"}",
+			"path": "p",
+			"valid": false,
+			"error": "p.a must be string"
 		}
 	]
 }

@@ -1,5 +1,7 @@
 using System.Text;
+using Dg.Core.Credentials;
 using Dg.Core.Json;
+using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Sessions;
@@ -50,6 +52,11 @@ public static partial class SocketsReducer
             Link(work, record, parsed);
             return;
         }
+        if (parsed is { Kind: JsKind.Object } && TypeOf(parsed) == CredentialsFormat.RequestType)
+        {
+            CredentialsFrame(work, record, parsed);
+            return;
+        }
         if (CliFrames.Read(parsed) is { } cli)
         {
             CliFrame(work, record, cli);
@@ -88,6 +95,26 @@ public static partial class SocketsReducer
             return;
         }
         Dispatch(work, record, frame);
+    }
+
+    private static void CredentialsFrame(Work work, ConnectionRecord record, JsValue parsed)
+    {
+        var validated = CredentialsFormat.ValidateCliRequest(parsed);
+        if (validated.IsOk)
+        {
+            work.Raise(new CredentialsRequested(record.SocketId, validated.Value));
+            return;
+        }
+        var requestId =
+            parsed.TryGetProperty("requestId", out var id) && id is { Kind: JsKind.String } && id.AsString().Length <= CredentialsReplies.RequestIdMaxChars
+                ? id.AsString()
+                : "invalid-request";
+        var error = validated.Error!;
+        work.Send(
+            record.SocketId,
+            CredentialsReplies.Error(CredentialsReplies.SessionIdOf(record), requestId, error.Length > CredentialsReplies.ErrorMaxChars ? error[..CredentialsReplies.ErrorMaxChars] : error)
+        );
+        work.NoteInvalid(record.SocketId);
     }
 
     private static string RawSessionId(JsValue parsed) =>
@@ -204,10 +231,46 @@ public static partial class SocketsReducer
             case "config-get" or "config-set":
                 Config(work, record, frame);
                 break;
+            case "pw-ext-credential-store" or "pw-ext-credential-read":
+                PwExtCredential(work, record, frame);
+                break;
             default:
                 work.Send(id, SocketFrames.Error(frame.SessionId, $"frame type \"{frame.Type}\" is not actionable inbound"));
                 break;
         }
+    }
+
+    private static void PwExtCredential(Work work, ConnectionRecord record, ValidatedFrame frame)
+    {
+        var id = record.SocketId;
+        var store = frame.Type == "pw-ext-credential-store";
+        var requestId = frame.Member("requestId")!.AsString();
+        if (!Fanout.IsExtensionPeer(record, work.Facts.PinnedOrigin))
+        {
+            work.Send(
+                id,
+                store
+                    ? PwExtReplies.StoreRefused(frame.SessionId, requestId, PwExtReplies.StoreNotExtension)
+                    : PwExtReplies.ReadFailed(frame.SessionId, requestId, PwExtReplies.ReadNotExtension)
+            );
+            return;
+        }
+        if (work.State.Sessions.Get(frame.SessionId) is not { State: SessionState.Active })
+        {
+            work.Send(
+                id,
+                store
+                    ? PwExtReplies.StoreRefused(frame.SessionId, requestId, PwExtReplies.StoreNotActive)
+                    : PwExtReplies.ReadFailed(frame.SessionId, requestId, PwExtReplies.ReadNotActive)
+            );
+            return;
+        }
+        var site = frame.Member("site")!.AsString();
+        var name = frame.Member("name")!.AsString();
+        if (store)
+            work.Raise(new PwExtStoreRequested(id, frame.SessionId, requestId, site, name, new Secret(frame.Member("value")!.AsString()), frame.Member("meta")!));
+        else
+            work.Raise(new PwExtReadRequested(id, frame.SessionId, requestId, site, name, frame.Member("check") is { Kind: JsKind.Boolean } check && check.AsBoolean()));
     }
 
     private static void UserMessage(Work work, long id, ValidatedFrame frame)

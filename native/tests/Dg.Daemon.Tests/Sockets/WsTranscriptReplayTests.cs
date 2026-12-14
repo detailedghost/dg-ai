@@ -13,7 +13,7 @@ public sealed class WsTranscriptReplayTests
         "connect-pw-ext-verb-limits", "connect-empty-extension-version", "link-ready-extension-peer", "link-ready-page-and-stale-pin",
         "frame-before-link-ready", "session-adopt-on-start", "start-extension-linked-false", "user-message-ack", "user-message-body-too-large",
         "history-request-order", "session-close-page", "session-close-unknown", "session-disconnect-ws", "config-frames", "session-create-on-ws",
-        "keepalive-no-reply", "protocol-mismatch-and-unknown-type", "later-slice-frames", "session-closed-sigterm", "session-closed-other-reason",
+        "keepalive-no-reply", "protocol-mismatch-and-unknown-type", "later-slice-frames", "credentials-request-invalid", "pw-ext-credential-frames", "session-closed-sigterm", "session-closed-other-reason",
         "session-list-on-change", "invalid-frame-budget-malformed-json", "invalid-frame-budget-error-frames", "payload-over-chat-max",
         "payload-over-host-cap", "history-request-limit-and-cut",
     ];

@@ -56,6 +56,33 @@ public static class KeyResolution
         return input.Existing is { } existing ? ResolveExisting(existing, input) : MintFresh(input, random);
     }
 
+    /// <summary>Resolves the data key of a sibling database, minting one wrapped by the KEK that daemon.db recorded.</summary>
+    public static ResolvedKey ResolveSibling(ResolveDataKeyInput input, CryptoMeta kek, IRandomSource random)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(kek);
+        ArgumentNullException.ThrowIfNull(random);
+        if (input.Existing is { } existing)
+            return ResolveExisting(existing, input);
+        var dataKey = Draw(random, KeyBytes);
+        byte[]? found = null;
+        try
+        {
+            found = FindKek(kek, input);
+            return Minted(kek.KeyId, kek.KeySource, found, dataKey, [], random);
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(dataKey);
+            throw;
+        }
+        finally
+        {
+            if (found is not null)
+                CryptographicOperations.ZeroMemory(found);
+        }
+    }
+
     private static ResolvedKey ResolveExisting(CryptoMeta existing, ResolveDataKeyInput input)
     {
         var kek = FindKek(existing, input);

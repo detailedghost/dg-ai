@@ -25,7 +25,7 @@ public sealed record HttpState
     public IReadOnlyDictionary<long, PendingCliUpgrade> CliUpgrades { get; init; } =
         new ReadOnlyDictionary<long, PendingCliUpgrade>(new Dictionary<long, PendingCliUpgrade>());
 
-    public PageCodes Codes { get; init; } = PageCodes.Empty;
+    public PageCodes<string> Codes { get; init; } = PageCodes.Empty;
 
     public AttachLimiter AttachLimiter { get; init; } = AttachLimiter.Empty;
 

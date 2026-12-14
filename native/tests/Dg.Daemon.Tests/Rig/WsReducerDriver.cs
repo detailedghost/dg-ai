@@ -15,6 +15,7 @@ internal sealed class WsReducerDriver : IWsDriver
 
     private readonly StoreHome _home;
     private readonly StoreRig _store;
+    private readonly CredentialsOpened _credentials;
     private readonly ManualTimeProvider _clock;
     private readonly ReducerHarness _harness;
     private readonly long _seed;
@@ -52,8 +53,9 @@ internal sealed class WsReducerDriver : IWsDriver
             File.WriteAllText(ConfigPath, Binding.Resolve(config)!.ToJsonString());
         }
         _store = StoreRig.Open(_home, time: _clock);
+        _credentials = CredentialsRig.OpenAgainst(_home, _store.Opened.Meta, new StoreSeams(_home.Env) { Time = _clock });
         var start = TestStates.Start(Port) with { Sessions = SessionsState.Empty with { Config = SessionConfig.FromEnv(env) } };
-        _harness = new ReducerHarness(start, interpreters: [_store.Interpreter, new FileEffects(ConfigPath), new ExecutableLookupInterpreter(env.GetValueOrDefault("PATH"))]);
+        _harness = new ReducerHarness(start, interpreters: [_store.Interpreter, _credentials.Interpreter, new FileEffects(ConfigPath), new ExecutableLookupInterpreter(env.GetValueOrDefault("PATH"))]);
         Send(new Started());
     }
 
@@ -235,6 +237,7 @@ internal sealed class WsReducerDriver : IWsDriver
 
     public ValueTask DisposeAsync()
     {
+        _credentials.Interpreter.Dispose();
         _store.Dispose();
         _home.Dispose();
         if (Directory.Exists(_root))

@@ -2,7 +2,8 @@ using System.Text;
 
 namespace Dg.Daemon.Http;
 
-public sealed record PageCodeEntry(string Code, string Payload, long ExpiresAt)
+public sealed record PageCodeEntry<T>(string Code, T Payload, long ExpiresAt)
+    where T : class
 {
     private bool PrintMembers(StringBuilder builder)
     {
@@ -11,46 +12,52 @@ public sealed record PageCodeEntry(string Code, string Payload, long ExpiresAt)
     }
 }
 
-public sealed record PageCodes
+public static class PageCodes
 {
     public const long DefaultTtlMs = 60_000;
     public const int DefaultMax = 16;
     public const long SecretIntentTtlMs = 120_000;
 
-    public static PageCodes Empty { get; } = new();
+    public static PageCodes<string> Empty => PageCodes<string>.Empty;
+}
 
-    public IReadOnlyList<PageCodeEntry> Entries { get; init; } = [];
+public sealed record PageCodes<T>
+    where T : class
+{
+    public static PageCodes<T> Empty { get; } = new();
 
-    public PageCodes Mint(string code, string payload, long nowMs, long ttlMs = DefaultTtlMs, int max = DefaultMax)
+    public IReadOnlyList<PageCodeEntry<T>> Entries { get; init; } = [];
+
+    public PageCodes<T> Mint(string code, T payload, long nowMs, long ttlMs = PageCodes.DefaultTtlMs, int max = PageCodes.DefaultMax)
     {
-        var entries = new List<PageCodeEntry>(Entries.Count + 1);
+        var entries = new List<PageCodeEntry<T>>(Entries.Count + 1);
         var replaced = false;
         foreach (var entry in Entries)
         {
             if (entry.Code == code)
             {
-                entries.Add(new PageCodeEntry(code, payload, nowMs + ttlMs));
+                entries.Add(new PageCodeEntry<T>(code, payload, nowMs + ttlMs));
                 replaced = true;
             }
             else
                 entries.Add(entry);
         }
         if (!replaced)
-            entries.Add(new PageCodeEntry(code, payload, nowMs + ttlMs));
-        return new PageCodes { Entries = Prune(entries, nowMs, max) };
+            entries.Add(new PageCodeEntry<T>(code, payload, nowMs + ttlMs));
+        return new PageCodes<T> { Entries = Prune(entries, nowMs, max) };
     }
 
-    public (PageCodes Next, string? Payload) Peek(string code, long nowMs)
+    public (PageCodes<T> Next, T? Payload) Peek(string code, long nowMs)
     {
-        var next = new PageCodes { Entries = Prune([.. Entries], nowMs, DefaultMax) };
+        var next = new PageCodes<T> { Entries = Prune([.. Entries], nowMs, PageCodes.DefaultMax) };
         return (next, next.Find(code)?.Payload);
     }
 
-    public (PageCodes Next, string? Payload) Redeem(string code, long nowMs)
+    public (PageCodes<T> Next, T? Payload) Redeem(string code, long nowMs)
     {
-        var pruned = Prune([.. Entries], nowMs, DefaultMax);
-        PageCodeEntry? found = null;
-        var kept = new List<PageCodeEntry>(pruned.Count);
+        var pruned = Prune([.. Entries], nowMs, PageCodes.DefaultMax);
+        PageCodeEntry<T>? found = null;
+        var kept = new List<PageCodeEntry<T>>(pruned.Count);
         foreach (var entry in pruned)
         {
             if (entry.Code == code)
@@ -58,10 +65,10 @@ public sealed record PageCodes
             else
                 kept.Add(entry);
         }
-        return (new PageCodes { Entries = kept }, found?.Payload);
+        return (new PageCodes<T> { Entries = kept }, found?.Payload);
     }
 
-    private PageCodeEntry? Find(string code)
+    private PageCodeEntry<T>? Find(string code)
     {
         foreach (var entry in Entries)
         {
@@ -71,7 +78,7 @@ public sealed record PageCodes
         return null;
     }
 
-    private static List<PageCodeEntry> Prune(List<PageCodeEntry> entries, long nowMs, int max)
+    private static List<PageCodeEntry<T>> Prune(List<PageCodeEntry<T>> entries, long nowMs, int max)
     {
         entries.RemoveAll(entry => entry.ExpiresAt <= nowMs);
         if (entries.Count > max)

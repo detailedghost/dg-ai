@@ -1,5 +1,6 @@
 using Dg.Core.Credentials;
 using Dg.Core.Json;
+using Dg.Daemon.Credentials;
 using Dg.Daemon.Host;
 using Dg.Daemon.Pages;
 using Dg.Daemon.Runtime;
@@ -61,7 +62,10 @@ public static class HttpReducer
             RouteId.SessionsClear => RouteClear(state, requestId, head, facts),
             RouteId.SessionsLocal => RouteLocal(state, requestId, head, facts),
             RouteId.WsUpgrade => RouteWs(state, requestId, head, facts),
-            RouteId.CliUpgrade => RouteCli(state, requestId, head),
+            RouteId.CliUpgrade => CliGrant.Upgrade(state, requestId, head, facts) ?? RouteCli(state, requestId, head),
+            RouteId.SecretIntakeGet => SecretIntake.Get(state, requestId, head, facts),
+            RouteId.SecretIntakePost => SecretIntake.Head(state, requestId, head, facts),
+            RouteId.ServiceApi => ServiceApi.Head(state, requestId, head, facts),
             _ when route.BodyCap is { } cap => AwaitBody(state, requestId, route, head, cap),
             RouteId.Status => Answer(state, requestId, HttpBodies.Status(state.Identity, facts, state.Sessions.ActiveCount)),
             RouteId.Page => Answer(state, requestId, LocalPages.Answer(head.Path, state.Identity.Port) ?? HttpAnswers.NotFound),
@@ -262,7 +266,7 @@ public static class HttpReducer
             ? sessionId
             : null;
 
-    private static Respond UpgradeResponse(long requestId, bool canUpgrade) =>
+    internal static Respond UpgradeResponse(long requestId, bool canUpgrade) =>
         new(requestId, canUpgrade ? DaemonResponse.Upgrade() : DaemonResponse.Text(500, "upgrade failed"));
 
     private static ReduceResult Abandon(DaemonState state, long requestId) =>
@@ -283,6 +287,10 @@ public static class HttpReducer
         if (!state.Http.Pending.TryGetValue(read.RequestId, out var pending))
             return new ReduceResult(state, []);
         var open = state with { Http = state.Http.Without(read.RequestId) };
+        if (pending.Route == nameof(RouteId.SecretIntakePost))
+            return SecretIntake.Body(open, pending, read, facts);
+        if (pending.Route == nameof(RouteId.ServiceApi))
+            return ServiceApi.Body(open, pending, read, facts);
         if (read.TooLarge)
             return Answer(open, read.RequestId, HttpAnswers.PayloadTooLarge);
         return pending.Route switch

@@ -1,4 +1,5 @@
 using Dg.Core.Json;
+using Dg.Daemon.Credentials;
 using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Tests.Wire;
@@ -19,6 +20,8 @@ internal static class WireRunner
             "assert/requireOneOf" => Of(
                 WireAssert.RequireOneOf(value, path!, [.. row.Json.List("allowed").Select(item => item.AsString())])
             ),
+            "assert/requireStringArray" => Of(WireAssert.RequireStringArray(value, path!, Optional(row, "nonEmpty"))),
+            "assert/requireStringRecord" => Of(WireAssert.RequireStringRecord(value, path!)),
             "chat-frame/validateChatFrame" => Of(ChatFrame.Validate(value)),
             "chat-format/validateIsoTimestamp" => Of(ChatFormat.ValidateIsoTimestamp(value, path!)),
             "chat-format/validateOverwatchLane" => Of(ChatFormat.ValidateOverwatchLane(value)),
@@ -42,8 +45,26 @@ internal static class WireRunner
                 path is null ? ChatFormat.ValidateProtoIdentifier(value) : ChatFormat.ValidateProtoIdentifier(value, path)
             ),
             "credentials-format/CREDENTIAL_NAME_PATTERN" => Flag(PwExtCredentialFormat.IsCredentialName(value!.AsString())),
+            "credentials-format/CREDENTIAL_GRANT_PREFIX_PATTERN" => Flag(CredentialsFormat.IsGrantPrefix(value!.AsString())),
+            "credentials-format/APPROVAL_MAC" => Flag(CredentialsFormat.IsMac(value!.AsString())),
+            "credentials-format/APPROVAL_KEY" => Flag(ApprovalSigner.IsKey(value!.AsString())),
+            "credentials-format/isInjectionEnvName" => Flag(CredentialsFormat.IsInjectionEnvName(value!.AsString())),
+            "credentials-format/isReservedCredentialPrefix" => Flag(CredentialsFormat.IsReservedPrefix(value!.AsString())),
+            "credentials-format/credentialNameInPrefix" => Flag(
+                CredentialsFormat.NameInPrefix(value!.Text("name"), value!.Text("prefix"))
+            ),
+            "credentials-format/fillSitesOf" => Sites(CredentialsFormat.FillSitesOf(value!)),
+            "credentials-format/validateCredentialName" => Of(
+                CredentialsFormat.ValidateName(value),
+                name => WireFixtures.Build(w => w.WriteStringValue(name))
+            ),
+            "credentials-format/validateCredentialGrantPrefix" => Of(
+                CredentialsFormat.ValidateGrantPrefix(value),
+                prefix => WireFixtures.Build(w => w.WriteStringValue(prefix))
+            ),
             "credentials-format/validateCredentialMeta" => Of(PwExtCredentialFormat.ValidateCredentialMeta(value)),
             "credentials-format/validateCredentialValue" => Of(PwExtCredentialFormat.ValidateCredentialValue(value)),
+            "credentials-format/validateCredentialsCliRequest" => Of(CredentialsFormat.ValidateCliRequest(value)),
             "pw-ext-credential-format/PW_EXT_CREDENTIAL_NAME" => Flag(PwExtCredentialFormat.IsName(value!.AsString())),
             "pw-ext-credential-format/PW_EXT_CREDENTIAL_SITE" => Flag(PwExtCredentialFormat.IsSite(value!.AsString())),
             "pw-ext-credential-format/pwExtCredentialName" => Of(
@@ -88,6 +109,19 @@ internal static class WireRunner
 
     private static Outcome Flag(bool accepted) =>
         new(accepted, null, WireFixtures.Build(w => w.WriteBooleanValue(accepted)));
+
+    private static Outcome Sites(IReadOnlyList<string> sites) =>
+        new(
+            sites.Count > 0,
+            null,
+            WireFixtures.Build(w =>
+            {
+                w.WriteStartArray();
+                foreach (var site in sites)
+                    w.WriteStringValue(site);
+                w.WriteEndArray();
+            })
+        );
 
     private static Outcome Decide(JsValue input)
     {

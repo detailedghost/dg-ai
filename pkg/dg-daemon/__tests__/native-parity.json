@@ -10,8 +10,11 @@
 		"pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
 		"pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
 		"pkg/dg-daemon/__tests__/server/cli-recv-wake.spec.ts",
+		"pkg/dg-daemon/__tests__/server/credentials-frame.spec.ts",
 		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
 		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
+		"pkg/dg-daemon/__tests__/server/secret-intake.spec.ts",
+		"pkg/dg-daemon/__tests__/server/service-api.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-adopt.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
@@ -294,12 +297,6 @@
 			"reason": "native prunes agent messages on the hourly SweepTick gate, Bun on every tick (timing divergence)"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/credentials-frame.spec.ts",
-			"kind": "pending-slice",
-			"slice": 10,
-			"reason": "needs the credentials frame and grants"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/heap-leak.spec.ts",
 			"kind": "pending-slice",
 			"slice": 16,
@@ -389,22 +386,10 @@
 			"reason": "needs the pw-ext frames and the relay"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/secret-intake.spec.ts",
-			"kind": "pending-slice",
-			"slice": 10,
-			"reason": "needs the credentials intake operation and the secret pages"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/service-api-refresh.spec.ts",
 			"kind": "pending-slice",
 			"slice": 16,
 			"reason": "needs the service API refresh"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/service-api.spec.ts",
-			"kind": "pending-slice",
-			"slice": 10,
-			"reason": "needs the service API credentials route"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/service-autostart.spec.ts",

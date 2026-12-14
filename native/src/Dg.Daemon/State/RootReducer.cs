@@ -1,3 +1,4 @@
+using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Sessions;
@@ -13,6 +14,7 @@ public static class RootReducer
             new("Sockets", SocketsReducer.Handles, SocketsReducer.Reduce),
             new("Serve", ServeReducer.Handles, ServeReducer.Reduce),
             new("Http", HttpReducer.Handles, HttpReducer.Reduce),
+            new("Credentials", CredentialsReducer.Handles, CredentialsReducer.Reduce),
         ];
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>

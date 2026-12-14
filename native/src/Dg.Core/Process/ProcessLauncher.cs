@@ -129,8 +129,25 @@ public static partial class ProcessLauncher
                 if (value is not null)
                     info.Environment[key] = value;
             }
+            if (!OperatingSystem.IsWindows())
+                CarryHostVariables(info);
         }
         return info;
+    }
+
+    private static void CarryHostVariables(ProcessStartInfo info)
+    {
+        var carried = new List<string>();
+        foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        {
+            if (entry.Key is string name && name.StartsWith("DOTNET_ROOT", StringComparison.Ordinal) && !info.Environment.ContainsKey(name))
+            {
+                info.Environment[name] = entry.Value as string;
+                carried.Add(name);
+            }
+        }
+        if (carried.Count > 0)
+            info.Environment[SetsidWord.UnsetVariable] = string.Join(',', carried);
     }
 
     private static ProcessStartInfo SelfInfo(string mode, string program)

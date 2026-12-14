@@ -31,6 +31,8 @@
 		"keepalive-no-reply",
 		"protocol-mismatch-and-unknown-type",
 		"later-slice-frames",
+		"credentials-request-invalid",
+		"pw-ext-credential-frames",
 		"session-closed-sigterm",
 		"session-closed-other-reason",
 		"session-list-on-change",
@@ -78,7 +80,9 @@
 			"session-create-on-ws",
 			"keepalive-no-reply",
 			"protocol-mismatch-and-unknown-type",
-			"later-slice-frames"
+			"later-slice-frames",
+			"credentials-request-invalid",
+			"pw-ext-credential-frames"
 		],
 		"events": [
 			"session-closed-sigterm",

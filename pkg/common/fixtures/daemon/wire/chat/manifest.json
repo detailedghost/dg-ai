@@ -68,12 +68,10 @@
 				"mark": "validator"
 			},
 			"requireStringArray": {
-				"mark": "owned-by-slice-10",
-				"reason": "credentials-format and its array checks are ported with the credentials slice"
+				"mark": "validator"
 			},
 			"requireStringRecord": {
-				"mark": "owned-by-slice-10",
-				"reason": "credentials-format and its record checks are ported with the credentials slice"
+				"mark": "validator"
 			}
 		},
 		"chat-format": {
@@ -364,6 +362,113 @@
 				"mark": "validator"
 			},
 			"validatePwExtCredentialValue": {
+				"mark": "validator"
+			}
+		},
+		"credentials-format": {
+			"APPROVAL_FIELD_COUNTS": {
+				"mark": "constant",
+				"value": {
+					"approval": 7,
+					"statcache": 3
+				}
+			},
+			"APPROVAL_FIELD_MAX_BYTES": {
+				"mark": "constant",
+				"value": 8192
+			},
+			"APPROVAL_KEY": {
+				"mark": "validator"
+			},
+			"APPROVAL_KEY_CREDENTIAL": {
+				"mark": "constant",
+				"value": "dg/plugin-approval-key"
+			},
+			"APPROVAL_MAC": {
+				"mark": "validator"
+			},
+			"CREDENTIAL_EXEC_MAX_ARGS": {
+				"mark": "constant",
+				"value": 256
+			},
+			"CREDENTIAL_EXEC_MAX_BINDINGS": {
+				"mark": "constant",
+				"value": 16
+			},
+			"CREDENTIAL_EXEC_MAX_BYTES": {
+				"mark": "constant",
+				"value": 262144
+			},
+			"CREDENTIAL_GRANT_PREFIX_PATTERN": {
+				"mark": "validator"
+			},
+			"CREDENTIAL_MAX_META_BYTES": {
+				"mark": "constant",
+				"value": 8192
+			},
+			"CREDENTIAL_MAX_VALUE_BYTES": {
+				"mark": "constant",
+				"value": 65536
+			},
+			"CREDENTIAL_NAME_PATTERN": {
+				"mark": "validator"
+			},
+			"CREDENTIAL_SEALED_PREFIX": {
+				"mark": "constant",
+				"value": "pw"
+			},
+			"RESERVED_CREDENTIAL_PREFIXES": {
+				"mark": "constant",
+				"value": [
+					"pw",
+					"extension",
+					"phone-friend",
+					"phone-vault",
+					"db",
+					"dg"
+				]
+			},
+			"SECRET_CODE_HEADER": {
+				"mark": "constant",
+				"value": "X-Dg-Secret-Code"
+			},
+			"SECRET_CODE_KEY": {
+				"mark": "constant",
+				"value": "code"
+			},
+			"SECRET_INTAKE_PATH": {
+				"mark": "constant",
+				"value": "/secret-intake"
+			},
+			"SECRET_PAGE_PATH": {
+				"mark": "constant",
+				"value": "/secret"
+			},
+			"credentialNameInPrefix": {
+				"mark": "validator"
+			},
+			"fillSitesOf": {
+				"mark": "validator"
+			},
+			"isInjectionEnvName": {
+				"mark": "validator"
+			},
+			"isReservedCredentialPrefix": {
+				"mark": "validator"
+			},
+			"validateCredentialGrantPrefix": {
+				"mark": "validator"
+			},
+			"validateCredentialMeta": {
+				"mark": "validator"
+			},
+			"validateCredentialName": {
+				"mark": "validator"
+			},
+			"validateCredentialValue": {
+				"mark": "validator"
+			},
+			"validateCredentialsCliRequest": {
 				"mark": "validator"
 			}
 		},

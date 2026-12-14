@@ -6,7 +6,7 @@ namespace Dg.Daemon.Http;
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    Converters = [typeof(SecretJsonConverter), typeof(JsStringJsonConverter)]
+    Converters = [typeof(SecretJsonConverter), typeof(JsStringJsonConverter), typeof(JsValueJsonConverter)]
 )]
 [JsonSerializable(typeof(StartRequest))]
 [JsonSerializable(typeof(ChatCodeRequest))]
@@ -17,4 +17,8 @@ namespace Dg.Daemon.Http;
 [JsonSerializable(typeof(CodeReply))]
 [JsonSerializable(typeof(ClosedReply))]
 [JsonSerializable(typeof(LocalSessionsReply))]
+[JsonSerializable(typeof(ServiceApiOk<CredentialSummaryBody[]>))]
+[JsonSerializable(typeof(ServiceApiOk<CredentialRecordBody>))]
+[JsonSerializable(typeof(ServiceApiError))]
+[JsonSerializable(typeof(SecretNameBody))]
 internal sealed partial class HttpJsonContext : JsonSerializerContext;

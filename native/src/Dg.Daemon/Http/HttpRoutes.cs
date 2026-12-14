@@ -16,6 +16,9 @@ public enum RouteId
     SessionsLocal,
     WsUpgrade,
     CliUpgrade,
+    SecretIntakeGet,
+    SecretIntakePost,
+    ServiceApi,
     Reserved,
 }
 
@@ -51,7 +54,9 @@ public static class HttpRoutes
             new(RouteId.Attach, "POST", SessionConnect.AttachPath, BodyCap: JsonBodyCap),
             new(RouteId.ChatCode, "POST", SessionConnect.CodePath, BodyCap: JsonBodyCap, NeedsOwner: true, NeedsPinned: true, NeedsRandom: true),
             new(RouteId.ChatExchange, "POST", SessionConnect.ExchangePath, BodyCap: JsonBodyCap),
-            new(RouteId.Reserved, null, "/secret-intake"),
+            new(RouteId.SecretIntakeGet, "GET", CredentialsFormat.SecretIntakePath),
+            new(RouteId.SecretIntakePost, "POST", CredentialsFormat.SecretIntakePath),
+            new(RouteId.Reserved, null, CredentialsFormat.SecretIntakePath),
             new(RouteId.SessionsClear, "POST", SessionConnect.SessionsClearPath, NeedsOwner: true, NeedsPinned: true),
             new(RouteId.SessionsLocal, "GET", SessionConnect.SessionsLocalPath, NeedsOwner: true),
             new(RouteId.WsUpgrade, null, ChatFormat.WsPath, NeedsPinned: true),
@@ -60,7 +65,7 @@ public static class HttpRoutes
             new(RouteId.Reserved, null, ChatFormat.AssetsPath, Prefix: true),
             new(RouteId.Reserved, null, "/overwatch"),
             new(RouteId.Reserved, null, "/overwatch/action"),
-            new(RouteId.Reserved, null, ChatFormat.ServiceApiCredentialsPath),
+            new(RouteId.ServiceApi, null, ChatFormat.ServiceApiCredentialsPath),
             new(RouteId.Reserved, null, ChatFormat.JobsPath),
             new(RouteId.Reserved, null, ChatFormat.JobsPath, Prefix: true),
         ];

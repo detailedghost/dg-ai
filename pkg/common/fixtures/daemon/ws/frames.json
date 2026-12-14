@@ -1077,75 +1077,6 @@
 					"op": "send",
 					"socket": "P",
 					"frame": {
-						"type": "cli-credentials-request",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"token": "@@token:A@@",
-						"requestId": "r1"
-					},
-					"pendingSlice": 10
-				},
-				{
-					"op": "expect",
-					"socket": "P",
-					"pendingSlice": 10,
-					"frame": {
-						"type": "error",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"message": "frame type \"cli-credentials-request\" is not actionable inbound"
-					}
-				},
-				{
-					"op": "send",
-					"socket": "P",
-					"frame": {
-						"type": "pw-ext-credential-store",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"token": "@@token:A@@",
-						"requestId": "r1"
-					},
-					"pendingSlice": 10
-				},
-				{
-					"op": "expect",
-					"socket": "P",
-					"pendingSlice": 10,
-					"frame": {
-						"type": "error",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"message": "frame type \"pw-ext-credential-store\" is not actionable inbound"
-					}
-				},
-				{
-					"op": "send",
-					"socket": "P",
-					"frame": {
-						"type": "pw-ext-credential-read",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"token": "@@token:A@@",
-						"requestId": "r1"
-					},
-					"pendingSlice": 10
-				},
-				{
-					"op": "expect",
-					"socket": "P",
-					"pendingSlice": 10,
-					"frame": {
-						"type": "error",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"message": "frame type \"pw-ext-credential-read\" is not actionable inbound"
-					}
-				},
-				{
-					"op": "send",
-					"socket": "P",
-					"frame": {
 						"type": "inbox-browser-result",
 						"sessionId": "@@id:A@@",
 						"protocolVersion": 1,
@@ -1210,6 +1141,350 @@
 						"sessionId": "@@id:A@@",
 						"protocolVersion": 1,
 						"message": "frame type \"overwatch-open-result\" is not actionable inbound"
+					}
+				}
+			]
+		},
+		{
+			"name": "credentials-request-invalid",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "cli-credentials-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "r1"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"type": "cli-credentials-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "r1",
+						"ok": false,
+						"error": "credentials CLI request.operation must be \"set\", \"get\", \"list\", \"delete\", \"grant\", \"revoke\", \"grant-list\", \"exec\", \"intake\", \"approval-sign\", or \"approval-verify\""
+					}
+				}
+			]
+		},
+		{
+			"name": "pw-ext-credential-frames",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-credential-store",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "r1",
+						"site": "example.org",
+						"name": "login",
+						"value": "fixture-pw-ext-value-5b13d9",
+						"meta": {}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "pw-ext-credential-stored",
+						"requestId": "r1",
+						"ok": true,
+						"name": "pw/example.org/login"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-credential-read",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "r2",
+						"site": "example.org",
+						"name": "pw/example.org/login"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "pw-ext-credential-value",
+						"requestId": "r2",
+						"ok": true,
+						"value": "fixture-pw-ext-value-5b13d9"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-credential-read",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "r2",
+						"site": "example.org",
+						"name": "pw/example.org/login",
+						"check": true
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "pw-ext-credential-value",
+						"requestId": "r2",
+						"ok": true,
+						"checked": true
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-credential-read",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "r2",
+						"site": "other.example",
+						"name": "pw/example.org/login"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "pw-ext-credential-value",
+						"requestId": "r2",
+						"ok": false,
+						"error": "pw/example.org/login is for example.org and may not be filled into other.example. A person lists extra sites with credentials set --meta fillSites=<domains>."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-credential-read",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "r2",
+						"site": "example.org",
+						"name": "pw/example.org/absent"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "pw-ext-credential-value",
+						"requestId": "r2",
+						"ok": false,
+						"error": "No stored credential named pw/example.org/absent."
+					}
+				},
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "pw-ext-credential-store",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "r1",
+						"site": "example.org",
+						"name": "login",
+						"value": "fixture-pw-ext-value-5b13d9",
+						"meta": {}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "pw-ext-credential-stored",
+						"requestId": "r1",
+						"ok": false,
+						"error": "pw-ext-credential-store is accepted only on the extension socket"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "pw-ext-credential-read",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "r2",
+						"site": "example.org",
+						"name": "pw/example.org/login"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "pw-ext-credential-value",
+						"requestId": "r2",
+						"ok": false,
+						"error": "pw-ext-credential-read is accepted only on the extension socket"
 					}
 				}
 			]

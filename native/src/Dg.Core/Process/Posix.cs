@@ -19,6 +19,9 @@ internal static partial class Posix
     [LibraryImport("libc", SetLastError = true)]
     public static partial int setsid();
 
+    [LibraryImport("libc", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int unsetenv(string name);
+
     [LibraryImport("libc", SetLastError = true)]
     public static partial int dup2(int source, int target);
 

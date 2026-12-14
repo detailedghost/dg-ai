@@ -70,7 +70,7 @@ public sealed partial class RootReducerTests
     [Fact]
     public void Areas_ProductionList_IsSessionsThenSocketsThenServeThenHttpInThatOrder()
     {
-        Assert.Equal(["Sessions", "Sockets", "Serve", "Http"], RootReducer.Areas.Select(area => area.Name).ToList());
+        Assert.Equal(["Sessions", "Sockets", "Serve", "Http", "Credentials"], RootReducer.Areas.Select(area => area.Name).ToList());
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Dg.Core.Redact;
+using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
 using Dg.Daemon.Sessions;
@@ -23,6 +24,12 @@ public static class MessageFactsTable
                     PinnedOrigin = route.NeedsPinned ? sources?.PinnedOrigin : null,
                     Random = route.NeedsRandom ? sources?.NewRandomBlock() : null,
                 };
+                break;
+            case CredentialsRequested { Request.Operation: "intake" }:
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin, Random = sources?.NewRandomBlock() };
+                break;
+            case CredentialsRequested:
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin };
                 break;
             case SocketFrameReceived or SessionCreated:
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin };

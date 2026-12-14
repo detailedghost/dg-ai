@@ -68,13 +68,13 @@ const scenario = (name: string, steps: Step[], rest: Partial<Scenario> = {}): Sc
 const verbs = (count: number): string[] => Array.from({ length: count }, (_, at) => `v${at}`);
 
 const LATER_SLICE_FRAMES: ReadonlyArray<[string, number, Record<string, unknown>]> = [
-	["cli-credentials-request", 10, { requestId: "r1" }],
-	["pw-ext-credential-store", 10, { requestId: "r1" }],
-	["pw-ext-credential-read", 10, { requestId: "r1" }],
 	["inbox-browser-result", 13, { requestId: "r1" }],
 	["command-invocation", 17, { commandLabel: "x", params: {} }],
 	["overwatch-open-result", 17, { requestId: "r1" }],
 ];
+
+const PW_STORE = { requestId: "r1", site: "example.org", name: "login", value: "fixture-pw-ext-value-5b13d9", meta: {} };
+const PW_READ = { requestId: "r2", site: "example.org", name: "pw/example.org/login" };
 
 const laterSliceSteps = (): Step[] =>
 	LATER_SLICE_FRAMES.flatMap(([type, slice, extra]): Step[] => [
@@ -287,6 +287,33 @@ const DEFS: Record<WsFile, Scenario[]> = {
 			{ sessions: [A] },
 		),
 		scenario("later-slice-frames", [page("P", "A"), ...connect("P", "A"), ...laterSliceSteps()], { sessions: [A] }),
+		scenario("credentials-request-invalid", [page("P", "A"), ...connect("P", "A"), send("P", authed("A", "cli-credentials-request", { requestId: "r1" })), expectFrame("P")], {
+			sessions: [A],
+		}),
+		scenario(
+			"pw-ext-credential-frames",
+			[
+				extension("E"),
+				...connect("E", "A"),
+				send("E", authed("A", "pw-ext-credential-store", PW_STORE)),
+				expectFrame("E"),
+				send("E", authed("A", "pw-ext-credential-read", PW_READ)),
+				expectFrame("E"),
+				send("E", authed("A", "pw-ext-credential-read", { ...PW_READ, check: true })),
+				expectFrame("E"),
+				send("E", authed("A", "pw-ext-credential-read", { ...PW_READ, site: "other.example" })),
+				expectFrame("E"),
+				send("E", authed("A", "pw-ext-credential-read", { ...PW_READ, name: "pw/example.org/absent" })),
+				expectFrame("E"),
+				page("P", "A"),
+				...connect("P", "A"),
+				send("P", authed("A", "pw-ext-credential-store", PW_STORE)),
+				expectFrame("P"),
+				send("P", authed("A", "pw-ext-credential-read", PW_READ)),
+				expectFrame("P"),
+			],
+			{ sessions: [A] },
+		),
 	],
 	events: [
 		scenario(

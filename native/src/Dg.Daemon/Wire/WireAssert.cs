@@ -24,4 +24,30 @@ public static class WireAssert
             ? WireResult<string>.Fail(error)
             : WireResult<string>.Ok(value!.AsString());
     }
+
+    public static WireResult<IReadOnlyList<string>> RequireStringArray(JsValue? value, string path, bool nonEmpty = false)
+    {
+        if (value is not { Kind: JsKind.Array } || (nonEmpty && value.Items.Count == 0))
+            return WireResult<IReadOnlyList<string>>.Fail($"{path} must be {(nonEmpty ? "a non-empty " : "an ")}array");
+        var items = new string[value.Items.Count];
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (WireCheck.Text(value.Items[i], $"{path}[{i}]") is { } error)
+                return WireResult<IReadOnlyList<string>>.Fail(error);
+            items[i] = value.Items[i].AsString();
+        }
+        return WireResult<IReadOnlyList<string>>.Ok(items);
+    }
+
+    public static WireResult<JsValue> RequireStringRecord(JsValue? value, string path)
+    {
+        if (WireCheck.Record(value, path) is { } recordError)
+            return WireResult<JsValue>.Fail(recordError);
+        foreach (var property in value!.Properties)
+        {
+            if (WireCheck.Text(property.Value, $"{path}.{property.Key}") is { } error)
+                return WireResult<JsValue>.Fail(error);
+        }
+        return WireResult<JsValue>.Ok(value);
+    }
 }

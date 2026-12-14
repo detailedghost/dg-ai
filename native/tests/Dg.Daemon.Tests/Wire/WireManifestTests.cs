@@ -12,6 +12,8 @@ public sealed partial class WireManifestTests
         ("assert", "requireRecord"),
         ("assert", "requireFiniteNumber"),
         ("assert", "requireOneOf"),
+        ("assert", "requireStringArray"),
+        ("assert", "requireStringRecord"),
         ("chat-format", "createChatFrameValidator"),
         ("chat-format", "validateIsoTimestamp"),
         ("chat-format", "validateOverwatchLane"),
@@ -34,15 +36,37 @@ public sealed partial class WireManifestTests
         ("pw-ext-credential-format", "parsePwExtCredentialRef"),
         ("pw-ext-credential-format", "validatePwExtCredentialRead"),
         ("pw-ext-credential-format", "validatePwExtCredentialValue"),
-    ];
-
-    public static readonly (string Module, string Export)[] BorrowedValidators =
-    [
         ("credentials-format", "CREDENTIAL_NAME_PATTERN"),
+        ("credentials-format", "CREDENTIAL_GRANT_PREFIX_PATTERN"),
+        ("credentials-format", "APPROVAL_MAC"),
+        ("credentials-format", "APPROVAL_KEY"),
+        ("credentials-format", "isInjectionEnvName"),
+        ("credentials-format", "isReservedCredentialPrefix"),
+        ("credentials-format", "credentialNameInPrefix"),
+        ("credentials-format", "fillSitesOf"),
+        ("credentials-format", "validateCredentialName"),
+        ("credentials-format", "validateCredentialGrantPrefix"),
         ("credentials-format", "validateCredentialMeta"),
         ("credentials-format", "validateCredentialValue"),
-        ("proto-format", "validateProtoIdentifier"),
+        ("credentials-format", "validateCredentialsCliRequest"),
     ];
+
+    public static readonly (string Module, string Export)[] BorrowedValidators = [("proto-format", "validateProtoIdentifier")];
+
+    private static readonly string[] CredentialPredicates =
+    [
+        "credentials-format/CREDENTIAL_NAME_PATTERN",
+        "credentials-format/CREDENTIAL_GRANT_PREFIX_PATTERN",
+        "credentials-format/APPROVAL_MAC",
+        "credentials-format/APPROVAL_KEY",
+        "credentials-format/isInjectionEnvName",
+        "credentials-format/isReservedCredentialPrefix",
+        "credentials-format/credentialNameInPrefix",
+        "credentials-format/fillSitesOf",
+    ];
+
+    private static readonly string[] NonScalarConstants =
+        ["PW_EXT_CREDENTIAL_SOURCES", "RESERVED_CREDENTIAL_PREFIXES", "APPROVAL_FIELD_COUNTS"];
 
     private static readonly HashSet<string> ExportsWithoutErrorText =
     [
@@ -50,7 +74,7 @@ public sealed partial class WireManifestTests
         "session-connect/decideLocalAttach",
         "pw-ext-credential-format/PW_EXT_CREDENTIAL_NAME",
         "pw-ext-credential-format/PW_EXT_CREDENTIAL_SITE",
-        "credentials-format/CREDENTIAL_NAME_PATTERN",
+        .. CredentialPredicates,
     ];
 
     private static readonly HashSet<string> ExportsWithResult =
@@ -63,7 +87,9 @@ public sealed partial class WireManifestTests
         "pw-ext-credential-format/parsePwExtCredentialRef",
         "pw-ext-credential-format/PW_EXT_CREDENTIAL_NAME",
         "pw-ext-credential-format/PW_EXT_CREDENTIAL_SITE",
-        "credentials-format/CREDENTIAL_NAME_PATTERN",
+        "credentials-format/validateCredentialName",
+        "credentials-format/validateCredentialGrantPrefix",
+        .. CredentialPredicates,
     ];
 
     private static readonly Dictionary<string, Dictionary<string, object>> ExpectedConstants = new()
@@ -115,6 +141,21 @@ public sealed partial class WireManifestTests
             ["ASSET_FILENAME_HEADER"] = CliWire.AssetFilenameHeader,
         },
         ["pw-ext-credential-format"] = new() { ["PW_EXT_CREDENTIAL_PREFIX"] = PwExtCredentialFormat.Prefix },
+        ["credentials-format"] = new()
+        {
+            ["CREDENTIAL_MAX_VALUE_BYTES"] = CredentialsFormat.MaxValueBytes,
+            ["CREDENTIAL_MAX_META_BYTES"] = PwExtCredentialFormat.CredentialMaxMetaBytes,
+            ["APPROVAL_KEY_CREDENTIAL"] = CredentialsFormat.ApprovalKeyCredential,
+            ["APPROVAL_FIELD_MAX_BYTES"] = CredentialsFormat.ApprovalFieldMaxBytes,
+            ["SECRET_PAGE_PATH"] = CredentialsFormat.SecretPagePath,
+            ["SECRET_INTAKE_PATH"] = CredentialsFormat.SecretIntakePath,
+            ["SECRET_CODE_KEY"] = CredentialsFormat.SecretCodeKey,
+            ["SECRET_CODE_HEADER"] = CredentialsFormat.SecretCodeHeader,
+            ["CREDENTIAL_EXEC_MAX_BINDINGS"] = CredentialsFormat.ExecMaxBindings,
+            ["CREDENTIAL_EXEC_MAX_ARGS"] = CredentialsFormat.ExecMaxArgs,
+            ["CREDENTIAL_EXEC_MAX_BYTES"] = CredentialsFormat.ExecMaxBytes,
+            ["CREDENTIAL_SEALED_PREFIX"] = CredentialsFormat.SealedPrefix,
+        },
     };
 
     public static readonly string[] HandFrameTypeNames =
@@ -172,6 +213,8 @@ public sealed partial class WireManifestTests
         "pw-ext-credential-format/pw-site-non-ascii-digit",
         "credentials-format/credential-name-final-line-feed",
         "credentials-format/credential-name-non-ascii-digit",
+        "credentials-format/grant-prefix-final-line-feed",
+        "credentials-format/grant-prefix-non-ascii-digit",
         "proto-format/proto-identifier-final-line-feed",
         "proto-format/proto-identifier-non-ascii-digit",
     ];
@@ -183,7 +226,7 @@ public sealed partial class WireManifestTests
     public static TheoryData<string> ConstantModules { get; } = new(ExpectedConstants.Keys);
 
     public static TheoryData<string> ManifestModules { get; } =
-        new(new[] { "assert", "chat-format", "chat-frame", "session-connect", "pw-ext-credential-format", "cli-wire" }.AsEnumerable());
+        new(new[] { "assert", "chat-format", "chat-frame", "session-connect", "pw-ext-credential-format", "credentials-format", "cli-wire" }.AsEnumerable());
 
     public static TheoryData<string, string> ResultKeys { get; } =
         Keys([.. ExpectedValidators.Concat(BorrowedValidators).Where(item => ExportsWithResult.Contains($"{item.Module}/{item.Export}"))]);
@@ -311,7 +354,7 @@ public sealed partial class WireManifestTests
             .Where(export =>
                 export.Value.Text("mark") == "constant"
                 && !ExpectedConstants[module].ContainsKey(export.Key)
-                && export.Key != "PW_EXT_CREDENTIAL_SOURCES"
+                && !NonScalarConstants.Contains(export.Key)
             )
             .Select(export => export.Key);
 
@@ -325,6 +368,26 @@ public sealed partial class WireManifestTests
 
         Assert.Equal("constant", entry.Text("mark"));
         Assert.Equal(entry.At("value").Items.Select(item => item.AsString()), PwExtCredentialFormat.Sources);
+    }
+
+    [Fact]
+    public void Manifest_ReservedCredentialPrefixes_EqualTheCSharpList()
+    {
+        var entry = Mark("credentials-format", "RESERVED_CREDENTIAL_PREFIXES");
+
+        Assert.Equal("constant", entry.Text("mark"));
+        Assert.Equal(entry.At("value").Items.Select(item => item.AsString()), CredentialsFormat.ReservedPrefixes);
+    }
+
+    [Fact]
+    public void Manifest_ApprovalFieldCounts_EqualTheCSharpCountOfEachPurpose()
+    {
+        var entry = Mark("credentials-format", "APPROVAL_FIELD_COUNTS");
+
+        Assert.Equal("constant", entry.Text("mark"));
+        Assert.Equal(["approval", "statcache"], entry.At("value").Properties.Select(property => property.Key));
+        foreach (var property in entry.At("value").Properties)
+            Assert.Equal(property.Value.AsNumber(), CredentialsFormat.ApprovalFieldCount(property.Key));
     }
 
     [Fact]

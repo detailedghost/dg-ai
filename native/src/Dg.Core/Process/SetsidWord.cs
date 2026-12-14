@@ -6,6 +6,9 @@ public static class SetsidWord
     public const string Group = "group";
     public const string Detach = "detach";
 
+    /// <summary>Names the variables the hop carries only to start a JIT host; the hop removes them before exec.</summary>
+    public const string UnsetVariable = "DG_SETSID_UNSET";
+
     private const int ExecFailed = 126;
     private const int Stdin = 0;
     private const int Stderr = 2;
@@ -20,8 +23,19 @@ public static class SetsidWord
         Posix.signal(Posix.SigPipe, 0);
         if (detach)
             RedirectToNull();
+        DropCarried();
         Posix.Exec(argv);
         return ExecFailed;
+    }
+
+    private static void DropCarried()
+    {
+        if (Environment.GetEnvironmentVariable(UnsetVariable) is { Length: > 0 } names)
+        {
+            foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                Posix.unsetenv(name);
+        }
+        Posix.unsetenv(UnsetVariable);
     }
 
     private static void RedirectToNull()

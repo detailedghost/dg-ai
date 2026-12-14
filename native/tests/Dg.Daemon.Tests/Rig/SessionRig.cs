@@ -224,6 +224,7 @@ internal sealed class SessionRig : ITurnPorts
             _ when Interpreters.Find(found => found.Handles(effect)) is { } found => found.Run(effect, _poster),
             PinOriginForUpgrade pin => new UpgradePinned(pin.RequestId, pin.CanUpgrade),
             ResolveCwd resolve => new CwdResolved(resolve.RequestId, Resolve(resolve.Cwd)),
+            VerifyGrant verify => new GrantVerified(false) { Ticket = verify.Ticket },
             IStoreEffect store when FailStore(store) => throw new InvalidOperationException("disk is full"),
             WalPageCount wal => new CountResult(wal, WalPages),
             MaintainArchive => new ArchivePruned(ArchivePruned),

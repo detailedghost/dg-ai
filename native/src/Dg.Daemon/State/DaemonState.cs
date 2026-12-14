@@ -1,3 +1,4 @@
+using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Serve;
@@ -26,6 +27,7 @@ public sealed record DaemonState
     public required HttpState Http { get; init; }
     public SessionsState Sessions { get; init; } = SessionsState.Empty;
     public SocketsState Sockets { get; init; } = SocketsState.Empty;
+    public CredentialsState Credentials { get; init; } = CredentialsState.Empty;
 
     public static DaemonState Start(DaemonIdentity identity) =>
         new()

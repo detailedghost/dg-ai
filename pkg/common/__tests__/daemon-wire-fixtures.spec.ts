@@ -5,7 +5,7 @@ import * as assertModule from "../src/assert";
 import * as chatFormat from "../src/chat-format";
 import * as chatFrame from "../src/chat-frame";
 import * as cliWire from "../src/cli-wire";
-import { validateCredentialMeta, validateCredentialValue, CREDENTIAL_NAME_PATTERN } from "../src/credentials-format";
+import * as credentialsFormat from "../src/credentials-format";
 import { validateProtoIdentifier } from "../src/proto-format";
 import * as pwExt from "../src/pw-ext-credential-format";
 import * as sessionConnect from "../src/session-connect";
@@ -61,6 +61,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
 	"chat-format": chatFormat,
 	"chat-frame": chatFrame,
 	"cli-wire": cliWire,
+	"credentials-format": credentialsFormat,
 	"pw-ext-credential-format": pwExt,
 	"session-connect": sessionConnect,
 };
@@ -96,6 +97,10 @@ function run(row: Row): Outcome {
 			return attempt(() => assertModule.requireFiniteNumber(value, path));
 		case "assert/requireOneOf":
 			return attempt(() => assertModule.requireOneOf(value, path, row.allowed as string[]));
+		case "assert/requireStringArray":
+			return attempt(() => assertModule.requireStringArray(value, path, { nonEmpty: row.nonEmpty === true }));
+		case "assert/requireStringRecord":
+			return attempt(() => assertModule.requireStringRecord(value, path));
 		case "chat-frame/validateChatFrame":
 			return attempt(() => validateHandFrame(value));
 		case "chat-format/validateIsoTimestamp":
@@ -121,11 +126,33 @@ function run(row: Row): Outcome {
 		case "proto-format/validateProtoIdentifier":
 			return attempt(() => (path === undefined ? validateProtoIdentifier(value) : validateProtoIdentifier(value, path)));
 		case "credentials-format/CREDENTIAL_NAME_PATTERN":
-			return predicate(CREDENTIAL_NAME_PATTERN.test(value));
+			return predicate(credentialsFormat.CREDENTIAL_NAME_PATTERN.test(value));
+		case "credentials-format/CREDENTIAL_GRANT_PREFIX_PATTERN":
+			return predicate(credentialsFormat.CREDENTIAL_GRANT_PREFIX_PATTERN.test(value));
+		case "credentials-format/APPROVAL_MAC":
+			return predicate(credentialsFormat.APPROVAL_MAC.test(value));
+		case "credentials-format/APPROVAL_KEY":
+			return predicate(credentialsFormat.APPROVAL_KEY.test(value));
+		case "credentials-format/isInjectionEnvName":
+			return predicate(credentialsFormat.isInjectionEnvName(value));
+		case "credentials-format/isReservedCredentialPrefix":
+			return predicate(credentialsFormat.isReservedCredentialPrefix(value));
+		case "credentials-format/credentialNameInPrefix":
+			return predicate(credentialsFormat.credentialNameInPrefix(value.name, value.prefix));
+		case "credentials-format/fillSitesOf": {
+			const sites = credentialsFormat.fillSitesOf(value);
+			return { ok: sites.length > 0, result: sites };
+		}
+		case "credentials-format/validateCredentialName":
+			return attempt(() => credentialsFormat.validateCredentialName(value));
+		case "credentials-format/validateCredentialGrantPrefix":
+			return attempt(() => credentialsFormat.validateCredentialGrantPrefix(value));
 		case "credentials-format/validateCredentialMeta":
-			return attempt(() => validateCredentialMeta(value));
+			return attempt(() => credentialsFormat.validateCredentialMeta(value));
 		case "credentials-format/validateCredentialValue":
-			return attempt(() => validateCredentialValue(value));
+			return attempt(() => credentialsFormat.validateCredentialValue(value));
+		case "credentials-format/validateCredentialsCliRequest":
+			return attempt(() => credentialsFormat.validateCredentialsCliRequest(value));
 		case "pw-ext-credential-format/PW_EXT_CREDENTIAL_NAME":
 			return predicate(pwExt.PW_EXT_CREDENTIAL_NAME.test(value));
 		case "pw-ext-credential-format/PW_EXT_CREDENTIAL_SITE":
@@ -264,12 +291,7 @@ describe("wire chat manifest", () => {
 	});
 
 	test("the borrowed exports have a valid and an invalid row", () => {
-		for (const key of [
-			"credentials-format/CREDENTIAL_NAME_PATTERN",
-			"credentials-format/validateCredentialMeta",
-			"credentials-format/validateCredentialValue",
-			"proto-format/validateProtoIdentifier",
-		]) {
+		for (const key of ["proto-format/validateProtoIdentifier"]) {
 			const mine = allRows.filter(({ row }) => row.exports.includes(key));
 			expect(mine.some(({ row }) => row.valid)).toBe(true);
 			expect(mine.some(({ row }) => !row.valid)).toBe(true);
@@ -353,7 +375,7 @@ describe("wire chat JS behavior rows", () => {
 
 	test("each hand scanner row with a final line feed or a non-ASCII digit is rejected by its pattern", () => {
 		const scanners = allRows.filter(({ row }) =>
-			row.exports[0].match(/\/(PW_EXT_CREDENTIAL_NAME|PW_EXT_CREDENTIAL_SITE|CREDENTIAL_NAME_PATTERN)$/) !== null,
+			row.exports[0].match(/\/(PW_EXT_CREDENTIAL_NAME|PW_EXT_CREDENTIAL_SITE|CREDENTIAL_NAME_PATTERN|CREDENTIAL_GRANT_PREFIX_PATTERN)$/) !== null,
 		);
 		const hostile = scanners.filter(({ row }) => /line-feed|non-ascii|fullwidth|line-separator|kelvin/.test(row.name));
 		expect(hostile.length).toBeGreaterThanOrEqual(15);

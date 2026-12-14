@@ -18,6 +18,7 @@ const AREAS: ReadonlyArray<{ name: string; load: () => Promise<FixtureArea> }> =
 	{ name: "http", load: async () => (await import("./daemon-http-fixtures")).httpArea },
 	{ name: "ws", load: async () => (await import("./daemon-ws-fixtures")).wsArea },
 	{ name: "cli", load: async () => (await import("./daemon-cli-fixtures")).cliArea },
+	{ name: "credentials", load: async () => (await import("./daemon-credentials-fixtures")).credentialsArea },
 ];
 
 const owned = (name: string): boolean => name.endsWith(".json");
