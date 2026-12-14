@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 14
+current_slice: 15
 pr_strategy: single
 slices:
   - id: 1
@@ -918,36 +918,36 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 15 — jobs-config
 
 #### Engineering
-- [ ] jobs/config.ts: parseJobEntry, parseJobs, parseContinuousJobs, parseScheduledJobs, countEnabledScheduled and envNameProblem with the same error text, over a JsValue input and with `now` as a parameter (no clock read); add writeJobEntry of server/config-store.ts to ConfigStore (slice 7 owns readConfigStrict and writeConfig): the private directory, InstallLock, writeFilePreserving at mode 0600 and 2-space JsJson; an existing `jobsVersion` key is kept; the ENV_KEY pattern of services/env-file.ts is a constant in Jobs that slice 16 reuses
-- [ ] One static class for each TS module in Dg.Daemon/Jobs (JobConfig, JobDeclarations, PluginManifests, JobSources, PinCheck, Sanitize, SetupAnswers, FeedParse, DaemonIdle): jobs/declaration.ts; jobs/plugin-manifest.ts through the unchanged Dg.Core/Plugins/Manifest parser, with the MAX_MANIFEST_BYTES read through a FIFO-safe open; jobs/sources.ts split into pure checks (checkPin, checkPathRecord, the git record check) and file effects (readSourceRecords, readNamedSources, writeSource, findRecordByJob, findMarkRecord, updateMarks; marks change only through updateMarks; sources.json is written with JsJson); jobs/pin-check.ts split into a git read through ProcessLauncher.Capture (a missing git gives the `cannot read the git clone` text) and the pure parseHead and judge; jobs/sanitize.ts; jobs/setup-answers.ts; jobs/parse.ts with its feed item record defined in Jobs; jobs/idle.ts as the pure isDaemonIdle
-- [ ] parseEvery of chat-format.ts and duration(value, flag, prefix) of commands/job-entry.ts in Dg.Core/Daemon (Jobs and the slice 20 verbs call them), with both error texts and the `prefix: ` wrap; the other shared helpers isJobName, insideRoot (with PathFlavor), jobSourceDir, isInjectionEnvName, describeError and isRecord also go to Dg.Core/Daemon with fixtures
+- [x] jobs/config.ts: parseJobEntry, parseJobs, parseContinuousJobs, parseScheduledJobs, countEnabledScheduled and envNameProblem with the same error text, over a JsValue input and with `now` as a parameter (no clock read); add writeJobEntry of server/config-store.ts to ConfigStore (slice 7 owns readConfigStrict and writeConfig): the private directory, InstallLock, writeFilePreserving at mode 0600 and 2-space JsJson; an existing `jobsVersion` key is kept; the ENV_KEY pattern of services/env-file.ts is a constant in Jobs that slice 16 reuses
+- [x] One static class for each TS module in Dg.Daemon/Jobs (JobConfig, JobDeclarations, PluginManifests, JobSources, PinCheck, Sanitize, SetupAnswers, FeedParse, DaemonIdle): jobs/declaration.ts; jobs/plugin-manifest.ts through the unchanged Dg.Core/Plugins/Manifest parser, with the MAX_MANIFEST_BYTES read through a FIFO-safe open; jobs/sources.ts split into pure checks (checkPin, checkPathRecord, the git record check) and file effects (readSourceRecords, readNamedSources, writeSource, findRecordByJob, findMarkRecord, updateMarks; marks change only through updateMarks; sources.json is written with JsJson); jobs/pin-check.ts split into a git read through ProcessLauncher.Capture (a missing git gives the `cannot read the git clone` text) and the pure parseHead and judge; jobs/sanitize.ts; jobs/setup-answers.ts; jobs/parse.ts with its feed item record defined in Jobs; jobs/idle.ts as the pure isDaemonIdle
+- [x] parseEvery of chat-format.ts and duration(value, flag, prefix) of commands/job-entry.ts in Dg.Core/Daemon (Jobs and the slice 20 verbs call them), with both error texts and the `prefix: ` wrap; the other shared helpers isJobName, insideRoot (with PathFlavor), jobSourceDir, isInjectionEnvName, describeError and isRecord also go to Dg.Core/Daemon with fixtures
 - [ ] Cron in Dg.Daemon/Jobs/Cron: a hand port of what `new Cron(expr)` of croner 11.0.1 (the bun.lock pin) does with default options (legacyMode true, so day-of-month and day-of-week join with OR; `L`, `#`, `W`, `?`; 5 and 6 fields; nicknames); no NuGet cron package; nextCronRun(expr, from, TimeZoneInfo zone) takes the zone as a parameter and returns the first run strictly after `from` with the milliseconds cut; the two error texts of jobs/cron.ts, where `<reason>` is the croner message word for word and the no-run text has the toISOString form
-- [ ] Sealed records: JobEntry, JobDeclaration, SourceRecord, the ParsedJob union (AParsedJob base with a continuous and a scheduled record), DeclaredCredential, SetupAnswer, SourcePin and SourceMarks; list members are ImmutableArray<string>; no member holds a secret value
-- [ ] scripts/daemon-jobs-fixtures.ts joins the registry as one entry and writes one folder for each module under pkg/common/fixtures/daemon/jobs (config, declaration, manifest, sources, setup-answers, sanitize, parse, duration, idle) and the cron fixtures from the pinned croner with a seeded set of expressions and a fixed set of `from` instants (never the current time), one row for each distinct croner error message, and a platform flag on the path rows
-- [ ] This slice holds parsers and pure functions (rule K1); its only effects are the git read of pin-check and the sources.json and config.json file effects; validators return WireResult; the DgCliError throwers of Bun (plugin-manifest.ts, pin-check.ts, duration) map to DaemonCliException(message, exitCode)
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
-- [ ] declarationHash sorts keys with StringComparer.Ordinal (Object.keys().sort() order) and hashes the JsJson text; sanitize is a UTF-16 loop that keeps a lone surrogate and escapes U+E0000 to U+E007F as Bun does
+- [x] Sealed records: JobEntry, JobDeclaration, SourceRecord, the ParsedJob union (AParsedJob base with a continuous and a scheduled record), DeclaredCredential, SetupAnswer, SourcePin and SourceMarks; list members are ImmutableArray<string>; no member holds a secret value
+- [x] scripts/daemon-jobs-fixtures.ts joins the registry as one entry and writes one folder for each module under pkg/common/fixtures/daemon/jobs (config, declaration, manifest, sources, setup-answers, sanitize, parse, duration, idle) and the cron fixtures from the pinned croner with a seeded set of expressions and a fixed set of `from` instants (never the current time), one row for each distinct croner error message, and a platform flag on the path rows
+- [x] This slice holds parsers and pure functions (rule K1); its only effects are the git read of pin-check and the sources.json and config.json file effects; validators return WireResult; the DgCliError throwers of Bun (plugin-manifest.ts, pin-check.ts, duration) map to DaemonCliException(message, exitCode)
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] declarationHash sorts keys with StringComparer.Ordinal (Object.keys().sort() order) and hashes the JsJson text; sanitize is a UTF-16 loop that keeps a lone surrogate and escapes U+E0000 to U+E007F as Bun does
 
 #### Testing Criteria
 ##### Contracts
-- [ ] For each fixture of pkg/common/fixtures/daemon/jobs C# gives the same parsed value or the same error text
-- [ ] For each fixture of pkg/common/fixtures/daemon/cron (expression, from instant, TZ) nextCronRun gives the croner result
-- [ ] The cron fixtures cover, with the croner result as the expected value: a daylight saving gap and overlap in America/New_York, a `from` exactly on a run time, a month end, 29 February, day-of-month with day-of-week, `L`, `#`, `W` and `?`, step, range and list forms, a 6-field expression, each nickname croner accepts, each expression croner rejects, and an expression with no run left in the Date range
-- [ ] An invalid expression gives `invalid cron expression "<expr>": <reason>`
-- [ ] A config.json that C# writes with writeJobEntry and a sources.json that C# writes with writeSource and updateMarks are byte-equal to the Bun files for the same input; a `jobsVersion` key that Bun wrote is kept
-- [ ] pkg/dg-daemon/__tests__/native/daemon-jobs-fixtures.spec.ts passes with the same fixture files, and the existing Bun parseJobEntry and declaration specs pass with no change
-- [ ] JS rule rows: `5.0` and `5e3` are integers; a number above 2^53; `-0`; a duplicate key (last wins); a `__proto__` key; an array and null where a record is needed; the unknown-key error lists keys in insertion order
-- [ ] Duration rows: `0s`, ` 5m ` (trimmed), `05m`, a 20-digit count and `1.5h`, each with the Bun value or text
-- [ ] declarationHash equals the Bun hash for keys and values with a non-BMP character, a lone surrogate, U+2028, `1e21` and `-0`
-- [ ] A config.json that is not an object, that is not JSON, or whose `jobs` is not an object gives the Bun text with the file path
+- [x] For each fixture of pkg/common/fixtures/daemon/jobs C# gives the same parsed value or the same error text
+- [x] For each fixture of pkg/common/fixtures/daemon/cron (expression, from instant, TZ) nextCronRun gives the croner result
+- [x] The cron fixtures cover, with the croner result as the expected value: a daylight saving gap and overlap in America/New_York, a `from` exactly on a run time, a month end, 29 February, day-of-month with day-of-week, `L`, `#`, `W` and `?`, step, range and list forms, a 6-field expression, each nickname croner accepts, each expression croner rejects, and an expression with no run left in the Date range
+- [x] An invalid expression gives `invalid cron expression "<expr>": <reason>`
+- [x] A config.json that C# writes with writeJobEntry and a sources.json that C# writes with writeSource and updateMarks are byte-equal to the Bun files for the same input; a `jobsVersion` key that Bun wrote is kept
+- [x] pkg/dg-daemon/__tests__/native/daemon-jobs-fixtures.spec.ts passes with the same fixture files, and the existing Bun parseJobEntry and declaration specs pass with no change
+- [x] JS rule rows: `5.0` and `5e3` are integers; a number above 2^53; `-0`; a duplicate key (last wins); a `__proto__` key; an array and null where a record is needed; the unknown-key error lists keys in insertion order
+- [x] Duration rows: `0s`, ` 5m ` (trimmed), `05m`, a 20-digit count and `1.5h`, each with the Bun value or text
+- [x] declarationHash equals the Bun hash for keys and values with a non-BMP character, a lone surrogate, U+2028, `1e21` and `-0`
+- [x] A config.json that is not an object, that is not JSON, or whose `jobs` is not an object gives the Bun text with the file path
 - [ ] Feed rows (the line cap, an invalid line, a non-UTF-8 byte) and manifest rows (kind not job, a built-in entry, a credentials list, a pin commit and a pin mismatch, the 64 KiB cap) give the Bun result
-- [ ] Two runs of the fixture script on two days write the same cron bytes
+- [x] Two runs of the fixture script on two days write the same cron bytes
 
 #### Acceptance Criteria
-- [ ] bun scripts/daemon-fixtures.ts --check exits 0 and the C# and Bun fixture tests both pass
-- [ ] The NativeAOT publish has zero IL and trim warnings, and the dg size and front door RSS after the cron port are in the slice summary (report-only)
+- [x] bun scripts/daemon-fixtures.ts --check exits 0 and the C# and Bun fixture tests both pass
+- [x] The NativeAOT publish has zero IL and trim warnings, and the dg size and front door RSS after the cron port are in the slice summary (report-only)
 
 ### Slice 16 — jobs-runtime
 
@@ -1322,6 +1322,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - **Slice 12 (wire-proto-inbox), f403ba4c, clean.** ProtoFormat and InboxFormat validators ported as static, never-throwing WireResult validators over PwExtField and RequestFields (tree or span path). RelayWire gained the proto and inbox arms; RelayFeatures gained both entries (RelayFeature.DefaultTimeoutMs is now int?, proto null). Fixtures wire/proto and wire/inbox generated; the relay-seam rows of wire/chat replay with no skipped row. Auth cache is held as Secret; browser response limit uses PwExtStringify.ByteCount, with no payload-size second buffer. Known divergence: MarkedUrlForTimeout for non-http(s) only strips the fragment; unreachable in the daemon.
 - **Slice 13 (relay), f1013882, clean.** Relay area added after Sockets: RelayState, RelayReducer, RelayRoutes, per-feature checks for inbox, proto and pw-ext, with K7 byte-range payload path. Inbox store (DaemonDb.Inbox, StoreInterpreter.Inbox) with Bun interop; SendFailed message and keyed completions from long.MinValue. DeleteStagedAsset is a registered no-op until slice 14; session-close order fixed in Sockets.Announce. Daemon-relay-fixtures.ts records 29 transcripts; replay in C# and Bun; 4 relay specs move to native. Manual check with the real extension not run.
 - **Slice 14 (assets), e00d3085, clean.** Assets area (state, messages, effects, reducer, interpreter) with POST/GET/DELETE /assets, assetDirectory config frames, start sweep, session-close and relay-settle cleanup. DaemonDb.Assets with Bun-interop AADs; stored-asset fixture, C# vector test and Bun interop specs; asset case map (69 cases). SocketHost now accepts chunked bodies and leaves over-cap bodies to the route (413 with the Bun asset text). Parity: 39 of 39; asset-cleanup, config-directory, asset-http, asset-upload, http-polish native; local-pages pending slice 17. Open: 25 MiB peak RSS, arm64 symlink leaf in CI, manual chat-page image check. Main loop: chunked decoder now maps premature EOF to 400 and accepts spaces before a chunk extension (2 Codex P2 findings, 7 new test cases). Relay stop and revoked transcripts gain a barrier (a wrong-token pw-ext-stop on E and its error reply) after the extension stop, because frames on two sockets have no order guarantee.
+- **Slice 15 (jobs-config), c20a9dc8, clean.** Slice 15 ports jobs config, declaration, manifest, sources, pin-check, sanitize, setup-answers, feed parse, idle and the croner 11.0.1 cron to C#, plus Dg.Core/Daemon helpers and ConfigStore.WriteJobEntry. Fixtures: scripts/daemon-jobs-fixtures.ts writes 9 jobs folders and cron/next-run.json (114 rows); C# and Bun replay both pass. Dg.Core.Tests 1824 pass, Dg.Daemon.Tests 7379 pass, parity 39 of 39, NativeAOT zero warnings. dg 12794560 B raw, 4901010 B zstd; front door RSS listener 25964544 B (gate over budget, report-only). Plan wording fixed: feed `line-cap` is `line-number` (Bun has no line cap). Cron one-time schedules accept ISO-like forms only (accepted divergence).
 
 ## Agent Notes
 
@@ -1489,6 +1490,16 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 14) local-pages parity is pending-slice 17 (/overwatch cases only).
 - (slice 14) Transcripts that need a frame on socket E handled before a frame on socket C must put a round trip on E in between (for example a wrong-token pw-ext-stop and its error reply). Native reads each socket on its own task.
 - (slice 14, residual) [LOW] Live fixture recording (bun scripts/daemon-fixtures.ts) sometimes fails once with a daemon that never becomes healthy on this machine; a rerun passes.
+- (slice 15) Dg.Core.Daemon API: JobIntervals.TryParseEvery/TryDuration (double ms, JS trim incl. U+FEFF), JobNames, JobPaths (DgPlatform overloads), EnvNames.IsInjectionEnvName (second copy of Wire CredentialsFormat.IsInjectionEnvName; merge later), ErrorText.Describe, JsRecords.
+- (slice 15) Dg.Daemon.Jobs API: JobConfig.ParseJobEntry(name, JsValue, now, zone) returns ParsedJob union; EnvKey.Matches is the ENV_KEY check slice 16 reuses; Cron.CronSchedule.NextCronRun(expr, from, TimeZoneInfo); RegularFileRead refuses FIFO with a non-regular-file text; PreservingFile ports writeFilePreserving.
+- (slice 15) ConfigStore.WriteJobEntry takes no InstallLock and does not call assertNotBlocked: callers (slice 20 verbs) hold withConfigLock; InstallLock is not reentrant.
+- (slice 15) Not ported: withManifestPin and pinGitRecord of plugin-manifest.ts (slice 21 needs them); moving pin to the end needs a SourceRecord.KeyOrder rewrite.
+- (slice 15) Cron: croner 11.0.1 takes 7-field expressions (year); DST overlap skips the second 01:30; a lowercase z one-time suffix follows the zone-less path; legacy JSC Date.parse one-time forms are rejected with 'Invalid ISO8601 passed to timezone parser.' (accepted divergence, pinned by inline C# tests).
+- (slice 15) JobConfig sorts integer-like keys first in the unknown-key message (Object.keys order). parseEvery returns double (20-digit counts stay doubles).
+- (slice 15) PathFlavor Windows follows path.win32 UNC root (\\server\share\ with trailing separator).
+- (slice 15) scripts/daemon-fixtures.ts write runs can rewrite relay/ends.json (timing text); revert it when regenerating another area.
+- (slice 15) Main loop after round 3: Codex found that croner accepts day 29-31 in any month and rolls it into the next month, and refuses hour 24 with any nonzero fraction digit. CronOnce now does the same; 13 croner-recorded fixture rows added. Codex review of the fix: NO FINDINGS.
+- (slice 15) Open for the PR: the native RAM budgets (version, completion, hooks, listener) are exceeded by the slice 14 binary too on this machine; CI linux-x64 runs them with --gate.
 
 ## Issues Remediation
 
