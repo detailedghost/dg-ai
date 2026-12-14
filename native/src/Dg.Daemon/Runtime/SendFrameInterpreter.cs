@@ -35,8 +35,14 @@ public sealed class SendFrameInterpreter : IEffectInterpreter
         if (lane is not null)
             lane.Enqueue(effect, poster);
         else if (effect is SendFrame { CompletionKey: { } key })
-            poster.Post(new SendCompleted(key));
+            Failed(poster, key);
         return null;
+    }
+
+    private static void Failed(IMessagePoster poster, long key)
+    {
+        poster.Post(new SendFailed(key));
+        poster.Post(new SendCompleted(key));
     }
 
     private sealed class Lane(IDaemonSocket socket)
@@ -50,7 +56,7 @@ public sealed class SendFrameInterpreter : IEffectInterpreter
         public void Enqueue(IDaemonEffect effect, IMessagePoster poster)
         {
             if (!_queue.Writer.TryWrite((effect, poster)) && effect is SendFrame { CompletionKey: { } key })
-                poster.Post(new SendCompleted(key));
+                Failed(poster, key);
             if (Interlocked.Exchange(ref _started, 1) == 0)
                 _ = Task.Run(PumpAsync);
         }
@@ -61,6 +67,7 @@ public sealed class SendFrameInterpreter : IEffectInterpreter
         {
             await foreach (var (effect, poster) in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
             {
+                var failed = false;
                 try
                 {
                     if (effect is SendFrame send)
@@ -70,12 +77,14 @@ public sealed class SendFrameInterpreter : IEffectInterpreter
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
+                    failed = true;
                     poster.Post(new EffectFailed(effect, ex.Message));
                 }
-                finally
+                if (effect is SendFrame { CompletionKey: { } key })
                 {
-                    if (effect is SendFrame { CompletionKey: { } key })
-                        poster.Post(new SendCompleted(key));
+                    if (failed)
+                        poster.Post(new SendFailed(key));
+                    poster.Post(new SendCompleted(key));
                 }
             }
         }

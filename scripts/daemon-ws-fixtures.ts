@@ -68,7 +68,6 @@ const scenario = (name: string, steps: Step[], rest: Partial<Scenario> = {}): Sc
 const verbs = (count: number): string[] => Array.from({ length: count }, (_, at) => `v${at}`);
 
 const LATER_SLICE_FRAMES: ReadonlyArray<[string, number, Record<string, unknown>]> = [
-	["inbox-browser-result", 13, { requestId: "r1" }],
 	["command-invocation", 17, { commandLabel: "x", params: {} }],
 	["overwatch-open-result", 17, { requestId: "r1" }],
 ];

@@ -135,36 +135,42 @@ public static partial class PwExtFormat
             if (!PwExtScan.IsImageDataUrl(image.AsString()))
                 return $"{ResponsePath}.image must be a base64 JPEG or PNG data URL";
         }
-        return response.Has("tools") ? ToolsError(response["tools"].Value!, $"{ResponsePath}.tools") : null;
+        return response.Has("tools") ? ToolsError(response["tools"], $"{ResponsePath}.tools") : null;
     }
 
-    private static string? ToolsError(JsValue tools, string path)
+    internal static string? ToolsError(scoped PwExtField tools, string path)
     {
         if (tools.Kind != JsKind.Array)
             return $"{path} must be an array";
-        if (tools.Items.Count > MaxTools)
+        if (tools.ItemCount(MaxTools) > MaxTools)
             return $"{path} exceeds {MaxTools} entries";
-        for (var i = 0; i < tools.Items.Count; i++)
+        var index = 0;
+        foreach (var tool in tools.EnumerateItems())
         {
-            var entry = $"{path}[{i}]";
-            var tool = tools.Items[i];
-            if (WireCheck.Record(tool, entry) is { } recordError)
-                return recordError;
-            using var fields = new RequestFields(tool, rest: false);
-            if (OnlyKeys(fields, entry, ToolKeys) is { } unknown)
-                return unknown;
-            var name = fields["name"].Value;
-            if (WireCheck.Text(name, $"{entry}.name", nonEmpty: true) is { } nameError)
-                return nameError;
-            if (name!.AsString().Length > MaxToolNameChars)
-                return $"{entry}.name exceeds {MaxToolNameChars} characters";
-            if (WireCheck.Text(fields["description"].Value, $"{entry}.description") is { } descriptionError)
-                return descriptionError;
-            foreach (var key in OptionalToolTexts)
-            {
-                if (fields.Has(key) && WireCheck.Text(fields[key].Value, $"{entry}.{key}") is { } keyError)
-                    return keyError;
-            }
+            if (ToolError(tool, $"{path}[{index++}]") is { } error)
+                return error;
+        }
+        return null;
+    }
+
+    private static string? ToolError(scoped PwExtField tool, string entry)
+    {
+        if (tool.Kind != JsKind.Object)
+            return $"{entry} must be an object";
+        using var fields = tool.Fields(rest: false);
+        if (OnlyKeys(fields, entry, ToolKeys) is { } unknown)
+            return unknown;
+        var name = fields["name"];
+        if (TextError(name, $"{entry}.name", nonEmpty: true) is { } nameError)
+            return nameError;
+        if (name.Stats().Length > MaxToolNameChars)
+            return $"{entry}.name exceeds {MaxToolNameChars} characters";
+        if (TextError(fields["description"], $"{entry}.description") is { } descriptionError)
+            return descriptionError;
+        foreach (var key in OptionalToolTexts)
+        {
+            if (fields.Has(key) && TextError(fields[key], $"{entry}.{key}") is { } keyError)
+                return keyError;
         }
         return null;
     }

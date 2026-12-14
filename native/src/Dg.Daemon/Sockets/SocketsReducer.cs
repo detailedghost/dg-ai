@@ -1,4 +1,5 @@
 using Dg.Daemon.Http;
+using Dg.Daemon.Relay;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Sessions;
@@ -206,9 +207,11 @@ public static partial class SocketsReducer
             awaited.Add(key);
             effects.Add(new SendFrame(recv.SocketId, CliFrames.RecvResult("closed")) { CompletionKey = key });
         }
+        var relay = new RelayTurn(state with { Sockets = sockets with { Awaited = awaited, NextKey = next } }, facts, effects);
+        RelayReducer.SessionGone(relay, closed.SessionId);
         foreach (var socketId in cliSockets)
             effects.Add(new CloseSocket(socketId, SocketLimits.GoingAwayCloseCode, ""));
-        return new ReduceResult(state with { Sockets = sockets with { Awaited = awaited, NextKey = next } }, effects);
+        return new ReduceResult(relay.State, effects);
 
         void Notify(long socketId)
         {

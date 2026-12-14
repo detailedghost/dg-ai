@@ -136,6 +136,19 @@ internal sealed class NativeDaemonSession : IAsyncDisposable
         throw new InvalidOperationException($"the socket closed before the result of {requestId}");
     }
 
+    public async Task<JsonElement> RelayResultAsync(string type, string requestId)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(Limit);
+        await foreach (var frame in _frames.Reader.ReadAllAsync(timeout.Token))
+        {
+            Seen.Add(frame);
+            if (frame.GetProperty("type").GetString() == type && frame.GetProperty("requestId").GetString() == requestId)
+                return frame;
+        }
+        throw new InvalidOperationException($"the socket closed before the {type} of {requestId}");
+    }
+
     public string Output(string requestId, string stream) =>
         string.Concat(
             Seen

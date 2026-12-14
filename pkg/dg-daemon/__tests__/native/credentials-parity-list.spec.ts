@@ -14,8 +14,6 @@ const rel = (name: string): string => `pkg/dg-daemon/__tests__/${name}`;
 
 const MOVED = ["server/credentials-frame.spec.ts", "server/secret-intake.spec.ts", "server/service-api.spec.ts"];
 const LATER = [
-	["server/pw-ext-credential.spec.ts", 13],
-	["server/pw-ext-credential-read.spec.ts", 13],
 	["server/service-api-refresh.spec.ts", 16],
 	["server/job-credentials-route.spec.ts", 16],
 ] as const;

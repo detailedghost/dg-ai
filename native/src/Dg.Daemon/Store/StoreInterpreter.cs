@@ -11,7 +11,7 @@ using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Store;
 
-public sealed class StoreInterpreter : IEffectInterpreter, IDisposable
+public sealed partial class StoreInterpreter : IEffectInterpreter, IDisposable
 {
     private const string TokenDomain = "session-token";
     private const string MessageDomain = "message-body";
@@ -83,6 +83,7 @@ public sealed class StoreInterpreter : IEffectInterpreter, IDisposable
             SaveCommandManifest save => Acked(save, () => SaveManifest(save)),
             ReadCommandManifest read => ReadManifest(read.SessionId),
             ReadSubagentNames read => new SubagentNamesRead(read, ReadSubagents(read.SessionId)),
+            Relay.InboxStoreCall call => Inbox(call),
             CloseStores => Close(),
             _ => throw new InvalidOperationException($"the store interpreter does not run {effect.GetType().Name}"),
         };

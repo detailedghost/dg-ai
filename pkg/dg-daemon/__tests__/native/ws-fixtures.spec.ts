@@ -51,7 +51,7 @@ const REQUIRED = [
 	"payload-over-host-cap",
 	"history-request-limit-and-cut",
 ];
-const LATER_SLICE_TYPES = ["inbox-browser-result", "command-invocation", "overwatch-open-result"];
+const LATER_SLICE_TYPES = ["command-invocation", "overwatch-open-result"];
 const SCRIPT = join(import.meta.dir, "..", "..", "..", "..", "scripts", "daemon-fixtures.ts");
 const FOLDER = join(DAEMON_FIXTURE_DIR, "ws");
 const NATIVE = (process.env.DG_DAEMON_TEST_BIN ?? "") !== "";

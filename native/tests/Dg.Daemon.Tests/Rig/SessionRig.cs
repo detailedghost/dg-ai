@@ -27,7 +27,22 @@ internal sealed class SessionRig : ITurnPorts
         Port = port;
         _poster = new QueuePoster(_posted);
         var start = TestStates.Start(port);
-        _engine = new TurnEngine(configure?.Invoke(start) ?? start, RootReducer.Reduce, this);
+        _engine = new TurnEngine(configure?.Invoke(start) ?? start, Reduce, this);
+    }
+
+    private Func<DaemonState, DaemonState>? _patch;
+
+    /// <summary>Changes the state before the next message, as a Bun spec that writes the registry record in place.</summary>
+    public void Patch(Func<DaemonState, DaemonState> change) => _patch = change;
+
+    private ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts)
+    {
+        if (_patch is { } patch)
+        {
+            _patch = null;
+            state = patch(state);
+        }
+        return RootReducer.Reduce(state, message, facts);
     }
 
     public int Port { get; }
@@ -220,6 +235,7 @@ internal sealed class SessionRig : ITurnPorts
         effect switch
         {
             _ when Fail(effect) => throw new InvalidOperationException("effect failed"),
+            IStoreEffect store when FailStore(store) => throw new InvalidOperationException("disk is full"),
             _ when Store is { } store && store.Handles(effect) => store.Run(effect, _poster),
             _ when Interpreters.Find(found => found.Handles(effect)) is { } found => found.Run(effect, _poster),
             PinOriginForUpgrade pin => new UpgradePinned(pin.RequestId, pin.CanUpgrade),

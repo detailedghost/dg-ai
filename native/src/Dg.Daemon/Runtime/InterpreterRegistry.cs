@@ -1,6 +1,7 @@
 using Dg.Daemon.Gate;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
+using Dg.Daemon.Relay;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Sockets;
@@ -44,5 +45,6 @@ public static class InterpreterRegistry
             new ExecutableLookupInterpreter(context.ExecutablePath),
             .. context.Credentials is { } credentials ? [credentials] : Array.Empty<IEffectInterpreter>(),
             new ChildInterpreter(),
+            new DeleteStagedAssetInterpreter(),
         ];
 }

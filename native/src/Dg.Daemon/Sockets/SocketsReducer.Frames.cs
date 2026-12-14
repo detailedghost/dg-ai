@@ -3,6 +3,7 @@ using Dg.Core.Credentials;
 using Dg.Core.Json;
 using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
+using Dg.Daemon.Relay;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.State;
@@ -27,6 +28,8 @@ public static partial class SocketsReducer
         var id = record.SocketId;
         if (wireLength > ChatFormat.MaxPayloadBytes)
         {
+            if (work.Relay(turn => RelayReducer.Oversized(turn, record, payload.Span)))
+                return;
             work.Send(
                 id,
                 SocketFrames.Error(
@@ -37,6 +40,8 @@ public static partial class SocketsReducer
             work.NoteInvalid(id);
             return;
         }
+        if (FastRelayResult(work, record, payload))
+            return;
         if (!JsJson.TryParse(payload.Span, out var parsed) || parsed is null)
         {
             work.NoteInvalid(id);
@@ -52,6 +57,12 @@ public static partial class SocketsReducer
             Link(work, record, parsed);
             return;
         }
+        if (
+            parsed is { Kind: JsKind.Object }
+            && RelayRoutes.Find(TypeOf(parsed)) is { Role: RelayRole.CliRequest or RelayRole.CliCancel } route
+            && RelayCliFrame(work, record, route, parsed, payload)
+        )
+            return;
         if (parsed is { Kind: JsKind.Object } && TypeOf(parsed) == CredentialsFormat.RequestType)
         {
             CredentialsFrame(work, record, parsed);
@@ -71,6 +82,8 @@ public static partial class SocketsReducer
         var validated = ChatFrame.Validate(parsed);
         if (!validated.IsOk)
         {
+            if (work.Relay(turn => RelayReducer.Rejected(turn, record, RelayRaw.Of(parsed), payload.Span, validated.Error!)))
+                return;
             work.Send(id, SocketFrames.Error(rawSessionId, validated.Error!));
             work.NoteInvalid(id);
             return;
@@ -95,6 +108,70 @@ public static partial class SocketsReducer
             return;
         }
         Dispatch(work, record, frame);
+    }
+
+    private static bool FastRelayResult(Work work, ConnectionRecord record, ReadOnlyMemory<byte> payload)
+    {
+        if (payload.Span.IndexOf("-browser-result"u8) < 0)
+            return false;
+        var raw = RelayRaw.Scan(payload.Span);
+        if (RelayInbound.Fast(raw, payload.Span, payload) is not { } answer)
+            return false;
+        if (ChatFormat.AuthorizeFrame(raw.Type!, answer.SessionId, raw.Token, record.Find(answer.SessionId)) is not null)
+            return false;
+        work.BeginTouch(record.SocketId, answer.SessionId);
+        work.Relay(turn => RelayReducer.Result(turn, record, answer));
+        return true;
+    }
+
+    private static bool RelayCliFrame(Work work, ConnectionRecord record, RelayRoute route, JsValue parsed, ReadOnlyMemory<byte> payload)
+    {
+        var id = record.SocketId;
+        RelayCliRequest? request = null;
+        string? cancel = null;
+        if (route.Role == RelayRole.CliRequest)
+        {
+            var validated = RelayCli.Request(route.Feature, parsed, payload);
+            if (!validated.IsOk)
+            {
+                if (record.Kind != SocketKind.Cli)
+                    return false;
+                var sessionId = record.Capabilities.Count > 0 ? record.Capabilities[0].SessionId : SocketLimits.TransportErrorSessionId;
+                work.Relay(turn => RelayReducer.Refuse(turn, route.Feature, id, sessionId, RelayCli.RequestIdOf(parsed), RelayCli.Cut(validated.Error!)));
+                work.NoteInvalid(id);
+                return true;
+            }
+            request = validated.Value;
+        }
+        else
+        {
+            var validated = RelayCli.Cancel(parsed, payload);
+            if (!validated.IsOk)
+                return false;
+            cancel = validated.Value;
+        }
+        if (record.Kind != SocketKind.Cli)
+        {
+            work.Send(id, SocketFrames.Error(SocketLimits.TransportErrorSessionId, "cli-* frames are accepted only on /cli"));
+            work.NoteInvalid(id);
+            return true;
+        }
+        if (record.Capabilities.Count == 0)
+        {
+            work.Send(id, SocketFrames.Error(SocketLimits.TransportErrorSessionId, "cli frame requires /cli"));
+            work.NoteInvalid(id);
+            return true;
+        }
+        var owner = record.Capabilities[0].SessionId;
+        work.BeginTouch(id, owner);
+        work.Relay(turn =>
+        {
+            if (request is not null)
+                RelayReducer.Request(turn, id, owner, request);
+            else
+                RelayReducer.Cancel(turn, id, owner, cancel!);
+        });
+        return true;
     }
 
     private static void CredentialsFrame(Work work, ConnectionRecord record, JsValue parsed)
@@ -204,6 +281,17 @@ public static partial class SocketsReducer
         }
         var id = record.SocketId;
         work.BeginTouch(id, frame.SessionId);
+        switch (RelayRoutes.Find(frame.Type))
+        {
+            case { Role: RelayRole.BrowserResult } result:
+                work.Relay(turn => RelayReducer.Result(turn, record, RelayAnswer.FromTree(result.Feature, frame)));
+                return;
+            case { Role: RelayRole.BrowserProgress } progress:
+                work.Relay(turn =>
+                    RelayReducer.Progress(turn, record, progress.Feature, frame.SessionId, frame.Member("requestId")!.AsString(), frame.Member("status")!.AsString())
+                );
+                return;
+        }
         switch (frame.Type)
         {
             case "user-message":
@@ -233,6 +321,9 @@ public static partial class SocketsReducer
                 break;
             case "pw-ext-credential-store" or "pw-ext-credential-read":
                 PwExtCredential(work, record, frame);
+                break;
+            case PwExtRelay.StopType:
+                work.Relay(turn => RelayReducer.Stop(turn, record, frame.SessionId));
                 break;
             default:
                 work.Send(id, SocketFrames.Error(frame.SessionId, $"frame type \"{frame.Type}\" is not actionable inbound"));
@@ -379,7 +470,11 @@ public static partial class SocketsReducer
                 return CreateFailed(state, create);
             case SaveSession save when state.Sockets.Touch is { Failed: false } touch && touch.SessionId == save.Session.SessionId:
                 return new ReduceResult(
-                    state with { Sockets = state.Sockets with { Touch = touch with { Failed = true } } },
+                    state with
+                    {
+                        Relay = touch.RelayBefore is { } before && ReferenceEquals(state.Relay, touch.RelayAfter) ? before : state.Relay,
+                        Sockets = state.Sockets with { Touch = touch with { Failed = true, RelayBefore = null, RelayAfter = null } },
+                    },
                     [new CloseSocket(touch.SocketId, SocketLimits.InternalErrorCloseCode, SocketLimits.InternalErrorReason)]
                 );
             case SaveSession save when state.Sockets.FindCreateOf(save.Session.SessionId) is { } create:
@@ -417,6 +512,21 @@ public static partial class SocketsReducer
 
         public void Raise(IDaemonMessage message) => Effects.Add(new Dg.Daemon.State.Raise(message));
 
+        public bool Relay(Func<RelayTurn, bool> step)
+        {
+            var turn = new RelayTurn(State, facts, Effects);
+            var taken = step(turn);
+            State = turn.State;
+            return taken;
+        }
+
+        public void Relay(Action<RelayTurn> step) =>
+            Relay(turn =>
+            {
+                step(turn);
+                return true;
+            });
+
         public void Update(ConnectionRecord record) => Sockets = Sockets.Put(record);
 
         public void NoteInvalid(long socketId)
@@ -433,7 +543,7 @@ public static partial class SocketsReducer
 
         public void BeginTouch(long socketId, string sessionId)
         {
-            Sockets = Sockets with { Touch = new FrameTouch(socketId, sessionId) };
+            Sockets = Sockets with { Touch = new FrameTouch(socketId, sessionId) { RelayBefore = State.Relay } };
             Raise(new SessionTouched(sessionId));
             _guardFrom = Effects.Count;
         }
@@ -444,6 +554,8 @@ public static partial class SocketsReducer
                 return new ReduceResult(State, Effects);
             for (var i = _guardFrom; i < Effects.Count; i++)
                 Effects[i] = new AfterTouch(Effects[i]);
+            if (Sockets.Touch is { } touch)
+                Sockets = Sockets with { Touch = touch with { RelayAfter = State.Relay } };
             Raise(new TouchSettled());
             return new ReduceResult(State, Effects);
         }

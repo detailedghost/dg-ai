@@ -11,15 +11,17 @@ internal sealed class SocketRig : IDisposable
     public const string ExtensionOrigin = "moz-extension://abc-123";
 
     private readonly StoreHome? _home;
+    private readonly bool _ownsHome;
     private readonly StoreRig? _store;
     private long _next;
 
-    public SocketRig(bool realStore = false, string? pinned = ExtensionOrigin, Func<DaemonState, DaemonState>? configure = null)
+    public SocketRig(bool realStore = false, string? pinned = ExtensionOrigin, Func<DaemonState, DaemonState>? configure = null, StoreHome? home = null)
     {
         Rig = new SessionRig(configure) { PinnedOrigin = pinned };
         if (!realStore)
             return;
-        _home = new StoreHome();
+        _ownsHome = home is null;
+        _home = home ?? new StoreHome();
         _store = StoreRig.Open(_home, time: new ManualTimeProvider(TestStates.Epoch));
         Rig.Store = _store.Interpreter;
     }
@@ -109,6 +111,7 @@ internal sealed class SocketRig : IDisposable
     public void Dispose()
     {
         _store?.Dispose();
-        _home?.Dispose();
+        if (_ownsHome)
+            _home?.Dispose();
     }
 }

@@ -19,9 +19,9 @@ internal sealed class CliRig : IDisposable
     private int _seen;
     private long _request = 50_000;
 
-    public CliRig(Func<DaemonState, DaemonState>? configure = null, string? path = null)
+    public CliRig(Func<DaemonState, DaemonState>? configure = null, string? path = null, StoreHome? home = null)
     {
-        Sockets = new SocketRig(realStore: true, configure: configure);
+        Sockets = new SocketRig(realStore: true, configure: configure, home: home);
         Sockets.Rig.PumpPosted = true;
         Sockets.Rig.Interpreters.Add(new ExecutableLookupInterpreter(path));
     }

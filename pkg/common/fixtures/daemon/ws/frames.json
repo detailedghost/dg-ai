@@ -1077,29 +1077,6 @@
 					"op": "send",
 					"socket": "P",
 					"frame": {
-						"type": "inbox-browser-result",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"token": "@@token:A@@",
-						"requestId": "r1"
-					},
-					"pendingSlice": 13
-				},
-				{
-					"op": "expect",
-					"socket": "P",
-					"pendingSlice": 13,
-					"frame": {
-						"type": "error",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"message": "frame type \"inbox-browser-result\" is not actionable inbound"
-					}
-				},
-				{
-					"op": "send",
-					"socket": "P",
-					"frame": {
 						"type": "command-invocation",
 						"sessionId": "@@id:A@@",
 						"protocolVersion": 1,

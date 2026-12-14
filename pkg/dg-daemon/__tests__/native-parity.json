@@ -6,12 +6,19 @@
 		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
 		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
 		"pkg/dg-daemon/__tests__/native/cli-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/relay-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/ws-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
 		"pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
 		"pkg/dg-daemon/__tests__/server/cli-recv-wake.spec.ts",
 		"pkg/dg-daemon/__tests__/server/credentials-frame.spec.ts",
+		"pkg/dg-daemon/__tests__/server/inbox-relay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
+		"pkg/dg-daemon/__tests__/server/proto-relay.spec.ts",
+		"pkg/dg-daemon/__tests__/server/pw-ext-credential-read.spec.ts",
+		"pkg/dg-daemon/__tests__/server/pw-ext-credential.spec.ts",
+		"pkg/dg-daemon/__tests__/server/pw-ext-relay.spec.ts",
+		"pkg/dg-daemon/__tests__/server/pw-ext-stop.spec.ts",
 		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
 		"pkg/dg-daemon/__tests__/server/secret-intake.spec.ts",
 		"pkg/dg-daemon/__tests__/server/service-api.spec.ts",
@@ -282,6 +289,11 @@
 			"reason": "records the cli transcripts from the Bun daemon and checks them against disk; the native replay is native/cli-native-replay.spec.ts and CliTranscriptReplayTests"
 		},
 		{
+			"path": "pkg/dg-daemon/__tests__/native/relay-fixtures.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "records the relay transcripts from the Bun daemon and checks them against disk; the native replay is native/relay-native-replay.spec.ts and RelayTranscriptReplayTests"
+		},
+		{
 			"path": "pkg/dg-daemon/__tests__/native/ws-fixtures.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "records the transcripts from the Bun daemon and checks them against disk; the native replay is native/ws-native-replay.spec.ts and WsTranscriptReplayTests"
@@ -297,6 +309,11 @@
 			"reason": "native prunes agent messages on the hourly SweepTick gate, Bun on every tick (timing divergence)"
 		},
 		{
+			"path": "pkg/dg-daemon/__tests__/server/browser-relay.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives createBrowserRelay and the frame handlers in process; each it maps to a C# test in native/relay-case-map.json"
+		},
+		{
 			"path": "pkg/dg-daemon/__tests__/server/heap-leak.spec.ts",
 			"kind": "pending-slice",
 			"slice": 16,
@@ -307,12 +324,6 @@
 			"kind": "pending-slice",
 			"slice": 14,
 			"reason": "needs every chat route of the table, assets included"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/inbox-relay.spec.ts",
-			"kind": "pending-slice",
-			"slice": 13,
-			"reason": "needs the inbox and the relay"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/job-credentials-route.spec.ts",
@@ -356,34 +367,9 @@
 			"reason": "needs the overwatch routes"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/proto-relay.spec.ts",
-			"kind": "pending-slice",
-			"slice": 13,
-			"reason": "needs the proto frames and the relay"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/pw-ext-credential-read.spec.ts",
-			"kind": "pending-slice",
-			"slice": 13,
-			"reason": "needs the pw-ext frames, credentials and the relay"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/pw-ext-credential.spec.ts",
-			"kind": "pending-slice",
-			"slice": 13,
-			"reason": "needs the pw-ext frames, credentials and the relay"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/pw-ext-relay.spec.ts",
-			"kind": "pending-slice",
-			"slice": 13,
-			"reason": "needs the pw-ext frames and the relay"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/pw-ext-stop.spec.ts",
-			"kind": "pending-slice",
-			"slice": 13,
-			"reason": "needs the pw-ext frames and the relay"
+			"path": "pkg/dg-daemon/__tests__/server/pw-ext-revoked.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the pw-ext relay hooks in process; each it maps to a C# test in native/relay-case-map.json"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/service-api-refresh.spec.ts",

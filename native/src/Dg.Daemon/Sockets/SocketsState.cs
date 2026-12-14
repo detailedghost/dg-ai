@@ -1,4 +1,5 @@
 using System.Text;
+using Dg.Daemon.Relay;
 
 namespace Dg.Daemon.Sockets;
 
@@ -20,7 +21,13 @@ public sealed record PendingCreate(
     string? SessionId
 );
 
-public sealed record FrameTouch(long SocketId, string SessionId, bool Failed = false);
+/// <summary>A frame whose touch save is in flight; a failed save rolls the relay back to <c>RelayBefore</c>.</summary>
+public sealed record FrameTouch(long SocketId, string SessionId, bool Failed = false)
+{
+    public RelayState? RelayBefore { get; init; }
+
+    public RelayState? RelayAfter { get; init; }
+}
 
 public readonly record struct GoneNote(string SessionId, long Seq);
 

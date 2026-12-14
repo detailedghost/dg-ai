@@ -47,6 +47,7 @@ export type Step = { pendingSlice?: number } & (
 	| { op: "config"; set?: Record<string, unknown>; expect?: Record<string, unknown> }
 	| { op: "sigterm" }
 	| { op: "close"; socket: string }
+	| { op: "repeat"; count: number; steps: Step[] }
 );
 
 export type SessionDef = { name: string; cwd: string; role?: "agent" | "orchestrator"; agentIdentity?: string; workset?: string };
@@ -78,6 +79,7 @@ export type Manifest = {
 
 export const WS_FILES = ["upgrade", "handshake", "link", "frames", "events", "limits"] as const;
 export const CLI_FILES = ["upgrade", "recv", "send", "publish", "presence", "invalid"] as const;
+export const RELAY_FILES = ["checks", "ends", "oversize", "revoked", "inbox-store"] as const;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 export const FRAME_WAIT_MS = 2000;
@@ -179,6 +181,14 @@ const clip = (value: unknown): string => {
 	const text = typeof value === "string" ? value : JSON.stringify(value);
 	return text.length > 200 ? `${text.slice(0, 200)}... (${text.length} chars)` : text;
 };
+
+/** Replaces each @@n@@ of a repeated step with the round number. */
+export function roundOf<T>(value: T, round: number): T {
+	if (typeof value === "string") return value.replaceAll("@@n@@", String(round)) as T;
+	if (Array.isArray(value)) return value.map((item) => roundOf(item, round)) as T;
+	if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, roundOf(item, round)])) as T;
+	return value;
+}
 
 export function skippedOnBun(step: Step, isNative: boolean): boolean {
 	return step.pendingSlice !== undefined && !isNative;
@@ -516,6 +526,11 @@ async function runStep(step: Step, daemon: LiveDaemon, sockets: Map<string, Sock
 		}
 		case "close":
 			socketOf(step.socket).ws.close();
+			return step;
+		case "repeat":
+			for (let round = 0; round < step.count; round++) {
+				for (const inner of step.steps) await runStep(roundOf(inner, round), daemon, sockets, { ...options, record: false });
+			}
 			return step;
 	}
 }

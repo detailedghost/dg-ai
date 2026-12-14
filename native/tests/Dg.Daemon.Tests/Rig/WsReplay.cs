@@ -247,6 +247,16 @@ internal static class WsReplay
             case "close":
                 await driver.CloseAsync(step["socket"]!.GetValue<string>());
                 break;
+            case "repeat":
+                var count = step["count"]!.GetValue<int>();
+                var rounds = step["steps"]!.ToJsonString();
+                for (var round = 0; round < count; round++)
+                {
+                    var steps = JsonNode.Parse(rounds.Replace("@@n@@", round.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))!.AsArray();
+                    foreach (var inner in steps)
+                        await StepAsync(inner!["op"]!.GetValue<string>(), inner, $"{where} round {round}", driver);
+                }
+                break;
             default:
                 throw new InvalidOperationException($"{where}: unknown op {op}");
         }

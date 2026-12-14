@@ -275,7 +275,6 @@ public sealed class ChatFrameRowsTests
     }
 
     [Theory]
-    [InlineData("inbox-browser-result", 13)]
     [InlineData("command-invocation", 17)]
     [InlineData("overwatch-open-result", 17)]
     public void FrameOfALaterSlice_GetsTheNotActionableInboundErrorAndNoClose(string type, int slice)
@@ -306,7 +305,7 @@ public sealed class ChatFrameRowsTests
             .ToList();
 
         Assert.Equal(
-            new[] { "command-invocation", "inbox-browser-result", "overwatch-open-result" },
+            new[] { "command-invocation", "overwatch-open-result" },
             marked
         );
     }
