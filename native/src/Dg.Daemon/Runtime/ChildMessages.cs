@@ -39,3 +39,16 @@ public sealed record ChildOutput(string Key, ChildStream Stream, ReadOnlyMemory<
 }
 
 public sealed record ChildExited(string Key, int ExitCode) : IDaemonMessage;
+
+/// <summary>Starts the child of a scheduled job run or of a service; the job interpreter builds its argv and environment from the config.</summary>
+public sealed record StartJobChild(string Key, string Label, long RunId) : IDaemonEffect
+{
+    /// <summary>True for a continuous job: the exit posts ChildExited, and a failed preflight posts ServiceStartFailed.</summary>
+    public bool Service { get; init; }
+
+    /// <summary>The supervisor preflight runs only on the first start of a service, as Bun start() does.</summary>
+    public bool Preflight { get; init; }
+}
+
+/// <summary>A job or service child is running with this process id.</summary>
+public sealed record JobChildStarted(string Key, int Pid) : IDaemonMessage;

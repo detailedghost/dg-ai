@@ -61,6 +61,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
             CreateGrant create => Grant(create),
             VerifyGrant verify => new GrantVerified(Verify(verify)) { Ticket = verify.Ticket },
             InspectGrant inspect => Inspect(inspect),
+            InspectGrantFile inspect => InspectFile(inspect),
             ListGrants list => new GrantsListed(Grants()) { Ticket = list.Ticket },
             DeleteGrant delete => new GrantDeleted(_db.DeleteGrant(Prefix(delete.Prefix))) { Ticket = delete.Ticket },
             SignApproval sign => Sign(sign),
@@ -107,6 +108,9 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
         var envelope = _box.EncryptRecord(value, AadFor(name));
         _db.Upsert(name, envelope, Encoding.UTF8.GetString(JsJson.Stringify(meta)), DaemonDb.Iso(at));
     }
+
+    /// <summary>getCredential(name)?.value for the job launcher; it runs on the runtime thread.</summary>
+    public string? ReadValue(string name) => Read(name)?.Value.Reveal();
 
     private CredentialRecord? Read(string requested)
     {
@@ -167,6 +171,21 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
         return new GrantInspected(stored is not null, stored is not null && inspect.Token is not null && matches) { Ticket = inspect.Ticket };
     }
 
+    private GrantFileInspected InspectFile(InspectGrantFile inspect)
+    {
+        string? token = null;
+        try
+        {
+            if (CredentialsFormat.ValidateGrantPrefix(inspect.Prefix) is { IsOk: true } prefix)
+                token = File.ReadAllText(TokenPath(prefix.Value)).Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (token is { Length: 0 })
+            token = null;
+        var inspected = Inspect(new InspectGrant(inspect.Prefix, token is null ? null : new Secret(token)));
+        return new GrantFileInspected(inspected.Row, inspected.Valid, token is not null) { Ticket = inspect.Ticket };
+    }
+
     private static bool Matches(string? stored, string token) =>
         CryptographicOperations.FixedTimeEquals(stored is null ? UnknownGrantHash : Encoding.UTF8.GetBytes(stored), Encoding.UTF8.GetBytes(Hash(token)));
 
@@ -198,9 +217,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
     private GrantTokenWritten WriteToken(WriteGrantToken write)
     {
         var prefix = Prefix(write.Prefix);
-        Dg.Core.Files.PrivateFile.EnsureDirectory(_paths.GrantsDir);
-        var path = TokenPath(prefix);
-        Dg.Core.Files.PrivateFile.WriteAtomic(path, Encoding.UTF8.GetBytes(write.Token.Reveal()));
+        var path = Dg.Daemon.Jobs.GrantTokenFile.Write(_paths.GrantsDir, prefix, write.Token);
         return new GrantTokenWritten(prefix, path) { Ticket = write.Ticket };
     }
 
@@ -215,7 +232,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
         return new GrantTokenRemoved(prefix) { Ticket = remove.Ticket };
     }
 
-    private string TokenPath(string prefix) => Path.Combine(_paths.GrantsDir, $"{prefix}.token");
+    private string TokenPath(string prefix) => Dg.Daemon.Jobs.GrantTokenFile.PathOf(_paths.GrantsDir, prefix);
 
     private ICredentialsResult Prepare(PrepareSealedExec prepare)
     {

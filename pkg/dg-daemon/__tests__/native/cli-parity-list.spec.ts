@@ -46,12 +46,9 @@ describe("native-parity.json after the cli socket slice", () => {
 		expect(left).toEqual([]);
 	});
 
-	it("keeps heap-leak.spec.ts pending slice 16 because it drives a job", () => {
-		const entry = bunOnly.get(rel("server/heap-leak.spec.ts"));
-
-		expect(entry?.kind).toBe("pending-slice");
-		expect(entry?.slice).toBe(16);
-		expect(native.has(rel("server/heap-leak.spec.ts"))).toBe(false);
+	it("lists heap-leak.spec.ts as native once the jobs slice runs its job", () => {
+		expect(native.has(rel("server/heap-leak.spec.ts"))).toBe(true);
+		expect(bunOnly.has(rel("server/heap-leak.spec.ts"))).toBe(false);
 	});
 
 	it("lists each native spec on disk and in one list only", () => {

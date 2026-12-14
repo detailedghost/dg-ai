@@ -5,10 +5,12 @@ using Dg.Core.Abstractions;
 using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Core.Redact;
+using Dg.Daemon.Config;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Gate;
 using Dg.Daemon.Host;
 using Dg.Daemon.Http;
+using Dg.Daemon.Jobs;
 using Dg.Daemon.Log;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Sessions;
@@ -43,6 +45,8 @@ public static class DaemonServe
 
     private static async Task<int> StartAsync(ServeOptions options, CancellationToken ct)
     {
+        if (ServeTimeZone.Resolve(options.Env) is not { } zone)
+            return ExitCodes.NotNative;
         var paths = DgPaths.Resolve(DgPathSeams.Current(options.Env)).GetOrThrow();
         var wslMode = WslGuard.Check(options.Env, options.IsWsl);
         var time = TimeProvider.System;
@@ -82,7 +86,7 @@ public static class DaemonServe
                 Home = Env(options.Env, "DG_HOME") is null ? null : paths.LegacyHome,
                 StateDir = paths.StateDir,
             };
-            return await ServeAsync(options, host, paths, logger, identity, store, credentials, ct).ConfigureAwait(false);
+            return await ServeAsync(options, host, paths, logger, identity, store, credentials, zone, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -180,10 +184,24 @@ public static class DaemonServe
         DaemonIdentity identity,
         StoreInterpreter store,
         CredentialsInterpreter credentials,
+        TimeZoneInfo zone,
         CancellationToken ct
     )
     {
         var time = TimeProvider.System;
+        var jobs = new JobInterpreter(
+            new JobInterpreterSeams
+            {
+                Paths = paths,
+                Environment = options.Env,
+                LoadConfig = () => ConfigStore.ReadTolerant(paths.DaemonConfigPath),
+                DaemonUrl = () => string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{identity.Port}"),
+                ReadCredential = credentials.ReadValue,
+                Zone = zone,
+                Time = time,
+                Warn = logger.Warn,
+            }
+        );
         var control = new ServeControl();
         var bridge = new HttpBridge();
         var sends = new SendFrameInterpreter();
@@ -194,6 +212,7 @@ public static class DaemonServe
                 ConfigPath = paths.DaemonConfigPath,
                 ExecutablePath = options.Env.GetValueOrDefault("PATH"),
                 Credentials = credentials,
+                Jobs = jobs,
                 AssetsDir = paths.AssetsDir,
                 OwnsAssetRoot = PidFile.Read(paths.PidPath) is not { } prior || prior.Port == identity.Port,
             }
@@ -201,6 +220,13 @@ public static class DaemonServe
         var initial = DaemonState.Start(identity) with
         {
             Sessions = SessionsState.Empty with { Config = SessionConfig.FromEnv(options.Env) },
+            Jobs = JobsState.Empty with
+            {
+                Zone = zone,
+                TickMs = TickMsOf(options.Env),
+                LogDir = paths.LogDir,
+                GrantsDir = paths.GrantsDir,
+            },
         };
         var runtime = new DaemonRuntime(initial, RootReducer.Reduce, interpreters, time, logger, new FactSources(paths));
         bridge.Attach(runtime);
@@ -211,6 +237,7 @@ public static class DaemonServe
             runtime.Post(new ShutdownRequested(name))
         );
         using var cancel = ct.Register(() => runtime.Post(new ShutdownRequested("cancel")));
+        using var heapProbe = HeapProbe.Install(options.Env);
         var handle = new DaemonHandle(
             Environment.ProcessId,
             identity.Port,
@@ -233,6 +260,14 @@ public static class DaemonServe
             foreach (var interpreter in interpreters)
                 (interpreter as IDisposable)?.Dispose();
         }
+    }
+
+    private static long TickMsOf(IReadOnlyDictionary<string, string?> env)
+    {
+        if (!env.TryGetValue("DG_JOB_TICK_MS", out var raw) || raw is null)
+            return JobKeys.DefaultTickMs;
+        var parsed = Dg.Core.Json.JsNumberParser.Parse(raw);
+        return double.IsFinite(parsed) ? (long)Math.Clamp(Math.Truncate(parsed), 1, int.MaxValue) : JobKeys.DefaultTickMs;
     }
 
     private static string? ActiveDaemonPathFor(ServeOptions options) =>

@@ -1,0 +1,551 @@
+{
+	"rows": [
+		{
+			"name": "allowlist-only",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/usr/bin:/bin",
+				"HOME": "/home/u",
+				"LANG": "C.UTF-8",
+				"TZ": "UTC",
+				"DG_DAEMON_NATIVE": "1",
+				"DG_PORT": "4100",
+				"AWS_SECRET_ACCESS_KEY": "leak"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app"
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"HOME": "/home/u",
+					"LANG": "C.UTF-8",
+					"PATH": "/usr/bin:/bin",
+					"TZ": "UTC"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "allowlist-partial",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/bin"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app"
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"PATH": "/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "allowlist-empty-daemon",
+			"op": "launcher-env",
+			"daemonEnv": {},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app"
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "pass-env-set-and-unset",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/bin",
+				"EDITOR": "vi"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"passEnv": [
+					"EDITOR",
+					"MISSING",
+					"EDITOR"
+				]
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"EDITOR": "vi",
+					"PATH": "/bin"
+				},
+				"warnings": [
+					"service svc: passEnv name MISSING is not set in the daemon environment"
+				]
+			}
+		},
+		{
+			"name": "pass-env-overrides-allowlist",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/bin",
+				"HOME": "/h"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"passEnv": [
+					"HOME"
+				]
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"HOME": "/h",
+					"PATH": "/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "env-file-overrides-allowlist-and-pass-env",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/usr/bin",
+				"SHARED": "passed"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"passEnv": [
+					"SHARED"
+				],
+				"envFile": "$ENVFILE"
+			},
+			"envFile": {
+				"text": "PATH=/from/file\nSHARED=file\nEXTRA=\"two words\"\n",
+				"mode": 384
+			},
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"EXTRA": "two words",
+					"PATH": "/from/file",
+					"SHARED": "file"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "credential-binding-overrides-env-file",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/usr/bin"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"envFile": "$ENVFILE",
+				"grant": "github.com",
+				"credentials": [
+					"api-key"
+				],
+				"credentialEnv": {
+					"BOUND": "api-key",
+					"OTHER": "api-key"
+				}
+			},
+			"envFile": {
+				"text": "BOUND=file\nKEEP=1\n",
+				"mode": 384
+			},
+			"credentials": {
+				"github.com/api-key": "from-credential"
+			},
+			"expect": {
+				"ok": true,
+				"env": {
+					"BOUND": "from-credential",
+					"DG_CREDENTIAL_GRANT_FILE": "/fx/grants/github.com.token",
+					"DG_CREDENTIAL_GRANT_PREFIX": "github.com",
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"KEEP": "1",
+					"OTHER": "from-credential",
+					"PATH": "/usr/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "injected-keys-win-env-file-collisions",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/usr/bin"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"envFile": "$ENVFILE"
+			},
+			"envFile": {
+				"text": "DG_SERVICE_LABEL=hijack\nDG_DAEMON_URL=http://evil\nDG_SERVICE_API=0\nDG_SERVICE_STATE_DIR=/etc\n",
+				"mode": 384
+			},
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"PATH": "/usr/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "grant-injects-prefix-and-file",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/usr/bin"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"grant": "github.com"
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_CREDENTIAL_GRANT_FILE": "/fx/grants/github.com.token",
+					"DG_CREDENTIAL_GRANT_PREFIX": "github.com",
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"PATH": "/usr/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "no-grant-drops-grant-keys-from-env-file",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/usr/bin"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"envFile": "$ENVFILE"
+			},
+			"envFile": {
+				"text": "DG_CREDENTIAL_GRANT_PREFIX=x\nDG_CREDENTIAL_GRANT_FILE=/etc/passwd\n",
+				"mode": 384
+			},
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"PATH": "/usr/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "grant-keys-from-pass-env-are-dropped-without-a-grant",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/usr/bin",
+				"DG_CREDENTIAL_GRANT_PREFIX": "x",
+				"DG_CREDENTIAL_GRANT_FILE": "/etc/passwd"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"passEnv": [
+					"DG_CREDENTIAL_GRANT_PREFIX",
+					"DG_CREDENTIAL_GRANT_FILE"
+				]
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"PATH": "/usr/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "dg-home-set",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/bin",
+				"DG_HOME": "/dg-home"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app"
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_HOME": "/dg-home",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"PATH": "/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "dg-home-unset",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/bin"
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app"
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"PATH": "/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "dg-home-empty-is-unset",
+			"op": "launcher-env",
+			"daemonEnv": {
+				"PATH": "/bin",
+				"DG_HOME": ""
+			},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app"
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": true,
+				"env": {
+					"DG_DAEMON_URL": "http://127.0.0.1:4100",
+					"DG_SERVICE_API": "1",
+					"DG_SERVICE_LABEL": "svc",
+					"DG_SERVICE_STATE_DIR": "/fx/jobs/svc",
+					"PATH": "/bin"
+				},
+				"warnings": []
+			}
+		},
+		{
+			"name": "missing-credential",
+			"op": "launcher-env",
+			"daemonEnv": {},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"grant": "github.com",
+				"credentials": [
+					"api-key"
+				],
+				"credentialEnv": {
+					"API_KEY": "api-key"
+				}
+			},
+			"envFile": null,
+			"credentials": {},
+			"expect": {
+				"ok": false,
+				"error": "credential api-key is missing — run dg job setup svc",
+				"warnings": []
+			}
+		},
+		{
+			"name": "credential-with-nul",
+			"op": "launcher-env",
+			"daemonEnv": {},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"grant": "github.com",
+				"credentials": [
+					"api-key"
+				],
+				"credentialEnv": {
+					"API_KEY": "api-key"
+				}
+			},
+			"envFile": null,
+			"credentials": {
+				"github.com/api-key": "sec\u0000ret"
+			},
+			"expect": {
+				"ok": false,
+				"error": "credential api-key cannot be an environment variable",
+				"warnings": []
+			}
+		},
+		{
+			"name": "env-file-bad-entry",
+			"op": "launcher-env",
+			"daemonEnv": {},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"envFile": "$ENVFILE"
+			},
+			"envFile": {
+				"text": "A=1\nnot a pair\n",
+				"mode": 384
+			},
+			"credentials": {},
+			"expect": {
+				"ok": false,
+				"error": "env file entry 2 is not KEY=VALUE",
+				"warnings": []
+			}
+		},
+		{
+			"name": "env-file-readable-by-others",
+			"op": "launcher-env",
+			"daemonEnv": {},
+			"entry": {
+				"continuous": true,
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"envFile": "$ENVFILE"
+			},
+			"envFile": {
+				"text": "A=1\n",
+				"mode": 420
+			},
+			"credentials": {},
+			"expect": {
+				"ok": false,
+				"error": "env file $ENVFILE is readable by other users; run chmod 600 on it",
+				"warnings": []
+			}
+		}
+	]
+}

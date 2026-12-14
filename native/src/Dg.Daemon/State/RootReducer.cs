@@ -1,6 +1,8 @@
 using Dg.Daemon.Assets;
 using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
+using Dg.Daemon.Jobs;
+using Dg.Daemon.Services;
 using Dg.Daemon.Relay;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Sessions;
@@ -19,6 +21,9 @@ public static class RootReducer
             new("Serve", ServeReducer.Handles, ServeReducer.Reduce),
             new("Http", HttpReducer.Handles, HttpReducer.Reduce),
             new("Credentials", CredentialsReducer.Handles, CredentialsReducer.Reduce),
+            new("Jobs", JobsReducer.Handles, JobsReducer.Reduce),
+            new("Services", ServicesReducer.Handles, ServicesReducer.Reduce),
+            new("Refresh", ServiceRefresh.Handles, ServiceRefresh.Reduce),
         ];
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>

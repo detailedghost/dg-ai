@@ -96,7 +96,7 @@ public static class SessionsReducer
         var config = state.Sessions.Config;
         List<IDaemonEffect> effects = [new StartTimer(SweepKey, Due(SweepIntervalMs(config)))];
         var sessions = state.Sessions with { LastRowPruneAt = facts.NowMs, SweepArmed = true };
-        if (IdleInputs.Of(state).IsIdle)
+        if (IdleInputs.Of(state, facts).IsIdle)
         {
             effects.Add(new StartTimer(IdleKey, Due(config.IdleTtlMs)));
             sessions = sessions with { IdleDueAt = facts.NowMs + config.IdleTtlMs };
@@ -455,6 +455,7 @@ public static class SessionsReducer
             sessions = sessions with { LastRowPruneAt = facts.NowMs };
             effects.Add(new PruneAgentMessages(facts.Now));
             effects.Add(new PruneMessages(StoreLimits.MessageRetentionRowLimit));
+            effects.Add(new PruneFeedItems(Jobs.JobsReducer.FeedItemRetentionRowLimit));
         }
         return new ReduceResult(state with { Sessions = sessions }, effects);
     }
@@ -478,7 +479,7 @@ public static class SessionsReducer
             return Unchanged(state);
         List<IDaemonEffect> effects = [new CancelTimer(IdleKey)];
         var due = (long?)null;
-        if (IdleInputs.Of(state).IsIdle)
+        if (IdleInputs.Of(state, facts).IsIdle)
         {
             effects.Add(new StartTimer(IdleKey, Due(state.Sessions.Config.IdleTtlMs)));
             due = facts.NowMs + state.Sessions.Config.IdleTtlMs;
@@ -493,7 +494,7 @@ public static class SessionsReducer
         if (facts.NowMs < due)
             return new ReduceResult(state, [new StartTimer(IdleKey, Due(due - facts.NowMs))]);
         var sessions = state.Sessions with { IdleDueAt = null };
-        if (!IdleInputs.Of(state).IsIdle)
+        if (!IdleInputs.Of(state, facts).IsIdle)
             return new ReduceResult(state with { Sessions = sessions }, []);
         return new ReduceResult(
             state with { Sessions = sessions },

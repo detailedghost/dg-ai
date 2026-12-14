@@ -4,6 +4,7 @@ using Dg.Daemon.Tests.Rig;
 
 namespace Dg.Daemon.Tests.Assets;
 
+[Collection(AllocationProbeCollection.Name)]
 public sealed class AssetRoutesTests
 {
     private const string NoSniffName = "X-Content-Type-Options";

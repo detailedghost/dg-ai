@@ -41,6 +41,7 @@ const { values } = parseArgs({
 const USAGE = [
 	"usage: bun scripts/ram-budget.ts --dg <compiled dg>",
 	"  [--gate] [--only a,b] [--idle s] [--runs n] [--latency-runs n] [--backlog n] [--fresh-binary] [--layout dir] [--env K=V] [--budgets file] [--json file]",
+	"  a native dg needs --layout <dir with dg-core> for cases that run CLI verbs, such as daemon with 15 jobs",
 ].join("\n");
 
 function usageError(detail: string): never {
@@ -359,8 +360,14 @@ function catchUp(name: string): Case {
 	};
 }
 
+const COMMAND_NOT_FOUND = 127;
+
 function daemonReady(ctx: Ctx): Promise<void> {
-	return waitFor(() => spawnSync(ctx.dg, ["daemon", "status"], { env: ctx.env, encoding: "utf8" }).status === 0);
+	return waitFor(() => {
+		const status = spawnSync(ctx.dg, ["daemon", "status"], { env: ctx.env, encoding: "utf8" });
+		if (status.status === COMMAND_NOT_FOUND) throw new Error(`dg daemon status exited 127, pass --layout: ${status.stderr.trim()}`);
+		return status.status === 0;
+	});
 }
 
 function freePort(): number {

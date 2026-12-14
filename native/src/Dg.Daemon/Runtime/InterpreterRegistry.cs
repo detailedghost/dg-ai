@@ -28,6 +28,8 @@ public sealed record InterpreterContext(
 
     public CredentialsInterpreter? Credentials { get; init; }
 
+    public Jobs.JobInterpreter? Jobs { get; init; }
+
     public string AssetsDir { get; init; } = "";
 
     /// <summary>False when the pid file named another port before this start, so the start sweep is skipped.</summary>
@@ -49,6 +51,7 @@ public static class InterpreterRegistry
             new SocketsInterpreter(context.ConfigPath ?? ""),
             new ExecutableLookupInterpreter(context.ExecutablePath),
             .. context.Credentials is { } credentials ? [credentials] : Array.Empty<IEffectInterpreter>(),
+            .. context.Jobs is { } jobs ? [jobs] : Array.Empty<IEffectInterpreter>(),
             new ChildInterpreter(),
             new AssetInterpreter(context.Store, context.Logger, context.ConfigPath ?? "", context.AssetsDir, context.OwnsAssetRoot),
         ];

@@ -1,0 +1,358 @@
+{
+	"rows": [
+		{
+			"name": "same-fingerprint-twice-is-stored-once",
+			"op": "feed",
+			"jobs": [
+				"alpha"
+			],
+			"steps": [
+				{
+					"op": "insert",
+					"job": "alpha",
+					"items": [
+						{
+							"fingerprint": "a",
+							"title": "A"
+						},
+						{
+							"fingerprint": "b",
+							"title": "B"
+						}
+					]
+				},
+				{
+					"op": "insert",
+					"job": "alpha",
+					"items": [
+						{
+							"fingerprint": "b",
+							"title": "B again"
+						},
+						{
+							"fingerprint": "c",
+							"title": "C"
+						}
+					]
+				},
+				{
+					"op": "unread"
+				}
+			],
+			"expect": [
+				{
+					"inserted": [
+						"a",
+						"b"
+					],
+					"duplicates": 0
+				},
+				{
+					"inserted": [
+						"c"
+					],
+					"duplicates": 1
+				},
+				{
+					"counts": {
+						"alpha": 3
+					}
+				}
+			]
+		},
+		{
+			"name": "duplicate-inside-one-batch",
+			"op": "feed",
+			"jobs": [
+				"alpha"
+			],
+			"steps": [
+				{
+					"op": "insert",
+					"job": "alpha",
+					"items": [
+						{
+							"fingerprint": "a",
+							"title": "A"
+						},
+						{
+							"fingerprint": "a",
+							"title": "A2"
+						},
+						{
+							"fingerprint": "b",
+							"title": "B",
+							"meta": "m",
+							"url": "https://example.test/b"
+						}
+					]
+				},
+				{
+					"op": "unread"
+				}
+			],
+			"expect": [
+				{
+					"inserted": [
+						"a",
+						"b"
+					],
+					"duplicates": 1
+				},
+				{
+					"counts": {
+						"alpha": 2
+					}
+				}
+			]
+		},
+		{
+			"name": "same-fingerprint-for-another-job-is-new",
+			"op": "feed",
+			"jobs": [
+				"alpha",
+				"beta"
+			],
+			"steps": [
+				{
+					"op": "insert",
+					"job": "alpha",
+					"items": [
+						{
+							"fingerprint": "shared",
+							"title": "S"
+						}
+					]
+				},
+				{
+					"op": "insert",
+					"job": "beta",
+					"items": [
+						{
+							"fingerprint": "shared",
+							"title": "S"
+						}
+					]
+				},
+				{
+					"op": "unread"
+				}
+			],
+			"expect": [
+				{
+					"inserted": [
+						"shared"
+					],
+					"duplicates": 0
+				},
+				{
+					"inserted": [
+						"shared"
+					],
+					"duplicates": 0
+				},
+				{
+					"counts": {
+						"alpha": 1,
+						"beta": 1
+					}
+				}
+			]
+		},
+		{
+			"name": "unread-counts-omit-jobs-with-none",
+			"op": "feed",
+			"jobs": [
+				"alpha",
+				"beta",
+				"gamma"
+			],
+			"steps": [
+				{
+					"op": "insert",
+					"job": "alpha",
+					"items": [
+						{
+							"fingerprint": "a",
+							"title": "A"
+						},
+						{
+							"fingerprint": "b",
+							"title": "B"
+						},
+						{
+							"fingerprint": "c",
+							"title": "C"
+						}
+					]
+				},
+				{
+					"op": "insert",
+					"job": "beta",
+					"items": [
+						{
+							"fingerprint": "x",
+							"title": "X"
+						}
+					]
+				},
+				{
+					"op": "markRead",
+					"job": "alpha",
+					"fingerprint": "a"
+				},
+				{
+					"op": "unread"
+				},
+				{
+					"op": "markRead",
+					"job": "beta",
+					"fingerprint": "x"
+				},
+				{
+					"op": "unread"
+				}
+			],
+			"expect": [
+				{
+					"inserted": [
+						"a",
+						"b",
+						"c"
+					],
+					"duplicates": 0
+				},
+				{
+					"inserted": [
+						"x"
+					],
+					"duplicates": 0
+				},
+				{
+					"marked": true
+				},
+				{
+					"counts": {
+						"alpha": 2,
+						"beta": 1
+					}
+				},
+				{
+					"marked": true
+				},
+				{
+					"counts": {
+						"alpha": 2
+					}
+				}
+			]
+		},
+		{
+			"name": "prune-keeps-the-newest-rows-of-each-job",
+			"op": "feed",
+			"jobs": [
+				"alpha",
+				"beta"
+			],
+			"steps": [
+				{
+					"op": "insert",
+					"job": "alpha",
+					"items": [
+						{
+							"fingerprint": "a",
+							"title": "a"
+						},
+						{
+							"fingerprint": "b",
+							"title": "b"
+						},
+						{
+							"fingerprint": "c",
+							"title": "c"
+						},
+						{
+							"fingerprint": "d",
+							"title": "d"
+						},
+						{
+							"fingerprint": "e",
+							"title": "e"
+						}
+					]
+				},
+				{
+					"op": "insert",
+					"job": "beta",
+					"items": [
+						{
+							"fingerprint": "x",
+							"title": "X"
+						}
+					]
+				},
+				{
+					"op": "prune",
+					"limit": 3
+				},
+				{
+					"op": "unread"
+				},
+				{
+					"op": "prune",
+					"limit": 3
+				}
+			],
+			"expect": [
+				{
+					"inserted": [
+						"a",
+						"b",
+						"c",
+						"d",
+						"e"
+					],
+					"duplicates": 0
+				},
+				{
+					"inserted": [
+						"x"
+					],
+					"duplicates": 0
+				},
+				{
+					"removed": 2,
+					"remaining": {
+						"alpha": [
+							"c",
+							"d",
+							"e"
+						],
+						"beta": [
+							"x"
+						]
+					}
+				},
+				{
+					"counts": {
+						"alpha": 3,
+						"beta": 1
+					}
+				},
+				{
+					"removed": 0,
+					"remaining": {
+						"alpha": [
+							"c",
+							"d",
+							"e"
+						],
+						"beta": [
+							"x"
+						]
+					}
+				}
+			]
+		}
+	]
+}

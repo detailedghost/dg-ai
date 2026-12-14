@@ -70,7 +70,7 @@ public sealed partial class RootReducerTests
     [Fact]
     public void Areas_ProductionList_IsSessionsThenSocketsThenRelayThenAssetsThenServeThenHttpInThatOrder()
     {
-        Assert.Equal(["Sessions", "Sockets", "Relay", "Assets", "Serve", "Http", "Credentials"], RootReducer.Areas.Select(area => area.Name).ToList());
+        Assert.Equal(["Sessions", "Sockets", "Relay", "Assets", "Serve", "Http", "Credentials", "Jobs", "Services", "Refresh"], RootReducer.Areas.Select(area => area.Name).ToList());
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed partial class RootReducerTests
     private static readonly string[] EffectSideFiles =
     [
         "HttpBridge.cs", "HttpInterpreter.cs", "BindRival.cs", "DaemonServe.cs", "IShutdownSignals.cs",
-        "PortCandidates.cs", "ServeControl.cs", "ServeInterpreter.cs", "ServeOptions.cs", "WslGuard.cs",
+        "PortCandidates.cs", "ServeControl.cs", "ServeInterpreter.cs", "ServeOptions.cs", "WslGuard.cs", "HeapProbe.cs",
     ];
 
     private static string[] ReducerFiles()

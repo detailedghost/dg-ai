@@ -57,6 +57,15 @@ public sealed record ExecWait(long Ticket, long SocketId, CredentialsCliRequest 
     }
 }
 
+/// <summary>A POST /jobs/&lt;job&gt;/credentials request that waits for a credentials store result.</summary>
+public sealed record JobCredentialsWait(long Ticket, long RequestId, string Operation, string Prefix) : ACredentialsWait(Ticket);
+
+/// <summary>A service API refresh that waits for the stored meta or the write of the fetched value.</summary>
+public sealed record RefreshWait(long Ticket, long RequestId, string Name, Dg.Core.Credentials.Secret Value) : ACredentialsWait(Ticket)
+{
+    public DateTimeOffset At { get; init; }
+}
+
 public sealed record ServiceWait(long Ticket, long RequestId, ServiceStep Step, string Prefix) : ACredentialsWait(Ticket)
 {
     public DaemonRequest? Head { get; init; }

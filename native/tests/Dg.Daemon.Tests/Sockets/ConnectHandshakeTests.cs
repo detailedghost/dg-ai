@@ -212,7 +212,7 @@ public sealed class ConnectHandshakeTests
     }
 
     [Fact]
-    public void Handshake_OverAWsSocketWithAnOrigin_PinsTheOriginAfterTheSessionList()
+    public void Handshake_OverAWsSocketWithAnOrigin_PinsTheOriginBeforeTheSessionListLeaves()
     {
         using var rig = new SocketRig(pinned: null);
         var session = rig.Rig.StartSession();
@@ -224,7 +224,7 @@ public sealed class ConnectHandshakeTests
         var effects = rig.Rig.Effects.ToList();
         var sent = effects.FindIndex(effect => effect is SendFrame);
         var pin = effects.FindIndex(effect => effect is PinOrigin);
-        Assert.True(sent >= 0 && pin > sent);
+        Assert.True(pin >= 0 && sent > pin);
         Assert.Equal("moz-extension://abc-123", ((PinOrigin)effects[pin]).Origin);
     }
 

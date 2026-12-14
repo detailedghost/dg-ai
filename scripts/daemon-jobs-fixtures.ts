@@ -1,5 +1,5 @@
 import { setSystemTime } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import { parseEvery } from "../pkg/common/src/chat-format";
@@ -21,16 +21,35 @@ import { isDaemonIdle } from "../pkg/dg-daemon/src/jobs/idle";
 import { parseFeedLines } from "../pkg/dg-daemon/src/jobs/parse";
 import { assertJobPinnedSync } from "../pkg/dg-daemon/src/jobs/pin-check";
 import { parseFolderManifest } from "../pkg/dg-daemon/src/jobs/plugin-manifest";
+import { buildJobEnv } from "../pkg/dg-daemon/src/jobs/launcher";
 import { sanitize } from "../pkg/dg-daemon/src/jobs/sanitize";
 import { parseSetupAnswers } from "../pkg/dg-daemon/src/jobs/setup-answers";
+import { REFRESH_WINDOW_MS, createRefreshLimiter, refreshCredential } from "../pkg/dg-daemon/src/jobs/credential-refresh";
 import { readSourceRecords, updateMarks, writeSource } from "../pkg/dg-daemon/src/jobs/sources";
+import { loadEnvFile, parseEnvFile } from "../pkg/dg-daemon/src/services/env-file";
+import { exponentialBackoffMs } from "../pkg/dg-daemon/src/services/supervisor";
 import { writeJobEntry } from "../pkg/dg-daemon/src/server/config-store";
 import type { FixtureArea } from "./daemon-fixtures";
 
 type Row = Record<string, unknown> & { name: string };
 
 const NOW = "2026-01-01T00:00:00.000Z";
-const FOLDERS = ["config", "declaration", "manifest", "sources", "setup-answers", "sanitize", "parse", "duration", "idle"] as const;
+const FOLDERS = [
+	"config",
+	"declaration",
+	"manifest",
+	"sources",
+	"setup-answers",
+	"sanitize",
+	"parse",
+	"duration",
+	"idle",
+	"backoff",
+	"env-file",
+	"launcher-env",
+	"feed",
+	"refresh",
+] as const;
 const SHA_A = "a".repeat(40);
 const COMMIT_DATE = "2026-01-01T00:00:00Z";
 
@@ -791,8 +810,516 @@ function cronRows(): Row[] {
 	];
 }
 
-function jobsFiles(): Record<string, string> {
-	const rows: Record<(typeof FOLDERS)[number], () => Row[]> = {
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+function backoffRows(): Row[] {
+	return Array.from({ length: 11 }, (_, failures) => ({
+		name: `failures-${failures}`,
+		op: "backoff",
+		failures,
+		expect: exponentialBackoffMs(failures),
+	}));
+}
+
+const ENV_PARSE_TEXTS: [string, string][] = [
+	["pairs-comments-blanks", "# note\n\nA=1\r\n  B = two words \nC=\"quoted\"\nD='single'\nE=\"open\nF==x\n"],
+	["repeated-key", "A=1\nA=2"],
+	["empty-value", "A=\nB=''\n"],
+	["mismatched-quotes", "A=\"x'\nB='y\""],
+	["single-quote-char", "A='"],
+	["only-comments", "# a\n# b\n"],
+	["empty-text", ""],
+	["crlf-lines", "A=1\r\nB=2\r\n"],
+	["hash-inside-value", "A=x#y\n"],
+	["indented-comment", "  # still a comment\nA=1"],
+	["no-equals", "A=1\nnoequals"],
+	["digit-first-key", "1BAD=x"],
+	["empty-key", "# c\n\n=x"],
+	["dash-in-key", "A=1\nB-C=2"],
+	["space-in-key", "A B=1"],
+];
+
+const ENV_LOAD_CASES: [string, string, number][] = [
+	["private-0600", "TOKEN=abc\nOTHER=\"two words\"\n", 0o600],
+	["private-0400", "TOKEN=abc\n", 0o400],
+	["group-readable-0640", "TOKEN=abc\n", 0o640],
+	["world-readable-0644", "TOKEN=abc\n", 0o644],
+	["group-writable-0660", "TOKEN=abc\n", 0o660],
+	["world-only-0604", "TOKEN=abc\n", 0o604],
+	["invalid-private", "A=1\nbroken\n", 0o600],
+];
+
+function envFileRows(): Row[] {
+	const parse = ENV_PARSE_TEXTS.map(([name, text]) => {
+		let expect: unknown;
+		try {
+			expect = { ok: true, env: parseEnvFile(text) };
+		} catch (error) {
+			expect = { ok: false, error: messageOf(error) };
+		}
+		return { name: `parse-${name}`, op: "parse", text, expect };
+	});
+	const load = ENV_LOAD_CASES.map(([name, text, mode]) =>
+		scratch("env-file", (dir) => {
+			const path = join(dir, "case.env");
+			writeFileSync(path, text);
+			chmodSync(path, mode);
+			let expect: unknown;
+			try {
+				expect = { ok: true, env: loadEnvFile(path) };
+			} catch (error) {
+				expect = { ok: false, error: messageOf(error).replaceAll(path, "{path}") };
+			}
+			return { name: `load-${name}`, op: "load", text, mode, expect };
+		}),
+	);
+	return [...parse, ...load];
+}
+
+type LauncherCase = {
+	name: string;
+	env: Record<string, string>;
+	entry: Record<string, unknown>;
+	envFile?: { text: string; mode: number };
+	credentials?: Record<string, string>;
+};
+
+const BASE_ENV = { PATH: "/usr/bin:/bin", HOME: "/home/u", LANG: "C.UTF-8", TZ: "UTC" };
+const LAUNCH_ENTRY = { continuous: true, argv: ["run"], cwd: "/srv/app" };
+const ENV_FILE_REF = "$ENVFILE";
+
+const LAUNCHER_CASES: LauncherCase[] = [
+	{ name: "allowlist-only", env: { ...BASE_ENV, DG_DAEMON_NATIVE: "1", DG_PORT: "4100", AWS_SECRET_ACCESS_KEY: "leak" }, entry: LAUNCH_ENTRY },
+	{ name: "allowlist-partial", env: { PATH: "/bin" }, entry: LAUNCH_ENTRY },
+	{ name: "allowlist-empty-daemon", env: {}, entry: LAUNCH_ENTRY },
+	{ name: "pass-env-set-and-unset", env: { PATH: "/bin", EDITOR: "vi" }, entry: { ...LAUNCH_ENTRY, passEnv: ["EDITOR", "MISSING", "EDITOR"] } },
+	{ name: "pass-env-overrides-allowlist", env: { PATH: "/bin", HOME: "/h" }, entry: { ...LAUNCH_ENTRY, passEnv: ["HOME"] } },
+	{
+		name: "env-file-overrides-allowlist-and-pass-env",
+		env: { PATH: "/usr/bin", SHARED: "passed" },
+		entry: { ...LAUNCH_ENTRY, passEnv: ["SHARED"], envFile: ENV_FILE_REF },
+		envFile: { text: "PATH=/from/file\nSHARED=file\nEXTRA=\"two words\"\n", mode: 0o600 },
+	},
+	{
+		name: "credential-binding-overrides-env-file",
+		env: { PATH: "/usr/bin" },
+		entry: { ...LAUNCH_ENTRY, envFile: ENV_FILE_REF, grant: "github.com", credentials: ["api-key"], credentialEnv: { BOUND: "api-key", OTHER: "api-key" } },
+		envFile: { text: "BOUND=file\nKEEP=1\n", mode: 0o600 },
+		credentials: { "github.com/api-key": "from-credential" },
+	},
+	{
+		name: "injected-keys-win-env-file-collisions",
+		env: { PATH: "/usr/bin" },
+		entry: { ...LAUNCH_ENTRY, envFile: ENV_FILE_REF },
+		envFile: { text: "DG_SERVICE_LABEL=hijack\nDG_DAEMON_URL=http://evil\nDG_SERVICE_API=0\nDG_SERVICE_STATE_DIR=/etc\n", mode: 0o600 },
+	},
+	{ name: "grant-injects-prefix-and-file", env: { PATH: "/usr/bin" }, entry: { ...LAUNCH_ENTRY, grant: "github.com" } },
+	{
+		name: "no-grant-drops-grant-keys-from-env-file",
+		env: { PATH: "/usr/bin" },
+		entry: { ...LAUNCH_ENTRY, envFile: ENV_FILE_REF },
+		envFile: { text: "DG_CREDENTIAL_GRANT_PREFIX=x\nDG_CREDENTIAL_GRANT_FILE=/etc/passwd\n", mode: 0o600 },
+	},
+	{
+		name: "grant-keys-from-pass-env-are-dropped-without-a-grant",
+		env: { PATH: "/usr/bin", DG_CREDENTIAL_GRANT_PREFIX: "x", DG_CREDENTIAL_GRANT_FILE: "/etc/passwd" },
+		entry: { ...LAUNCH_ENTRY, passEnv: ["DG_CREDENTIAL_GRANT_PREFIX", "DG_CREDENTIAL_GRANT_FILE"] },
+	},
+	{ name: "dg-home-set", env: { PATH: "/bin", DG_HOME: "/dg-home" }, entry: LAUNCH_ENTRY },
+	{ name: "dg-home-unset", env: { PATH: "/bin" }, entry: LAUNCH_ENTRY },
+	{ name: "dg-home-empty-is-unset", env: { PATH: "/bin", DG_HOME: "" }, entry: LAUNCH_ENTRY },
+	{
+		name: "missing-credential",
+		env: {},
+		entry: { ...LAUNCH_ENTRY, grant: "github.com", credentials: ["api-key"], credentialEnv: { API_KEY: "api-key" } },
+	},
+	{
+		name: "credential-with-nul",
+		env: {},
+		entry: { ...LAUNCH_ENTRY, grant: "github.com", credentials: ["api-key"], credentialEnv: { API_KEY: "api-key" } },
+		credentials: { "github.com/api-key": "sec\0ret" },
+	},
+	{
+		name: "env-file-bad-entry",
+		env: {},
+		entry: { ...LAUNCH_ENTRY, envFile: ENV_FILE_REF },
+		envFile: { text: "A=1\nnot a pair\n", mode: 0o600 },
+	},
+	{
+		name: "env-file-readable-by-others",
+		env: {},
+		entry: { ...LAUNCH_ENTRY, envFile: ENV_FILE_REF },
+		envFile: { text: "A=1\n", mode: 0o644 },
+	},
+];
+
+const FX_PATHS = {
+	logDir: "/fx/logs",
+	grantsDir: "/fx/grants",
+	jobStateRoot: "/fx/jobs",
+	jobsDir: "/fx/jobs-dir",
+	jobSourcesPath: "/fx/sources.json",
+};
+const FX_DAEMON_URL = "http://127.0.0.1:4100";
+const FX_JOB = "svc";
+
+async function scratchAsync<T>(label: string, run: (dir: string) => Promise<T>): Promise<T> {
+	const dir = mkdtempSync(join(tmpdir(), `dg-jobs-fixture-${label}-`));
+	try {
+		return await run(dir);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+const DAEMON_ENV_KEYS = ["PATH", "HOME", "LANG", "TZ", "DG_HOME"];
+
+function applyDaemonEnv(env: Record<string, string>, extra: readonly string[]): () => void {
+	const keys = [...new Set([...DAEMON_ENV_KEYS, ...extra, ...Object.keys(env)])];
+	const saved = keys.map((key): [string, string | undefined] => [key, process.env[key]]);
+	for (const key of keys) {
+		if (key in env) process.env[key] = env[key];
+		else delete process.env[key];
+	}
+	return () => {
+		for (const [key, value] of saved) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+	};
+}
+
+async function withDaemonEnvAsync<T>(env: Record<string, string>, run: () => Promise<T>): Promise<T> {
+	const restore = applyDaemonEnv(env, []);
+	try {
+		return await run();
+	} finally {
+		restore();
+	}
+}
+
+function withDaemonEnv<T>(env: Record<string, string>, extra: readonly string[], run: () => T): T {
+	const restore = applyDaemonEnv(env, extra);
+	try {
+		return run();
+	} finally {
+		restore();
+	}
+}
+
+function launcherRow(item: LauncherCase): Row {
+	return scratch("launcher-env", (dir) => {
+		const envFilePath = join(dir, "job.env");
+		if (item.envFile) {
+			writeFileSync(envFilePath, item.envFile.text);
+			chmodSync(envFilePath, item.envFile.mode);
+		}
+		const entry = JSON.parse(JSON.stringify(item.entry).replaceAll(ENV_FILE_REF, envFilePath));
+		const parsed = parseJobEntry(FX_JOB, entry);
+		if (!parsed.ok) throw new Error(`launcher-env fixture ${item.name}: ${parsed.error}`);
+		const warnings: string[] = [];
+		let expect: Record<string, unknown>;
+		try {
+			const built = withDaemonEnv(item.env, (item.entry.passEnv as string[] | undefined) ?? [], () =>
+				buildJobEnv(parsed, {
+					paths: FX_PATHS,
+					daemonUrl: () => FX_DAEMON_URL,
+					logger: { warn: (text: string) => void warnings.push(text) },
+					readCredential: (name) => item.credentials?.[name],
+				}),
+			);
+			expect = { ok: true, env: Object.fromEntries(Object.entries(built).sort(([a], [b]) => (a < b ? -1 : 1))), warnings };
+		} catch (error) {
+			expect = { ok: false, error: messageOf(error).replaceAll(envFilePath, ENV_FILE_REF), warnings };
+		}
+		const { name: _label, ...rest } = item;
+		return { name: item.name, op: "launcher-env", daemonEnv: item.env, entry: item.entry, envFile: rest.envFile ?? null, credentials: item.credentials ?? {}, expect };
+	});
+}
+
+type FeedStep =
+	| { op: "insert"; job: string; items: { fingerprint: string; title: string; meta?: string; url?: string }[] }
+	| { op: "markRead"; job: string; fingerprint: string }
+	| { op: "unread" }
+	| { op: "prune"; limit: number };
+
+const FEED_SCENARIOS: [string, string[], FeedStep[]][] = [
+	[
+		"same-fingerprint-twice-is-stored-once",
+		["alpha"],
+		[
+			{ op: "insert", job: "alpha", items: [{ fingerprint: "a", title: "A" }, { fingerprint: "b", title: "B" }] },
+			{ op: "insert", job: "alpha", items: [{ fingerprint: "b", title: "B again" }, { fingerprint: "c", title: "C" }] },
+			{ op: "unread" },
+		],
+	],
+	[
+		"duplicate-inside-one-batch",
+		["alpha"],
+		[
+			{ op: "insert", job: "alpha", items: [{ fingerprint: "a", title: "A" }, { fingerprint: "a", title: "A2" }, { fingerprint: "b", title: "B", meta: "m", url: "https://example.test/b" }] },
+			{ op: "unread" },
+		],
+	],
+	[
+		"same-fingerprint-for-another-job-is-new",
+		["alpha", "beta"],
+		[
+			{ op: "insert", job: "alpha", items: [{ fingerprint: "shared", title: "S" }] },
+			{ op: "insert", job: "beta", items: [{ fingerprint: "shared", title: "S" }] },
+			{ op: "unread" },
+		],
+	],
+	[
+		"unread-counts-omit-jobs-with-none",
+		["alpha", "beta", "gamma"],
+		[
+			{ op: "insert", job: "alpha", items: [{ fingerprint: "a", title: "A" }, { fingerprint: "b", title: "B" }, { fingerprint: "c", title: "C" }] },
+			{ op: "insert", job: "beta", items: [{ fingerprint: "x", title: "X" }] },
+			{ op: "markRead", job: "alpha", fingerprint: "a" },
+			{ op: "unread" },
+			{ op: "markRead", job: "beta", fingerprint: "x" },
+			{ op: "unread" },
+		],
+	],
+	[
+		"prune-keeps-the-newest-rows-of-each-job",
+		["alpha", "beta"],
+		[
+			{ op: "insert", job: "alpha", items: ["a", "b", "c", "d", "e"].map((fingerprint) => ({ fingerprint, title: fingerprint })) },
+			{ op: "insert", job: "beta", items: [{ fingerprint: "x", title: "X" }] },
+			{ op: "prune", limit: 3 },
+			{ op: "unread" },
+			{ op: "prune", limit: 3 },
+		],
+	],
+];
+
+async function feedRow([name, labels, steps]: [string, string[], FeedStep[]]): Promise<Row> {
+	const { ChatStore } = await import("../pkg/dg-daemon/src/store");
+	const dir = mkdtempSync(join(tmpdir(), "dg-jobs-fixture-feed-"));
+	const store = await ChatStore.open(resolveDgPaths({ env: { DG_HOME: dir } }), { env: { DG_KEY_SOURCE: "file" } });
+	try {
+		const ids = new Map(labels.map((label) => [label, store.insertJob({ label, argv: ["x"], cwd: "/tmp", intervalMs: 3_600_000 }).id]));
+		const labelOf = new Map([...ids].map(([label, id]) => [id, label]));
+		const idOf = (label: string): string => ids.get(label) as string;
+		const remaining = (): Record<string, string[]> =>
+			Object.fromEntries(
+				labels.map((label) => [
+					label,
+					store
+						.listFeedItems({ jobId: idOf(label), limit: 1000 })
+						.map((item) => item.fingerprint)
+						.reverse(),
+				]),
+			);
+		const expect = steps.map((step) => {
+			switch (step.op) {
+				case "insert": {
+					const result = store.insertFeedItems(idOf(step.job), step.items);
+					return { inserted: result.inserted.map((item) => item.fingerprint), duplicates: result.duplicates };
+				}
+				case "markRead": {
+					const item = store.listFeedItems({ jobId: idOf(step.job), limit: 1000 }).find((candidate) => candidate.fingerprint === step.fingerprint);
+					return { marked: item ? store.markFeedItemRead(item.id) : false };
+				}
+				case "unread":
+					return { counts: Object.fromEntries(Object.entries(store.countUnreadByJob()).map(([id, count]): [string, number] => [labelOf.get(id) as string, count]).sort(([x], [y]) => (x < y ? -1 : 1))) };
+				case "prune":
+					return { removed: store.pruneFeedItems(step.limit), remaining: remaining() };
+			}
+		});
+		return { name, op: "feed", jobs: labels, steps, expect };
+	} finally {
+		store.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+const FEED_CHILD_FLAG = "--feed-rows";
+
+function feedRowsFromChild(): Row[] {
+	const run = Bun.spawnSync([process.execPath, import.meta.path, FEED_CHILD_FLAG], { stdout: "pipe", stderr: "pipe" });
+	if (run.exitCode !== 0) throw new Error(`feed fixture child failed: ${run.stderr.toString()}`);
+	return JSON.parse(run.stdout.toString()) as Row[];
+}
+
+if (import.meta.main && process.argv[2] === FEED_CHILD_FLAG) {
+	process.stdout.write(JSON.stringify(await Promise.all(FEED_SCENARIOS.map(feedRow))));
+}
+
+type LimiterStep = { op: "claim"; name: string; now: number } | { op: "release"; name: string };
+
+const LIMITER_SCENARIOS: [string, LimiterStep[]][] = [
+	["first-claim-admitted", [{ op: "claim", name: "a/x", now: 1_000 }]],
+	[
+		"inside-window-refused-with-seconds-rounded-up",
+		[
+			{ op: "claim", name: "a/x", now: 0 },
+			{ op: "release", name: "a/x" },
+			{ op: "claim", name: "a/x", now: 5_000 },
+			{ op: "claim", name: "a/x", now: 59_500 },
+			{ op: "claim", name: "a/x", now: 59_999 },
+		],
+	],
+	[
+		"after-window-admitted",
+		[
+			{ op: "claim", name: "a/x", now: 0 },
+			{ op: "release", name: "a/x" },
+			{ op: "claim", name: "a/x", now: REFRESH_WINDOW_MS },
+			{ op: "release", name: "a/x" },
+			{ op: "claim", name: "a/x", now: REFRESH_WINDOW_MS + 1 },
+		],
+	],
+	[
+		"running-fetch-past-the-window-stays-refused-for-one-second",
+		[
+			{ op: "claim", name: "a/x", now: 0 },
+			{ op: "claim", name: "a/x", now: 120_000 },
+			{ op: "release", name: "a/x" },
+			{ op: "claim", name: "a/x", now: 120_000 },
+		],
+	],
+	[
+		"finished-entries-past-the-window-are-purged",
+		[
+			{ op: "claim", name: "a/x", now: 0 },
+			{ op: "release", name: "a/x" },
+			{ op: "claim", name: "a/y", now: 61_000 },
+		],
+	],
+	[
+		"names-are-independent",
+		[
+			{ op: "claim", name: "a/x", now: 0 },
+			{ op: "claim", name: "a/y", now: 0 },
+			{ op: "claim", name: "a/x", now: 1 },
+		],
+	],
+];
+
+type AwsBehavior = { absent: true } | { code: number; stdout: string; stderr: string };
+
+type RefreshCase = {
+	name: string;
+	record: boolean;
+	key?: string;
+	envFile?: string;
+	aws: AwsBehavior;
+	repeat?: number;
+};
+
+const REFRESH_NOW = 1_000_000;
+const REFRESH_JOB = "svc";
+const REFRESH_NAME = "a/x";
+const found = (stdout: string): AwsBehavior => ({ code: 0, stdout, stderr: "" });
+
+const REFRESH_CASES: RefreshCase[] = [
+	{ name: "no-recorded-source", record: false, aws: found("s3cret\n") },
+	{ name: "fetches-the-value", record: true, aws: found("s3cret\n") },
+	{ name: "keyed-source-picks-the-property", record: true, key: "K", aws: found('{"K":"v"}\n') },
+	{ name: "aws-not-installed", record: true, aws: { absent: true } },
+	{ name: "aws-fails-with-stderr", record: true, aws: { code: 1, stdout: "ignored", stderr: "\n  AccessDenied: no\nsecond line\n" } },
+	{ name: "aws-fails-silently", record: true, aws: { code: 7, stdout: "", stderr: "" } },
+	{ name: "secret-has-no-text", record: true, aws: found("None\n") },
+	{ name: "secret-is-empty", record: true, aws: found("") },
+	{ name: "secret-is-not-json", record: true, key: "K", aws: found("not json at all") },
+	{ name: "secret-has-no-key", record: true, key: "K", aws: found('{"N":"v"}') },
+	{ name: "secret-key-is-empty", record: true, key: "K", aws: found('{"K":""}') },
+	{ name: "secret-too-large-for-a-credential", record: true, aws: found("x".repeat(65_537)) },
+	{ name: "env-file-cannot-be-read", record: true, envFile: "/fx/absent.env", aws: found("s3cret") },
+	{ name: "second-request-inside-the-window", record: true, aws: found("s3cret"), repeat: 2 },
+];
+
+function sourceRecordText(key: string | undefined): string {
+	return scratch("refresh-source", (dir) => {
+		const paths = { jobsDir: dir, jobSourcesPath: join(dir, "sources.json") };
+		writeSource(paths, "a", {
+			kind: "path",
+			path: "/srv/app",
+			jobs: [REFRESH_JOB],
+			credentials: { x: { source: { type: "aws-secretsmanager", secretId: "prod/x", region: "eu-west-1", ...(key === undefined ? {} : { key }) } } },
+			setupDone: [REFRESH_JOB],
+		});
+		return readFileSync(paths.jobSourcesPath, "utf8");
+	});
+}
+
+async function refreshCaseRow(item: RefreshCase): Promise<Row> {
+	const entry = {
+		continuous: true,
+		argv: ["run"],
+		cwd: "/srv",
+		enabled: false,
+		grant: "a",
+		credentials: ["x"],
+		...(item.envFile === undefined ? {} : { envFile: item.envFile }),
+	};
+	const parsed = parseJobEntry(REFRESH_JOB, entry);
+	if (!parsed.ok) throw new Error(`refresh fixture ${item.name}: ${parsed.error}`);
+	const sources = item.record ? sourceRecordText(item.key) : null;
+	const expect = await scratchAsync("refresh", async (dir) => {
+		const paths = { jobSourcesPath: join(dir, "sources.json"), jobStateRoot: join(dir, "jobs") };
+		if (sources !== null) writeFileSync(paths.jobSourcesPath, sources);
+		const limiter = createRefreshLimiter();
+		const stored = new Map<string, string>();
+		const store = {
+			listCredentials: () => (stored.has(REFRESH_NAME) ? [{ name: REFRESH_NAME, updatedAt: "2026-01-01T00:00:00.000Z", meta: {} }] : []),
+			setCredential: (name: string, value: string) => void stored.set(name, value),
+		};
+		const results: unknown[] = [];
+		for (let attempt = 0; attempt < (item.repeat ?? 1); attempt++) {
+			const result = await withDaemonEnvAsync({ PATH: "/fx/bin" }, () =>
+				refreshCredential({
+					paths,
+					store: store as never,
+					job: parsed,
+					name: REFRESH_NAME,
+					deps: {
+						which: () => ("absent" in item.aws ? null : "/fx/bin/aws"),
+						runSource: async () => {
+							if ("absent" in item.aws) throw new Error("aws must not run");
+							return item.aws;
+						},
+						now: () => REFRESH_NOW,
+						limiter,
+						logger: { warn: () => undefined },
+					},
+				}),
+			);
+			results.push(result.ok ? { ok: true } : { ok: false, status: result.status, error: result.error });
+		}
+		return results;
+	});
+	const aws = "absent" in item.aws ? { absent: true } : { code: item.aws.code, stdoutBase64: Buffer.from(item.aws.stdout).toString("base64"), stderrBase64: Buffer.from(item.aws.stderr).toString("base64") };
+	return { name: item.name, op: "refresh", entry, sources, aws, repeat: item.repeat ?? 1, expect };
+}
+
+async function refreshRows(): Promise<Row[]> {
+	const results: Row[] = [];
+	for (const item of REFRESH_CASES) results.push(await refreshCaseRow(item));
+	return [...results, ...limiterRows()];
+}
+
+function limiterRows(): Row[] {
+	return LIMITER_SCENARIOS.map(([name, steps]) => {
+		const limiter = createRefreshLimiter();
+		const expect = steps.map((step) => {
+			if (step.op === "release") {
+				limiter.release(step.name);
+				return { size: limiter.size() };
+			}
+			const retryAfter = limiter.claim(step.name, step.now);
+			return { retryAfter: retryAfter ?? null, size: limiter.size() };
+		});
+		return { name, op: "limiter", windowMs: REFRESH_WINDOW_MS, steps, expect };
+	});
+}
+
+async function jobsFiles(): Promise<Record<string, string>> {
+	const feed = feedRowsFromChild();
+	const rows: Record<Exclude<(typeof FOLDERS)[number], "launcher-env" | "refresh">, () => Row[]> = {
 		config: configRows,
 		declaration: declarationRows,
 		manifest: manifestRows,
@@ -802,6 +1329,9 @@ function jobsFiles(): Record<string, string> {
 		parse: () =>
 			FEED_TEXTS.map(([name, bytes]) => ({ name, op: "feed", stdoutBase64: bytes.toString("base64"), expect: asJson(parseFeedLines(bytes.toString("utf8"))) })),
 		duration: durationRows,
+		backoff: backoffRows,
+		"env-file": envFileRows,
+		feed: () => feed,
 		idle: () =>
 			IDLE_ROWS.map(([activeSessions, openConnections, enabledJobs, runningServices], index) => ({
 				name: `idle-${index}`,
@@ -814,8 +1344,11 @@ function jobsFiles(): Record<string, string> {
 			})),
 	};
 	const files: Record<string, string> = {};
-	for (const folder of FOLDERS) files[`jobs/${folder}/rows.json`] = fileText(rows[folder]());
-	return { ...files, ...cronFiles() };
+	for (const folder of Object.keys(rows) as (keyof typeof rows)[]) files[`jobs/${folder}/rows.json`] = fileText(rows[folder]());
+	const cron = cronFiles();
+	files["jobs/launcher-env/rows.json"] = fileText(LAUNCHER_CASES.map(launcherRow));
+	files["jobs/refresh/rows.json"] = fileText(await refreshRows());
+	return { ...files, ...cron };
 }
 
 export function cronFiles(): Record<string, string> {

@@ -18,9 +18,6 @@ public sealed class ReservedRoutesTests
     [InlineData("GET", "/overwatch")]
     [InlineData("POST", "/overwatch/action")]
     [InlineData("POST", "/service-api/credentials")]
-    [InlineData("GET", "/jobs")]
-    [InlineData("POST", "/jobs/nightly/start")]
-    [InlineData("GET", "/jobs/nightly/credentials")]
     public void ReservedPath_OfALaterSlice_Answers404NotFoundWithNoHardeningHeaders(string method, string path)
     {
         var rig = new SessionRig();

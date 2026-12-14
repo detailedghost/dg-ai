@@ -93,7 +93,7 @@ public sealed class SweepTickTests
         Assert.All(
             rig.Effects,
             effect => Assert.True(
-                effect is ArchiveSession or RemoveSessionToken or Raise or WriteLog or WalPageCount or MaintainArchive or PruneAgentMessages or PruneMessages or StartTimer or CancelTimer or PruneSessionAssets,
+                effect is ArchiveSession or RemoveSessionToken or Raise or WriteLog or WalPageCount or MaintainArchive or PruneAgentMessages or PruneMessages or PruneFeedItems or StartTimer or CancelTimer or PruneSessionAssets,
                 effect.GetType().Name
             )
         );
@@ -334,6 +334,22 @@ public sealed class SweepTickTests
 
         Assert.Single(rig.EffectsOf<PruneAgentMessages>());
         Assert.Single(rig.EffectsOf<PruneMessages>());
+    }
+
+    [Fact]
+    public void Sweep_FeedItemPrune_RunsInTheSameHourlyGateWithTheRetentionLimitAndNotBefore()
+    {
+        var rig = Rig();
+        rig.Send(new Started());
+
+        Sweep(rig, 3_600_000 - 1);
+        Assert.Empty(rig.EffectsOf<PruneFeedItems>());
+
+        Sweep(rig, 3_600_000);
+        Assert.Equal(2_000, rig.EffectsOf<PruneFeedItems>().Single().Limit);
+
+        Sweep(rig, 3_600_000 + 60_000);
+        Assert.Single(rig.EffectsOf<PruneFeedItems>());
     }
 
     [Fact]

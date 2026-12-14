@@ -22,6 +22,8 @@ public enum RouteId
     AssetUpload,
     AssetGet,
     AssetDelete,
+    Jobs,
+    JobCredentials,
     Reserved,
 }
 
@@ -35,7 +37,8 @@ public sealed record HttpRoute(
     bool NeedsOwner = false,
     bool NeedsPinned = false,
     bool NeedsRandom = false,
-    bool Prefix = false
+    bool Prefix = false,
+    bool NeedsJobsConfig = false
 );
 
 public static class HttpRoutes
@@ -72,8 +75,8 @@ public static class HttpRoutes
             new(RouteId.Reserved, null, "/overwatch"),
             new(RouteId.Reserved, null, "/overwatch/action"),
             new(RouteId.ServiceApi, null, ChatFormat.ServiceApiCredentialsPath),
-            new(RouteId.Reserved, null, ChatFormat.JobsPath),
-            new(RouteId.Reserved, null, ChatFormat.JobsPath, Prefix: true),
+            new(RouteId.Jobs, null, ChatFormat.JobsPath, NeedsOwner: true, NeedsPinned: true, NeedsJobsConfig: true),
+            new(RouteId.Jobs, null, ChatFormat.JobsPath, NeedsOwner: true, NeedsPinned: true, Prefix: true, NeedsJobsConfig: true),
         ];
 
     public static HttpRoute? Find(IReadOnlyList<HttpRoute> table, DaemonRequest head)

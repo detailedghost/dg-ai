@@ -16,18 +16,31 @@ internal sealed class CredentialsCliRig : IDisposable
     private long _request;
     private int _answered;
 
-    public CredentialsCliRig(Func<DaemonState, DaemonState>? configure = null)
+    public CredentialsCliRig(Func<DaemonState, DaemonState>? configure = null, string path = "/usr/bin:/bin")
     {
         Cli = new CliRig(configure);
         Credentials = CredentialsRig.Open();
         Cli.Rig.Interpreters.Add(Credentials.Interpreter);
         Children = new ChildInterpreter();
         Cli.Rig.Interpreters.Add(new ChildBridge(Children, _inbox));
+        Jobs = new Dg.Daemon.Jobs.JobInterpreter(
+            new Dg.Daemon.Jobs.JobInterpreterSeams
+            {
+                Paths = Credentials.Home.Paths,
+                Environment = new Dictionary<string, string?> { ["PATH"] = path },
+                LoadConfig = () => Cli.Rig.JobsConfig ?? Dg.Core.Json.JsJson.Parse("{}"u8),
+                DaemonUrl = () => $"http://127.0.0.1:{Cli.Rig.Port}",
+                ReadCredential = _ => null,
+            }
+        );
+        Cli.Rig.Interpreters.Add(new ChildBridge(Jobs, _inbox));
         Session = Cli.Start();
         Socket = Cli.Open(Session);
     }
 
     public CliRig Cli { get; }
+
+    public Dg.Daemon.Jobs.JobInterpreter Jobs { get; }
 
     public SessionRig Rig => Cli.Rig;
 
@@ -77,6 +90,14 @@ internal sealed class CredentialsCliRig : IDisposable
             await Task.Delay(20);
         }
         throw new TimeoutException($"no result for {requestId}");
+    }
+
+    public async Task<DaemonResponse> RequestWhenReadyAsync(string method, string path, string body, IReadOnlyDictionary<string, string> headers, TimeSpan limit)
+    {
+        var id = Rig.BeginRequest(method, path, body, headers);
+        DaemonResponse? answer = null;
+        await PumpUntilAsync(() => (answer = Rig.AnswerTo(id)) is not null, limit);
+        return answer ?? throw new TimeoutException($"no answer to {method} {path}");
     }
 
     public bool CompleteSends { get; set; } = true;
@@ -156,6 +177,7 @@ internal sealed class CredentialsCliRig : IDisposable
     public void Dispose()
     {
         Children.Dispose();
+        Jobs.Dispose();
         Cli.Dispose();
         Credentials.Dispose();
     }

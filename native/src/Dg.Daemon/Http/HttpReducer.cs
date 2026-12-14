@@ -70,6 +70,7 @@ public static class HttpReducer
             RouteId.AssetUpload => AssetRoutes.Post(state, requestId, head, route),
             RouteId.AssetGet => AssetRoutes.Get(state, requestId, head),
             RouteId.AssetDelete => AssetRoutes.Delete(state, requestId, head, facts),
+            RouteId.Jobs => Jobs.JobRoutes.Head(state, requestId, head, facts),
             _ when route.BodyCap is { } cap => AwaitBody(state, requestId, route, head, cap),
             RouteId.Status => Answer(state, requestId, HttpBodies.Status(state.Identity, facts, state.Sessions.ActiveCount)),
             RouteId.Page => Answer(state, requestId, LocalPages.Answer(head.Path, state.Identity.Port) ?? HttpAnswers.NotFound),
@@ -297,6 +298,8 @@ public static class HttpReducer
             return ServiceApi.Body(open, pending, read, facts);
         if (pending.Route == nameof(RouteId.AssetUpload))
             return AssetRoutes.Body(open, pending, read, facts);
+        if (pending.Route == nameof(RouteId.JobCredentials))
+            return JobCredentialsRoute.Body(open, pending, read, facts);
         if (read.TooLarge)
             return Answer(open, read.RequestId, HttpAnswers.PayloadTooLarge);
         return pending.Route switch

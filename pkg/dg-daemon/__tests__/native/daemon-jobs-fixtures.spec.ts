@@ -16,14 +16,17 @@ import { nextCronRun } from "../../src/jobs/cron";
 import { declarationHash } from "../../src/jobs/declaration";
 import { isDaemonIdle } from "../../src/jobs/idle";
 import { parseFeedLines } from "../../src/jobs/parse";
+import { REFRESH_WINDOW_MS, createRefreshLimiter } from "../../src/jobs/credential-refresh";
 import { sanitize } from "../../src/jobs/sanitize";
 import { parseSetupAnswers } from "../../src/jobs/setup-answers";
 import { duration } from "../../src/commands/job-entry";
+import { parseEnvFile } from "../../src/services/env-file";
+import { exponentialBackoffMs } from "../../src/services/supervisor";
 
 type Row = { name: string; op: string } & Record<string, unknown>;
 type CronRow = { name: string; expr: string; from: string; tz: string; tags: string[]; expect: { ok: boolean; next?: string; error?: string } };
 
-const FOLDERS = ["config", "declaration", "manifest", "sources", "setup-answers", "sanitize", "parse", "duration", "idle"];
+const FOLDERS = ["config", "declaration", "manifest", "sources", "setup-answers", "sanitize", "parse", "duration", "idle", "backoff", "env-file", "launcher-env", "feed", "refresh"];
 const SCRIPT = join(import.meta.dir, "..", "..", "..", "..", "scripts", "daemon-fixtures.ts");
 const CRON_REASONS = [
 	"CronPattern: Invalid value for minute: 61",
@@ -272,5 +275,70 @@ describe("the sources and manifest rows", () => {
 		const names = rowsOf("parse").map((row) => row.name).join(" ");
 
 		for (const word of ["line-number", "invalid-line", "non-utf8"]) expect(names).toContain(word);
+	});
+});
+
+describe("the launcher, supervisor and refresh rows", () => {
+	it("holds the Bun backoff delay for failures 0 to 10", () => {
+		const rows = rowsOf("backoff");
+
+		expect(rows.map((row) => row.failures)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+		for (const row of rows) expect(row.expect).toBe(exponentialBackoffMs(row.failures as number));
+	});
+
+	it("holds env-file parse rows that match the Bun parser and load rows for private and shared modes", () => {
+		for (const row of ofOp("env-file", "parse")) {
+			let actual: unknown;
+			try {
+				actual = { ok: true, env: parseEnvFile(row.text as string) };
+			} catch (error) {
+				actual = { ok: false, error: (error as Error).message };
+			}
+			expect(actual).toEqual(row.expect);
+		}
+		const loads = ofOp("env-file", "load");
+		expect(loads.some((row) => (row.expect as { ok: boolean }).ok)).toBe(true);
+		expect(loads.some((row) => !(row.expect as { ok: boolean }).ok && (row.mode as number) !== 0o600)).toBe(true);
+	});
+
+	it("holds launcher rows for the allowlist, passEnv, env file, credentials, collisions, DG_HOME and the failure texts", () => {
+		const rows = rowsOf("launcher-env");
+		const expects = rows.map((row) => row.expect as { ok: boolean; env?: Record<string, string>; error?: string });
+
+		expect(expects.filter((expect) => !expect.ok).map((expect) => expect.error)).toEqual(
+			expect.arrayContaining([
+				"credential api-key is missing \u2014 run dg job setup svc",
+				"credential api-key cannot be an environment variable",
+				"env file entry 2 is not KEY=VALUE",
+			]),
+		);
+		expect(expects.some((expect) => expect.env?.DG_HOME === "/dg-home")).toBe(true);
+		expect(expects.every((expect) => !expect.ok || expect.env?.DG_SERVICE_API === "1")).toBe(true);
+	});
+
+	it("holds feed rows whose duplicates, unread counts and prune results come from the Bun store", () => {
+		const rows = rowsOf("feed");
+
+		expect(rows.length).toBeGreaterThanOrEqual(5);
+		const results = rows.flatMap((row) => row.expect as { duplicates?: number; removed?: number }[]);
+		expect(results.some((step) => (step.duplicates ?? 0) > 0)).toBe(true);
+		expect(results.some((step) => (step.removed ?? 0) > 0)).toBe(true);
+	});
+
+	it("holds limiter rows that match the Bun limiter and refresh rows for 409, 429 and 502", () => {
+		for (const row of ofOp("refresh", "limiter")) {
+			expect(row.windowMs).toBe(REFRESH_WINDOW_MS);
+			const limiter = createRefreshLimiter();
+			const actual = (row.steps as { op: string; name: string; now: number }[]).map((step) => {
+				if (step.op === "release") {
+					limiter.release(step.name);
+					return { size: limiter.size() };
+				}
+				return { retryAfter: limiter.claim(step.name, step.now) ?? null, size: limiter.size() };
+			});
+			expect(actual).toEqual(row.expect as unknown[]);
+		}
+		const statuses = new Set(ofOp("refresh", "refresh").flatMap((row) => (row.expect as { status?: number }[]).map((result) => result.status)));
+		expect([...statuses]).toEqual(expect.arrayContaining([undefined, 409, 429, 502]));
 	});
 });

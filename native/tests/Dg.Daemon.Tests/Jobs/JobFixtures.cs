@@ -7,6 +7,7 @@ internal static class JobFixtures
     public static readonly string[] Folders =
     [
         "config", "declaration", "manifest", "sources", "setup-answers", "sanitize", "parse", "duration", "idle",
+        "backoff", "env-file", "launcher-env", "feed", "refresh",
     ];
 
     public static JsValue Load(string folder) => FixtureJson.Load("jobs", folder, "rows.json");

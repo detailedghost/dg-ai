@@ -197,3 +197,14 @@ public sealed record SealedExecRefused(string Error) : ICredentialsResult
 {
     public long Ticket { get; init; }
 }
+
+/// <summary>inspectCredentialGrant with the token read from the grant file of the prefix.</summary>
+public sealed record InspectGrantFile(string Prefix) : ICredentialsEffect
+{
+    public long Ticket { get; init; }
+}
+
+public sealed record GrantFileInspected(bool Row, bool Valid, bool TokenPresent) : ICredentialsResult
+{
+    public long Ticket { get; init; }
+}

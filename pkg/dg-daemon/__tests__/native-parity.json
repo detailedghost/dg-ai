@@ -7,6 +7,9 @@
 		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
+		"pkg/dg-daemon/__tests__/jobs/launcher-credential-env.spec.ts",
+		"pkg/dg-daemon/__tests__/jobs/scheduled-runner.spec.ts",
+		"pkg/dg-daemon/__tests__/jobs/tick.spec.ts",
 		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
 		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
 		"pkg/dg-daemon/__tests__/native/cli-native-replay.spec.ts",
@@ -16,9 +19,13 @@
 		"pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
 		"pkg/dg-daemon/__tests__/server/cli-recv-wake.spec.ts",
 		"pkg/dg-daemon/__tests__/server/credentials-frame.spec.ts",
+		"pkg/dg-daemon/__tests__/server/heap-leak.spec.ts",
 		"pkg/dg-daemon/__tests__/server/http-polish.spec.ts",
 		"pkg/dg-daemon/__tests__/server/inbox-relay.spec.ts",
+		"pkg/dg-daemon/__tests__/server/job-credentials-route.spec.ts",
+		"pkg/dg-daemon/__tests__/server/jobs-http.spec.ts",
 		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
+		"pkg/dg-daemon/__tests__/server/outside-service.spec.ts",
 		"pkg/dg-daemon/__tests__/server/proto-relay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/pw-ext-credential-read.spec.ts",
 		"pkg/dg-daemon/__tests__/server/pw-ext-credential.spec.ts",
@@ -26,12 +33,17 @@
 		"pkg/dg-daemon/__tests__/server/pw-ext-stop.spec.ts",
 		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
 		"pkg/dg-daemon/__tests__/server/secret-intake.spec.ts",
+		"pkg/dg-daemon/__tests__/server/service-api-refresh.spec.ts",
 		"pkg/dg-daemon/__tests__/server/service-api.spec.ts",
+		"pkg/dg-daemon/__tests__/server/service-autostart.spec.ts",
+		"pkg/dg-daemon/__tests__/server/service-shutdown.spec.ts",
+		"pkg/dg-daemon/__tests__/server/services-http.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-adopt.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-friendly-name.spec.ts",
 		"pkg/dg-daemon/__tests__/server/upgrade-origin-and-host.spec.ts",
+		"pkg/dg-daemon/__tests__/services/supervisor-state-dir.spec.ts",
 		"pkg/dg-daemon/__tests__/session/capability-set.spec.ts",
 		"pkg/dg-daemon/__tests__/session/frame-security.spec.ts",
 		"pkg/dg-daemon/__tests__/session/idle-ttl.spec.ts",
@@ -232,12 +244,6 @@
 			"reason": "needs a plugin source manifest"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/jobs/launcher-credential-env.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the job launcher and a bound credential"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/jobs/migrate-scheduled-rows.spec.ts",
 			"kind": "legacy-start",
 			"reason": "migrates legacy scheduled rows at start time"
@@ -251,18 +257,6 @@
 			"path": "pkg/dg-daemon/__tests__/jobs/scheduled-migration-boot.spec.ts",
 			"kind": "legacy-start",
 			"reason": "migrates legacy scheduled rows at boot"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/jobs/scheduled-runner.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the job runtime and its run results"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/jobs/tick.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the daemon job tick"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/native/cli-fixtures.spec.ts",
@@ -295,24 +289,6 @@
 			"reason": "drives createBrowserRelay and the frame handlers in process; each it maps to a C# test in native/relay-case-map.json"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/heap-leak.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "drives a job; reads the Bun heap"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/job-credentials-route.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the job credentials route"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/jobs-http.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the jobs routes"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/jobs-migrate-boot.spec.ts",
 			"kind": "legacy-start",
 			"reason": "migrates legacy job rows at boot"
@@ -322,12 +298,6 @@
 			"kind": "pending-slice",
 			"slice": 17,
 			"reason": "needs GET /overwatch and POST /overwatch/action; every other case passes on the native binary"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/outside-service.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the services runtime"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/overwatch-frames.spec.ts",
@@ -347,30 +317,6 @@
 			"reason": "drives the pw-ext relay hooks in process; each it maps to a C# test in native/relay-case-map.json"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/service-api-refresh.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the service API refresh"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/service-autostart.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs service autostart"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/service-shutdown.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs service shutdown"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/services-http.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the services routes"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/single-instance.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "drives the Bun stop-after-bind order and the port fallback in process; the one-shot of prestart.spec.ts and the C# Prestart tests cover the native order"
@@ -385,12 +331,6 @@
 			"path": "pkg/dg-daemon/__tests__/server/wsl-startup-refusal.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "its spawn cases skip off WSL, so no native process starts; WslGuardTests is the native proof"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/services/supervisor-state-dir.spec.ts",
-			"kind": "pending-slice",
-			"slice": 16,
-			"reason": "needs the services supervisor"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/store/scheduled-jobs-moved-columns.spec.ts",

@@ -264,9 +264,9 @@ public static partial class SocketsReducer
             linked = linked with { PwExtVerbs = handshake.PwExtVerbs };
         work.Update(linked);
         work.Raise(new ActivityNoted());
-        work.Send(id, SocketFrames.SessionList(handshake.SessionId, state.Sessions));
         if (record is { Kind: SocketKind.Ws, LocalPage: false, Origin: { } origin })
             work.Effects.Add(new PinOrigin(origin, id));
+        work.Send(id, SocketFrames.SessionList(handshake.SessionId, state.Sessions));
         return work.Done();
     }
 

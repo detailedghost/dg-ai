@@ -3,6 +3,7 @@ using Dg.Core.Credentials;
 using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Daemon.Config;
+using Dg.Daemon.Errors;
 using Dg.Daemon.State;
 
 namespace Dg.Daemon.Runtime;
@@ -17,6 +18,23 @@ public sealed class FactSources(DgPaths paths)
     public Secret? OwnerToken => Dg.Core.Daemon.OwnerToken.Read(paths) is { } token ? new Secret(token) : null;
 
     public string? PinnedOrigin => OriginPin.Get(paths.DaemonConfigPath);
+
+    public Dg.Core.Json.JsValue JobsConfig => ConfigStore.ReadTolerant(paths.DaemonConfigPath);
+
+    public (Dg.Core.Json.JsValue Config, bool Unreadable) JobsConfigStrict
+    {
+        get
+        {
+            try
+            {
+                return (ConfigStore.ReadStrict(paths.DaemonConfigPath), false);
+            }
+            catch (Exception ex) when (ex is DaemonCliException or IOException or UnauthorizedAccessException)
+            {
+                return (ConfigStore.ReadTolerant(paths.DaemonConfigPath), true);
+            }
+        }
+    }
 
     public RandomBlock NewRandomBlock()
     {

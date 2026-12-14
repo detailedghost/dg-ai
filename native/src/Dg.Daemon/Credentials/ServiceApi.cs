@@ -97,19 +97,23 @@ internal static class ServiceApi
             return turn.Done();
         }
         var op = operation.AsString();
-        if (op is not ("get" or "list"))
+        if (op is not ("get" or "list" or "refresh"))
         {
             turn.Respond(id, CredentialsReplies.Refuse(CredentialsReplies.NotAllowed, 403));
             return turn.Done();
         }
         foreach (var property in body.Properties)
         {
-            if (property.Key == "operation" || (op == "get" && property.Key == "name"))
+            if (property.Key == "operation" || (op != "list" && property.Key == "name") || (op == "refresh" && property.Key == "job"))
                 continue;
+            if (op == "refresh")
+                turn.Effects.Add(ServiceRefresh.Note(ForLog(body, "job"), ForLog(body, "name"), "400"));
             turn.Respond(id, CredentialsReplies.Refuse($"request body key \"{(IsKnown(property.Key) ? property.Key : "other")}\" is not supported", 400));
             return turn.Done();
         }
         var prefix = pending.Head.Header(CliWire.GrantPrefixHeader) ?? "";
+        if (op == "refresh")
+            return Refresh(turn, id, prefix, body);
         if (op == "list")
         {
             turn.Ask(ticket => new ServiceWait(ticket, id, ServiceStep.Read, prefix), ticket => new ListCredentials { Ticket = ticket });
@@ -130,6 +134,26 @@ internal static class ServiceApi
         }
         return turn.Done();
     }
+
+    private static ReduceResult Refresh(CredentialsTurn turn, long id, string prefix, JsValue body)
+    {
+        if (!body.TryGetProperty("name", out var name) || name is not { Kind: JsKind.String })
+        {
+            turn.Effects.Add(ServiceRefresh.Note(ForLog(body, "job"), "?", "400"));
+            turn.Respond(id, CredentialsReplies.Refuse("\"name\" must be a string", 400));
+        }
+        else if (!body.TryGetProperty("job", out var job) || job is not { Kind: JsKind.String })
+        {
+            turn.Effects.Add(ServiceRefresh.Note("?", name.AsString(), "400"));
+            turn.Respond(id, CredentialsReplies.Refuse("\"job\" must be a string", 400));
+        }
+        else
+            turn.Effects.Add(new Raise(new Jobs.ServiceRefreshRequested(id, prefix, name.AsString(), job.AsString())));
+        return turn.Done();
+    }
+
+    private static string ForLog(JsValue body, string key) =>
+        body.TryGetProperty(key, out var value) && value is { Kind: JsKind.String } ? value.AsString() : "?";
 
     private static bool IsKnown(string key)
     {

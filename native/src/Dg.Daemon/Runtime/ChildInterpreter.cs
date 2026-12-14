@@ -84,7 +84,7 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         _ = Task.Run(() => WatchAsync(start.Key, running, values, poster));
     }
 
-    private static string Resolve(ProcessStart start)
+    internal static string Resolve(ProcessStart start)
     {
         var program = start.Program;
         var resolved =

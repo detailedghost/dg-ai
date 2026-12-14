@@ -1,9 +1,12 @@
 using Dg.Daemon.Assets;
 using Dg.Daemon.Credentials;
+using Dg.Daemon.Dispatch;
 using Dg.Daemon.Http;
 using Dg.Daemon.Relay;
 using Dg.Daemon.Runtime;
+using Dg.Daemon.Jobs;
 using Dg.Daemon.Serve;
+using Dg.Daemon.Services;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Sockets;
 
@@ -32,6 +35,9 @@ public sealed record DaemonState
     public RelayState Relay { get; init; } = RelayState.Empty;
     public AssetState Assets { get; init; } = AssetState.Empty;
     public CredentialsState Credentials { get; init; } = CredentialsState.Empty;
+    public DispatchState Dispatch { get; init; } = DispatchState.Empty;
+    public JobsState Jobs { get; init; } = JobsState.Empty;
+    public ServicesState Services { get; init; } = ServicesState.Empty;
 
     public static DaemonState Start(DaemonIdentity identity) =>
         new()

@@ -27,6 +27,31 @@ public sealed class ProcessLauncherCaptureTests
     }
 
     [Fact]
+    public void Capture_StdoutPastItsCap_KillsTheGroupKeepsTheCapAndIsNotATimeout()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "needs a POSIX shell");
+
+        var result = ProcessLauncher.Capture(Sh("while :; do printf aaaaaaaaaaaaaaaa; done"), Generous, 1024, 1024);
+
+        Assert.True(result.Overflowed);
+        Assert.False(result.TimedOut);
+        Assert.Equal(1024, result.Stdout.Length);
+    }
+
+    [Fact]
+    public void Capture_StderrPastItsCap_KeepsTheCapAndLetsTheChildFinish()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "needs a POSIX shell");
+
+        var result = ProcessLauncher.Capture(Sh("head -c 5000 /dev/zero >&2; printf done"), Generous, 1024, 100);
+
+        Assert.False(result.Overflowed);
+        Assert.Equal(0, result.Status);
+        Assert.Equal(100, result.Stderr.Length);
+        Assert.Equal("done", Text(result.Stdout));
+    }
+
+    [Fact]
     public void Capture_ChildEchoesBinaryOutput_KeepsExactBytes()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "needs a POSIX shell");

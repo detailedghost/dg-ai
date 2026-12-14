@@ -21,11 +21,13 @@ public static class CredentialsReducer
                 or PwExtStoreRequested
                 or PwExtReadRequested
                 or ICredentialsResult
-                or ChildOutput
-                or ChildExited
                 or SocketClosed
                 or SendCompleted
-                or EffectFailed { Effect: ICredentialsEffect or StartChild };
+                or EffectFailed { Effect: ICredentialsEffect or StartChild }
+        || message is ChildOutput output && output.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal)
+        || message is ChildExited exited && exited.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal);
+
+    public const string ExecKeyPrefix = "credentials-exec:";
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
         message switch
@@ -252,6 +254,12 @@ public static class CredentialsReducer
             case UpgradeWait upgrade:
                 CliGrant.Resume(turn, upgrade, result);
                 break;
+            case JobCredentialsWait job:
+                JobCredentialsRoute.Resume(turn, job, result);
+                break;
+            case RefreshWait refresh:
+                ServiceRefresh.Resume(turn, refresh, result);
+                break;
         }
         return turn.Done();
     }
@@ -409,7 +417,7 @@ public static class CredentialsReducer
             environment[spec.Bindings[i].Env] = exec.Values[i].Reveal();
         var credentials = turn.State.Credentials;
         var ticket = credentials.NextTicket;
-        var key = $"credentials-exec:{ticket}";
+        var key = $"{ExecKeyPrefix}{ticket}";
         var pending = new PendingExec(exec.Request.RequestId, exec.SocketId, key)
         {
             CopyDir = copyDir,

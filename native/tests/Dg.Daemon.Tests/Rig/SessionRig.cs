@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Text;
 using System.Text.Json;
 using Dg.Core.Credentials;
+using Dg.Core.Json;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Store;
 
@@ -54,6 +55,10 @@ internal sealed class SessionRig : ITurnPorts
     public DateTimeOffset Now { get; set; } = TestStates.Epoch;
 
     public string? PinnedOrigin { get; set; }
+
+    public JsValue? JobsConfig { get; set; }
+
+    public bool JobsConfigUnreadable { get; set; }
 
     public Secret OwnerToken { get; set; } = new(OwnerValue);
 
@@ -124,6 +129,19 @@ internal sealed class SessionRig : ITurnPorts
         string? host = null
     )
     {
+        var id = BeginRequest(method, path, body, headers, owner, host);
+        return AnswerTo(id) ?? throw new InvalidOperationException($"no answer to {method} {path}");
+    }
+
+    public long BeginRequest(
+        string method,
+        string path,
+        string? body = null,
+        IReadOnlyDictionary<string, string>? headers = null,
+        bool owner = false,
+        string? host = null
+    )
+    {
         var id = ++_requestId;
         var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Host"] = host ?? Loopback };
         if (owner)
@@ -144,7 +162,7 @@ internal sealed class SessionRig : ITurnPorts
         Send(new HttpRequestReceived(id, head));
         if (_effects.OfType<ReadBody>().LastOrDefault(read => read.RequestId == id) is not null && AnswerTo(id) is null)
             Send(HttpBodyRead.Bytes(id, Encoding.UTF8.GetBytes(body ?? "")));
-        return AnswerTo(id) ?? throw new InvalidOperationException($"no answer to {method} {path}");
+        return id;
     }
 
     public DaemonResponse Post(string path, string body, bool owner = true, IReadOnlyDictionary<string, string>? headers = null) =>
@@ -223,7 +241,7 @@ internal sealed class SessionRig : ITurnPorts
 
     MessageFacts ITurnPorts.FactsFor(IDaemonMessage message)
     {
-        var facts = new MessageFacts(Now) { OwnerToken = OwnerToken, PinnedOrigin = PinnedOrigin, Random = Fixed ?? BlockFor(++_seed) };
+        var facts = new MessageFacts(Now) { OwnerToken = OwnerToken, PinnedOrigin = PinnedOrigin, JobsConfig = JobsConfig, JobsConfigUnreadable = JobsConfigUnreadable, Random = Fixed ?? BlockFor(++_seed) };
         _messages.Add(message);
         _facts.Add(facts);
         return facts;
@@ -247,6 +265,7 @@ internal sealed class SessionRig : ITurnPorts
             PruneMessages prune => new CountResult(prune, MessagesPruned),
             PruneAgentMessages prune => new CountResult(prune, AgentMessagesPruned),
             LoadSessions => new SessionsLoaded([]),
+            ReadJobSummaries read => new JobSummariesRead(read, []),
             ReadSubagentNames read => new SubagentNamesRead(read, null),
             IStoreEffect store => new StoreAcked(store),
             _ => null,

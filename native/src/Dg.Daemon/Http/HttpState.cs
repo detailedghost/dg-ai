@@ -11,6 +11,8 @@ public sealed record PendingStart(string Cwd, string Role, string? Workset, stri
 public sealed record PendingRequest(long RequestId, string Route, long Cap, DaemonRequest Head)
 {
     public PendingStart? Start { get; init; }
+
+    public string? CredentialPrefix { get; init; }
 }
 
 public sealed record PendingCliUpgrade(long RequestId, string SessionId, bool CanUpgrade);

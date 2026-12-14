@@ -1,40 +1,59 @@
 namespace Dg.Core.Process;
 
-public sealed record CaptureResult(int Status, bool TimedOut, ReadOnlyMemory<byte> Stdout, ReadOnlyMemory<byte> Stderr);
+public sealed record CaptureResult(int Status, bool TimedOut, ReadOnlyMemory<byte> Stdout, ReadOnlyMemory<byte> Stderr)
+{
+    /// <summary>True when stdout passed its cap and the group was killed for it.</summary>
+    public bool Overflowed { get; init; }
+}
 
 public static partial class ProcessLauncher
 {
     private static readonly TimeSpan PipeCloseGrace = TimeSpan.FromMilliseconds(500);
 
-    public static CaptureResult Capture(ProcessStart start, TimeSpan timeout)
+    public static CaptureResult Capture(ProcessStart start, TimeSpan timeout) => Capture(start, timeout, int.MaxValue, int.MaxValue);
+
+    /// <summary>Keeps at most the caps of each stream; stdout past its cap kills the group as a timeout does.</summary>
+    public static CaptureResult Capture(ProcessStart start, TimeSpan timeout, int stdoutCap, int stderrCap)
     {
         ArgumentNullException.ThrowIfNull(start);
         using var child = StartGroup(start);
-        using var stdout = new CaptureBuffer(child.Stdout);
-        using var stderr = new CaptureBuffer(child.Stderr);
+        using var budget = new CancellationTokenSource(timeout);
+        var overflow = new OverflowFlag();
+        using var stdout = new CaptureBuffer(child.Stdout, stdoutCap, () => overflow.Raise(budget));
+        using var stderr = new CaptureBuffer(child.Stderr, stderrCap, null);
         var timedOut = false;
         int status;
-        using (var budget = new CancellationTokenSource(timeout))
+        try
         {
+            status = child.WaitForExitAsync(budget.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            timedOut = !overflow.Raised;
             try
             {
-                status = child.WaitForExitAsync(budget.Token).GetAwaiter().GetResult();
+                KillTree(child.Pid, TimeSpan.Zero);
             }
-            catch (OperationCanceledException)
+            finally
             {
-                timedOut = true;
-                try
-                {
-                    KillTree(child.Pid, TimeSpan.Zero);
-                }
-                finally
-                {
-                    status = WaitAfterKill(child);
-                }
+                status = WaitAfterKill(child);
             }
         }
         Task.WaitAll([stdout.Pump, stderr.Pump], PipeCloseGrace);
-        return new CaptureResult(status, timedOut, stdout.Snapshot(), stderr.Snapshot());
+        return new CaptureResult(status, timedOut, stdout.Snapshot(), stderr.Snapshot()) { Overflowed = overflow.Raised };
+    }
+
+    private sealed class OverflowFlag
+    {
+        private int _raised;
+
+        public bool Raised => Volatile.Read(ref _raised) == 1;
+
+        public void Raise(CancellationTokenSource budget)
+        {
+            if (Interlocked.Exchange(ref _raised, 1) == 0)
+                budget.Cancel();
+        }
     }
 
     private static int WaitAfterKill(ChildProcess child)
@@ -55,10 +74,14 @@ public static partial class ProcessLauncher
         private readonly Lock _gate = new();
         private readonly MemoryStream _bytes = new();
         private readonly Stream _source;
+        private readonly int _cap;
+        private readonly Action? _exceeded;
 
-        public CaptureBuffer(Stream source)
+        public CaptureBuffer(Stream source, int cap, Action? exceeded)
         {
             _source = source;
+            _cap = cap;
+            _exceeded = exceeded;
             Pump = Task.Run(ReadAll);
         }
 
@@ -78,10 +101,18 @@ public static partial class ProcessLauncher
             try
             {
                 int read;
+                long total = 0;
                 while ((read = await _source.ReadAsync(chunk).ConfigureAwait(false)) > 0)
                 {
+                    var keep = (int)Math.Clamp(_cap - total, 0, read);
+                    total += read;
                     lock (_gate)
-                        _bytes.Write(chunk, 0, read);
+                        _bytes.Write(chunk, 0, keep);
+                    if (total > _cap && _exceeded is not null)
+                    {
+                        _exceeded();
+                        break;
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }

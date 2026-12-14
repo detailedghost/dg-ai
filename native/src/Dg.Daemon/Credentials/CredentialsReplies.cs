@@ -11,6 +11,8 @@ namespace Dg.Daemon.Credentials;
 internal static class CredentialsReplies
 {
     public const string NotAllowed = "Credential request not allowed for this caller.";
+    public const string JobsTableUnreadable = "could not read the jobs table; check the dg config";
+
     public const string StorageFailed = "Credential storage failed; check daemon health and encryption key access.";
     public const string ApprovalKeyRefused = "The plugin approval key never leaves the daemon; ask the daemon to sign or verify instead.";
     public const string SealedGet = "Credentials under pw/ are never returned; use dg credentials exec to run a command with them.";

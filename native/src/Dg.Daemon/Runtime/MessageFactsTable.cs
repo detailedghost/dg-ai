@@ -1,6 +1,9 @@
 using Dg.Core.Redact;
 using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
+using Dg.Daemon.Jobs;
+using Dg.Daemon.Serve;
+using Dg.Daemon.Services;
 using Dg.Daemon.Log;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Sockets;
@@ -23,7 +26,29 @@ public static class MessageFactsTable
                     OwnerToken = route.NeedsOwner ? sources?.OwnerToken : null,
                     PinnedOrigin = route.NeedsPinned ? sources?.PinnedOrigin : null,
                     Random = route.NeedsRandom ? sources?.NewRandomBlock() : null,
+                    JobsConfig = route.NeedsJobsConfig ? sources?.JobsConfig : null,
                 };
+                if (sources is not null && JobCredentialsRoute.Matches(received.Head.Path, out _))
+                {
+                    var (config, unreadable) = sources.JobsConfigStrict;
+                    facts = facts with { JobsConfig = config, JobsConfigUnreadable = unreadable };
+                }
+                break;
+            case Started
+                or SessionsChanged
+                or ActivityNoted
+                or TimerFired { Key: SessionsReducer.IdleKey }
+                or JobTick
+                or JobRunRequested
+                or JobSummariesRead
+                or ServiceStartRequested
+                or ServiceStopRequested
+                or ServicesAutostartRequested:
+                facts = facts with { JobsConfig = sources?.JobsConfig };
+                break;
+            case ServiceRefreshRequested when sources is not null:
+                var (strict, broken) = sources.JobsConfigStrict;
+                facts = facts with { JobsConfig = strict, JobsConfigUnreadable = broken };
                 break;
             case CredentialsRequested { Request.Operation: "intake" }:
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin, Random = sources?.NewRandomBlock() };

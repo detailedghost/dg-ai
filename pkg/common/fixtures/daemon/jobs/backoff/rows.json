@@ -1,0 +1,70 @@
+{
+	"rows": [
+		{
+			"name": "failures-0",
+			"op": "backoff",
+			"failures": 0,
+			"expect": 500
+		},
+		{
+			"name": "failures-1",
+			"op": "backoff",
+			"failures": 1,
+			"expect": 1000
+		},
+		{
+			"name": "failures-2",
+			"op": "backoff",
+			"failures": 2,
+			"expect": 2000
+		},
+		{
+			"name": "failures-3",
+			"op": "backoff",
+			"failures": 3,
+			"expect": 4000
+		},
+		{
+			"name": "failures-4",
+			"op": "backoff",
+			"failures": 4,
+			"expect": 8000
+		},
+		{
+			"name": "failures-5",
+			"op": "backoff",
+			"failures": 5,
+			"expect": 16000
+		},
+		{
+			"name": "failures-6",
+			"op": "backoff",
+			"failures": 6,
+			"expect": 32000
+		},
+		{
+			"name": "failures-7",
+			"op": "backoff",
+			"failures": 7,
+			"expect": 60000
+		},
+		{
+			"name": "failures-8",
+			"op": "backoff",
+			"failures": 8,
+			"expect": 60000
+		},
+		{
+			"name": "failures-9",
+			"op": "backoff",
+			"failures": 9,
+			"expect": 60000
+		},
+		{
+			"name": "failures-10",
+			"op": "backoff",
+			"failures": 10,
+			"expect": 60000
+		}
+	]
+}

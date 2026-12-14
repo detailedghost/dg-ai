@@ -31,9 +31,13 @@ internal static partial class RegularFileRead
     private const ushort ModeTypeMask = 0xF000;
     private const ushort ModeRegular = 0x8000;
 
-    public static FileReadOutcome TryRead(string path, long maxBytes, out byte[] bytes)
+    public static FileReadOutcome TryRead(string path, long maxBytes, out byte[] bytes) => TryRead(path, maxBytes, out bytes, out _);
+
+    /// <param name="mode">The st_mode of the open handle; 0 on Windows.</param>
+    public static FileReadOutcome TryRead(string path, long maxBytes, out byte[] bytes, out int mode)
     {
         bytes = [];
+        mode = 0;
         if (OperatingSystem.IsWindows())
             return TryReadWindows(path, maxBytes, out bytes);
         var handle = Open(path, OperatingSystem.IsMacOS() ? MacNonBlock | MacCloExec : LinuxNonBlock | LinuxCloExec);
@@ -45,8 +49,9 @@ internal static partial class RegularFileRead
         }
         using (handle)
         {
-            var (mode, size) = Fstat(handle);
-            if ((mode & ModeTypeMask) != ModeRegular)
+            var (stMode, size) = Fstat(handle);
+            mode = stMode;
+            if ((stMode & ModeTypeMask) != ModeRegular)
                 return FileReadOutcome.NotRegular;
             if (size > maxBytes)
                 return FileReadOutcome.TooLarge;

@@ -21,4 +21,10 @@ namespace Dg.Daemon.Http;
 [JsonSerializable(typeof(ServiceApiOk<CredentialRecordBody>))]
 [JsonSerializable(typeof(ServiceApiError))]
 [JsonSerializable(typeof(SecretNameBody))]
+[JsonSerializable(typeof(JobCredentialsStatusBody))]
+[JsonSerializable(typeof(JobCredentialsOkBody))]
+[JsonSerializable(typeof(JobCredentialsDeletedBody))]
+[JsonSerializable(typeof(JobGrantPathBody))]
+[JsonSerializable(typeof(ServiceApiOk<RefreshedValueBody>))]
+[JsonSerializable(typeof(RefreshErrorBody))]
 internal sealed partial class HttpJsonContext : JsonSerializerContext;

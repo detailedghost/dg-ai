@@ -85,6 +85,7 @@ public sealed partial class StoreInterpreter : IEffectInterpreter, IDisposable
             ReadSubagentNames read => new SubagentNamesRead(read, ReadSubagents(read.SessionId)),
             Relay.InboxStoreCall call => Inbox(call),
             CloseStores => Close(),
+            IStoreEffect store when RunJobs(store) is { } result => result,
             _ => throw new InvalidOperationException($"the store interpreter does not run {effect.GetType().Name}"),
         };
 
