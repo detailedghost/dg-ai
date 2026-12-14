@@ -1,3 +1,4 @@
+using Dg.Daemon.Assets;
 using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
 using Dg.Daemon.Relay;
@@ -14,6 +15,7 @@ public static class RootReducer
             new("Sessions", SessionsReducer.Handles, SessionsReducer.Reduce),
             new("Sockets", SocketsReducer.Handles, SocketsReducer.Reduce),
             new("Relay", RelayReducer.Handles, RelayReducer.Reduce),
+            new("Assets", AssetReducer.Handles, AssetReducer.Reduce),
             new("Serve", ServeReducer.Handles, ServeReducer.Reduce),
             new("Http", HttpReducer.Handles, HttpReducer.Reduce),
             new("Credentials", CredentialsReducer.Handles, CredentialsReducer.Reduce),

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using Dg.Daemon.Log;
 
@@ -81,7 +83,7 @@ public sealed class SocketHostFaultTests : IDisposable
     {
         public async ValueTask<DaemonResponse> HandleAsync(DaemonRequest request, CancellationToken ct)
         {
-            var read = await request.BodySource!.ReadAsync(cap, ct);
+            var read = await request.BodySource!.ReadAsync(cap, 0, ct);
             return read.TooLarge ? HttpAnswers.PayloadTooLarge : DaemonResponse.Text(200, $"read {read.Bytes.Length}");
         }
 
@@ -107,6 +109,150 @@ public sealed class SocketHostFaultTests : IDisposable
 
         Assert.StartsWith(status, reply, StringComparison.Ordinal);
         Assert.EndsWith(body, reply, StringComparison.Ordinal);
+    }
+
+    private sealed class HeadroomHandler(int headroom) : IDaemonHandler
+    {
+        public async ValueTask<DaemonResponse> HandleAsync(DaemonRequest request, CancellationToken ct)
+        {
+            var read = await request.BodySource!.ReadAsync(long.MaxValue / 2, headroom, ct);
+            var exact = MemoryMarshal.TryGetArray(read.Bytes, out var segment) && segment.Offset == 0 && segment.Array!.Length == read.Bytes.Length;
+            var span = read.Bytes.Span;
+            var zeroed = !span[..headroom].ContainsAnyExcept((byte)0);
+            var body = !span[headroom..].ContainsAnyExcept((byte)'x');
+            return DaemonResponse.Text(200, $"length {read.Bytes.Length} exact {exact} zeroed {zeroed} body {body}");
+        }
+
+        public ValueTask OnSocketAsync(DaemonRequest request, IDaemonSocket socket, CancellationToken ct) => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task BodySource_ReadWithHeadroom_FillsOneExactArrayAfterTheZeroedHeadroom()
+    {
+        const int headroom = 28;
+        const int size = 300 * 1024;
+        var port = ServeHarness.FreePort();
+        await using var host = new SocketHost(NewLogger());
+        using var stop = new CancellationTokenSource();
+        host.Bind(port);
+        var serving = host.ServeAsync(new HeadroomHandler(headroom), stop.Token);
+
+        var reply = await RawPostAsync(port, new string('x', size));
+        await stop.CancelAsync();
+        await serving.WaitAsync(Limit, TestContext.Current.CancellationToken);
+
+        Assert.EndsWith($"length {headroom + size} exact True zeroed True body True", reply, StringComparison.Ordinal);
+    }
+
+    private sealed class BodyBufferHandler(long cap, int headroom) : IDaemonHandler
+    {
+        public async ValueTask<DaemonResponse> HandleAsync(DaemonRequest request, CancellationToken ct)
+        {
+            var read = await request.BodySource!.ReadAsync(cap, headroom, ct);
+            if (read.TooLarge)
+                return HttpAnswers.PayloadTooLarge;
+            var span = read.Bytes.Span;
+            var head = Convert.ToHexString(SHA256.HashData(span[..headroom]));
+            var body = Convert.ToHexString(SHA256.HashData(span[headroom..]));
+            return DaemonResponse.Text(200, $"{read.Bytes.Length} {head} {body}");
+        }
+
+        public ValueTask OnSocketAsync(DaemonRequest request, IDaemonSocket socket, CancellationToken ct) => ValueTask.CompletedTask;
+    }
+
+    private static byte[] Patterned(int size)
+    {
+        var bytes = new byte[size];
+        for (var i = 0; i < size; i++)
+            bytes[i] = (byte)((i * 31) + 7);
+        return bytes;
+    }
+
+    private async Task<(int Status, string Text)> PostBytesAsync(IDaemonHandler handler, byte[] body)
+    {
+        var port = ServeHarness.FreePort();
+        await using var host = new SocketHost(NewLogger());
+        using var stop = new CancellationTokenSource();
+        host.Bind(port);
+        var serving = host.ServeAsync(handler, stop.Token);
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = Limit };
+
+        using var response = await http.PostAsync($"http://127.0.0.1:{port}/x", new ByteArrayContent(body), TestContext.Current.CancellationToken);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        await stop.CancelAsync();
+        await serving.WaitAsync(Limit, TestContext.Current.CancellationToken);
+        return ((int)response.StatusCode, text);
+    }
+
+    [Fact]
+    public async Task BodySource_ReadWithHeadroomOnAMebibyteBody_PlacesTheBodyAtTheHeadroomOffsetAndLeavesTheHeadroomUntouched()
+    {
+        const int headroom = 28;
+        var body = Patterned(1024 * 1024);
+
+        var (status, text) = await PostBytesAsync(new BodyBufferHandler(body.Length, headroom), body);
+
+        Assert.Equal(200, status);
+        Assert.Equal($"{headroom + body.Length} {Convert.ToHexString(SHA256.HashData(new byte[headroom]))} {Convert.ToHexString(SHA256.HashData(body))}", text);
+    }
+
+    [Fact]
+    public async Task BodySource_ReadWithNoHeadroomOnAMebibyteBody_ReturnsTheBodyAlone()
+    {
+        var body = Patterned(1024 * 1024);
+
+        var (status, text) = await PostBytesAsync(new BodyBufferHandler(body.Length, 0), body);
+
+        Assert.Equal(200, status);
+        Assert.Equal($"{body.Length} {Convert.ToHexString(SHA256.HashData([]))} {Convert.ToHexString(SHA256.HashData(body))}", text);
+    }
+
+    [Fact]
+    public async Task BodySource_ReadWithHeadroomOverTheCap_AnswersOver()
+    {
+        var body = Patterned(1024 * 1024);
+
+        var (status, _) = await PostBytesAsync(new BodyBufferHandler(body.Length - 1, 28), body);
+
+        Assert.Equal(413, status);
+    }
+
+    private sealed class RouteTextCapHandler(long cap) : IDaemonHandler
+    {
+        public const string Text = "refused: body over the route cap";
+
+        public async ValueTask<DaemonResponse> HandleAsync(DaemonRequest request, CancellationToken ct)
+        {
+            var read = await request.BodySource!.ReadAsync(cap, 0, ct);
+            return read.TooLarge ? DaemonResponse.Text(413, Text) : DaemonResponse.Text(200, $"read {read.Bytes.Length}");
+        }
+
+        public ValueTask OnSocketAsync(DaemonRequest request, IDaemonSocket socket, CancellationToken ct) => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task BodySource_AFullBodyOverTheAssetCap_GetsTheRouteAnswerIntactAfterTheDrain()
+    {
+        var cap = RepoPaths.ChatLimit("CHAT_MAX_ASSET_BYTES");
+        var logger = NewLogger();
+        var port = ServeHarness.FreePort();
+        await using var host = new SocketHost(logger);
+        using var stop = new CancellationTokenSource();
+        host.Bind(port);
+        var serving = host.ServeAsync(new RouteTextCapHandler(cap), stop.Token);
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = Limit };
+
+        using var response = await http.PostAsync(
+            $"http://127.0.0.1:{port}/x",
+            new ByteArrayContent(new byte[cap + 1]),
+            TestContext.Current.CancellationToken
+        );
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        await stop.CancelAsync();
+        await serving.WaitAsync(Limit, TestContext.Current.CancellationToken);
+
+        Assert.Equal(413, (int)response.StatusCode);
+        Assert.Equal(RouteTextCapHandler.Text, text);
     }
 
     [Fact]

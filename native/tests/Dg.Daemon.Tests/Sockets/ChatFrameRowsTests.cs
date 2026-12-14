@@ -1,6 +1,7 @@
 using Dg.Daemon.Wire;
 using System.Text;
 using System.Text.Json.Nodes;
+using Dg.Daemon.Assets;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Store;
 
@@ -208,18 +209,47 @@ public sealed class ChatFrameRowsTests
         Assert.Equal("config-set is accepted only on the extension socket", rig.Sent(page).Last().GetProperty("error").GetString());
     }
 
-    [Theory]
-    [InlineData("config-get")]
-    [InlineData("config-set")]
-    public void ConfigFrame_ForTheAssetDirectoryKey_StillAnswersUnknownConfigKeyUntilTheAssetsSlice(string type)
+    [Fact]
+    public void ConfigGet_ForTheAssetDirectoryKey_ReadsTheSettingThroughAnEffect()
     {
         using var rig = new SocketRig();
         var session = rig.Rig.StartSession();
         var extension = rig.OpenExtension(session);
 
-        rig.Frame(extension, SocketRig.Chat(type, session, new JsonObject { ["key"] = "assetDirectory", ["value"] = "/tmp/assets" }));
+        rig.Frame(extension, SocketRig.Chat("config-get", session, new JsonObject { ["key"] = "assetDirectory" }));
 
-        Assert.Equal("unknown config key \"assetDirectory\"", rig.Sent(extension).Last().GetProperty("error").GetString());
+        Assert.Equal(new ReadAssetDirectory(extension, session.SessionId), rig.Rig.Effects.OfType<ReadAssetDirectory>().Single());
+    }
+
+    [Fact]
+    public void ConfigSet_ForTheAssetDirectoryKey_WritesTheSettingThroughAnEffect()
+    {
+        using var rig = new SocketRig();
+        var session = rig.Rig.StartSession();
+        var extension = rig.OpenExtension(session);
+
+        rig.Frame(extension, SocketRig.Chat("config-set", session, new JsonObject { ["key"] = "assetDirectory", ["value"] = "/tmp/assets" }));
+
+        Assert.Equal(new SetAssetDirectory(extension, session.SessionId, "/tmp/assets"), rig.Rig.Effects.OfType<SetAssetDirectory>().Single());
+    }
+
+    public static TheoryData<JsonNode> EmptyOrNonString() => [JsonValue.Create(""), JsonValue.Create(7)];
+
+    [Theory]
+    [MemberData(nameof(EmptyOrNonString))]
+    public void ConfigSet_ForTheAssetDirectoryKey_WithAnEmptyOrNonStringValue_AnswersTheBunError(JsonNode value)
+    {
+        using var rig = new SocketRig();
+        var session = rig.Rig.StartSession();
+        var extension = rig.OpenExtension(session);
+
+        rig.Frame(
+            extension,
+            SocketRig.Chat("config-set", session, new JsonObject { ["key"] = "assetDirectory", ["value"] = value.DeepClone() })
+        );
+
+        Assert.Equal("assetDirectory value must be a non-empty string", rig.Sent(extension).Last().GetProperty("error").GetString());
+        Assert.Empty(rig.Rig.Effects.OfType<SetAssetDirectory>());
     }
 
     [Fact]

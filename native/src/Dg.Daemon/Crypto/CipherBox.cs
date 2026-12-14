@@ -56,6 +56,15 @@ public sealed class CipherBox : IDisposable
         return new Envelope(ciphertext, nonce, tag);
     }
 
+    public void SealInPlace(Span<byte> data, Span<byte> nonce, Span<byte> tag, ReadOnlySpan<byte> aad)
+    {
+        _random.Fill(nonce[..NonceBytes]);
+        _gcm.Encrypt(nonce[..NonceBytes], data, data, tag[..TagBytes], aad);
+    }
+
+    public void OpenInPlace(Span<byte> data, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> tag, ReadOnlySpan<byte> aad) =>
+        Open(data, nonce, tag, aad, data);
+
     public byte[] Decrypt(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> tag, ReadOnlySpan<byte> aad)
     {
         var plaintext = new byte[ciphertext.Length];

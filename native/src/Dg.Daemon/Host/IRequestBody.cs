@@ -9,5 +9,6 @@ public readonly record struct BodyRead(ReadOnlyMemory<byte> Bytes, bool TooLarge
 
 public interface IRequestBody
 {
-    ValueTask<BodyRead> ReadAsync(long cap, CancellationToken ct);
+    /// <summary>Reads the body into one array after <paramref name="headroom"/> zero bytes; a headroom above 0 sizes the array exactly when the length is declared.</summary>
+    ValueTask<BodyRead> ReadAsync(long cap, int headroom, CancellationToken ct);
 }

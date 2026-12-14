@@ -1,0 +1,81 @@
+{
+	"asset-store.spec.ts": {
+		"ChatStore asset row write-path > insertAsset + getAsset round-trips filename/contentType/byteLength, scoped to the session, state active": "AssetStoreTests.InsertAsset_ThenGetAsset_RoundTripsTheRowInStateActive",
+		"ChatStore asset row write-path > scopes getAsset to the requesting session — another session's own id lookup finds nothing, not a cross-session leak": "AssetStoreTests.GetAsset_UnderAnotherSession_FindsNothing",
+		"ChatStore asset row write-path > pruneSessionAssets marks only the target session's active rows deleted, leaving other sessions untouched": "AssetStoreTests.PruneSessionAssets_MarksOnlyThatSessionsActiveRowsDeleted",
+		"ChatStore asset row write-path > rejects an asset row exceeding CHAT_MAX_ASSET_BYTES, inserting no row at all": "AssetStoreTests.InsertAsset_OverTheCap_ThrowsAndInsertsNoRow",
+		"ChatStore asset row write-path > keeps the display filename out of the db file and its -wal sidecar — encrypted at rest, like every other field": "AssetStagingTests.Upload_KeepsThePlaintextAndFilenameOutOfTheDatabase",
+		"ChatStore asset row write-path > encryptAssetBytes/decryptAssetBytes round-trips arbitrary bytes for the same session+id": "AssetStoreTests.SealThenOpen_ForTheSameSessionAndId_RoundTripsTheBytes",
+		"ChatStore asset row write-path > refuses to decrypt an asset written before the AAD format-version bump — loudly, not as silently-corrupt base64 text": "AssetStoreTests.OpenAssetFile_SealedUnderFormatVersionOne_FailsAuthentication",
+		"ChatStore asset row write-path > binds asset bytes to their own sessionId+id — decrypting under a different id fails loudly rather than returning wrong bytes": "AssetStoreTests.OpenAssetFile_UnderAnotherAssetId_FailsAuthentication",
+		"ChatStore asset row write-path > constrains assets.state to the two known values, so an unexpected one cannot be stored at all": "AssetStoreTests.AssetsTable_RefusesAStateOutsideActiveAndDeleted",
+		"ChatStore asset row write-path > coerces an unrecognized pre-v3 state to deleted while migrating, rather than carrying a servable unknown forward": "none: schema steps below v16 run only in the Bun one-shot; the native daemon opens v16 and never migrates",
+		"ChatStore asset row write-path > uses a DIFFERENT AAD domain for filenames than for bytes — a filename's own envelope cannot decrypt as bytes": "AssetStoreTests.FilenameEnvelope_DoesNotOpenAsAssetBytes"
+	},
+	"content-type.spec.ts": {
+		"resolveAssetContentType > recognizes SVG's content type but refuses to serve it inline": "AssetNamesTests.ContentTypeOf_Svg_IsKnownButAttachmentOnly",
+		"resolveAssetContentType > recognizes HTML's content type but refuses to serve it inline": "AssetNamesTests.ContentTypeOf_Html_IsKnownButAttachmentOnly",
+		"resolveAssetContentType > falls back to a generic download type for an unrecognized extension": "AssetNamesTests.ContentTypeOf_UnknownExtension_FallsBackToTheGenericDownloadType",
+		"resolveAssetContentType > falls back to the generic download type for a filename with no extension at all": "AssetNamesTests.ContentTypeOf_NoExtension_FallsBackToTheGenericDownloadType",
+		"assetContentDisposition > is a bare inline for a safe raster type": "AssetNamesTests.Disposition_OfASafeRasterType_IsABareInline",
+		"assetContentDisposition > carries an RFC 6266 filename* rather than percent-mangling filename=": "AssetNamesTests.Disposition_OfANonAsciiName_CarriesTheRfc5987ValueBesideAnAsciiFallback",
+		"assetContentDisposition > percent-encodes the quote and backslash a naive filename= would let escape the quoted string": "AssetNamesTests.Disposition_OfAQuoteAndABackslash_ReplacesThemInTheQuotedNameAndEscapesThemInTheValue",
+		"assetContentDisposition > never emits an empty quoted filename for a blank stored name": "AssetNamesTests.Disposition_OfABlankName_FallsBackToAsset"
+	},
+	"safe-path.spec.ts": {
+		"assertFlatSegment > accepts the flat uuid-shaped segment registerAsset actually writes": "AssetNamesTests.IsFlatSegment_OfTheUuidThatRegisterWrites_IsTrue",
+		"resolveAssetFilePath > resolves a legitimate file that lives directly under the session directory": "AssetFilesTests.Resolve_OfAStagedFile_ReturnsItsPath",
+		"resolveAssetFilePath > refuses a stored name that is itself a symlink out of the session directory": "AssetFilesTests.Resolve_OfASymlinkLeaf_IsUnsafe",
+		"resolveAssetFilePath > refuses a stored name embedding a traversal segment, even though the id is server-controlled": "AssetFilesTests.Resolve_WithATraversalInTheStoredName_IsUnsafe",
+		"resolveAssetFilePath > refuses a traversal segment in the SESSION id too, not only in the stored name": "AssetFilesTests.Resolve_WithATraversalInTheSessionId_IsUnsafe",
+		"resolveAssetFilePath > refuses when the session directory itself is a symlink out of the assets root": "AssetFilesTests.Resolve_ThroughASymlinkedSessionDirectory_IsUnsafe",
+		"resolveAssetFilePath > refuses a session directory symlinked to a SIBLING inside the same root, which realpath containment alone would allow": "AssetFilesTests.Resolve_ThroughASessionDirectoryLinkedToASibling_IsUnsafe",
+		"resolveAssetFilePath > refuses when the assets ROOT is a symlink — the hole a session-directory-only walk left open": "AssetFilesTests.Resolve_UnderASymlinkedRoot_IsUnsafe",
+		"resolveAssetFilePath > refuses a relative assets root outright rather than resolving it against cwd": "AssetFilesTests.Resolve_UnderARelativeRoot_IsUnsafe",
+		"resolveAssetFilePath > refuses a stored name that is a directory rather than a regular file": "AssetFilesTests.Resolve_OfADirectoryLeaf_IsUnsafe",
+		"resolveAssetFilePath > refuses a FIFO planted at the staged path — a synchronous open on one never returns": "AssetFilesTests.Resolve_OfAFifoLeaf_IsUnsafeWithoutOpeningIt",
+		"resolveAssetFilePath > reports a never-staged name as MISSING, distinct from a containment refusal": "AssetFilesTests.Resolve_OfANeverStagedName_IsMissing",
+		"openAssetFile > resolves and opens in one step, handing back the staged bytes": "AssetFilesTests.OpenRead_OfAResolvedFile_ReadsTheStagedBytes",
+		"openAssetFile > refuses rather than opening through a symlink at the staged path": "AssetFilesTests.OpenRead_OfASymlink_IsUnsafe"
+	},
+	"cleanup-hook.spec.ts": {
+		"setAssetCleanupHook > routes to the most recent install, and stops routing once that install is disposed": "none: the settable hook of utils/asset-cleanup.ts is not ported; SessionClosed fans out to the Assets reducer instead",
+		"installAssetLifecycle > swallows a cleanup failure so registry.close() still reaches its broadcast and revocation": "AssetInterpreterTests.PruneSessionAssets_WhenTheDirectoryCannotBeRemoved_LogsTheBunTextAndReturnsNoFailure",
+		"the asset root is only ever deleted inside when the daemon owns it > refuses to sweep through a symlinked root, leaving the link's target untouched": "AssetInterpreterTests.SweepStagedAssets_ThroughASymlinkedRoot_LeavesTheLinkTargetUntouched",
+		"the asset root is only ever deleted inside when the daemon owns it > prunes rows even when the root is unusable, so no row outlives bytes it can never reach": "AssetInterpreterTests.PruneSessionAssets_WhenTheRootIsAFile_StillMarksTheRowsDeleted"
+	},
+	"register-and-serve.spec.ts": {
+		"readAssetSourceFile > refuses an oversized source on the fd's own size, before reading it into memory": "none: readAssetSourceFile is the Bun CLI upload client in pkg/common, not daemon code",
+		"readAssetSourceFile > refuses a source that is not a regular file at all": "none: readAssetSourceFile is the Bun CLI upload client in pkg/common, not daemon code",
+		"registerAsset + resolveAssetForServing > refuses to stage through a symlinked SESSION directory planted before the first write": "AssetStagingTests.Upload_ThroughASymlinkedSessionDirectory_Answers500AndWritesNothingThroughTheLink",
+		"registerAsset + resolveAssetForServing > still stages normally when the session directory is a real directory": "AssetStagingTests.Upload_StagesTheEnvelopeAsIvTagCiphertextWithMode0600",
+		"registerAsset + resolveAssetForServing > round-trips staged bytes: retrievable with the valid session capability, byte-identical": "AssetInterpreterTests.StoreThenServe_RoundTripsTheBytesAndTheFilename",
+		"registerAsset + resolveAssetForServing > stages the envelope as <12-byte iv><16-byte tag><ciphertext>, in that ORDER": "AssetVectorTests.SealAssetBytes_WithTheBunIv_WritesTheSameStagedFileBytes",
+		"registerAsset + resolveAssetForServing > types the response from the ROW's filename, never the contentType the caller declared": "AssetRoutesTests.Upload_IgnoresAMisleadingClientContentType",
+		"registerAsset + resolveAssetForServing > refuses a request with no valid capability — status unauthorized": "AssetRoutesTests.Get_EveryServeResult_GivesTheBunStatusAndText",
+		"registerAsset + resolveAssetForServing > distinguishes unknown-id from wrong-token from a session CLOSE that pruned the row": "AssetRoutesTests.Get_AfterTheSessionClosed_AnswersPrunedBeforeSessionClosed",
+		"registerAsset + resolveAssetForServing > removes the closed session's staged directory while leaving the assets root and its siblings alone": "AssetStagingTests.SessionClose_RemovesTheSessionAssetDirectoryAndLeavesTheRootAndItsSiblings",
+		"registerAsset + resolveAssetForServing > answers a CLOSED session whose rows were never pruned distinguishably from a bad token": "AssetRoutesTests.Get_AClosedSessionWhoseRowIsStillActive_AnswersSessionClosed",
+		"registerAsset + resolveAssetForServing > rejects registering bytes over CHAT_MAX_ASSET_BYTES, leaving no row and no on-disk file behind": "AssetInterpreterTests.StoreAsset_OverTheCap_LeavesNoRowAndNoFile",
+		"registerAsset + resolveAssetForServing > refuses an oversized staged file on the SIZE of its fd, before reading or decrypting a byte": "AssetRoutesTests.Get_EveryServeResult_GivesTheBunStatusAndText",
+		"registerAsset + resolveAssetForServing > admits an envelope at the full ceiling — a legitimate max-size asset is encrypted from its raw bytes, with no base64 inflation": "AssetRoutesTests.Upload_OfTwentyFiveMebibytes_RoundTripsAndStoresIvTagCiphertextWithoutBufferingTwice",
+		"registerAsset + resolveAssetForServing > reports a row whose staged bytes are gone as missing, not as a containment refusal": "AssetRoutesTests.Get_EveryServeResult_GivesTheBunStatusAndText",
+		"registerAsset + resolveAssetForServing > reports a tampered envelope as corrupt, distinct from both missing and unsafe": "AssetRoutesTests.Get_EveryServeResult_GivesTheBunStatusAndText",
+		"registerAsset + resolveAssetForServing > refuses to write through a symlink pre-planted at the staging path — no-follow, not a bare writeFile": "AssetFilesTests.Stage_OverASymlinkPlantedAtTheStagingPath_IsRefusedAndWritesNothingThroughIt",
+		"registerAsset + resolveAssetForServing > refuses to serve an asset whose on-disk file was swapped for a symlink after registration — status unsafe-path": "AssetStagingTests.Get_OfASymlinkLeaf_IsRefusedAsUnsafe"
+	},
+	"asset-upload.spec.ts": {
+		"POST /assets > accepts a valid upload and a subsequent GET returns the exact bytes with a filename-derived content type": "AssetRoutesTests.UploadThenGet_ReturnsTheSameBytesAndTheTypeOfTheFilename",
+		"POST /assets > derives the content type from the filename server-side, ignoring a misleading client Content-Type": "AssetRoutesTests.Upload_IgnoresAMisleadingClientContentType",
+		"POST /assets > answers 401 with no session headers, with a fabricated token, and with a valid token paired with the wrong session": "AssetRoutesTests.Upload_WithAWrongToken_Answers401AndStoresNothing",
+		"POST /assets > answers 400 for a browser Origin": "AssetRoutesTests.Upload_FromABrowserOrigin_Answers400BeforeAnyCredentialCheck",
+		"POST /assets > answers 400 for a non-loopback Host": "ReservedRoutesTests.ReservedPath_WithAForeignHost_IsRefusedByTheHostGuardBeforeAnything",
+		"POST /assets > answers 400 for a missing X-Dg-Filename header": "AssetRoutesTests.Upload_WithNoFilenameHeader_Answers400Required",
+		"POST /assets > answers 400 for a filename containing a path separator": "AssetRoutesTests.Upload_OfANonPlainName_Answers400PlainBasename",
+		"POST /assets > answers 413 for a body over CHAT_MAX_ASSET_BYTES": "AssetRoutesTests.Upload_OverTheCap_Answers413WithTheBunText",
+		"POST /assets > answers 413 over the wire for an oversized body that declares its length": "AssetRoutesTests.Upload_OverTheCap_Answers413WithTheBunText",
+		"POST /assets > answers 413 over the wire for an oversized body that never declares its length": "AssetRoutesTests.Upload_OfAChunkedBodyOverTheCap_Answers413WithTheBunText",
+		"POST /assets > reassembles a streamed body of undeclared length byte for byte": "AssetRoutesTests.Upload_OfAChunkedBody_ReassemblesItByteForByte",
+		"POST /assets > keeps the uploaded plaintext out of daemon.db and its -wal sidecar": "AssetStagingTests.Upload_KeepsThePlaintextAndFilenameOutOfTheDatabase"
+	}
+}

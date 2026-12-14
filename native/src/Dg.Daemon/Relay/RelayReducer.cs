@@ -444,7 +444,7 @@ public static class RelayReducer
                 return;
             }
             if (feature == RelayFeatureId.PwExt && cli is { Verb: "upload", AssetId: { Length: > 0 } assetId })
-                turn.Effects.Add(new DeleteStagedAsset(sessionId, assetId));
+                turn.Effects.Add(new DeleteStagedAsset(sessionId, assetId, turn.Facts.Now));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

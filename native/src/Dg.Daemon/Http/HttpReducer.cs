@@ -1,5 +1,6 @@
 using Dg.Core.Credentials;
 using Dg.Core.Json;
+using Dg.Daemon.Assets;
 using Dg.Daemon.Credentials;
 using Dg.Daemon.Host;
 using Dg.Daemon.Pages;
@@ -66,6 +67,9 @@ public static class HttpReducer
             RouteId.SecretIntakeGet => SecretIntake.Get(state, requestId, head, facts),
             RouteId.SecretIntakePost => SecretIntake.Head(state, requestId, head, facts),
             RouteId.ServiceApi => ServiceApi.Head(state, requestId, head, facts),
+            RouteId.AssetUpload => AssetRoutes.Post(state, requestId, head, route),
+            RouteId.AssetGet => AssetRoutes.Get(state, requestId, head),
+            RouteId.AssetDelete => AssetRoutes.Delete(state, requestId, head, facts),
             _ when route.BodyCap is { } cap => AwaitBody(state, requestId, route, head, cap),
             RouteId.Status => Answer(state, requestId, HttpBodies.Status(state.Identity, facts, state.Sessions.ActiveCount)),
             RouteId.Page => Answer(state, requestId, LocalPages.Answer(head.Path, state.Identity.Port) ?? HttpAnswers.NotFound),
@@ -82,10 +86,10 @@ public static class HttpReducer
     private static ReduceResult Answer(DaemonState state, long requestId, DaemonResponse response) =>
         new(state, [new Respond(requestId, response)]);
 
-    private static ReduceResult AwaitBody(DaemonState state, long requestId, HttpRoute route, DaemonRequest head, long cap) =>
+    internal static ReduceResult AwaitBody(DaemonState state, long requestId, HttpRoute route, DaemonRequest head, long cap, int headroom = 0) =>
         new(
             state with { Http = state.Http.With(new PendingRequest(requestId, route.Id.ToString(), cap, head)) },
-            [new ReadBody(requestId, cap)]
+            [new ReadBody(requestId, cap, headroom)]
         );
 
     private static ReduceResult RouteStart(DaemonState state, long requestId, DaemonRequest head, MessageFacts facts, HttpRoute route)
@@ -257,7 +261,7 @@ public static class HttpReducer
             : new ReduceResult(state with { Http = http }, [new Respond(upgrade.RequestId, DaemonResponse.InternalError)]);
     }
 
-    private static string? CliSessionOf(SessionsState sessions, DaemonRequest head) =>
+    internal static string? CliSessionOf(SessionsState sessions, DaemonRequest head) =>
         head.Header(CliWire.SessionIdHeader) is { Length: > 0 } sessionId
         && head.SessionToken is { } token
         && token.Reveal().Length > 0
@@ -291,6 +295,8 @@ public static class HttpReducer
             return SecretIntake.Body(open, pending, read, facts);
         if (pending.Route == nameof(RouteId.ServiceApi))
             return ServiceApi.Body(open, pending, read, facts);
+        if (pending.Route == nameof(RouteId.AssetUpload))
+            return AssetRoutes.Body(open, pending, read, facts);
         if (read.TooLarge)
             return Answer(open, read.RequestId, HttpAnswers.PayloadTooLarge);
         return pending.Route switch

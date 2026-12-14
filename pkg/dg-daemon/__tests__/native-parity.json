@@ -1,5 +1,9 @@
 {
 	"native": [
+		"pkg/dg-daemon/__tests__/assets/asset-cleanup.spec.ts",
+		"pkg/dg-daemon/__tests__/assets/asset-http.spec.ts",
+		"pkg/dg-daemon/__tests__/assets/asset-upload.spec.ts",
+		"pkg/dg-daemon/__tests__/assets/config-directory.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
@@ -12,6 +16,7 @@
 		"pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
 		"pkg/dg-daemon/__tests__/server/cli-recv-wake.spec.ts",
 		"pkg/dg-daemon/__tests__/server/credentials-frame.spec.ts",
+		"pkg/dg-daemon/__tests__/server/http-polish.spec.ts",
 		"pkg/dg-daemon/__tests__/server/inbox-relay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
 		"pkg/dg-daemon/__tests__/server/proto-relay.spec.ts",
@@ -36,30 +41,6 @@
 		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
 	],
 	"bunOnly": [
-		{
-			"path": "pkg/dg-daemon/__tests__/assets/asset-cleanup.spec.ts",
-			"kind": "pending-slice",
-			"slice": 14,
-			"reason": "needs staged assets and session-close cleanup"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/assets/asset-http.spec.ts",
-			"kind": "pending-slice",
-			"slice": 14,
-			"reason": "needs the /assets routes"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/assets/asset-upload.spec.ts",
-			"kind": "pending-slice",
-			"slice": 14,
-			"reason": "needs POST /assets"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/assets/config-directory.spec.ts",
-			"kind": "pending-slice",
-			"slice": 14,
-			"reason": "needs the asset directory config frames"
-		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-add-config.spec.ts",
 			"kind": "pending-slice",
@@ -320,12 +301,6 @@
 			"reason": "drives a job; reads the Bun heap"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/http-polish.spec.ts",
-			"kind": "pending-slice",
-			"slice": 14,
-			"reason": "needs every chat route of the table, assets included"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/job-credentials-route.spec.ts",
 			"kind": "pending-slice",
 			"slice": 16,
@@ -345,8 +320,8 @@
 		{
 			"path": "pkg/dg-daemon/__tests__/server/local-pages.spec.ts",
 			"kind": "pending-slice",
-			"slice": 14,
-			"reason": "needs the page shells, inbox, /ws and the asset directory config"
+			"slice": 17,
+			"reason": "needs GET /overwatch and POST /overwatch/action; every other case passes on the native binary"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/outside-service.spec.ts",

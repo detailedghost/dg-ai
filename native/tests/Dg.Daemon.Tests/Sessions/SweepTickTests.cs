@@ -1,3 +1,4 @@
+using Dg.Daemon.Assets;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Store;
 
@@ -92,7 +93,7 @@ public sealed class SweepTickTests
         Assert.All(
             rig.Effects,
             effect => Assert.True(
-                effect is ArchiveSession or RemoveSessionToken or Raise or WriteLog or WalPageCount or MaintainArchive or PruneAgentMessages or PruneMessages or StartTimer or CancelTimer,
+                effect is ArchiveSession or RemoveSessionToken or Raise or WriteLog or WalPageCount or MaintainArchive or PruneAgentMessages or PruneMessages or StartTimer or CancelTimer or PruneSessionAssets,
                 effect.GetType().Name
             )
         );

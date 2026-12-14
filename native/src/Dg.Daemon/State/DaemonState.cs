@@ -1,3 +1,4 @@
+using Dg.Daemon.Assets;
 using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
 using Dg.Daemon.Relay;
@@ -29,6 +30,7 @@ public sealed record DaemonState
     public SessionsState Sessions { get; init; } = SessionsState.Empty;
     public SocketsState Sockets { get; init; } = SocketsState.Empty;
     public RelayState Relay { get; init; } = RelayState.Empty;
+    public AssetState Assets { get; init; } = AssetState.Empty;
     public CredentialsState Credentials { get; init; } = CredentialsState.Empty;
 
     public static DaemonState Start(DaemonIdentity identity) =>

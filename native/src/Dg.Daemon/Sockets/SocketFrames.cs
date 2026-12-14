@@ -78,6 +78,21 @@ internal static class SocketFrames
             WireJsonContext.Default.ConfigResultFrame
         );
 
+    public static byte[] ConfigValue(string sessionId, string key, string value)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        new JsJsonWriter(buffer).String(value);
+        return JsonSerializer.SerializeToUtf8Bytes(
+            new ConfigResultFrame
+            {
+                SessionId = sessionId,
+                Key = key,
+                Value = JsJson.Parse(buffer.WrittenSpan),
+            },
+            WireJsonContext.Default.ConfigResultFrame
+        );
+    }
+
     public static byte[] SessionList(string sessionId, SessionsState sessions)
     {
         var active = sessions.List();

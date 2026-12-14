@@ -19,11 +19,13 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
     private const int Backlog = 32;
     private const int MaxConnections = 64;
     private const int MaxDrainBytes = 64 * 1024;
+    private const long MaxBodyDrainBytes = MaxBodyBytes + MaxDrainBytes;
     private const int InitialBodyBytes = 64 * 1024;
     private const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static readonly byte[] HeadEnd = "\r\n\r\n"u8.ToArray();
     private static readonly TimeSpan ReadDeadline = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan DrainDeadline = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan BodyDrainDeadline = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan AcceptRetryDelay = TimeSpan.FromMilliseconds(50);
 
     public static TimeSpan WebSocketIdleTimeout { get; } = TimeSpan.FromSeconds(120);
@@ -135,16 +137,18 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
             if (read.Value.Failure is { } failure)
             {
                 await WriteAsync(stream, failure, ct).ConfigureAwait(false);
-                await DrainAsync(client, stream).ConfigureAwait(false);
+                await DrainAsync(client, stream, MaxDrainBytes, DrainDeadline).ConfigureAwait(false);
                 return;
             }
             var request = read.Value.Request!;
             var response = await RespondAsync(handler, request, ct).ConfigureAwait(false);
+            if (request.BodySource is ChunkedBody { Malformed: true })
+                response = ChunkedBody.Refusal;
             if (!response.UpgradeToWebSocket)
             {
                 await WriteAsync(stream, response, ct).ConfigureAwait(false);
-                if (request.BodySource is StreamBody { Taken: false })
-                    await DrainAsync(client, stream).ConfigureAwait(false);
+                if (DrainOf(request.BodySource) is { Bytes: > 0 } drain)
+                    await DrainAsync(client, stream, drain.Bytes, drain.Budget).ConfigureAwait(false);
                 return;
             }
             await UpgradeAsync(stream, handler, request, ct).ConfigureAwait(false);
@@ -158,16 +162,25 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
 
     private void Note(string text) => logger?.Warn(text);
 
-    private static async Task DrainAsync(Socket client, Stream stream)
+    private static (long Bytes, TimeSpan Budget) DrainOf(IRequestBody? body) =>
+        body switch
+        {
+            StreamBody { Taken: false } unread => (Math.Min(unread.Unread, MaxBodyDrainBytes), BodyDrainDeadline),
+            ChunkedBody { Malformed: true } => (MaxDrainBytes, DrainDeadline),
+            ChunkedBody { Complete: false } => (MaxBodyDrainBytes, BodyDrainDeadline),
+            _ => (0, TimeSpan.Zero),
+        };
+
+    private static async Task DrainAsync(Socket client, Stream stream, long limit, TimeSpan budget)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(4096);
         try
         {
             client.Shutdown(SocketShutdown.Send);
-            using var deadline = new CancellationTokenSource(DrainDeadline);
-            var total = 0;
+            using var deadline = new CancellationTokenSource(budget);
+            long total = 0;
             int read;
-            while (total < MaxDrainBytes && (read = await stream.ReadAsync(buffer, deadline.Token).ConfigureAwait(false)) > 0)
+            while (total < limit && (read = await stream.ReadAsync(buffer, deadline.Token).ConfigureAwait(false)) > 0)
                 total += read;
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { }
@@ -182,6 +195,10 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
         try
         {
             return await handler.HandleAsync(request, ct).ConfigureAwait(false);
+        }
+        catch (Exception) when (request.BodySource is ChunkedBody { Malformed: true })
+        {
+            return ChunkedBody.Refusal;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -247,43 +264,50 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
 
     private static ReadResult WithBody(DaemonRequest head, Stream stream, ReadOnlyMemory<byte> already)
     {
-        if (head.Header("Transfer-Encoding") is not null)
-            return new ReadResult(null, DaemonResponse.Text(400, "chunked bodies are not supported"));
+        var declared = head.Header("Content-Length");
+        if (head.Header("Transfer-Encoding") is { } coding)
+        {
+            if (declared is not null)
+                return new ReadResult(null, DaemonResponse.Text(400, "content-length with transfer-encoding"));
+            if (!string.Equals(coding, "chunked", StringComparison.OrdinalIgnoreCase))
+                return new ReadResult(null, DaemonResponse.Text(400, "unsupported transfer-encoding"));
+            return new ReadResult(head with { BodySource = new ChunkedBody(stream, already.ToArray(), ReadDeadline) }, null);
+        }
         long length = 0;
-        if (
-            head.Header("Content-Length") is { } raw
-            && !long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out length)
-        )
+        if (declared is not null && !long.TryParse(declared, NumberStyles.None, CultureInfo.InvariantCulture, out length))
             return new ReadResult(null, DaemonResponse.Text(400, "bad content-length"));
-        if (length > MaxBodyBytes)
-            return new ReadResult(null, DaemonResponse.Empty(413));
         if (length == 0)
             return new ReadResult(head, null);
         var buffered = already.Span[..(int)Math.Min(already.Length, length)].ToArray();
-        return new ReadResult(head with { BodySource = new StreamBody(stream, buffered, (int)length) }, null);
+        return new ReadResult(head with { BodySource = new StreamBody(stream, buffered, length) }, null);
     }
 
-    private sealed class StreamBody(Stream stream, byte[] buffered, int length) : IRequestBody
+    private sealed class StreamBody(Stream stream, byte[] buffered, long length) : IRequestBody
     {
         private int _taken;
 
         public bool Taken => Volatile.Read(ref _taken) != 0;
 
-        public async ValueTask<BodyRead> ReadAsync(long cap, CancellationToken ct)
+        public long Unread => length - buffered.Length;
+
+        public async ValueTask<BodyRead> ReadAsync(long cap, int headroom, CancellationToken ct)
         {
-            if (length > cap)
+            if (length > cap || length > Array.MaxLength - headroom)
                 return BodyRead.Over;
             if (Interlocked.Exchange(ref _taken, 1) != 0)
                 throw new InvalidOperationException("the request body was read already");
-            var body = new byte[Math.Min(length, Math.Max(buffered.Length, InitialBodyBytes))];
-            buffered.CopyTo(body, 0);
-            var filled = buffered.Length;
+            var body = headroom > 0
+                ? new byte[headroom + length]
+                : new byte[(int)Math.Min(length, Math.Max(buffered.Length, InitialBodyBytes))];
+            buffered.CopyTo(body, headroom);
+            var end = headroom + length;
+            var filled = headroom + buffered.Length;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
             deadline.CancelAfter(ReadDeadline);
-            while (filled < length)
+            while (filled < end)
             {
                 if (filled == body.Length)
-                    Array.Resize(ref body, (int)Math.Min(length, body.Length * 2L));
+                    Array.Resize(ref body, (int)Math.Min(end, body.Length * 2L));
                 var read = await stream.ReadAsync(body.AsMemory(filled), deadline.Token).ConfigureAwait(false);
                 if (read == 0)
                     throw new EndOfStreamException();

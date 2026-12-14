@@ -715,55 +715,6 @@
 						"key": "nope",
 						"error": "unknown config key \"nope\""
 					}
-				},
-				{
-					"op": "send",
-					"socket": "E",
-					"frame": {
-						"type": "config-get",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"token": "@@token:A@@",
-						"key": "assetDirectory"
-					},
-					"pendingSlice": 14
-				},
-				{
-					"op": "expect",
-					"socket": "E",
-					"pendingSlice": 14,
-					"frame": {
-						"type": "config-result",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"key": "assetDirectory",
-						"error": "unknown config key \"assetDirectory\""
-					}
-				},
-				{
-					"op": "send",
-					"socket": "E",
-					"frame": {
-						"type": "config-set",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"token": "@@token:A@@",
-						"key": "assetDirectory",
-						"value": "@@cwd@@"
-					},
-					"pendingSlice": 14
-				},
-				{
-					"op": "expect",
-					"socket": "E",
-					"pendingSlice": 14,
-					"frame": {
-						"type": "config-result",
-						"sessionId": "@@id:A@@",
-						"protocolVersion": 1,
-						"key": "assetDirectory",
-						"error": "unknown config key \"assetDirectory\""
-					}
 				}
 			]
 		},

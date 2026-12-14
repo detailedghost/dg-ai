@@ -1,7 +1,7 @@
+using Dg.Daemon.Assets;
 using Dg.Daemon.Gate;
 using Dg.Daemon.Http;
 using Dg.Daemon.Log;
-using Dg.Daemon.Relay;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Sockets;
@@ -27,6 +27,11 @@ public sealed record InterpreterContext(
     public string? ExecutablePath { get; init; }
 
     public CredentialsInterpreter? Credentials { get; init; }
+
+    public string AssetsDir { get; init; } = "";
+
+    /// <summary>False when the pid file named another port before this start, so the start sweep is skipped.</summary>
+    public bool OwnsAssetRoot { get; init; } = true;
 }
 
 public static class InterpreterRegistry
@@ -45,6 +50,6 @@ public static class InterpreterRegistry
             new ExecutableLookupInterpreter(context.ExecutablePath),
             .. context.Credentials is { } credentials ? [credentials] : Array.Empty<IEffectInterpreter>(),
             new ChildInterpreter(),
-            new DeleteStagedAssetInterpreter(),
+            new AssetInterpreter(context.Store, context.Logger, context.ConfigPath ?? "", context.AssetsDir, context.OwnsAssetRoot),
         ];
 }

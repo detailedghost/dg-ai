@@ -17,14 +17,38 @@ public sealed class SocketHostTests(ServeHarness serve) : IClassFixture<ServeHar
     }
 
     [Fact]
-    public async Task Request_ChunkedBody_Returns400()
+    public async Task Request_ChunkedBodyForARouteThatReadsNone_IsAnsweredByTheRoute()
     {
-        var request = $"POST /x HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
+        var request = $"POST /x HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n";
+
+        var reply = await serve.RawExchangeAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("HTTP/1.1 404", reply);
+    }
+
+    [Fact]
+    public async Task Request_ContentLengthWithChunked_Returns400()
+    {
+        var request = $"POST /x HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
 
         var reply = await serve.RawExchangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.StartsWith("HTTP/1.1 400", reply);
-        Assert.EndsWith("chunked bodies are not supported", reply);
+        Assert.EndsWith("content-length with transfer-encoding", reply);
+    }
+
+    [Theory]
+    [InlineData("gzip")]
+    [InlineData("gzip, chunked")]
+    [InlineData("chunked, chunked")]
+    public async Task Request_TransferEncodingOtherThanChunked_Returns400(string coding)
+    {
+        var request = $"POST /x HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nTransfer-Encoding: {coding}\r\n\r\n0\r\n\r\n";
+
+        var reply = await serve.RawExchangeAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("HTTP/1.1 400", reply);
+        Assert.EndsWith("unsupported transfer-encoding", reply);
     }
 
     [Fact]
@@ -48,13 +72,13 @@ public sealed class SocketHostTests(ServeHarness serve) : IClassFixture<ServeHar
     }
 
     [Fact]
-    public async Task Request_ContentLengthAboveLimit_Returns413()
+    public async Task Request_ContentLengthAboveLimit_IsLeftToTheRoute()
     {
         var request = $"POST /x HTTP/1.1\r\nHost: {serve.LoopbackAuthority}\r\nContent-Length: {RepoPaths.ChatLimit("CHAT_MAX_ASSET_BYTES") + 1}\r\n\r\n";
 
         var reply = await serve.RawExchangeAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.StartsWith("HTTP/1.1 413", reply);
+        Assert.StartsWith("HTTP/1.1 404", reply);
     }
 
     [Fact]

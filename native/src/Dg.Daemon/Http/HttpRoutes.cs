@@ -19,6 +19,9 @@ public enum RouteId
     SecretIntakeGet,
     SecretIntakePost,
     ServiceApi,
+    AssetUpload,
+    AssetGet,
+    AssetDelete,
     Reserved,
 }
 
@@ -61,6 +64,9 @@ public static class HttpRoutes
             new(RouteId.SessionsLocal, "GET", SessionConnect.SessionsLocalPath, NeedsOwner: true),
             new(RouteId.WsUpgrade, null, ChatFormat.WsPath, NeedsPinned: true),
             new(RouteId.CliUpgrade, null, ChatFormat.CliPath),
+            new(RouteId.AssetUpload, "POST", ChatFormat.AssetsPath, BodyCap: ChatFormat.MaxAssetBytes),
+            new(RouteId.AssetGet, "GET", ChatFormat.AssetsPath, Prefix: true),
+            new(RouteId.AssetDelete, "DELETE", ChatFormat.AssetsPath, Prefix: true),
             new(RouteId.Reserved, null, ChatFormat.AssetsPath),
             new(RouteId.Reserved, null, ChatFormat.AssetsPath, Prefix: true),
             new(RouteId.Reserved, null, "/overwatch"),

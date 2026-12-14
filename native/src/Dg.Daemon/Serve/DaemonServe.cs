@@ -194,6 +194,8 @@ public static class DaemonServe
                 ConfigPath = paths.DaemonConfigPath,
                 ExecutablePath = options.Env.GetValueOrDefault("PATH"),
                 Credentials = credentials,
+                AssetsDir = paths.AssetsDir,
+                OwnsAssetRoot = PidFile.Read(paths.PidPath) is not { } prior || prior.Port == identity.Port,
             }
         );
         var initial = DaemonState.Start(identity) with

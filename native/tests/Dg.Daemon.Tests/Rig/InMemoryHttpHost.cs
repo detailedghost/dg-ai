@@ -62,8 +62,16 @@ public sealed class InMemoryHttpHost : IHttpHost
 
     private sealed class MemoryBody(ReadOnlyMemory<byte> bytes) : IRequestBody
     {
-        public ValueTask<BodyRead> ReadAsync(long cap, CancellationToken ct) =>
-            ValueTask.FromResult(bytes.Length > cap ? BodyRead.Over : new BodyRead(bytes, false));
+        public ValueTask<BodyRead> ReadAsync(long cap, int headroom, CancellationToken ct)
+        {
+            if (bytes.Length > cap)
+                return ValueTask.FromResult(BodyRead.Over);
+            if (headroom == 0)
+                return ValueTask.FromResult(new BodyRead(bytes, false));
+            var buffer = new byte[headroom + bytes.Length];
+            bytes.CopyTo(buffer.AsMemory(headroom));
+            return ValueTask.FromResult(new BodyRead(buffer, false));
+        }
     }
 
     public ValueTask DisposeAsync()

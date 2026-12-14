@@ -68,9 +68,9 @@ public sealed partial class RootReducerTests
     private static AreaReducer Skipped() => Area("skipped", _ => false, 1000, "never");
 
     [Fact]
-    public void Areas_ProductionList_IsSessionsThenSocketsThenRelayThenServeThenHttpInThatOrder()
+    public void Areas_ProductionList_IsSessionsThenSocketsThenRelayThenAssetsThenServeThenHttpInThatOrder()
     {
-        Assert.Equal(["Sessions", "Sockets", "Relay", "Serve", "Http", "Credentials"], RootReducer.Areas.Select(area => area.Name).ToList());
+        Assert.Equal(["Sessions", "Sockets", "Relay", "Assets", "Serve", "Http", "Credentials"], RootReducer.Areas.Select(area => area.Name).ToList());
     }
 
     [Fact]

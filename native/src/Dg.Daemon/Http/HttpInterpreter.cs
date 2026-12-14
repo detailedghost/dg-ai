@@ -26,7 +26,7 @@ public sealed class HttpInterpreter(HttpBridge bridge) : IEffectInterpreter
     {
         try
         {
-            var body = await bridge.ReadBodyAsync(read.RequestId, read.Cap, CancellationToken.None).ConfigureAwait(false);
+            var body = await bridge.ReadBodyAsync(read.RequestId, read.Cap, read.Headroom, CancellationToken.None).ConfigureAwait(false);
             poster.Post(
                 body switch
                 {

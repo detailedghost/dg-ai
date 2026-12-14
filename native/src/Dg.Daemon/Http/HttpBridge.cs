@@ -101,15 +101,17 @@ public sealed class HttpBridge(TimeProvider? time = null) : IDaemonHandler
     public bool Complete(long requestId, DaemonResponse response) =>
         _open.TryGetValue(requestId, out var exchange) && exchange.Answer.TrySetResult(response);
 
-    public ValueTask<BodyRead?> ReadBodyAsync(long requestId, long cap, CancellationToken ct)
+    public ValueTask<BodyRead?> ReadBodyAsync(long requestId, long cap, int headroom, CancellationToken ct)
     {
         if (!_open.TryGetValue(requestId, out var exchange))
             return ValueTask.FromResult<BodyRead?>(null);
-        return exchange.Body is null ? ValueTask.FromResult<BodyRead?>(BodyRead.Empty) : Read(exchange.Body, cap, ct);
+        if (exchange.Body is not null)
+            return Read(exchange.Body, cap, headroom, ct);
+        return ValueTask.FromResult<BodyRead?>(headroom > 0 ? new BodyRead(new byte[headroom], false) : BodyRead.Empty);
     }
 
-    private static async ValueTask<BodyRead?> Read(IRequestBody body, long cap, CancellationToken ct) =>
-        await body.ReadAsync(cap, ct).ConfigureAwait(false);
+    private static async ValueTask<BodyRead?> Read(IRequestBody body, long cap, int headroom, CancellationToken ct) =>
+        await body.ReadAsync(cap, headroom, ct).ConfigureAwait(false);
 
     public void Abort(long requestId)
     {

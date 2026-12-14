@@ -1,6 +1,7 @@
 using System.Text;
 using Dg.Core.Credentials;
 using Dg.Core.Json;
+using Dg.Daemon.Assets;
 using Dg.Daemon.Credentials;
 using Dg.Daemon.Http;
 using Dg.Daemon.Relay;
@@ -411,11 +412,23 @@ public static partial class SocketsReducer
     private static void Config(Work work, ConnectionRecord record, ValidatedFrame frame)
     {
         var key = frame.Member("key")!.AsString();
-        var error =
-            frame.Type == "config-set" && !Fanout.IsExtensionPeer(record, work.Facts.PinnedOrigin)
-                ? "config-set is accepted only on the extension socket"
-                : $"unknown config key \"{key}\"";
-        work.Send(record.SocketId, SocketFrames.ConfigError(frame.SessionId, key, error));
+        var isSet = frame.Type == "config-set";
+        var value = isSet && frame.Member("value") is { Kind: JsKind.String } text ? text.AsString() : "";
+        string? error = null;
+        if (isSet && !Fanout.IsExtensionPeer(record, work.Facts.PinnedOrigin))
+            error = "config-set is accepted only on the extension socket";
+        else if (key != AssetDirectory.ConfigKey)
+            error = $"unknown config key \"{key}\"";
+        else if (isSet && value.Length == 0)
+            error = $"{AssetDirectory.ConfigKey} value must be a non-empty string";
+        if (error is not null)
+            work.Send(record.SocketId, SocketFrames.ConfigError(frame.SessionId, key, error));
+        else
+            work.Effects.Add(
+                isSet
+                    ? new SetAssetDirectory(record.SocketId, frame.SessionId, value)
+                    : new ReadAssetDirectory(record.SocketId, frame.SessionId)
+            );
     }
 
     private static ReduceResult SubagentsRead(DaemonState state, SubagentNamesRead read) =>

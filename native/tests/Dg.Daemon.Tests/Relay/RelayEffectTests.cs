@@ -25,6 +25,9 @@ public sealed class RelayEffectTests
         var delete = Assert.Single(Deletes(rig));
         Assert.Equal(rig.SessionId, delete.SessionId);
         Assert.Equal(assetId, delete.AssetId);
+        Assert.Contains(rig.Rig.Facts, facts => facts.Now == delete.At);
+        Assert.Equal(rig.Rig.Now, delete.At);
+        Assert.NotEqual(DateTimeOffset.UtcNow.Date, delete.At.Date);
     }
 
     public static TheoryData<string> Outcomes() => ["ok", "error", "timeout", "canceled", "closed", "disconnected-extension", "disconnected-requester", "refused-no-peer", "refused-version"];

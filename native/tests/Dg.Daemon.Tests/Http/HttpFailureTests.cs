@@ -72,7 +72,7 @@ public sealed class HttpFailureTests : IDisposable
 
     private sealed class ScriptedBody(Func<long, BodyRead> read) : IRequestBody
     {
-        public ValueTask<BodyRead> ReadAsync(long cap, CancellationToken ct) => ValueTask.FromResult(read(cap));
+        public ValueTask<BodyRead> ReadAsync(long cap, int headroom, CancellationToken ct) => ValueTask.FromResult(read(cap));
     }
 
     private static DaemonRequest PostWith(IRequestBody? body) =>

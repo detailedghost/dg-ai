@@ -18,4 +18,4 @@ public sealed record HttpBodyRead(long RequestId, ReadOnlyMemory<byte> Body, boo
 
 public sealed record Respond(long RequestId, DaemonResponse Response) : IDaemonEffect;
 
-public sealed record ReadBody(long RequestId, long Cap) : IDaemonEffect;
+public sealed record ReadBody(long RequestId, long Cap, int Headroom = 0) : IDaemonEffect;

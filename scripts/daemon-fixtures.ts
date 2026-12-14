@@ -24,6 +24,7 @@ const AREAS: ReadonlyArray<{ name: string; load: () => Promise<FixtureArea> }> =
 	{ name: "cli", load: async () => (await import("./daemon-cli-fixtures")).cliArea },
 	{ name: "credentials", load: async () => (await import("./daemon-credentials-fixtures")).credentialsArea },
 	{ name: "relay", load: async () => (await import("./daemon-relay-fixtures")).relayArea },
+	{ name: "assets", load: async () => (await import("./daemon-assets-fixtures")).assetsArea },
 ];
 
 const owned = (name: string): boolean => name.endsWith(".json");

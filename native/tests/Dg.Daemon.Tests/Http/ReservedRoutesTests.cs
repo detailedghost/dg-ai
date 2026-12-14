@@ -13,9 +13,8 @@ public sealed class ReservedRoutesTests
     }
 
     [Theory]
-    [InlineData("POST", "/assets")]
-    [InlineData("GET", "/assets/abc")]
-    [InlineData("DELETE", "/assets/abc")]
+    [InlineData("GET", "/assets")]
+    [InlineData("PUT", "/assets/abc")]
     [InlineData("GET", "/overwatch")]
     [InlineData("POST", "/overwatch/action")]
     [InlineData("POST", "/service-api/credentials")]
