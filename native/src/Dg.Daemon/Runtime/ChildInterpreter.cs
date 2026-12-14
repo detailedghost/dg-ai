@@ -16,6 +16,7 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
     public const int OutputWindow = 8;
 
     private const int ChunkBytes = 64 * 1024;
+    private const string NotFound = "ENOENT";
 
     private static readonly UTF8Encoding Utf8 = new(false);
 
@@ -28,13 +29,16 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         ArgumentNullException.ThrowIfNull(poster);
         switch (effect)
         {
+            case StartChild { ReportsStartFailure: true } start:
+                return TryStart(start, poster);
             case StartChild start:
                 Start(start, poster);
                 return null;
             case KillChild kill:
                 if (_running.TryGetValue(kill.Key, out var killed))
                 {
-                    killed.Credits.Cancel();
+                    if (!kill.KeepsOutput)
+                        killed.Credits.Cancel();
                     Signal(killed.Process.Pid, TimeSpan.FromMilliseconds(kill.GraceMs));
                 }
                 return null;
@@ -60,6 +64,52 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         }
     }
 
+    private ChildStartFailed? TryStart(StartChild start, IMessagePoster poster)
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows() && MissingInterpreter(Resolve(start.Start)))
+                return new ChildStartFailed(start.Key, NotFound, $"spawn {start.Start.Program} ENOENT");
+            Start(start, poster);
+            return null;
+        }
+        catch (ProcessLaunchException ex) when (ex.Message.StartsWith("cannot find executable", StringComparison.Ordinal))
+        {
+            return new ChildStartFailed(start.Key, NotFound, ex.Message);
+        }
+        catch (Exception ex) when (ex is ProcessLaunchException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            var native = (ex as System.ComponentModel.Win32Exception ?? ex.InnerException as System.ComponentModel.Win32Exception)?.NativeErrorCode;
+            return new ChildStartFailed(start.Key, native == 2 ? NotFound : null, ex.Message);
+        }
+    }
+
+    /// <summary>True for a #! script whose interpreter file is missing, which execve answers with ENOENT.</summary>
+    private static bool MissingInterpreter(string program)
+    {
+        Span<byte> head = stackalloc byte[256];
+        int read;
+        try
+        {
+            using var file = File.OpenHandle(program, FileMode.Open, FileAccess.Read);
+            read = RandomAccess.Read(file, head, 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        if (read < 3 || head[0] != (byte)'#' || head[1] != (byte)'!')
+            return false;
+        var line = head[2..read];
+        var end = line.IndexOfAny((byte)'\n', (byte)'\r');
+        if (end >= 0)
+            line = line[..end];
+        line = line.TrimStart(" \t"u8);
+        var stop = line.IndexOfAny((byte)' ', (byte)'\t');
+        var interpreter = Utf8.GetString(stop < 0 ? line : line[..stop]);
+        return interpreter.Length > 0 && !File.Exists(interpreter);
+    }
+
     private void Start(StartChild start, IMessagePoster poster)
     {
         var child = ProcessLauncher.StartGroup(
@@ -81,7 +131,7 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         var values = new string[start.Values.Count];
         for (var i = 0; i < values.Length; i++)
             values[i] = start.Values[i].Reveal();
-        _ = Task.Run(() => WatchAsync(start.Key, running, values, poster));
+        _ = Task.Run(() => WatchAsync(start.Key, running, values, start.DrainGraceMs, poster));
     }
 
     internal static string Resolve(ProcessStart start)
@@ -95,18 +145,28 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         return Path.GetFullPath(resolved ?? throw new ProcessLaunchException($"cannot find executable {program}"));
     }
 
-    private async Task WatchAsync(string key, Running running, string[] values, IMessagePoster poster)
+    private async Task WatchAsync(string key, Running running, string[] values, int? drainGraceMs, IMessagePoster poster)
     {
         var child = running.Process;
         var exitCode = -1;
         try
         {
-            await Task.WhenAll(
-                    PumpAsync(child.Stdout, key, ChildStream.Stdout, values, running.Credits, poster),
-                    PumpAsync(child.Stderr, key, ChildStream.Stderr, values, running.Credits, poster)
-                )
-                .ConfigureAwait(false);
-            exitCode = await child.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            var output = Task.WhenAll(
+                PumpAsync(child.Stdout, key, ChildStream.Stdout, values, running.Credits, poster),
+                PumpAsync(child.Stderr, key, ChildStream.Stderr, values, running.Credits, poster)
+            );
+            if (drainGraceMs is { } grace)
+            {
+                exitCode = await child.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                poster.Post(new ChildWaited(key));
+                if (await Task.WhenAny(output, Task.Delay(grace)).ConfigureAwait(false) != output)
+                    running.Credits.Cancel();
+            }
+            else
+            {
+                await output.ConfigureAwait(false);
+                exitCode = await child.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -131,6 +191,7 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         var decoder = Utf8.GetDecoder();
         var bytes = new byte[ChunkBytes];
         var chars = new char[Utf8.GetMaxCharCount(ChunkBytes)];
+        var rawPending = 0;
         try
         {
             while (true)
@@ -138,18 +199,21 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
                 var read = await source.ReadAsync(bytes).ConfigureAwait(false);
                 if (read == 0)
                     break;
+                rawPending += read;
                 var count = decoder.GetChars(bytes, 0, read, chars, 0, flush: false);
                 await EmitAsync(scrubber.Push(new string(chars, 0, count))).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
         var tail = decoder.GetChars([], 0, 0, chars, 0, flush: true);
-        await EmitAsync(scrubber.Push(new string(chars, 0, tail)) + scrubber.Flush()).ConfigureAwait(false);
+        await EmitAsync(scrubber.Push(new string(chars, 0, tail)) + scrubber.Flush(), last: true).ConfigureAwait(false);
 
-        async ValueTask EmitAsync(string text)
+        async ValueTask EmitAsync(string text, bool last = false)
         {
-            if (text.Length > 0 && await credits.TakeAsync().ConfigureAwait(false))
-                poster.Post(new ChildOutput(key, stream, Utf8.GetBytes(text)));
+            if ((text.Length == 0 && !(last && rawPending > 0)) || !await credits.TakeAsync().ConfigureAwait(false))
+                return;
+            poster.Post(new ChildOutput(key, stream, Utf8.GetBytes(text)) { RawBytes = rawPending });
+            rawPending = 0;
         }
     }
 

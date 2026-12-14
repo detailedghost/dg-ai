@@ -1,0 +1,370 @@
+{
+	"source": "the Bun ChatStore with a fixed key, a fixed clock, the local zone of timeZone and injected nonces",
+	"name": "board-lifecycle",
+	"timeZone": "Asia/Tokyo",
+	"kek": "zlDNXtuzFanoGzs8KDCfpgDYiGxZ9zw5cA8m1Ppox04=",
+	"keyId": "4604e42496391221a41609a6efd53a96",
+	"dataKey": "n7s/tLka9ErrenCy8Dj+SffqTdM0OriTBQPCAKCiUpw=",
+	"wrappedDataKey": "KW9x8fRNVtcRtgCcVqMEgaNF5Z8p38pesoT4yLH4DVQbQMqLCT/IsG5nUZCqqfz46j1+jc8WxveYKGTj",
+	"keySource": "file",
+	"formatVersion": 1,
+	"openAt": "2026-03-14T09:00:00.000Z",
+	"claimLeaseMs": 30000,
+	"nonces": [
+		"HHdxVV7XVl58gLo7",
+		"hOvRNC/Pr5d37rRE",
+		"WvGlh3woi6kugF6M",
+		"I41mQDBtOsX0Oeib",
+		"BJhsCZh6aQMCpl+u",
+		"GwkEJJTTVn9nyUGl",
+		"gK+bmj1A+SOSwjf/",
+		"QNLrQZoEINAPWRkO",
+		"Tba8QuaWKlKjoKN8",
+		"ayHZJYGPRjWpyQq2",
+		"DVGHYKvEkRio/CuT",
+		"Sbvb6IIJOr21Yok7",
+		"MaQqUMElVNbu8DTj",
+		"lyV3MVIuiLLHlDPz",
+		"q/1slTvrXsFUkyUl",
+		"We7ZJMzbN1NxPdn9",
+		"RAm1ESF0/smQhwRX",
+		"pn+41iLCLhmvjXl/",
+		"NtzW7XuRgchLhLhU",
+		"HS0rFoODM/XaHBIK",
+		"aH7kASXdwOHe+o/8",
+		"9lgJjoYIvhTXnZII",
+		"LhKfAAws/aQ1ofxO",
+		"gJKCHpEOLlQ0YKWA"
+	],
+	"uuids": [],
+	"ops": [
+		{
+			"op": "upsertLane",
+			"at": "2026-03-14T09:00:00.000Z",
+			"lane": {
+				"chat": "print",
+				"task": "Prepare launch collateral",
+				"stage": "review",
+				"kind": "chat",
+				"next": "Approve copy",
+				"publisher": "print-agent"
+			}
+		},
+		{
+			"op": "upsertLane",
+			"at": "2026-03-14T09:00:01.000Z",
+			"lane": {
+				"chat": "web",
+				"stage": "ci",
+				"mr": "!12",
+				"eta": "Friday",
+				"url": "https://claude.ai/chat/web",
+				"kind": "background",
+				"publisher": "web-agent"
+			}
+		},
+		{
+			"op": "upsertLane",
+			"at": "2026-03-14T09:00:02.000Z",
+			"lane": {
+				"chat": "print",
+				"stage": "merge",
+				"clearNext": true,
+				"publisher": "print-agent"
+			}
+		},
+		{
+			"op": "getBoard",
+			"at": "2026-03-14T09:00:02.500Z"
+		},
+		{
+			"op": "addMerge",
+			"at": "2026-03-14T09:00:03.000Z",
+			"mr": "!298",
+			"title": "Launch checklist"
+		},
+		{
+			"op": "addMerge",
+			"at": "2026-03-14T09:00:04.000Z",
+			"mr": "!299",
+			"title": "Copy pass"
+		},
+		{
+			"op": "addMerge",
+			"at": "2026-03-14T09:00:04.500Z",
+			"mr": "!298",
+			"title": "Launch checklist, second pass"
+		},
+		{
+			"op": "setLaunch",
+			"at": "2026-03-14T09:00:05.000Z",
+			"goLive": "2026-10-24T14:00:00.000Z",
+			"goNoGo": "2026-10-17T14:00:00.000Z"
+		},
+		{
+			"op": "getBoard",
+			"at": "2026-03-14T09:00:05.500Z"
+		},
+		{
+			"op": "removeLane",
+			"at": "2026-03-14T09:00:06.000Z",
+			"chat": "web"
+		},
+		{
+			"op": "removeLane",
+			"at": "2026-03-14T09:00:06.500Z",
+			"chat": "ghost"
+		},
+		{
+			"op": "addMerge",
+			"at": "2026-03-14T16:00:00.000Z",
+			"mr": "!300",
+			"title": "After local midnight"
+		},
+		{
+			"op": "setLaunch",
+			"at": "2026-03-14T16:00:01.000Z",
+			"goLive": "2026-10-25T14:00:00.000Z"
+		},
+		{
+			"op": "getBoard",
+			"at": "2026-03-14T16:00:02.000Z"
+		}
+	],
+	"results": [
+		null,
+		null,
+		null,
+		{
+			"lanes": [
+				{
+					"chat": "print",
+					"task": "Prepare launch collateral",
+					"stage": "merge",
+					"kind": "chat",
+					"publisher": "print-agent",
+					"updatedAt": "2026-03-14T09:00:02.000Z"
+				},
+				{
+					"chat": "web",
+					"task": "web",
+					"stage": "ci",
+					"mr": "!12",
+					"eta": "Friday",
+					"url": "https://claude.ai/chat/web",
+					"kind": "background",
+					"publisher": "web-agent",
+					"updatedAt": "2026-03-14T09:00:01.000Z"
+				}
+			],
+			"merges": []
+		},
+		null,
+		null,
+		null,
+		null,
+		{
+			"goLive": "2026-10-24T14:00:00.000Z",
+			"goNoGo": "2026-10-17T14:00:00.000Z",
+			"lanes": [
+				{
+					"chat": "print",
+					"task": "Prepare launch collateral",
+					"stage": "merge",
+					"kind": "chat",
+					"publisher": "print-agent",
+					"updatedAt": "2026-03-14T09:00:02.000Z"
+				},
+				{
+					"chat": "web",
+					"task": "web",
+					"stage": "ci",
+					"mr": "!12",
+					"eta": "Friday",
+					"url": "https://claude.ai/chat/web",
+					"kind": "background",
+					"publisher": "web-agent",
+					"updatedAt": "2026-03-14T09:00:01.000Z"
+				}
+			],
+			"merges": [
+				{
+					"mr": "!298",
+					"title": "Launch checklist, second pass",
+					"at": "2026-03-14T09:00:04.500Z"
+				},
+				{
+					"mr": "!299",
+					"title": "Copy pass",
+					"at": "2026-03-14T09:00:04.000Z"
+				}
+			]
+		},
+		true,
+		false,
+		null,
+		null,
+		{
+			"goLive": "2026-10-25T14:00:00.000Z",
+			"lanes": [
+				{
+					"chat": "print",
+					"task": "Prepare launch collateral",
+					"stage": "merge",
+					"kind": "chat",
+					"publisher": "print-agent",
+					"updatedAt": "2026-03-14T09:00:02.000Z"
+				}
+			],
+			"merges": [
+				{
+					"mr": "!300",
+					"title": "After local midnight",
+					"at": "2026-03-14T16:00:00.000Z"
+				}
+			]
+		}
+	],
+	"tables": {
+		"sessions": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "__overwatch__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "__scheduler__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				}
+			]
+		},
+		"overwatch_lanes": {
+			"orderBy": "chat_key",
+			"rows": [
+				{
+					"chat_key": "bbd79c8aa11485b2694c38648201b6f2250045101eb25a4ea034359132bdb616",
+					"chat_ciphertext": {
+						"blob": "Sm7uzeA="
+					},
+					"chat_iv": {
+						"blob": "DVGHYKvEkRio/CuT"
+					},
+					"chat_tag": {
+						"blob": "dCLBncLgbUp9v2G9HTeA0w=="
+					},
+					"task_ciphertext": {
+						"blob": "lGfk80HoXgHCAGEwkPSDm+oUy04uAsshQw=="
+					},
+					"task_iv": {
+						"blob": "Sbvb6IIJOr21Yok7"
+					},
+					"task_tag": {
+						"blob": "rErICfwzEH+EhksMCTFY5w=="
+					},
+					"stage": "merge",
+					"mr_ciphertext": null,
+					"mr_iv": null,
+					"mr_tag": null,
+					"eta_ciphertext": null,
+					"eta_iv": null,
+					"eta_tag": null,
+					"next_ciphertext": null,
+					"next_iv": null,
+					"next_tag": null,
+					"url_ciphertext": null,
+					"url_iv": null,
+					"url_tag": null,
+					"kind": "chat",
+					"publisher_ciphertext": {
+						"blob": "7n057sUaHEVokLI="
+					},
+					"publisher_iv": {
+						"blob": "MaQqUMElVNbu8DTj"
+					},
+					"publisher_tag": {
+						"blob": "JFYmRkfnNCHhWqn1S4XBbA=="
+					},
+					"updated_at": "2026-03-14T09:00:02.000Z"
+				}
+			]
+		},
+		"overwatch_merges": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "6e5ed9b1778c62d2743c81e9f066b6b0a8620367133410c16b739b92bb3563dd",
+					"mr_ciphertext": {
+						"blob": "C1DjkA=="
+					},
+					"mr_iv": {
+						"blob": "9lgJjoYIvhTXnZII"
+					},
+					"mr_tag": {
+						"blob": "hSu3dcUg0vYCZvuYBHEAXw=="
+					},
+					"title_ciphertext": {
+						"blob": "4Z/prWoEj7IT86DAgKuc4vMXfd4="
+					},
+					"title_iv": {
+						"blob": "LhKfAAws/aQ1ofxO"
+					},
+					"title_tag": {
+						"blob": "HJ7rwD6FyrN7Oza9iMK1ng=="
+					},
+					"at": "2026-03-14T16:00:00.000Z"
+				}
+			]
+		},
+		"overwatch_settings": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": 1,
+					"go_live_ciphertext": {
+						"blob": "xu+f22RdzPYq7YNlP/TtpLDrvWpjbaoh"
+					},
+					"go_live_iv": {
+						"blob": "gJKCHpEOLlQ0YKWA"
+					},
+					"go_live_tag": {
+						"blob": "UaBGAwcH2WIRMGTiELUXMQ=="
+					},
+					"go_no_go_ciphertext": null,
+					"go_no_go_iv": null,
+					"go_no_go_tag": null
+				}
+			]
+		}
+	}
+}

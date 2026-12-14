@@ -15,8 +15,6 @@ public sealed class ReservedRoutesTests
     [Theory]
     [InlineData("GET", "/assets")]
     [InlineData("PUT", "/assets/abc")]
-    [InlineData("GET", "/overwatch")]
-    [InlineData("POST", "/overwatch/action")]
     [InlineData("POST", "/service-api/credentials")]
     public void ReservedPath_OfALaterSlice_Answers404NotFoundWithNoHardeningHeaders(string method, string path)
     {

@@ -1,0 +1,50 @@
+{
+	"required": [
+		"set-broadcasts-state-to-extension",
+		"set-then-result-carries-fresh-board",
+		"remove-lane",
+		"merged-today",
+		"launch-times",
+		"snapshot-empty-board",
+		"lane-cap-100",
+		"open-ok",
+		"open-no-extension",
+		"open-no-answer-times-out",
+		"open-error-from-the-last-target",
+		"open-result-from-page-refused",
+		"http-board-get",
+		"http-action-success",
+		"http-action-unknown-lane",
+		"http-foreign-host",
+		"http-foreign-origin"
+	],
+	"files": {
+		"board": [
+			"set-broadcasts-state-to-extension",
+			"set-then-result-carries-fresh-board",
+			"remove-lane",
+			"merged-today",
+			"launch-times",
+			"snapshot-empty-board",
+			"lane-cap-100"
+		],
+		"open": [
+			"open-ok",
+			"open-no-extension",
+			"open-no-answer-times-out",
+			"open-error-from-the-last-target",
+			"open-result-from-page-refused"
+		],
+		"http": [
+			"http-board-get",
+			"http-action-success",
+			"http-action-unknown-lane",
+			"http-foreign-host",
+			"http-foreign-origin"
+		]
+	},
+	"limits": {
+		"overwatchMaxLanes": 100,
+		"openTimeoutMs": 4000
+	}
+}

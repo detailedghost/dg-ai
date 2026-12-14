@@ -161,17 +161,18 @@ describe("the recorded ws transcripts", () => {
 		expect(stepsOf("payload-over-host-cap").some((step) => step.op === "expectClose" && Number.isInteger(step.code))).toBe(true);
 	});
 
-	it("mark each later-slice frame row with its slice and the not-actionable error", () => {
+	it("record each formerly later-slice frame row with the Bun answer and no pending slice", () => {
 		const steps = stepsOf("later-slice-frames");
-		const sends = steps.filter((step) => step.op === "send" && step.pendingSlice !== undefined) as Array<Extract<Step, { op: "send"; frame: Record<string, unknown> }>>;
+		const sends = steps.filter((step) => step.op === "send" && LATER_SLICE_TYPES.includes(String((step as { frame?: { type?: unknown } }).frame?.type))) as Array<
+			Extract<Step, { op: "send"; frame: Record<string, unknown> }>
+		>;
 
 		expect(sends.map((step) => step.frame.type).sort()).toEqual([...LATER_SLICE_TYPES].sort());
+		expect(steps.some((step) => (step as { pendingSlice?: number }).pendingSlice !== undefined)).toBe(false);
 		for (const send of sends) {
-			expect(send.pendingSlice).toBeGreaterThanOrEqual(9);
 			const expectation = steps[steps.indexOf(send) + 1] as Extract<Step, { op: "expect" }>;
 			expect(expectation.op).toBe("expect");
-			expect(expectation.pendingSlice).toBe(send.pendingSlice);
-			expect(expectation.frame).toMatchObject({ type: "error", message: `frame type "${String(send.frame.type)}" is not actionable inbound` });
+			expect(expectation.frame).not.toMatchObject({ message: `frame type "${String(send.frame.type)}" is not actionable inbound` });
 		}
 	});
 

@@ -1,0 +1,219 @@
+{
+	"source": "the Bun ChatStore with a fixed key, a fixed clock, the local zone of timeZone and injected nonces",
+	"name": "invocation-rows",
+	"timeZone": "Asia/Tokyo",
+	"kek": "zlDNXtuzFanoGzs8KDCfpgDYiGxZ9zw5cA8m1Ppox04=",
+	"keyId": "4604e42496391221a41609a6efd53a96",
+	"dataKey": "n7s/tLka9ErrenCy8Dj+SffqTdM0OriTBQPCAKCiUpw=",
+	"wrappedDataKey": "KW9x8fRNVtcRtgCcVqMEgaNF5Z8p38pesoT4yLH4DVQbQMqLCT/IsG5nUZCqqfz46j1+jc8WxveYKGTj",
+	"keySource": "file",
+	"formatVersion": 1,
+	"openAt": "2026-03-14T09:00:00.000Z",
+	"claimLeaseMs": 30000,
+	"nonces": [
+		"7DTSww2RlulSCLnk",
+		"zDhc09dp0ISPv60N",
+		"MYdanEZ4zODSBVfE",
+		"KXrY9SQDOCWJV5qn",
+		"kdFoKYfX7Ejv7Me6",
+		"f1tfWlbBdC/6VHma",
+		"QkNTBB2TIVObobQm",
+		"O6OCOsaKtLisKzT/",
+		"5o4FHKcFxYxJs2tm",
+		"e4wKG61c9RKPKJeY"
+	],
+	"uuids": [],
+	"ops": [
+		{
+			"op": "insertCommandInvocation",
+			"at": "2026-03-14T09:00:00.000Z",
+			"sessionId": "session-a",
+			"id": "invocation-1",
+			"argv": [
+				"tool",
+				"--",
+				"hello"
+			],
+			"label": "Tool"
+		},
+		{
+			"op": "updateCommandInvocationResult",
+			"at": "2026-03-14T09:00:00.500Z",
+			"seq": 1,
+			"sessionId": "session-a",
+			"id": "invocation-1",
+			"stdout": "out:hello\n",
+			"stderr": "",
+			"truncated": false
+		},
+		{
+			"op": "insertCommandInvocation",
+			"at": "2026-03-14T09:00:01.000Z",
+			"sessionId": "session-a",
+			"id": "invocation-2",
+			"argv": [
+				"big"
+			],
+			"label": "Big"
+		},
+		{
+			"op": "updateCommandInvocationResult",
+			"at": "2026-03-14T09:00:01.500Z",
+			"seq": 2,
+			"sessionId": "session-a",
+			"id": "invocation-2",
+			"stdout": "aaaa\n[...output truncated at 4 bytes (combined stdout+stderr)]",
+			"stderr": "bbbb",
+			"truncated": true
+		}
+	],
+	"results": [
+		{
+			"seq": 1
+		},
+		null,
+		{
+			"seq": 2
+		},
+		null
+	],
+	"tables": {
+		"sessions": {
+			"orderBy": "id",
+			"rows": [
+				{
+					"id": "__overwatch__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "__scheduler__",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				},
+				{
+					"id": "session-a",
+					"workset": null,
+					"role": null,
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"cwd": null,
+					"agent_identity": null,
+					"state": "active",
+					"cli_attached": 0,
+					"created_at_ms": null,
+					"last_activity_at": null,
+					"cli_quiet_since": null,
+					"cli_detached_at": null,
+					"closed_at": null,
+					"token_ciphertext": null,
+					"token_iv": null,
+					"token_tag": null,
+					"friendly_name": null
+				}
+			]
+		},
+		"command_invocations": {
+			"orderBy": "seq",
+			"rows": [
+				{
+					"seq": 1,
+					"id": "invocation-1",
+					"session_id": "session-a",
+					"created_at": "2026-03-14T09:00:00.000Z",
+					"argv_ciphertext": {
+						"blob": "DCChgn5zROmNFIeyPoQyakomqSHc"
+					},
+					"argv_iv": {
+						"blob": "7DTSww2RlulSCLnk"
+					},
+					"argv_tag": {
+						"blob": "6dRbSBdZZuBAQsSwpgQnBw=="
+					},
+					"stdout_ciphertext": {
+						"blob": "+NjtuLEr/rjybg=="
+					},
+					"stdout_iv": {
+						"blob": "KXrY9SQDOCWJV5qn"
+					},
+					"stdout_tag": {
+						"blob": "0QDI7WhAZtr2FKtNBhYg2g=="
+					},
+					"stderr_ciphertext": {
+						"blob": ""
+					},
+					"stderr_iv": {
+						"blob": "kdFoKYfX7Ejv7Me6"
+					},
+					"stderr_tag": {
+						"blob": "7Eo7SpSCTYtk4RQdi0NFmw=="
+					},
+					"truncated": 0,
+					"label": "Tool"
+				},
+				{
+					"seq": 2,
+					"id": "invocation-2",
+					"session_id": "session-a",
+					"created_at": "2026-03-14T09:00:01.000Z",
+					"argv_ciphertext": {
+						"blob": "lAUAkyLk3w=="
+					},
+					"argv_iv": {
+						"blob": "f1tfWlbBdC/6VHma"
+					},
+					"argv_tag": {
+						"blob": "Idl9cWaVd+ii5v5k2hQOiA=="
+					},
+					"stdout_ciphertext": {
+						"blob": "B+boIvgKp2ugJ5hoOnF526ZjVM5mvljczoZIWHSzZ5py0eQVLSb7mgUkgv1Kzqo4HJOsOKSFOm8OYTazdk8="
+					},
+					"stdout_iv": {
+						"blob": "5o4FHKcFxYxJs2tm"
+					},
+					"stdout_tag": {
+						"blob": "ATYxD4jVbkhjhNQ1LpvcSQ=="
+					},
+					"stderr_ciphertext": {
+						"blob": "mXxHUg=="
+					},
+					"stderr_iv": {
+						"blob": "e4wKG61c9RKPKJeY"
+					},
+					"stderr_tag": {
+						"blob": "WLpX5HKYgZbCMAJ0thiJkw=="
+					},
+					"truncated": 1,
+					"label": "Big"
+				}
+			]
+		}
+	}
+}

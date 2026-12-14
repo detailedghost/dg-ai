@@ -24,6 +24,7 @@ public enum RouteId
     AssetDelete,
     Jobs,
     JobCredentials,
+    Overwatch,
     Reserved,
 }
 
@@ -72,8 +73,8 @@ public static class HttpRoutes
             new(RouteId.AssetDelete, "DELETE", ChatFormat.AssetsPath, Prefix: true),
             new(RouteId.Reserved, null, ChatFormat.AssetsPath),
             new(RouteId.Reserved, null, ChatFormat.AssetsPath, Prefix: true),
-            new(RouteId.Reserved, null, "/overwatch"),
-            new(RouteId.Reserved, null, "/overwatch/action"),
+            new(RouteId.Overwatch, null, Dg.Daemon.Overwatch.OverwatchRoutes.BoardPath, NeedsPinned: true),
+            new(RouteId.Overwatch, null, Dg.Daemon.Overwatch.OverwatchRoutes.ActionPath, NeedsPinned: true),
             new(RouteId.ServiceApi, null, ChatFormat.ServiceApiCredentialsPath),
             new(RouteId.Jobs, null, ChatFormat.JobsPath, NeedsOwner: true, NeedsPinned: true, NeedsJobsConfig: true),
             new(RouteId.Jobs, null, ChatFormat.JobsPath, NeedsOwner: true, NeedsPinned: true, Prefix: true, NeedsJobsConfig: true),

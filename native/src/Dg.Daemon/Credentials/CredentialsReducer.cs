@@ -23,7 +23,8 @@ public static class CredentialsReducer
                 or ICredentialsResult
                 or SocketClosed
                 or SendCompleted
-                or EffectFailed { Effect: ICredentialsEffect or StartChild }
+                or EffectFailed { Effect: ICredentialsEffect }
+        || message is EffectFailed { Effect: StartChild start } && start.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal)
         || message is ChildOutput output && output.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal)
         || message is ChildExited exited && exited.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal);
 
@@ -444,7 +445,7 @@ public static class CredentialsReducer
 
     private static ReduceResult Output(DaemonState state, ChildOutput output)
     {
-        if (state.Credentials.FindExec(output.Key) is not { } exec || state.Sockets.Get(exec.SocketId) is not { } socket)
+        if (output.Data.IsEmpty || state.Credentials.FindExec(output.Key) is not { } exec || state.Sockets.Get(exec.SocketId) is not { } socket)
             return new ReduceResult(state, [new AckChildOutput(output.Key)]);
         var stream = output.Stream == ChildStream.Stdout ? "stdout" : "stderr";
         return new ReduceResult(

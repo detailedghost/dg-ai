@@ -388,4 +388,22 @@ public sealed class CredentialsExecTests : IDisposable
         Assert.Equal(sends, _rig.Rig.Effects.OfType<SendFrame>().Count());
         Assert.Contains(_rig.Rig.Effects.OfType<AckChildOutput>(), ack => ack.Key == child);
     }
+
+    [Fact]
+    public async Task Exec_EmptyOutputForALiveExec_IsAckedOnceAndSendsNoFrame()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        _rig.Set("db/pg1", Value);
+        var pids = Path.Combine(_rig.Credentials.Home.Root, "pids");
+        _rig.Sockets.Frame(_rig.Socket, _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", $"echo $$ > {pids}; sleep 300"])));
+        Assert.True(await _rig.PumpUntilAsync(() => File.Exists(pids) && File.ReadAllText(pids).Trim().Length > 0, TimeSpan.FromSeconds(10)));
+        var child = _rig.Rig.Effects.OfType<StartChild>().Single().Key;
+        var sends = _rig.Rig.Effects.OfType<SendFrame>().Count();
+        var acks = _rig.Rig.Effects.OfType<AckChildOutput>().Count(ack => ack.Key == child);
+
+        _rig.Rig.Send(new ChildOutput(child, ChildStream.Stdout, Array.Empty<byte>()) { RawBytes = 1 });
+
+        Assert.Equal(sends, _rig.Rig.Effects.OfType<SendFrame>().Count());
+        Assert.Equal(acks + 1, _rig.Rig.Effects.OfType<AckChildOutput>().Count(ack => ack.Key == child));
+    }
 }

@@ -54,6 +54,9 @@ public static partial class SocketsReducer
             case CliPublishFrame publish:
                 CliPublish(work, id, sessionId, publish);
                 break;
+            default:
+                work.Raise(new Dg.Daemon.Overwatch.OverwatchRequested(id, sessionId, frame));
+                break;
         }
     }
 

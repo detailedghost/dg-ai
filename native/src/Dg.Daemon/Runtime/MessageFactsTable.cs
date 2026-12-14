@@ -1,5 +1,7 @@
 using Dg.Core.Redact;
 using Dg.Daemon.Credentials;
+using Dg.Daemon.Dispatch;
+using Dg.Daemon.Overwatch;
 using Dg.Daemon.Http;
 using Dg.Daemon.Jobs;
 using Dg.Daemon.Serve;
@@ -55,6 +57,9 @@ public static class MessageFactsTable
                 break;
             case CredentialsRequested:
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin };
+                break;
+            case OverwatchRequested or CommandInvocationRequested:
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin, Random = sources?.NewRandomBlock() };
                 break;
             case SocketFrameReceived or SessionCreated:
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin };

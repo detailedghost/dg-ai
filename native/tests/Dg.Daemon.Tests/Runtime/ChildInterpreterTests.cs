@@ -416,4 +416,103 @@ public sealed class ChildInterpreterTests : IDisposable
     }
 
     private sealed record StopTimerProbe : IDaemonEffect;
+
+    private int RawSum(string key) => _poster.All.OfType<ChildOutput>().Where(output => output.Key == key).Sum(output => output.RawLength);
+
+    private string Text(string key) =>
+        Encoding.UTF8.GetString([.. _poster.All.OfType<ChildOutput>().Where(output => output.Key == key).SelectMany(output => output.Data.ToArray())]);
+
+    [Fact]
+    public async Task Run_StartChildWithDrainGrace_PostsChildWaitedOnceAndBeforeChildExited()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+
+        _interpreter.Run(new StartChild("w1", Sh("printf out")) { DrainGraceMs = 500 }, _poster);
+        await ExitAsync("w1");
+
+        var messages = _poster.All.Where(message => message is ChildWaited { Key: "w1" } or ChildExited { Key: "w1" }).ToList();
+        Assert.Equal(2, messages.Count);
+        Assert.IsType<ChildWaited>(messages[0]);
+        Assert.IsType<ChildExited>(messages[1]);
+    }
+
+    [Fact]
+    public async Task Run_StartChildWithDrainGraceAndADescendantHoldingTheOutput_PostsChildWaitedBeforeTheDrainEndsTheExit()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+
+        _interpreter.Run(new StartChild("w2", Sh("printf out; sleep 20 &")) { DrainGraceMs = 300 }, _poster);
+        Assert.True(await WaitAsync(() => _poster.All.OfType<ChildWaited>().Any(waited => waited.Key == "w2"), Limit));
+        Assert.False(Exited("w2"));
+        await ExitAsync("w2");
+
+        var all = _poster.All;
+        Assert.Single(all.OfType<ChildWaited>(), waited => waited.Key == "w2");
+        Assert.True(all.ToList().FindIndex(message => message is ChildWaited) < all.ToList().FindIndex(message => message is ChildExited));
+    }
+
+    [Fact]
+    public async Task Run_StartChildWithoutDrainGrace_PostsNoChildWaited()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+
+        _interpreter.Run(new StartChild("w3", Sh("printf out")), _poster);
+        await ExitAsync("w3");
+
+        Assert.Empty(_poster.All.OfType<ChildWaited>());
+    }
+
+    [Fact]
+    public async Task Run_ChildWritingInvalidUtf8_PostsRawByteCountsThatSumToTheBytesWrittenWhileTheTextIsReplacementCharacters()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+
+        _interpreter.Run(new StartChild("r1", Sh("head -c 100000 /dev/zero | tr '\\0' '\\377'")), _poster);
+        await AckUntilExitedAsync("r1");
+        await ExitAsync("r1");
+
+        Assert.Equal(100_000, RawSum("r1"));
+        Assert.Equal(new string('\uFFFD', 100_000), Text("r1"));
+    }
+
+    [Fact]
+    public async Task Run_ChildWhoseMultiByteSequenceSplitsAcrossReads_CarriesTheFirstReadRawBytesIntoTheNextMessage()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+
+        _interpreter.Run(new StartChild("r2", Sh("printf '\\342\\202'; sleep 0.4; printf '\\254'")), _poster);
+        await ExitAsync("r2");
+
+        var output = Assert.Single(_poster.All.OfType<ChildOutput>(), message => message.Key == "r2");
+        Assert.Equal("\u20AC", Text("r2"));
+        Assert.Equal(3, output.RawBytes);
+        Assert.Equal(3, RawSum("r2"));
+    }
+
+    [Theory]
+    [InlineData("printf 'fixture-exec'", 12)]
+    [InlineData("printf 'prompt> fixture-exec'", 20)]
+    [InlineData("printf 'fixture-exec'; sleep 0.4; printf ' more\\n'", 18)]
+    public async Task Run_ChildWithASecretPrefixHeldByTheScrubber_StillSumsTheRawBytesExactlyAfterTheFlush(string script, int written)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        var start = new StartChild("r3", Sh(script)) { Values = [new Secret("fixture-exec-value-9c41e7")] };
+
+        _interpreter.Run(start, _poster);
+        await ExitAsync("r3");
+
+        Assert.Equal(written, RawSum("r3"));
+    }
+
+    [Fact]
+    public async Task Run_ChildWhoseLastHeldBytesScrubToNothing_StillReportsTheirRawCount()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        var start = new StartChild("r4", Sh("printf aaaa; sleep 0.4; printf a")) { Values = [new Secret("aaaa")] };
+
+        _interpreter.Run(start, _poster);
+        await ExitAsync("r4");
+
+        Assert.Equal(5, RawSum("r4"));
+    }
 }

@@ -5,6 +5,7 @@ using Dg.Daemon.Http;
 using Dg.Daemon.Relay;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Jobs;
+using Dg.Daemon.Overwatch;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Services;
 using Dg.Daemon.Sessions;
@@ -38,6 +39,7 @@ public sealed record DaemonState
     public DispatchState Dispatch { get; init; } = DispatchState.Empty;
     public JobsState Jobs { get; init; } = JobsState.Empty;
     public ServicesState Services { get; init; } = ServicesState.Empty;
+    public OverwatchState Overwatch { get; init; } = OverwatchState.Empty;
 
     public static DaemonState Start(DaemonIdentity identity) =>
         new()

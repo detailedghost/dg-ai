@@ -75,11 +75,6 @@ public static partial class SocketsReducer
             return;
         }
         var rawSessionId = RawSessionId(parsed);
-        if (parsed is { Kind: JsKind.Object } && TypeOf(parsed) is { } kind && Unported.Is(kind))
-        {
-            work.Send(id, SocketFrames.Error(rawSessionId, $"frame type \"{kind}\" is not actionable inbound"));
-            return;
-        }
         var validated = ChatFrame.Validate(parsed);
         if (!validated.IsOk)
         {
@@ -326,10 +321,33 @@ public static partial class SocketsReducer
             case PwExtRelay.StopType:
                 work.Relay(turn => RelayReducer.Stop(turn, record, frame.SessionId));
                 break;
+            case "command-invocation":
+                work.Raise(new Dg.Daemon.Dispatch.CommandInvocationRequested(id, frame.SessionId, frame.Member("commandLabel")!.AsString(), frame.Member("params")!));
+                break;
+            case "overwatch-open-result":
+                OpenResult(work, record, frame);
+                break;
             default:
                 work.Send(id, SocketFrames.Error(frame.SessionId, $"frame type \"{frame.Type}\" is not actionable inbound"));
                 break;
         }
+    }
+
+    private static void OpenResult(Work work, ConnectionRecord record, ValidatedFrame frame)
+    {
+        if (!Fanout.IsExtensionPeer(record, work.Facts.PinnedOrigin))
+        {
+            work.Send(record.SocketId, SocketFrames.Error(frame.SessionId, Dg.Daemon.Overwatch.OverwatchReducer.NotExtension));
+            return;
+        }
+        work.Raise(
+            new Dg.Daemon.Overwatch.OverwatchOpenAnswered(
+                record.SocketId,
+                frame.Member("requestId")!.AsString(),
+                frame.Member("ok") is { Kind: JsKind.Boolean } ok && ok.AsBoolean(),
+                frame.Member("error") is { Kind: JsKind.String } error ? error.AsString() : null
+            )
+        );
     }
 
     private static void PwExtCredential(Work work, ConnectionRecord record, ValidatedFrame frame)

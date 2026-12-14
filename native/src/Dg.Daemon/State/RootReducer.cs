@@ -1,7 +1,9 @@
 using Dg.Daemon.Assets;
 using Dg.Daemon.Credentials;
+using Dg.Daemon.Dispatch;
 using Dg.Daemon.Http;
 using Dg.Daemon.Jobs;
+using Dg.Daemon.Overwatch;
 using Dg.Daemon.Services;
 using Dg.Daemon.Relay;
 using Dg.Daemon.Serve;
@@ -24,6 +26,8 @@ public static class RootReducer
             new("Jobs", JobsReducer.Handles, JobsReducer.Reduce),
             new("Services", ServicesReducer.Handles, ServicesReducer.Reduce),
             new("Refresh", ServiceRefresh.Handles, ServiceRefresh.Reduce),
+            new("Dispatch", DispatchReducer.Handles, DispatchReducer.Reduce),
+            new("Overwatch", OverwatchReducer.Handles, OverwatchReducer.Reduce),
         ];
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>

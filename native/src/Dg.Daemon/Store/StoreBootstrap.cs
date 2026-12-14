@@ -80,7 +80,7 @@ public static class StoreBootstrap
         StoreInterpreter? interpreter = null;
         try
         {
-            interpreter = new StoreInterpreter(db, box, resolved.Meta, random, time, ClaimLeaseMs(seams), warnings.Add);
+            interpreter = new StoreInterpreter(db, box, resolved.Meta, random, time, ClaimLeaseMs(seams), warnings.Add, StoreInterpreter.BlindIndexKey(resolved.DataKey));
             var now = time.GetUtcNow();
             db.EnsureSessionRow(StoreSessionIds.Scheduler, now);
             db.EnsureSessionRow(StoreSessionIds.Overwatch, now);

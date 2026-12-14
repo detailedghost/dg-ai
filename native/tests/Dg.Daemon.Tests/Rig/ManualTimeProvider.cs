@@ -1,10 +1,12 @@
 namespace Dg.Daemon.Tests.Rig;
 
-public sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+public sealed class ManualTimeProvider(DateTimeOffset start, TimeZoneInfo? localZone = null) : TimeProvider
 {
     private readonly Lock _gate = new();
     private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = start;
+
+    public override TimeZoneInfo LocalTimeZone => localZone ?? base.LocalTimeZone;
 
     public override DateTimeOffset GetUtcNow()
     {

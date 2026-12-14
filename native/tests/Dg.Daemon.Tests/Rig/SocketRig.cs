@@ -15,14 +15,14 @@ internal sealed class SocketRig : IDisposable
     private readonly StoreRig? _store;
     private long _next;
 
-    public SocketRig(bool realStore = false, string? pinned = ExtensionOrigin, Func<DaemonState, DaemonState>? configure = null, StoreHome? home = null)
+    public SocketRig(bool realStore = false, string? pinned = ExtensionOrigin, Func<DaemonState, DaemonState>? configure = null, StoreHome? home = null, ManualTimeProvider? time = null)
     {
         Rig = new SessionRig(configure) { PinnedOrigin = pinned };
         if (!realStore)
             return;
         _ownsHome = home is null;
         _home = home ?? new StoreHome();
-        _store = StoreRig.Open(_home, time: new ManualTimeProvider(TestStates.Epoch));
+        _store = StoreRig.Open(_home, time: time ?? new ManualTimeProvider(TestStates.Epoch));
         Rig.Store = _store.Interpreter;
     }
 

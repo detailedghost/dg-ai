@@ -304,39 +304,14 @@ public sealed class ChatFrameRowsTests
         Assert.Equal(1, rig.State.Sessions.ActiveCount);
     }
 
-    [Theory]
-    [InlineData("command-invocation", 17)]
-    [InlineData("overwatch-open-result", 17)]
-    public void FrameOfALaterSlice_GetsTheNotActionableInboundErrorAndNoClose(string type, int slice)
-    {
-        using var rig = new SocketRig();
-        var session = rig.Rig.StartSession();
-        var extension = rig.OpenExtension(session);
-        Assert.InRange(slice, 9, 17);
-
-        rig.Frame(extension, SocketRig.Chat(type, session));
-
-        var error = rig.Sent(extension).Last();
-        Assert.Equal("error", error.GetProperty("type").GetString());
-        Assert.Equal($"frame type \"{type}\" is not actionable inbound", error.GetProperty("message").GetString());
-        Assert.Empty(rig.Closes(extension));
-    }
-
     [Fact]
-    public void LaterSliceFrameRows_AreTheOnesTheFixtureMarksWithAPendingSlice()
+    public void WsTranscripts_HoldNoStepMarkedForALaterSlice()
     {
-        var scenario = WsTranscripts.Find("frames", "later-slice-frames");
-        var marked = scenario
+        var marked = WsTranscripts.Find("frames", "later-slice-frames")
             .GetProperty("steps")
             .EnumerateArray()
-            .Where(step => step.GetProperty("op").GetString() == "send" && step.TryGetProperty("pendingSlice", out _))
-            .Select(step => step.GetProperty("frame").GetProperty("type").GetString())
-            .Order(StringComparer.Ordinal)
-            .ToList();
+            .Count(step => step.TryGetProperty("pendingSlice", out _));
 
-        Assert.Equal(
-            new[] { "command-invocation", "overwatch-open-result" },
-            marked
-        );
+        Assert.Equal(0, marked);
     }
 }

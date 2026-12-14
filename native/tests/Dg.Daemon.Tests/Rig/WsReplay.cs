@@ -216,6 +216,8 @@ internal static class WsReplay
                 var actual = JsonNode.Parse(raw!);
                 if (actual?["type"]?.GetValue<string>() == "cli-recv-result" && actual["message"]?["claimId"]?.GetValue<string>() is { } claimId)
                     binding.Claims[step["socket"]!.GetValue<string>()] = claimId;
+                if (actual?["type"]?.GetValue<string>() == "overwatch-open" && actual["requestId"]?.GetValue<string>() is { } requestId)
+                    binding.Requests[step["socket"]!.GetValue<string>()] = requestId;
                 var problem = WsTranscripts.Mismatch(binding.Resolve(step["frame"]), actual);
                 Assert.True(problem is null, $"{where}: {problem}");
                 break;
@@ -246,6 +248,10 @@ internal static class WsReplay
                 break;
             case "close":
                 await driver.CloseAsync(step["socket"]!.GetValue<string>());
+                break;
+            case "drain":
+                for (var at = 0; at < step["count"]!.GetValue<int>(); at++)
+                    Assert.True(await driver.NextAsync(step["socket"]!.GetValue<string>(), FrameWait) is not null, $"{where}: frame {at + 1} did not come");
                 break;
             case "repeat":
                 var count = step["count"]!.GetValue<int>();

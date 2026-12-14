@@ -26,6 +26,7 @@ public sealed partial class StoreInterpreter : IEffectInterpreter, IDisposable
     private readonly TimeProvider _time;
     private readonly double _claimLeaseMs;
     private readonly Action<string>? _warn;
+    private readonly byte[] _blindIndexKey;
     private bool _disposed;
 
     internal StoreInterpreter(
@@ -35,9 +36,11 @@ public sealed partial class StoreInterpreter : IEffectInterpreter, IDisposable
         IRandomSource random,
         TimeProvider time,
         double claimLeaseMs,
-        Action<string>? warn
+        Action<string>? warn,
+        byte[] blindIndexKey
     )
     {
+        _blindIndexKey = blindIndexKey;
         Db = db;
         _box = box;
         _formatVersion = meta.FormatVersion;
@@ -85,6 +88,7 @@ public sealed partial class StoreInterpreter : IEffectInterpreter, IDisposable
             ReadSubagentNames read => new SubagentNamesRead(read, ReadSubagents(read.SessionId)),
             Relay.InboxStoreCall call => Inbox(call),
             CloseStores => Close(),
+            IStoreEffect store when RunOverwatch(store) is { } overwatch => overwatch,
             IStoreEffect store when RunJobs(store) is { } result => result,
             _ => throw new InvalidOperationException($"the store interpreter does not run {effect.GetType().Name}"),
         };
@@ -94,6 +98,7 @@ public sealed partial class StoreInterpreter : IEffectInterpreter, IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        System.Security.Cryptography.CryptographicOperations.ZeroMemory(_blindIndexKey);
         Db.Dispose();
         _box.Dispose();
     }

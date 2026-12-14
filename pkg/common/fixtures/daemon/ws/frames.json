@@ -1034,18 +1034,17 @@
 						"token": "@@token:A@@",
 						"commandLabel": "x",
 						"params": {}
-					},
-					"pendingSlice": 17
+					}
 				},
 				{
 					"op": "expect",
 					"socket": "P",
-					"pendingSlice": 17,
 					"frame": {
-						"type": "error",
 						"sessionId": "@@id:A@@",
 						"protocolVersion": 1,
-						"message": "frame type \"command-invocation\" is not actionable inbound"
+						"type": "command-result",
+						"ok": false,
+						"error": "no published command named \"x\" for this session"
 					}
 				},
 				{
@@ -1057,18 +1056,16 @@
 						"protocolVersion": 1,
 						"token": "@@token:A@@",
 						"requestId": "r1"
-					},
-					"pendingSlice": 17
+					}
 				},
 				{
 					"op": "expect",
 					"socket": "P",
-					"pendingSlice": 17,
 					"frame": {
-						"type": "error",
 						"sessionId": "@@id:A@@",
 						"protocolVersion": 1,
-						"message": "frame type \"overwatch-open-result\" is not actionable inbound"
+						"type": "error",
+						"message": "chat frame.ok must be a boolean"
 					}
 				}
 			]

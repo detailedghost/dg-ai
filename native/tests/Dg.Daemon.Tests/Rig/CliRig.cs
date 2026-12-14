@@ -19,9 +19,9 @@ internal sealed class CliRig : IDisposable
     private int _seen;
     private long _request = 50_000;
 
-    public CliRig(Func<DaemonState, DaemonState>? configure = null, string? path = null, StoreHome? home = null)
+    public CliRig(Func<DaemonState, DaemonState>? configure = null, string? path = null, StoreHome? home = null, ManualTimeProvider? time = null)
     {
-        Sockets = new SocketRig(realStore: true, configure: configure, home: home);
+        Sockets = new SocketRig(realStore: true, configure: configure, home: home, time: time);
         Sockets.Rig.PumpPosted = true;
         Sockets.Rig.Interpreters.Add(new ExecutableLookupInterpreter(path));
     }
@@ -42,6 +42,14 @@ internal sealed class CliRig : IDisposable
     }
 
     public SessionRecord Start(string identity = "claude", string cwd = SessionRig.Cwd) => Rig.StartSession(cwd, "agent", identity);
+
+    /// <summary>Drops the session from the registry and keeps its open /cli socket, as a Bun spec that deletes the registry record.</summary>
+    public void ForgetSession(SessionRecord session) =>
+        Rig.Patch(state => state with { Sessions = state.Sessions with { Records = [.. state.Sessions.Records.Where(record => record.SessionId != session.SessionId)] } });
+
+    /// <summary>Marks the session closed and keeps its record in the registry, as a retained closed session.</summary>
+    public void CloseSession(SessionRecord session) =>
+        Rig.Patch(state => state with { Sessions = state.Sessions.Put(state.Sessions.Get(session.SessionId)! with { State = SessionState.Closed }) });
 
     public CliOpened TryOpen(string? sessionId, string? token, string? origin = null, IReadOnlyDictionary<string, string>? extra = null)
     {

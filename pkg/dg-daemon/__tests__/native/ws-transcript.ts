@@ -48,6 +48,7 @@ export type Step = { pendingSlice?: number } & (
 	| { op: "sigterm" }
 	| { op: "close"; socket: string }
 	| { op: "repeat"; count: number; steps: Step[] }
+	| { op: "drain"; socket: string; count: number }
 );
 
 export type SessionDef = { name: string; cwd: string; role?: "agent" | "orchestrator"; agentIdentity?: string; workset?: string };
@@ -79,6 +80,7 @@ export type Manifest = {
 
 export const WS_FILES = ["upgrade", "handshake", "link", "frames", "events", "limits"] as const;
 export const CLI_FILES = ["upgrade", "recv", "send", "publish", "presence", "invalid"] as const;
+export const OVERWATCH_FILES = ["board", "open", "http"] as const;
 export const RELAY_FILES = ["checks", "ends", "oversize", "revoked", "inbox-store"] as const;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -93,6 +95,7 @@ export type Bound = {
 	daemonId?: string;
 	sessions: Map<string, { id: string; token: string; friendlyName: string; cwd: string; agentIdentity: string }>;
 	claims?: Map<string, string>;
+	requests?: Map<string, string>;
 };
 
 const REPEAT = /@@repeat:(\d+):([^@]*)@@/g;
@@ -130,6 +133,7 @@ export function resolveText(text: string, bound: Bound): string {
 			.replaceAll(`@@group-label:${name}@@`, groupLabelOf(session.cwd, session.friendlyName));
 	}
 	for (const [socket, claimId] of bound.claims ?? []) out = out.replaceAll(`@@claim:${socket}@@`, claimId);
+	for (const [socket, requestId] of bound.requests ?? []) out = out.replaceAll(`@@request:${socket}@@`, requestId);
 	return out.replace(REPEAT, (_, count: string, piece: string) => piece.repeat(Number(count)));
 }
 
@@ -477,7 +481,8 @@ async function runStep(step: Step, daemon: LiveDaemon, sockets: Map<string, Sock
 			if (raw === undefined) throw new Error(`expect ${step.socket}: no frame within ${FRAME_WAIT_MS} ms`);
 			const actual = JSON.parse(raw) as Record<string, unknown>;
 			noteClaim(step.socket, actual, bound);
-			if (record) return { ...step, frame: normalize(placeholdCli(actual), bound) as Record<string, unknown> };
+			noteRequest(step.socket, actual, bound);
+			if (record) return { ...step, frame: normalize(placeholdOverwatch(placeholdCli(actual)), bound) as Record<string, unknown> };
 			const problem = matchFrame(resolveValue(step.frame, bound), actual);
 			if (problem) throw new Error(`expect ${step.socket}: ${problem}`);
 			return step;
@@ -527,6 +532,11 @@ async function runStep(step: Step, daemon: LiveDaemon, sockets: Map<string, Sock
 		case "close":
 			socketOf(step.socket).ws.close();
 			return step;
+		case "drain":
+			for (let at = 0; at < step.count; at++) {
+				if ((await nextFrame(socketOf(step.socket), FRAME_WAIT_MS)) === undefined) throw new Error(`drain ${step.socket}: frame ${at + 1} of ${step.count} did not come`);
+			}
+			return step;
 		case "repeat":
 			for (let round = 0; round < step.count; round++) {
 				for (const inner of step.steps) await runStep(roundOf(inner, round), daemon, sockets, { ...options, record: false });
@@ -538,6 +548,15 @@ async function runStep(step: Step, daemon: LiveDaemon, sockets: Map<string, Sock
 function noteClaim(socket: string, frame: Record<string, unknown>, bound: Bound): void {
 	const message = frame.message as Record<string, unknown> | undefined;
 	if (frame.type === "cli-recv-result" && typeof message?.claimId === "string") (bound.claims ??= new Map()).set(socket, message.claimId);
+}
+
+function noteRequest(socket: string, frame: Record<string, unknown>, bound: Bound): void {
+	if (frame.type === "overwatch-open" && typeof frame.requestId === "string") (bound.requests ??= new Map()).set(socket, frame.requestId);
+}
+
+/** Replaces the random request id of an overwatch-open frame with a placeholder. */
+export function placeholdOverwatch(frame: Record<string, unknown>): Record<string, unknown> {
+	return frame.type === "overwatch-open" && typeof frame.requestId === "string" ? { ...frame, requestId: "@@uuid@@" } : frame;
 }
 
 /** Replaces the claim id, a random row id and the row sequence of a delivered cli-recv-result with placeholders. */

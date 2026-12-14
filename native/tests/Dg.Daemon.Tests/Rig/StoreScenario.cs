@@ -22,6 +22,10 @@ internal sealed class StoreScenario
 
     public static StoreScenario Load(string name) => new(name, FixtureJson.Load("db", "scenarios", name + ".json"));
 
+    public static IEnumerable<string> NamesIn(string folder) => FixtureJson.Names(folder);
+
+    public static StoreScenario LoadFrom(string folder, string name) => new(name, FixtureJson.Load([.. folder.Split('/'), name + ".json"]));
+
     public DateTimeOffset OpenAt => DateTimeOffset.Parse(Json.Text("openAt"), CultureInfo.InvariantCulture);
 
     public ScriptedRandom Random() =>
@@ -46,7 +50,7 @@ internal sealed class StoreScenario
     }
 
     public StoreRig OpenRig(StoreHome home) =>
-        StoreRig.Open(home, Random(), new ManualTimeProvider(OpenAt));
+        StoreRig.Open(home, Random(), new ManualTimeProvider(OpenAt, Json.Has("timeZone") ? TimeZoneInfo.FindSystemTimeZoneById(Json.Text("timeZone")) : null));
 
     public List<string> Replay(StoreRig rig)
     {
@@ -154,6 +158,7 @@ internal sealed class StoreScenario
             JsKind.Null => "none",
             JsKind.Boolean => result.AsBoolean() ? "true" : "false",
             JsKind.Number => ((long)result.AsNumber()).ToString(CultureInfo.InvariantCulture),
+            _ when result.Has("lanes") => "board:" + System.Text.Encoding.UTF8.GetString(JsJson.Stringify(result)),
             _ when result.Has("from") => DescribeAgentClaim(
                 result.Text("claimId"), result.Long("seq"), result.Text("id"), result.Text("from"), result.Text("to"), result.Text("body"), result.Text("createdAt")),
             _ when result.Has("claimId") => DescribeClaim(
@@ -210,6 +215,44 @@ internal sealed class StoreScenario
                 return "none";
             case "recoverStaleClaims":
                 return rig.RecoverStaleClaims().ToString(CultureInfo.InvariantCulture);
+            case "upsertLane":
+                var lane = op.At("lane");
+                var board = rig.Run<OverwatchBoardRead>(new ReadOverwatchBoard(at)).Board;
+                var update = new Dg.Daemon.Overwatch.OverwatchLaneUpdate(lane.Text("chat"))
+                {
+                    Task = lane.TextOrNull("task"),
+                    Stage = lane.TextOrNull("stage"),
+                    Mr = lane.TextOrNull("mr"),
+                    Eta = lane.TextOrNull("eta"),
+                    Next = lane.TextOrNull("next"),
+                    Url = lane.TextOrNull("url"),
+                    Kind = lane.TextOrNull("kind"),
+                    ClearNext = lane.Has("clearNext") ? lane.Flag("clearNext") : null,
+                };
+                var applied = Dg.Daemon.Overwatch.OverwatchBoards.ApplyLaneUpdate(
+                    Dg.Daemon.Overwatch.OverwatchBoards.Find(board, update.Chat),
+                    update,
+                    lane.Text("publisher"),
+                    DaemonDb.Iso(at)
+                );
+                rig.Run<StoreAcked>(new UpsertOverwatchLane(applied.Value));
+                return "none";
+            case "removeLane":
+                return rig.Run<OverwatchLaneRemoved>(new RemoveOverwatchLane(op.Text("chat"))).Removed ? "true" : "false";
+            case "addMerge":
+                rig.Run<StoreAcked>(new AddOverwatchMerge(op.Text("mr"), op.Text("title"), at));
+                return "none";
+            case "setLaunch":
+                rig.Run<StoreAcked>(new SetOverwatchLaunch(op.Text("goLive"), op.TextOrNull("goNoGo")));
+                return "none";
+            case "getBoard":
+                return "board:" + System.Text.Encoding.UTF8.GetString(Dg.Daemon.Overwatch.OverwatchFrames.Board(rig.Run<OverwatchBoardRead>(new ReadOverwatchBoard(at)).Board));
+            case "insertCommandInvocation":
+                var argv = op.List("argv").Select(item => item.AsString()).ToList();
+                return $"seq:{rig.Run<CommandInvocationInserted>(new InsertCommandInvocation(op.Text("sessionId"), op.Text("id"), argv, op.Text("label"), at)).Seq}";
+            case "updateCommandInvocationResult":
+                rig.Run<StoreAcked>(new UpdateCommandInvocationResult(op.Long("seq"), op.Text("sessionId"), op.Text("id"), op.Text("stdout"), op.Text("stderr"), op.Flag("truncated")));
+                return "none";
             default:
                 throw new InvalidOperationException($"the scenario has an unknown op {op.Text("op")}");
         }

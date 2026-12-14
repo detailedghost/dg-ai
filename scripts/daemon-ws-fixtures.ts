@@ -67,23 +67,18 @@ const scenario = (name: string, steps: Step[], rest: Partial<Scenario> = {}): Sc
 
 const verbs = (count: number): string[] => Array.from({ length: count }, (_, at) => `v${at}`);
 
-const LATER_SLICE_FRAMES: ReadonlyArray<[string, number, Record<string, unknown>]> = [
-	["command-invocation", 17, { commandLabel: "x", params: {} }],
-	["overwatch-open-result", 17, { requestId: "r1" }],
+const LATER_SLICE_FRAMES: ReadonlyArray<[string, Record<string, unknown>]> = [
+	["command-invocation", { commandLabel: "x", params: {} }],
+	["overwatch-open-result", { requestId: "r1" }],
 ];
 
 const PW_STORE = { requestId: "r1", site: "example.org", name: "login", value: "fixture-pw-ext-value-5b13d9", meta: {} };
 const PW_READ = { requestId: "r2", site: "example.org", name: "pw/example.org/login" };
 
 const laterSliceSteps = (): Step[] =>
-	LATER_SLICE_FRAMES.flatMap(([type, slice, extra]): Step[] => [
-		{ ...send("P", { type, ...envelope("A"), token: tokenOf("A"), ...extra }), pendingSlice: slice },
-		{
-			op: "expect",
-			socket: "P",
-			pendingSlice: slice,
-			frame: { type: "error", ...envelope("A"), message: `frame type "${type}" is not actionable inbound` },
-		},
+	LATER_SLICE_FRAMES.flatMap(([type, extra]): Step[] => [
+		send("P", { type, ...envelope("A"), token: tokenOf("A"), ...extra }),
+		{ op: "expect", socket: "P", frame: {} },
 	]);
 
 const SEED_BODY_TWO_BYTE = `@@repeat:${CHAT_MAX_MESSAGE_BODY_BYTES / 2}:é@@`;

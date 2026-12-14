@@ -37,7 +37,7 @@ internal static class CliFrames
                 ? new CliProgressFrame(state.AsString())
                 : null,
             "cli-manifest-publish" => Publish(parsed),
-            _ => null,
+            var other => Dg.Daemon.Overwatch.OverwatchCli.Read(other, parsed),
         };
     }
 

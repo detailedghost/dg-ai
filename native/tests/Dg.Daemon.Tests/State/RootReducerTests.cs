@@ -70,7 +70,7 @@ public sealed partial class RootReducerTests
     [Fact]
     public void Areas_ProductionList_IsSessionsThenSocketsThenRelayThenAssetsThenServeThenHttpInThatOrder()
     {
-        Assert.Equal(["Sessions", "Sockets", "Relay", "Assets", "Serve", "Http", "Credentials", "Jobs", "Services", "Refresh"], RootReducer.Areas.Select(area => area.Name).ToList());
+        Assert.Equal(["Sessions", "Sockets", "Relay", "Assets", "Serve", "Http", "Credentials", "Jobs", "Services", "Refresh", "Dispatch", "Overwatch"], RootReducer.Areas.Select(area => area.Name).ToList());
     }
 
     [Fact]

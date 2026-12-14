@@ -186,6 +186,12 @@ public sealed record OverwatchLane
     public required string Publisher { get; init; }
 
     public required string UpdatedAt { get; init; }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Stage = ").Append(Stage).Append(", Kind = ").Append(Kind).Append(", UpdatedAt = ").Append(UpdatedAt);
+        return true;
+    }
 }
 
 public sealed record OverwatchMerge
@@ -195,6 +201,12 @@ public sealed record OverwatchMerge
     public required string Title { get; init; }
 
     public required string At { get; init; }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("At = ").Append(At);
+        return true;
+    }
 }
 
 public sealed record OverwatchBoard

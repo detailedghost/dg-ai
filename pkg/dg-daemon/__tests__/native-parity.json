@@ -7,12 +7,16 @@
 		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
+		"pkg/dg-daemon/__tests__/dispatch/command-bounds.spec.ts",
+		"pkg/dg-daemon/__tests__/dispatch/command-invocation.spec.ts",
+		"pkg/dg-daemon/__tests__/dispatch/mention-routing.spec.ts",
 		"pkg/dg-daemon/__tests__/jobs/launcher-credential-env.spec.ts",
 		"pkg/dg-daemon/__tests__/jobs/scheduled-runner.spec.ts",
 		"pkg/dg-daemon/__tests__/jobs/tick.spec.ts",
 		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
 		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
 		"pkg/dg-daemon/__tests__/native/cli-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/overwatch-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/relay-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/ws-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
@@ -24,8 +28,11 @@
 		"pkg/dg-daemon/__tests__/server/inbox-relay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/job-credentials-route.spec.ts",
 		"pkg/dg-daemon/__tests__/server/jobs-http.spec.ts",
+		"pkg/dg-daemon/__tests__/server/local-pages.spec.ts",
 		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
 		"pkg/dg-daemon/__tests__/server/outside-service.spec.ts",
+		"pkg/dg-daemon/__tests__/server/overwatch-frames.spec.ts",
+		"pkg/dg-daemon/__tests__/server/overwatch-http.spec.ts",
 		"pkg/dg-daemon/__tests__/server/proto-relay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/pw-ext-credential-read.spec.ts",
 		"pkg/dg-daemon/__tests__/server/pw-ext-credential.spec.ts",
@@ -220,22 +227,24 @@
 			"reason": "spawns the Bun entry for the completion verb"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/dispatch/command-bounds.spec.ts",
-			"kind": "pending-slice",
-			"slice": 17,
-			"reason": "needs command dispatch bounds"
+			"path": "pkg/dg-daemon/__tests__/dispatch/admission-release.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives dispatchCommand in process with a throwing store; DispatchAdmissionLimitTests is the native proof (a failed insertCommandInvocation releases the admission)"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/dispatch/command-invocation.spec.ts",
-			"kind": "pending-slice",
-			"slice": 17,
-			"reason": "needs command dispatch"
+			"path": "pkg/dg-daemon/__tests__/dispatch/exec.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives executeCommand in process; DispatchInvocationTests is the native proof (timeout kill, output cap, detached grandchild drain bound); the win32 cases are the Windows leg of ProcessLauncherTests"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/dispatch/mention-routing.spec.ts",
-			"kind": "pending-slice",
-			"slice": 17,
-			"reason": "needs mention routing on recv"
+			"path": "pkg/dg-daemon/__tests__/dispatch/kill-process-group.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives killProcessGroup in process with signal seams; ProcessLauncherTests (KillTree grace and 50 ms probe) and DispatchInvocationTests (KillChild with the 500 ms grace) are the native proof"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/dispatch/no-shell-source.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "reads the Bun dispatch source; DispatchInvocationTests is the native proof (the child starts as argv[0] with its arguments, never through a shell)"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/jobs/job-add-plugin-manifest.spec.ts",
@@ -294,24 +303,6 @@
 			"reason": "migrates legacy job rows at boot"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/server/local-pages.spec.ts",
-			"kind": "pending-slice",
-			"slice": 17,
-			"reason": "needs GET /overwatch and POST /overwatch/action; every other case passes on the native binary"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/overwatch-frames.spec.ts",
-			"kind": "pending-slice",
-			"slice": 17,
-			"reason": "needs the overwatch frames"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/overwatch-http.spec.ts",
-			"kind": "pending-slice",
-			"slice": 17,
-			"reason": "needs the overwatch routes"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/server/pw-ext-revoked.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "drives the pw-ext relay hooks in process; each it maps to a C# test in native/relay-case-map.json"
@@ -331,6 +322,11 @@
 			"path": "pkg/dg-daemon/__tests__/server/wsl-startup-refusal.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "its spawn cases skip off WSL, so no native process starts; WslGuardTests is the native proof"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/store/overwatch-board.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives ChatStore in process; OverwatchStoreRowsTests, OverwatchCommandScenarioTests (Bun rows with injected nonces) and OverwatchFrameTests are the native proof; the schema v9 migration case is the Bun one-shot (slice 5)"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/store/scheduled-jobs-moved-columns.spec.ts",

@@ -18,6 +18,8 @@ internal sealed partial class WsBinding(int port, string owner, string cwd, stri
 
     public Dictionary<string, string> Claims { get; } = new(StringComparer.Ordinal);
 
+    public Dictionary<string, string> Requests { get; } = new(StringComparer.Ordinal);
+
     public int Port => port;
 
     public string Owner => owner;
@@ -45,6 +47,8 @@ internal sealed partial class WsBinding(int port, string owner, string cwd, stri
         }
         foreach (var (socket, claimId) in Claims)
             result = result.Replace($"@@claim:{socket}@@", claimId, StringComparison.Ordinal);
+        foreach (var (socket, requestId) in Requests)
+            result = result.Replace($"@@request:{socket}@@", requestId, StringComparison.Ordinal);
         return RepeatPattern().Replace(result, match => string.Concat(Enumerable.Repeat(match.Groups[2].Value, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))));
     }
 
