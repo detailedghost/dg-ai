@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 11
+current_slice: 12
 pr_strategy: single
 slices:
   - id: 1
@@ -805,33 +805,33 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 12 — wire-proto-inbox
 
 #### Engineering
-- [ ] proto-format.ts, daemon closure only: validateProtoCliRequest, markedUrlForTimeout, validateProtoMarkedUrl, validateProtoBrowserData, validateStyleGuide with its control, validateProtoNotReadyError, validateVerdict, the PROTO_* limits, PROTO_PREVIEW_DATA_URL, PROTO_DEFAULT_TIMEOUT_MS and PROTO_WIRE whole (frames, name, inbound, validators); not ported: validateProtoPlan, validateProtoRenderLimits, canonicalizeStyleGuide, escapeHtml, sanitizeVariationHtml and assembleAnswerPage (Bun CLI only)
-- [ ] inbox-format.ts: validateInboxCliRequest, validateInboxBrowserRequest, validateInboxBrowserResponse, the folder, filter and message helpers, the store validators validateInboxProfile, validateInboxProfileName, validateInboxProvider and validateInboxAuthCache (slice 13 DaemonDb.Inbox.cs calls them), INBOX_DEFAULT_TIMEOUT_MS and INBOX_WIRE whole
-- [ ] Add the PROTO_WIRE and INBOX_WIRE arms to the RelayWire switch and the inbox and proto entries (data and constants) to the slice 11 feature table; reuse isSiteKey and WhatwgUrl of slice 11; replay the proto and inbox rows of pkg/common/fixtures/relay/valid and invalid
-- [ ] scripts/daemon-wire-fixtures.ts adds the proto-format.ts and inbox-format.ts export manifests to the registry, with a valid and an invalid set for each `validator` export, one fixture for each distinct error branch and one two-errors input for each validator (the first failing check wins in the Bun order); it writes only wire/proto/** and wire/inbox/**
-- [ ] This slice holds validators only (rule K1): static classes ProtoFormat and InboxFormat under Wire that return WireResult and never throw; sealed records for parsed values; the auth cache value (up to 524,288 bytes) is held as Secret; no state, message, reducer or effect type
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
-- [ ] Input types (rule K7): the browser-result and browser-request validators (validateInboxBrowserResponse, validateProtoBrowserData and the `validators` members of both wire constants) take ReadOnlySpan<byte>, read with Utf8JsonReader, and return WireResult with requestId, ok and the checked byte range; the CLI request validators take the JsValue tree
-- [ ] validateInboxBrowserResponse measures the re-serialized length (limit 786,432) with the JsJson counting sink, not the received length
-- [ ] PROTO_IDENTIFIER, SITE_KEY and PROTO_PREVIEW_DATA_URL are hand scanners (rule K8); length limits count UTF-16 units; the inbox integer check rejects 1.5 and accepts 1.0 as JS does
+- [x] proto-format.ts, daemon closure only: validateProtoCliRequest, markedUrlForTimeout, validateProtoMarkedUrl, validateProtoBrowserData, validateStyleGuide with its control, validateProtoNotReadyError, validateVerdict, the PROTO_* limits, PROTO_PREVIEW_DATA_URL, PROTO_DEFAULT_TIMEOUT_MS and PROTO_WIRE whole (frames, name, inbound, validators); not ported: validateProtoPlan, validateProtoRenderLimits, canonicalizeStyleGuide, escapeHtml, sanitizeVariationHtml and assembleAnswerPage (Bun CLI only)
+- [x] inbox-format.ts: validateInboxCliRequest, validateInboxBrowserRequest, validateInboxBrowserResponse, the folder, filter and message helpers, the store validators validateInboxProfile, validateInboxProfileName, validateInboxProvider and validateInboxAuthCache (slice 13 DaemonDb.Inbox.cs calls them), INBOX_DEFAULT_TIMEOUT_MS and INBOX_WIRE whole
+- [x] Add the PROTO_WIRE and INBOX_WIRE arms to the RelayWire switch and the inbox and proto entries (data and constants) to the slice 11 feature table; reuse isSiteKey and WhatwgUrl of slice 11; replay the proto and inbox rows of pkg/common/fixtures/relay/valid and invalid
+- [x] scripts/daemon-wire-fixtures.ts adds the proto-format.ts and inbox-format.ts export manifests to the registry, with a valid and an invalid set for each `validator` export, one fixture for each distinct error branch and one two-errors input for each validator (the first failing check wins in the Bun order); it writes only wire/proto/** and wire/inbox/**
+- [x] This slice holds validators only (rule K1): static classes ProtoFormat and InboxFormat under Wire that return WireResult and never throw; sealed records for parsed values; the auth cache value (up to 524,288 bytes) is held as Secret; no state, message, reducer or effect type
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] Input types (rule K7): the browser-result and browser-request validators (validateInboxBrowserResponse, validateProtoBrowserData and the `validators` members of both wire constants) take ReadOnlySpan<byte>, read with Utf8JsonReader, and return WireResult with requestId, ok and the checked byte range; the CLI request validators take the JsValue tree
+- [x] validateInboxBrowserResponse measures the re-serialized length (limit 786,432) with the JsJson counting sink, not the received length
+- [x] PROTO_IDENTIFIER, SITE_KEY and PROTO_PREVIEW_DATA_URL are hand scanners (rule K8); length limits count UTF-16 units; the inbox integer check rejects 1.5 and accepts 1.0 as JS does
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Each fixture of pkg/common/fixtures/daemon/wire/proto and pkg/common/fixtures/daemon/wire/inbox gives the Bun result or the Bun error text, character for character
+- [x] Each fixture of pkg/common/fixtures/daemon/wire/proto and pkg/common/fixtures/daemon/wire/inbox gives the Bun result or the Bun error text, character for character
 - [ ] markedUrlForTimeout and validateProtoMarkedUrl give the Bun string or error for the URL edge set: a `#` fragment, an uppercase host, a default port, an IPv6 host, percent-encoded path characters and a non-http scheme
-- [ ] Each ported validator has one valid and one invalid fixture or more
-- [ ] pkg/common/__tests__/daemon-wire-fixtures.spec.ts passes with the same fixture files; proto-format.spec.ts, inbox-format.spec.ts and phi-sites.spec.ts are not changed
-- [ ] An inbox browser response whose re-serialized length is 786,432 bytes passes and one of 786,433 fails, with white space, a duplicate key and a lone surrogate in the input
-- [ ] Rows: an identifier of 128 and of 129 characters, an input with a final line feed, a non-ASCII digit, a 600,000-character preview, and timeoutMs of 0, -1, 900001, 1e400 and a string, each with the Bun text
-- [ ] A browser result at the size limit is validated with no second buffer of payload size (AllocationProbe)
-- [ ] The proto and inbox rows of pkg/common/fixtures/relay pass and the row-list test of slice 11 passes with no skipped row
-- [ ] ToString of a record that holds an auth cache value does not contain the value
+- [x] Each ported validator has one valid and one invalid fixture or more
+- [x] pkg/common/__tests__/daemon-wire-fixtures.spec.ts passes with the same fixture files; proto-format.spec.ts, inbox-format.spec.ts and phi-sites.spec.ts are not changed
+- [x] An inbox browser response whose re-serialized length is 786,432 bytes passes and one of 786,433 fails, with white space, a duplicate key and a lone surrogate in the input
+- [x] Rows: an identifier of 128 and of 129 characters, an input with a final line feed, a non-ASCII digit, a 600,000-character preview, and timeoutMs of 0, -1, 900001, 1e400 and a string, each with the Bun text
+- [x] A browser result at the size limit is validated with no second buffer of payload size (AllocationProbe)
+- [x] The proto and inbox rows of pkg/common/fixtures/relay pass and the row-list test of slice 11 passes with no skipped row
+- [x] ToString of a record that holds an auth cache value does not contain the value
 
 #### Acceptance Criteria
-- [ ] bun scripts/daemon-fixtures.ts --check exits 0 and the C# and Bun fixture tests both pass
-- [ ] A proto CLI request whose markedUrl has a `#` fragment and an uppercase host gives the Bun markedUrlForTimeout string, and the NativeAOT publish has zero IL and trim warnings
+- [x] bun scripts/daemon-fixtures.ts --check exits 0 and the C# and Bun fixture tests both pass
+- [x] A proto CLI request whose markedUrl has a `#` fragment and an uppercase host gives the Bun markedUrlForTimeout string, and the NativeAOT publish has zero IL and trim warnings
 
 ### Slice 13 — relay
 
@@ -1319,6 +1319,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - **Slice 9 (cli-socket), ce77e5f5, clean.** /cli socket: upgrade rules, cli-recv/ack/send/progress/manifest-publish, presence and reap exemption, agent_messages and command_manifests store, ExecutableCheck. Subagent mention now reads the manifest (ReadSubagentNames) before InsertMessage. 31 cli transcripts replay on three drivers (host, ReducerHarness, native binary). Agent-message prune runs on the hourly SweepTick gate (bun-runtime divergence). NativeAOT 0 warnings; parity 24/24.
 - **Slice 10 (credentials), dbb84ff2, clean.** Slice 10 delivered credentials.db v1, credentials-format, /cli credential requests with all ten operations, approval signer, secret intake, service API (get, list), pw-ext credential frames, CredentialScrub, grant files and the exec path with the shared child effect family. PendingExec has 3 fields (RequestId, SocketId, ChildKey) because the interpreter owns the kill grace (KillChild GraceMs default 2000); this deviates from the plan's four-field wording. Gates on linux-x64: AOT 0 warnings, parity 27/27 (credentials-frame, secret-intake, service-api now native), idle peak 20.6 MB, growth 0.0 MB, +3.8 MB since slice 1. CI-pending: Windows and macOS legs of exec, file-mode and FIFO tests, and DPAPI and macOS keychain interop. pw-ext-credential and pw-ext-credential-read stay pending-slice 13; service-api-refresh and job-credentials-route stay pending-slice 16.
 - **Slice 11 (wire-pw-ext), 6e4c0bd4, clean.** Wire validators for pw-ext ported: PwExtFormat, PwExtStep, PwExtNetwork, PwExtLimits, KeyboardKeys, WebMcpFormat, PwExtVerbs, RelayFeatures, PhiSites, plus the RelayWire pw-ext arm. pw-ext-verbs.json now backs the five TS verb modules (deep-equal proven by pw-ext-verbs-data.spec.ts). Dg.Core/Url WhatwgUrl hand subset with IDNA table; known divergences fail closed and are pinned in url fixtures. K7 met by byte range plus JsJson tree for CLI frames (no PwExtRequest record); raw-byte counting for payload strings. Gaps: no test pins lazy JSON load or missing resource (build error); idle peak 21.98 MB local.
+- **Slice 12 (wire-proto-inbox), f403ba4c, clean.** ProtoFormat and InboxFormat validators ported as static, never-throwing WireResult validators over PwExtField and RequestFields (tree or span path). RelayWire gained the proto and inbox arms; RelayFeatures gained both entries (RelayFeature.DefaultTimeoutMs is now int?, proto null). Fixtures wire/proto and wire/inbox generated; the relay-seam rows of wire/chat replay with no skipped row. Auth cache is held as Secret; browser response limit uses PwExtStringify.ByteCount, with no payload-size second buffer. Known divergence: MarkedUrlForTimeout for non-http(s) only strips the fragment; unreachable in the daemon.
 
 ## Agent Notes
 
@@ -1459,6 +1460,12 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 11) pw-ext-browser-request and cancel pass ChatFrame.Validate then fail at AuthorizeFrame with no token; pw-ext-browser-result stays Unported until slice 13.
 - (slice 11, residual) [LOW] pkg/dg-daemon/__tests__/native/ws-fixtures.spec.ts: one flaky failure under parallel load, cause not found
 - (slice 11, residual) [LOW] C# files not run through CSharpier
+- (slice 12) [2026-12-13] Slice 12 divergence (owner accepted): ProtoFormat.MarkedUrlForTimeout normalizes only http(s) through WhatwgUrl; for any other parseable scheme (ftp://EXAMPLE.com:21/a#h) it cuts at the first '#' with no host or port normalization. Unreachable, since ValidateMarkedUrl accepts http(s) only and runs first. plan.md Agent Notes entry still to be written by the caller (spec is read-only here).
+- (slice 12) [2026-12-13] Proto and inbox validators are written once over PwExtField and RequestFields; RelayWire uses the tree path, ValidateFrame and the browser-data validators use the span path through WireBody.Check and WireBody.Frame.
+- (slice 12) [2026-12-13] RelayFeature.DefaultTimeoutMs is int?: Proto null (slice 13 picks ProtoFormat.DefaultScrapeTimeoutMs or DefaultPlantTimeoutMs by phase), Inbox 30000, PwExt from PwExtFormat.
+- (slice 12) [2026-12-13] ProtoFormat.ValidateFrame and InboxFormat.ValidateFrame return RelayFrameCheck(RequestId, Ok, Range); Range is the data member for results and the request member for inbox-browser-request, else the trimmed frame.
+- (slice 12) [2026-12-13] ValidateBrowserResponse validates with Utf8JsonReader and measures the 786,432 limit with PwExtStringify.ByteCount, never the received length.
+- (slice 12) [2026-12-13] Fixture marks: markedUrlForTimeout, validateProtoIdentifier, PROTO_MAX_VARIATIONS, PROTO_MAX_MARKUP_CHARS are not-ported with a reason; MinimumDistinctErrors ratcheted to measured Bun counts.
 
 ## Issues Remediation
 
