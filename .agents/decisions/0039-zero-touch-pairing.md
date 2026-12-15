@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/dg-daemon/src/server/http.ts", "pkg/dg-daemon/src/server/origin.ts", "pkg/dg-daemon/src/server/connection.ts", "pkg/dg-daemon/src/server/bootstrap.ts", "pkg/dg-agent/src/start.ts", "pkg/dg-agent/src/commands.ts", "pkg/common/src/node/page-code.ts", "pkg/common/src/chat-format.ts", "pkg/extension/lib/background/daemon-link.ts", "pkg/extension/lib/background/pairing-store.ts"]
+covers: ["pkg/dg-daemon/src/server/http.ts", "pkg/dg-daemon/src/server/origin.ts", "pkg/dg-daemon/src/server/connection.ts", "pkg/dg-daemon/src/server/bootstrap.ts", "pkg/dg-agent/src/start.ts", "pkg/dg-agent/src/commands.ts", "pkg/common/src/node/page-code.ts", "pkg/common/src/chat-format.ts", "pkg/extension/lib/background/daemon-link.ts", "pkg/extension/lib/background/pairing-store.ts", "native/src/Dg.Daemon/Http/**", "native/src/Dg.Daemon/Sockets/**"]
 ---
 
 [ADR 0039](../../docs/adr/0039-zero-touch-pairing.md)

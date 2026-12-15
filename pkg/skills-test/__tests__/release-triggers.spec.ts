@@ -48,7 +48,7 @@ describe("one workflow cuts every release", () => {
 	});
 
 	test("one release runs at a time and an in-progress release is never canceled", () => {
-		expect(release.concurrency?.group).toBe("release");
+		expect(release.concurrency?.group).toBe("${{ inputs.dry_run && 'release-dry-run' || 'release' }}");
 		expect(release.concurrency?.["cancel-in-progress"]).toBe(false);
 	});
 });
@@ -93,9 +93,11 @@ describe("a skipped detection skips everything after it", () => {
 			jobNeeds(job).includes("detect"),
 		);
 
+		const publishing = new Set(["release", "dispatch-patches"]);
 		expect(reading.length).toBeGreaterThan(1);
 		for (const [id, job] of reading) {
-			expect([id, job.if]).toEqual([id, SKIP_GUARD]);
+			const guard = publishing.has(id) ? `${SKIP_GUARD} && !inputs.dry_run` : SKIP_GUARD;
+			expect([id, job.if]).toEqual([id, guard]);
 		}
 	});
 
@@ -104,7 +106,7 @@ describe("a skipped detection skips everything after it", () => {
 		expect(reaches(release, "smoke-bundle", "detect")).toBe(true);
 	});
 
-	test("detect refuses to run from any ref but master", () => {
+	test("detect refuses to run from any ref but master unless dry_run is set", () => {
 		expect(workflowText("release.yml")).toContain(
 			"github.ref != 'refs/heads/master'",
 		);

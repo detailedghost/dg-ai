@@ -54,6 +54,15 @@ Bytecode trades size for startup. The patch budget measures against the latest r
 
 Per-case peak RSS, idle growth and latency budgets are in `scripts/ram-budgets.json`. Latency budgets were seeded on a loaded dev machine. CI runners differ, so the first CI run re-seeds them. The CI step "Print the measured latency against its budget" prints measured p50, p90 and budget for every latency case.
 
+### Native daemon
+
+`native/budgets/native-daemon-ram-linux-x64.json` gates the native daemon on linux-x64 in the `native-daemon` job of `native.yml`. The peak is a hard 30 MB gate. Growth is a ceiling.
+
+| Case | Peak budget | Growth budget |
+| --- | ---: | ---: |
+| Native daemon idle (`daemon idle`) | 30 MB | 4.31 MB |
+| Native daemon with 15 jobs (`daemon with 15 jobs`) | 30 MB | 1 MB |
+
 ## Run each gate locally
 
 Run from the repository root after `bun install --frozen-lockfile`. Gates exit 1 when a budget is over; drop `--gate` to report only.
@@ -71,6 +80,15 @@ bun scripts/ram-budget.ts --dg "$TMPDIR/dg-new/dg-linux-x64" --idle 120 --gate
 ```
 
 `--idle 120` matches CI. Use the default `--idle 5` for a quick pass. Linux and macOS only; only Linux gates.
+
+For the native daemon, publish `dg`, lay it out beside `dg-core` and `libe_sqlite3`, then gate both cases. Measure the layout, never a `dg` copied alone: without its siblings the daemon falls back to Bun.
+
+```sh
+bun scripts/native-daemon-parity.ts --dg "$TMPDIR/native/dg" --layout "$TMPDIR/daemon-layout" --layout-only
+bun scripts/ram-budget.ts --dg "$TMPDIR/daemon-layout/dg" --layout "$TMPDIR/daemon-layout" \
+  --only "daemon idle,daemon with 15 jobs" --idle 120 --gate --env DG_DAEMON_NATIVE=1 \
+  --budgets native/budgets/native-daemon-ram-linux-x64.json
+```
 
 ### Size: raw, zstd and patch
 
@@ -99,7 +117,7 @@ bun scripts/size-diff.ts "$TMPDIR/base/size-report-base.json" size-report.json
 
 ### Ratchet
 
-CI uploads one JSON per budget file as the `budget-measurements` artifact: `ram-budgets.json`, `lean-budgets.json`, `skill-token-budgets.json`, `size-report.json` and `size-report-base.json`. The native workflow adds `native-budget-measurements-<rid>`. To run the ratchet on a downloaded set:
+CI uploads one JSON per budget file as the `budget-measurements` artifact: `ram-budgets.json`, `lean-budgets.json`, `skill-token-budgets.json`, `size-report.json` and `size-report-base.json`. The native workflow adds `native-budget-measurements-<rid>` and `native-budget-measurements-daemon-linux-x64` (the daemon cases, as `native-daemon-ram-linux-x64.json`). To run the ratchet on a downloaded set:
 
 ```sh
 gh run download <compiled-dg run id> --name budget-measurements --dir budget-measurements

@@ -360,22 +360,14 @@ function catchUp(name: string): Case {
 	};
 }
 
-const COMMAND_NOT_FOUND = 127;
-
-function daemonReady(ctx: Ctx): Promise<void> {
-	return waitFor(() => {
-		const status = spawnSync(ctx.dg, ["daemon", "status"], { env: ctx.env, encoding: "utf8" });
-		if (status.status === COMMAND_NOT_FOUND) throw new Error(`dg daemon status exited 127, pass --layout: ${status.stderr.trim()}`);
-		return status.status === 0;
-	});
-}
-
 function freePort(): number {
 	const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() });
 	const port = probe.port as number;
 	probe.stop(true);
 	return port;
 }
+
+const onDaemonPort = (ctx: Ctx): Ctx => ({ ...ctx, env: { ...ctx.env, DG_PORT: EXTRA_ENV.DG_PORT ?? String(freePort()) } });
 
 function healthzReady(ctx: Ctx): Promise<void> {
 	const authority = `127.0.0.1:${ctx.env.DG_PORT}`;
@@ -442,19 +434,16 @@ const CASES: Case[] = [
 	{
 		name: "daemon idle",
 		long: true,
-		measure: (ctx) => {
-			const port = EXTRA_ENV.DG_PORT ?? String(freePort());
-			const env = { ...ctx.env, DG_PORT: port };
-			return serve({ ...ctx, env }, ["daemon", "serve"], { ready: healthzReady, exe: true, readyMs: true });
-		},
+		measure: (ctx) => serve(onDaemonPort(ctx), ["daemon", "serve"], { ready: healthzReady, exe: true, readyMs: true }),
 	},
 	{
 		name: "daemon with 15 jobs",
 		long: true,
 		measure: (ctx) =>
-			serve(ctx, ["daemon", "serve"], {
-				ready: daemonReady,
-				drive: async () => {
+			serve(onDaemonPort(ctx), ["daemon", "serve"], {
+				ready: healthzReady,
+				exe: true,
+				drive: async (ctx) => {
 					for (let i = 0; i < JOBS; i++) {
 						run(ctx, ["job", "add", "--name", `tick-${i}`, "--cwd", ctx.work, "--every", "1m", "--", "echo", "tick"]);
 					}
@@ -510,6 +499,10 @@ function copyLayout(layout: string, root: string): void {
 const fmt = (bytes: number) => (bytes / MB).toFixed(1);
 
 async function main(): Promise<number> {
+	const only = values.only?.split(",");
+	const cases = CASES.filter((c) => !only || only.some((name) => c.name.startsWith(name)));
+	const mismatch = budgetMismatch(CASES.map((c) => c.name), BUDGETS, cases.map((c) => c.name));
+	if (mismatch.length > 0) usageError(mismatch.join("\n"));
 	const root = mkdtempSync(join(tmpdir(), "dg-ram-"));
 	const stops: (() => void)[] = [];
 	try {
@@ -523,10 +516,6 @@ async function main(): Promise<number> {
 		const work = join(root, "work");
 		seedWork(work);
 		const ctx: Ctx = { dg: bin, home: root, work, env: fencedEnv(join(root, "main"), 47_401) };
-		const only = values.only?.split(",");
-		const cases = CASES.filter((c) => !only || only.some((name) => c.name.startsWith(name)));
-		const mismatch = budgetMismatch(CASES.map((c) => c.name), BUDGETS, cases.map((c) => c.name));
-		if (mismatch.length > 0) usageError(mismatch.join("\n"));
 		if (cases.some((c) => c.phone)) {
 			const phone = await setupPhone(ctx, root);
 			if (phone) {

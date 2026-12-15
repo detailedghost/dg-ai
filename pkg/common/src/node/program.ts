@@ -61,6 +61,11 @@ export function compiledProgramPath(root: string, platform: NodeJS.Platform = pr
 	return join(root, "bin", "current", exeName(platform));
 }
 
+/** The dg[.exe] beside a program in `dir`, as in the release pair layout. */
+export function siblingProgramPath(dir: string): string {
+	return join(dir, exeName(process.platform));
+}
+
 /** argv for service units: the stable current link, never a version directory. */
 export function launcherCommand(root: string, name: ProgramName, args: readonly string[]): string[] {
 	return [compiledProgramPath(root), ...GROUP_WORDS[name], ...args];

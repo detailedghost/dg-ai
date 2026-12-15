@@ -262,23 +262,33 @@ jobs:
           --dg native/publish/linux-x64/dg
           --layout native/layout/linux-x64
 
-      - name: Measure the native daemon idle case, report only
+      - name: Gate the native daemon idle and 15 jobs cases
         run: |
-          mkdir -p native-measurements
           bun scripts/ram-budget.ts \
             --dg native/layout/linux-x64/dg \
             --layout native/layout/linux-x64 \
-            --only "daemon idle" \
+            --only "daemon idle,daemon with 15 jobs" \
             --idle 120 \
             --runs 3 \
+            --gate \
             --env DG_DAEMON_NATIVE=1 \
             --budgets native/budgets/native-daemon-ram-linux-x64.json \
-            --json native-measurements/native-daemon-ram-linux-x64.json
+            --json daemon-ram-results.json
 
-      - name: Upload the daemon measurement
+      - name: Write the daemon measurement in the budget file shape
+        if: ${{ !cancelled() && hashFiles('daemon-ram-results.json') != '' }}
+        run: |
+          mkdir -p native-measurements
+          jq '{version: 1, cases: (.results | map_values(
+                {peakMB: ((.peak / 1048576 * 100 | round) / 100)}
+                + (if .growth != null then {growthMB: ((.growth / 1048576 * 100 | round) / 100)} else {} end)))}' \
+            daemon-ram-results.json > native-measurements/native-daemon-ram-linux-x64.json
+
+      - name: Upload the daemon measurement for the budget ratchet
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: native-daemon-measurements-linux-x64
+          name: native-budget-measurements-daemon-linux-x64
           path: native-measurements/native-daemon-ram-linux-x64.json
           if-no-files-found: error
           retention-days: 7

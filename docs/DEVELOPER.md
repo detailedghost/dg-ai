@@ -382,23 +382,31 @@ only builds `native/`.
 
 #### Build and test
 
-Two generated files feed the build: the route table and the completion tree. Git
-ignores both. Generate them from the repository root, then build and test from
-`native/`:
+Generated files feed the build. Git ignores the route table, the completion tree
+and the page files that the daemon embeds. Run these from the repository root, in
+this order, then build and test from `native/`:
 
 ```bash
 bun install --frozen-lockfile
+bun pkg/pages/build.ts
+bun scripts/daemon-fixtures.ts
 bun scripts/native-routes.ts && bun scripts/native-completion.ts
 cd native
 dotnet build
 dotnet test --project tests/Dg.Routing.Tests
 ```
 
+`bun pkg/pages/build.ts` writes `pkg/pages/dist`. `Dg.Daemon` embeds those six
+files, and the build fails with an error that names this command when one is
+missing. `bun scripts/daemon-fixtures.ts` writes the daemon golden fixtures under
+`pkg/common/fixtures/daemon`, which `Dg.Daemon.Tests` replays; pass `--check` to
+compare them without a write, as CI does.
+
 `dotnet build` builds `Dg.slnx`. Run it again after you change a command or the
 completion tree, and run both generators first. `dotnet test --project <dir>`
 runs one test project. With no `--project`, `dotnet test` runs the whole
 solution. The test projects are `Dg.Completion.Tests`, `Dg.Config.Tests`,
-`Dg.Core.Tests`, `Dg.Hooks.Tests`, `Dg.Parity.Tests`, `Dg.Plugins.Tests` and
+`Dg.Core.Tests`, `Dg.Daemon.Tests`, `Dg.Hooks.Tests`, `Dg.Parity.Tests`, `Dg.Phone.Tests`, `Dg.Plugins.Tests` and
 `Dg.Routing.Tests`, all under `native/tests/`. The parity tests run the same
 fixtures against the Bun program, so they need Bun on `PATH`.
 

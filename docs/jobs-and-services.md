@@ -20,6 +20,13 @@ name. Each `dg job`
 verb prints the dg home and the daemon on stderr, so you can see which home and
 which daemon it uses.
 
+The daemon and the `dg job` and `dg autostart` verbs run in the native front
+door by default, with no Bun start-up. To run them on the Bun dg, set
+`DG_DAEMON_NATIVE=0` for one shell or `daemon.native = false` in `config.toml`
+(see [the config table](config.md)). If the native daemon fails to start 3 times
+in 10 minutes, dg runs the Bun daemon until the next dg version. The
+[native daemon runbook](runbooks/native-daemon.md) says how to see which one runs.
+
 ## Add a job
 
 Add a continuous job, then turn it on:

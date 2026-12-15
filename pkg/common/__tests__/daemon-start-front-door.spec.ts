@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { CHAT_PROTOCOL_VERSION, type DaemonHandle } from "../src";
 import { type DgPaths, resolveDgPaths, writePidFileAtomic } from "../src/node";
 import { ensureDaemonRunning } from "../src/node/daemon-start";
-import { compiledProgramPath, programCommand } from "../src/node/program";
+import { compiledProgramPath, programCommand, siblingProgramPath } from "../src/node/program";
 
 type SpawnCall = { command: string; args: string[]; options: Record<string, unknown> };
 
@@ -109,6 +109,84 @@ describe("ensureDaemonRunning through the front door", () => {
 
 		const [call] = recorder.calls;
 		expect([call.command, ...call.args]).toEqual(["/opt/other", "serve"]);
+	});
+
+	function pairDir(): string {
+		const dir = join(root, "pair");
+		mkdirSync(dir, { recursive: true });
+		return dir;
+	}
+
+	it("keeps <root>/bin/current/dg when a launcher root exists, even with a sibling dg", async () => {
+		const file = installCompiled();
+		const dir = pairDir();
+		writeFileSync(siblingProgramPath(dir), "#!/bin/sh\nexit 0\n");
+		const recorder = spawnThatStartsADaemon();
+
+		await ensureDaemonRunning(paths, { spawn: recorder.spawn, launcherRoot: () => root, siblingDir: () => dir });
+
+		const [call] = recorder.calls;
+		expect([call.command, ...call.args]).toEqual([file, "daemon", "serve"]);
+	});
+
+	it("starts the sibling dg daemon serve in a pair layout with no launcher root", async () => {
+		const dir = pairDir();
+		const sibling = siblingProgramPath(dir);
+		writeFileSync(sibling, "#!/bin/sh\nexit 0\n");
+		chmodSync(sibling, 0o755);
+		const recorder = spawnThatStartsADaemon();
+
+		const result = await ensureDaemonRunning(paths, { spawn: recorder.spawn, launcherRoot: () => undefined, siblingDir: () => dir });
+
+		expect(result.started).toBe(true);
+		const [call] = recorder.calls;
+		expect([call.command, ...call.args]).toEqual([sibling, "daemon", "serve"]);
+		expect(call.options.env).toBe(process.env);
+	});
+
+	it("starts the sibling dg when it is a link to a regular file", async () => {
+		const dir = pairDir();
+		const target = join(root, "front-door");
+		writeFileSync(target, "#!/bin/sh\nexit 0\n");
+		symlinkSync(target, siblingProgramPath(dir));
+		const recorder = spawnThatStartsADaemon();
+
+		await ensureDaemonRunning(paths, { spawn: recorder.spawn, launcherRoot: () => undefined, siblingDir: () => dir });
+
+		const [call] = recorder.calls;
+		expect([call.command, ...call.args]).toEqual([siblingProgramPath(dir), "daemon", "serve"]);
+	});
+
+	it("keeps programCommand in a pair layout with no sibling dg", async () => {
+		const dir = pairDir();
+		const recorder = spawnThatStartsADaemon();
+
+		await ensureDaemonRunning(paths, { spawn: recorder.spawn, launcherRoot: () => undefined, siblingDir: () => dir });
+
+		const [call] = recorder.calls;
+		expect([call.command, ...call.args]).toEqual(programCommand("dg-daemon", ["serve"]));
+	});
+
+	it("keeps programCommand when the sibling dg is a dangling link", async () => {
+		const dir = pairDir();
+		symlinkSync(join(root, "gone"), siblingProgramPath(dir));
+		const recorder = spawnThatStartsADaemon();
+
+		await ensureDaemonRunning(paths, { spawn: recorder.spawn, launcherRoot: () => undefined, siblingDir: () => dir });
+
+		const [call] = recorder.calls;
+		expect([call.command, ...call.args]).toEqual(programCommand("dg-daemon", ["serve"]));
+	});
+
+	it("keeps programCommand when the sibling dg is a directory", async () => {
+		const dir = pairDir();
+		mkdirSync(siblingProgramPath(dir));
+		const recorder = spawnThatStartsADaemon();
+
+		await ensureDaemonRunning(paths, { spawn: recorder.spawn, launcherRoot: () => undefined, siblingDir: () => dir });
+
+		const [call] = recorder.calls;
+		expect([call.command, ...call.args]).toEqual(programCommand("dg-daemon", ["serve"]));
 	});
 
 	it("uses programCommand by default in a test run that is not a compiled executable", async () => {
