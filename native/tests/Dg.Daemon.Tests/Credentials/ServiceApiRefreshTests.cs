@@ -198,6 +198,7 @@ public sealed class ServiceApiRefreshReplayTests : IDisposable
         Directory.CreateDirectory(bin);
         if (aws.Has("absent"))
             return bin;
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the fake aws is a POSIX script");
         File.WriteAllBytes(Path.Combine(_root, "out.bin"), aws.Bytes("stdoutBase64"));
         File.WriteAllBytes(Path.Combine(_root, "err.bin"), aws.Bytes("stderrBase64"));
         var script = Path.Combine(bin, "aws");

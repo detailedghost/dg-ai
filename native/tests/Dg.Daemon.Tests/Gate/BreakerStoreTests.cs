@@ -93,7 +93,7 @@ public sealed class BreakerStoreTests : IDisposable
                     string text;
                     try
                     {
-                        text = File.ReadAllText(FilePath);
+                        text = SharedFile.ReadAllText(FilePath);
                     }
                     catch (FileNotFoundException)
                     {

@@ -45,6 +45,7 @@ public sealed class JobInterpreterGrantTokenTests : IDisposable
 
     private JobInterpreter Open(string entryJson, Func<string, string?>? credential = null)
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
         var config = JsJson.Parse(Encoding.UTF8.GetBytes("{\"jobs\":{\"job\":" + entryJson + "}}"));
         var interpreter = new JobInterpreter(
             new JobInterpreterSeams

@@ -1,5 +1,6 @@
 using System.Text;
 using Dg.Daemon.Crypto;
+using Dg.Daemon.Tests.Rig;
 
 namespace Dg.Daemon.Tests.Store;
 
@@ -10,7 +11,7 @@ public sealed class StoreStatusTests : IDisposable
     public void Dispose() => _home.Dispose();
 
     private static bool FileHolds(string path, string needle) =>
-        File.Exists(path) && File.ReadAllBytes(path).AsSpan().IndexOf(Encoding.UTF8.GetBytes(needle)) >= 0;
+        File.Exists(path) && SharedFile.ReadAllBytes(path).AsSpan().IndexOf(Encoding.UTF8.GetBytes(needle)) >= 0;
 
     [Fact]
     public void InsertStatusEvent_State_StaysOutOfTheDbFileAndItsWalSidecar()

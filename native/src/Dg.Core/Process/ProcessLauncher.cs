@@ -45,7 +45,7 @@ public static partial class ProcessLauncher
         info.RedirectStandardInput = windows;
         info.RedirectStandardOutput = windows;
         info.RedirectStandardError = windows;
-        using var process = Launch(info);
+        using var process = windows ? LaunchWithoutInheritedStdHandles(info) : Launch(info);
         AwaitGroupLeader(process);
         if (windows)
         {

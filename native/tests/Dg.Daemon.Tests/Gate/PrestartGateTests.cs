@@ -25,7 +25,7 @@ public sealed class PrestartGateTests : IDisposable
             ["XDG_CACHE_HOME"] = Path.Combine(home, ".cache"),
             ["XDG_RUNTIME_DIR"] = Path.Combine(_root, "run"),
         };
-        _paths = DgPaths.Resolve(new DgPathSeams(DgPlatform.Linux, home, _root, _env)).GetOrThrow();
+        _paths = DgPaths.Resolve(new DgPathSeams(OperatingSystem.IsWindows() ? DgPlatform.Windows : DgPlatform.Linux, home, _root, _env)).GetOrThrow();
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);

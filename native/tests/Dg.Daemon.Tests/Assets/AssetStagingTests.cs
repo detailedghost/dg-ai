@@ -44,7 +44,7 @@ public sealed class AssetStagingTests
 
         foreach (var path in new[] { rig.DbPath, rig.DbPath + "-wal" }.Where(File.Exists))
         {
-            var disk = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+            var disk = SharedFile.ReadAllBytes(path);
             Assert.True(disk.AsSpan().IndexOf(bytes) < 0, path);
             Assert.True(disk.AsSpan().IndexOf("secret-name-3f9a"u8) < 0, path);
         }

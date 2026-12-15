@@ -26,7 +26,7 @@ public sealed class PrestartFactsGathererTests : IDisposable
             ["XDG_CACHE_HOME"] = Path.Combine(_root, "home", ".cache"),
             ["XDG_RUNTIME_DIR"] = Path.Combine(_root, "run"),
         };
-        Paths = DgPaths.Resolve(new DgPathSeams(DgPlatform.Linux, Path.Combine(_root, "home"), _root, _env)).GetOrThrow();
+        Paths = DgPaths.Resolve(new DgPathSeams(OperatingSystem.IsWindows() ? DgPlatform.Windows : DgPlatform.Linux, Path.Combine(_root, "home"), _root, _env)).GetOrThrow();
         Record = Path.Combine(_root, "active", "active-daemon.json");
     }
 
@@ -253,7 +253,7 @@ public sealed class PrestartFactsGathererTests : IDisposable
 
         var path = ActiveDaemonFile.PathFor(seams);
 
-        Assert.Equal("/x/state/dg/daemon/active-daemon.json", path);
+        Assert.Equal(Path.Combine("/x/state/dg/daemon", "active-daemon.json"), path);
     }
 
     [Fact]
@@ -261,7 +261,7 @@ public sealed class PrestartFactsGathererTests : IDisposable
     {
         var seams = new DgPathSeams(DgPlatform.Linux, "/x/home", "/x/cwd", new Dictionary<string, string?> { ["DG_HOME"] = "/x/dg-home" });
 
-        Assert.Equal("/x/home/.local/state/dg/daemon/active-daemon.json", ActiveDaemonFile.PathFor(seams));
+        Assert.Equal(Path.Combine("/x/home/.local/state/dg/daemon", "active-daemon.json"), ActiveDaemonFile.PathFor(seams));
     }
 
     [Fact]

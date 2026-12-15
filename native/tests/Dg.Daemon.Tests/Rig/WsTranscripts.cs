@@ -26,29 +26,30 @@ internal sealed partial class WsBinding(int port, string owner, string cwd, stri
 
     public string Cwd => cwd;
 
-    public string Text(string text)
+    public string Text(string text, bool jsonString = false)
     {
+        string Value(string raw) => jsonString ? JsonEncodedText.Encode(raw).ToString() : raw;
         var result = text
             .Replace("@@port@@", port.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("@@host@@", $"127.0.0.1:{port}", StringComparison.Ordinal)
             .Replace("@@local-origin@@", $"http://127.0.0.1:{port}", StringComparison.Ordinal)
-            .Replace("@@extension-origin@@", HttpFixtureRunner.ExtensionOrigin(), StringComparison.Ordinal)
-            .Replace("@@owner-token@@", owner, StringComparison.Ordinal)
-            .Replace("@@cwd@@", cwd, StringComparison.Ordinal)
-            .Replace("@@daemon-id@@", daemonId, StringComparison.Ordinal);
+            .Replace("@@extension-origin@@", Value(HttpFixtureRunner.ExtensionOrigin()), StringComparison.Ordinal)
+            .Replace("@@owner-token@@", Value(owner), StringComparison.Ordinal)
+            .Replace("@@cwd@@", Value(cwd), StringComparison.Ordinal)
+            .Replace("@@daemon-id@@", Value(daemonId), StringComparison.Ordinal);
         foreach (var (name, session) in Sessions)
         {
             result = result
-                .Replace($"@@id:{name}@@", session.Id, StringComparison.Ordinal)
-                .Replace($"@@token:{name}@@", session.Token.Reveal(), StringComparison.Ordinal)
-                .Replace($"@@friendly-name:{name}@@", session.FriendlyName, StringComparison.Ordinal)
-                .Replace($"@@group-key:{name}@@", GroupKey(session.Cwd, session.AgentIdentity), StringComparison.Ordinal)
-                .Replace($"@@group-label:{name}@@", GroupLabel(session.Cwd, session.FriendlyName), StringComparison.Ordinal);
+                .Replace($"@@id:{name}@@", Value(session.Id), StringComparison.Ordinal)
+                .Replace($"@@token:{name}@@", Value(session.Token.Reveal()), StringComparison.Ordinal)
+                .Replace($"@@friendly-name:{name}@@", Value(session.FriendlyName), StringComparison.Ordinal)
+                .Replace($"@@group-key:{name}@@", Value(GroupKey(session.Cwd, session.AgentIdentity)), StringComparison.Ordinal)
+                .Replace($"@@group-label:{name}@@", Value(GroupLabel(session.Cwd, session.FriendlyName)), StringComparison.Ordinal);
         }
         foreach (var (socket, claimId) in Claims)
-            result = result.Replace($"@@claim:{socket}@@", claimId, StringComparison.Ordinal);
+            result = result.Replace($"@@claim:{socket}@@", Value(claimId), StringComparison.Ordinal);
         foreach (var (socket, requestId) in Requests)
-            result = result.Replace($"@@request:{socket}@@", requestId, StringComparison.Ordinal);
+            result = result.Replace($"@@request:{socket}@@", Value(requestId), StringComparison.Ordinal);
         return RepeatPattern().Replace(result, match => string.Concat(Enumerable.Repeat(match.Groups[2].Value, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))));
     }
 

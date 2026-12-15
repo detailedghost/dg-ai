@@ -176,7 +176,7 @@ internal sealed class SessionRig : ITurnPorts
 
     public SessionRecord StartSession(string cwd = Cwd, string role = "agent", string identity = "claude")
     {
-        var answer = Post("/start", $$"""{"cwd":"{{cwd}}","role":"{{role}}","agentIdentity":"{{identity}}"}""");
+        var answer = Post("/start", $$"""{"cwd":"{{JsonEncodedText.Encode(cwd)}}","role":"{{role}}","agentIdentity":"{{identity}}"}""");
         Assert.Equal(200, answer.Status);
         var id = Parse(answer).GetProperty("sessionId").GetString()!;
         return State.Sessions.Get(id)!;

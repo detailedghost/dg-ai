@@ -12,7 +12,7 @@ public sealed class PrestartLockTests : IDisposable
     public PrestartLockTests()
     {
         var env = new Dictionary<string, string?> { ["DG_HOME"] = Path.Combine(_root, "dg"), ["HOME"] = Path.Combine(_root, "home") };
-        _paths = DgPaths.Resolve(new DgPathSeams(DgPlatform.Linux, Path.Combine(_root, "home"), _root, env)).GetOrThrow();
+        _paths = DgPaths.Resolve(new DgPathSeams(OperatingSystem.IsWindows() ? DgPlatform.Windows : DgPlatform.Linux, Path.Combine(_root, "home"), _root, env)).GetOrThrow();
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Dg.Core.Redact;
 using Dg.Daemon.Store;
+using Dg.Daemon.Tests.Rig;
 using Microsoft.Data.Sqlite;
 
 namespace Dg.Daemon.Tests.Credentials;
@@ -345,7 +346,7 @@ public sealed class SecretIntakeTests : IDisposable
         SqliteConnection.ClearAllPools();
 
         foreach (var file in new[] { _rig.Credentials.DbPath, _rig.Credentials.DbPath + "-wal", _rig.Credentials.DbPath + "-shm" }.Where(File.Exists))
-            Assert.False(File.ReadAllBytes(file).AsSpan().IndexOf(Encoding.UTF8.GetBytes(value)) >= 0, file);
+            Assert.False(SharedFile.ReadAllBytes(file).AsSpan().IndexOf(Encoding.UTF8.GetBytes(value)) >= 0, file);
     }
 
     [Fact]

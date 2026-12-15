@@ -3,6 +3,7 @@ using System.Text;
 using Dg.Core.Credentials;
 using Dg.Daemon.Crypto;
 using Dg.Daemon.Store;
+using Dg.Daemon.Tests.Rig;
 using Microsoft.Data.Sqlite;
 
 namespace Dg.Daemon.Tests.Credentials;
@@ -122,7 +123,7 @@ public sealed class CredentialsDbTests : IDisposable
         SqliteConnection.ClearAllPools();
 
         foreach (var file in new[] { rig.DbPath, rig.DbPath + "-wal", rig.DbPath + "-shm" }.Where(File.Exists))
-            Assert.False(File.ReadAllBytes(file).AsSpan().IndexOf(Encoding.UTF8.GetBytes(Value)) >= 0, file);
+            Assert.False(SharedFile.ReadAllBytes(file).AsSpan().IndexOf(Encoding.UTF8.GetBytes(Value)) >= 0, file);
     }
 
     [Fact]

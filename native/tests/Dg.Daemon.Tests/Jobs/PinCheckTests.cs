@@ -12,7 +12,12 @@ public sealed class PinCheckTests : IDisposable
 
     private readonly string _dir = Directory.CreateTempSubdirectory("dg-pin-check-").FullName;
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose()
+    {
+        foreach (var file in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(_dir, recursive: true);
+    }
 
     private static GitOut Ok(string stdout = "") => new(0, stdout);
 

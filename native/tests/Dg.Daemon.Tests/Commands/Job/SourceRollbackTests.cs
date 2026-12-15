@@ -31,7 +31,8 @@ public sealed class SourceRollbackTests : IDisposable
 
         Assert.Empty(failures);
         Assert.Equal("old", File.ReadAllText(file));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public sealed class ServicePreflightEndToEndTests : IDisposable
 
     public ServicePreflightEndToEndTests()
     {
-        var config = JsJson.Parse(Encoding.UTF8.GetBytes("{\"jobs\":{\"svc\":{\"continuous\":true,\"argv\":[\"/bin/sh\",\"-c\",\"exit 0\"],\"cwd\":\"" + _cwd + "\",\"enabled\":false}}}"));
+        var config = JsJson.Parse(Encoding.UTF8.GetBytes("{\"jobs\":{\"svc\":{\"continuous\":true,\"argv\":[\"/bin/sh\",\"-c\",\"exit 0\"],\"cwd\":\"" + _cwd.Replace("\\", "\\\\", StringComparison.Ordinal) + "\",\"enabled\":false}}}"));
         _interpreter = new JobInterpreter(
             new JobInterpreterSeams
             {

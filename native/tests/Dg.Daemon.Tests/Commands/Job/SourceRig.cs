@@ -126,7 +126,8 @@ internal sealed class SourceRig : IDisposable
         Registry = new ChildRegistry();
         Processes = new SystemSourceProcesses(Registry);
         Directory.CreateDirectory(Lifecycle.Paths.DaemonDir);
-        File.SetUnixFileMode(Lifecycle.Paths.DaemonDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(Lifecycle.Paths.DaemonDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         if (!File.Exists(Lifecycle.Paths.DaemonConfigPath))
             File.WriteAllText(Lifecycle.Paths.DaemonConfigPath, "{\"jobsVersion\":2,\"jobs\":{}}");
     }

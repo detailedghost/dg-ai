@@ -39,7 +39,8 @@ public sealed class SourceGitTests : IDisposable
         var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;
         var git = Path.Combine(bin, "git");
         File.WriteAllText(git, "#!/bin/sh\n");
-        File.SetUnixFileMode(git, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(git, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return bin;
     }
 
@@ -153,7 +154,8 @@ public sealed class SourceGitTests : IDisposable
     {
         var planted = Path.Combine(_root, "git");
         File.WriteAllText(planted, "#!/bin/sh\n");
-        File.SetUnixFileMode(planted, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(planted, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var processes = new ScriptedProcesses(_ => new GitResult(0, "", ""));
         var context = new GitContext(processes, new Dictionary<string, string?> { ["PATH"] = Path.Combine(_root, "empty") }, false);
         var previous = Environment.CurrentDirectory;

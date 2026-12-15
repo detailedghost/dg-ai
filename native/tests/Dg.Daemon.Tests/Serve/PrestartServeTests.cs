@@ -341,7 +341,7 @@ public sealed class PrestartServeTests
         Directory.CreateDirectory(Path.GetDirectoryName(run.ActiveDaemonPath)!);
         File.WriteAllText(
             run.ActiveDaemonPath,
-            $$"""{"pid":{{Environment.ProcessId}},"port":{{rival.Port}},"instanceId":"rival-instance","version":"1.0.0","home":null,"stateDir":"{{Path.Combine(run.Root, "elsewhere")}}"}"""
+            $$"""{"pid":{{Environment.ProcessId}},"port":{{rival.Port}},"instanceId":"rival-instance","version":"1.0.0","home":null,"stateDir":"{{System.Text.Json.JsonEncodedText.Encode(Path.Combine(run.Root, "elsewhere"))}}"}"""
         );
 
         run.Start();

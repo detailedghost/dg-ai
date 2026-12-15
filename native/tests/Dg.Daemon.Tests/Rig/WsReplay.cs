@@ -108,7 +108,7 @@ internal static class WsReplay
             Assert.Equal(101, open.Status);
             await driver.SendAsync("seed", Frame(new JsonObject { ["type"] = "connect", ["sessionId"] = session.Id, ["token"] = session.Token.Reveal(), ["protocolVersion"] = 1 }));
             Assert.NotNull(await driver.NextAsync("seed", FrameWait));
-            var body = binding.Text(seed["body"]!.GetValue<string>());
+            var body = binding.Text(seed["body"]!.GetValue<string>(), jsonString: true);
             for (var at = 0; at < seed["count"]!.GetValue<int>(); at++)
             {
                 await driver.SendAsync(
@@ -193,7 +193,7 @@ internal static class WsReplay
                 var headers = Owner(binding, json: false);
                 foreach (var (key, value) in request["headers"]?.AsObject() ?? new JsonObject())
                     headers[key] = binding.Text(value!.GetValue<string>());
-                var body = request["body"] is { } text ? binding.Text(text.GetValue<string>()) : null;
+                var body = request["body"] is { } text ? binding.Text(text.GetValue<string>(), jsonString: true) : null;
                 var bind = step["bindSession"]?.GetValue<string>();
                 if (bind is not null)
                     Directory.CreateDirectory(JsonNode.Parse(body!)!["cwd"]!.GetValue<string>());
@@ -205,7 +205,7 @@ internal static class WsReplay
             }
             case "send":
             {
-                var text = step["frame"] is { } frame ? binding.Resolve(frame)!.ToJsonString() : binding.Text(step["text"]!.GetValue<string>());
+                var text = step["frame"] is { } frame ? binding.Resolve(frame)!.ToJsonString() : binding.Text(step["text"]!.GetValue<string>(), jsonString: true);
                 await driver.SendAsync(step["socket"]!.GetValue<string>(), text);
                 break;
             }

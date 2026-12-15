@@ -37,7 +37,7 @@ public sealed class JobInterpreterProcessTests : IDisposable
 
     private JobInterpreter Open(string entryJson)
     {
-        var config = JsJson.Parse(Encoding.UTF8.GetBytes("{\"jobs\":{\"job\":" + entryJson.Replace("$CWD", _cwd, StringComparison.Ordinal) + "}}"));
+        var config = JsJson.Parse(Encoding.UTF8.GetBytes("{\"jobs\":{\"job\":" + entryJson.Replace("$CWD", _cwd.Replace("\\", "\\\\", StringComparison.Ordinal), StringComparison.Ordinal) + "}}"));
         var interpreter = new JobInterpreter(
             new JobInterpreterSeams
             {

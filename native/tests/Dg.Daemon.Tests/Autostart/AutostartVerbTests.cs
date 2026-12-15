@@ -109,7 +109,7 @@ public sealed class AutostartVerbTests
         Assert.Equal(absolute, rig.Paths.LegacyHome);
         var expected = unit switch
         {
-            "systemd" => $"Environment=\"DG_HOME={absolute}\"\n",
+            "systemd" => $"Environment=\"DG_HOME={absolute.Replace("\\", "\\\\", StringComparison.Ordinal)}\"\n",
             "launchd" => $"<key>DG_HOME</key>\n\t\t<string>{absolute}</string>\n",
             _ => $"DG_HOME={absolute}",
         };

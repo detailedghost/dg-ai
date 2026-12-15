@@ -28,11 +28,18 @@ public sealed class LegacyLayoutProbeTests : IDisposable
 
     private string Real(string sample) => sample.Replace(SampleRoot, _root, StringComparison.Ordinal);
 
+    private static string Native(string path) => path.Replace('/', Path.DirectorySeparatorChar);
+
     private (DgPaths Paths, FixtureCase Case) PathsFor(string mode)
     {
         var fixtureCase = Load().Cases.Single(entry => entry.Mode == mode);
         var env = fixtureCase.Env.ToDictionary(pair => pair.Key, pair => (string?)Real(pair.Value), StringComparer.Ordinal);
-        var seams = new DgPathSeams(DgPlatform.Linux, Real(fixtureCase.Env["HOME"]), _root, env);
+        var seams = new DgPathSeams(
+            OperatingSystem.IsWindows() ? DgPlatform.Windows : DgPlatform.Linux,
+            Real(fixtureCase.Env["HOME"]),
+            _root,
+            env
+        );
         return (DgPaths.Resolve(seams).GetOrThrow(), fixtureCase);
     }
 
@@ -46,6 +53,7 @@ public sealed class LegacyLayoutProbeTests : IDisposable
     [MemberData(nameof(Modes))]
     public void Entries_ForTheSamplePaths_AreTheFixtureRows(string mode)
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows() && mode == "dg-home-unset", "the fixture rows use XDG roots, which Windows does not resolve");
         var (paths, fixtureCase) = PathsFor(mode);
 
         var entries = LegacyLayoutProbe.Entries(paths);
@@ -53,8 +61,8 @@ public sealed class LegacyLayoutProbeTests : IDisposable
         Assert.Equal(fixtureCase.Entries.Select(row => row.Name), entries.Select(entry => entry.Name));
         for (var index = 0; index < entries.Count; index++)
         {
-            Assert.Equal(fixtureCase.Entries[index].Sources.Select(Real), entries[index].Sources);
-            Assert.Equal(Real(fixtureCase.Entries[index].Target), entries[index].Target);
+            Assert.Equal(fixtureCase.Entries[index].Sources.Select(source => Native(Real(source))), entries[index].Sources.Select(Native));
+            Assert.Equal(Native(Real(fixtureCase.Entries[index].Target)), Native(entries[index].Target));
         }
     }
 

@@ -50,7 +50,7 @@ public sealed class InstallLockBunInteropTests : IDisposable
         Assert.SkipWhen(bun is null, "bun is not installed");
         var module = Path.Combine(RepoRoot(), "pkg", "common", "src", "node", "install-lock.ts");
         var script = Path.Combine(_dir, $"lock-{mode}.ts");
-        File.WriteAllText(script, Script.Replace("__LOCK_MODULE__", module, StringComparison.Ordinal));
+        File.WriteAllText(script, Script.Replace("__LOCK_MODULE__", module.Replace('\\', '/'), StringComparison.Ordinal));
         var info = new System.Diagnostics.ProcessStartInfo(bun!) { UseShellExecute = false, WorkingDirectory = _dir };
         foreach (var arg in new[] { "run", script, root, marker, mode })
             info.ArgumentList.Add(arg);

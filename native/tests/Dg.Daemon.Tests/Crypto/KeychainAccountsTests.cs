@@ -16,6 +16,7 @@ public sealed class KeychainAccountsTests
     [MemberData(nameof(AccountRows))]
     public void For_StateDir_GivesTheBunAccountName(int index)
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the fixture rows are POSIX paths, which Windows resolves against a drive letter");
         var row = Fixture.List("accounts")[index];
 
         Assert.Equal(row.Text("account"), KeychainAccounts.For(row.Text("stateDir"), row.Text("homeDir")));
@@ -25,6 +26,7 @@ public sealed class KeychainAccountsTests
     [MemberData(nameof(PairRows))]
     public void ForPaths_ResolvedPaths_GiveTheBunCurrentAndLegacyAccounts(int index)
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the fixture rows are POSIX paths, which Windows resolves against a drive letter");
         var row = Fixture.List("pairs")[index];
         var env = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var (key, value) in row.At("env").Properties)
