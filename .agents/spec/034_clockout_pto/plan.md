@@ -126,6 +126,7 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 - [ ] `requiresApproval` is the policy's `approve.requiresApproval` when it is a boolean, else null
 - [ ] `pto plan` fails with `--to must not be before --from` and with `No working day from <from> to <to>. Weekends, holidays and days with a time off request are dropped.`
 - [ ] `pto list` prints `{ from, to, timeZone, requests: [{ id, policy, start, end, status, balanceDiff, note }] }` sorted by start; `start` and `end` are local dates; without flags the window runs from 30 days before today to 365 days after today (see OPEN-12)
+- [ ] A read for a date range includes both dates: the request list and the holidays read in `pto plan` and `pto list` send `start` as the UTC instant of local midnight on the first date and `end` as the UTC instant of local midnight on the day after the last date
 - [ ] A 403 or 404 from a time off call in a pto verb throws `Time off is not available in this workspace or for this API key.` (see OPEN-10)
 - [ ] Register the group `pto` under `clockout` in pkg/skills-cli/src/commands/clockout.ts with `balance`, `plan` and `list`; each action lazy-imports ../clockout/pto and passes the parent's `--time-zone`
 - [ ] Regenerate pkg/skills-cli/src/completion/tree.json with `bun scripts/completion-trees.ts` and run its `--check`; `pto` is the first two-level group in this tree
@@ -158,7 +159,8 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 - [ ] A 403 and a 404 on the balance call each give the not-available message
 - [ ] A holiday date in another format fails as an unexpected body
 - [ ] A fake with 201 requests is read in two list POSTs; `requests: null` reads as an empty list
-- [ ] `pto list` with no flags and a fixed `now` posts a window from 30 days before today to 365 days after today, as UTC instants of local midnight
+- [ ] `pto list` with no flags and a fixed `now` posts a window from 30 days before today to 365 days after today: `start` is the UTC instant of local midnight on the first date, and `end` is the UTC instant of local midnight on the day after the last date
+- [ ] `pto list --from <date> --to <date>` with one date for both flags prints a request that lies on that date
 - [ ] `complete("clockout", "")` ends with `pto`; `complete("clockout", "pto", "")` equals ["balance", "plan", "list"]; the tree `--check` passes
 - [ ] zoned-date.spec.ts: `eachDate` covers one day, a month end and a year end, and throws when `to` is before `from`; `isWeekend` is true for Saturday and Sunday and false for Monday and Friday
 - [ ] The output of each pto read verb does not contain the test key, `ws-1`, `user-1` or a policy id
@@ -195,7 +197,7 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Contract: the plan file is the `pto plan` output; `request` reads `from`, `to`, `timeZone`, `policy`, `note` and `runs[].start`, `runs[].end`, `runs[].days`, and rejects a file without them
+- [ ] Contract: the plan file is the `pto plan` output; `request` reads `from`, `to`, `timeZone`, `policy`, `note` and `runs[].start`, `runs[].end`, `runs[].days`; it rejects a file without `from`, `to`, `policy`, `runs[].start`, `runs[].end` or `runs[].days`, and it accepts a file without `timeZone` or `note`
 - [ ] Contract: the POST body deep-equals `{ note, timeOffPeriod: { period: { start, end }, halfDay: false, timeZone } }`, and `start` and `end` match `^\d{4}-\d{2}-\d{2}T\d{2}:(00|30):00Z$`
 - [ ] Contract: success prints `{ policy, created: [{ id, start, end, days, status, balanceDiff }] }`; a failure midway prints `{ created, remaining }` and exits non-zero
 - [ ] Without --confirm the command exits non-zero, the message holds `--confirm`, and the fake recorded zero calls
@@ -215,7 +217,7 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 - [ ] Fixtures, test names and test data follow `## Privacy Rules` and `## Test Plan`
 
 #### Acceptance Criteria
-- [ ] Given an approved plan file, when `dg clockout pto request --plan <file>` runs without --confirm, then nothing is read or written and the exit code is not zero
+- [ ] Given an approved plan file, when `dg clockout pto request --plan <file>` runs without --confirm, then the fake recorded zero calls, the plan file is not read and the exit code is not zero
 - [ ] Given a plan with one run from Monday to Wednesday, when `dg clockout pto request --plan <file> --confirm` runs, then one request is created and the output holds its id, its status and `balanceDiff` 24
 - [ ] Given live data that changed after the plan was written, when `request --confirm` runs, then the CLI refuses and writes nothing
 - [ ] Given a failure on the second request, when `request --confirm` runs, then the output lists what was created and what remains, and nothing is canceled
@@ -230,6 +232,7 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 - [ ] Requested hours of a request on a date: 8 when the period covers the date's whole 09:00 to 17:00 local window and `halfDay` is not true; 4 when `halfDay` is true (see ASSUMED-15); else the hours where the period overlaps that local date, at most 8 (see OPEN-14)
 - [ ] Two requests on one date add their hours, at most 8
 - [ ] Read the ACTIVE policies only when a request overlaps the week; a covered day counts only when its policy creates time entries automatically (see ASSUMED-4); a policy that is not in the list counts as automatic
+- [ ] Read the policy's `automaticTimeEntryCreation` by its JSON type only: `null`, a missing value or `false` is off, `true` is on, and an object fails as an unexpected body; read no field inside the object until Agent Notes name it (see ASSUMED-4 and OPEN-19); only the weekly verbs read this value, so no pto verb fails on it
 - [ ] A time off day is a covered day with 8 requested hours; a partial day is a covered day with fewer than 8 requested hours
 - [ ] A covered day under a policy with automatic creation off stays a normal day and needs 8h of entries
 - [ ] A 403 or 404 from the time off list gives no time off days, so the weekly verbs behave as they do today (see OPEN-10); any other failure stops the command before a write
@@ -264,6 +267,7 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 - [ ] ASSUMED-18 holds when a day marked `Holiday, no automatic entry` totals 0h; when that day has hours, or the week has no such holiday, ASSUMED-18 stays open
 - [ ] Record under Agent Notes which of ASSUMED-7, ASSUMED-17 and ASSUMED-18 hold and which stay open; put no date, no name and no other live output into the repo, a commit or a PR
 - [ ] When ASSUMED-7 or ASSUMED-17 does not hold, stop, report it to the human and do not close the slice
+- [ ] When that live `verify` fails with an unexpected body from the policies call, stop, report it to the human and do not close the slice; the policy field is not known yet (see OPEN-19)
 - [ ] When no past week with a holiday or no past week with time off exists, write that under Agent Notes; the matching item stays open
 
 #### Testing Criteria
@@ -286,6 +290,7 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 - [ ] submit --confirm sends the submit after the time off day holds 8h
 - [ ] A PENDING request counts as a time off day; a REJECTED request does not
 - [ ] A policy with automatic creation off: the day needs 8h like a normal day and a plan entry on it is allowed
+- [ ] A policy whose `automaticTimeEntryCreation` is an object fails as an unexpected body, and apply sends zero write POSTs
 - [ ] A 403 and a 404 from the time off list: one current case each of verify, preview, apply and submit gives the result it gives today
 - [ ] A 500 from the time off list fails the command, and apply sends zero write POSTs
 - [ ] A request that spans two weeks covers only this week's weekdays; a request that ends Friday 17:00 local does not cover Saturday
@@ -364,7 +369,7 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 
 #### Acceptance Criteria
 - [ ] Given a plan with 6h on Monday and 10h on Tuesday, when `dg clockout preview --plan <file> --unrestricted` runs, then it passes and prints `unrestricted: true`, and the same command without the flag refuses
-- [ ] Given `--unrestricted` without --confirm, when `apply` or `submit` runs, then nothing is read or written and the exit code is not zero
+- [ ] Given `--unrestricted` without --confirm, when `apply` or `submit` runs, then the fake recorded zero calls and the exit code is not zero
 - [ ] Given a week of 36h with no pending day, when `dg clockout submit --week <monday> --unrestricted --confirm` runs, then the week is submitted
 - [ ] Given a week with a pending time off day or a pending holiday day, when `submit --unrestricted --confirm` runs, then it refuses and nothing is submitted
 - [ ] Given no `--unrestricted`, when a week is not exactly 8h per weekday, then preview, apply and submit refuse as they do today
@@ -378,9 +383,10 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 - [ ] SKILL.md Usage and Flags name `pto` and `--unrestricted`: the usage line is `/dg:clockout [--week YYYY-MM-DD | pto] [--unrestricted]`; the frontmatter description does not name the flag
 - [ ] SKILL.md Flags row for `--unrestricted`: the run drops the 8h per day rule and the 40h per week rule; the default is off
 - [ ] SKILL.md gets a `## PTO` section of at most 12 lines: it points to references/pto.md and states the gates: nothing reaches Clockify before the user approves, `pto request` always carries --confirm and only after approval, and a CLI refusal is relayed word for word
-- [ ] SKILL.md weekly steps: a day with a time off request shows `PTO` in the plan table and gets no entries; each other day totals 8.0
+- [ ] SKILL.md weekly steps: a time off day, which has 8 requested hours, shows `PTO` in the plan table and gets no entries; a partial day shows its PTO hours and takes entries up to 8h minus those hours (see OPEN-14); each other day totals 8.0
 - [ ] SKILL.md weekly steps: a holiday that Clockify fills in itself shows `Holiday` with 8.0 in the plan table and gets no entries (see OPEN-9)
-- [ ] SKILL.md totals rule: the table shows the planned hours, the PTO hours and the holiday hours for the week, and they add up to 40.0; change the 8h and 40h sentences and their assertions in clockout-skill.spec.ts to match
+- [ ] SKILL.md totals rule: the table shows the planned hours, the PTO hours and the holiday hours for the week, and step 5 holds the sentence `Every day totals 8.0 and the week totals 40.0, with existing time, PTO hours and holiday hours counted.`
+- [ ] In clockout-skill.spec.ts, replace the asserted totals sentence with that new sentence; keep the `exactly 8h` and `40h` assertions as they are
 - [ ] SKILL.md hard gates: never plan an entry on a time off day or a holiday day; report `PTO requested, entries pending` and `Holiday, entries pending` from verify as printed; do not submit while `pendingTimeOff` is not empty
 - [ ] SKILL.md unrestricted rule: put `--unrestricted` on `preview`, `apply`, `verify` and `submit` of a run only when the user asked for an unrestricted run in this conversation; a run without it keeps the 8h and 40h rules (see OPEN-15)
 - [ ] SKILL.md hard gate: never add `--unrestricted` after a CLI refusal or by the agent's own choice; relay the refusal and let the user decide
@@ -424,7 +430,7 @@ Add paid time off (PTO) verbs to `dg clockout` and to the /dg:clockout skill: re
 - [ ] references/pto.md says never to run `pto request` again with the same plan file
 - [ ] SKILL.md holds the literal `PTO requested, entries pending` and the rule that a time off day gets no entries
 - [ ] SKILL.md holds the literal `Holiday, entries pending` and the rule that a holiday day gets no entries
-- [ ] SKILL.md states that planned hours plus PTO hours plus holiday hours total 40.0, and the current 8h and 40h tests pass with the new wording
+- [ ] clockout-skill.spec.ts asserts the sentence `Every day totals 8.0 and the week totals 40.0, with existing time, PTO hours and holiday hours counted.` and no longer asserts the old totals sentence; its `exactly 8h` and `40h` assertions pass with no change
 - [ ] SKILL.md holds `--unrestricted` in the usage line and in the Flags table, and the frontmatter description does not hold it
 - [ ] SKILL.md holds the sentence that `--unrestricted` is used only when the user asked for an unrestricted run
 - [ ] SKILL.md holds the sentence that `--unrestricted` is never added after a CLI refusal
@@ -541,7 +547,7 @@ Source B (public API reference):
 
 ## Open Decisions
 
-The human answered OPEN-1 to OPEN-14 on 2026-12-15 and added the `--unrestricted` requirement, which is OPEN-15. The human then answered OPEN-16 to OPEN-18. Each `[RESOLVED]` item is final, and the checklists above follow it. In OPEN-9 and OPEN-15 the human gave the rule; the sub-items under each are how the planner read that rule, and the human can correct one on the spec PR. The ids did not change, so every `see OPEN-<n>` in the checklists still points to its item. No item is open.
+The human answered OPEN-1 to OPEN-14 on 2026-12-15 and added the `--unrestricted` requirement, which is OPEN-15. The human then answered OPEN-16 to OPEN-18. Each `[RESOLVED]` item is final, and the checklists above follow it. In OPEN-9 and OPEN-15 the human gave the rule; the sub-items under each are how the planner read that rule, and the human can correct one on the spec PR. The ids did not change, so every `see OPEN-<n>` in the checklists still points to its item. OPEN-19 is new and open. The planner could not ask about it. The checklists follow its safe default, so the bundle can be built as it is.
 
 - **[RESOLVED] OPEN-1. Host setting.** Decision: reuse `plugins.clockout.settings.region`. Add no new host setting. In: the slice 1 hint on a 401; the slice 5 docs.
 - **[RESOLVED] OPEN-2. Several policies with a balance.** Decision: require `--policy <name>` when more than one policy has a balance. In: the slice 1 policy pick items and tests.
@@ -571,6 +577,7 @@ The human answered OPEN-1 to OPEN-14 on 2026-12-15 and added the `--unrestricted
 - **[RESOLVED] OPEN-16. A weekend entry in an unrestricted run.** Decision: keep the refusal. `--unrestricted` does not lift the refusal of an existing entry on Saturday or Sunday. In: the slice 4 no-other-check item and the weekend test.
 - **[RESOLVED] OPEN-17. Time off and holiday rules in an unrestricted run.** Decision: with `--unrestricted` the partial-day limit is off. The no-entry rule on a time off day and on a holiday day stays, and `submit` still refuses while entries are pending. An unrestricted run cannot tell whether Clockify's entry for a partial day exists, so `verify` keeps the `PTO requested for <r>h` mark and the skill names that day before a submit. In: the slice 4 items and tests; the slice 5 workflow.md items.
 - **[RESOLVED] OPEN-18. A live read of time entries during the build.** Decision: the builder may run `dg clockout verify --week <monday>` live, read-only, for one past week with a holiday and one past week with time off. The read confirms ASSUMED-7, ASSUMED-17 and ASSUMED-18. No agent runs a Clockify write without the human's approval. In: the slice 3 live check items; Assumptions; Test Plan.
+- **[OPEN] OPEN-19. The automatic field on a policy.** ⚑ RATIFY: how does the build learn which field inside a policy's `automaticTimeEntryCreation` object says on or off? — Options: (a) the builder reads the ACTIVE policies live through `connect` from a local script that is never committed and prints only the key names and JSON types inside that object; it is the same GET that `pto plan` makes; (b) the human gives the key names and types; (c) no one reads it, and an object stays an unexpected-body error. — Recommendation: (a). It is read-only and prints no value, and without the field the weekly verbs fail closed in each week that has a request under such a policy. Until the human answers, (c) applies: the builder runs no such read, and slice 3 stops when the live `verify` meets an object. Changes if (a) or (b): ASSUMED-4, the slice 3 JSON type item and its test, and the fake.
 
 ## Assumptions
 
@@ -579,7 +586,7 @@ No one confirmed these. Each one is "confirm at build": read the public Clockify
 - **[ASSUMED] ASSUMED-1.** The list response is `{ count, requests }`, and each request holds its period at `timeOffPeriod.period.start` and `timeOffPeriod.period.end` as UTC instants. Source B gives the envelope; the period fields come from the create body.
 - **[ASSUMED] ASSUMED-2.** The create response is one request object with `id` and `balanceDiff` at the top level and the state at `status.statusType`. Source B shows `status` as an object and names no field in it.
 - **[ASSUMED] ASSUMED-3.** Each `balances[]` item carries `policyId`, and the balance joins to the policy on that id. If the item has no id, join on the exact `policyName` and fail when two ACTIVE policies share that name.
-- **[ASSUMED] ASSUMED-4.** On a policy, an `automaticTimeEntryCreation` value that is not null and does not say it is off means on. Source A shows `true` on a holiday. Source B shows an object on a policy and names no field in it.
+- **[ASSUMED] ASSUMED-4.** On a policy, `automaticTimeEntryCreation` is read by its JSON type only, because no source names a field in it: `null`, a missing value or `false` means off, and `true` means on. An object fails as an unexpected body. Source A shows `true` on a holiday. Source B shows an object on a policy, with `null` as the default, and names no field in it. When Agent Notes name the field that says on or off, change this item, the code and the fake to read that field (see OPEN-19).
 - **[ASSUMED] ASSUMED-5.** `datePeriod.startDate` and `datePeriod.endDate` are plain `YYYY-MM-DD` values, and the end date is part of the holiday. Slice 1 confirms this with the live holidays read before the day classes are coded.
 - **[ASSUMED] ASSUMED-6.** A request made in the Clockify UI can end at local midnight; "period end minus 1 ms" then gives the right last day. The effective time zone is used for every request, not the request's own `timeZone`.
 - **[ASSUMED] ASSUMED-7.** The entries that Clockify creates for time off are in GET time-entries for the user, start on the time off date in the effective zone, and count toward the day's total. Slice 3 checks this with the read that OPEN-18 allows.
