@@ -1180,7 +1180,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - [ ] The slice summary holds the `dg --version` and `dg job list` peak RSS before and after from scripts/native-ram-budget.ts (report-only)
 
 #### Acceptance Criteria
-- [ ] A job made with `job add -- <command>` is added, started, read with logs, stopped and removed with native verbs against a native daemon in a stamped home; dg-core is not started (shim log), /proc/<pid>/exe of the daemon is the native dg, and bun scripts/daemon-fixtures.ts --check exits 0
+- [x] A job made with `job add -- <command>` is added, started, read with logs, stopped and removed with native verbs against a native daemon in a stamped home; dg-core is not started (shim log), /proc/<pid>/exe of the daemon is the native dg, and bun scripts/daemon-fixtures.ts --check exits 0
 
 ### Slice 21 — commands-job-sources
 
