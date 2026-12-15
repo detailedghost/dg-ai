@@ -36,7 +36,7 @@ public sealed partial class DaemonDb : IDisposable
         ArgumentNullException.ThrowIfNull(dbPath);
         ArgumentNullException.ThrowIfNull(options);
         EnsureDirectory(System.IO.Path.GetDirectoryName(dbPath)!, options.Warn);
-        var state = ReadFileState(dbPath);
+        var state = ReadFileState(dbPath, options.BusyTimeoutMs);
         if (state.UserVersion > SchemaVersion)
             throw new ForwardOnlyVersionException(state.UserVersion, SchemaVersion);
         if (state.UserVersion < SchemaVersion && state is not { UserVersion: 0, Blank: true })
@@ -93,7 +93,7 @@ public sealed partial class DaemonDb : IDisposable
 
     internal readonly record struct FileState(int UserVersion, bool Blank);
 
-    private static FileState ReadFileState(string dbPath)
+    private static FileState ReadFileState(string dbPath, int busyTimeoutMs)
     {
         var walPending = HasPendingWal(dbPath);
         try
@@ -103,9 +103,9 @@ public sealed partial class DaemonDb : IDisposable
                 return new FileState(0, true);
             Span<byte> header = stackalloc byte[HeaderBytes];
             if (stream.Read(header) < HeaderBytes || !header[..HeaderMagic.Length].SequenceEqual(HeaderMagic))
-                return walPending ? ReadThroughWal(dbPath) : throw new InvalidDataException($"{dbPath}: file is not a database");
+                return walPending ? ReadThroughWal(dbPath, busyTimeoutMs) : throw new InvalidDataException($"{dbPath}: file is not a database");
             if (walPending)
-                return ReadThroughWal(dbPath);
+                return ReadThroughWal(dbPath, busyTimeoutMs);
             var version = BinaryPrimitives.ReadInt32BigEndian(header[HeaderVersionOffset..]);
             var cookie = BinaryPrimitives.ReadInt32BigEndian(header[HeaderSchemaCookieOffset..]);
             return new FileState(version, version == 0 && cookie == 0);
@@ -114,14 +114,29 @@ public sealed partial class DaemonDb : IDisposable
         {
             return new FileState(0, true);
         }
+        catch (IOException)
+        {
+            return walPending ? ReadThroughWal(dbPath, busyTimeoutMs) : ReadImmutable(dbPath);
+        }
     }
 
     internal static bool HasPendingWal(string dbPath) => new FileInfo(dbPath + "-wal") is { Exists: true, Length: > 0 };
 
-    internal static FileState ReadThroughWal(string dbPath)
+    internal static FileState ReadThroughWal(string dbPath, int busyTimeoutMs = BusyTimeoutMs)
     {
         using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()
+            new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = BusySeconds(busyTimeoutMs) }.ToString()
+        );
+        connection.Open();
+        var version = ReadInt(connection, "PRAGMA user_version");
+        var cookie = ReadInt(connection, "PRAGMA schema_version");
+        return new FileState(version, version == 0 && cookie == 0);
+    }
+
+    private static FileState ReadImmutable(string dbPath)
+    {
+        using var connection = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = new Uri(dbPath).AbsoluteUri + "?immutable=1", Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()
         );
         connection.Open();
         var version = ReadInt(connection, "PRAGMA user_version");
@@ -144,12 +159,14 @@ public sealed partial class DaemonDb : IDisposable
                 DataSource = dbPath,
                 Mode = SqliteOpenMode.ReadWriteCreate,
                 Pooling = false,
-                DefaultTimeout = Math.Max(1, (busyTimeoutMs + 999) / 1000),
+                DefaultTimeout = BusySeconds(busyTimeoutMs),
             }.ToString()
         );
         connection.Open();
         return connection;
     }
+
+    private static int BusySeconds(int busyTimeoutMs) => Math.Max(1, (busyTimeoutMs + 999) / 1000);
 
     private static void ApplyPragmas(SqliteConnection connection, int busyTimeoutMs)
     {

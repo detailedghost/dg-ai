@@ -78,6 +78,6 @@ public sealed class DispatchFixtureReplayTests
         var want = expected.GetProperty("result");
         Assert.Equal(want.GetProperty("ok").GetBoolean(), result.GetProperty("ok").GetBoolean());
         if (want.TryGetProperty("output", out var output))
-            Assert.Equal(Resolve(output.GetString()!), result.GetProperty("output").GetString());
+            Assert.Equal(Resolve(output.GetString()!), ChildEnvironmentOutput.WithoutPlatformAdditions(result.GetProperty("output").GetString()!));
     }
 }

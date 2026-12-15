@@ -79,7 +79,7 @@ public sealed class DispatchInvocationTests : IDisposable
             var names = result.GetProperty("output").GetString()!.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('=')[0]).ToList();
             Assert.DoesNotContain(ProbeName, names);
             var allowed = EnvAllowlist.BuildAllowedEnv(new Dictionary<string, string?> { ["PATH"] = "p", ["HOME"] = "h", ["LANG"] = "l", ["TZ"] = "t", [ProbeName] = "x" }, windows: false).Keys;
-            Assert.All(names.Where(name => name is not ("PWD" or "SHLVL" or "_" or "OLDPWD")), name => Assert.Contains(name, allowed));
+            Assert.All(names.Where(name => name is not ("PWD" or "SHLVL" or "_" or "OLDPWD" or "__CF_USER_TEXT_ENCODING")), name => Assert.Contains(name, allowed));
         }
         finally
         {

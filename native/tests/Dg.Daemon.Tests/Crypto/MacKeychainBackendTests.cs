@@ -4,7 +4,11 @@ namespace Dg.Daemon.Tests.Crypto;
 
 public sealed class MacKeychainBackendTests
 {
-    private static readonly IReadOnlyDictionary<string, string?> NoEnv = new Dictionary<string, string?>();
+    private static readonly IReadOnlyDictionary<string, string?> ToolEnv = new Dictionary<string, string?>
+    {
+        ["PATH"] = Environment.GetEnvironmentVariable("PATH"),
+        ["HOME"] = Environment.GetEnvironmentVariable("HOME"),
+    };
 
     [Fact]
     public void StoreLookupRemove_OnMacOS_RoundTripsThroughTheRealKeychain()
@@ -12,7 +16,7 @@ public sealed class MacKeychainBackendTests
         Assert.SkipUnless(OperatingSystem.IsMacOS(), "CI-pending: the real keychain needs a macOS runner");
         Assert.SkipUnless(Environment.GetEnvironmentVariable("CI") is { Length: > 0 }, "the real login keychain is touched only on CI");
         var account = $"dg-test-{Guid.NewGuid():N}";
-        var backend = new MacKeychainBackend(account, NoEnv);
+        var backend = new MacKeychainBackend(account, ToolEnv);
         const string key = "ERERERERERERERERERERERERERERERERERERERER";
         try
         {

@@ -97,7 +97,7 @@ public sealed class ChildInterpreterTests : IDisposable
         _interpreter.Run(new StartChild("c2", start), _poster);
         await ExitAsync("c2");
 
-        Assert.Equal("ONLY_THIS=1\n", Output("c2", ChildStream.Stdout));
+        Assert.Equal("ONLY_THIS=1\n", ChildEnvironmentOutput.WithoutPlatformAdditions(Output("c2", ChildStream.Stdout)));
     }
 
     [Fact]
@@ -385,7 +385,7 @@ public sealed class ChildInterpreterTests : IDisposable
         _interpreter.Run(new StartChild("p7", start), _poster);
         await ExitAsync("p7");
 
-        Assert.Equal(withKey ? "ONLY_KEY=v\n" : "", Output("p7", ChildStream.Stdout));
+        Assert.Equal(withKey ? "ONLY_KEY=v\n" : "", ChildEnvironmentOutput.WithoutPlatformAdditions(Output("p7", ChildStream.Stdout)));
     }
 
     [Fact]
