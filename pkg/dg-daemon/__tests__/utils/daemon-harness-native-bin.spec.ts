@@ -11,6 +11,7 @@ import {
 	ENTRY,
 	freshDgHome,
 	nativeTestBin,
+	bootServe,
 	removeScratchDirs,
 	runDaemonCommand,
 	runStatus,
@@ -19,10 +20,11 @@ import {
 const saved = {
 	bin: process.env.DG_DAEMON_TEST_BIN,
 	log: process.env.DG_DAEMON_TEST_BIN_LOG,
+	native: process.env.DG_DAEMON_NATIVE,
 };
 let scratch: string;
 
-function restore(name: "DG_DAEMON_TEST_BIN" | "DG_DAEMON_TEST_BIN_LOG", value: string | undefined) {
+function restore(name: "DG_DAEMON_TEST_BIN" | "DG_DAEMON_TEST_BIN_LOG" | "DG_DAEMON_NATIVE", value: string | undefined) {
 	if (value === undefined) delete process.env[name];
 	else process.env[name] = value;
 }
@@ -41,9 +43,11 @@ beforeEach(() => {
 	scratch = mkdtempSync(join(tmpdir(), "dg-harness-bin-"));
 	delete process.env.DG_DAEMON_TEST_BIN;
 	delete process.env.DG_DAEMON_TEST_BIN_LOG;
+	delete process.env.DG_DAEMON_NATIVE;
 });
 
 afterEach(() => {
+	restore("DG_DAEMON_NATIVE", saved.native);
 	restore("DG_DAEMON_TEST_BIN", saved.bin);
 	restore("DG_DAEMON_TEST_BIN_LOG", saved.log);
 	rmSync(scratch, { recursive: true, force: true });
@@ -69,7 +73,7 @@ describe("nativeTestBin", () => {
 });
 
 describe("daemon command runners with DG_DAEMON_TEST_BIN set", () => {
-	it("runs <bin> daemon <args> with DG_DAEMON_NATIVE=1 for a daemon command", async () => {
+	it("runs <bin> daemon <args> and leaves DG_DAEMON_NATIVE unset for a daemon command", async () => {
 		process.env.DG_DAEMON_TEST_BIN = fakeBin();
 		const dgHome = freshDgHome();
 		try {
@@ -77,20 +81,20 @@ describe("daemon command runners with DG_DAEMON_TEST_BIN set", () => {
 
 			expect(result.exitCode).toBe(0);
 			expect(result.stdout).toContain("args=daemon serve --probe\n");
-			expect(result.stdout).toContain("native=1\n");
+			expect(result.stdout).toContain("native=\n");
 		} finally {
 			cleanupDgHome(dgHome);
 		}
 	});
 
-	it("runs <bin> daemon status with DG_DAEMON_NATIVE=1 for the status runner", async () => {
+	it("runs <bin> daemon status and leaves DG_DAEMON_NATIVE unset for the status runner", async () => {
 		process.env.DG_DAEMON_TEST_BIN = fakeBin();
 		const dgHome = freshDgHome();
 		try {
 			const result = await runStatus(dgHome);
 
 			expect(result.stdout).toContain("args=daemon status\n");
-			expect(result.stdout).toContain("native=1\n");
+			expect(result.stdout).toContain("native=\n");
 		} finally {
 			cleanupDgHome(dgHome);
 		}
@@ -113,7 +117,7 @@ describe("daemon command runners with DG_DAEMON_TEST_BIN set", () => {
 });
 
 describe("runCli and runCliWithoutDgHome with DG_DAEMON_TEST_BIN set", () => {
-	it("runs <bin> daemon <args> with DG_DAEMON_NATIVE=1 and the given port", async () => {
+	it("runs <bin> daemon <args> and leaves DG_DAEMON_NATIVE unset with the given port", async () => {
 		process.env.DG_DAEMON_TEST_BIN = fakeBin();
 		const dgHome = freshDgHome();
 		try {
@@ -121,7 +125,7 @@ describe("runCli and runCliWithoutDgHome with DG_DAEMON_TEST_BIN set", () => {
 
 			expect(result.code).toBe(0);
 			expect(result.stdout).toContain("args=daemon job list\n");
-			expect(result.stdout).toContain("native=1\n");
+			expect(result.stdout).toContain("native=\n");
 			expect(result.stdout).toContain("port=4321\n");
 		} finally {
 			cleanupDgHome(dgHome);
@@ -161,7 +165,7 @@ describe("runCli and runCliWithoutDgHome with DG_DAEMON_TEST_BIN set", () => {
 			const result = await runCliWithoutDgHome(["job", "list"], dgHome);
 
 			expect(result.stdout).toContain("args=daemon job list\n");
-			expect(result.stdout).toContain("native=1\n");
+			expect(result.stdout).toContain("native=\n");
 		} finally {
 			cleanupDgHome(dgHome);
 		}
@@ -196,14 +200,14 @@ describe("daemon command runners with DG_DAEMON_TEST_BIN unset", () => {
 });
 
 describe("cliInvocation", () => {
-	it("builds [bin, daemon, ...args] and DG_DAEMON_NATIVE=1 when DG_DAEMON_TEST_BIN is set", () => {
+	it("builds [bin, daemon, ...args] and leaves DG_DAEMON_NATIVE unset when DG_DAEMON_TEST_BIN is set", () => {
 		process.env.DG_DAEMON_TEST_BIN = "/some/dg";
 		const dgHome = freshDgHome();
 		try {
 			const { argv, env } = cliInvocation(dgHome, ["job", "add", "--name", "x"], 4321);
 
 			expect(argv).toEqual(["/some/dg", "daemon", "job", "add", "--name", "x"]);
-			expect(env.DG_DAEMON_NATIVE).toBe("1");
+			expect(env.DG_DAEMON_NATIVE).toBeUndefined();
 			expect(env.DG_PORT).toBe("4321");
 		} finally {
 			cleanupDgHome(dgHome);
@@ -223,5 +227,16 @@ describe("cliInvocation", () => {
 			if (inherited !== undefined) process.env.DG_DAEMON_NATIVE = inherited;
 			cleanupDgHome(dgHome);
 		}
+	});
+});
+
+describe("the native process check on the default gate", () => {
+	it.skipIf(process.platform !== "linux")("fails a boot whose fake front door falls back to the Bun daemon", async () => {
+		const path = join(scratch, "falls-back-dg");
+		writeFileSync(path, `#!/bin/sh\nshift\nexec "${process.execPath}" "${ENTRY}" "$@"\n`);
+		chmodSync(path, 0o755);
+		process.env.DG_DAEMON_TEST_BIN = path;
+
+		await expect(bootServe()).rejects.toThrow(/DG_DAEMON_TEST_BIN is set, but \/proc\/\d+\/exe is .* and not /);
 	});
 });

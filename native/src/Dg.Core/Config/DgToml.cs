@@ -33,6 +33,7 @@ public sealed record DgToml(
     IReadOnlyList<string> PwPhiSites,
     bool FrontEnabled,
     bool PhoneNative,
+    bool DaemonNative,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Hooks,
     bool InstallCliOnly,
     string? RefsDefaultRepo,

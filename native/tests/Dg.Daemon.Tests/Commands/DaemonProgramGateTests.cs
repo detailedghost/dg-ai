@@ -307,7 +307,7 @@ public sealed class DaemonProgramGateTests
     }
 
     [Fact]
-    public async Task Run_NativeFlagUnsetForServeAndVersion_GivesNotNativeAndPrintsNothing()
+    public async Task Run_NativeFlagZeroForServeAndVersion_GivesNotNativeAndPrintsNothing()
     {
         using var rig = new ProgramRig(native: false);
 
@@ -315,6 +315,91 @@ public sealed class DaemonProgramGateTests
         Assert.Equal(ExitCodes.NotNative, await rig.RunAsync(["--version"]));
         Assert.Equal("", rig.Stdout + rig.Stderr);
         Assert.Equal(0, rig.TreeLoads);
+    }
+
+    [Fact]
+    public async Task Run_NoGateVariableAndNoConfig_RunsServeAndVersionNatively()
+    {
+        using var rig = new ProgramRig();
+        rig.Env.Remove("DG_DAEMON_NATIVE");
+
+        Assert.Equal(ProgramRig.HandlerExit, await rig.RunAsync(["serve"]));
+        Assert.Equal(0, await rig.RunAsync(["--version"]));
+        Assert.Equal("9.9.9-fixture\n", rig.Stdout);
+    }
+
+    [Fact]
+    public async Task Run_ConfigDaemonNativeFalse_GivesNotNativeForAnArgvThatWouldRun()
+    {
+        using var rig = new ProgramRig();
+        rig.Env.Remove("DG_DAEMON_NATIVE");
+        Directory.CreateDirectory(Path.GetDirectoryName(rig.Paths.ConfigTomlPath)!);
+        File.WriteAllText(rig.Paths.ConfigTomlPath, "[daemon]\nnative = false\n");
+
+        Assert.Equal(ExitCodes.NotNative, await rig.RunAsync(["serve"]));
+        Assert.Equal(ExitCodes.NotNative, await rig.RunAsync(["--help"]));
+        Assert.Equal("", rig.Stdout + rig.Stderr);
+    }
+
+    [Fact]
+    public async Task Run_ConfigThatDoesNotParse_GivesNotNativeSoDgCoreReportsTheConfigError()
+    {
+        using var rig = new ProgramRig();
+        rig.Env.Remove("DG_DAEMON_NATIVE");
+        Directory.CreateDirectory(Path.GetDirectoryName(rig.Paths.ConfigTomlPath)!);
+        File.WriteAllText(rig.Paths.ConfigTomlPath, "[daemon\nnative = false\n");
+
+        Assert.Equal(ExitCodes.NotNative, await rig.RunAsync(["serve"]));
+        Assert.Equal("", rig.Stdout + rig.Stderr);
+    }
+
+    [Fact]
+    public async Task Run_DaemonNativeOneWithConfigFalse_RunsNatively()
+    {
+        using var rig = new ProgramRig();
+        Directory.CreateDirectory(Path.GetDirectoryName(rig.Paths.ConfigTomlPath)!);
+        File.WriteAllText(rig.Paths.ConfigTomlPath, "[daemon]\nnative = false\n");
+
+        Assert.Equal(ProgramRig.HandlerExit, await rig.RunAsync(["serve"]));
+    }
+
+    [Theory]
+    [InlineData("__complete")]
+    [InlineData("__prestart")]
+    public async Task Run_HiddenWordOnTheDefaultGate_StillGivesNotNative(string word)
+    {
+        using var rig = new ProgramRig();
+        rig.Env.Remove("DG_DAEMON_NATIVE");
+
+        Assert.Equal(ExitCodes.NotNative, await rig.RunAsync([word]));
+    }
+
+    [Theory]
+    [InlineData("job", "status")]
+    [InlineData("autostart", "status")]
+    public async Task Run_FlatWordsOnTheDefaultGate_FollowTheGateAndStayNativeWhenItIsOn(string word, string verb)
+    {
+        using var rig = new ProgramRig();
+        rig.Env.Remove("DG_DAEMON_NATIVE");
+        rig.StampCurrent();
+
+        Assert.Equal(ProgramRig.HandlerExit, await rig.RunAsync([word, verb]));
+        rig.Env["DG_DAEMON_NATIVE"] = "0";
+        Assert.Equal(ExitCodes.NotNative, await rig.RunAsync([word, verb]));
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("job")]
+    public async Task Run_HelpText_NeverNamesTheGate(string word)
+    {
+        using var rig = new ProgramRig();
+
+        await rig.RunAsync(word == "--help" ? [word] : [word, "--help"]);
+
+        Assert.DoesNotContain("DG_DAEMON_NATIVE", rig.Stdout + rig.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("daemon.native", rig.Stdout + rig.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("breaker", rig.Stdout + rig.Stderr, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

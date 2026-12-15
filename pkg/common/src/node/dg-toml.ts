@@ -23,6 +23,7 @@ export type DgToml = {
 	pw: { mode: PwMode; phi_sites: string[] };
 	front: { enabled: boolean };
 	phone: { native: boolean };
+	daemon: { native: boolean };
 	hooks: Record<string, Record<string, string>>;
 	install: { cli_only: boolean };
 	refs: { default_repo?: string; aliases: Record<string, string> };
@@ -32,13 +33,14 @@ export type DgToml = {
 	meta: { migrated: Record<string, string> };
 };
 
-export const DG_TOML_SECTIONS = ["pw", "front", "phone", "hooks", "install", "refs", "inbox", "ssms", "plugins", "meta"] as const;
+export const DG_TOML_SECTIONS = ["pw", "front", "phone", "daemon", "hooks", "install", "refs", "inbox", "ssms", "plugins", "meta"] as const;
 
 export const DG_TOML_DEFAULTS: Readonly<Record<string, unknown>> = {
 	"pw.mode": "auto",
 	"pw.phi_sites": Object.freeze([]),
 	"front.enabled": true,
 	"phone.native": true,
+	"daemon.native": true,
 	"install.cli_only": false,
 	"ssms.allow_send": false,
 	"ssms.google.send_enabled": false,
@@ -260,6 +262,8 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 	onlyKeys(where, "front", front, ["enabled"]);
 	const phone = table(where, "phone", root.phone);
 	onlyKeys(where, "phone", phone, ["native"]);
+	const daemon = table(where, "daemon", root.daemon);
+	onlyKeys(where, "daemon", daemon, ["native"]);
 	const hooksTable = table(where, "hooks", root.hooks);
 	const hooks: DgToml["hooks"] = {};
 	for (const [id, value] of Object.entries(hooksTable)) hooks[id] = stringTable(where, `hooks.${id}`, value);
@@ -280,6 +284,7 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 		pw: { mode: pwMode(where, "pw.mode", pw.mode), phi_sites: siteKeys(where, "pw.phi_sites", pw.phi_sites) },
 		front: { enabled: optionalBoolean(where, "front.enabled", front.enabled, true) },
 		phone: { native: optionalBoolean(where, "phone.native", phone.native, true) },
+		daemon: { native: optionalBoolean(where, "daemon.native", daemon.native, true) },
 		hooks,
 		install: { cli_only: optionalBoolean(where, "install.cli_only", install.cli_only, false) },
 		refs: { ...(defaultRepo === undefined ? {} : { default_repo: defaultRepo }), aliases: stringTable(where, "refs.aliases", refs.aliases) },

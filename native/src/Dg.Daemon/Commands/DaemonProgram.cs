@@ -17,7 +17,6 @@ public sealed class DaemonProgram(
     string? buildVersion = null
 )
 {
-    private const string NativeFlag = "DG_DAEMON_NATIVE";
     private const string VersionVariable = "DG_BUILD_VERSION";
 
     private TerminalWidths Widths => widths ??= TerminalWidths.Read();
@@ -25,7 +24,7 @@ public sealed class DaemonProgram(
     public async ValueTask<int> RunAsync(IReadOnlyList<string> argv, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(argv);
-        if (!env.TryGetValue(NativeFlag, out var flag) || flag != "1")
+        if (!DaemonGate.IsNative(env))
             return ExitCodes.NotNative;
         switch (argv)
         {

@@ -1,0 +1,1 @@
+dg config: config.toml:2: daemon.speed is not a dg config key. Next: run dg config edit, or dg config set daemon.<key> <value>.

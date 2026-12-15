@@ -71,8 +71,7 @@ internal sealed class ProgramRig : IDisposable
             ["XDG_RUNTIME_DIR"] = Path.Combine(Root, "run"),
             ["DG_BUILD_VERSION"] = "9.9.9-fixture",
         };
-        if (native)
-            Env["DG_DAEMON_NATIVE"] = "1";
+        Env["DG_DAEMON_NATIVE"] = native ? "1" : "0";
         Paths = DgPaths.Resolve(DgPathSeams.Current(Env)).GetOrThrow();
         foreach (var path in LeafPaths(DaemonCommandTree.Load(), []))
             Handlers[path] = new StubVerb(_ => HandlerExit);

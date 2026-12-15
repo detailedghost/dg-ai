@@ -44,7 +44,6 @@ async function run(argv: string[]): Promise<{ stdout: string; stderr: string; ex
 			DG_HOME: join(home, "dg"),
 			DG_PATH_FENCE: home,
 			DG_BUILD_VERSION: "9.9.9-fixture",
-			...(nativeTestBin() === undefined ? {} : { DG_DAEMON_NATIVE: "1" }),
 		},
 		stdout: "pipe",
 		stderr: "pipe",

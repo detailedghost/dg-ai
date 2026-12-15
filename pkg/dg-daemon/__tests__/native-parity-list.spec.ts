@@ -29,7 +29,7 @@ function valid(): ParityInput {
 		lists: {
 			native: [NATIVE_SPEC],
 			bunOnly: [
-				{ path: BUN_ONLY_SPEC, kind: "pending-slice", reason: "needs relay", slice: 13 },
+				{ path: BUN_ONLY_SPEC, kind: "bun-runtime", reason: "reads the Bun heap" },
 			],
 		},
 		specs: [
@@ -128,28 +128,26 @@ describe("checkNativeParity on synthetic lists", () => {
 		expect(found).toEqual([]);
 	});
 
-	test("flags a pending-slice entry with no slice id", () => {
-		const found = problems((input) => {
-			input.lists.bunOnly[0] = { path: BUN_ONLY_SPEC, kind: "pending-slice", reason: "x" };
-		});
-
-		expect(found).toEqual([{ code: "bad-slice", path: BUN_ONLY_SPEC }]);
-	});
-
-	test.each([3, 23, 0, -1, 4.5])("flags a pending-slice entry with slice %p", (slice) => {
+	test.each([undefined, 4, 13, 22, 23])("flags a pending-slice entry with slice %p", (slice) => {
 		const found = problems((input) => {
 			input.lists.bunOnly[0] = { path: BUN_ONLY_SPEC, kind: "pending-slice", reason: "x", slice };
 		});
 
-		expect(found).toEqual([{ code: "bad-slice", path: BUN_ONLY_SPEC }]);
+		expect(found).toEqual([{ code: "pending-slice", path: BUN_ONLY_SPEC }]);
 	});
 
-	test.each([4, 22])("accepts a pending-slice entry with slice %p", (slice) => {
+	test("flags every pending-slice entry of a list", () => {
 		const found = problems((input) => {
-			input.lists.bunOnly[0] = { path: BUN_ONLY_SPEC, kind: "pending-slice", reason: "x", slice };
+			input.lists.bunOnly.push(
+				{ path: PLAIN_SPEC, kind: "pending-slice", reason: "y", slice: 5 },
+				{ path: NEW_SPEC, kind: "pending-slice", reason: "z", slice: 6 },
+			);
+			input.specs.push({ path: NEW_SPEC, source: "expect(1).toBe(1);" });
 		});
 
-		expect(found).toEqual([]);
+		expect(found.filter((problem) => problem.code === "pending-slice").map((problem) => problem.path).sort()).toEqual(
+			[NEW_SPEC, PLAIN_SPEC].sort(),
+		);
 	});
 });
 
@@ -353,6 +351,13 @@ describe("checkNativeParity edge cases", () => {
 describe("checkNativeParity on the repository lists", () => {
 	test("finds no problem in native-parity.json and the specs under pkg/dg-daemon/__tests__", () => {
 		expect(checkNativeParity(realParityInput())).toEqual([]);
+	});
+
+	test("holds no pending-slice entry and only legacy-start or bun-runtime kinds in bunOnly", () => {
+		const input = realParityInput();
+
+		expect(input.lists.bunOnly.length).toBeGreaterThan(0);
+		expect(input.lists.bunOnly.filter((entry) => entry.kind !== "legacy-start" && entry.kind !== "bun-runtime")).toEqual([]);
 	});
 
 	test("reads at least one native entry and at least one spec", () => {

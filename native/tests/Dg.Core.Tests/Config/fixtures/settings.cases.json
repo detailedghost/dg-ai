@@ -238,5 +238,29 @@
     "env": {
       "DG_PHONE_NATIVE": "1"
     }
+  },
+  {
+    "name": "daemon-native-default",
+    "type": "bool",
+    "key": "daemon.native",
+    "toml": "",
+    "env": {}
+  },
+  {
+    "name": "daemon-native-toml-false",
+    "type": "bool",
+    "key": "daemon.native",
+    "toml": "[daemon]\nnative = false\n",
+    "env": {}
+  },
+  {
+    "name": "daemon-native-env-on-beats-toml",
+    "type": "bool",
+    "key": "daemon.native",
+    "toml": "[daemon]\nnative = false\n",
+    "envVar": "DG_DAEMON_NATIVE",
+    "env": {
+      "DG_DAEMON_NATIVE": "1"
+    }
   }
 ]

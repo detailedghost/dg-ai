@@ -23,7 +23,7 @@ public sealed class DaemonHelpFrontDoorTests
         if (native)
             env["DG_DAEMON_NATIVE"] = "1";
         else
-            env.Remove("DG_DAEMON_NATIVE");
+            env["DG_DAEMON_NATIVE"] = "0";
         return await Proc.RunAsync(home.Install, argv, env, Path.GetDirectoryName(home.Install)!, "", true, TimeSpan.FromSeconds(60));
     }
 
@@ -263,7 +263,7 @@ public sealed class DaemonHelpFrontDoorTests
 
     [Theory]
     [MemberData(nameof(UnsetFlagCases))]
-    public async Task Run_NativeFlagUnset_RunsInDgCoreWithTheOriginalArgv(string[] argv)
+    public async Task Run_NativeFlagZero_RunsInDgCoreWithTheOriginalArgv(string[] argv)
     {
         Linux();
         using var home = new NativeHome();

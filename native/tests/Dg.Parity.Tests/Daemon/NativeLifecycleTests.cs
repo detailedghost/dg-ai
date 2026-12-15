@@ -23,7 +23,7 @@ public sealed partial class NativeLifecycleTests
         var env = home.Env(port).Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.Ordinal);
         env["DG_BUILD_VERSION"] = "9.9.9-fixture";
         if (!native)
-            env.Remove("DG_DAEMON_NATIVE");
+            env["DG_DAEMON_NATIVE"] = "0";
         foreach (var (key, value) in extra)
             env[key] = value;
         return env;

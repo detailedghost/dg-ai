@@ -15,4 +15,6 @@ public sealed record ServeOptions(IReadOnlyDictionary<string, string?> Env, Outp
     public ICoreRunner? CoreRunner { get; init; }
 
     public string? ActiveDaemonPath { get; init; }
+
+    public TimeProvider? Time { get; init; }
 }

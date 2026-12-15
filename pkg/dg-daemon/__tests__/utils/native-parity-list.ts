@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix, relative, resolve, sep } from "node:path";
 
-export const PARITY_KINDS = ["pending-slice", "legacy-start", "bun-runtime"] as const;
+export const PARITY_KINDS = ["legacy-start", "bun-runtime"] as const;
 
 export type BunOnlyEntry = { path: string; kind: string; reason: string; slice?: number };
 export type ParityLists = { native: string[]; bunOnly: BunOnlyEntry[] };
@@ -13,12 +13,10 @@ export type ParityInput = {
 	exists(path: string): boolean;
 };
 export type ParityProblem = {
-	code: "unlisted-spawner" | "unlisted-direct-spawn" | "in-both-lists" | "missing-file" | "unknown-kind" | "bad-slice" | "native-bun-spawn";
+	code: "unlisted-spawner" | "unlisted-direct-spawn" | "in-both-lists" | "missing-file" | "unknown-kind" | "pending-slice" | "native-bun-spawn";
 	path: string;
 };
 
-const FIRST_PENDING_SLICE = 4;
-const LAST_PENDING_SLICE = 22;
 const HARNESS_CALL =
 	/(?<!function\s+)\b(?:spawnServe|bootServe|bootWithServices|runDaemonCommand|runStatus|startWithSession|runCli|runCliWithoutDgHome)\s*\(/;
 const DIRECT_SPAWN = /\bBun\.spawn(?:Sync)?\(\s*\[[^\]]*\bENTRY\b/;
@@ -58,9 +56,6 @@ function startsThroughHelper(spec: SourceFile, helpers: SourceFile[]): boolean {
 	return walk(spec);
 }
 
-const validSlice = (slice: number | undefined): boolean =>
-	slice !== undefined && Number.isInteger(slice) && slice >= FIRST_PENDING_SLICE && slice <= LAST_PENDING_SLICE;
-
 export function checkNativeParity(input: ParityInput): ParityProblem[] {
 	const problems: ParityProblem[] = [];
 	const { native, bunOnly } = input.lists;
@@ -74,10 +69,10 @@ export function checkNativeParity(input: ParityInput): ParityProblem[] {
 		if (bunPaths.has(path)) problems.push({ code: "in-both-lists", path });
 	}
 	for (const entry of bunOnly) {
-		if (!(PARITY_KINDS as readonly string[]).includes(entry.kind)) {
+		if (entry.kind === "pending-slice") {
+			problems.push({ code: "pending-slice", path: entry.path });
+		} else if (!(PARITY_KINDS as readonly string[]).includes(entry.kind)) {
 			problems.push({ code: "unknown-kind", path: entry.path });
-		} else if (entry.kind === "pending-slice" && !validSlice(entry.slice)) {
-			problems.push({ code: "bad-slice", path: entry.path });
 		}
 	}
 	const nativePaths = new Set(native);

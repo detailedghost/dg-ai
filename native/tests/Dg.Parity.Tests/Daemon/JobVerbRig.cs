@@ -28,7 +28,7 @@ internal static partial class JobVerbRig
         env["DG_BUILD_VERSION"] = "9.9.9-fixture";
         env["DG_KEY_SOURCE"] = "file";
         if (!native)
-            env.Remove("DG_DAEMON_NATIVE");
+            env["DG_DAEMON_NATIVE"] = "0";
         foreach (var (key, value) in extra)
             env[key] = value;
         return env;

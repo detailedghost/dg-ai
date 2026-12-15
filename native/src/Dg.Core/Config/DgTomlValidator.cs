@@ -16,6 +16,7 @@ internal static partial class DgTomlValidator
         "pw",
         "front",
         "phone",
+        "daemon",
         "hooks",
         "install",
         "refs",
@@ -48,6 +49,8 @@ internal static partial class DgTomlValidator
         OnlyKeys(where, "front", front, ["enabled"]);
         var phone = Table(where, "phone", Get(root, "phone"));
         OnlyKeys(where, "phone", phone, ["native"]);
+        var daemon = Table(where, "daemon", Get(root, "daemon"));
+        OnlyKeys(where, "daemon", daemon, ["native"]);
         var hooksTable = Table(where, "hooks", Get(root, "hooks"));
         Dictionary<string, IReadOnlyDictionary<string, string>> hooks = [];
         foreach (var (id, value) in hooksTable)
@@ -75,6 +78,7 @@ internal static partial class DgTomlValidator
             SiteKeys(where, "pw.phi_sites", Get(pw, "phi_sites")),
             OptionalBoolean(where, "front.enabled", Get(front, "enabled"), true),
             OptionalBoolean(where, "phone.native", Get(phone, "native"), true),
+            OptionalBoolean(where, "daemon.native", Get(daemon, "native"), true),
             hooks,
             OptionalBoolean(where, "install.cli_only", Get(install, "cli_only"), false),
             defaultRepo,

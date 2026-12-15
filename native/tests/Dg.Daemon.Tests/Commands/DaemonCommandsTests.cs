@@ -220,7 +220,7 @@ public sealed class DaemonCommandsTests
 
     [Theory]
     [MemberData(nameof(OptInCases))]
-    public async Task Run_NativeFlagUnset_GivesNotNativeAndPrintsNothing(string name, string[] args)
+    public async Task Run_NativeFlagZero_GivesNotNativeAndPrintsNothing(string name, string[] args)
     {
         using var surface = new Surface(native: false);
 

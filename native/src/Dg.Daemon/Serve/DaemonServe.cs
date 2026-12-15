@@ -48,15 +48,71 @@ public static class DaemonServe
         if (ServeTimeZone.Resolve(options.Env) is not { } zone)
             return ExitCodes.NotNative;
         var paths = DgPaths.Resolve(DgPathSeams.Current(options.Env)).GetOrThrow();
+        var clock = options.Time ?? TimeProvider.System;
+        var force = DaemonGate.IsForced(options.Env);
+        BreakerDecision? early = null;
+        if (File.Exists(BreakerStore.PathFor(paths)))
+        {
+            early = await BreakerStore.BeginAsync(paths, clock, DaemonBuild.PackageVersion, force, ct).ConfigureAwait(false);
+            if (early.Refused)
+                return Refuse(options);
+        }
         var wslMode = WslGuard.Check(options.Env, options.IsWsl);
-        var time = TimeProvider.System;
-        var context = new PrestartContext(paths, options.Env, options.CoreRunner, time)
+        var context = new PrestartContext(paths, options.Env, options.CoreRunner, TimeProvider.System)
         {
             ActiveDaemonPath = options.ActiveDaemonPath,
         };
-        var prestart = await PrestartGate.RunAsync(context, ct).ConfigureAwait(false);
+        PrestartResult prestart;
+        try
+        {
+            prestart = await PrestartGate.RunAsync(context, ct).ConfigureAwait(false);
+        }
+        catch (DaemonCliException) when (early is not null)
+        {
+            await ForgetStartAsync(paths, early.File.Starts[^1]).ConfigureAwait(false);
+            throw;
+        }
         if (prestart.Exit is { } prestartExit)
+        {
+            if (early is not null)
+                await ForgetStartAsync(paths, early.File.Starts[^1]).ConfigureAwait(false);
             return prestartExit;
+        }
+        var breaker = early ?? await BreakerStore.BeginAsync(paths, clock, DaemonBuild.PackageVersion, force, ct).ConfigureAwait(false);
+        if (breaker.Refused)
+            return Refuse(options);
+        var (exit, counts) = await StartCountedAsync(options, paths, zone, wslMode, prestart, ct).ConfigureAwait(false);
+        if (!counts)
+            await ForgetStartAsync(paths, breaker.File.Starts[^1]).ConfigureAwait(false);
+        return exit;
+    }
+
+    private static int Refuse(ServeOptions options)
+    {
+        options.Error.WriteLine(Breaker.Line);
+        options.Error.Flush();
+        return ExitCodes.NotNative;
+    }
+
+    private static async Task ForgetStartAsync(DgPaths paths, long startMs)
+    {
+        try
+        {
+            await BreakerStore.ForgetAsync(paths, startMs, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static async Task<(int Exit, bool Counts)> StartCountedAsync(
+        ServeOptions options,
+        DgPaths paths,
+        TimeZoneInfo zone,
+        string wslMode,
+        PrestartResult prestart,
+        CancellationToken ct
+    )
+    {
+        var time = TimeProvider.System;
         var logger = new DaemonLogger(paths.LogDir, time);
         IHttpHost? host = null;
         StoreInterpreter? store = null;
@@ -67,7 +123,7 @@ public static class DaemonServe
             var daemonId = DaemonId.Ensure(paths);
             var (opened, exit) = OpenStore(paths, options, logger);
             if (opened is null)
-                return exit;
+                return (exit, exit != ExitCodes.NotNative);
             store = opened.Interpreter;
             credentials = CredentialsBootstrap.Open(paths, opened.Meta, new StoreSeams(options.Env)).Interpreter;
             store.RecoverClaims();
@@ -75,7 +131,7 @@ public static class DaemonServe
             var candidates = PortCandidates.For(options.Env);
             host = options.Host ?? new SocketHost(logger);
             if (await BindAsync(host, candidates, paths.PidPath, logger, time, ct).ConfigureAwait(false) is not { } port)
-                return 0;
+                return (0, false);
             foreach (var warning in prestart.Warnings)
                 options.Error.WriteLine(warning);
             options.Error.Flush();
@@ -86,7 +142,7 @@ public static class DaemonServe
                 Home = Env(options.Env, "DG_HOME") is null ? null : paths.LegacyHome,
                 StateDir = paths.StateDir,
             };
-            return await ServeAsync(options, host, paths, logger, identity, store, credentials, zone, ct).ConfigureAwait(false);
+            return (await ServeAsync(options, host, paths, logger, identity, store, credentials, zone, ct).ConfigureAwait(false), true);
         }
         finally
         {
@@ -245,6 +301,7 @@ public static class DaemonServe
             new DaemonVersions(DaemonBuild.PackageVersion, ChatFormat.ProtocolVersion)
         );
         PidFile.Write(paths.PidPath, handle);
+        await ClearBreakerAsync(paths, logger).ConfigureAwait(false);
         try
         {
             var running = runtime.RunAsync(CancellationToken.None);
@@ -259,6 +316,18 @@ public static class DaemonServe
         {
             foreach (var interpreter in interpreters)
                 (interpreter as IDisposable)?.Dispose();
+        }
+    }
+
+    private static async Task ClearBreakerAsync(DgPaths paths, DaemonLogger logger)
+    {
+        try
+        {
+            await BreakerStore.ClearAsync(paths, DaemonBuild.PackageVersion, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.Warn($"could not clear {BreakerStore.FileName}: {ex.Message}");
         }
     }
 

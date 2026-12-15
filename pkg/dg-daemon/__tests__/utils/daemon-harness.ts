@@ -169,16 +169,6 @@ function daemonCommand(args: string[]): string[] {
 	return [bin, "daemon", ...args];
 }
 
-function daemonEnv(
-	dgHome: string,
-	port: number,
-	extraEnv: Record<string, string> = {},
-): Record<string, string> {
-	const env = subprocessEnv(dgHome, port, extraEnv);
-	if (nativeTestBin() !== undefined) env.DG_DAEMON_NATIVE = "1";
-	return env;
-}
-
 export function spawnServe(
 	dgHome: string,
 	port: number,
@@ -187,7 +177,7 @@ export function spawnServe(
 	dgHomeByPort.set(port, dgHome);
 	return trackChild(
 		Bun.spawn(daemonCommand(["serve"]), {
-			env: daemonEnv(dgHome, port, extraEnv),
+			env: subprocessEnv(dgHome, port, extraEnv),
 			stdout: "pipe",
 			stderr: "pipe",
 		}),
@@ -266,7 +256,7 @@ export async function runDaemonCommand(
 ): Promise<StartResult> {
 	stampForNativeBin(dgHome);
 	const proc = trackChild(Bun.spawn(daemonCommand(args), {
-		env: daemonEnv(dgHome, 0),
+		env: subprocessEnv(dgHome, 0),
 		stdout: "pipe",
 		stderr: "pipe",
 	}));
@@ -286,7 +276,7 @@ export function cliInvocation(
 	extraEnv: Record<string, string> = {},
 ): { argv: string[]; env: Record<string, string> } {
 	stampForNativeBin(dgHome);
-	return { argv: daemonCommand(args), env: daemonEnv(dgHome, port, extraEnv) };
+	return { argv: daemonCommand(args), env: subprocessEnv(dgHome, port, extraEnv) };
 }
 
 export async function runStatus(
@@ -294,7 +284,7 @@ export async function runStatus(
 	extraEnv: Record<string, string> = {},
 ): Promise<StartResult> {
 	const proc = trackChild(Bun.spawn(daemonCommand(["status"]), {
-		env: daemonEnv(dgHome, 0, extraEnv),
+		env: subprocessEnv(dgHome, 0, extraEnv),
 		stdout: "pipe",
 		stderr: "pipe",
 	}));

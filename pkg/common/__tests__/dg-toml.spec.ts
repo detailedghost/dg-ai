@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
-import { DG_TOML_DEFAULTS, readDgToml, setting, writeDgToml } from "../src/node/dg-toml";
+import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, readDgToml, setting, writeDgToml } from "../src/node/dg-toml";
 
 const FAKE_TOKEN = `ghp_${"Fake0".repeat(7)}x`;
 
@@ -388,6 +388,43 @@ describe("phone.native key", () => {
 		writeFileSync(file, ["[phone]", "speed = 1", ""].join("\n"));
 
 		expect(caught(() => readDgToml(env)).message).toContain("phone.speed is not a dg config key");
+	});
+});
+
+describe("daemon.native key", () => {
+	test("defaults to true and reads false from config.toml", () => {
+		expect(setting<boolean>("daemon.native", { env })).toBe(true);
+		expect(readDgToml(env).daemon.native).toBe(true);
+
+		writeFileSync(file, ["[daemon]", "native = false", ""].join("\n"));
+
+		expect(readDgToml(env).daemon.native).toBe(false);
+		expect(setting<boolean>("daemon.native", { env })).toBe(false);
+	});
+
+	test("lists daemon among the sections and daemon.native among the defaults", () => {
+		expect(DG_TOML_SECTIONS).toContain("daemon");
+		expect(DG_TOML_DEFAULTS["daemon.native"]).toBe(true);
+	});
+
+	test("lets DG_DAEMON_NATIVE beat config.toml", () => {
+		writeFileSync(file, ["[daemon]", "native = true", ""].join("\n"));
+
+		expect(setting<boolean>("daemon.native", { envVar: "DG_DAEMON_NATIVE", env: { ...env, DG_DAEMON_NATIVE: "0" } })).toBe(false);
+	});
+
+	test("rejects a daemon.native that is not a boolean with the text the C# parser also prints", () => {
+		writeFileSync(file, ["[daemon]", 'native = "yes"', ""].join("\n"));
+
+		expect(caught(() => readDgToml(env)).message).toBe(
+			`dg config: ${file}:2: daemon.native must be a boolean, got "yes". Next: run dg config edit, or dg config set daemon.native <value>.`,
+		);
+	});
+
+	test("rejects an unknown key in the daemon section", () => {
+		writeFileSync(file, ["[daemon]", "speed = 1", ""].join("\n"));
+
+		expect(caught(() => readDgToml(env)).message).toContain("daemon.speed is not a dg config key");
 	});
 });
 

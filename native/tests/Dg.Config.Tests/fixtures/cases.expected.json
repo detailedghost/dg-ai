@@ -42,6 +42,20 @@
 		"file": "[phone]\nnative = false\n"
 	},
 	{
+		"name": "get-daemon-native-default",
+		"stdout": "true\n",
+		"stderr": "",
+		"exit": 0,
+		"file": null
+	},
+	{
+		"name": "get-daemon-native-false",
+		"stdout": "false\n",
+		"stderr": "",
+		"exit": 0,
+		"file": "[daemon]\nnative = false\n"
+	},
+	{
 		"name": "get-cli-only-default",
 		"stdout": "false\n",
 		"stderr": "",
