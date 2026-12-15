@@ -51,7 +51,7 @@ function rig(): Rig {
 	const port = allocatePort();
 	const workdir = join(dir, "work");
 	mkdirSync(workdir, { recursive: true });
-	const env = {
+	const env: Record<string, string> = {
 		...subprocessEnv(dgHome, port),
 		HOME: dir,
 		USERPROFILE: dir,
@@ -64,7 +64,7 @@ function rig(): Rig {
 		DG_PATH_FENCE: "",
 		DG_IDLE_TTL_MS: "120000",
 	};
-	delete env.DG_DAEMON_TEST_BIN;
+	delete env["DG_DAEMON_TEST_BIN"];
 	return { dir, dgHome, port, env, workdir };
 }
 

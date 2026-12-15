@@ -158,13 +158,13 @@ describe("the duration rows", () => {
 			const got = (row.expect as { value?: number; error?: string }).error === undefined
 				? { value: parseEvery(row.input as string, row.flag as string) }
 				: { error: thrown(() => parseEvery(row.input as string, row.flag as string)) };
-			expect({ row: row.name, got }).toEqual({ row: row.name, got: row.expect });
+			expect<unknown>({ row: row.name, got }).toEqual({ row: row.name, got: row.expect });
 		}
 		for (const row of ofOp("duration", "duration")) {
 			const got = (row.expect as { value?: number; error?: string }).error === undefined
 				? { value: duration(row.input as string, row.flag as string, row.prefix as string) }
 				: { error: thrown(() => duration(row.input as string, row.flag as string, row.prefix as string)) };
-			expect({ row: row.name, got }).toEqual({ row: row.name, got: row.expect });
+			expect<unknown>({ row: row.name, got }).toEqual({ row: row.name, got: row.expect });
 		}
 	});
 
@@ -178,7 +178,7 @@ describe("the duration rows", () => {
 describe("the declaration rows", () => {
 	it("gives the Bun hash for each hash row", () => {
 		const rows = ofOp("declaration", "hash");
-		for (const row of rows) expect({ row: row.name, got: declarationHash(JSON.parse(row.dgJson as string)) }).toEqual({ row: row.name, got: row.expect });
+		for (const row of rows) expect<unknown>({ row: row.name, got: declarationHash(JSON.parse(row.dgJson as string)) }).toEqual({ row: row.name, got: row.expect });
 		for (const edge of ["non-bmp", "lone-surrogate", "u-2028", "number-1e21", "negative-zero"]) {
 			expect(rows.map((row) => row.name)).toContain(edge);
 		}
@@ -189,7 +189,7 @@ describe("the sanitize, setup answer, feed and idle rows", () => {
 	it("gives the Bun text for each sanitize row", () => {
 		const rows = ofOp("sanitize", "text");
 		expect(rows.length).toBeGreaterThan(5);
-		for (const row of rows) expect({ row: row.name, got: sanitize(row.input as string) }).toEqual({ row: row.name, got: row.expect });
+		for (const row of rows) expect<unknown>({ row: row.name, got: sanitize(row.input as string) }).toEqual({ row: row.name, got: row.expect });
 	});
 
 	it("gives the Bun result for each setup answer row", () => {
@@ -214,7 +214,7 @@ describe("the sanitize, setup answer, feed and idle rows", () => {
 		expect(rows.length).toBeGreaterThanOrEqual(5);
 		for (const row of rows) {
 			const got = isDaemonIdle(row.activeSessions as number, row.openConnections as number, row.enabledJobs as number, row.runningServices as number);
-			expect({ row: row.name, got }).toEqual({ row: row.name, got: row.expect });
+			expect<unknown>({ row: row.name, got }).toEqual({ row: row.name, got: row.expect });
 		}
 	});
 });
@@ -231,7 +231,7 @@ describe("the cron rows", () => {
 					return { ok: false, error: (error as Error).message };
 				}
 			});
-			expect({ row: row.name, got }).toEqual({ row: row.name, got: row.expect });
+			expect<unknown>({ row: row.name, got }).toEqual({ row: row.name, got: row.expect });
 		}
 	});
 
@@ -336,7 +336,7 @@ describe("the launcher, supervisor and refresh rows", () => {
 				}
 				return { retryAfter: limiter.claim(step.name, step.now) ?? null, size: limiter.size() };
 			});
-			expect(actual).toEqual(row.expect as unknown[]);
+			expect<unknown>(actual).toEqual(row.expect);
 		}
 		const statuses = new Set(ofOp("refresh", "refresh").flatMap((row) => (row.expect as { status?: number }[]).map((result) => result.status)));
 		expect([...statuses]).toEqual(expect.arrayContaining([undefined, 409, 429, 502]));

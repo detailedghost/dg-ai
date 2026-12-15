@@ -127,12 +127,12 @@ describe.skipIf(!interopAvailable)(`a database that the C# store created and wro
 				const expected = scenario.reads.sessions
 					.map((session) => dropNull(session))
 					.sort((a, b) => a.sessionId!.localeCompare(b.sessionId!));
-				expect(sessions).toEqual(expected);
+				expect<unknown>(sessions).toEqual(expected);
 				for (const [sessionId, messages] of Object.entries(scenario.reads.messages)) {
-					expect(store.peekAll(sessionId).map((message) => dropNull(message))).toEqual(messages.map((message) => dropNull(message)));
+					expect<unknown>(store.peekAll(sessionId).map((message) => dropNull(message))).toEqual(messages.map((message) => dropNull(message)));
 				}
 				for (const [sessionId, events] of Object.entries(scenario.reads.statusEvents)) {
-					expect(store.peekStatusEvents(sessionId)).toEqual(events);
+					expect<unknown>(store.peekStatusEvents(sessionId)).toEqual(events);
 				}
 				for (const row of scenario.reads.agentMessages ?? []) {
 					const claimed = store.claimNextAgentMessage(row.identity, row.sessionId);

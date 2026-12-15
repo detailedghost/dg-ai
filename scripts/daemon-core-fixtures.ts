@@ -440,6 +440,8 @@ function runRedact(row: RedactRow, message: string): string | null {
 				);
 			case "unknown":
 				return redactUnknown(message) as string;
+			default:
+				return row.fn satisfies never;
 		}
 	} finally {
 		clearNotedSecrets();

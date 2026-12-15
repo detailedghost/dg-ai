@@ -15,6 +15,7 @@ type HandleRow = {
 	text?: string;
 	handle?: { pid: number; port: number; instanceId: string; package: string; protocol: number };
 };
+type AcceptedRow = HandleRow & { text: string; handle: NonNullable<HandleRow["handle"]> };
 type FileRow = { name: string; content: string; expected: string | null };
 
 const load = <T>(name: string): T => JSON.parse(readFileSync(join(DAEMON_FIXTURE_DIR, name), "utf8")) as T;
@@ -50,20 +51,20 @@ describe("daemon handle fixture rows", () => {
 		});
 	}
 
-	for (const row of rows.filter((entry) => entry.accepted && entry.text !== undefined)) {
+	for (const row of rows.filter((entry): entry is AcceptedRow => entry.accepted && entry.text !== undefined && entry.handle !== undefined)) {
 		it(`readPidFile accepts the bytes of the C# pid file format for ${row.name}`, () => {
 			const paths = pathsOf();
-			writeFileSync(paths.pidPath, row.text as string);
+			writeFileSync(paths.pidPath, row.text);
 
 			const handle = readPidFile(paths);
 
 			expect(handle).toEqual({
-				pid: row.handle?.pid,
-				port: row.handle?.port,
-				instanceId: row.handle?.instanceId,
-				versions: { package: row.handle?.package, protocol: row.handle?.protocol },
+				pid: row.handle.pid,
+				port: row.handle.port,
+				instanceId: row.handle.instanceId,
+				versions: { package: row.handle.package, protocol: row.handle.protocol },
 			});
-			expect(JSON.stringify(handle)).toBe(row.text as string);
+			expect(JSON.stringify(handle)).toBe(row.text);
 		});
 	}
 });
