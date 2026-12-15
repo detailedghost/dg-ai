@@ -56,3 +56,11 @@ export const setupNeedsPerson = (script: TourScript, env: Env): boolean =>
 	script.setup !== undefined &&
 	!script.setup.includeInTour &&
 	unsetFillVariables(script.setup.steps, env).length > 0;
+
+/** A window opens only for unrecorded setup that needs a person, on a plan that allows one. */
+export const showsWindow = (
+	job: Pick<PlayerJob, "script">,
+	record: boolean,
+	headlessOnly: boolean,
+	env: Env = process.env,
+): boolean => !record && !headlessOnly && setupNeedsPerson(job.script, env);
