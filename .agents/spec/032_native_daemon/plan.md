@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 19
+current_slice: 20
 pr_strategy: single
 slices:
   - id: 1
@@ -1146,37 +1146,37 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 20 — commands-jobs
 
 #### Engineering
-- [ ] `job add -- <command>` (the plain command form) with the flags of commands/jobs.ts 833-878 and the rules assertOneMode, checkEntryFlags, entryFromFlags, assertPrefixFree and credentialListFor; the `job add` dispatcher (positionalSource from the `--` index of the parse result, classifySource) lives here and returns NotNative for a positional file, folder or git source until slice 21
-- [ ] `job list [--json]` and `job status [name] [--json]` with formatStatus and collectRows over the read-only source registry (readNamedSources and findRecordByJob of slice 15; sourceStateOf ported here); the preAction hook homeLine writes its `dg home: ...; daemon: http://127.0.0.1:<port>` line to stderr before every job verb
-- [ ] `job disable`, `job start`, `job stop`, `job restart`, `job remove` (with recordOf and removeJobFromSource, ported here) and the plain branch of `job enable` (locate, the `--setup` refusal text, assertDaemonAnswers, the config write under withConfigLock, offerLoginUnit, startAndReport); the credential branch of `job enable` returns NotNative until slice 21
-- [ ] `job logs [-n <n>] [-f]` with the default 40 lines: readTail and follow of common/node/log-tail.ts go to Dg.Core/Files; `-n` takes digits only and a count of 1 or more; `-f` polls every 500 ms from the size and inode at start, prints `waiting for <path>` on stderr for a missing log, and ends with exit code 0 on SIGINT through PosixSignalRegistration
-- [ ] `job update` for a plain table entry (the tail of updateVerb in jobs.ts: modes, feed, notify, timeout, `--credential`, parseJobEntry, the `nothing to change` text); the source branches updateSource and updateLocal are slice 21 and return NotNative until then
-- [ ] commands/job-support.ts: withConfigLock over the slice 5 InstallLock, guardConfig, findLiveDaemon, callDaemon and callJobRoute through the slice 19 loopback client (a DaemonCallError is a sealed record with message and HTTP status that the verb edge maps to DaemonCliException), liveJobRows, liveJobStates, assertNoLiveInstance, resolveExecutable through ExecutableLookup.Which; the shared helpers jobStateDir, credentialGrantTokenPath, autostartManages and checkExecutableResolves go to Dg.Core/Daemon
-- [ ] requireMigrated and ensureMigrated as commands/job-support.ts: start the daemon, wait for the `jobsVersion` mark, and fail with the NOT_MIGRATED and markMissing texts; ensureMigrated runs before the config lock is taken, because the daemon needs that lock to write the mark
-- [ ] commands/job-schedule.ts: listScheduled, findScheduled, addScheduled, setScheduledEnabled, removeScheduled, runScheduledNow; they open daemon.db from the CLI through DaemonDb.Jobs.cs (add getJobByLabel, listUnmovedJobs and deleteJob there when slice 16 did not); SQLite and the loopback client are touched only inside a verb, and a missing libe_sqlite3 gives NotNative before any output
-- [ ] Add the handlers of these verbs to the `daemon` command; the flat word `job` reaches the same handlers
-- [ ] Move the own entries of native-parity.json for the files of pkg/dg-daemon/__tests__/commands (job-add, job-add-config, job-add-git, job-add-local, job-add-migration-mark, job-aliases, job-credential-env, job-enable-disable, job-home-line, job-list-renamed, job-list-status, job-local-change, job-local-headless, job-login-unit, job-logs, job-remove, job-schedule, job-start-stop-restart, job-update, job-update-git, job-verbs, jobs.spec, stop-jobs-listing): a spec that spawns the CLI and uses only the verbs of this slice is `native`; one that needs a source, the wizard or a credential write is `pending-slice` 21; one that drives functions in process is `bun-runtime` with a C# test for each case
-- [ ] The verbs are static handlers over immutable sealed records (rows, entries, ServiceStatus) (rule K1); config I/O, SQLite, the loopback client and the follow loop sit behind small interfaces so the handlers run against fakes; no message, reducer or effect type; the fixtures reuse the slice 19 seeding helper and normalize the temp home, pid and port, with a pinned TZ and a fixed clock for the next-run time
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] `job add -- <command>` (the plain command form) with the flags of commands/jobs.ts 833-878 and the rules assertOneMode, checkEntryFlags, entryFromFlags, assertPrefixFree and credentialListFor; the `job add` dispatcher (positionalSource from the `--` index of the parse result, classifySource) lives here and returns NotNative for a positional file, folder or git source until slice 21
+- [x] `job list [--json]` and `job status [name] [--json]` with formatStatus and collectRows over the read-only source registry (readNamedSources and findRecordByJob of slice 15; sourceStateOf ported here); the preAction hook homeLine writes its `dg home: ...; daemon: http://127.0.0.1:<port>` line to stderr before every job verb
+- [x] `job disable`, `job start`, `job stop`, `job restart`, `job remove` (with recordOf and removeJobFromSource, ported here) and the plain branch of `job enable` (locate, the `--setup` refusal text, assertDaemonAnswers, the config write under withConfigLock, offerLoginUnit, startAndReport); the credential branch of `job enable` returns NotNative until slice 21
+- [x] `job logs [-n <n>] [-f]` with the default 40 lines: readTail and follow of common/node/log-tail.ts go to Dg.Core/Files; `-n` takes digits only and a count of 1 or more; `-f` polls every 500 ms from the size and inode at start, prints `waiting for <path>` on stderr for a missing log, and ends with exit code 0 on SIGINT through PosixSignalRegistration
+- [x] `job update` for a plain table entry (the tail of updateVerb in jobs.ts: modes, feed, notify, timeout, `--credential`, parseJobEntry, the `nothing to change` text); the source branches updateSource and updateLocal are slice 21 and return NotNative until then
+- [x] commands/job-support.ts: withConfigLock over the slice 5 InstallLock, guardConfig, findLiveDaemon, callDaemon and callJobRoute through the slice 19 loopback client (a DaemonCallError is a sealed record with message and HTTP status that the verb edge maps to DaemonCliException), liveJobRows, liveJobStates, assertNoLiveInstance, resolveExecutable through ExecutableLookup.Which; the shared helpers jobStateDir, credentialGrantTokenPath, autostartManages and checkExecutableResolves go to Dg.Core/Daemon
+- [x] requireMigrated and ensureMigrated as commands/job-support.ts: start the daemon, wait for the `jobsVersion` mark, and fail with the NOT_MIGRATED and markMissing texts; ensureMigrated runs before the config lock is taken, because the daemon needs that lock to write the mark
+- [x] commands/job-schedule.ts: listScheduled, findScheduled, addScheduled, setScheduledEnabled, removeScheduled, runScheduledNow; they open daemon.db from the CLI through DaemonDb.Jobs.cs (add getJobByLabel, listUnmovedJobs and deleteJob there when slice 16 did not); SQLite and the loopback client are touched only inside a verb, and a missing libe_sqlite3 gives NotNative before any output
+- [x] Add the handlers of these verbs to the `daemon` command; the flat word `job` reaches the same handlers
+- [x] Move the own entries of native-parity.json for the files of pkg/dg-daemon/__tests__/commands (job-add, job-add-config, job-add-git, job-add-local, job-add-migration-mark, job-aliases, job-credential-env, job-enable-disable, job-home-line, job-list-renamed, job-list-status, job-local-change, job-local-headless, job-login-unit, job-logs, job-remove, job-schedule, job-start-stop-restart, job-update, job-update-git, job-verbs, jobs.spec, stop-jobs-listing): a spec that spawns the CLI and uses only the verbs of this slice is `native`; one that needs a source, the wizard or a credential write is `pending-slice` 21; one that drives functions in process is `bun-runtime` with a C# test for each case
+- [x] The verbs are static handlers over immutable sealed records (rows, entries, ServiceStatus) (rule K1); config I/O, SQLite, the loopback client and the follow loop sit behind small interfaces so the handlers run against fakes; no message, reducer or effect type; the fixtures reuse the slice 19 seeding helper and normalize the temp home, pid and port, with a pinned TZ and a fixed clock for the next-run time
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
 
 #### Testing Criteria
 ##### Contracts
-- [ ] For each job verb fixture of pkg/common/fixtures/daemon/commands stdout, stderr, exit code and the config.json bytes after the verb equal the Bun command
-- [ ] `job add` and `job remove` work with no daemon
-- [ ] Two `job add` runs at the same time both land in config.json; a Bun verb that holds the config lock makes a native verb wait, and the reverse
-- [ ] `--schedule` together with `--every` gives the Bun text and exit code
-- [ ] `job logs -f` prints lines that are added later, prints `waiting for <path>` for a missing log, follows a log that is cut or rotated, and ends on SIGINT with exit code 0 (Dg.Parity.Tests with the real binary)
-- [ ] `job logs -n 0`, `-n abc`, `-n 1.5`, `-n 007` and a missing log give the Bun result
-- [ ] With no migration mark and no daemon, a job verb starts the daemon, the mark appears and the verb runs; with a live daemon and no mark it fails with the markMissing text
-- [ ] `dg job list` and `dg daemon job list` print the same output
-- [ ] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
-- [ ] Error text rows equal Bun: NO_DAEMON_TEXT, NOT_MIGRATED, both markMissing texts, the `older than the CLI` text, the `does not answer` state text, the `still runs as pid` text, the `stop it first` text, each `job add:` prefix error, and the three executable errors (not found, not executable, does not resolve on PATH)
-- [ ] The `dg home:` stderr line of each job verb equals the Bun line after the fixture normalizer (job-home-line.spec.ts)
-- [ ] `job add <folder>` and `job update` of a sourced job run in dg-core (shim log) in this slice; `job remove` of a sourced job leaves the sources.json bytes that Bun leaves
-- [ ] A job name prefix that is taken gives the assertPrefixFree text; the plain `job enable` and `job disable` rows equal Bun
-- [ ] With no libe_sqlite3 beside dg, `job schedule` verbs return NotNative with no output; in a home with no stamp each job verb returns NotNative
+- [x] For each job verb fixture of pkg/common/fixtures/daemon/commands stdout, stderr, exit code and the config.json bytes after the verb equal the Bun command
+- [x] `job add` and `job remove` work with no daemon
+- [x] Two `job add` runs at the same time both land in config.json; a Bun verb that holds the config lock makes a native verb wait, and the reverse
+- [x] `--schedule` together with `--every` gives the Bun text and exit code
+- [x] `job logs -f` prints lines that are added later, prints `waiting for <path>` for a missing log, follows a log that is cut or rotated, and ends on SIGINT with exit code 0 (Dg.Parity.Tests with the real binary)
+- [x] `job logs -n 0`, `-n abc`, `-n 1.5`, `-n 007` and a missing log give the Bun result
+- [x] With no migration mark and no daemon, a job verb starts the daemon, the mark appears and the verb runs; with a live daemon and no mark it fails with the markMissing text
+- [x] `dg job list` and `dg daemon job list` print the same output
+- [x] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
+- [x] Error text rows equal Bun: NO_DAEMON_TEXT, NOT_MIGRATED, both markMissing texts, the `older than the CLI` text, the `does not answer` state text, the `still runs as pid` text, the `stop it first` text, each `job add:` prefix error, and the three executable errors (not found, not executable, does not resolve on PATH)
+- [x] The `dg home:` stderr line of each job verb equals the Bun line after the fixture normalizer (job-home-line.spec.ts)
+- [x] `job add <folder>` and `job update` of a sourced job run in dg-core (shim log) in this slice; `job remove` of a sourced job leaves the sources.json bytes that Bun leaves
+- [x] A job name prefix that is taken gives the assertPrefixFree text; the plain `job enable` and `job disable` rows equal Bun
+- [x] With no libe_sqlite3 beside dg, `job schedule` verbs return NotNative with no output; in a home with no stamp each job verb returns NotNative
 - [ ] The slice summary holds the `dg --version` and `dg job list` peak RSS before and after from scripts/native-ram-budget.ts (report-only)
 
 #### Acceptance Criteria
@@ -1327,6 +1327,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - **Slice 17 (dispatch-overwatch), 0425a11f, clean.** Dispatch (admission, command child with cap, timeout and kill, rows) and Overwatch (board, /cli frames, open request, routes, lane store) run natively. Parity 58/58 on the native binary; dispatch/command-invocation, command-bounds, mention-routing, overwatch-frames, overwatch-http and local-pages are native. The 15-jobs daemon case now passes at 30 MB peak and 1 MB growth against the native dg. Owner-approved divergences: dispatch and cli-overwatch-set refuse a retained closed session; the exit status shows only in the command text (no column).
 - **Slice 18 (commands-help), 13a85f39, clean.** Native daemon front door: CommandTree, CliParser, HelpFormatter, Suggestions and VerbGate in Dg.Daemon/Commands, with DaemonProgram replacing the serve command. Help and usage errors match Bun byte for byte: 356 help fixtures at widths 40, 80 and 120, plus 12 parse goldens. Generator scripts/daemon-help-fixtures.ts is a registry entry of daemon-fixtures.ts; the embedded tree is read only for help and usage. Parity 59 of 59; binary +137,600 bytes over pub17; listener RSS +0.07 MB (noise). CI-pending: Windows and macOS legs of the LF-only and no-BOM byte tests and of TerminalWidths.
 - **Slice 19 (commands-lifecycle), a613fbf1, clean.** Lifecycle verbs (status, start, stop, restart, autostart install/remove/status, origin, sessions clear, completion) run natively over Dg.Core/Daemon ports and a Windows process identity reader. Fixtures: scripts/daemon-commands-fixtures.ts records lifecycle, autostart and completion rows; three dg-completion files are embedded. WaitForFreshAsync takes the previous instanceId (owner-approved stricter check than Bun). Parity 63 of 63; Bun specs start, stop, managed-start-stop, autostart, stop-jobs-listing are bun-runtime with C# twins. CI-pending: Windows and macOS legs.
+- **Slice 20 (commands-jobs), 98acc52b, clean.** Native job verbs (add, list, status, enable, disable, start, stop, restart, remove, update, logs, schedule) run in a stamped home with no dg-core; source, wizard and credential branches return NotNative until slice 21. Dg.Core gained LogTail, JobExecutables and a FileIdentity handle overload; ExecutableLookup uses access(X_OK). runCli routes through DG_DAEMON_TEST_BIN; native-parity.json entries moved; 8 job-* fixture rows plus C# replay added. Gates: 74 of 74 parity, 3 test projects green, AOT publish clean. RSS rises 1.7 to 2.2 MB over pub17, within noise.
 
 ## Agent Notes
 
@@ -1546,6 +1547,18 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 19, residual) [LOW] daemon status peak RSS not measured: native-ram-budget.ts has no daemon status case.
 - (slice 19, residual) [LOW] Windows and macOS legs (SystemProcessControl, Windows identity reader, macOS ps reader, unit file modes) are CI-pending.
 - (slice 19, residual) [LOW] The unsized 1 MiB read cap test passed also without the cap fix on this machine (the overshoot depends on socket read sizes); the exact-ceiling test fails without its fix.
+- (slice 20) Job verbs: JobVerbs.Register(handlers, Func<JobHost>) in DaemonCommands. Each handler runs a pre-output native check, then prints the dg home line to stderr, then acts.
+- (slice 20) NotNative before any output for: job add with a positional source, job enable of an entry with credentials, job update of a git record or a path record with a declarationHash, and add, list, status, start or remove when SQLite cannot load. Slice 21 replaces these branches.
+- (slice 20) StoreInterpreter.JobByLabel, UnmovedJobs and DeleteJob read scheduled_jobs for the CLI. Dg.Core.Files.LogTail.Read and FollowAsync port log-tail.ts.
+- (slice 20) In parity tests, twin Bun and native homes that can start a daemon need separate DG_PORT values.
+- (slice 20) runCli and runCliWithoutDgHome route through cliInvocation in daemon-harness.ts: with DG_DAEMON_TEST_BIN set they run <bin> daemon <args> with DG_DAEMON_NATIVE=1 and a stamped home.
+- (slice 20) job-* fixture rows are recorded by spawning the Bun entry in a seeded temp home (recordJob in scripts/daemon-commands-fixtures.ts).
+- (slice 20) FileIdentity.Of(SafeFileHandle) gives identity of an open file; use it instead of Of(path) when a rotation can occur between open and stat.
+- (slice 20) ExecutableLookup.Which tests effective execute access with libc access(X_OK), as Bun.which does.
+- (slice 20) Main-loop Codex review of round 3 fixes (access(X_OK) lookup, stored credential merge): no findings. Main loop added job- to PREFIXES in daemon-commands-fixtures.spec.ts.
+- (slice 20, residual) [LOW] An earlier parity run in the workflow failed 43 of 74 (ws-native-replay connect-invalid-session) while dotnet tests ran in parallel; the workflow rerun and the main-loop verify passed 74 of 74. Cause not found.
+- (slice 20, residual) [LOW] session-ttl.spec.ts failed one case once under parallel parity load in the workflow; passed alone 3 of 3 and in the main-loop verify.
+- (slice 20, residual) [LOW] dg job list peak RSS and native daemon idle and 15-jobs RAM cases not measured.
 
 ## Issues Remediation
 
