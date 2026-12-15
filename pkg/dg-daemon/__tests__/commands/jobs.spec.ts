@@ -6,11 +6,10 @@ import { resolveDgPaths } from "@dg/common/node";
 import {
 	ChatStore,
 	cleanupDgHome,
-	ENTRY,
+	cliInvocation,
 	FILE_ONLY_SEAMS,
 	freshDgHome,
 	freshTempDir,
-	subprocessEnv,
 } from "../utils/daemon-harness";
 import {
 	homeTracker,
@@ -26,8 +25,9 @@ setDefaultTimeout(20_000);
 type RunResult = { code: number; stdout: string; stderr: string };
 
 async function dg(dgHome: string, ...args: string[]): Promise<RunResult> {
-	const proc = trackChild(Bun.spawn([process.execPath, ENTRY, ...args], {
-		env: subprocessEnv(dgHome, 0),
+	const { argv, env } = cliInvocation(dgHome, args, 0);
+	const proc = trackChild(Bun.spawn(argv, {
+		env,
 		stdout: "pipe",
 		stderr: "pipe",
 	}));

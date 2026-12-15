@@ -153,6 +153,47 @@ describe("checkNativeParity on synthetic lists", () => {
 	});
 });
 
+describe("checkNativeParity native command specs", () => {
+	const COMMAND_SPEC = "pkg/dg-daemon/__tests__/commands/listed-native-command.spec.ts";
+	const bunEntrySpawn = (): string =>
+		`${["Bun", "spawn"].join(".")}([process.execPath, ENTRY, "job", "list"], {});`;
+
+	test("flags a native command spec that spawns the Bun entry for a CLI call", () => {
+		const found = problems((input) => {
+			input.lists.native.push(COMMAND_SPEC);
+			input.specs.push({ path: COMMAND_SPEC, source: bunEntrySpawn() });
+		});
+
+		expect(found).toEqual([{ code: "native-bun-spawn", path: COMMAND_SPEC }]);
+	});
+
+	test("accepts a native command spec that calls runCli", () => {
+		const found = problems((input) => {
+			input.lists.native.push(COMMAND_SPEC);
+			input.specs.push({ path: COMMAND_SPEC, source: callOf("runCli") });
+		});
+
+		expect(found).toEqual([]);
+	});
+
+	test("accepts a Bun-only command spec that spawns the Bun entry", () => {
+		const found = problems((input) => {
+			input.lists.bunOnly.push({ path: COMMAND_SPEC, kind: "bun-runtime", reason: "in process" });
+			input.specs.push({ path: COMMAND_SPEC, source: bunEntrySpawn() });
+		});
+
+		expect(found).toEqual([]);
+	});
+
+	test("accepts a native spec outside the commands directory that spawns the Bun entry", () => {
+		const found = problems((input) => {
+			input.specs.push({ path: NATIVE_SPEC, source: bunEntrySpawn() });
+		});
+
+		expect(found).toEqual([]);
+	});
+});
+
 const HELPER = "pkg/dg-daemon/__tests__/utils/boot-helper.ts";
 const OTHER_HELPER = "pkg/dg-daemon/__tests__/utils/other-helper.ts";
 const HARNESS = "pkg/dg-daemon/__tests__/utils/daemon-harness.ts";

@@ -204,14 +204,18 @@ internal sealed class LifecycleRig : IDisposable
 
     public string WslTaskXmlPath => Path.Combine(Paths.DaemonDir, "dg-daemon-wsl.task.xml");
 
-    public Task<int> RunAsync(params string[] argv)
+    public Task<int> RunAsync(params string[] argv) => RunWithAsync(null, argv);
+
+    public Task<int> RunWithAsync(Action<Dictionary<string, IVerbHandler>>? register, params string[] argv)
     {
         TestStamp.WriteCurrent(Paths);
         TestStamp.WriteCurrent(DgPaths.Resolve(Seams).GetOrThrow());
         var host = Host;
+        var handlers = new Dictionary<string, IVerbHandler>(LifecycleVerbs.Create(host), StringComparer.Ordinal);
+        register?.Invoke(handlers);
         var program = new DaemonProgram(
             DaemonCommandTree.Load,
-            LifecycleVerbs.Create(host),
+            handlers,
             Env,
             TerminalWidths.Default,
             host.Output,

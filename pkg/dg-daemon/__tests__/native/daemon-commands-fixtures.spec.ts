@@ -10,7 +10,7 @@ const ROOT = join(import.meta.dir, "..", "..", "..", "..");
 const DATA_DIR = join(ROOT, "pkg", "common", "data");
 const COMMANDS_DIR = join(DAEMON_FIXTURE_DIR, "commands");
 const AUTOSTART_DIR = join(DAEMON_FIXTURE_DIR, "autostart");
-const PREFIXES = ["lifecycle-", "autostart-", "completion-"];
+const PREFIXES = ["lifecycle-", "autostart-", "completion-", "job-"];
 
 const REQUIRED = [
 	"status-no-daemon",

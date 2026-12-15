@@ -176,7 +176,7 @@ public sealed class DaemonCommandsTests
         Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
     }
 
-    public static TheoryData<string[]> VerbsWithNoHandlerYet() => new() { new[] { "job", "list" }, new[] { "job", "status" } };
+    public static TheoryData<string[]> VerbsWithNoHandlerYet() => new() { new[] { "job", "setup", "x" }, new[] { "job", "setup", "x", "--refresh" } };
 
     [Theory]
     [MemberData(nameof(VerbsWithNoHandlerYet))]

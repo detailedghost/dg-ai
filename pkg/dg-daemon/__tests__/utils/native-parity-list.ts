@@ -13,7 +13,7 @@ export type ParityInput = {
 	exists(path: string): boolean;
 };
 export type ParityProblem = {
-	code: "unlisted-spawner" | "unlisted-direct-spawn" | "in-both-lists" | "missing-file" | "unknown-kind" | "bad-slice";
+	code: "unlisted-spawner" | "unlisted-direct-spawn" | "in-both-lists" | "missing-file" | "unknown-kind" | "bad-slice" | "native-bun-spawn";
 	path: string;
 };
 
@@ -23,6 +23,8 @@ const HARNESS_CALL =
 	/(?<!function\s+)\b(?:spawnServe|bootServe|bootWithServices|runDaemonCommand|runStatus|startWithSession|runCli|runCliWithoutDgHome)\s*\(/;
 const DIRECT_SPAWN = /\bBun\.spawn(?:Sync)?\(\s*\[[^\]]*\bENTRY\b/;
 const IMPORT = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
+const COMMANDS_DIR = "/__tests__/commands/";
+const BUN_ENTRY_SPAWN = /process\.execPath,\s*ENTRY\b/;
 const HARNESS_FILE = "daemon-harness.ts";
 const SELF_FILE = "native-parity-list.ts";
 
@@ -78,7 +80,11 @@ export function checkNativeParity(input: ParityInput): ParityProblem[] {
 			problems.push({ code: "bad-slice", path: entry.path });
 		}
 	}
+	const nativePaths = new Set(native);
 	for (const spec of input.specs) {
+		if (nativePaths.has(spec.path) && spec.path.includes(COMMANDS_DIR) && BUN_ENTRY_SPAWN.test(spec.source)) {
+			problems.push({ code: "native-bun-spawn", path: spec.path });
+		}
 		if (listed.has(spec.path)) continue;
 		if (callsHarness(spec.source) || startsThroughHelper(spec, input.helpers ?? [])) {
 			problems.push({ code: "unlisted-spawner", path: spec.path });

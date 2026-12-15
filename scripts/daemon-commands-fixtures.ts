@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { format } from "node:util";
@@ -32,7 +32,7 @@ const COMMANDS_DIR = join(DAEMON_FIXTURE_DIR, "commands");
 const AUTOSTART_DIR = join(DAEMON_FIXTURE_DIR, "autostart");
 const DATA_DIR = join(ROOT, "pkg", "common", "data");
 const ENTRY = join(ROOT, "pkg", "dg-daemon", "src", "index.ts");
-const PREFIXES = ["lifecycle-", "autostart-", "completion-"] as const;
+const PREFIXES = ["lifecycle-", "autostart-", "completion-", "job-"] as const;
 const INSTANCE = "instance-1";
 const BUILD_VERSION = "9.9.9-fixture";
 
@@ -63,6 +63,39 @@ export const REQUIRED_COMMAND_CASES = [
 	"completion-bash",
 	"completion-zsh",
 	"completion-fish",
+	"job-add-continuous",
+	"job-add-every-feed-timeout",
+	"job-add-schedule-with-every",
+	"job-add-continuous-with-every",
+	"job-add-no-mode",
+	"job-add-no-command",
+	"job-add-bad-name",
+	"job-add-duplicate-name",
+	"job-add-prefix-taken-by-grant",
+	"job-add-executable-not-found",
+	"job-add-executable-not-executable",
+	"job-add-executable-mode-641",
+	"job-add-executable-not-on-path",
+	"job-remove-existing",
+	"job-remove-unknown",
+	"job-list-empty",
+	"job-list-seeded",
+	"job-list-json-seeded",
+	"job-status-named-json",
+	"job-status-unknown",
+	"job-disable-enabled",
+	"job-enable-setup-refused",
+	"job-start-no-daemon",
+	"job-update-every",
+	"job-update-nothing-to-change",
+	"job-update-credentials-null-member",
+	"job-update-credential-env-array-value",
+	"job-update-credential-env-number-value",
+	"job-update-credentials-merge",
+	"job-logs-default-tail-of-40",
+	"job-logs-n-0",
+	"job-logs-n-007",
+	"job-logs-missing-log",
 ] as const;
 
 export type CommandsFixtureOptions = {
@@ -81,7 +114,9 @@ export type HomeSeed = {
 	ownerToken?: string;
 	pinnedOrigin?: string;
 	program?: boolean;
-	files?: Array<{ path: string; text?: string; base64?: string }>;
+	files?: Array<{ path: string; text?: string; base64?: string; mode?: string }>;
+	config?: Record<string, unknown>;
+	logs?: Record<string, string>;
 };
 
 type RouteReply = { status: number; body: string };
@@ -111,6 +146,7 @@ type CaseSpec = {
 	home?: HomeSeed;
 	daemon?: { instanceId?: string; routes?: Record<string, RouteReply> };
 	seams?: Seams;
+	job?: boolean;
 	record?: { signals?: boolean; taskkills?: boolean; ran?: boolean; files?: Array<{ path: string; mode?: string; utf16?: boolean }> };
 };
 type Recorded = Omit<CaseSpec, "file" | "record"> & { expect: Expect };
@@ -187,6 +223,16 @@ export function seedFixtureHome(home: FixtureHome, seed: HomeSeed, port: number,
 		const path = home.expand(file.path);
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, file.base64 !== undefined ? Buffer.from(file.base64, "base64") : home.expand(file.text ?? ""));
+		if (file.mode !== undefined) chmodSync(path, Number.parseInt(file.mode, 8));
+	}
+	if (seed.config) {
+		mkdirSync(dirname(paths.daemonConfigPath), { recursive: true });
+		chmodSync(dirname(paths.daemonConfigPath), 0o700);
+		writeFileSync(paths.daemonConfigPath, home.expand(JSON.stringify(seed.config)));
+	}
+	for (const [name, text] of Object.entries(seed.logs ?? {})) {
+		mkdirSync(paths.logDir, { recursive: true });
+		writeFileSync(join(paths.logDir, `service-${name}.log`), text);
 	}
 }
 
@@ -339,6 +385,80 @@ const CASES: CaseSpec[] = [
 		seams: {},
 		record: { ran: true, files: [{ path: PLIST }] },
 	},
+];
+
+const SHELL = ["/bin/sh", "-c", "exit 0"];
+const sleeper = (enabled = false): Record<string, unknown> => ({
+	continuous: true,
+	argv: ["/bin/sleep", "600"],
+	cwd: "$HOME",
+	...(enabled ? { enabled: true } : {}),
+});
+const jobsConfig = (jobs: Record<string, unknown>): Record<string, unknown> => ({ pinnedOrigin: "p", jobsVersion: 2, jobs });
+const sleepers = (...names: string[]): Record<string, unknown> =>
+	jobsConfig(Object.fromEntries(names.map((name) => [name, sleeper(name.startsWith("on"))])));
+const CONFIG_FILE = { path: "$DAEMON_DIR/config.json" };
+const NUMBERED = Array.from({ length: 100 }, (_, index) => `line ${index + 1}\n`).join("");
+const addArgv = (name: string, flags: string[], command: string[] = SHELL): string[] => [
+	"job", "add", "--name", name, ...flags, "--cwd", "$HOME", "--", ...command,
+];
+
+function jobCase(file: string, name: string, argv: string[], home: HomeSeed): CaseSpec {
+	return { name: `job-${name}`, file: `job-${file}.json`, argv, home, job: true, record: { files: [CONFIG_FILE] } };
+}
+
+const JOB_CASES: CaseSpec[] = [
+	jobCase("add", "add-continuous", addArgv("x", ["--continuous"]), { config: sleepers() }),
+	jobCase("add", "add-every-feed-timeout", addArgv("x", ["--every", "15m", "--feed", "--timeout", "5m"]), { config: sleepers() }),
+	jobCase("errors", "add-schedule-with-every", addArgv("x", ["--schedule", "0 9 * * 1-5", "--every", "15m"]), { config: sleepers() }),
+	jobCase("errors", "add-continuous-with-every", addArgv("x", ["--continuous", "--every", "15m"]), { config: sleepers() }),
+	jobCase("errors", "add-no-mode", addArgv("x", []), { config: sleepers() }),
+	jobCase("errors", "add-no-command", ["job", "add", "--name", "x", "--continuous", "--cwd", "$HOME", "--"], { config: sleepers() }),
+	jobCase("errors", "add-bad-name", addArgv("Bad_Name", ["--continuous"]), { config: sleepers() }),
+	jobCase("errors", "add-duplicate-name", addArgv("x", ["--continuous"]), { config: sleepers("x") }),
+	jobCase("errors", "add-prefix-taken-by-grant", addArgv("shared", ["--continuous"]), {
+		config: jobsConfig({ other: { continuous: true, argv: ["/bin/sleep", "1"], cwd: "$HOME", grant: "shared" } }),
+	}),
+	jobCase("errors", "add-executable-not-found", addArgv("x", ["--continuous"], ["$HOME/missing"]), { config: sleepers() }),
+	jobCase("errors", "add-executable-not-executable", addArgv("x", ["--continuous"], ["$HOME/plain.txt"]), {
+		config: sleepers(),
+		files: [{ path: "$HOME/plain.txt", text: "text", mode: "600" }],
+	}),
+	jobCase("errors", "add-executable-mode-641", addArgv("x", ["--continuous"], ["$HOME/semi"]), {
+		config: sleepers(),
+		files: [{ path: "$HOME/semi", text: "#!/bin/sh\n", mode: "641" }],
+	}),
+	jobCase("errors", "add-executable-not-on-path", addArgv("x", ["--continuous"], ["no-such-executable-for-job-add"]), { config: sleepers() }),
+	jobCase("remove", "remove-existing", ["job", "remove", "x"], { config: sleepers("x", "y") }),
+	jobCase("remove", "remove-unknown", ["job", "remove", "ghost"], { config: sleepers("x") }),
+	jobCase("list-status", "list-empty", ["job", "list"], { config: sleepers() }),
+	jobCase("list-status", "list-seeded", ["job", "list"], { config: sleepers("x", "on-y") }),
+	jobCase("list-status", "list-json-seeded", ["job", "list", "--json"], { config: sleepers("x", "on-y") }),
+	jobCase("list-status", "status-named-json", ["job", "status", "x", "--json"], { config: sleepers("x", "on-y") }),
+	jobCase("list-status", "status-unknown", ["job", "status", "ghost"], { config: sleepers("x") }),
+	jobCase("enable-disable", "disable-enabled", ["job", "disable", "on-y"], { config: sleepers("x", "on-y") }),
+	jobCase("enable-disable", "enable-setup-refused", ["job", "enable", "x", "--setup", "-"], { config: sleepers("x") }),
+	jobCase("start-stop-restart", "start-no-daemon", ["job", "start", "x"], { config: sleepers("x") }),
+	jobCase("update", "update-every", ["job", "update", "x", "--every", "30m"], {
+		config: jobsConfig({ x: { every: "15m", argv: SHELL, cwd: "$HOME" } }),
+	}),
+	jobCase("update", "update-credentials-null-member", ["job", "update", "x", "--credential", "foo=FOO"], {
+		config: jobsConfig({ x: { continuous: true, argv: ["/bin/sleep", "600"], cwd: "$HOME", credentials: ["a", null], grant: "x" } }),
+	}),
+	jobCase("update", "update-credential-env-array-value", ["job", "update", "x", "--credential", "foo=V"], {
+		config: jobsConfig({ x: { continuous: true, argv: ["/bin/sleep", "600"], cwd: "$HOME", credentials: ["foo"], grant: "x", credentialEnv: { V: ["foo"] } } }),
+	}),
+	jobCase("update", "update-credential-env-number-value", ["job", "update", "x", "--credential", "foo=V"], {
+		config: jobsConfig({ x: { continuous: true, argv: ["/bin/sleep", "600"], cwd: "$HOME", credentials: ["foo"], grant: "x", credentialEnv: { V: 1 } } }),
+	}),
+	jobCase("update", "update-credentials-merge", ["job", "update", "x", "--credential", "foo=FOO", "--credential", "bar=BAR"], {
+		config: jobsConfig({ x: { continuous: true, argv: ["/bin/sleep", "600"], cwd: "$HOME", credentials: ["foo"], grant: "x" } }),
+	}),
+	jobCase("update", "update-nothing-to-change", ["job", "update", "x"], { config: sleepers("x") }),
+	jobCase("logs", "logs-default-tail-of-40", ["job", "logs", "x"], { config: sleepers("x"), logs: { x: NUMBERED } }),
+	jobCase("logs", "logs-n-0", ["job", "logs", "x", "-n", "0"], { config: sleepers("x"), logs: { x: NUMBERED } }),
+	jobCase("logs", "logs-n-007", ["job", "logs", "x", "-n", "007"], { config: sleepers("x"), logs: { x: NUMBERED } }),
+	jobCase("logs", "logs-missing-log", ["job", "logs", "x"], { config: sleepers("x") }),
 ];
 
 function closedPort(): number {
@@ -518,6 +638,38 @@ async function recordInProcess(item: CaseSpec): Promise<Recorded> {
 	}
 }
 
+async function recordJob(item: CaseSpec): Promise<Recorded> {
+	const port = closedPort();
+	const home = createFixtureHome(port);
+	try {
+		seedFixtureHome(home, item.home ?? {}, port);
+		const argv = item.argv.map((arg) => home.expand(arg));
+		const proc = Bun.spawn([process.execPath, ENTRY, ...argv], {
+			env: {
+				PATH: process.env.PATH ?? "",
+				...home.env,
+				TZ: "UTC",
+				DG_PORT: String(port),
+				DG_AUTOSTART: "0",
+				DG_KEY_SOURCE: "file",
+				DG_PATH_FENCE: home.root,
+			},
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+		const expect: Expect = { stdout: home.tokenize(stdout), stderr: home.tokenize(stderr), exit, files: {} };
+		for (const file of item.record?.files ?? []) {
+			const path = home.expand(file.path);
+			expect.files![file.path] = existsSync(path) ? { text: home.tokenize(readFileSync(path, "utf8")) } : { absent: true };
+		}
+		const { file: _file, record: _record, job: _job, ...row } = item;
+		return { ...row, expect };
+	} finally {
+		home.dispose();
+	}
+}
+
 async function recordCompletion(shell: CompletionShell): Promise<Recorded> {
 	const home = mkdtempSync(join(tmpdir(), "dg-commands-completion-"));
 	try {
@@ -628,6 +780,7 @@ export async function runCommandsFixtures(options: CommandsFixtureOptions): Prom
 
 	const grouped: Record<string, Recorded[]> = {};
 	for (const item of CASES) (grouped[item.file] ??= []).push(await recordInProcess(item));
+	for (const item of JOB_CASES) (grouped[item.file] ??= []).push(await recordJob(item));
 	grouped["completion-scripts.json"] = [];
 	for (const shell of COMPLETION_SHELLS) grouped["completion-scripts.json"].push(await recordCompletion(shell));
 	const names = Object.values(grouped).flatMap((rows) => rows.map((row) => row.name));

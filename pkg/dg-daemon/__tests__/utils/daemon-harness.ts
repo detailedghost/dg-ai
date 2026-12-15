@@ -248,8 +248,13 @@ export type StartResult = { stdout: string; stderr: string; exitCode: number };
 
 /** Writes the prestart stamp that a native install home holds after its first start, so stamped verbs run natively. */
 function stampForNativeBin(dgHome: string): void {
+	stampForNativeEnv({ DG_HOME: dgHome });
+}
+
+/** Stamps the home that the given env resolves to; a no-op for the Bun daemon. */
+export function stampForNativeEnv(env: Record<string, string>): void {
 	if (nativeTestBin() === undefined) return;
-	const stamp = join(resolveDgPaths({ env: { DG_HOME: dgHome } }).daemonDir, "native-prestart.json");
+	const stamp = join(resolveDgPaths({ env, homeDir: env.HOME }).daemonDir, "native-prestart.json");
 	if (existsSync(stamp)) return;
 	mkdirSync(dirname(stamp), { recursive: true });
 	writeFileSync(stamp, JSON.stringify({ version: DG_DAEMON_PACKAGE_VERSION, schema: CURRENT_SCHEMA_VERSION }));
@@ -271,6 +276,17 @@ export async function runDaemonCommand(
 		proc.exited,
 	]);
 	return { stdout, stderr, exitCode };
+}
+
+/** The spawn argv and env of one CLI call; the native bin gets a stamped home and the daemon prefix. */
+export function cliInvocation(
+	dgHome: string,
+	args: string[],
+	port = 0,
+	extraEnv: Record<string, string> = {},
+): { argv: string[]; env: Record<string, string> } {
+	stampForNativeBin(dgHome);
+	return { argv: daemonCommand(args), env: daemonEnv(dgHome, port, extraEnv) };
 }
 
 export async function runStatus(

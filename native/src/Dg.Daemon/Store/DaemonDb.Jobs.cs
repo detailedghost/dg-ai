@@ -16,8 +16,26 @@ internal sealed record RawJobRow(
     Envelope? LastError
 );
 
+internal sealed record CliJobRow(
+    string Id,
+    string Label,
+    double? IntervalMs,
+    string? CronExpr,
+    bool Enabled,
+    string NextRunAt,
+    string? LastRunAt,
+    string? MovedAt,
+    string? RenamedFrom,
+    string Cwd,
+    string? NotifyIdentity,
+    Envelope Argv
+);
+
 public sealed partial class DaemonDb
 {
+    private const string CliJobSelection =
+        "id, label, interval_ms, cron_expr, enabled, next_run_at, last_run_at, moved_at, renamed_from, cwd, notify_identity, argv_ciphertext, argv_iv, argv_tag";
+
     private const string JobRowSelection =
         "id, label, interval_ms, cron_expr, enabled, next_run_at, last_run_at, last_exit_code, moved_at, last_error_ciphertext, last_error_iv, last_error_tag";
 
@@ -27,6 +45,25 @@ public sealed partial class DaemonDb
         using var reader = command.ExecuteReader();
         return reader.Read() ? JobRow(reader) : null;
     }
+
+    internal CliJobRow? CliJobByLabel(string label)
+    {
+        using var command = Command($"SELECT {CliJobSelection} FROM scheduled_jobs WHERE label = $label", ("$label", label));
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? CliJob(reader) : null;
+    }
+
+    internal List<CliJobRow> UnmovedJobRows()
+    {
+        using var command = Command($"SELECT {CliJobSelection} FROM scheduled_jobs WHERE moved_at IS NULL ORDER BY created_at ASC, label ASC");
+        using var reader = command.ExecuteReader();
+        var rows = new List<CliJobRow>();
+        while (reader.Read())
+            rows.Add(CliJob(reader));
+        return rows;
+    }
+
+    internal bool DeleteJob(string id) => Run("DELETE FROM scheduled_jobs WHERE id = $id", ("$id", id)) > 0;
 
     internal RawJobRow? JobById(string id)
     {
@@ -107,6 +144,22 @@ public sealed partial class DaemonDb
             ("$id", id)
         );
     }
+
+    private static CliJobRow CliJob(Microsoft.Data.Sqlite.SqliteDataReader reader) =>
+        new(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.IsDBNull(2) ? null : Convert.ToDouble(reader.GetValue(2), CultureInfo.InvariantCulture),
+            Text(reader, 3),
+            reader.GetInt64(4) == 1,
+            reader.GetString(5),
+            Text(reader, 6),
+            Text(reader, 7),
+            Text(reader, 8),
+            reader.GetString(9),
+            Text(reader, 10),
+            new Envelope(Blob(reader, 11), Blob(reader, 12), Blob(reader, 13))
+        );
 
     private static RawJobRow JobRow(Microsoft.Data.Sqlite.SqliteDataReader reader) =>
         new(

@@ -4,8 +4,19 @@
 		"pkg/dg-daemon/__tests__/assets/asset-http.spec.ts",
 		"pkg/dg-daemon/__tests__/assets/asset-upload.spec.ts",
 		"pkg/dg-daemon/__tests__/assets/config-directory.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add-config.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-aliases.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-enable-disable.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-list-status.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-logs.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-remove.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-schedule.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-start-stop-restart.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-update.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/jobs.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/origin.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
 		"pkg/dg-daemon/__tests__/completion-tree.spec.ts",
@@ -71,12 +82,6 @@
 			"reason": "drives the autostart functions in process with Bun seams; the native proof is the autostart fixture replay and a C# test per case"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-add-config.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "spawns the Bun entry for the job add verb"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-add-git.spec.ts",
 			"kind": "pending-slice",
 			"slice": 21,
@@ -89,28 +94,10 @@
 			"reason": "spawns the Bun entry for a local source"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-add.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "spawns the Bun entry for the job add verb"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-aliases.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "spawns the Bun entry for the job verb aliases"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-credential-env.spec.ts",
 			"kind": "pending-slice",
 			"slice": 21,
 			"reason": "needs a credential write"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-enable-disable.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "needs the job enable and disable verbs"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-enable-wizard.spec.ts",
@@ -120,15 +107,8 @@
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-list-renamed.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "spawns the Bun entry for the job list verb"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-list-status.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "needs the job list status verb"
+			"kind": "bun-runtime",
+			"reason": "mocks the scheduled-job module and drives the job list verb in process; the native proof is JobListVerbTests, one C# test per case"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-local-change.spec.ts",
@@ -144,27 +124,8 @@
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-login-unit.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "needs the job login unit verb"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-logs.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "spawns the Bun entry for the job logs verb"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-remove.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "needs the job remove verb"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-schedule.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "needs the job schedule verb"
+			"kind": "bun-runtime",
+			"reason": "drives registerJobCommands in process with fake autostart deps; the native proof is JobLoginUnitTests, one C# test per case, with the default confirm answers as its Yes and No cases"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-setup-refresh.spec.ts",
@@ -185,34 +146,16 @@
 			"reason": "needs a source"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-start-stop-restart.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "needs the job start, stop and restart verbs"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-update-git.spec.ts",
 			"kind": "pending-slice",
 			"slice": 21,
 			"reason": "needs a repository source update"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-update.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a source update"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-verbs.spec.ts",
 			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "needs the job verbs"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/jobs.spec.ts",
-			"kind": "pending-slice",
-			"slice": 20,
-			"reason": "needs the jobs verb"
+			"slice": 21,
+			"reason": "needs a repository source and credential writes; the boot and restart cases run natively once slice 21 lands the source verbs"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/managed-start-stop.spec.ts",
@@ -227,7 +170,7 @@
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/stop-jobs-listing.spec.ts",
 			"kind": "bun-runtime",
-			"reason": "drives cmdStop and its jobs listing in process with Bun seams; the native proof is the lifecycle fixture replay and a C# test per case"
+			"reason": "drives cmdStop in process with a fake process table; the native proof is the /jobs listing cases of StopVerbTests"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/stop.spec.ts",

@@ -158,4 +158,89 @@ public sealed class JobHelpersTests
     {
         Assert.Equal(expected, JsRecords.IsRecord(JsJson.Parse(System.Text.Encoding.UTF8.GetBytes(json))));
     }
+    [Fact]
+    public void CheckResolves_NoExecutable_GivesTheArgvZeroText()
+    {
+        Assert.Equal("has no executable in argv[0]", JobExecutables.CheckResolves("", new Dictionary<string, string?>()));
+    }
+
+    [Fact]
+    public void CheckResolves_NameNotOnPath_GivesTheDoesNotResolveText()
+    {
+        using var home = new DaemonTestHome();
+
+        var problem = JobExecutables.CheckResolves("no-such-tool", new Dictionary<string, string?> { ["PATH"] = home.Root });
+
+        Assert.Equal("executable \"no-such-tool\" does not resolve on PATH", problem);
+    }
+
+    [Fact]
+    public void CheckResolves_FileWithNoExecuteBit_DoesNotResolve()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no execute bit");
+        using var home = new DaemonTestHome();
+        var plain = Path.Combine(home.Root, "plain.txt");
+        System.IO.File.WriteAllText(plain, "text");
+        if (!OperatingSystem.IsWindows())
+            System.IO.File.SetUnixFileMode(plain, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+        Assert.Equal($"executable \"{plain}\" does not resolve on PATH", JobExecutables.CheckResolves(plain, new Dictionary<string, string?>()));
+    }
+
+    [Fact]
+    public void CheckResolves_ExecutableOnPath_GivesNoProblem()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no execute bit");
+        using var home = new DaemonTestHome();
+        var tool = Path.Combine(home.Root, "tool");
+        System.IO.File.WriteAllText(tool, "#!/bin/sh\n");
+        if (!OperatingSystem.IsWindows())
+            System.IO.File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        Assert.Null(JobExecutables.CheckResolves("tool", new Dictionary<string, string?> { ["PATH"] = home.Root }));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void CheckResolves_Mode0641File_ReportsAProblemAndModes0700And0755Resolve()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "effective access needs a non-root unix user");
+        using var home = new DaemonTestHome();
+        var tool = Path.Combine(home.Root, "tool");
+        System.IO.File.WriteAllText(tool, "#!/bin/sh\n");
+        var env = new Dictionary<string, string?> { ["PATH"] = home.Root };
+
+        System.IO.File.SetUnixFileMode(tool, (UnixFileMode)0x1A1);
+        Assert.Equal($"executable \"{tool}\" does not resolve on PATH", JobExecutables.CheckResolves(tool, env));
+        Assert.Equal("executable \"tool\" does not resolve on PATH", JobExecutables.CheckResolves("tool", env));
+
+        foreach (var mode in new[] { 0x1C0, 0x1ED })
+        {
+            System.IO.File.SetUnixFileMode(tool, (UnixFileMode)mode);
+            Assert.Null(JobExecutables.CheckResolves(tool, env));
+            Assert.Null(JobExecutables.CheckResolves("tool", env));
+        }
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void CheckResolves_Mode0000File_ReportsAProblem()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no execute bit");
+        using var home = new DaemonTestHome();
+        var tool = Path.Combine(home.Root, "tool");
+        System.IO.File.WriteAllText(tool, "#!/bin/sh\n");
+        System.IO.File.SetUnixFileMode(tool, UnixFileMode.None);
+
+        Assert.NotNull(JobExecutables.CheckResolves(tool, new Dictionary<string, string?>()));
+        Assert.NotNull(JobExecutables.CheckResolves("tool", new Dictionary<string, string?> { ["PATH"] = home.Root }));
+    }
+
+    [Fact]
+    public void JobStateDir_UnderTheStateRoot_JoinsTheRootAndTheName()
+    {
+        using var home = new DaemonTestHome();
+
+        Assert.Equal(Path.Join(home.Paths.JobStateRoot, "nightly"), JobNames.JobStateDir(home.Paths.JobStateRoot, "nightly"));
+    }
 }

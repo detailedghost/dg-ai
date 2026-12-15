@@ -43,6 +43,8 @@ public static class DaemonCommands
         var host = new Lazy<LifecycleHost>(() => LifecycleVerbs.System(env, output, error));
         var handlers = LifecycleVerbs.Create(() => host.Value, output);
         handlers["serve"] = new ServeVerb(env, error, runner);
+        var jobs = new Lazy<JobHost>(() => JobHost.System(host.Value));
+        JobVerbs.Register(handlers, () => jobs.Value);
         return handlers;
     }
 }

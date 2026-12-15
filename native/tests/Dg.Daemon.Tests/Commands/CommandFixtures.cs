@@ -15,7 +15,7 @@ internal sealed record CommandCase(string Name, JsonElement Body)
 
 internal static class CommandFixtures
 {
-    private static readonly string[] Prefixes = ["lifecycle-", "autostart-", "completion-"];
+    private static readonly string[] Prefixes = ["lifecycle-", "autostart-", "completion-", "job-"];
 
     public static readonly string[] RequiredNames =
     [
@@ -44,7 +44,42 @@ internal static class CommandFixtures
         "completion-bash",
         "completion-zsh",
         "completion-fish",
+        "job-add-continuous",
+        "job-add-every-feed-timeout",
+        "job-add-schedule-with-every",
+        "job-add-continuous-with-every",
+        "job-add-no-mode",
+        "job-add-no-command",
+        "job-add-bad-name",
+        "job-add-duplicate-name",
+        "job-add-prefix-taken-by-grant",
+        "job-add-executable-not-found",
+        "job-add-executable-not-executable",
+        "job-add-executable-mode-641",
+        "job-add-executable-not-on-path",
+        "job-remove-existing",
+        "job-remove-unknown",
+        "job-list-empty",
+        "job-list-seeded",
+        "job-list-json-seeded",
+        "job-status-named-json",
+        "job-status-unknown",
+        "job-disable-enabled",
+        "job-enable-setup-refused",
+        "job-start-no-daemon",
+        "job-update-every",
+        "job-update-nothing-to-change",
+        "job-update-credentials-null-member",
+        "job-update-credential-env-array-value",
+        "job-update-credential-env-number-value",
+        "job-update-credentials-merge",
+        "job-logs-default-tail-of-40",
+        "job-logs-n-0",
+        "job-logs-n-007",
+        "job-logs-missing-log",
     ];
+
+    public static bool IsJob(string name) => name.StartsWith("job-", StringComparison.Ordinal);
 
     public static string Folder => RepoPaths.Combine("pkg", "common", "fixtures", "daemon", "commands");
 
@@ -62,10 +97,20 @@ internal static class CommandFixtures
     public static TheoryData<string> Names()
     {
         var data = new TheoryData<string>();
-        foreach (var item in All())
+        foreach (var item in All().Where(item => !IsJob(item.Name)))
             data.Add(item.Name);
         if (data.Count == 0)
             data.Add("no command fixture on disk");
+        return data;
+    }
+
+    public static TheoryData<string> JobNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var item in All().Where(item => IsJob(item.Name)))
+            data.Add(item.Name);
+        if (data.Count == 0)
+            data.Add("no job fixture on disk");
         return data;
     }
 }

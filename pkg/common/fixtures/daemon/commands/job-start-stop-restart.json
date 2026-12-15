@@ -1,0 +1,3 @@
+{"cases":[
+{"name":"job-start-no-daemon","argv":["job","start","x"],"home":{"config":{"pinnedOrigin":"p","jobsVersion":2,"jobs":{"x":{"continuous":true,"argv":["/bin/sleep","600"],"cwd":"$HOME"}}}},"expect":{"stdout":"","stderr":"dg home: $DG_HOME; daemon: not running\ndg daemon: no live dg daemon — jobs run inside it, so start it with dg daemon start\n","exit":1,"files":{"$DAEMON_DIR/config.json":{"text":"{\"pinnedOrigin\":\"p\",\"jobsVersion\":2,\"jobs\":{\"x\":{\"continuous\":true,\"argv\":[\"/bin/sleep\",\"600\"],\"cwd\":\"$HOME\"}}}"}}}}
+]}
