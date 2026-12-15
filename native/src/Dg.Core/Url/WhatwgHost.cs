@@ -140,7 +140,7 @@ internal static class WhatwgHost
         }
         if (!IdnaTable.IsKeptLetter(value))
             return false;
-        mapped.Append(Rune.ToLowerInvariant(rune).ToString());
+        mapped.Append(char.ConvertFromUtf32(IdnaTable.ToLower(value)));
         return true;
     }
 

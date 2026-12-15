@@ -422,7 +422,8 @@ class Run {
 		const isJson = (first.headers.get("content-type") ?? "").startsWith("application/json");
 		if (isJson) parsed = JSON.parse(text);
 		const bare = first.status === 404 && text === "not found";
-		if (def.file !== undefined) {
+		if (def.statusOnly) body = {};
+		else if (def.file !== undefined) {
 			const expected = readFileSync(join(DIST, def.file));
 			if (!Buffer.from(first.bytes).equals(expected)) throw new Error(`step ${def.name} did not serve ${def.file} byte for byte`);
 			body = { file: def.file };

@@ -12,8 +12,8 @@ namespace Dg.Daemon.Tests.Credentials;
 public sealed class CredentialsFrameTests : IDisposable
 {
     private const string Value = "fixture-frame-credential-4e8a1c";
-    private const string KeyHex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
-    private const string ApprovalMac = "ef1420b55fac8f41d0d6feda7f155ce1095908b270ac545873844e2b1705b2a0";
+    private const string KeyHex = "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5";
+    private const string ApprovalMac = "165967ba71f50881b7080ddded27ba503282ecccf2db725b073ade694736ae26";
 
     private static readonly JsonObject ApprovalFields = Obj("""{"purpose":"approval","fields":["demo","skill","https://example.org/demo.git","commit","0123","aa","aa"]}""");
 
@@ -206,7 +206,7 @@ public sealed class CredentialsFrameTests : IDisposable
 
         var signed = _rig.Call("approval-sign", Obj("""{"purpose":"statcache","fields":["tree","1700000000000","digest"]}"""));
 
-        Assert.Equal("4e09bf3858572a39fbd565115e2e58912b2f937dcf5b5515cd00d178c1b04a93", signed.GetProperty("value").GetString());
+        Assert.Equal("1cd63b523e50f554ae4639bc0900f8b8952f908109276317baa3fd3de4ecefe7", signed.GetProperty("value").GetString());
     }
 
     [Fact]

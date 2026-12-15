@@ -461,6 +461,7 @@ async function storeRows(): Promise<Record<string, string>> {
 	const { mock } = await import("bun:test");
 	const seed = (label: string): Buffer => createHash("sha256").update(`dg-dispatch-fixture-${label}`, "utf8").digest();
 	const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
+	const dataKey = Buffer.alloc(32, 0x11);
 	let draw: (size: number) => Buffer = (size) => realCrypto.randomBytes(size);
 	mock.module("node:crypto", () => ({ ...realCrypto, default: { ...realCrypto }, randomBytes: (size: number) => draw(size) }));
 	const RealDate = Date;
@@ -482,7 +483,7 @@ async function storeRows(): Promise<Record<string, string>> {
 		try {
 			clockMs = T0;
 			globalThis.Date = FakeDate as unknown as DateConstructor;
-			const mint = [seed("data-key"), seed("kek"), seed("mint-iv").subarray(0, 12)];
+			const mint = [dataKey, seed("kek"), seed("mint-iv").subarray(0, 12)];
 			draw = (size) => {
 				const next = mint.shift();
 				if (!next || next.length !== size) throw new Error(`the key mint drew ${size} bytes`);
@@ -545,7 +546,7 @@ async function storeRows(): Promise<Record<string, string>> {
 			try {
 				for (const [table, orderBy] of Object.entries(def.tables)) {
 					const rows = (db.query(`SELECT * FROM ${table} ORDER BY ${orderBy}`).all() as Record<string, unknown>[]).map((row) =>
-						Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array ? { blob: b64(value) } : value])),
+						Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array ? { blob: b64(value) } : typeof value === "string" ? { text: value } : value])),
 					);
 					tables[table] = { orderBy, rows };
 				}
@@ -558,8 +559,8 @@ async function storeRows(): Promise<Record<string, string>> {
 				timeZone: STORE_ZONE,
 				kek: keyFile.keyBase64,
 				keyId: keyFile.keyId,
-				dataKey: b64(seed("data-key")),
-				wrappedDataKey: b64(meta.wrappedDataKey),
+				dataKey: b64(dataKey),
+				wrapped: b64(meta.wrappedDataKey),
 				keySource: meta.keySource,
 				formatVersion: meta.formatVersion,
 				openAt: CLOCK_START,

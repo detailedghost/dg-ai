@@ -328,7 +328,7 @@ async function nextFrame(socket: Socket, waitMs: number): Promise<string | undef
 
 async function refusal(url: string, headers: Record<string, string>): Promise<{ status: number; text: string; nosniff: boolean }> {
 	const response = await fetch(url.replace("ws://", "http://"), {
-		headers: { ...headers, Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" },
+		headers: { ...headers, Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==" },
 	});
 	return { status: response.status, text: await response.text(), nosniff: response.headers.get(NOSNIFF) === "nosniff" };
 }

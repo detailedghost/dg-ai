@@ -309,7 +309,7 @@ type RedactRow = {
 
 const KELVIN = "K";
 const LONG_S = "ſ";
-const BEARER_TOKEN = "abcDEF123456xyz";
+const BEARER_TOKEN = "abcABC123abcABC";
 
 const REDACT_ROWS: RedactRow[] = [
 	{ name: "plain-text-untouched", fn: "text", message: "nothing to hide here" },
@@ -321,7 +321,7 @@ const REDACT_ROWS: RedactRow[] = [
 	{ name: "bearer-lowercase-scheme", fn: "text", message: `got bearer ${BEARER_TOKEN} here` },
 	{ name: "cookie-header-pair", fn: "text", message: "Cookie: session=abcdef; theme=dark" },
 	{ name: "set-cookie-header", fn: "text", message: "Set-Cookie: id=abc123; Path=/" },
-	{ name: "x-api-key-header", fn: "text", message: "x-api-key: k-1234567890" },
+	{ name: "x-api-key-header", fn: "text", message: "x-api-key: k-1212121212" },
 	{ name: "url-token-query", fn: "text", message: "http://h/start?token=abcdef&other=1#frag" },
 	{ name: "url-code-and-key-query", fn: "text", message: "GET /cb?code=zzz&key=yyy&session=xxx" },
 	{ name: "chat-fragment", fn: "text", message: "open http://127.0.0.1:9/start#_chat=AbC_123-xyz now" },
@@ -384,7 +384,7 @@ const REDACT_ROWS: RedactRow[] = [
 	{ name: "bearer-line-separator", fn: "text", message: `Bearer\u2028${BEARER_TOKEN} tail` },
 	{ name: "bearer-ideographic-space-separator", fn: "text", message: `Bearer\u3000${BEARER_TOKEN} tail` },
 	{ name: "header-nbsp-before-colon", fn: "text", message: "Cookie\u00a0: session=abcdef; theme=dark" },
-	{ name: "header-feff-after-colon", fn: "text", message: "x-api-key:\ufeffk-1234567890 rest" },
+	{ name: "header-feff-after-colon", fn: "text", message: "x-api-key:\ufeffk-1212121212 rest" },
 	{ name: "header-line-separator-after-colon", fn: "text", message: "Authorization:\u2028Basic abcdef rest" },
 	{ name: "header-ideographic-space-after-colon", fn: "text", message: "Set-Cookie:\u3000id=abc123; Path=/" },
 	{ name: "header-value-stops-at-nbsp", fn: "text", message: "Cookie: abc\u00a0def; more" },

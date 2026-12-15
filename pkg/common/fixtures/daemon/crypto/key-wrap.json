@@ -4,17 +4,17 @@
 		{
 			"name": "main",
 			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
-			"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
+			"dataKey": "ERERERERERERERERERERERERERERERERERERERERERE=",
 			"nonce": "+/du5Yw+q3du77yL",
-			"blob": "+/du5Yw+q3du77yLtB+tlb0lZ4c3jcykQuTdPjxftB+0lA/GJ3tZ1/W3JheaNJy03PB2Ew7aRFk53niJ",
+			"blob": "+/du5Yw+q3du77yL/5HNTWC4k/u4XQ+PdwWb+P8p2lIU36DMIMup0rRq6Wj9y5+IFcjLf2fOmnSMvdAc",
 			"keyId": "1741d107474eab7aeb607f4b090592cb"
 		},
 		{
 			"name": "other-kek",
 			"kek": "9lQn1sF3dxs3Ay4Px8LTWEBw4DTc9Izxe2W0OVVA2hA=",
-			"dataKey": "zyZq0AkmyLFJbFrZml9f7KWUM8fBVVFh03rPvyRyI2g=",
+			"dataKey": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
 			"nonce": "xi7ljvsNnSHuO/wf",
-			"blob": "xi7ljvsNnSHuO/wfxJCMdzlezCFYRQ2+gYod3sT6OzxKUKJ9ds7GwOQnAeL/ivsEm2KvsgwhI+mAtteG",
+			"blob": "xi7ljvsNnSHuO/wfWtTIoYALtygQobGTkXTPmCn+c85hVEjuHYC+O1xafCx4POrheBXc8f15znSG5tbM",
 			"keyId": "9095ac9dfb32fbef514bf1770bcbfee4"
 		},
 		{
@@ -28,7 +28,7 @@
 	],
 	"wrongKek": {
 		"kek": "9BKn1VnLW11Qq47hqvSqt/Oc1UglNbmkcU46glaXyv0=",
-		"blob": "+/du5Yw+q3du77yLtB+tlb0lZ4c3jcykQuTdPjxftB+0lA/GJ3tZ1/W3JheaNJy03PB2Ew7aRFk53niJ",
+		"blob": "+/du5Yw+q3du77yL/5HNTWC4k/u4XQ+PdwWb+P8p2lIU36DMIMup0rRq6Wj9y5+IFcjLf2fOmnSMvdAc",
 		"error": "Unsupported state or unable to authenticate data"
 	},
 	"shortBlobs": [
@@ -59,19 +59,19 @@
 		{
 			"length": 13,
 			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
-			"blob": "+/du5Yw+q3du77yLtA==",
+			"blob": "+/du5Yw+q3du77yL/w==",
 			"error": "Invalid authentication tag length: 1"
 		},
 		{
 			"length": 27,
 			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
-			"blob": "+/du5Yw+q3du77yLtB+tlb0lZ4c3jcykQuTd",
+			"blob": "+/du5Yw+q3du77yL/5HNTWC4k/u4XQ+PdwWb",
 			"error": "Invalid authentication tag length: 15"
 		},
 		{
 			"length": 28,
 			"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
-			"blob": "+/du5Yw+q3du77yLtB+tlb0lZ4c3jcykQuTdPg==",
+			"blob": "+/du5Yw+q3du77yL/5HNTWC4k/u4XQ+PdwWb+A==",
 			"error": "Unsupported state or unable to authenticate data"
 		}
 	]

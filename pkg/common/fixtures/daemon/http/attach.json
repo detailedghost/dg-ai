@@ -224,9 +224,7 @@
 							"cache-control": null,
 							"content-security-policy": null
 						},
-						"body": {
-							"text": "JSON Parse error: Expected '}'"
-						}
+						"body": {}
 					}
 				},
 				{

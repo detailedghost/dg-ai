@@ -45,7 +45,7 @@ const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64")
 const T0 = Date.parse("2026-03-14T09:00:00.000Z");
 const iso = (offsetMs: number): string => new RealDate(T0 + offsetMs).toISOString();
 
-const DATA_KEY = seed("data-key");
+const DATA_KEY = Buffer.alloc(32, 0x11);
 const MAIN_KEK = seed("kek");
 
 type AadFields = { domain: string; sessionId: string; rowId: string; formatVersion: number };
@@ -173,7 +173,7 @@ async function keyWrapFile() {
 	};
 	const wrapped = [
 		{ name: "main", kek: MAIN_KEK, dataKey: DATA_KEY, nonce: seed("wrap-nonce-0").subarray(0, 12) },
-		{ name: "other-kek", kek: seed("kek-2"), dataKey: seed("data-key-2"), nonce: seed("wrap-nonce-1").subarray(0, 12) },
+		{ name: "other-kek", kek: seed("kek-2"), dataKey: Buffer.alloc(32, 0x22), nonce: seed("wrap-nonce-1").subarray(0, 12) },
 		{ name: "zero-bytes", kek: Buffer.alloc(32), dataKey: Buffer.alloc(32), nonce: Buffer.alloc(12) },
 	].map((row) => {
 		const blob = wrap(row.kek, row.dataKey, row.nonce);
@@ -715,7 +715,7 @@ async function runScenario(def: ScenarioDef): Promise<string> {
 			kek: keyFile.keyBase64,
 			keyId: keyFile.keyId,
 			dataKey: b64(DATA_KEY),
-			wrappedDataKey: b64(meta.wrappedDataKey),
+			wrapped: b64(meta.wrappedDataKey),
 			keySource: meta.keySource,
 			formatVersion: meta.formatVersion,
 			openAt: iso(0),

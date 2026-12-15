@@ -4,7 +4,7 @@ namespace Dg.Daemon.Tests.Http;
 
 public sealed class TokenEqualityTests
 {
-    private const string Token = "k3Y-aB_9zQ0123456789abcdefghijklmnopqrstuv";
+    private const string Token = "k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3";
 
     [Fact]
     public void Equal_SameText_IsTrue()
@@ -21,9 +21,9 @@ public sealed class TokenEqualityTests
     [Theory]
     [InlineData("")]
     [InlineData("k")]
-    [InlineData("k3Y-aB_9zQ0123456789abcdefghijklmnopqrstuw")]
-    [InlineData("K3Y-aB_9zQ0123456789abcdefghijklmnopqrstuv")]
-    [InlineData("k3Y-aB_9zQ0123456789abcdefghijklmnopqrstuv=")]
+    [InlineData("k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k4")]
+    [InlineData("K3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3")]
+    [InlineData("k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3Y-k3=")]
     public void Equal_AnyOtherText_IsFalseInBothDirections(string other)
     {
         Assert.False(TokenEquality.Equal(Token, other));

@@ -3,8 +3,8 @@
 	"name": "message-lifecycle",
 	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
 	"keyId": "1741d107474eab7aeb607f4b090592cb",
-	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
-	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"dataKey": "ERERERERERERERERERERERERERERERERERERERERERE=",
+	"wrapped": "lRLyVTKPL3fdNun5gU9p1EnQJChi7ttiohxWNUam9ubIl9xzTIm5KsPOkf2PoYeC+ayGe9BAhE2D8IN/",
 	"keySource": "file",
 	"formatVersion": 1,
 	"openAt": "2026-03-14T09:00:00.000Z",
@@ -162,7 +162,7 @@
 					"key_id": "1741d107474eab7aeb607f4b090592cb",
 					"key_source": "file",
 					"wrapped_data_key": {
-						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+						"blob": "lRLyVTKPL3fdNun5gU9p1EnQJChi7ttiohxWNUam9ubIl9xzTIm5KsPOkf2PoYeC+ayGe9BAhE2D8IN/"
 					}
 				}
 			]
@@ -177,13 +177,13 @@
 					"role": "user",
 					"created_at": "2026-03-14T09:00:01.000Z",
 					"body_ciphertext": {
-						"blob": "hxY1117mdBJzQfOLm/0="
+						"blob": "M8aVQoObiq3Sr45utsA="
 					},
 					"body_iv": {
 						"blob": "qxDwben3h7oKstgz"
 					},
 					"body_tag": {
-						"blob": "rH+DL33eLKiLEDcovQNXyA=="
+						"blob": "yBnun+wS5mFJ77YMcsiTgA=="
 					},
 					"attachment_id": null,
 					"claim_id": "00000000-0000-4000-8000-000000000001",
@@ -198,13 +198,13 @@
 					"role": "user",
 					"created_at": "2026-03-14T09:00:02.000Z",
 					"body_ciphertext": {
-						"blob": "rpldXKXhUd1shi4HKR368lE8ZMxULkdnSoV6BcAjrVQu4Q=="
+						"blob": "jFLI+7rXdnFkdbCfJxqdpfPBg/Rig74PzdGcasnRiT47Og=="
 					},
 					"body_iv": {
 						"blob": "1zgrDyHhOLhc+E69"
 					},
 					"body_tag": {
-						"blob": "N5DvrR3IhOv2yJ1bAWv6VQ=="
+						"blob": "SvAoKqA1wihsNrf6BUkMUQ=="
 					},
 					"attachment_id": "att-1",
 					"claim_id": "00000000-0000-4000-8000-000000000002",
@@ -219,13 +219,13 @@
 					"role": "agent",
 					"created_at": "2026-03-14T09:00:03.000Z",
 					"body_ciphertext": {
-						"blob": "tRXwNJfjxLR4QG3iByDxbyBlG+NgsZnJMA=="
+						"blob": "SOcKa0XxKuXf1Nfvu6HH7Kx9vptguVU4Mg=="
 					},
 					"body_iv": {
 						"blob": "CVCRJgJ/mELL4vqe"
 					},
 					"body_tag": {
-						"blob": "01KI3s9rKbOVMeevINdyVQ=="
+						"blob": "dYZeLmjmsJgq/AN59QzGbg=="
 					},
 					"attachment_id": null,
 					"claim_id": null,
@@ -240,13 +240,13 @@
 					"role": "user",
 					"created_at": "2026-03-14T09:00:10.000Z",
 					"body_ciphertext": {
-						"blob": "hVbFYvJWCw+/dM/1sRVN"
+						"blob": "h9VMefd6vxhwGy3rfkbT"
 					},
 					"body_iv": {
 						"blob": "v4dbmcCyEaZLuUmi"
 					},
 					"body_tag": {
-						"blob": "4dvohBDwDGmL0k3KAg3NYQ=="
+						"blob": "TQ56D+CKzmgBN5hlFFpshA=="
 					},
 					"attachment_id": null,
 					"claim_id": "00000000-0000-4000-8000-000000000005",

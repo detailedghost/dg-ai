@@ -8,7 +8,7 @@ public sealed class KeychainBackendsTests
 {
     private const string Home = "/home/someone";
 
-    private const string Key = "dGVzdC1rZXktYnl0ZXMtZm9yLXN0b3JlLWNoZWNr/+==";
+    private const string Key = "ERERERERERERERERERERERERERERERERERERERER/+==";
 
     private static readonly JsValue Texts = FixtureJson.Load("crypto", "key-resolution.json");
 

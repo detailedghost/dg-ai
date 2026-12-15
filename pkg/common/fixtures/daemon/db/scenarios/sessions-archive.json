@@ -3,8 +3,8 @@
 	"name": "sessions-archive",
 	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
 	"keyId": "1741d107474eab7aeb607f4b090592cb",
-	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
-	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"dataKey": "ERERERERERERERERERERERERERERERERERERERERERE=",
+	"wrapped": "lRLyVTKPL3fdNun5gU9p1EnQJChi7ttiohxWNUam9ubIl9xzTIm5KsPOkf2PoYeC+ayGe9BAhE2D8IN/",
 	"keySource": "file",
 	"formatVersion": 1,
 	"openAt": "2026-03-14T09:00:00.000Z",
@@ -204,7 +204,7 @@
 					"key_id": "1741d107474eab7aeb607f4b090592cb",
 					"key_source": "file",
 					"wrapped_data_key": {
-						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+						"blob": "lRLyVTKPL3fdNun5gU9p1EnQJChi7ttiohxWNUam9ubIl9xzTIm5KsPOkf2PoYeC+ayGe9BAhE2D8IN/"
 					}
 				}
 			]
@@ -269,13 +269,13 @@
 					"cli_detached_at": null,
 					"closed_at": null,
 					"token_ciphertext": {
-						"blob": "Gl5TnT/EIGzYPiNrUlbSjRYrV37vK+qofQ=="
+						"blob": "rgSYt1jXsnBbx1Pg+V2HYi17B17O6mh6Xw=="
 					},
 					"token_iv": {
 						"blob": "LIenia86OxviCD2c"
 					},
 					"token_tag": {
-						"blob": "TLMkz0S/LccVgZhTt5QRkw=="
+						"blob": "JihcRsv5dyUo5VQB0LrB0w=="
 					},
 					"friendly_name": "amber-otter"
 				},
@@ -294,13 +294,13 @@
 					"cli_detached_at": null,
 					"closed_at": null,
 					"token_ciphertext": {
-						"blob": "ZZuGlJ/ZkekwgobufKgkptPnDl1/f4offA=="
+						"blob": "RWfjL0F+RZuAVmUvRBz4YdDL7reAOyg/Hw=="
 					},
 					"token_iv": {
 						"blob": "Ob3779u4W3MkAqb/"
 					},
 					"token_tag": {
-						"blob": "2V4A+Itr6bW7KVAHZpnchw=="
+						"blob": "Bv4tqW3z0uIicKdHKhPW4A=="
 					},
 					"friendly_name": null
 				}

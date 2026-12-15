@@ -3,8 +3,8 @@
 	"name": "command-manifests",
 	"kek": "gRKtQlTgQ0rllDmguJifCmSaBHOQLFujgUeydqa8bro=",
 	"keyId": "1741d107474eab7aeb607f4b090592cb",
-	"dataKey": "0md/XLFavhsWoeEUUMzebnbuEi3YKax9eAXPPKRyuYQ=",
-	"wrappedDataKey": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq",
+	"dataKey": "ERERERERERERERERERERERERERERERERERERERERERE=",
+	"wrapped": "lRLyVTKPL3fdNun5gU9p1EnQJChi7ttiohxWNUam9ubIl9xzTIm5KsPOkf2PoYeC+ayGe9BAhE2D8IN/",
 	"keySource": "file",
 	"formatVersion": 1,
 	"openAt": "2026-03-14T09:00:00.000Z",
@@ -101,7 +101,7 @@
 					"key_id": "1741d107474eab7aeb607f4b090592cb",
 					"key_source": "file",
 					"wrapped_data_key": {
-						"blob": "lRLyVTKPL3fdNun5ysEJDJRN0FTtPhhJl/0Q84XQmKto3HN5SzlJL4ITXoLoXoS+MJQ7F7lUWmA2kyvq"
+						"blob": "lRLyVTKPL3fdNun5gU9p1EnQJChi7ttiohxWNUam9ubIl9xzTIm5KsPOkf2PoYeC+ayGe9BAhE2D8IN/"
 					}
 				}
 			]
@@ -206,44 +206,44 @@
 					"session_id": "s-1",
 					"updated_at": "2026-03-14T09:00:01.200Z",
 					"commands_ciphertext": {
-						"blob": "wIPpoVpxPfZMelV/BMwaeYyzYbmtYg93uR0uLyxiFgpcD4qi7zXWmzBaWmg1QwiKvnVqc0CPWcSmKD1ynQ4w4Zts+pKeh+vXqKsv"
+						"blob": "kp6EQ4zbB0XRww9VoDLqSd0cfB2oJyjTXNwxY8/CDArBCj1lDfX8uo9Lga6VtSj7LFz2fMapqE3H0X4aCjwHLDB7/92k8l7b3pbL"
 					},
 					"commands_iv": {
 						"blob": "/ooKtBmiS/0Hj4UU"
 					},
 					"commands_tag": {
-						"blob": "GCRPi9X4HXuW3aeoV450yQ=="
+						"blob": "XVvZazedSJTv3dQJh43cyw=="
 					},
 					"subagents_ciphertext": {
-						"blob": "Hc71Xd1PrWA8aIB/"
+						"blob": "D3MzhnChvC7WpG7u"
 					},
 					"subagents_iv": {
 						"blob": "Q+mUtC8s4kZRibm/"
 					},
 					"subagents_tag": {
-						"blob": "lebdGmLbDyGkUjWziyFY9A=="
+						"blob": "/E66efE5LcgY2INpnD8qwQ=="
 					}
 				},
 				{
 					"session_id": "s-2",
 					"updated_at": "2026-03-14T09:00:01.100Z",
 					"commands_ciphertext": {
-						"blob": "KN3PntTDV3syNlQOnq16wyC/sRbgZOxtwP6YRfGLYBxG2yoEpYdvzn9vGLvTfXTQxuJDOW4og4jRkRkKbvEVk966+r0Vjq4INjaf9/norBNiUjHc7rmbdVMW+VS8"
+						"blob": "H/rivIn9rfvuFKw2A7PoMFnXHennhexq4rVLDQJ3z6Jv3EE+xUtotKeYwHHk3820to8JKOSA3JBh+Nplk+XkAkKohr91adwYFPjTflecHC8K4fWxDiuEckjuyOZ+"
 					},
 					"commands_iv": {
 						"blob": "UXWO9IPD7T03c6Su"
 					},
 					"commands_tag": {
-						"blob": "4EAaj6hnh/XLvj/KSmCSRg=="
+						"blob": "jktErU+jy66bOro8v9uY1w=="
 					},
 					"subagents_ciphertext": {
-						"blob": "EKg="
+						"blob": "eNU="
 					},
 					"subagents_iv": {
 						"blob": "dvA30jYMM3/vzsJU"
 					},
 					"subagents_tag": {
-						"blob": "Eo+UHnU3AXhILJGwAa6O+A=="
+						"blob": "vMRh4apOYfWmbupFT8unZA=="
 					}
 				}
 			]

@@ -34,13 +34,13 @@
 		{
 			"name": "bearer-header",
 			"fn": "text",
-			"message": "Authorization: Bearer abcDEF123456xyz==",
+			"message": "Authorization: Bearer abcABC123abcABC==",
 			"expected": "[redacted] [redacted]"
 		},
 		{
 			"name": "bearer-lowercase-scheme",
 			"fn": "text",
-			"message": "got bearer abcDEF123456xyz here",
+			"message": "got bearer abcABC123abcABC here",
 			"expected": "got [redacted] here"
 		},
 		{
@@ -58,7 +58,7 @@
 		{
 			"name": "x-api-key-header",
 			"fn": "text",
-			"message": "x-api-key: k-1234567890",
+			"message": "x-api-key: k-1212121212",
 			"expected": "[redacted]"
 		},
 		{
@@ -514,25 +514,25 @@
 		{
 			"name": "bearer-nbsp-separator",
 			"fn": "text",
-			"message": "Bearer abcDEF123456xyz tail",
+			"message": "Bearer abcABC123abcABC tail",
 			"expected": "Bearer[redacted] tail"
 		},
 		{
 			"name": "bearer-feff-separator",
 			"fn": "text",
-			"message": "Bearer﻿abcDEF123456xyz tail",
+			"message": "Bearer﻿abcABC123abcABC tail",
 			"expected": "Bearer[redacted] tail"
 		},
 		{
 			"name": "bearer-line-separator",
 			"fn": "text",
-			"message": "Bearer abcDEF123456xyz tail",
+			"message": "Bearer abcABC123abcABC tail",
 			"expected": "Bearer[redacted] tail"
 		},
 		{
 			"name": "bearer-ideographic-space-separator",
 			"fn": "text",
-			"message": "Bearer　abcDEF123456xyz tail",
+			"message": "Bearer　abcABC123abcABC tail",
 			"expected": "Bearer[redacted] tail"
 		},
 		{
@@ -544,7 +544,7 @@
 		{
 			"name": "header-feff-after-colon",
 			"fn": "text",
-			"message": "x-api-key:﻿k-1234567890 rest",
+			"message": "x-api-key:﻿k-1212121212 rest",
 			"expected": "[redacted] rest"
 		},
 		{

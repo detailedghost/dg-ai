@@ -44,7 +44,7 @@ internal sealed class StoreScenario
         insert.Parameters.AddWithValue("$format", Json.Long("formatVersion"));
         insert.Parameters.AddWithValue("$keyId", Json.Text("keyId"));
         insert.Parameters.AddWithValue("$source", Json.Text("keySource"));
-        insert.Parameters.AddWithValue("$wrapped", Json.Bytes("wrappedDataKey"));
+        insert.Parameters.AddWithValue("$wrapped", Json.Bytes("wrapped"));
         insert.ExecuteNonQuery();
         return home;
     }
@@ -146,6 +146,7 @@ internal sealed class StoreScenario
                 JsKind.Null => "null",
                 JsKind.String => "s:" + value.AsString(),
                 JsKind.Number => "n:" + ((long)value.AsNumber()).ToString(CultureInfo.InvariantCulture),
+                _ when value.Has("text") => "s:" + value.Text("text"),
                 _ => "blob:" + value.Text("blob"),
             };
         }

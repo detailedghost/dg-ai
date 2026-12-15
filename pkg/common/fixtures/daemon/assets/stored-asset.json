@@ -1,13 +1,13 @@
 {
-	"dataKey": "Ia7vmCR58q7F6EZY8zrGtpfsGPuKaXasBPjpoV88nhg=",
+	"dataKey": "ERERERERERERERERERERERERERERERERERERERERERE=",
 	"sessionId": "6b0f1e2d-3c4a-4b5c-8d6e-7f8091a2b3c4",
 	"assetId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
 	"filename": "fixture picture é.png",
 	"plaintext": "iVBORw0KGgoA/3+AAQID",
 	"aadBytes": "{\"d\":\"asset-bytes\",\"s\":\"6b0f1e2d-3c4a-4b5c-8d6e-7f8091a2b3c4\",\"r\":\"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\",\"v\":2}",
 	"aadFilename": "{\"d\":\"asset-filename\",\"s\":\"6b0f1e2d-3c4a-4b5c-8d6e-7f8091a2b3c4\",\"r\":\"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\",\"v\":1}",
-	"file": "Fr9jgEqmUbZnxR1gFuIFB2atkmrSYQ9BFhBRWjA3iODLWRTTlNv8j15MVQ==",
-	"filenameCiphertext": "lg9jeOUIYaSH6J3fsLVwz+mJIGf7kQ==",
+	"file": "Fr9jgEqmUbZnxR1gzHYs53qy1lT3InOw/hu9At30DM5qehpo2FfZrpai1Q==",
+	"filenameCiphertext": "U33xE4SuW0xGP6vazhucg12foBpBCw==",
 	"filenameIv": "LHzqQ46MzdbKZuE4",
-	"filenameTag": "PSFv5qpQc042lb1DjdAIQw=="
+	"filenameTag": "Q5ifg93lgnRj/2sd0asycg=="
 }

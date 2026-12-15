@@ -6,7 +6,7 @@ namespace Dg.Daemon.Tests.Crypto;
 
 public sealed class DpapiBackendTests : IDisposable
 {
-    private const string Key = "dGVzdC1rZXktYnl0ZXMtZm9yLXN0b3JlLWNoZWNr";
+    private const string Key = "ERERERERERERERERERERERERERERERERERERERER";
 
     private static readonly IReadOnlyDictionary<string, string?> NoEnv = new Dictionary<string, string?>();
 

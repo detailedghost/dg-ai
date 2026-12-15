@@ -14,9 +14,9 @@ internal sealed class FakeKeychain : IKeychainBackend
         SourceLabel = Options.Label;
     }
 
-    public const string Secret = "c2VjcmV0LWtleS1lbmNyeXB0aW9uLWtleS0zMmJ5dGVz";
+    public const string Secret = "ERERERERERERERERERERERERERERERERERERERERERER";
 
-    public const string OtherSecret = "YW5vdGhlci1rZXktZW5jcnlwdGlvbi1rZXktYnl0ZXM=";
+    public const string OtherSecret = "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=";
 
     public string? Value { get; private set; }
 

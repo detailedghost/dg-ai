@@ -4,8 +4,8 @@
 	"timeZone": "Asia/Tokyo",
 	"kek": "zlDNXtuzFanoGzs8KDCfpgDYiGxZ9zw5cA8m1Ppox04=",
 	"keyId": "4604e42496391221a41609a6efd53a96",
-	"dataKey": "n7s/tLka9ErrenCy8Dj+SffqTdM0OriTBQPCAKCiUpw=",
-	"wrappedDataKey": "KW9x8fRNVtcRtgCcVqMEgaNF5Z8p38pesoT4yLH4DVQbQMqLCT/IsG5nUZCqqfz46j1+jc8WxveYKGTj",
+	"dataKey": "ERERERERERERERERERERERERERERERERERERERERERE=",
+	"wrapped": "KW9x8fRNVtcRtgCcvJb38b+xa+qJ8v03lDhKoD9SI/GzSy/Q81SpE49OvshMUqA6zxbXD9sEFeYpmydu",
 	"keySource": "file",
 	"formatVersion": 1,
 	"openAt": "2026-03-14T09:00:00.000Z",
@@ -230,13 +230,19 @@
 			"orderBy": "id",
 			"rows": [
 				{
-					"id": "__overwatch__",
+					"id": {
+						"text": "__overwatch__"
+					},
 					"workset": null,
 					"role": null,
-					"created_at": "2026-03-14T09:00:00.000Z",
+					"created_at": {
+						"text": "2026-03-14T09:00:00.000Z"
+					},
 					"cwd": null,
 					"agent_identity": null,
-					"state": "active",
+					"state": {
+						"text": "active"
+					},
 					"cli_attached": 0,
 					"created_at_ms": null,
 					"last_activity_at": null,
@@ -249,13 +255,19 @@
 					"friendly_name": null
 				},
 				{
-					"id": "__scheduler__",
+					"id": {
+						"text": "__scheduler__"
+					},
 					"workset": null,
 					"role": null,
-					"created_at": "2026-03-14T09:00:00.000Z",
+					"created_at": {
+						"text": "2026-03-14T09:00:00.000Z"
+					},
 					"cwd": null,
 					"agent_identity": null,
-					"state": "active",
+					"state": {
+						"text": "active"
+					},
 					"cli_attached": 0,
 					"created_at_ms": null,
 					"last_activity_at": null,
@@ -273,26 +285,30 @@
 			"orderBy": "chat_key",
 			"rows": [
 				{
-					"chat_key": "bbd79c8aa11485b2694c38648201b6f2250045101eb25a4ea034359132bdb616",
+					"chat_key": {
+						"text": "28772e5210231440b41e229323f43163a8840ab366e1a4bbd53507d2c04a6750"
+					},
 					"chat_ciphertext": {
-						"blob": "Sm7uzeA="
+						"blob": "AJuWhuc="
 					},
 					"chat_iv": {
 						"blob": "DVGHYKvEkRio/CuT"
 					},
 					"chat_tag": {
-						"blob": "dCLBncLgbUp9v2G9HTeA0w=="
+						"blob": "L21v8xfB8Qva42phNZ//sA=="
 					},
 					"task_ciphertext": {
-						"blob": "lGfk80HoXgHCAGEwkPSDm+oUy04uAsshQw=="
+						"blob": "e+ADyknw5Hb7e79eSJOcm973wzriLE0TIQ=="
 					},
 					"task_iv": {
 						"blob": "Sbvb6IIJOr21Yok7"
 					},
 					"task_tag": {
-						"blob": "rErICfwzEH+EhksMCTFY5w=="
+						"blob": "uAtJGzh/qsZ266V0jwHjkA=="
 					},
-					"stage": "merge",
+					"stage": {
+						"text": "merge"
+					},
 					"mr_ciphertext": null,
 					"mr_iv": null,
 					"mr_tag": null,
@@ -305,17 +321,21 @@
 					"url_ciphertext": null,
 					"url_iv": null,
 					"url_tag": null,
-					"kind": "chat",
+					"kind": {
+						"text": "chat"
+					},
 					"publisher_ciphertext": {
-						"blob": "7n057sUaHEVokLI="
+						"blob": "Z97IsjfFnebSGrw="
 					},
 					"publisher_iv": {
 						"blob": "MaQqUMElVNbu8DTj"
 					},
 					"publisher_tag": {
-						"blob": "JFYmRkfnNCHhWqn1S4XBbA=="
+						"blob": "ATLE9rSMK8ocKQZJ/j0bMQ=="
 					},
-					"updated_at": "2026-03-14T09:00:02.000Z"
+					"updated_at": {
+						"text": "2026-03-14T09:00:02.000Z"
+					}
 				}
 			]
 		},
@@ -323,26 +343,30 @@
 			"orderBy": "id",
 			"rows": [
 				{
-					"id": "6e5ed9b1778c62d2743c81e9f066b6b0a8620367133410c16b739b92bb3563dd",
+					"id": {
+						"text": "6dd0f82f2337e0bdd1e1d3937cb447b9e4a44d882353235dfc1ab214f5d63164"
+					},
 					"mr_ciphertext": {
-						"blob": "C1DjkA=="
+						"blob": "ZqizbA=="
 					},
 					"mr_iv": {
 						"blob": "9lgJjoYIvhTXnZII"
 					},
 					"mr_tag": {
-						"blob": "hSu3dcUg0vYCZvuYBHEAXw=="
+						"blob": "q1jedyXo15kgYMNsB0r0cw=="
 					},
 					"title_ciphertext": {
-						"blob": "4Z/prWoEj7IT86DAgKuc4vMXfd4="
+						"blob": "n6LKxu4CU7HF3THxalsZiaKWVaw="
 					},
 					"title_iv": {
 						"blob": "LhKfAAws/aQ1ofxO"
 					},
 					"title_tag": {
-						"blob": "HJ7rwD6FyrN7Oza9iMK1ng=="
+						"blob": "yfzkL577UDjIxNjW/5wxHQ=="
 					},
-					"at": "2026-03-14T16:00:00.000Z"
+					"at": {
+						"text": "2026-03-14T16:00:00.000Z"
+					}
 				}
 			]
 		},
@@ -352,13 +376,13 @@
 				{
 					"id": 1,
 					"go_live_ciphertext": {
-						"blob": "xu+f22RdzPYq7YNlP/TtpLDrvWpjbaoh"
+						"blob": "W2AFOpMjcGpraO7HYaTPwh5SvmQHXxcI"
 					},
 					"go_live_iv": {
 						"blob": "gJKCHpEOLlQ0YKWA"
 					},
 					"go_live_tag": {
-						"blob": "UaBGAwcH2WIRMGTiELUXMQ=="
+						"blob": "I7Fm93tx/p1rwmvQSUPL1w=="
 					},
 					"go_no_go_ciphertext": null,
 					"go_no_go_iv": null,

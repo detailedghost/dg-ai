@@ -7,7 +7,7 @@ namespace Dg.Daemon.Tests.Credentials;
 
 public sealed class ApprovalSignerTests
 {
-    private const string KeyHex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    private const string KeyHex = "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5";
 
     private static readonly string[] ApprovalFields =
         ["demo", "skill", "https://example.org/demo.git", "commit", "0123", "aa", "aa"];
@@ -21,7 +21,7 @@ public sealed class ApprovalSignerTests
     {
         var mac = ApprovalSigner.Mac(Key, "approval", ApprovalFields);
 
-        Assert.Equal("ef1420b55fac8f41d0d6feda7f155ce1095908b270ac545873844e2b1705b2a0", mac);
+        Assert.Equal("165967ba71f50881b7080ddded27ba503282ecccf2db725b073ade694736ae26", mac);
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public sealed class ApprovalSignerTests
     {
         var mac = ApprovalSigner.Mac(Key, "statcache", StatcacheFields);
 
-        Assert.Equal("4e09bf3858572a39fbd565115e2e58912b2f937dcf5b5515cd00d178c1b04a93", mac);
+        Assert.Equal("1cd63b523e50f554ae4639bc0900f8b8952f908109276317baa3fd3de4ecefe7", mac);
     }
 
     [Theory]
@@ -83,13 +83,13 @@ public sealed class ApprovalSignerTests
     [Theory]
     [InlineData("")]
     [InlineData("abc")]
-    [InlineData("EF1420B55FAC8F41D0D6FEDA7F155CE1095908B270AC545873844E2B1705B2A0")]
-    [InlineData("zz1420b55fac8f41d0d6feda7f155ce1095908b270ac545873844e2b1705b2a0")]
+    [InlineData("165967BA71F50881B7080DDDED27BA503282ECCCF2DB725B073ADE694736AE26")]
+    [InlineData("zz5967ba71f50881b7080ddded27ba503282ecccf2db725b073ade694736ae26")]
     public void Verify_ClaimThatIsNotLowerCaseHexOf64_IsRefusedWithoutThrowing(string claimed) =>
         Assert.False(ApprovalSigner.Verify(Key, "approval", ApprovalFields, claimed));
 
     [Theory]
-    [InlineData("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", true)]
+    [InlineData("a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5", true)]
     [InlineData("00112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF", false)]
     [InlineData("0011", false)]
     [InlineData("", false)]

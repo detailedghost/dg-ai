@@ -13,7 +13,7 @@ const ASSET_BYTES_FORMAT_VERSION = 2;
 const seeded = (label: string, bytes: number): Buffer => createHash("sha256").update(label).digest().subarray(0, bytes);
 
 function storedAsset(): Record<string, string> {
-	const dataKey = seeded("dg-assets-fixture-data-key", 32);
+	const dataKey = Buffer.alloc(32, 0x11);
 	const ivs = [seeded("dg-assets-fixture-iv-bytes", AES_GCM_IV_BYTES), seeded("dg-assets-fixture-iv-filename", AES_GCM_IV_BYTES)];
 	let next = 0;
 	const box = createCipherBox(dataKey, { randomIv: () => Buffer.from(ivs[next++] as Buffer) });

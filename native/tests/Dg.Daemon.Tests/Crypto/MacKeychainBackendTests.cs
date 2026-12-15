@@ -13,7 +13,7 @@ public sealed class MacKeychainBackendTests
         Assert.SkipUnless(Environment.GetEnvironmentVariable("CI") is { Length: > 0 }, "the real login keychain is touched only on CI");
         var account = $"dg-test-{Guid.NewGuid():N}";
         var backend = new MacKeychainBackend(account, NoEnv);
-        const string key = "dGVzdC1rZXktYnl0ZXMtZm9yLXN0b3JlLWNoZWNr";
+        const string key = "ERERERERERERERERERERERERERERERERERERERER";
         try
         {
             Assert.Equal(KeychainStatus.Absent, backend.Lookup().Status);

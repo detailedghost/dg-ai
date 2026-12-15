@@ -4,8 +4,8 @@
 	"timeZone": "Asia/Tokyo",
 	"kek": "zlDNXtuzFanoGzs8KDCfpgDYiGxZ9zw5cA8m1Ppox04=",
 	"keyId": "4604e42496391221a41609a6efd53a96",
-	"dataKey": "n7s/tLka9ErrenCy8Dj+SffqTdM0OriTBQPCAKCiUpw=",
-	"wrappedDataKey": "KW9x8fRNVtcRtgCcVqMEgaNF5Z8p38pesoT4yLH4DVQbQMqLCT/IsG5nUZCqqfz46j1+jc8WxveYKGTj",
+	"dataKey": "ERERERERERERERERERERERERERERERERERERERERERE=",
+	"wrapped": "KW9x8fRNVtcRtgCcvJb38b+xa+qJ8v03lDhKoD9SI/GzSy/Q81SpE49OvshMUqA6zxbXD9sEFeYpmydu",
 	"keySource": "file",
 	"formatVersion": 1,
 	"openAt": "2026-03-14T09:00:00.000Z",
@@ -82,13 +82,19 @@
 			"orderBy": "id",
 			"rows": [
 				{
-					"id": "__overwatch__",
+					"id": {
+						"text": "__overwatch__"
+					},
 					"workset": null,
 					"role": null,
-					"created_at": "2026-03-14T09:00:00.000Z",
+					"created_at": {
+						"text": "2026-03-14T09:00:00.000Z"
+					},
 					"cwd": null,
 					"agent_identity": null,
-					"state": "active",
+					"state": {
+						"text": "active"
+					},
 					"cli_attached": 0,
 					"created_at_ms": null,
 					"last_activity_at": null,
@@ -101,13 +107,19 @@
 					"friendly_name": null
 				},
 				{
-					"id": "__scheduler__",
+					"id": {
+						"text": "__scheduler__"
+					},
 					"workset": null,
 					"role": null,
-					"created_at": "2026-03-14T09:00:00.000Z",
+					"created_at": {
+						"text": "2026-03-14T09:00:00.000Z"
+					},
 					"cwd": null,
 					"agent_identity": null,
-					"state": "active",
+					"state": {
+						"text": "active"
+					},
 					"cli_attached": 0,
 					"created_at_ms": null,
 					"last_activity_at": null,
@@ -120,13 +132,19 @@
 					"friendly_name": null
 				},
 				{
-					"id": "session-a",
+					"id": {
+						"text": "session-a"
+					},
 					"workset": null,
 					"role": null,
-					"created_at": "2026-03-14T09:00:00.000Z",
+					"created_at": {
+						"text": "2026-03-14T09:00:00.000Z"
+					},
 					"cwd": null,
 					"agent_identity": null,
-					"state": "active",
+					"state": {
+						"text": "active"
+					},
 					"cli_attached": 0,
 					"created_at_ms": null,
 					"last_activity_at": null,
@@ -145,26 +163,32 @@
 			"rows": [
 				{
 					"seq": 1,
-					"id": "invocation-1",
-					"session_id": "session-a",
-					"created_at": "2026-03-14T09:00:00.000Z",
+					"id": {
+						"text": "invocation-1"
+					},
+					"session_id": {
+						"text": "session-a"
+					},
+					"created_at": {
+						"text": "2026-03-14T09:00:00.000Z"
+					},
 					"argv_ciphertext": {
-						"blob": "DCChgn5zROmNFIeyPoQyakomqSHc"
+						"blob": "ritwDNuGQ9VLgvI34EUD/AiAzgYi"
 					},
 					"argv_iv": {
 						"blob": "7DTSww2RlulSCLnk"
 					},
 					"argv_tag": {
-						"blob": "6dRbSBdZZuBAQsSwpgQnBw=="
+						"blob": "HYNYRvmuSvJpRMlomkYXjA=="
 					},
 					"stdout_ciphertext": {
-						"blob": "+NjtuLEr/rjybg=="
+						"blob": "LDWEhGdj7yNEBw=="
 					},
 					"stdout_iv": {
 						"blob": "KXrY9SQDOCWJV5qn"
 					},
 					"stdout_tag": {
-						"blob": "0QDI7WhAZtr2FKtNBhYg2g=="
+						"blob": "1yjURba9xCvWPTgDWqHBLA=="
 					},
 					"stderr_ciphertext": {
 						"blob": ""
@@ -173,45 +197,55 @@
 						"blob": "kdFoKYfX7Ejv7Me6"
 					},
 					"stderr_tag": {
-						"blob": "7Eo7SpSCTYtk4RQdi0NFmw=="
+						"blob": "BJHt+yoJo/xmdKyjAy42Og=="
 					},
 					"truncated": 0,
-					"label": "Tool"
+					"label": {
+						"text": "Tool"
+					}
 				},
 				{
 					"seq": 2,
-					"id": "invocation-2",
-					"session_id": "session-a",
-					"created_at": "2026-03-14T09:00:01.000Z",
+					"id": {
+						"text": "invocation-2"
+					},
+					"session_id": {
+						"text": "session-a"
+					},
+					"created_at": {
+						"text": "2026-03-14T09:00:01.000Z"
+					},
 					"argv_ciphertext": {
-						"blob": "lAUAkyLk3w=="
+						"blob": "CEX8bMmnGQ=="
 					},
 					"argv_iv": {
 						"blob": "f1tfWlbBdC/6VHma"
 					},
 					"argv_tag": {
-						"blob": "Idl9cWaVd+ii5v5k2hQOiA=="
+						"blob": "DpE/OVjUAHOb+7N829Ce2w=="
 					},
 					"stdout_ciphertext": {
-						"blob": "B+boIvgKp2ugJ5hoOnF526ZjVM5mvljczoZIWHSzZ5py0eQVLSb7mgUkgv1Kzqo4HJOsOKSFOm8OYTazdk8="
+						"blob": "Tomr3lVVtMTU98Y0q9vii8MIRtZqvMMbWk2/H3iargYxaTpNSL4d4PQULe5l9K8LnI3czYemyLz0oXHI6ik="
 					},
 					"stdout_iv": {
 						"blob": "5o4FHKcFxYxJs2tm"
 					},
 					"stdout_tag": {
-						"blob": "ATYxD4jVbkhjhNQ1LpvcSQ=="
+						"blob": "5jXJ57dVSxQl6q0eNjlpHA=="
 					},
 					"stderr_ciphertext": {
-						"blob": "mXxHUg=="
+						"blob": "3bZj7A=="
 					},
 					"stderr_iv": {
 						"blob": "e4wKG61c9RKPKJeY"
 					},
 					"stderr_tag": {
-						"blob": "WLpX5HKYgZbCMAJ0thiJkw=="
+						"blob": "SH4VkQM4rTLJsAAxdWiLZg=="
 					},
 					"truncated": 1,
-					"label": "Big"
+					"label": {
+						"text": "Big"
+					}
 				}
 			]
 		}
