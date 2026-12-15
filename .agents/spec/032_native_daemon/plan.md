@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 18
+current_slice: 19
 pr_strategy: single
 slices:
   - id: 1
@@ -1100,48 +1100,48 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 19 — commands-lifecycle
 
 #### Engineering
-- [ ] `daemon status` as cmdStatus: the /status body printed again with 2-space indent by a pass-through writer that keeps key order, number text and string escapes as JSON.stringify(x, null, 2) gives them, or `dg daemon (pid <pid>) does not answer — run dg daemon stop --force`; every loopback call of the verbs (/healthz, /status, /jobs, sessions clear) uses the raw socket client of slice 2 with the Bun timeouts, not HttpClient
-- [ ] `daemon start [--json]` as commands/start.ts: checkWslNetworking first (exit 3 with the EXIT_WSL_NAT_NETWORKING text); the live case; the login-unit case, which runs every managedRestartCommands argv even after a failure and adds `(<argv> failed: <first line>)` to the timeout error; the detached case through ProcessLauncher.StartDetached of `<path of the running dg> daemon serve` with DG_HOME and the XDG variables inherited; waitForFreshDaemon polls every 100 ms up to 15,000 ms and accepts only a pid file with a new instanceId
+- [x] `daemon status` as cmdStatus: the /status body printed again with 2-space indent by a pass-through writer that keeps key order, number text and string escapes as JSON.stringify(x, null, 2) gives them, or `dg daemon (pid <pid>) does not answer — run dg daemon stop --force`; every loopback call of the verbs (/healthz, /status, /jobs, sessions clear) uses the raw socket client of slice 2 with the Bun timeouts, not HttpClient
+- [x] `daemon start [--json]` as commands/start.ts: checkWslNetworking first (exit 3 with the EXIT_WSL_NAT_NETWORKING text); the live case; the login-unit case, which runs every managedRestartCommands argv even after a failure and adds `(<argv> failed: <first line>)` to the timeout error; the detached case through ProcessLauncher.StartDetached of `<path of the running dg> daemon serve` with DG_HOME and the XDG variables inherited; waitForFreshDaemon polls every 100 ms up to 15,000 ms and accepts only a pid file with a new instanceId
 - [ ] `daemon stop [--force]` and `daemon restart [--force]` as commands/stop.ts: the regular stop waits up to 255,000 ms and the force stop up to 5,000 ms with 100 ms polls; the identity check accepts the argv forms `dg-daemon ... serve` and `dg daemon serve` and a start time no later than the pid file write plus 2,000 ms; the process start time comes from /proc/<pid>/stat on Linux, sysctl or ps on macOS and the process API on Windows
-- [ ] `autostart install`, `autostart remove` and `autostart status [--json]` as commands/autostart.ts and common/node/autostart.ts; the unit runs `<root>/bin/current/dg daemon serve`; in scope: the WSL scheduled task (wslTaskArgv, `wslpath -w`, `schtasks.exe /Create`, the DISTRO_PATTERN check, `dg-daemon-wsl-<distro>.task.xml` at mode 0600), enableLinger, the unmanaged case with its HAND_OVER and STOP_FIRST hints, restartPreventExitStatus 3 and 78, the unsupported-platform and `program is missing` errors, ensurePrivateDir and autostartCurrent; the unit text builders and the argv builders (managedRestartCommands, managedStopCommands) are pure static functions over AutostartSpec records in Dg.Daemon/Autostart with one run seam interface; native install does not call rewriteDaemonAutostart (Bun one-shot)
-- [ ] `daemon origin show` (`no origin pinned yet` with no pin), `daemon origin clear` and `daemon sessions clear` (`cleared N disconnected session(s)` with the Bun singular and plural; `dg daemon: no daemon is running` with exit 1 when none runs)
-- [ ] scripts/daemon-commands-fixtures.ts with --check writes pkg/common/data/dg-completion.bash, dg-completion.zsh and dg-completion.fish from completionScript(shell, "dg") of pkg/common/src/completion.ts; Dg.Daemon embeds the three files
-- [ ] `daemon completion <shell>` prints the embedded script for bash, zsh or fish on stdout with exit code 0, in a home with or without a stamp (owner decision R7)
-- [ ] Dg.Core/Daemon ports that these verbs need: process-identity.ts and isAlive, legacy-daemon-identity.ts (daemonIdentity), isSignalablePid, resolveLiveDaemon, waitForFreshDaemon and ensureDaemonRunning of daemon-start.ts, loopbackHostHeader and STARTUP_TIMEOUT_MS; InstallLock is slice 5 and is not made again
-- [ ] scripts/daemon-commands-fixtures.ts (one entry of the registry) records, from the Bun CLI, argv and home state to stdout, stderr and exit code, and autostart unit files for each platform (the Windows task XML as UTF-16 bytes with its BOM); file names start with the verb group (`lifecycle-`, `autostart-`, `completion-`) so a later slice never deletes them; its home-state seeding helper is reused by slices 20 and 21; the three completion files are EmbeddedResource items with a build error that names this script
-- [ ] Move the own entries of native-parity.json: start.spec, stop.spec, managed-start-stop.spec, autostart.spec and stop-jobs-listing.spec drive cmdStart, cmdStop and the autostart functions in process with seams and are `bun-runtime`; their native proof is the fixture replay plus a C# test for each case; origin, serve-exit-code and server/status-command are `native` when they spawn the verb through the harness
-- [ ] A verb is a one-shot CLI client (rule K1): stateless static handlers in plain async code over seams (kill, run, identify, TimeProvider, the loopback client) that return an exit code or throw DaemonCliException; results are sealed records (StartOutcome, StopOutcome, AutostartOutcome); no message, reducer or effect type; ExitCodes.NotNative is used only for the no-stamp fallback
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] `autostart install`, `autostart remove` and `autostart status [--json]` as commands/autostart.ts and common/node/autostart.ts; the unit runs `<root>/bin/current/dg daemon serve`; in scope: the WSL scheduled task (wslTaskArgv, `wslpath -w`, `schtasks.exe /Create`, the DISTRO_PATTERN check, `dg-daemon-wsl-<distro>.task.xml` at mode 0600), enableLinger, the unmanaged case with its HAND_OVER and STOP_FIRST hints, restartPreventExitStatus 3 and 78, the unsupported-platform and `program is missing` errors, ensurePrivateDir and autostartCurrent; the unit text builders and the argv builders (managedRestartCommands, managedStopCommands) are pure static functions over AutostartSpec records in Dg.Daemon/Autostart with one run seam interface; native install does not call rewriteDaemonAutostart (Bun one-shot)
+- [x] `daemon origin show` (`no origin pinned yet` with no pin), `daemon origin clear` and `daemon sessions clear` (`cleared N disconnected session(s)` with the Bun singular and plural; `dg daemon: no daemon is running` with exit 1 when none runs)
+- [x] scripts/daemon-commands-fixtures.ts with --check writes pkg/common/data/dg-completion.bash, dg-completion.zsh and dg-completion.fish from completionScript(shell, "dg") of pkg/common/src/completion.ts; Dg.Daemon embeds the three files
+- [x] `daemon completion <shell>` prints the embedded script for bash, zsh or fish on stdout with exit code 0, in a home with or without a stamp (owner decision R7)
+- [x] Dg.Core/Daemon ports that these verbs need: process-identity.ts and isAlive, legacy-daemon-identity.ts (daemonIdentity), isSignalablePid, resolveLiveDaemon, waitForFreshDaemon and ensureDaemonRunning of daemon-start.ts, loopbackHostHeader and STARTUP_TIMEOUT_MS; InstallLock is slice 5 and is not made again
+- [x] scripts/daemon-commands-fixtures.ts (one entry of the registry) records, from the Bun CLI, argv and home state to stdout, stderr and exit code, and autostart unit files for each platform (the Windows task XML as UTF-16 bytes with its BOM); file names start with the verb group (`lifecycle-`, `autostart-`, `completion-`) so a later slice never deletes them; its home-state seeding helper is reused by slices 20 and 21; the three completion files are EmbeddedResource items with a build error that names this script
+- [x] Move the own entries of native-parity.json: start.spec, stop.spec, managed-start-stop.spec, autostart.spec and stop-jobs-listing.spec drive cmdStart, cmdStop and the autostart functions in process with seams and are `bun-runtime`; their native proof is the fixture replay plus a C# test for each case; origin, serve-exit-code and server/status-command are `native` when they spawn the verb through the harness
+- [x] A verb is a one-shot CLI client (rule K1): stateless static handlers in plain async code over seams (kill, run, identify, TimeProvider, the loopback client) that return an exit code or throw DaemonCliException; results are sealed records (StartOutcome, StopOutcome, AutostartOutcome); no message, reducer or effect type; ExitCodes.NotNative is used only for the no-stamp fallback
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
 
 #### Testing Criteria
 ##### Contracts
-- [ ] For each fixture of pkg/common/fixtures/daemon/commands stdout, stderr and exit code equal the Bun command
-- [ ] `daemon start` with a live daemon prints `dg daemon already running on 127.0.0.1:<port> (pid <pid>, version <version>)` and exits 0; with --json it prints one line with started false, pid, port and version
+- [x] For each fixture of pkg/common/fixtures/daemon/commands stdout, stderr and exit code equal the Bun command
+- [x] `daemon start` with a live daemon prints `dg daemon already running on 127.0.0.1:<port> (pid <pid>, version <version>)` and exits 0; with --json it prints one line with started false, pid, port and version
 - [ ] `daemon start` with no daemon returns inside 15 s with a live daemon, and the caller's stdout pipe reaches end of file while the daemon runs (Dg.Core.Tests/Process on the Linux, macOS and Windows legs of native.yml; the Linux parity run proves Linux only)
-- [ ] A start that does not become healthy fails with `dg daemon did not become healthy within the startup timeout` and the exit code of the Bun error; a failed login-unit command adds `(<argv> failed: <first line>)`
-- [ ] `daemon stop` ends the daemon and the pid file is gone; with no daemon it prints the Bun text with the Bun exit code
-- [ ] `daemon stop --force` leaves no service process tree alive
-- [ ] Native stop ends a Bun daemon and Bun stop ends a native daemon, for a daemon that answers and, with --force, for one that does not answer
-- [ ] Each autostart unit file is byte-equal to the Bun file for the inputs of pkg/common/fixtures/daemon/autostart
-- [ ] In a home with no stamp the action of `dg daemon start` returns NotNative and `dg daemon status` runs natively
-- [ ] `dg daemon completion bash`, `zsh` and `fish` each print bytes equal to the Bun output and start no dg-core (shim log)
-- [ ] `dg daemon completion nope` gives the commander choices error of the help fixture, with exit code 1
+- [x] A start that does not become healthy fails with `dg daemon did not become healthy within the startup timeout` and the exit code of the Bun error; a failed login-unit command adds `(<argv> failed: <first line>)`
+- [x] `daemon stop` ends the daemon and the pid file is gone; with no daemon it prints the Bun text with the Bun exit code
+- [x] `daemon stop --force` leaves no service process tree alive
+- [x] Native stop ends a Bun daemon and Bun stop ends a native daemon, for a daemon that answers and, with --force, for one that does not answer
+- [x] Each autostart unit file is byte-equal to the Bun file for the inputs of pkg/common/fixtures/daemon/autostart
+- [x] In a home with no stamp the action of `dg daemon start` returns NotNative and `dg daemon status` runs natively
+- [x] `dg daemon completion bash`, `zsh` and `fish` each print bytes equal to the Bun output and start no dg-core (shim log)
+- [x] `dg daemon completion nope` gives the commander choices error of the help fixture, with exit code 1
 - [ ] bun scripts/daemon-fixtures.ts --check exits 1 when completionScript changes and a dg-completion data file does not
-- [ ] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
-- [ ] Stop rows give the Bun text and exit code: a pid file with a pid that cannot be signaled, a pid file of a dead pid, a daemon that does not answer without --force (`cannot confirm` text), `stop --force` on Windows through the kill seam, and the started line of `restart`
-- [ ] `daemon start` with a live Bun daemon prints the already-running line; `daemon restart` stops a Bun daemon and starts a native one in the same home; a live daemon with another versions.package gives the Bun version line
-- [ ] The status fixture with a nested empty array and a non-ASCII string is byte-equal to the Bun stdout
-- [ ] On WSL with NAT networking `daemon start` exits 3 with the Bun text
-- [ ] Autostart rows: the WSL task XML bytes with the BOM, the unmanaged case with its two hints, the `program is missing` error and an unchanged unit (autostartCurrent) equal the Bun fixtures
-- [ ] `origin show` with no pin, `origin clear`, and `sessions clear` with 0, 1 and 2 sessions give the Bun text
+- [x] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
+- [x] Stop rows give the Bun text and exit code: a pid file with a pid that cannot be signaled, a pid file of a dead pid, a daemon that does not answer without --force (`cannot confirm` text), `stop --force` on Windows through the kill seam, and the started line of `restart`
+- [x] `daemon start` with a live Bun daemon prints the already-running line; `daemon restart` stops a Bun daemon and starts a native one in the same home; a live daemon with another versions.package gives the Bun version line
+- [x] The status fixture with a nested empty array and a non-ASCII string is byte-equal to the Bun stdout
+- [x] On WSL with NAT networking `daemon start` exits 3 with the Bun text
+- [x] Autostart rows: the WSL task XML bytes with the BOM, the unmanaged case with its two hints, the `program is missing` error and an unchanged unit (autostartCurrent) equal the Bun fixtures
+- [x] `origin show` with no pin, `origin clear`, and `sessions clear` with 0, 1 and 2 sessions give the Bun text
 - [ ] The slice summary holds the `dg daemon status` peak RSS before and after from scripts/native-ram-budget.ts and the dg size cost of the three completion scripts (report-only)
-- [ ] On a stamped home with a blocked layout (a legacy folder beside its target), `daemon status`, `daemon start`, `daemon restart` and the three autostart verbs print the Bun text with exit 78 through dg-core (shim log), and `daemon completion bash` still prints natively
+- [x] On a stamped home with a blocked layout (a legacy folder beside its target), the six verbs go through dg-core (shim log) and print the Bun text: `daemon start`, `daemon restart` and `autostart install` exit 78, `daemon status` and `autostart status` exit 0, and `autostart remove` prints the block text with exit 0; `daemon completion bash` still prints natively (plan correction, slice 19: Bun assertNotBlocked reads only the ensureLayout cache)
 
 #### Acceptance Criteria
-- [ ] `dg daemon start`, `status`, `restart` and `stop` run natively in a stamped home and manage a native daemon
-- [ ] bun scripts/daemon-fixtures.ts --check exits 0 and Dg.Daemon.Tests, Dg.Core.Tests and Dg.Parity.Tests pass
+- [x] `dg daemon start`, `status`, `restart` and `stop` run natively in a stamped home and manage a native daemon
+- [x] bun scripts/daemon-fixtures.ts --check exits 0 and Dg.Daemon.Tests, Dg.Core.Tests and Dg.Parity.Tests pass
 
 ### Slice 20 — commands-jobs
 
@@ -1326,6 +1326,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - **Slice 16 (jobs-runtime), 006a48ea, clean.** Slice 16 delivers jobs runtime: launcher, scheduled runner, supervisor, job and service routes, job-credentials and service-api refresh, dispatch core, idle counts, StopJobs and StopServices stages. 11 specs moved to the native list (plus outside-service.spec.ts); parity 51/51. Fixture emitter covers env, env-file, feed, backoff and refresh. Plan correction: grant token file is created by the grant routes, kept at 0600, never removed at child exit or stop, never in env, argv or log. Accepted divergences: exit codes above 128 (.NET platform); idle timer re-arms when the last service exits (owner approved); no 30 s log timer (inline rotation); agent messages prune hourly; strict config read ported for job-credentials and refresh routes. Flake fixes: PinOrigin now precedes session-list send; credentials-frame startup measured, no new pre-bind work. session-friendly-name.spec.ts one unreproduced failure, not a residual.
 - **Slice 17 (dispatch-overwatch), 0425a11f, clean.** Dispatch (admission, command child with cap, timeout and kill, rows) and Overwatch (board, /cli frames, open request, routes, lane store) run natively. Parity 58/58 on the native binary; dispatch/command-invocation, command-bounds, mention-routing, overwatch-frames, overwatch-http and local-pages are native. The 15-jobs daemon case now passes at 30 MB peak and 1 MB growth against the native dg. Owner-approved divergences: dispatch and cli-overwatch-set refuse a retained closed session; the exit status shows only in the command text (no column).
 - **Slice 18 (commands-help), 13a85f39, clean.** Native daemon front door: CommandTree, CliParser, HelpFormatter, Suggestions and VerbGate in Dg.Daemon/Commands, with DaemonProgram replacing the serve command. Help and usage errors match Bun byte for byte: 356 help fixtures at widths 40, 80 and 120, plus 12 parse goldens. Generator scripts/daemon-help-fixtures.ts is a registry entry of daemon-fixtures.ts; the embedded tree is read only for help and usage. Parity 59 of 59; binary +137,600 bytes over pub17; listener RSS +0.07 MB (noise). CI-pending: Windows and macOS legs of the LF-only and no-BOM byte tests and of TerminalWidths.
+- **Slice 19 (commands-lifecycle), a613fbf1, clean.** Lifecycle verbs (status, start, stop, restart, autostart install/remove/status, origin, sessions clear, completion) run natively over Dg.Core/Daemon ports and a Windows process identity reader. Fixtures: scripts/daemon-commands-fixtures.ts records lifecycle, autostart and completion rows; three dg-completion files are embedded. WaitForFreshAsync takes the previous instanceId (owner-approved stricter check than Bun). Parity 63 of 63; Bun specs start, stop, managed-start-stop, autostart, stop-jobs-listing are bun-runtime with C# twins. CI-pending: Windows and macOS legs.
 
 ## Agent Notes
 
@@ -1534,6 +1535,17 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 18) daemon --version prints the buildVersion that CompositionRoot passes (VersionCommand.Current()). Bun commander treats `-- status` as the status verb; native matches and CliParserTests pins it.
 - (slice 18) DaemonCli.RunAsync(Func<ValueTask<int>>, OutputWriter) runs each verb handler so the dg daemon: catch exists once. Help width on Linux comes from ioctl(TIOCGWINSZ) on fd 1 and 2; on Windows and macOS from Console.WindowWidth when not redirected.
 - (slice 18, residual) LOW: pkg/dg-daemon/__tests__/native/ws-fixtures.spec.ts failed once alone during the slice 18 verify run and passed 3 later runs alone; root cause not found.
+- (slice 19) Handlers: LifecycleHost (seams Control, Runner, Identify, Time, StartDetached, Timeouts) and LifecycleVerbs.Create(Func<LifecycleHost>, OutputWriter); DaemonCommands builds the host lazily. Slices 20 and 21 add job handlers to the same dictionary.
+- (slice 19) Loopback owner-token calls use LoopbackHttp.Shared.SendAsync(port, method, path, host, headers, timeout, ct); status and sessions clear use no timeout, /jobs uses 3000 ms.
+- (slice 19) scripts/daemon-commands-fixtures.ts exports createFixtureHome, seedFixtureHome, REQUIRED_COMMAND_CASES; tokens $PORT $PIDFILE $DG_HOME $DATA $DAEMON_DIR $SELF $HOME.
+- (slice 19) Bun assertNotBlocked reads only the ensureLayout cache: in a blocked home status, autostart status and autostart remove exit 0; only start, restart, autostart install exit 78.
+- (slice 19) Owner-approved divergences from Bun: native Windows process identity reader (OpenProcess, GetProcessTimes, NtQueryInformationProcess); WaitForFreshAsync requires a new instanceId. Plan line 1104 stays.
+- (slice 19) daemon-harness runDaemonCommand stamps an unstamped home when DG_DAEMON_TEST_BIN is set.
+- (slice 19) HttpRoutes /status now reports versions.extension from the last pinned extension peer.
+- (slice 19) Main-loop Codex review of round 3 fixes: LoopbackHttp caps the receive buffer at the 1 MiB unsized bound and compares Content-Length alone with the 64 MiB ceiling; tests pin the exact unsized length and accept a body of exactly 64 MiB.
+- (slice 19, residual) [LOW] daemon status peak RSS not measured: native-ram-budget.ts has no daemon status case.
+- (slice 19, residual) [LOW] Windows and macOS legs (SystemProcessControl, Windows identity reader, macOS ps reader, unit file modes) are CI-pending.
+- (slice 19, residual) [LOW] The unsized 1 MiB read cap test passed also without the cap fix on this machine (the overshoot depends on socket read sizes); the exact-ceiling test fails without its fix.
 
 ## Issues Remediation
 
