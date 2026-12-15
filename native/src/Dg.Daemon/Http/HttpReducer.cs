@@ -73,11 +73,22 @@ public static class HttpReducer
             RouteId.Jobs => Jobs.JobRoutes.Head(state, requestId, head, facts),
             RouteId.Overwatch => Dg.Daemon.Overwatch.OverwatchRoutes.Head(state, requestId, head, facts, route),
             _ when route.BodyCap is { } cap => AwaitBody(state, requestId, route, head, cap),
-            RouteId.Status => Answer(state, requestId, HttpBodies.Status(state.Identity, facts, state.Sessions.ActiveCount)),
+            RouteId.Status => Answer(state, requestId, HttpBodies.Status(state.Identity, facts, state.Sessions.ActiveCount, ExtensionVersion(state, facts))),
             RouteId.Page => Answer(state, requestId, LocalPages.Answer(head.Path, state.Identity.Port) ?? HttpAnswers.NotFound),
             RouteId.Reserved => Answer(state, requestId, HttpAnswers.NotFound),
             _ => throw new InvalidOperationException($"route {route.Id} has no answer"),
         };
+    }
+
+    private static string? ExtensionVersion(DaemonState state, MessageFacts facts)
+    {
+        string? latest = null;
+        foreach (var connection in state.Sockets.Connections)
+        {
+            if (Sockets.Fanout.IsExtensionPeer(connection, facts.PinnedOrigin) && !string.IsNullOrEmpty(connection.ExtensionVersion))
+                latest = connection.ExtensionVersion;
+        }
+        return latest;
     }
 
     private static DaemonResponse HealthAnswer(DaemonIdentity identity, DaemonRequest head) =>

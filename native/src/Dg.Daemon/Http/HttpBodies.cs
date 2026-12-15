@@ -31,7 +31,7 @@ public static class HttpBodies
         return DaemonResponse.Json(buffer.WrittenMemory.ToArray());
     }
 
-    public static DaemonResponse Status(DaemonIdentity identity, MessageFacts facts, int sessionCount = 0)
+    public static DaemonResponse Status(DaemonIdentity identity, MessageFacts facts, int sessionCount = 0, string? extensionVersion = null)
     {
         var buffer = new ArrayBufferWriter<byte>();
         var writer = new JsJsonWriter(buffer);
@@ -64,7 +64,10 @@ public static class HttpBodies
         writer.PropertyName("userVersion");
         writer.Number(identity.UserVersion);
         writer.PropertyName("extension");
-        writer.Null();
+        if (extensionVersion is null)
+            writer.Null();
+        else
+            writer.String(extensionVersion);
         writer.EndObject();
         writer.EndObject();
         return DaemonResponse.Json(buffer.WrittenMemory.ToArray());

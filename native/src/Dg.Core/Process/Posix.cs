@@ -7,6 +7,7 @@ internal static partial class Posix
     public const int SigKill = 9;
     public const int SigPipe = 13;
     public const int SigTerm = 15;
+    public const int NotPermitted = 1;
     public const int NoSuchProcess = 3;
     public const int FileExists = 17;
 
@@ -18,6 +19,9 @@ internal static partial class Posix
 
     [LibraryImport("libc", SetLastError = true)]
     public static partial int setsid();
+
+    [LibraryImport("libc")]
+    public static partial uint getuid();
 
     [LibraryImport("libc", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int unsetenv(string name);

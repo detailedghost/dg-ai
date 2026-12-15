@@ -13,6 +13,7 @@
     <DaemonSchemaSnapshot>$(MSBuildThisFileDirectory)../../../pkg/common/data/daemon-schema-v16.sql</DaemonSchemaSnapshot>
     <PwExtVerbsData>$(MSBuildThisFileDirectory)../../../pkg/common/data/pw-ext-verbs.json</PwExtVerbsData>
     <DaemonCommandTree>$(MSBuildThisFileDirectory)../../../pkg/common/data/daemon-command-tree.json</DaemonCommandTree>
+    <DgCompletionData>$(MSBuildThisFileDirectory)../../../pkg/common/data</DgCompletionData>
     <DgPagesDist Condition="'$(DgPagesDist)' == ''">$(MSBuildThisFileDirectory)../../../pkg/pages/dist</DgPagesDist>
   </PropertyGroup>
   <ItemGroup>
@@ -20,6 +21,9 @@
     <EmbeddedResource Include="$(DaemonSchemaSnapshot)" LogicalName="daemon-schema-v16.sql" />
     <EmbeddedResource Include="$(PwExtVerbsData)" LogicalName="pw-ext-verbs.json" />
     <EmbeddedResource Include="$(DaemonCommandTree)" LogicalName="daemon-command-tree.json" />
+    <EmbeddedResource Include="$(DgCompletionData)/dg-completion.bash" LogicalName="completion/dg-completion.bash" />
+    <EmbeddedResource Include="$(DgCompletionData)/dg-completion.zsh" LogicalName="completion/dg-completion.zsh" />
+    <EmbeddedResource Include="$(DgCompletionData)/dg-completion.fish" LogicalName="completion/dg-completion.fish" />
     <EmbeddedResource Include="$(DgPagesDist)/chat.html" LogicalName="pages/chat.html" />
     <EmbeddedResource Include="$(DgPagesDist)/board.html" LogicalName="pages/board.html" />
     <EmbeddedResource Include="$(DgPagesDist)/secret.html" LogicalName="pages/secret.html" />
@@ -35,6 +39,12 @@
   </Target>
   <Target Name="RequireDaemonCommandTree" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(DaemonCommandTree)')" Text="pkg/common/data/daemon-command-tree.json is missing; run bun scripts/daemon-help-fixtures.ts" />
+  </Target>
+  <Target Name="RequireCompletionScripts" BeforeTargets="PrepareForBuild">
+    <Error
+      Condition="!Exists('$(DgCompletionData)/dg-completion.bash') Or !Exists('$(DgCompletionData)/dg-completion.zsh') Or !Exists('$(DgCompletionData)/dg-completion.fish')"
+      Text="pkg/common/data/dg-completion.bash, dg-completion.zsh or dg-completion.fish is missing; run bun scripts/daemon-commands-fixtures.ts"
+    />
   </Target>
   <Target Name="CheckPagesDist" BeforeTargets="PrepareForBuild">
     <Error

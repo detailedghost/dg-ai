@@ -6,32 +6,49 @@ using System.Text;
 
 namespace Dg.Core.Daemon;
 
-internal sealed class LoopbackHttp : ILoopbackHttp
+public sealed class LoopbackHttp : ILoopbackHttp
 {
-    private const int MaxResponseBytes = 1 << 20;
+    public static LoopbackHttp Shared { get; } = new();
+
+    private const int MaxUnsizedResponseBytes = 1 << 20;
+    private const int MaxSizedResponseBytes = 64 << 20;
     private static readonly byte[] HeadEnd = "\r\n\r\n"u8.ToArray();
 
-    public async Task<LoopbackResponse> GetAsync(
+    public Task<LoopbackResponse> GetAsync(
         int port,
         string path,
         string hostHeader,
         TimeSpan timeout,
         CancellationToken cancellationToken
+    ) => SendAsync(port, "GET", path, hostHeader, [], timeout, cancellationToken);
+
+    public async Task<LoopbackResponse> SendAsync(
+        int port,
+        string method,
+        string path,
+        string hostHeader,
+        IReadOnlyList<KeyValuePair<string, string>> headers,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
     )
     {
+        ArgumentNullException.ThrowIfNull(headers);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(timeout);
         var token = budget.Token;
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), token).ConfigureAwait(false);
-        var request = Encoding.ASCII.GetBytes($"GET {path} HTTP/1.1\r\nHost: {hostHeader}\r\nConnection: close\r\n\r\n");
+        var request = Encoding.ASCII.GetBytes(RequestHead(method, path, hostHeader, headers));
         await socket.SendAsync(request, token).ConfigureAwait(false);
         var received = new ArrayBufferWriter<byte>();
         var headEnd = -1;
         var bodyLength = -1;
-        while (received.WrittenCount < MaxResponseBytes)
+        while (bodyLength >= 0 || received.WrittenCount < MaxUnsizedResponseBytes)
         {
-            var read = await socket.ReceiveAsync(received.GetMemory(1024), token).ConfigureAwait(false);
+            var memory = received.GetMemory(1024);
+            if (bodyLength < 0)
+                memory = memory[..Math.Min(memory.Length, MaxUnsizedResponseBytes - received.WrittenCount)];
+            var read = await socket.ReceiveAsync(memory, token).ConfigureAwait(false);
             if (read == 0)
                 break;
             received.Advance(read);
@@ -39,11 +56,23 @@ internal sealed class LoopbackHttp : ILoopbackHttp
             {
                 headEnd = found + HeadEnd.Length;
                 bodyLength = ContentLength(received.WrittenSpan[..headEnd]);
+                if (bodyLength > MaxSizedResponseBytes)
+                    throw new IOException("the loopback answer is larger than the limit");
             }
             if (headEnd >= 0 && bodyLength >= 0 && received.WrittenCount - headEnd >= bodyLength)
                 break;
         }
         return Parse(received.WrittenMemory, headEnd, bodyLength);
+    }
+
+    private static string RequestHead(string method, string path, string hostHeader, IReadOnlyList<KeyValuePair<string, string>> headers)
+    {
+        var head = new StringBuilder($"{method} {path} HTTP/1.1\r\nHost: {hostHeader}\r\n");
+        foreach (var (name, value) in headers)
+            head.Append(name).Append(": ").Append(value).Append("\r\n");
+        if (method != "GET")
+            head.Append("Content-Length: 0\r\n");
+        return head.Append("Connection: close\r\n\r\n").ToString();
     }
 
     private static LoopbackResponse Parse(ReadOnlyMemory<byte> bytes, int headEnd, int bodyLength)

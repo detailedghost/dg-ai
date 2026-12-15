@@ -216,10 +216,10 @@ public sealed class DaemonHelpFrontDoorTests
         using var home = new NativeHome();
         home.WriteStamp(RepoVersion(), 16);
 
-        var run = await RunAsync(home, true, "daemon", "stop");
+        var run = await RunAsync(home, true, "daemon", "job", "list");
 
         Assert.Equal(0, run.Exit);
-        Assert.Equal(["daemon stop"], home.ShimCalls);
+        Assert.Equal(["daemon job"], home.ShimCalls);
         Assert.Equal("", run.Stdout);
     }
 

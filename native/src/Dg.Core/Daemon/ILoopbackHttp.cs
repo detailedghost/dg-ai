@@ -11,4 +11,18 @@ public interface ILoopbackHttp
         TimeSpan timeout,
         CancellationToken cancellationToken
     );
+
+    /// <summary>A request with a method and extra headers.</summary>
+    Task<LoopbackResponse> SendAsync(
+        int port,
+        string method,
+        string path,
+        string hostHeader,
+        IReadOnlyList<KeyValuePair<string, string>> headers,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    ) =>
+        method == "GET" && headers.Count == 0
+            ? GetAsync(port, path, hostHeader, timeout, cancellationToken)
+            : throw new NotSupportedException("this loopback client sends GET without extra headers only");
 }

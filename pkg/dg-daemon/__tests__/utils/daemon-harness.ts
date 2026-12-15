@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
 	appendFileSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -13,7 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
 	ASSET_FILENAME_HEADER,
 	CHAT_PROTOCOL_VERSION,
@@ -27,12 +28,14 @@ import {
 	validateDaemonHandle,
 	validateSessionBootstrap,
 } from "@dg/common";
+import { CURRENT_SCHEMA_VERSION } from "@dg/common/daemon-db";
 import {
 	readAssetSourceFile,
 	readOwnerToken,
 	resolveDgPaths,
 } from "@dg/common/node";
 import type { Subprocess } from "bun";
+import { DG_DAEMON_PACKAGE_VERSION } from "../../src/server/status";
 import { trackChild } from "./child-registry";
 
 export { killTrackedChildren, settleChildren, trackChild } from "./child-registry";
@@ -243,10 +246,20 @@ export function createCleanupSlot(): CleanupSlot {
 
 export type StartResult = { stdout: string; stderr: string; exitCode: number };
 
+/** Writes the prestart stamp that a native install home holds after its first start, so stamped verbs run natively. */
+function stampForNativeBin(dgHome: string): void {
+	if (nativeTestBin() === undefined) return;
+	const stamp = join(resolveDgPaths({ env: { DG_HOME: dgHome } }).daemonDir, "native-prestart.json");
+	if (existsSync(stamp)) return;
+	mkdirSync(dirname(stamp), { recursive: true });
+	writeFileSync(stamp, JSON.stringify({ version: DG_DAEMON_PACKAGE_VERSION, schema: CURRENT_SCHEMA_VERSION }));
+}
+
 export async function runDaemonCommand(
 	dgHome: string,
 	...args: string[]
 ): Promise<StartResult> {
+	stampForNativeBin(dgHome);
 	const proc = trackChild(Bun.spawn(daemonCommand(args), {
 		env: daemonEnv(dgHome, 0),
 		stdout: "pipe",

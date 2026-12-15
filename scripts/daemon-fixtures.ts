@@ -36,6 +36,15 @@ const AREAS: ReadonlyArray<AreaEntry> = [
 		run: async (root, check) =>
 			(await import("./daemon-help-fixtures")).runHelpFixtures({ check, fixtureDir: join(root, "help") }),
 	},
+	{
+		name: "commands",
+		run: async (root, check) =>
+			(await import("./daemon-commands-fixtures")).runCommandsFixtures({
+				check,
+				fixtureDir: join(root, "commands"),
+				autostartDir: join(root, "autostart"),
+			}),
+	},
 ];
 
 const owned = (name: string): boolean => name.endsWith(".json");

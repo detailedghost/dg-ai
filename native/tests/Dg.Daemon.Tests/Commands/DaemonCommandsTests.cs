@@ -176,10 +176,11 @@ public sealed class DaemonCommandsTests
         Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
     }
 
+    public static TheoryData<string[]> VerbsWithNoHandlerYet() => new() { new[] { "job", "list" }, new[] { "job", "status" } };
+
     [Theory]
-    [InlineData("stop")]
-    [InlineData("restart")]
-    public async Task Daemon_ValidVerbWithNoHandlerYet_GivesNotNative(string verb)
+    [MemberData(nameof(VerbsWithNoHandlerYet))]
+    public async Task Daemon_ValidVerbWithNoHandlerYet_GivesNotNative(string[] verb)
     {
         using var surface = new Surface(native: true);
         surface.Stamp();

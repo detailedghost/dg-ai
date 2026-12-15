@@ -6,7 +6,9 @@
 		"pkg/dg-daemon/__tests__/assets/config-directory.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/origin.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
+		"pkg/dg-daemon/__tests__/completion-tree.spec.ts",
 		"pkg/dg-daemon/__tests__/dispatch/command-bounds.spec.ts",
 		"pkg/dg-daemon/__tests__/dispatch/command-invocation.spec.ts",
 		"pkg/dg-daemon/__tests__/dispatch/mention-routing.spec.ts",
@@ -16,6 +18,7 @@
 		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
 		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
 		"pkg/dg-daemon/__tests__/native/cli-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/daemon-commands-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/daemon-help-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/overwatch-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/relay-native-replay.spec.ts",
@@ -50,6 +53,7 @@
 		"pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
 		"pkg/dg-daemon/__tests__/server/session-friendly-name.spec.ts",
+		"pkg/dg-daemon/__tests__/server/status-command.spec.ts",
 		"pkg/dg-daemon/__tests__/server/upgrade-origin-and-host.spec.ts",
 		"pkg/dg-daemon/__tests__/services/supervisor-state-dir.spec.ts",
 		"pkg/dg-daemon/__tests__/session/capability-set.spec.ts",
@@ -61,6 +65,11 @@
 		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
 	],
 	"bunOnly": [
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/autostart.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the autostart functions in process with Bun seams; the native proof is the autostart fixture replay and a C# test per case"
+		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-add-config.spec.ts",
 			"kind": "pending-slice",
@@ -206,10 +215,9 @@
 			"reason": "needs the jobs verb"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/commands/origin.spec.ts",
-			"kind": "pending-slice",
-			"slice": 19,
-			"reason": "spawns the Bun entry for the origin verb"
+			"path": "pkg/dg-daemon/__tests__/commands/managed-start-stop.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives cmdStart and cmdStop with a login unit in process with Bun seams; the native proof is the lifecycle fixture replay and a C# test per case"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/start.spec.ts",
@@ -217,15 +225,14 @@
 			"reason": "drives cmdStart in process with Bun seams; the native proof is a C# test per case"
 		},
 		{
+			"path": "pkg/dg-daemon/__tests__/commands/stop-jobs-listing.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives cmdStop and its jobs listing in process with Bun seams; the native proof is the lifecycle fixture replay and a C# test per case"
+		},
+		{
 			"path": "pkg/dg-daemon/__tests__/commands/stop.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "drives cmdStop in process with Bun seams; the native proof is a C# test per case"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/completion-tree.spec.ts",
-			"kind": "pending-slice",
-			"slice": 18,
-			"reason": "spawns the Bun entry for the completion verb"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/dispatch/admission-release.spec.ts",
@@ -312,12 +319,6 @@
 			"path": "pkg/dg-daemon/__tests__/server/single-instance.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "drives the Bun stop-after-bind order and the port fallback in process; the one-shot of prestart.spec.ts and the C# Prestart tests cover the native order"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/server/status-command.spec.ts",
-			"kind": "pending-slice",
-			"slice": 19,
-			"reason": "needs session registration and the status verb"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/server/wsl-startup-refusal.spec.ts",

@@ -1,0 +1,7 @@
+{"cases":[
+{"name":"origin-show-none","argv":["origin","show"],"home":{},"expect":{"stdout":"no origin pinned yet\n","stderr":"","exit":0}},
+{"name":"origin-clear","argv":["origin","clear"],"home":{"pinnedOrigin":"chrome-extension://abcdefghijklmnopabcdefghijklmnop"},"expect":{"stdout":"cleared the pinned extension origin\n","stderr":"","exit":0}},
+{"name":"sessions-clear-0","argv":["sessions","clear"],"home":{"pidFile":{"pid":4242,"instanceId":"instance-1","version":"1.2.3","protocol":1}},"daemon":{"routes":{"/sessions/clear":{"status":200,"body":"{\"closed\":[]}"}}},"expect":{"stdout":"cleared 0 disconnected sessions\n","stderr":"","exit":0}},
+{"name":"sessions-clear-1","argv":["sessions","clear"],"home":{"pidFile":{"pid":4242,"instanceId":"instance-1","version":"1.2.3","protocol":1}},"daemon":{"routes":{"/sessions/clear":{"status":200,"body":"{\"closed\":[\"a\"]}"}}},"expect":{"stdout":"cleared 1 disconnected session\n","stderr":"","exit":0}},
+{"name":"sessions-clear-2","argv":["sessions","clear"],"home":{"pidFile":{"pid":4242,"instanceId":"instance-1","version":"1.2.3","protocol":1}},"daemon":{"routes":{"/sessions/clear":{"status":200,"body":"{\"closed\":[\"a\",\"b\"]}"}}},"expect":{"stdout":"cleared 2 disconnected sessions\n","stderr":"","exit":0}}
+]}

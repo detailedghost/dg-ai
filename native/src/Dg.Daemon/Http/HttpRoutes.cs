@@ -50,7 +50,7 @@ public static class HttpRoutes
         [
             new(RouteId.Health, null, ChatFormat.HealthPath, BeforeHostGuard: true),
             new(RouteId.Health, null, ChatFormat.LegacyHealthPath, BeforeHostGuard: true),
-            new(RouteId.Status, "GET", ChatFormat.StatusPath, NeedsLastError: true),
+            new(RouteId.Status, "GET", ChatFormat.StatusPath, NeedsLastError: true, NeedsPinned: true),
             new(RouteId.Page, "GET", "/chat"),
             new(RouteId.Page, "GET", "/board"),
             new(RouteId.Page, "GET", "/secret"),

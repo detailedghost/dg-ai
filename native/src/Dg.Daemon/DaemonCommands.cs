@@ -22,7 +22,7 @@ public static class DaemonCommands
         var program = new Lazy<DaemonProgram>(() =>
             new DaemonProgram(
                 DaemonCommandTree.Load,
-                new Dictionary<string, IVerbHandler>(StringComparer.Ordinal) { ["serve"] = new ServeVerb(env, error, runner) },
+                Handlers(env, output, error, runner),
                 env,
                 null,
                 output,
@@ -31,6 +31,19 @@ public static class DaemonCommands
             )
         );
         return [new DaemonWordCommand("daemon", null, program), new DaemonWordCommand("job", "job", program), new DaemonWordCommand("autostart", "autostart", program)];
+    }
+
+    private static Dictionary<string, IVerbHandler> Handlers(
+        IReadOnlyDictionary<string, string?> env,
+        OutputWriter output,
+        OutputWriter error,
+        ICoreRunner runner
+    )
+    {
+        var host = new Lazy<LifecycleHost>(() => LifecycleVerbs.System(env, output, error));
+        var handlers = LifecycleVerbs.Create(() => host.Value, output);
+        handlers["serve"] = new ServeVerb(env, error, runner);
+        return handlers;
     }
 }
 

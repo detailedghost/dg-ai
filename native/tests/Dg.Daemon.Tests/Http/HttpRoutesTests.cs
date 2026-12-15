@@ -179,6 +179,35 @@ public sealed class HttpRoutesTests
     }
 
     [Fact]
+    public void Status_PinnedExtensionPeersWithVersions_ReportsTheVersionOfTheLastOneAsBunDoes()
+    {
+        const string Pinned = "chrome-extension://pinned";
+        var start = TestStates.Start(Port);
+        var sockets = start.Sockets
+            .Put(new Dg.Daemon.Sockets.ConnectionRecord { SocketId = 1, Kind = Dg.Daemon.Sockets.SocketKind.Ws, Origin = Pinned, ExtensionVersion = "1.9.2" })
+            .Put(new Dg.Daemon.Sockets.ConnectionRecord { SocketId = 2, Kind = Dg.Daemon.Sockets.SocketKind.Ws, Origin = Pinned, ExtensionVersion = "1.9.3" })
+            .Put(new Dg.Daemon.Sockets.ConnectionRecord { SocketId = 3, Kind = Dg.Daemon.Sockets.SocketKind.Ws, Origin = "chrome-extension://other", ExtensionVersion = "0.0.1" })
+            .Put(new Dg.Daemon.Sockets.ConnectionRecord { SocketId = 4, Kind = Dg.Daemon.Sockets.SocketKind.Ws, Origin = Pinned, LocalPage = true, ExtensionVersion = "0.0.2" });
+        var harness = new ReducerHarness(start with { Sockets = sockets }) { Facts = new MessageFacts(TestStates.Epoch) { PinnedOrigin = Pinned } };
+
+        harness.Send(TestStates.Get(1, "/status", Loopback));
+
+        Assert.Equal("1.9.3", Body(Answer(harness, 1)).GetProperty("versions").GetProperty("extension").GetString());
+    }
+
+    [Fact]
+    public void Status_ExtensionPeerWithNoPinnedOrigin_ReportsNoExtensionVersion()
+    {
+        var start = TestStates.Start(Port);
+        var sockets = start.Sockets.Put(new Dg.Daemon.Sockets.ConnectionRecord { SocketId = 1, Kind = Dg.Daemon.Sockets.SocketKind.Ws, Origin = "chrome-extension://a", ExtensionVersion = "1.9.3" });
+        var harness = new ReducerHarness(start with { Sockets = sockets });
+
+        harness.Send(TestStates.Get(1, "/status", Loopback));
+
+        Assert.Equal(JsonValueKind.Null, Body(Answer(harness, 1)).GetProperty("versions").GetProperty("extension").ValueKind);
+    }
+
+    [Fact]
     public void Post_ForeignHost_IsRefusedAndNoBodyReadIsRequested()
     {
         var harness = Fresh();

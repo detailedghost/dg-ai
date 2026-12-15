@@ -1,0 +1,6 @@
+{"cases":[
+{"name":"start-live-daemon","argv":["start"],"home":{"pidFile":{"pid":4242,"instanceId":"instance-1","version":"1.2.3","protocol":1}},"daemon":{},"expect":{"stdout":"dg daemon already running on 127.0.0.1:$PORT (pid 4242, version 1.2.3)\n","stderr":"","exit":0,"ran":[]}},
+{"name":"start-live-daemon-json","argv":["start","--json"],"home":{"pidFile":{"pid":4242,"instanceId":"instance-1","version":"1.2.3","protocol":1}},"daemon":{},"expect":{"stdout":"{\"started\":false,\"pid\":4242,\"port\":$PORT,\"version\":\"1.2.3\"}\n","stderr":"","exit":0}},
+{"name":"start-live-daemon-other-version","argv":["start"],"home":{"pidFile":{"pid":4242,"instanceId":"instance-1","version":"0.0.1-old","protocol":99}},"daemon":{},"expect":{"stdout":"dg daemon already running on 127.0.0.1:$PORT (pid 4242, version 0.0.1-old)\n","stderr":"","exit":0}},
+{"name":"start-wsl-nat","argv":["start"],"env":{"WSL_DISTRO_NAME":"Ubuntu","DG_WSL_NETWORKING_MODE":"nat"},"home":{},"expect":{"stdout":"","stderr":"dg daemon: dg daemon refuses to start on WSL in NAT networking mode: loopback is only reachable from a Windows-side browser when WSL uses mirrored networking. Set networkingMode=mirrored under [wsl2] in %UserProfile%\\.wslconfig on the Windows side, then run `wsl --shutdown` and restart.\n","exit":3,"ran":[],"files":{"$PIDFILE":{"absent":true}}}}
+]}

@@ -1,0 +1,5 @@
+{"cases":[
+{"name":"status-no-daemon","argv":["status"],"home":{},"expect":{"stdout":"dg daemon: no live daemon\n","stderr":"","exit":0}},
+{"name":"status-silent-daemon","argv":["status"],"home":{"pidFile":{"pid":4242,"instanceId":"instance-1","version":"1.2.3","protocol":1}},"seams":{"alive":[4242]},"expect":{"stdout":"dg daemon (pid 4242) does not answer — run dg daemon stop --force\n","stderr":"","exit":0}},
+{"name":"status-nested-empty-array-and-non-ascii","argv":["status"],"home":{"pidFile":{"pid":4242,"instanceId":"instance-1","version":"1.2.3","protocol":1}},"daemon":{"routes":{"/status":{"status":200,"body":"{\"daemon\":\"dg-daemon\",\"boundPort\":4711,\"sessions\":[],\"nested\":{\"empty\":[],\"deep\":[[],{}]},\"name\":\"café —   ü\",\"n\":1.50,\"big\":1e21,\"neg\":-0.0}"}}},"expect":{"stdout":"{\n  \"daemon\": \"dg-daemon\",\n  \"boundPort\": 4711,\n  \"sessions\": [],\n  \"nested\": {\n    \"empty\": [],\n    \"deep\": [\n      [],\n      {}\n    ]\n  },\n  \"name\": \"café —   ü\",\n  \"n\": 1.5,\n  \"big\": 1e+21,\n  \"neg\": 0\n}\n","stderr":"","exit":0}}
+]}
