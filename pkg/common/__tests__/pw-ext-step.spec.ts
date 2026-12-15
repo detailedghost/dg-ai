@@ -17,6 +17,9 @@ describe("pwExtStep", () => {
 		[{ verb: "go-back" }, "Going back"],
 		[{ verb: "close", group: true }, "Closing the tab group"],
 		[{ verb: "close" }, "Closing a tab"],
+		[{ verb: "close", keptKey: "kept-group-1" }, "Closing a kept tab group"],
+		[{ verb: "close", keptAll: true }, "Closing the kept tab groups"],
+		[{ verb: "groups" }, "Listing kept tab groups"],
 	])("describes %j as %s", (request, step) => {
 		expect(pwExtStep(request)).toBe(step);
 	});

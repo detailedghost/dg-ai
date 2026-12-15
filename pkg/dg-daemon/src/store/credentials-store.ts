@@ -32,6 +32,7 @@ import type { StoreSeams } from ".";
 const AAD_CREDENTIAL_VALUE = "credentials.value";
 const CREDENTIALS_AAD_SCOPE = "credentials";
 const UNKNOWN_GRANT_HASH = "0".repeat(64);
+const GRANT_LAST_USED_RESOLUTION_MS = 60 * 60 * 1000;
 
 function createV1Credentials(db: Database): void {
 	db.run(`CREATE TABLE crypto_meta (
@@ -239,7 +240,7 @@ export class CredentialStore {
 		return token;
 	}
 
-	/** Compares token hashes in constant time and records the use on success. */
+	/** Compares token hashes in constant time and records the use on success, at most once an hour. */
 	verifyCredentialGrant(prefix: string, token: string): boolean {
 		let canonical: string;
 		try {
@@ -255,9 +256,14 @@ export class CredentialStore {
 			hashToken(token),
 		);
 		if (!row || !matches) return false;
+		const now = Date.now();
 		this.db.run(
-			"UPDATE credential_grants SET last_used_at = ? WHERE prefix = ?",
-			[new Date().toISOString(), canonical],
+			"UPDATE credential_grants SET last_used_at = ? WHERE prefix = ? AND (last_used_at IS NULL OR last_used_at < ?)",
+			[
+				new Date(now).toISOString(),
+				canonical,
+				new Date(now - GRANT_LAST_USED_RESOLUTION_MS).toISOString(),
+			],
 		);
 		return true;
 	}

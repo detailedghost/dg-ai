@@ -13,12 +13,13 @@ Each step lists `IN:` and `OUT:`. A gate is a hard stop: print
 - Check any other backend against `dg proxy --list-backends`. An unknown name stops and lists the valid ones.
 - Two merge-method flags → stop and name both.
 - `--auto` → `auto = true`. Only the person's command line sets it; never config, env, or a caller's default. `--auto` with `--no-merge` → stop and name both.
+- `--stack` → `stack = true`. `--stack` with `--no-merge` → stop and name both. A stack cannot go on without a merge.
 
 ## Step 1 — Resolve the PR
 
 IN: the arguments. OUT: `pr`, `repo`, `base`, `headRef`, `sha`, `checkout`, `diffBase`, `method`.
 
-1. `dg vcs-provider capabilities`. When `kind` is not `github`, stop with `land: not-github`.
+1. `dg vcs-provider capabilities`. `github` → continue here. `gitlab` → follow [gitlab.md](gitlab.md) for steps 1, 3, 4, 5 and 6. Any other `kind` → stop with `land: unsupported-provider`.
 2. `gh pr view <pr> --json number,url,state,isDraft,isCrossRepository,headRefName,baseRefName,headRefOid`.
    - `state` is not `OPEN` → stop with `land: not-open`.
    - `isDraft` is true → stop with `land: draft: mark #<n> ready first (gh pr ready <n>).`
@@ -164,6 +165,18 @@ GitHub does not move the children of a deleted branch, and it can close them. La
 
   `<headSha>` is `sha` from step 5.
 
+## Stack mode (`--stack`)
+
+`--stack` lands the PR and each PR stacked on it, bottom first.
+
+1. **The bottom.** Resolve the first PR with step 1. The stacked check of step 1.3 still applies, so the first PR must be the bottom of the stack.
+2. **The order.** Start at the first PR. Run `dg vcs-provider list-prs --base <headRefName>` and keep the `OPEN` rows. One row is the next PR. No row ends the stack. Two or more rows → stop with `land: stack-fork: #<n> has more than one child (#<a>, #<b>). Land each branch alone, or use /dg:chain.` Repeat from the next PR.
+3. **The chain block.** When the body of the first PR has the `## Stack (merge order)` block that `/dg:chain` writes, the order from 2 must match it. A resumed stack still has the full block, so drop the entries before the first PR when each one is already merged (`dg vcs-provider view-pr <entry>`). Otherwise, or on any other difference, stop with `land: stack-order:` and show both orders. Print the order before the first review.
+4. **Each PR.** Land each PR in order with steps 1 to 6. Each one gets its own review loop, CI, merge state, approvals, children move, and merge gate at its own tested SHA. `-r`, `-c` and `-w` apply to each PR. Without `--auto`, the merge gate asks for each one. Only the main loop runs stack mode past the first merge gate. A subagent stops at the first gate, as in step 5.5.
+5. **After a merge.** Step 5.8 moved the next PR to `<baseRefName>`. Run step 1 on it again. Step 1.4 needs a checkout of its branch. A next PR that is behind or conflicting stops at step 4 with `land: needs-catchup`. Land does not rebase it.
+6. **Any stop ends the stack.** A "Not yet" answer also ends it. Print the PRs that merged, the PR that stopped and its state, and the command to go on: `/dg:land <next> --stack`.
+7. **Report.** Print the step 7 block for each PR, then one line: `stack     merged #<a>, #<b>; stopped at #<c> (<state>)`, or `stack     all <count> merged`.
+
 ## Step 7 — Final report
 
 Print one block:
@@ -178,4 +191,4 @@ land: #<n> <merged|ready for your review|stopped at <state>>
   left      <failed jobs, blocked reason, deferred findings, or nothing>
 ```
 
-After a merge, suggest `/dg:cls` to remove the local worktree and branch.
+After a merge, suggest `/dg:cls` to remove the local worktree and branch. With `--stack`, add the stack line from the stack mode section.

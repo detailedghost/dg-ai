@@ -438,6 +438,10 @@ async function retargetPullRequest(tag: ShellTag, ref: PrRef, newBase: string): 
 	await tag`pr edit ${String(ref.number)} ${repoFlags(ref.repo)} --base ${newBase}`;
 }
 
+async function markReady(tag: ShellTag, ref: PrRef): Promise<void> {
+	await tag`pr ready ${String(ref.number)} ${repoFlags(ref.repo)}`;
+}
+
 async function getPullRequestBody(tag: ShellTag, ref: PrRef): Promise<string> {
 	return (await viewPullRequest(tag, ref)).body;
 }
@@ -483,6 +487,7 @@ async function restFilterFlags(tag: ShellTag, opts?: ListPullRequestsOptions, re
 		const owner = await resolveHeadOwner(tag, repo);
 		flags.push("-F", `head=${owner}:${opts.head}`);
 	}
+	if (opts?.base) flags.push("-F", `base=${opts.base}`);
 	return flags;
 }
 
@@ -795,6 +800,7 @@ export function createGithubProvider(): Provider {
 		listReviews: (ref) => listReviews(tag, ref),
 		fetchDiffSince: (ref, sha) => fetchDiffSince(tag, ref, sha),
 		postReview: (ref, input) => postReview(tag, ref, input),
+		markReady: (ref) => markReady(tag, ref),
 		retargetPullRequest: (ref, newBase) => retargetPullRequest(tag, ref, newBase),
 		getPullRequestBody: (ref) => getPullRequestBody(tag, ref),
 		setPullRequestBody: (ref, body) => setPullRequestBody(tag, ref, body),

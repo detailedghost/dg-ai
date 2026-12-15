@@ -1,4 +1,4 @@
-import { ShellError, type ShellTag } from "../utils/git";
+import { redactTokens, ShellError, type ShellOutput, type ShellTag } from "../utils/git";
 import { makeBinPreflightTag } from "./preflight";
 import {
 	accountName,
@@ -20,8 +20,15 @@ import {
 	type ListIssuesOptions,
 	type ListPullRequestsOptions,
 	type ListUnresolvedThreadsOptions,
+	type MergeAtShaInput,
+	type MergeOutcome,
+	type MergeRefusal,
+	type MergeRequestApprovals,
+	type MergeState,
 	normalizeIssueStateFilter,
 	normalizePrStateFilter,
+	type PipelineState,
+	type PipelineStatus,
 	type PostedReview,
 	type PostReviewInput,
 	type Provider,
@@ -435,23 +442,72 @@ async function mrHead(
 }
 
 /** Identity is the sha and the ref together: an all-green status cannot tell this branch's pipeline from another's. */
-function selectHeadPipeline(
+function newestHeadPipeline(
 	pipelines: Array<Record<string, unknown>>,
 	iid: string,
 	head: { sha: string; sourceBranch: string },
-): string {
-	const headSha = head.sha;
+): Record<string, unknown> | undefined {
 	const expectedRef = mrHeadRef(iid);
 	const matching = pipelines.filter(
-		(p) => p.sha === headSha && (p.ref === expectedRef || (head.sourceBranch !== "" && p.ref === head.sourceBranch)),
+		(p) => p.sha === head.sha && (p.ref === expectedRef || (head.sourceBranch !== "" && p.ref === head.sourceBranch)),
 	);
-	if (matching.length === 0) {
+	return [...matching].sort((a, b) => Number(b.id) - Number(a.id))[0];
+}
+
+const COMMIT_SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
+
+/** A merged results pipeline tests a merge commit; it counts only when that commit has the head as a parent. */
+async function mergeRefTiedToHead(
+	tag: ShellTag,
+	project: string,
+	pipeline: Record<string, unknown>,
+	headSha: string,
+	hostFlags: string[],
+): Promise<boolean> {
+	if (typeof pipeline.sha !== "string" || !COMMIT_SHA_PATTERN.test(pipeline.sha)) return false;
+	let stdout: string;
+	try {
+		stdout = (await tag`api projects/${project}/repository/commits/${pipeline.sha} ${hostFlags}`).stdout.toString();
+	} catch (err) {
+		if (isNotFoundError(err)) return false;
+		throw err;
+	}
+	if (stdout.trim() === "") return false;
+	const parents = parseGlabJson<{ parent_ids?: unknown }>(stdout).parent_ids;
+	return Array.isArray(parents) && parents.includes(headSha);
+}
+
+/** The newest head pipeline, or a newer merged results pipeline whose merge commit has the head as a parent. */
+async function selectTestedPipeline(
+	tag: ShellTag,
+	project: string,
+	pipelines: Array<Record<string, unknown>>,
+	iid: string,
+	head: { sha: string; sourceBranch: string },
+	hostFlags: string[],
+): Promise<Record<string, unknown> | undefined> {
+	const newestHead = newestHeadPipeline(pipelines, iid, head);
+	const newerMergeRefs = pipelines
+		.filter((p) => p.ref === `refs/merge-requests/${iid}/merge` && Number(p.id) > Number(newestHead?.id ?? 0))
+		.sort((a, b) => Number(b.id) - Number(a.id));
+	for (const pipeline of newerMergeRefs) {
+		if (await mergeRefTiedToHead(tag, project, pipeline, head.sha, hostFlags)) return pipeline;
+	}
+	return newestHead;
+}
+
+function requireTestedPipeline(
+	pipeline: Record<string, unknown> | undefined,
+	iid: string,
+	head: { sha: string; sourceBranch: string },
+): string {
+	if (pipeline === undefined) {
 		throw new ProviderError(
 			"PIPELINE_SHA_MISMATCH",
-			`no pipeline on merge request !${iid} carries sha ${headSha} on ${expectedRef}; refusing to report CI status from a pipeline that is not this merge request's head`,
+			`no pipeline on merge request !${iid} carries sha ${head.sha} on ${mrHeadRef(iid)}; refusing to report CI status from a pipeline that is not this merge request's head`,
 		);
 	}
-	const id = [...matching].sort((a, b) => Number(b.id) - Number(a.id))[0].id;
+	const id = pipeline.id;
 	if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
 		throw new ProviderError(
 			"INVALID_PIPELINE_ID",
@@ -480,7 +536,11 @@ async function listCiFailures(tag: ShellTag, ref: PrRef): Promise<CiFailure[]> {
 	const pipelinesResult = await tag`api projects/${project}/merge_requests/${iid}/pipelines --paginate ${hostFlags}`;
 	const pipelines = flattenPaginated<Record<string, unknown>>(parseGlabJson(pipelinesResult.stdout.toString()));
 	if (pipelines.length === 0) return [];
-	const pipelineId = selectHeadPipeline(pipelines, iid, head);
+	const pipelineId = requireTestedPipeline(
+		await selectTestedPipeline(tag, project, pipelines, iid, head, hostFlags),
+		iid,
+		head,
+	);
 
 	const jobsResult = await tag`api projects/${project}/pipelines/${pipelineId}/jobs --paginate ${hostFlags}`;
 	const jobs = flattenPaginated<Record<string, unknown>>(parseGlabJson(jobsResult.stdout.toString()));
@@ -509,8 +569,167 @@ async function listCiFailures(tag: ShellTag, ref: PrRef): Promise<CiFailure[]> {
 	return results;
 }
 
+const PENDING_PIPELINE_STATUSES = new Set([
+	"created",
+	"waiting_for_resource",
+	"preparing",
+	"pending",
+	"running",
+	"scheduled",
+]);
+
+function pipelineState(status: unknown): PipelineState {
+	if (status === "success") return "pass";
+	if (status === "failed") return "fail";
+	return PENDING_PIPELINE_STATUSES.has(status as string) ? "pending" : "stopped";
+}
+
+/** Merged results and merge-train pipelines test a merge commit, so their sha is never the head sha. */
+function isMergeRefPipeline(pipeline: Record<string, unknown>, iid: string): boolean {
+	return pipeline.ref === `refs/merge-requests/${iid}/merge` || pipeline.ref === `refs/merge-requests/${iid}/train`;
+}
+
+async function pipelineStatus(tag: ShellTag, ref: PrRef, sha: string): Promise<PipelineStatus> {
+	const project = glProjectPath(ref.repo);
+	const hostFlags = apiHostFlags(ref.repo);
+	const iid = requireMrIid(ref.number, "pipelineStatus");
+	const head = await mrHead(tag, project, iid, hostFlags);
+	const empty = { status: null, pipelineId: null, sha: head.sha, url: "" };
+	if (head.sha !== sha) return { state: "head-moved", ...empty };
+	const result = await tag`api projects/${project}/merge_requests/${iid}/pipelines --paginate ${hostFlags}`;
+	const pipelines = flattenPaginated<Record<string, unknown>>(parseGlabJson(result.stdout.toString()));
+	const newest = await selectTestedPipeline(tag, project, pipelines, iid, head, hostFlags);
+	if (newest === undefined) {
+		const mergedResults = pipelines.some((p) => isMergeRefPipeline(p, iid));
+		return { state: mergedResults ? "merged-results" : "none", ...empty };
+	}
+	return {
+		state: pipelineState(newest.status),
+		status: typeof newest.status === "string" ? newest.status : null,
+		pipelineId: String(newest.id),
+		sha: head.sha,
+		url: typeof newest.web_url === "string" ? newest.web_url : "",
+	};
+}
+
+async function mergeRequestApprovals(
+	tag: ShellTag,
+	project: string,
+	iid: string,
+	hostFlags: string[],
+): Promise<MergeRequestApprovals | null> {
+	try {
+		const result = await tag`api projects/${project}/merge_requests/${iid}/approvals ${hostFlags}`;
+		const raw = parseGlabJson(result.stdout.toString());
+		return {
+			required: Number(raw.approvals_required ?? 0),
+			left: Number(raw.approvals_left ?? 0),
+			approved: raw.approved === true,
+		};
+	} catch (err) {
+		if (isNotFoundError(err)) return null;
+		throw err;
+	}
+}
+
+const WAITING_TRAIN_STATUSES = new Set(["idle", "fresh", "stale"]);
+
+async function isInMergeTrain(tag: ShellTag, project: string, iid: string, hostFlags: string[]): Promise<boolean> {
+	try {
+		const result = await tag`api projects/${project}/merge_trains/merge_requests/${iid} ${hostFlags}`;
+		return WAITING_TRAIN_STATUSES.has(parseGlabJson(result.stdout.toString()).status as string);
+	} catch (err) {
+		if (isNotFoundError(err)) return false;
+		throw err;
+	}
+}
+
+async function mergeState(tag: ShellTag, ref: PrRef): Promise<MergeState> {
+	const project = glProjectPath(ref.repo);
+	const hostFlags = apiHostFlags(ref.repo);
+	const iid = requireMrIid(ref.number, "mergeState");
+	const mrResult = await tag`api projects/${project}/merge_requests/${iid} ${hostFlags}`;
+	const raw = parseGlabJson(mrResult.stdout.toString());
+	const mr = normalizeGlMr(raw);
+	const headSha = typeof raw.sha === "string" ? raw.sha.trim() : "";
+	if (headSha === "") {
+		throw new ProviderError("EMPTY_HEAD_SHA", `merge request !${iid} reported no head sha; refusing to judge its merge state`);
+	}
+	const approvals = await mergeRequestApprovals(tag, project, iid, hostFlags);
+	const projectResult = await tag`api projects/${project} ${hostFlags}`;
+	const settings = parseGlabJson(projectResult.stdout.toString());
+	const mergeTrains = settings.merge_trains_enabled === true;
+	const inMergeTrain = mergeTrains && (await isInMergeTrain(tag, project, iid, hostFlags));
+	return {
+		number: mr.number,
+		url: mr.url,
+		state: mr.state,
+		draft: raw.draft === true,
+		fork: raw.source_project_id !== raw.target_project_id,
+		headRefName: mr.headRefName,
+		baseRefName: mr.baseRefName,
+		headSha,
+		detailedMergeStatus: typeof raw.detailed_merge_status === "string" ? raw.detailed_merge_status : "",
+		hasConflicts: raw.has_conflicts === true,
+		autoMerge: raw.merge_when_pipeline_succeeds === true,
+		inMergeTrain,
+		squashOnMerge: raw.squash_on_merge === true,
+		approvals,
+		project: {
+			mergeMethod: typeof settings.merge_method === "string" ? settings.merge_method : "",
+			squashOption: typeof settings.squash_option === "string" ? settings.squash_option : "",
+			mergeTrains,
+			mergedResultsPipelines: settings.merge_pipelines_enabled === true,
+		},
+	};
+}
+
+const MERGE_REFUSALS: Array<[RegExp, MergeRefusal]> = [
+	[/\b409\b/, "head-moved"],
+	[/\b(?:405|422)\b/, "cannot-merge"],
+	[/\b(?:401|403)\b/, "unauthorized"],
+];
+
+function mergeRefusal(err: unknown): MergeOutcome | undefined {
+	if (!(err instanceof ShellError)) return undefined;
+	const text = `${err.stderr.toString()} ${err.stdout.toString()}`;
+	const match = MERGE_REFUSALS.find(([pattern]) => pattern.test(text));
+	return match ? { merged: false, reason: match[1], message: redactTokens(text.trim()) } : undefined;
+}
+
+/** Calls the API directly: `glab mr merge` turns on auto-merge by default while a pipeline runs. */
+async function mergeAtSha(tag: ShellTag, ref: PrRef, input: MergeAtShaInput): Promise<MergeOutcome> {
+	const iid = requireMrIid(ref.number, "mergeAtSha");
+	if (input.sha.trim() === "") {
+		throw new ProviderError("EMPTY_HEAD_SHA", `mergeAtSha: refusing to merge merge request !${iid} without a tested sha`);
+	}
+	const squashFlags = input.squash === undefined ? [] : ["-f", `squash=${input.squash}`];
+	let result: ShellOutput;
+	try {
+		result =
+			await tag`api projects/${glProjectPath(ref.repo)}/merge_requests/${iid}/merge -X PUT -f ${`sha=${input.sha}`} -f should_remove_source_branch=true ${squashFlags} ${apiHostFlags(ref.repo)}`;
+	} catch (err) {
+		const refusal = mergeRefusal(err);
+		if (refusal) return refusal;
+		throw err;
+	}
+	const raw = parseGlabJson(result.stdout.toString());
+	if (raw.state !== "merged") {
+		return { merged: false, reason: "not-merged", message: `merge request !${iid} is ${String(raw.state)} after the merge call` };
+	}
+	return {
+		merged: true,
+		mergeCommitSha: typeof raw.merge_commit_sha === "string" ? raw.merge_commit_sha : null,
+		squashCommitSha: typeof raw.squash_commit_sha === "string" ? raw.squash_commit_sha : null,
+	};
+}
+
 async function retargetPullRequest(tag: ShellTag, ref: PrRef, newBase: string): Promise<void> {
 	await tag`mr update ${requireMrIid(ref.number, "retargetPullRequest")} --target-branch ${newBase} ${mrRepoFlags(ref.repo)}`;
+}
+
+async function markReady(tag: ShellTag, ref: PrRef): Promise<void> {
+	await tag`mr update ${requireMrIid(ref.number, "markReady")} --ready ${mrRepoFlags(ref.repo)}`;
 }
 
 async function getPullRequestBody(tag: ShellTag, ref: PrRef): Promise<string> {
@@ -544,6 +763,7 @@ function listFilterFlags(opts?: ListPullRequestsOptions): string[] {
 	if (opts?.author) flags.push("--author", opts.author);
 	if (opts?.label) flags.push("--label", opts.label);
 	if (opts?.head) flags.push("--source-branch", opts.head);
+	if (opts?.base) flags.push("--target-branch", opts.base);
 	return flags;
 }
 
@@ -710,6 +930,7 @@ export function createGitlabProvider(): Provider {
 		listReviews: async () => [],
 		fetchDiffSince: async () => null,
 		postReview: (ref, input) => postReview(tag, ref, input),
+		markReady: (ref) => markReady(tag, ref),
 		retargetPullRequest: (ref, newBase) => retargetPullRequest(tag, ref, newBase),
 		getPullRequestBody: (ref) => getPullRequestBody(tag, ref),
 		setPullRequestBody: (ref, body) => setPullRequestBody(tag, ref, body),
@@ -721,6 +942,9 @@ export function createGitlabProvider(): Provider {
 		addLabelsToIssue: (number, labels, repo) => addLabelsToIssue(tag, number, labels, repo),
 		ensureLabel: (name, repo) => ensureLabel(tag, name, repo),
 		getFileAtRef: (ref, path, sha) => getFileAtRef(tag, ref, path, sha),
+		mergeState: (ref) => mergeState(tag, ref),
+		pipelineStatus: (ref, sha) => pipelineStatus(tag, ref, sha),
+		mergeAtSha: (ref, input) => mergeAtSha(tag, ref, input),
 		checkAuth: () => checkAuthStatus(tag),
 		currentUser: async () => accountName(JSON.parse((await tag`api user`).stdout.toString()), "username"),
 	};

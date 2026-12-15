@@ -1011,7 +1011,7 @@ An installed `dg` accepts `dg install --cli-only`. Add `--codex`
 | `clockout` | Yes — needs a Clockify API key stored with `dg credentials set <credential-name>` and an authenticated `gh`; the calendar needs the extension |
 | `standup` | Yes — needs an authenticated `gh`; the calendar needs the extension, and Jira needs the Atlassian MCP |
 | `worktree`, `spec`, `sdlc`, `assign`, `monolith`, `spring-break`, `review-loop`, `polish` | Yes — they call other skills and tools that must be available |
-| `land` | Yes — needs Git, an authenticated `gh` (GitHub only), and the selected review backend |
+| `land` | Yes — needs Git, an authenticated `gh` (GitHub) or `glab` (GitLab), and the selected review backend |
 | `jot`, `bg`, `cls`, `stat`, `sniff`, `find-work`, `doctor` | Yes — they call other skills and tools that must be available |
 | `db`, `erd` | Yes |
 | `pw` | Yes — needs Bun 1.4.0 or later and Chrome, Edge, or a Chromium from `install-browser`; `pw launch` and `pw batch-open --ext` need the extension |

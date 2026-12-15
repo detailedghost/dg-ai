@@ -1,5 +1,35 @@
 # Changelog
 
+## v9.15.1 (2026-12-13)
+
+### Fixes
+
+- fix(daemon): write grant last_used_at at most once an hour ([#315](https://github.com/detailedghost/dg-ai/pull/315))
+
+## v9.15.0 (2026-12-13)
+
+### Features
+
+- feat(land): land GitLab merge requests and whole stacks ([#314](https://github.com/detailedghost/dg-ai/pull/314))
+- feat(pw): list and close kept tab groups from pw --ext ([#313](https://github.com/detailedghost/dg-ai/pull/313))
+
+## v9.14.0 (2026-12-12)
+
+### Features
+
+- feat(dgdb): ADR 0071, spec 033, and slices 1-3 of encrypted dg.db with age PQ keys ([#312](https://github.com/detailedghost/dg-ai/pull/312))
+
+### Fixes
+
+- fix(extension): send the time zone for all-day Outlook events ([#311](https://github.com/detailedghost/dg-ai/pull/311))
+
+## v9.13.1 (2026-12-11)
+
+### Fixes
+
+- fix(phone): record concurrent test pool sends without losing events ([#308](https://github.com/detailedghost/dg-ai/pull/308))
+- perf(phone): cap the native gen0 budget at 1 MiB ([#306](https://github.com/detailedghost/dg-ai/pull/306))
+
 ## v9.13.0 (2026-12-10)
 
 ### Features

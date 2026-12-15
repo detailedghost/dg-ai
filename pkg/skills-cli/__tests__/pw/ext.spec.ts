@@ -297,6 +297,9 @@ describe("pw --ext tab verbs and --tab", () => {
 		[["select", "12"], { verb: "select", tabId: 12 }],
 		[["close"], { verb: "close" }],
 		[["close", "--group"], { verb: "close", group: true }],
+		[["groups"], { verb: "groups" }],
+		[["close", "--kept", "kept-group-1"], { verb: "close", keptKey: "kept-group-1" }],
+		[["close", "--kept", "--all"], { verb: "close", keptAll: true }],
 		[["close", "12"], { verb: "close", tabId: 12 }],
 		[["--tab", "12", "close"], { verb: "close", tabId: 12 }],
 	])("maps %p to %p", async (argv, request) => {
@@ -368,6 +371,13 @@ describe("pw --ext tab verbs and --tab", () => {
 		[["close", "--group", "3"], "pw --ext close --group closes the whole group; it takes no tab id and no --tab."],
 		[["close", "--group", "--tab", "4"], "pw --ext close --group closes the whole group; it takes no tab id and no --tab."],
 		[["tabs", "--group"], "pw --ext --group works only with close."],
+		[["tabs", "--kept"], "pw --ext --kept and --all work only with close."],
+		[["groups", "--all"], "pw --ext --kept and --all work only with close."],
+		[["close", "--all"], "pw --ext close --all needs --kept."],
+		[["close", "--kept"], "pw --ext close --kept takes a group key or --all."],
+		[["close", "--kept", "abc", "--all"], "pw --ext close --kept takes a group key or --all."],
+		[["close", "--kept", "--all", "--group"], "pw --ext close --kept takes no --group, no tab id and no --tab."],
+		[["close", "--kept", "abc", "--tab", "4"], "pw --ext close --kept takes no --group, no tab id and no --tab."],
 	])("prints the exact usage text for %p", async (argv, text) => {
 		const env = clientEnv();
 		await runExt(["--ext", ...argv], env, deps(() => ({})).value);
@@ -387,7 +397,7 @@ describe("pw --ext tab verbs and --tab", () => {
 		await runExt(["--ext", "nope"], env, deps(() => ({})).value);
 		const verbs = [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS];
 
-		expect(verbs).toHaveLength(49);
+		expect(verbs).toHaveLength(50);
 		for (const verb of verbs) expect(env.stderr.join("\n")).toContain(verb);
 		expect(env.stderr.join("\n")).toContain(`Use one of: ${verbs.join(", ")}.`);
 	});

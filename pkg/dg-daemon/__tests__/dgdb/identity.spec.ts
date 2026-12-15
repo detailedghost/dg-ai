@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { chmodSync, existsSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
+import { createIdentityStore, IDENTITY_ENV, IDENTITY_FILE, IdentityError, readIdentityFile } from "../../src/dgdb/identity";
+import { fakeKeychain } from "../utils/fake-keychain";
+
+afterEach(removeTempDirs);
+const ID = "AGE-SECRET-KEY-PQ-1" + "Q".repeat(40);
+const OTHER = "AGE-SECRET-KEY-PQ-1" + "Z".repeat(40);
+const stateOf = (): string => join(makeTempDir("dg-id-"), "state");
+
+describe("identity file", () => {
+	it("is read only at mode 0600", () => {
+		const file = join(makeTempDir("dg-id-"), "k");
+		writeFileSync(file, "# c\n" + ID + "\n", { mode: 0o600 });
+		expect(readIdentityFile(file)).toBe(ID);
+		chmodSync(file, 0o640);
+		expect(() => readIdentityFile(file)).toThrow("expected 600");
+	});
+
+	it("refuses a classical identity and a plugin identity line", () => {
+		const file = join(makeTempDir("dg-id-"), "k");
+		writeFileSync(file, "AGE-SECRET-KEY-1" + "Q".repeat(40) + "\n", { mode: 0o600 });
+		expect(() => readIdentityFile(file)).toThrow(IdentityError);
+		writeFileSync(file, "AGE-PLUGIN-TPM-1ABCDEF\n", { mode: 0o600 });
+		expect(() => readIdentityFile(file)).toThrow("plugin identity");
+		writeFileSync(file, "nothing here\n", { mode: 0o600 });
+		expect(() => readIdentityFile(file)).toThrow("not a post-quantum identity");
+	});
+
+	it("skips the mode check on Windows", () => {
+		const file = join(makeTempDir("dg-id-"), "k");
+		writeFileSync(file, ID + "\n", { mode: 0o644 });
+		expect(readIdentityFile(file, "win32")).toBe(ID);
+	});
+});
+
+describe("identity store order", () => {
+	it("reads DG_AGE_IDENTITY first, then the keychain, then the file", async () => {
+		const stateDir = stateOf();
+		const custom = join(makeTempDir("dg-id-"), "custom");
+		writeFileSync(custom, OTHER + "\n", { mode: 0o600 });
+		const kc = fakeKeychain(Buffer.from(ID).toString("base64"));
+		const withEnv = createIdentityStore({ stateDir }, { env: { [IDENTITY_ENV]: custom }, keychain: kc.backend });
+		expect(await withEnv.read()).toEqual({ identity: OTHER, source: "env" });
+		const store = createIdentityStore({ stateDir }, { env: {}, keychain: kc.backend });
+		expect(await store.read()).toEqual({ identity: ID, source: "keychain" });
+		const noKc = createIdentityStore({ stateDir }, { env: {}, keychain: null });
+		expect(await noKc.read()).toBeUndefined();
+	});
+
+	it("writes to the keychain when it takes the key", async () => {
+		const stateDir = stateOf();
+		const kc = fakeKeychain(undefined, { storeUpdates: true });
+		const store = createIdentityStore({ stateDir }, { env: {}, keychain: kc.backend });
+		expect(await store.write(ID)).toBe("keychain");
+		expect(existsSync(join(stateDir, IDENTITY_FILE))).toBe(false);
+		expect(kc.value).toBe(Buffer.from(ID).toString("base64"));
+	});
+
+	it("falls back to a 0600 file in a 0700 folder when there is no keychain or it refuses", async () => {
+		for (const keychain of [null, fakeKeychain(undefined, { storeFails: true }).backend]) {
+			const stateDir = stateOf();
+			const store = createIdentityStore({ stateDir }, { env: {}, keychain });
+			expect(await store.write(ID)).toBe("file");
+			expect(statSync(join(stateDir, IDENTITY_FILE)).mode & 0o777).toBe(0o600);
+			expect(statSync(stateDir).mode & 0o777).toBe(0o700);
+			expect(await store.read()).toEqual({ identity: ID, source: "file" });
+		}
+	});
+
+	it("never overwrites an existing identity file and never stores a classical key", async () => {
+		const stateDir = stateOf();
+		const store = createIdentityStore({ stateDir }, { env: {}, keychain: null });
+		await store.write(ID);
+		await expect(store.write(OTHER)).rejects.toThrow();
+		expect(await store.read()).toEqual({ identity: ID, source: "file" });
+		await expect(store.write("AGE-SECRET-KEY-1" + "Q".repeat(40))).rejects.toThrow("post-quantum");
+	});
+});

@@ -573,6 +573,9 @@ describe("validatePwExtRequest tab verbs and tabId", () => {
 		{ verb: "close" },
 		{ verb: "close", tabId: 12 },
 		{ verb: "close", group: true },
+		{ verb: "groups" },
+		{ verb: "close", keptKey: "kept-group-1" },
+		{ verb: "close", keptAll: true },
 	])("accepts %p", (request) => {
 		expect(validatePwExtRequest(request)).toEqual(request);
 	});
@@ -605,6 +608,13 @@ describe("validatePwExtRequest tab verbs and tabId", () => {
 		[{ verb: "close", group: false }, "pw-ext request.group must be true when set"],
 		[{ verb: "close", group: true, tabId: 3 }, "pw-ext request.group closes the whole group and takes no tabId"],
 		[{ verb: "tabs", group: true }, 'pw-ext request has unknown field "group"'],
+		[{ verb: "close", keptKey: "" }, "pw-ext request.keptKey must be a non-empty string"],
+		[{ verb: "close", keptAll: false }, "pw-ext request.keptAll must be true when set"],
+		[{ verb: "close", keptKey: "abc", keptAll: true }, "pw-ext request.keptKey and keptAll are exclusive"],
+		[{ verb: "close", keptKey: "abc", group: true }, "pw-ext request.keptKey and keptAll take no group and no tabId"],
+		[{ verb: "close", keptAll: true, tabId: 3 }, "pw-ext request.keptKey and keptAll take no group and no tabId"],
+		[{ verb: "groups", tabId: 1 }, 'pw-ext request has unknown field "tabId"'],
+		[{ verb: "tabs", keptAll: true }, 'pw-ext request has unknown field "keptAll"'],
 		[{ verb: "select", tabId: 1, url: "https://example.com/" }, 'pw-ext request has unknown field "url"'],
 	])("rejects %p with %s", (request, message) => {
 		expect(() => validatePwExtRequest(request)).toThrow(new TypeError(message));
@@ -786,7 +796,7 @@ describe("isPwExtCliResult", () => {
 
 describe("pw-ext verb lists", () => {
 	const LEGACY_READ = ["current", "snapshot", "screenshot", "selection", "console", "tools", "tabs", "count", "network", "storage"];
-	const LEGACY_WRITE = ["open", "click", "fill", "press", "upload", "call", "new", "select", "close", "unmask", "dialog", "fetch", "credential"];
+	const LEGACY_WRITE = ["open", "click", "fill", "press", "upload", "call", "new", "select", "close", "unmask", "dialog", "fetch", "credential", "groups"];
 	const MODULE_VERBS = [
 		...navigation.VERBS,
 		...pointer.VERBS,

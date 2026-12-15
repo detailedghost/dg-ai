@@ -101,6 +101,7 @@ belong with their owning private tooling repository.
 - [0007 — Keep deployment values out of the public repository](0007-private-configuration.md)
 - [0052 — aws-sm db secrets resolve only through an asm-exec re-run of the CLI](0052-aws-sm-db-secrets-resolve-only-through-an-asm-exec-re-run-of-the-cli.md)
 - [0061 — dg plugin admission is signed, and plugin tokens stay off plain TCP](0061-dg-plugin-admission-is-signed-and-transport-bound.md)
+- [0071 — One dg.db holds config, credentials and state, with field encryption and an age post-quantum key](0071-one-dg-db-with-field-encryption-and-an-age-post-quantum-key.md)
 
 ### Skills
 

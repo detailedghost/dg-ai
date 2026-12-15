@@ -224,6 +224,7 @@ const POSITIONALS: Record<CliVerb, readonly string[]> = {
 	storage: ["area?"],
 	fetch: ["url"],
 	credential: ["action", "name"],
+	groups: [],
 };
 const OPTIONS = {
 	ext: { type: "boolean" },
@@ -252,6 +253,8 @@ const OPTIONS = {
 	submit: { type: "boolean" },
 	trusted: { type: "boolean" },
 	group: { type: "boolean" },
+	kept: { type: "boolean" },
+	all: { type: "boolean" },
 	on: { type: "string" },
 	at: { type: "string" },
 } as const;
@@ -298,6 +301,8 @@ Write verbs (they change the page):
   select <tabId>          make a tab of the group the agent's selected tab
   close [tabId]           close a tab of the group (the agent's selected tab by default)
   close --group           close every tab of the group and keep nothing for the next session
+  groups                  list the kept tab groups that ended sessions left behind, one JSON line each
+  close --kept <groupKey> close one kept group; close --kept --all closes every kept group
   click <ref|selector>    click one element
   fill <ref|selector> <text>  set one text, date or time field (YYYY-MM-DD, HH:MM), or pick a select option by value or label
   fill <ref|selector> --value-env NAME | --value-stdin
@@ -546,7 +551,12 @@ function parseRequest(
 			}),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
 		};
-	const names = secretFill || credential !== undefined ? ["target"] : POSITIONALS[verb as CliVerb];
+	const names =
+		secretFill || credential !== undefined
+			? ["target"]
+			: parsed.values.kept
+				? ["keptKey?"]
+				: POSITIONALS[verb as CliVerb];
 	if (tab !== undefined && verb === "select")
 		throw new ExtUsageError("pw --ext select takes a tab id, not --tab.");
 	const required = names.filter((name) => !name.endsWith("?")).length;
@@ -557,12 +567,23 @@ function parseRequest(
 	if (tab !== undefined && (verb === "tabs" || verb === "new"))
 		throw new ExtUsageError(`pw --ext ${verb} does not take --tab.`);
 	if (parsed.values.group && verb !== "close") throw new ExtUsageError("pw --ext --group works only with close.");
+	if ((parsed.values.kept || parsed.values.all) && verb !== "close")
+		throw new ExtUsageError("pw --ext --kept and --all work only with close.");
+	if (parsed.values.all && !parsed.values.kept) throw new ExtUsageError("pw --ext close --all needs --kept.");
+	if (parsed.values.kept) {
+		if (parsed.values.group || tab !== undefined)
+			throw new ExtUsageError("pw --ext close --kept takes no --group, no tab id and no --tab.");
+		if (parsed.values.all ? rest.length : rest.length !== 1)
+			throw new ExtUsageError("pw --ext close --kept takes a group key or --all.");
+	}
 	if (parsed.values.group && (tab !== undefined || rest.length))
 		throw new ExtUsageError("pw --ext close --group closes the whole group; it takes no tab id and no --tab.");
 	if (tab !== undefined && verb === "close" && rest.length)
 		throw new ExtUsageError("pw --ext close takes a tab id or --tab, not both.");
 	const request: Record<string, unknown> = { verb };
 	if (parsed.values.group) request.group = true;
+	if (parsed.values.all) request.keptAll = true;
+	else if (parsed.values.kept) request.keptKey = rest[0];
 	let staged: StagedFile | undefined;
 	if (verb === "upload") {
 		staged = stageFile(rest[1] as string, cwd);

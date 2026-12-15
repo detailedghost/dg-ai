@@ -247,13 +247,18 @@ provider explicitly. CLI overrides `GH_BIN` and `GLAB_BIN` select executables.
 | `detect` | Provider/repository JSON; always exits 0, with nulls and a reason when unresolved |
 | `capabilities` | Provider capabilities; fails when no provider resolves |
 | `auth` | Exit 0 when authenticated, nonzero otherwise; no success output |
-| `list-prs` | JSON array; `--limit N`, `--head <branch>` |
+| `list-prs` | JSON array; `--limit N`, `--head <branch>`, `--base <branch>` |
 | `list-issues` | Open issues as JSON; `--limit N` |
 | `view-issue <number>` | One normalized issue |
 | `view-pr <number>` | One normalized pull request or merge request |
 | `list-threads <number>` | Unresolved review threads |
 | `create-pr` | `--title`, `--base`, `--head`, `--body` required; optional `--draft` |
 | `merged-pr-for-branch <branch>` | First matching merged request, or JSON null |
+| `retarget-pr <number>` | Move a request to `--base <branch>` |
+| `ready-pr <number>` | Take a draft request out of draft |
+| `merge-state <number>` | GitLab only: MR state, `detailed_merge_status`, approvals, merge train membership and project merge settings |
+| `pipeline-status <number>` | GitLab only: MR pipeline at `--sha <sha>`; `--wait <sec>` polls every `--interval <sec>` and exits 124 on timeout |
+| `merge-pr <number>` | GitLab only: merge at `--sha <sha>` and remove the source branch; `--squash` or `--no-squash`; never auto-merges |
 
 This command ports the provider library into the compiled CLI. Configure GitLab AI review identities explicitly
 with `AI_VCS_GITLAB_REVIEW_BOT`; there is no personal reviewer default.
@@ -794,7 +799,10 @@ within 14 days. No command prints a value or a token.
 its SHA-256 in `credential_grants` and writes the token to
 `<dg home>/grants/<prefix>.token` (mode 0600, directory 0700). Running `grant`
 again rotates the token. `revoke` deletes the grant and the file. The daemon
-compares token hashes in constant time and records `last_used_at`.
+compares token hashes in constant time and records `last_used_at`. It
+writes `last_used_at` at most once an hour per grant, so a frequent caller,
+such as the phone listener's 5-second key watch, does not write the database
+each time.
 
 The extension client is `pkg/extension/lib/background/credentials.ts`
 (`getExtensionCredential`, `listExtensionCredentials`). It takes the chat

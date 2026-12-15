@@ -1,0 +1,118 @@
+import { chmodSync, closeSync, existsSync, fstatSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { join } from "node:path";
+import { ensurePrivateDir, type DgPaths } from "@dg/common/node";
+// Read-only imports of the existing keychain backends. The C# daemon port (feature/native_daemon) moves src/crypto;
+// when it lands, point these two imports at the kept TypeScript module or replace them. Nothing in src/crypto is changed here.
+import { dpapiBackend, guardedBackend, keychainAccountFor, macKeychainBackend, secretToolBackend } from "../crypto/keychain-backends";
+import type { KeychainBackend } from "../crypto/key-resolution";
+import { isPqIdentity } from "./age";
+
+export const IDENTITY_ENV = "DG_AGE_IDENTITY";
+export const IDENTITY_FILE = "identity.agekey";
+export const IDENTITY_DPAPI = "identity.dpapi";
+/** Marks that the identity was stored in the OS keychain, so an unreachable keychain is never mistaken for no keychain. */
+export const KEYCHAIN_MARK = "identity.in-keychain";
+export type IdentitySource = "env" | "keychain" | "file";
+
+export type IdentitySeams = {
+	env?: Record<string, string | undefined>;
+	platform?: NodeJS.Platform;
+	/** Tests inject a fake; the default is the OS keychain (service dg-server) on Linux, macOS and Windows. */
+	keychain?: KeychainBackend | null;
+};
+
+export class IdentityError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "IdentityError";
+	}
+}
+
+/** Reads an identity file only when it is mode 0600 (POSIX) and holds a post-quantum identity line. */
+export function readIdentityFile(path: string, platform: NodeJS.Platform = process.platform): string {
+	const fd = openSync(path, "r");
+	try {
+		const mode = fstatSync(fd).mode & 0o777;
+		if (platform !== "win32" && mode !== 0o600) {
+			throw new IdentityError("age identity " + path + " has mode " + mode.toString(8) + ", expected 600; refusing to read it");
+		}
+		const lines = readFileSync(fd, "utf8")
+			.split("\n")
+			.map((text) => text.trim());
+		if (lines.some((text) => text.startsWith("AGE-PLUGIN-"))) {
+			throw new IdentityError("age identity " + path + " is a plugin identity; dg supports post-quantum age identities only");
+		}
+		const line = lines.find((text) => text.startsWith("AGE-SECRET-KEY-"));
+		if (!line || !isPqIdentity(line)) {
+			throw new IdentityError("age identity " + path + " is not a post-quantum identity");
+		}
+		return line;
+	} finally {
+		closeSync(fd);
+	}
+}
+
+function defaultKeychain(paths: Pick<DgPaths, "stateDir">, platform: NodeJS.Platform): KeychainBackend | undefined {
+	if (platform === "win32") return dpapiBackend(join(paths.stateDir, IDENTITY_DPAPI));
+	const account = keychainAccountFor(paths.stateDir) + ":age-identity";
+	if (platform === "linux") return guardedBackend(secretToolBackend(account));
+	if (platform === "darwin") return guardedBackend(macKeychainBackend(account));
+	return undefined;
+}
+
+export type IdentityStore = {
+	read(): Promise<{ identity: string; source: IdentitySource } | undefined>;
+	/** Keychain first; the 0600 file in a 0700 folder when there is no keychain. Returns where it went. */
+	write(identity: string): Promise<IdentitySource>;
+};
+
+export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: IdentitySeams = {}): IdentityStore {
+	const env = seams.env ?? process.env;
+	const platform = seams.platform ?? process.platform;
+	const file = join(paths.stateDir, IDENTITY_FILE);
+	const mark = join(paths.stateDir, KEYCHAIN_MARK);
+	const unreachable = (): IdentityError =>
+		new IdentityError("the OS keychain holds the age identity but cannot be reached now; unlock it and retry (dg will not make a new key)");
+	const keychain = seams.keychain === undefined ? defaultKeychain(paths, platform) : (seams.keychain ?? undefined);
+	return {
+		async read() {
+			const custom = env[IDENTITY_ENV];
+			if (custom) return { identity: readIdentityFile(custom, platform), source: "env" };
+			const found = await keychain?.lookup();
+			if (found?.status === "found") {
+				const identity = Buffer.from(found.keyBase64, "base64").toString("utf8").trim();
+				if (!isPqIdentity(identity)) throw new IdentityError("the age identity in the OS keychain is not a post-quantum identity");
+				return { identity, source: "keychain" };
+			}
+			if (found?.status === "unreachable" && existsSync(mark)) throw unreachable();
+			try {
+				return { identity: readIdentityFile(file, platform), source: "file" };
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+				throw error;
+			}
+		},
+		async write(identity) {
+			if (!isPqIdentity(identity)) throw new IdentityError("refusing to store a key that is not a post-quantum age identity");
+			if (keychain) {
+				const stored = await keychain.store(Buffer.from(identity, "utf8").toString("base64"));
+				if (stored === "stored") {
+					ensurePrivateDir(paths.stateDir);
+					writeFileSync(mark, "The age identity is in the OS keychain.\n", { mode: 0o600 });
+					return "keychain";
+				}
+				if (existsSync(mark)) throw unreachable();
+			}
+			ensurePrivateDir(paths.stateDir);
+			const fd = openSync(file, "wx", 0o600);
+			try {
+				writeSync(fd, identity + "\n");
+			} finally {
+				closeSync(fd);
+			}
+			// The open mode is masked by the umask, so set 0600 explicitly.
+			chmodSync(file, 0o600);
+			return "file";
+		},
+	};
+}

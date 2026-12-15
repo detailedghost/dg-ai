@@ -3,7 +3,12 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { createGitlabProvider } from "../src/provider/gitlab";
-import { LOG_EXCERPT_MAX_CHARS, ProviderError, truncateLogExcerpt } from "../src/provider/types";
+import {
+	LOG_EXCERPT_MAX_CHARS,
+	type PipelineState,
+	ProviderError,
+	truncateLogExcerpt,
+} from "../src/provider/types";
 import * as cliFixtures from "./cli-fixtures";
 import { writeFakeCli } from "./fake-cli";
 
@@ -2224,5 +2229,556 @@ exit 0
 		const pr = await createGitlabProvider().viewPullRequest({ number: 41 });
 
 		expect(pr.state).toBe("CLOSED");
+	});
+});
+
+describe("listPullRequests — target branch filter", () => {
+	test("opts.base is forwarded as `--target-branch`", async () => {
+		const log = callLogPath();
+		process.env.FAKE_MR_JSON = writeJson("filter-mrs-base.json", []);
+		fakeGlab(
+			glabScript(`
+  *"mr list"*)
+    cat "$FAKE_MR_JSON"
+    exit 0
+    ;;`),
+		);
+
+		await createGitlabProvider().listPullRequests({ base: "feature-parent" });
+
+		expect(readCalls(log).join("\n")).toContain("--target-branch feature-parent");
+	});
+});
+
+const MERGE_STATE_SHA = "a".repeat(40);
+
+function landMr(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		...rawMr(9, "opened"),
+		sha: MERGE_STATE_SHA,
+		draft: false,
+		source_project_id: 3,
+		target_project_id: 3,
+		detailed_merge_status: "mergeable",
+		has_conflicts: false,
+		merge_when_pipeline_succeeds: false,
+		squash_on_merge: true,
+		...overrides,
+	};
+}
+
+function landProject(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		merge_method: "merge",
+		squash_option: "default_on",
+		merge_trains_enabled: false,
+		merge_pipelines_enabled: false,
+		...overrides,
+	};
+}
+
+function fakeMergeStateGlab(
+	mr: Record<string, unknown>,
+	project: Record<string, unknown>,
+	approvalsCase = `  *"/approvals"*)
+    printf '%s' '{"approvals_required":2,"approvals_left":1,"approved":false}'
+    exit 0
+    ;;`,
+): void {
+	const mrPath = writeJson("land-mr.json", mr);
+	const projectPath = writeJson("land-project.json", project);
+	fakeGlab(
+		glabScript(`
+${approvalsCase}
+  *"merge_requests/9"*)
+    cat "${mrPath}"
+    exit 0
+    ;;
+  "api projects/:id")
+    cat "${projectPath}"
+    exit 0
+    ;;`),
+	);
+}
+
+describe("mergeState — the land gate snapshot", () => {
+	test("reads the MR, its approvals and the project merge settings into one object", async () => {
+		const log = callLogPath();
+		fakeMergeStateGlab(
+			landMr(),
+			landProject({ merge_trains_enabled: true }),
+			`  *"merge_trains/"*)
+    echo "glab: 404 Not Found" >&2
+    exit 1
+    ;;
+  *"/approvals"*)
+    printf '%s' '{"approvals_required":2,"approvals_left":1,"approved":false}'
+    exit 0
+    ;;`,
+		);
+
+		const state = await createGitlabProvider().mergeState?.({ number: 9 });
+
+		expect(state).toEqual({
+			number: 9,
+			url: "https://gitlab.com/acme/widgets/-/merge_requests/9",
+			state: "OPEN",
+			draft: false,
+			fork: false,
+			headRefName: "feature-9",
+			baseRefName: "main",
+			headSha: MERGE_STATE_SHA,
+			detailedMergeStatus: "mergeable",
+			hasConflicts: false,
+			autoMerge: false,
+			inMergeTrain: false,
+			squashOnMerge: true,
+			approvals: { required: 2, left: 1, approved: false },
+			project: { mergeMethod: "merge", squashOption: "default_on", mergeTrains: true, mergedResultsPipelines: false },
+		});
+		const calls = readCalls(log).join("\n");
+		expect(calls).toContain("api projects/:id/merge_requests/9");
+		expect(calls).toContain("api projects/:id/merge_requests/9/approvals");
+	});
+
+	test("flags a fork, a draft and a pending auto-merge", async () => {
+		fakeMergeStateGlab(
+			landMr({ source_project_id: 4, draft: true, merge_when_pipeline_succeeds: true }),
+			landProject(),
+		);
+
+		const state = await createGitlabProvider().mergeState?.({ number: 9 });
+
+		expect(state).toMatchObject({ fork: true, draft: true, autoMerge: true });
+	});
+
+	test("reports approvals as null when the instance has no approvals endpoint", async () => {
+		fakeMergeStateGlab(
+			landMr(),
+			landProject(),
+			`  *"/approvals"*)
+    echo "glab: 404 Not Found" >&2
+    exit 1
+    ;;`,
+		);
+
+		const state = await createGitlabProvider().mergeState?.({ number: 9 });
+
+		expect(state?.approvals).toBeNull();
+	});
+
+	test("reads missing project flags as off", async () => {
+		fakeMergeStateGlab(landMr(), { merge_method: "ff", squash_option: "never" });
+
+		const state = await createGitlabProvider().mergeState?.({ number: 9 });
+
+		expect(state?.project).toEqual({
+			mergeMethod: "ff",
+			squashOption: "never",
+			mergeTrains: false,
+			mergedResultsPipelines: false,
+		});
+	});
+
+	test("fails closed when the MR reports no head sha", async () => {
+		fakeMergeStateGlab(landMr({ sha: "" }), landProject());
+
+		const err = await cliFixtures.catchError(() => createGitlabProvider().mergeState?.({ number: 9 }) as Promise<unknown>);
+
+		expect(err).toBeInstanceOf(ProviderError);
+		expect((err as ProviderError).code).toBe("EMPTY_HEAD_SHA");
+	});
+});
+
+function fakePipelineGlab(pipelines: unknown[], headSha = HEAD_SHA): void {
+	const pipelinesPath = writeJson("land-pipelines.json", pipelines);
+	fakeGlab(
+		glabScript(`
+  *"/pipelines"*)
+    cat "${pipelinesPath}"
+    exit 0
+    ;;
+  *"merge_requests/1"*)
+    printf '{"iid":1,"sha":"%s","source_branch":"feature-1"}' "${headSha}"
+    exit 0
+    ;;`),
+	);
+}
+
+describe("pipelineStatus — the pipeline at the tested head", () => {
+	test("maps the newest head pipeline's status and reports its id and link", async () => {
+		fakePipelineGlab([
+			headPipeline(70, 1, { status: "failed" }),
+			headPipeline(71, 1, { status: "success", web_url: "https://gitlab.com/acme/widgets/-/pipelines/71" }),
+		]);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status).toEqual({
+			state: "pass",
+			status: "success",
+			pipelineId: "71",
+			sha: HEAD_SHA,
+			url: "https://gitlab.com/acme/widgets/-/pipelines/71",
+		});
+	});
+
+	test.each([
+		["failed", "fail"],
+		["running", "pending"],
+		["pending", "pending"],
+		["created", "pending"],
+		["waiting_for_resource", "pending"],
+		["preparing", "pending"],
+		["scheduled", "pending"],
+		["canceled", "stopped"],
+		["skipped", "stopped"],
+		["manual", "stopped"],
+		["something_new", "stopped"],
+	] satisfies Array<[string, PipelineState]>)("maps GitLab status %s to %s", async (raw, mapped) => {
+		fakePipelineGlab([headPipeline(80, 1, { status: raw })]);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status?.state).toBe(mapped);
+		expect(status?.status).toBe(raw);
+	});
+
+	test("accepts a branch pipeline on the source branch at the head sha", async () => {
+		fakePipelineGlab([headPipeline(90, 1, { ref: "feature-1", status: "success" })]);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status?.state).toBe("pass");
+	});
+
+	test("reports none, not an error, when no pipeline has started on the head yet", async () => {
+		fakePipelineGlab([headPipeline(91, 1, { sha: "b".repeat(40), status: "success" })]);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status).toEqual({ state: "none", status: null, pipelineId: null, sha: HEAD_SHA, url: "" });
+	});
+
+	test("reports none for an MR with no pipelines", async () => {
+		fakePipelineGlab([]);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status?.state).toBe("none");
+	});
+
+	test("reports merged-results when only merge-ref or train-ref pipelines exist", async () => {
+		fakePipelineGlab([
+			headPipeline(92, 1, { sha: "c".repeat(40), ref: "refs/merge-requests/1/merge", status: "success" }),
+		]);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status?.state).toBe("merged-results");
+	});
+
+	test("reports head-moved when the MR head is no longer the tested sha", async () => {
+		fakePipelineGlab([headPipeline(93, 1, { status: "success" })], "d".repeat(40));
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status).toEqual({ state: "head-moved", status: null, pipelineId: null, sha: "d".repeat(40), url: "" });
+	});
+});
+
+function fakeMergeGlab(caseBody: string): string {
+	const log = callLogPath();
+	fakeGlab(glabScript(caseBody));
+	return log;
+}
+
+describe("mergeAtSha — merge only the tested head", () => {
+	test("PUTs the merge with the sha and the source branch removal, and never asks for auto-merge", async () => {
+		const merged = writeJson("merged.json", { state: "merged", merge_commit_sha: "m1", squash_commit_sha: null });
+		const log = fakeMergeGlab(`
+  *"/merge "*)
+    cat "${merged}"
+    exit 0
+    ;;`);
+
+		const result = await createGitlabProvider().mergeAtSha?.({ number: 9 }, { sha: MERGE_STATE_SHA });
+
+		expect(result).toEqual({ merged: true, mergeCommitSha: "m1", squashCommitSha: null });
+		const call = readCalls(log).join("\n");
+		expect(call).toContain("api projects/:id/merge_requests/9/merge -X PUT");
+		expect(call).toContain(`sha=${MERGE_STATE_SHA}`);
+		expect(call).toContain("should_remove_source_branch=true");
+		expect(call).not.toContain("squash=");
+		expect(call).not.toContain("auto_merge");
+		expect(call).not.toContain("merge_when_pipeline_succeeds");
+	});
+
+	test.each([
+		[true, "squash=true"],
+		[false, "squash=false"],
+	])("passes squash=%s when the caller sets it", async (squash, flag) => {
+		const merged = writeJson("merged-squash.json", { state: "merged", merge_commit_sha: "m2", squash_commit_sha: "s2" });
+		const log = fakeMergeGlab(`
+  *"/merge "*)
+    cat "${merged}"
+    exit 0
+    ;;`);
+
+		await createGitlabProvider().mergeAtSha?.({ number: 9 }, { sha: MERGE_STATE_SHA, squash });
+
+		expect(readCalls(log).join("\n")).toContain(flag);
+	});
+
+	test.each([
+		["409 Conflict: SHA does not match HEAD of source branch", "head-moved"],
+		["405 Method Not Allowed", "cannot-merge"],
+		["422 Branch cannot be merged", "cannot-merge"],
+		["401 Unauthorized", "unauthorized"],
+		["403 Forbidden", "unauthorized"],
+	])("maps the refusal %s to %s", async (stderr, reason) => {
+		fakeMergeGlab(`
+  *"/merge "*)
+    echo "glab: ${stderr}" >&2
+    exit 1
+    ;;`);
+
+		const result = await createGitlabProvider().mergeAtSha?.({ number: 9 }, { sha: MERGE_STATE_SHA });
+
+		expect(result).toMatchObject({ merged: false, reason });
+	});
+
+	test("redacts a token in the refusal message", async () => {
+		const token = ["glpat", "abcdefghijklmnopqrst"].join("-");
+		fakeMergeGlab(`
+  *"/merge "*)
+    echo "glab: 403 Forbidden for ${token}" >&2
+    exit 1
+    ;;`);
+
+		const result = await createGitlabProvider().mergeAtSha?.({ number: 9 }, { sha: MERGE_STATE_SHA });
+
+		expect(result).toMatchObject({ merged: false, reason: "unauthorized" });
+		expect(JSON.stringify(result)).not.toContain(token);
+	});
+
+	test("rethrows a failure that is not a merge refusal", async () => {
+		fakeMergeGlab(`
+  *"/merge "*)
+    echo "glab: connection reset" >&2
+    exit 1
+    ;;`);
+
+		const err = await cliFixtures.catchError(
+			() => createGitlabProvider().mergeAtSha?.({ number: 9 }, { sha: MERGE_STATE_SHA }) as Promise<unknown>,
+		);
+
+		expect(err).toBeDefined();
+	});
+
+	test("reports not-merged when GitLab accepts the call but the MR stays open", async () => {
+		const opened = writeJson("still-open.json", { state: "opened", merge_commit_sha: null });
+		fakeMergeGlab(`
+  *"/merge "*)
+    cat "${opened}"
+    exit 0
+    ;;`);
+
+		const result = await createGitlabProvider().mergeAtSha?.({ number: 9 }, { sha: MERGE_STATE_SHA });
+
+		expect(result).toMatchObject({ merged: false, reason: "not-merged" });
+	});
+
+	test("refuses an empty sha before any call", async () => {
+		const log = fakeMergeGlab("");
+
+		const err = await cliFixtures.catchError(
+			() => createGitlabProvider().mergeAtSha?.({ number: 9 }, { sha: "" }) as Promise<unknown>,
+		);
+
+		expect((err as ProviderError).code).toBe("EMPTY_HEAD_SHA");
+		expect(readCalls(log)).toEqual([]);
+	});
+});
+
+describe("markReady", () => {
+	test("marks the merge request ready", async () => {
+		const log = callLogPath();
+		fakeGlab(glabScript(""));
+
+		await createGitlabProvider().markReady({ number: 12 });
+
+		expect(readCalls(log).join("\n")).toContain("mr update 12 --ready");
+	});
+});
+
+describe("mergeState — merge train membership", () => {
+	function fakeTrainGlab(project: Record<string, unknown>, trainCase: string): string {
+		const log = callLogPath();
+		const mrPath = writeJson("train-mr.json", landMr());
+		const projectPath = writeJson("train-project.json", project);
+		fakeGlab(
+			glabScript(`
+${trainCase}
+  *"/approvals"*)
+    echo '{"approvals_required":0,"approvals_left":0,"approved":true}'
+    exit 0
+    ;;
+  *"merge_requests/9"*)
+    cat "${mrPath}"
+    exit 0
+    ;;
+  "api projects/:id")
+    cat "${projectPath}"
+    exit 0
+    ;;`),
+		);
+		return log;
+	}
+
+	test.each([["idle"], ["fresh"], ["stale"]])("reports an MR waiting on the train with status %s", async (status) => {
+		fakeTrainGlab(
+			landProject({ merge_trains_enabled: true }),
+			`  *"merge_trains/merge_requests/9"*)
+    echo '{"id":1,"status":"${status}"}'
+    exit 0
+    ;;`,
+		);
+
+		const state = await createGitlabProvider().mergeState?.({ number: 9 });
+
+		expect(state?.inMergeTrain).toBe(true);
+	});
+
+	test.each([["merged"], ["skip_merged"], ["merging"]])("does not count a finished train car (%s)", async (status) => {
+		fakeTrainGlab(
+			landProject({ merge_trains_enabled: true }),
+			`  *"merge_trains/merge_requests/9"*)
+    echo '{"id":1,"status":"${status}"}'
+    exit 0
+    ;;`,
+		);
+
+		const state = await createGitlabProvider().mergeState?.({ number: 9 });
+
+		expect(state?.inMergeTrain).toBe(false);
+	});
+
+	test("reads a 404 from the train endpoint as not on a train", async () => {
+		fakeTrainGlab(
+			landProject({ merge_trains_enabled: true }),
+			`  *"merge_trains/merge_requests/9"*)
+    echo "glab: 404 Not Found" >&2
+    exit 1
+    ;;`,
+		);
+
+		const state = await createGitlabProvider().mergeState?.({ number: 9 });
+
+		expect(state?.inMergeTrain).toBe(false);
+	});
+
+	test("skips the train lookup when the project has no merge trains", async () => {
+		const log = fakeTrainGlab(landProject(), "");
+
+		const state = await createGitlabProvider().mergeState?.({ number: 9 });
+
+		expect(state?.inMergeTrain).toBe(false);
+		expect(readCalls(log).some((c) => c.includes("merge_trains"))).toBe(false);
+	});
+});
+
+describe("merged results pipelines — tie the merge-ref pipeline to the head", () => {
+	const MERGE_SHA = "f".repeat(40);
+	const TARGET_SHA = "9".repeat(40);
+
+	function fakeMergedResultsGlab(pipelines: unknown[], parents: string[]): string {
+		const log = callLogPath();
+		const pipelinesPath = writeJson("mr-pipelines.json", pipelines);
+		const commitPath = writeJson("mr-commit.json", { id: MERGE_SHA, parent_ids: parents });
+		const jobsPath = writeJson("mr-jobs.json", [{ id: 66001, name: "unit", status: "failed" }]);
+		fakeGlab(
+			glabScript(`
+  *"repository/commits/${MERGE_SHA}"*)
+    cat "${commitPath}"
+    exit 0
+    ;;
+  *"/trace"*)
+    echo "unit failed"
+    exit 0
+    ;;
+  *"/jobs"*)
+    cat "${jobsPath}"
+    exit 0
+    ;;
+  *"/pipelines"*)
+    cat "${pipelinesPath}"
+    exit 0
+    ;;
+  *"merge_requests/1"*)
+    printf '{"iid":1,"sha":"%s","source_branch":"feature-1"}' "${HEAD_SHA}"
+    exit 0
+    ;;`),
+		);
+		return log;
+	}
+
+	function mergeRefPipeline(id: number, status: string): Record<string, unknown> {
+		return { id, sha: MERGE_SHA, ref: "refs/merge-requests/1/merge", status, web_url: `https://gitlab.com/p/${id}` };
+	}
+
+	test("accepts a merge-ref pipeline whose commit has the tested head as a parent", async () => {
+		const log = fakeMergedResultsGlab([mergeRefPipeline(300, "success")], [TARGET_SHA, HEAD_SHA]);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status).toEqual({
+			state: "pass",
+			status: "success",
+			pipelineId: "300",
+			sha: HEAD_SHA,
+			url: "https://gitlab.com/p/300",
+		});
+		expect(readCalls(log).join("\n")).toContain(`repository/commits/${MERGE_SHA}`);
+	});
+
+	test("still reports merged-results when the merge commit does not have the head as a parent", async () => {
+		fakeMergedResultsGlab([mergeRefPipeline(301, "success")], [TARGET_SHA, "8".repeat(40)]);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status?.state).toBe("merged-results");
+	});
+
+	test("prefers a newer tied merge-ref pipeline over an older head pipeline", async () => {
+		fakeMergedResultsGlab(
+			[headPipeline(299, 1, { status: "failed" }), mergeRefPipeline(302, "running")],
+			[TARGET_SHA, HEAD_SHA],
+		);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status).toMatchObject({ state: "pending", pipelineId: "302" });
+	});
+
+	test("never accepts a merge-train pipeline", async () => {
+		const log = fakeMergedResultsGlab(
+			[{ ...mergeRefPipeline(303, "success"), ref: "refs/merge-requests/1/train" }],
+			[TARGET_SHA, HEAD_SHA],
+		);
+
+		const status = await createGitlabProvider().pipelineStatus?.({ number: 1 }, HEAD_SHA);
+
+		expect(status?.state).toBe("merged-results");
+		expect(readCalls(log).some((c) => c.includes("repository/commits"))).toBe(false);
+	});
+
+	test("listCiFailures reads the jobs of the tied merge-ref pipeline", async () => {
+		const log = fakeMergedResultsGlab([mergeRefPipeline(304, "failed")], [TARGET_SHA, HEAD_SHA]);
+
+		const failures = await createGitlabProvider().listCiFailures({ number: 1 });
+
+		expect(failures.map((f) => [f.executionId, f.jobId])).toEqual([["304", "66001"]]);
+		expect(readCalls(log).join("\n")).toContain("pipelines/304/jobs");
 	});
 });

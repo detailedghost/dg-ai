@@ -7,17 +7,17 @@ internal sealed class FakePool : IRelayPool
 {
     private readonly List<Listener> _listeners = [];
 
-    public List<NostrEvent> Events { get; } = [];
+    public ConcurrentLog<NostrEvent> Events { get; } = [];
 
-    public List<RelayFilter> Filters { get; } = [];
+    public ConcurrentLog<RelayFilter> Filters { get; } = [];
 
-    public List<IReadOnlyList<string>> Queried { get; } = [];
+    public ConcurrentLog<IReadOnlyList<string>> Queried { get; } = [];
 
-    public List<IReadOnlyList<string>> Published { get; } = [];
+    public ConcurrentLog<IReadOnlyList<string>> Published { get; } = [];
 
-    public List<IReadOnlyList<string>> Closed { get; } = [];
+    public ConcurrentLog<IReadOnlyList<string>> Closed { get; } = [];
 
-    public List<TimeSpan> Waits { get; } = [];
+    public ConcurrentLog<TimeSpan> Waits { get; } = [];
 
     public int SubscriptionCloses { get; private set; }
 
@@ -25,7 +25,7 @@ internal sealed class FakePool : IRelayPool
 
     public bool ReplayOnSubscribe { get; set; }
 
-    public List<Action<NostrEvent>> Handlers { get; } = [];
+    public ConcurrentLog<Action<NostrEvent>> Handlers { get; } = [];
 
     public Func<Exception?>? SubscribeFault { get; set; }
 

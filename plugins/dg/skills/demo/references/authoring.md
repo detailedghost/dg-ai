@@ -124,6 +124,7 @@ results never print it.
   `demo: set $DG_DEMO_VELORA_PW or move the login to ## Setup`.
 - In `## Setup` with `includeSetup: false`, the login runs in an unrecorded context and
   hands its session to the recording.
+- Every other browser step, the recording included, runs headless. Use `dg pw open --headless` for checks.
 - If a setup fill names an unset variable, a headed window opens, shows
   "Type it here, then continue.", and waits for a navigation, for Enter or a blur in
   the filled field, or for the next setup step's selector to appear. After a

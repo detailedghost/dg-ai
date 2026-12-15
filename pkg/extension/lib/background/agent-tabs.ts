@@ -854,8 +854,15 @@ export function createAgentTabs({
 		},
 
 		/** Closes one parked group; removed is false when a live session holds it, so its sites stay. */
-		closeParked({ groupKey }: { groupKey: string }): Promise<{ closed: number; removed: boolean }> {
+		closeParked({
+			groupKey,
+			canceled,
+		}: {
+			groupKey: string;
+			canceled?: () => boolean;
+		}): Promise<{ closed: number; removed: boolean }> {
 			return locked(async () => {
+				if (canceled?.()) throw new AgentTabOpenCanceledError();
 				const parked = await readParked(groupKey);
 				return parked ? closeParkedGroup(parked) : { closed: 0, removed: false };
 			});

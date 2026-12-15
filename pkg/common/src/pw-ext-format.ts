@@ -62,6 +62,7 @@ export const PW_EXT_WRITE_VERBS = [
 	"dialog",
 	"fetch",
 	"credential",
+	"groups",
 	...NAVIGATION_VERBS,
 	...POINTER_VERBS,
 	...INPUT_VERBS,
@@ -117,6 +118,8 @@ export type PwExtRequest = {
 	verb: PwExtVerb;
 	tabId?: number;
 	group?: true;
+	keptKey?: string;
+	keptAll?: true;
 	url?: string;
 	target?: string;
 	value?: string;
@@ -236,7 +239,8 @@ const FIELDS: Record<Exclude<PwExtVerb, PwExtModuleVerb>, readonly string[]> = {
 	open: ["tabId", "url"],
 	new: ["tabId", "url"],
 	select: ["tabId"],
-	close: ["tabId", "group"],
+	close: ["tabId", "group", "keptKey", "keptAll"],
+	groups: [],
 	click: ["tabId", "target", "trusted", "at"],
 	count: ["tabId", "target"],
 	fill: ["tabId", "target", "value", "secret", "credential"],
@@ -341,6 +345,13 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 	if (verb === "close" && value.group !== undefined) {
 		if (value.group !== true) fail(`${path}.group must be true when set`);
 		if (value.tabId !== undefined) fail(`${path}.group closes the whole group and takes no tabId`);
+	}
+	if (verb === "close" && (value.keptKey !== undefined || value.keptAll !== undefined)) {
+		if (value.keptKey !== undefined) requireString(value.keptKey, `${path}.keptKey`, { nonEmpty: true });
+		if (value.keptAll !== undefined && value.keptAll !== true) fail(`${path}.keptAll must be true when set`);
+		if (value.keptKey !== undefined && value.keptAll !== undefined) fail(`${path}.keptKey and keptAll are exclusive`);
+		if (value.group !== undefined || value.tabId !== undefined)
+			fail(`${path}.keptKey and keptAll take no group and no tabId`);
 	}
 	if (verb === "storage") {
 		if (value.area !== undefined && value.area !== "local" && value.area !== "session")

@@ -59,6 +59,7 @@ const GOLDEN_COMMANDS = [
 	"config",
 	"doctor",
 	"clean",
+	"backup",
 	"completion",
 	"require-extension",
 ];
