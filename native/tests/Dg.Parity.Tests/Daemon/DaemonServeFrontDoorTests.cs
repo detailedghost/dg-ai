@@ -12,11 +12,11 @@ public sealed class DaemonServeFrontDoorTests
         $"core argv:{string.Concat(argv.Select(a => $" [{a}]"))}\ncore stdin:\n";
 
     [Fact]
-    public void Resolve_DaemonServe_IsNativeCommand()
+    public void Resolve_DaemonServe_IsTheNativeDaemonCommand()
     {
         var target = CompositionRoot.BuildRoute().Resolve(Serve);
 
-        Assert.Equal("daemon serve", Assert.IsType<Route.Native>(target).Command.Name);
+        Assert.Equal("daemon", Assert.IsType<Route.Native>(target).Command.Name);
     }
 
     [Fact]

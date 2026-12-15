@@ -1,0 +1,318 @@
+{
+	"cases": [
+		{
+			"name": "sessions --help",
+			"argv": [
+				"sessions",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions --help at stdout width 40",
+			"argv": [
+				"sessions",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the\nrunning daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions --help at stdout width 120",
+			"argv": [
+				"sessions",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions -h",
+			"argv": [
+				"sessions",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions -h at stdout width 40",
+			"argv": [
+				"sessions",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the\nrunning daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions -h at stdout width 120",
+			"argv": [
+				"sessions",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions with no verb",
+			"argv": [
+				"sessions"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "sessions unknown command",
+			"argv": [
+				"sessions",
+				"zzqqxx"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'zzqqxx'\n\nUsage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "sessions near-miss command",
+			"argv": [
+				"sessions",
+				"clea"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'clea'\n(Did you mean clear?)\n\nUsage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "sessions unknown option",
+			"argv": [
+				"sessions",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "sessions clear --help",
+			"argv": [
+				"sessions",
+				"clear",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions clear --help at stdout width 40",
+			"argv": [
+				"sessions",
+				"clear",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions clear --help at stdout width 120",
+			"argv": [
+				"sessions",
+				"clear",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions clear -h",
+			"argv": [
+				"sessions",
+				"clear",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions clear -h at stdout width 40",
+			"argv": [
+				"sessions",
+				"clear",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions clear -h at stdout width 120",
+			"argv": [
+				"sessions",
+				"clear",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions clear unknown option",
+			"argv": [
+				"sessions",
+				"clear",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "sessions clear near-miss help option",
+			"argv": [
+				"sessions",
+				"clear",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "sessions clear excess argument",
+			"argv": [
+				"sessions",
+				"clear",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'clear'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon sessions clear [options]\n\nclose sessions no CLI is attached to\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "sessions help --help",
+			"argv": [
+				"sessions",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions help --help at stdout width 40",
+			"argv": [
+				"sessions",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the\nrunning daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions help --help at stdout width 120",
+			"argv": [
+				"sessions",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions help -h",
+			"argv": [
+				"sessions",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions help -h at stdout width 40",
+			"argv": [
+				"sessions",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the\nrunning daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "sessions help -h at stdout width 120",
+			"argv": [
+				"sessions",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon sessions [options] [command]\n\ninspect or clear chat sessions on the running daemon\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  clear           close sessions no CLI is attached to\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		}
+	]
+}

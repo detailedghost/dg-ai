@@ -10,7 +10,11 @@ export type FixtureArea = {
 	files(): Promise<Record<string, string>> | Record<string, string>;
 };
 
-const AREAS: ReadonlyArray<{ name: string; load: () => Promise<FixtureArea> }> = [
+type AreaEntry =
+	| { name: string; load: () => Promise<FixtureArea> }
+	| { name: string; run: (root: string, check: boolean) => Promise<number> };
+
+const AREAS: ReadonlyArray<AreaEntry> = [
 	{ name: "core", load: async () => (await import("./daemon-core-fixtures")).coreArea },
 	{ name: "store", load: async () => (await import("./daemon-store-fixtures")).storeArea },
 	{ name: "layout", load: async () => (await import("./daemon-layout-fixtures")).layoutArea },
@@ -27,12 +31,22 @@ const AREAS: ReadonlyArray<{ name: string; load: () => Promise<FixtureArea> }> =
 	{ name: "assets", load: async () => (await import("./daemon-assets-fixtures")).assetsArea },
 	{ name: "jobs", load: async () => (await import("./daemon-jobs-fixtures")).jobsArea },
 	{ name: "dispatch-overwatch", load: async () => (await import("./daemon-dispatch-fixtures")).dispatchOverwatchArea },
+	{
+		name: "help",
+		run: async (root, check) =>
+			(await import("./daemon-help-fixtures")).runHelpFixtures({ check, fixtureDir: join(root, "help") }),
+	},
 ];
 
 const owned = (name: string): boolean => name.endsWith(".json");
 
 export async function runAreas(root: string, check: boolean): Promise<number> {
 	for (const entry of AREAS) {
+		if ("run" in entry) {
+			const code = await entry.run(root, check);
+			if (code !== 0) return code;
+			continue;
+		}
 		const area = await entry.load();
 		const files = await area.files();
 		for (const dir of area.dirs) {

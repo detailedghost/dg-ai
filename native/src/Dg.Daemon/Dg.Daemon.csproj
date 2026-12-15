@@ -12,12 +12,14 @@
   <PropertyGroup>
     <DaemonSchemaSnapshot>$(MSBuildThisFileDirectory)../../../pkg/common/data/daemon-schema-v16.sql</DaemonSchemaSnapshot>
     <PwExtVerbsData>$(MSBuildThisFileDirectory)../../../pkg/common/data/pw-ext-verbs.json</PwExtVerbsData>
+    <DaemonCommandTree>$(MSBuildThisFileDirectory)../../../pkg/common/data/daemon-command-tree.json</DaemonCommandTree>
     <DgPagesDist Condition="'$(DgPagesDist)' == ''">$(MSBuildThisFileDirectory)../../../pkg/pages/dist</DgPagesDist>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Dg.Core/Dg.Core.csproj" />
     <EmbeddedResource Include="$(DaemonSchemaSnapshot)" LogicalName="daemon-schema-v16.sql" />
     <EmbeddedResource Include="$(PwExtVerbsData)" LogicalName="pw-ext-verbs.json" />
+    <EmbeddedResource Include="$(DaemonCommandTree)" LogicalName="daemon-command-tree.json" />
     <EmbeddedResource Include="$(DgPagesDist)/chat.html" LogicalName="pages/chat.html" />
     <EmbeddedResource Include="$(DgPagesDist)/board.html" LogicalName="pages/board.html" />
     <EmbeddedResource Include="$(DgPagesDist)/secret.html" LogicalName="pages/secret.html" />
@@ -30,6 +32,9 @@
   </Target>
   <Target Name="RequirePwExtVerbsData" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(PwExtVerbsData)')" Text="pkg/common/data/pw-ext-verbs.json is missing; restore it from git" />
+  </Target>
+  <Target Name="RequireDaemonCommandTree" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(DaemonCommandTree)')" Text="pkg/common/data/daemon-command-tree.json is missing; run bun scripts/daemon-help-fixtures.ts" />
   </Target>
   <Target Name="CheckPagesDist" BeforeTargets="PrepareForBuild">
     <Error

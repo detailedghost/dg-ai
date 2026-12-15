@@ -37,23 +37,12 @@ public sealed class DaemonServeGateTests : IDisposable
         occupant.Start();
         var env = ServeHarness.Env(_root, port, "1");
         using var stderr = new MemoryStream();
-        var command = Array.Find(
-            DaemonCommands.Create(env, new OutputWriter(stderr), FakeCoreRunner.Stamping(env)),
-            static c => c.Name == "daemon serve"
-        )!;
+        var command = ServeHarness.ServeCommand(env, stderr);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
         var exit = await command.RunAsync(ReadOnlyMemory<string>.Empty, cts.Token);
 
         Assert.Equal(2, exit);
         Assert.StartsWith("dg daemon: no available port in the configured range (", System.Text.Encoding.UTF8.GetString(stderr.ToArray()));
-    }
-
-    [Fact]
-    public void Create_RegistersDaemonServeByName()
-    {
-        var command = ServeHarness.ServeCommand(ServeHarness.Env(_root, ServeHarness.FreePort(), null));
-
-        Assert.Equal("daemon serve", command.Name);
     }
 }

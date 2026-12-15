@@ -1,0 +1,1034 @@
+{
+	"cases": [
+		{
+			"name": "root --help",
+			"argv": [
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "root --help at stdout width 40",
+			"argv": [
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting\nmany chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "root --help at stdout width 120",
+			"argv": [
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "root -h",
+			"argv": [
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "root -h at stdout width 40",
+			"argv": [
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting\nmany chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "root -h at stdout width 120",
+			"argv": [
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "root with no verb",
+			"argv": [],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "root unknown command",
+			"argv": [
+				"zzqqxx"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'zzqqxx'\n\nUsage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "root near-miss command",
+			"argv": [
+				"serv"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'serv'\n(Did you mean serve?)\n\nUsage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "root unknown option",
+			"argv": [
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "serve --help",
+			"argv": [
+				"serve",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg starts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "serve --help at stdout width 40",
+			"argv": [
+				"serve",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg\nstarts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "serve --help at stdout width 120",
+			"argv": [
+				"serve",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg starts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "serve -h",
+			"argv": [
+				"serve",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg starts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "serve -h at stdout width 40",
+			"argv": [
+				"serve",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg\nstarts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "serve -h at stdout width 120",
+			"argv": [
+				"serve",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg starts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "serve unknown option",
+			"argv": [
+				"serve",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg starts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "serve near-miss help option",
+			"argv": [
+				"serve",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg starts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "serve excess argument",
+			"argv": [
+				"serve",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'serve'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg starts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "status --help",
+			"argv": [
+				"status",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon status [options]\n\nreport the live daemon's status, or that none is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "status --help at stdout width 40",
+			"argv": [
+				"status",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon status [options]\n\nreport the live daemon's status, or that\nnone is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "status --help at stdout width 120",
+			"argv": [
+				"status",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon status [options]\n\nreport the live daemon's status, or that none is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "status -h",
+			"argv": [
+				"status",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon status [options]\n\nreport the live daemon's status, or that none is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "status -h at stdout width 40",
+			"argv": [
+				"status",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon status [options]\n\nreport the live daemon's status, or that\nnone is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "status -h at stdout width 120",
+			"argv": [
+				"status",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon status [options]\n\nreport the live daemon's status, or that none is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "status unknown option",
+			"argv": [
+				"status",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon status [options]\n\nreport the live daemon's status, or that none is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "status near-miss help option",
+			"argv": [
+				"status",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon status [options]\n\nreport the live daemon's status, or that none is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "status excess argument",
+			"argv": [
+				"status",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'status'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon status [options]\n\nreport the live daemon's status, or that none is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "start --help",
+			"argv": [
+				"start",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon start [options]\n\nstart the daemon in the background, or report the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "start --help at stdout width 40",
+			"argv": [
+				"start",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon start [options]\n\nstart the daemon in the background, or\nreport the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "start --help at stdout width 120",
+			"argv": [
+				"start",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon start [options]\n\nstart the daemon in the background, or report the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "start -h",
+			"argv": [
+				"start",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon start [options]\n\nstart the daemon in the background, or report the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "start -h at stdout width 40",
+			"argv": [
+				"start",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon start [options]\n\nstart the daemon in the background, or\nreport the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "start -h at stdout width 120",
+			"argv": [
+				"start",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon start [options]\n\nstart the daemon in the background, or report the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "start unknown option",
+			"argv": [
+				"start",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon start [options]\n\nstart the daemon in the background, or report the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "start near-miss help option",
+			"argv": [
+				"start",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon start [options]\n\nstart the daemon in the background, or report the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "start near-miss option",
+			"argv": [
+				"start",
+				"--jso"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--jso'\n(Did you mean --json?)\n\nUsage: dg daemon start [options]\n\nstart the daemon in the background, or report the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "start excess argument",
+			"argv": [
+				"start",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'start'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon start [options]\n\nstart the daemon in the background, or report the live one\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "stop --help",
+			"argv": [
+				"stop",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "stop --help at stdout width 40",
+			"argv": [
+				"stop",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "stop --help at stdout width 120",
+			"argv": [
+				"stop",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "stop -h",
+			"argv": [
+				"stop",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "stop -h at stdout width 40",
+			"argv": [
+				"stop",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "stop -h at stdout width 120",
+			"argv": [
+				"stop",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "stop unknown option",
+			"argv": [
+				"stop",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "stop near-miss help option",
+			"argv": [
+				"stop",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "stop near-miss option",
+			"argv": [
+				"stop",
+				"--forc"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--forc'\n(Did you mean --force?)\n\nUsage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "stop excess argument",
+			"argv": [
+				"stop",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'stop'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon stop [options]\n\nstop the daemon and its jobs\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "restart --help",
+			"argv": [
+				"restart",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "restart --help at stdout width 40",
+			"argv": [
+				"restart",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "restart --help at stdout width 120",
+			"argv": [
+				"restart",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "restart -h",
+			"argv": [
+				"restart",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "restart -h at stdout width 40",
+			"argv": [
+				"restart",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "restart -h at stdout width 120",
+			"argv": [
+				"restart",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "restart unknown option",
+			"argv": [
+				"restart",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "restart near-miss help option",
+			"argv": [
+				"restart",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "restart near-miss option",
+			"argv": [
+				"restart",
+				"--forc"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--forc'\n(Did you mean --force?)\n\nUsage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "restart excess argument",
+			"argv": [
+				"restart",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'restart'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon restart [options]\n\nstop the daemon, then start it again\n\nOptions:\n  --force     kill the daemon and each job process tree at once\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "completion --help",
+			"argv": [
+				"completion",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "completion --help at stdout width 40",
+			"argv": [
+				"completion",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion\nscript for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "completion --help at stdout width 120",
+			"argv": [
+				"completion",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "completion -h",
+			"argv": [
+				"completion",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "completion -h at stdout width 40",
+			"argv": [
+				"completion",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion\nscript for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "completion -h at stdout width 120",
+			"argv": [
+				"completion",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "completion unknown option",
+			"argv": [
+				"completion",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "completion near-miss help option",
+			"argv": [
+				"completion",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "completion missing argument",
+			"argv": [
+				"completion"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'shell'\n\nUsage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "completion excess argument",
+			"argv": [
+				"completion",
+				"bash",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'completion'. Expected 1 argument but got 2: bash, extra.\n\nUsage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "help --help",
+			"argv": [
+				"help",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "help --help at stdout width 40",
+			"argv": [
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting\nmany chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "help --help at stdout width 120",
+			"argv": [
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "help -h",
+			"argv": [
+				"help",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "help -h at stdout width 40",
+			"argv": [
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting\nmany chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "help -h at stdout width 120",
+			"argv": [
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "help command",
+			"argv": [
+				"help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "help command for job logs",
+			"argv": [
+				"help",
+				"job",
+				"logs"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "help command for an unknown name",
+			"argv": [
+				"help",
+				"bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "root unknown --json",
+			"argv": [
+				"--json"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--json'\n\nUsage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "serve with an argument",
+			"argv": [
+				"serve",
+				"x"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'serve'. Expected 0 arguments but got 1: x.\n\nUsage: dg daemon serve [options]\n\nRun the daemon in the foreground; dg starts this for you\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "version alone",
+			"argv": [
+				"--version"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "9.9.9-fixture\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "version with an argument",
+			"argv": [
+				"--version",
+				"x"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--version'\n\nUsage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "short version flag",
+			"argv": [
+				"-V"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '-V'\n\nUsage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "completion with an unknown shell",
+			"argv": [
+				"completion",
+				"nope"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: command-argument value 'nope' is invalid for argument 'shell'. Allowed choices are bash, zsh, fish.\n\nUsage: dg daemon completion [options] <shell>\n\nprint the bash, zsh or fish completion script for dg\n\nArguments:\n  shell       bash, zsh or fish (choices: \"bash\", \"zsh\", \"fish\")\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "status short help before an excess argument",
+			"argv": [
+				"status",
+				"-h",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon status [options]\n\nreport the live daemon's status, or that none is running\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "prestart with an argument",
+			"argv": [
+				"__prestart",
+				"x"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command '__prestart'\n(Did you mean restart?)\n\nUsage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has\n                      pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "help command for an unknown name at stderr width 40",
+			"argv": [
+				"help",
+				"bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": 40,
+			"stdout": "",
+			"stderr": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting\nmany chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "help command for an unknown name at stderr width 120",
+			"argv": [
+				"help",
+				"bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": 120,
+			"stdout": "",
+			"stderr": "Usage: dg daemon [options] [command]\n\nLoopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  serve               Run the daemon in the foreground; dg starts this for you\n  status              report the live daemon's status, or that none is running\n  start [options]     start the daemon in the background, or report the live one\n  stop [options]      stop the daemon and its jobs\n  restart [options]   stop the daemon, then start it again\n  autostart           start the daemon at login through the service manager\n  job                 run and manage the jobs the daemon runs\n  origin              inspect or forget the extension origin the daemon has pinned\n  sessions            inspect or clear chat sessions on the running daemon\n  completion <shell>  print the bash, zsh or fish completion script for dg\n  help [command]      display help for command\n",
+			"exit": 1
+		}
+	]
+}

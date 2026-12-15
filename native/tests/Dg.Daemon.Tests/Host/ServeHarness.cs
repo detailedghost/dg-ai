@@ -47,11 +47,20 @@ public sealed class ServeHarness : IAsyncLifetime
             ["DG_DAEMON_NATIVE"] = native,
         };
 
-    public static ICommand ServeCommand(IReadOnlyDictionary<string, string?> env) =>
-        Array.Find(
-            DaemonCommands.Create(env, new OutputWriter(Stream.Null), FakeCoreRunner.Stamping(env)),
-            static command => command.Name == "daemon serve"
-        ) ?? throw new InvalidOperationException("DaemonCommands.Create registered no `daemon serve` command");
+    public static ICommand ServeCommand(IReadOnlyDictionary<string, string?> env, Stream? error = null) =>
+        new BareServe(
+            Array.Find(
+                DaemonCommands.Create(env, new OutputWriter(Stream.Null), new OutputWriter(error ?? Stream.Null), FakeCoreRunner.Stamping(env)),
+                static command => command.Name == "daemon"
+            ) ?? throw new InvalidOperationException("DaemonCommands.Create registered no `daemon` command")
+        );
+
+    private sealed class BareServe(ICommand daemon) : ICommand
+    {
+        public string Name => "daemon serve";
+
+        public ValueTask<int> RunAsync(ReadOnlyMemory<string> args, CancellationToken ct) => daemon.RunAsync(new[] { "serve" }, ct);
+    }
 
     public async ValueTask InitializeAsync()
     {

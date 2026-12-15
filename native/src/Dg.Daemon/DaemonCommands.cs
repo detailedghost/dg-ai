@@ -1,28 +1,46 @@
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
-using Dg.Daemon.Serve;
+using Dg.Daemon.Commands;
+using Dg.Daemon.Commands.Cli;
 
 namespace Dg.Daemon;
 
 public static class DaemonCommands
 {
-    public static ICommand[] Create(IReadOnlyDictionary<string, string?> env, OutputWriter error, ICoreRunner runner)
+    public static ICommand[] Create(
+        IReadOnlyDictionary<string, string?> env,
+        OutputWriter output,
+        OutputWriter error,
+        ICoreRunner runner,
+        string? buildVersion = null
+    )
     {
         ArgumentNullException.ThrowIfNull(env);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(runner);
-        return [new DaemonServeCommand(env, error, runner)];
+        var program = new Lazy<DaemonProgram>(() =>
+            new DaemonProgram(
+                DaemonCommandTree.Load,
+                new Dictionary<string, IVerbHandler>(StringComparer.Ordinal) { ["serve"] = new ServeVerb(env, error, runner) },
+                env,
+                null,
+                output,
+                error,
+                buildVersion
+            )
+        );
+        return [new DaemonWordCommand("daemon", null, program), new DaemonWordCommand("job", "job", program), new DaemonWordCommand("autostart", "autostart", program)];
     }
 }
 
-internal sealed class DaemonServeCommand(IReadOnlyDictionary<string, string?> env, OutputWriter error, ICoreRunner runner)
-    : ICommand
+internal sealed class DaemonWordCommand(string name, string? prefix, Lazy<DaemonProgram> program) : ICommand
 {
-    public string Name => "daemon serve";
+    public string Name => name;
 
     public async ValueTask<int> RunAsync(ReadOnlyMemory<string> args, CancellationToken ct)
     {
-        if (!env.TryGetValue("DG_DAEMON_NATIVE", out var flag) || flag != "1")
-            return ExitCodes.NotNative;
-        return await DaemonServe.RunAsync(new ServeOptions(env, error) { CoreRunner = runner }, ct).ConfigureAwait(false);
+        string[] argv = prefix is null ? args.ToArray() : [prefix, .. args.Span];
+        return await program.Value.RunAsync(argv, ct).ConfigureAwait(false);
     }
 }

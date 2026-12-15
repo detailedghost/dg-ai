@@ -16,6 +16,7 @@
 		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
 		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
 		"pkg/dg-daemon/__tests__/native/cli-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/daemon-help-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/overwatch-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/relay-native-replay.spec.ts",
 		"pkg/dg-daemon/__tests__/native/ws-native-replay.spec.ts",

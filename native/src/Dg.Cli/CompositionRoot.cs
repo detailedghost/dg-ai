@@ -28,7 +28,7 @@ internal static class CompositionRoot
             new VersionCommand(version, OutputWriter.Out),
             .. ConfigCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
             .. PluginCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
-            .. DaemonCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Err, new CoreLauncher(CoreLauncher.DefaultPath())),
+            .. DaemonCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err, new CoreLauncher(CoreLauncher.DefaultPath()), version),
             new PhoneListenCommand(version),
         ];
     }
