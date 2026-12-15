@@ -53,6 +53,19 @@ slices:
       - 2
     files:
       - "pkg/skills-cli/src/clockout/**"
+      - "pkg/skills-cli/__tests__/clockout-*.spec.ts"
+      - "pkg/skills-cli/__tests__/clockout-fixtures.ts"
+    agents:
+      primary: "dg:js"
+      complexity: "high"
+      qa:
+        - "dg:qa-code"
+  - id: 4
+    name: "unrestricted-run"
+    depends_on:
+      - 3
+    files:
+      - "pkg/skills-cli/src/clockout/**"
       - "pkg/skills-cli/src/commands/clockout.ts"
       - "pkg/skills-cli/src/completion/tree.json"
       - "pkg/skills-cli/__tests__/clockout-*.spec.ts"
@@ -60,13 +73,14 @@ slices:
       - "pkg/skills-cli/__tests__/completion.spec.ts"
     agents:
       primary: "dg:js"
-      complexity: "high"
+      complexity: "medium"
       qa:
         - "dg:qa-code"
-  - id: 4
+        - "dg:security"
+  - id: 5
     name: "pto-skill-docs"
     depends_on:
-      - 3
+      - 4
     files:
       - "plugins/dg/skills/clockout/**"
       - "plugins/dg/skills/README.md"
