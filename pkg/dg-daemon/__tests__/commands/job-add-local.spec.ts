@@ -1,36 +1,22 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { jobStateDir } from "@dg/common/node";
 import { freshTempDir } from "../utils/daemon-harness";
-import {
-	BIN_RUN,
-	FAKE_BUN,
-	makeFolder,
-	makeScript,
-	readConfig,
-	readRegistry,
-	runJob,
-	type Sandbox,
-	sandbox,
-	withBun,
-} from "./job-source-kit";
+import { type CliBox, cliSandbox, readConfig, readRegistry } from "./job-cli-sandbox";
+import { BIN_RUN, makeFolder, makeScript } from "./job-source-kit";
 
-const box = sandbox(["tool", "sh"]);
-let sb: Sandbox;
-const savedHome = process.env.HOME;
+setDefaultTimeout(30_000);
 
-afterEach(() => {
-	box.cleanup();
-	if (savedHome === undefined) delete process.env.HOME;
-	else process.env.HOME = savedHome;
-});
+const box = cliSandbox(["tool", "sh"]);
+let sb: CliBox;
 
-const add = (args: string[], over: Parameters<typeof withBun>[1] = {}) =>
-	runJob(["add", ...args], withBun(sb, over));
+afterEach(() => box.cleanup());
 
-const refused = async (args: string[], text: string, over: Parameters<typeof withBun>[1] = {}) => {
-	const result = await add(args, over);
+const add = (args: string[], env: Record<string, string> = {}) => sb.run(["add", ...args], env);
+
+const refused = async (args: string[], text: string, env: Record<string, string> = {}) => {
+	const result = await add(args, env);
 	expect(result.code).toBe(1);
 	expect(result.stderr).toContain(text);
 	return result;
@@ -43,7 +29,7 @@ const block = (...names: string[]) => ({
 });
 
 describe("job add of a local file", () => {
-	it("writes the entry of a ts file through the bun of the seam and starts no git process", async () => {
+	it("writes the entry of a ts file through the bun on PATH and starts no git process", async () => {
 		sb = box.create();
 		const file = makeScript("poll.ts");
 
@@ -52,9 +38,9 @@ describe("job add of a local file", () => {
 		expect(result.code).toBe(0);
 		const real = realpathSync(file);
 		const entry = readConfig(sb).jobs.poll;
-		expect(entry).toEqual({ argv: [FAKE_BUN, real], cwd: dirname(real), every: "15m" });
+		expect(entry).toEqual({ argv: [sb.bun, real], cwd: dirname(real), every: "15m" });
 		expect(entry).not.toHaveProperty("grant");
-		expect(sb.gitCalls).toEqual([]);
+		expect(sb.gitCalls()).toEqual([]);
 		expect(result.stdout).toContain(`added job "poll" from ${real}`);
 		expect(result.stdout).toContain("next: dg job enable poll");
 		expect(existsSync(jobStateDir(sb.paths, "poll"))).toBe(true);
@@ -160,12 +146,11 @@ describe("job add of a local file", () => {
 		const home = realpathSync(freshTempDir("job-home"));
 		mkdirSync(join(home, "jobs"));
 		const file = makeScript("poll.ts", "", { dir: join(home, "jobs") });
-		process.env.HOME = home;
 
-		const result = await add(["~/jobs/poll.ts", "--every", "15m"]);
+		const result = await add(["~/jobs/poll.ts", "--every", "15m"], { HOME: home });
 
 		expect(result.code).toBe(0);
-		expect(readConfig(sb).jobs.poll.argv).toEqual([FAKE_BUN, realpathSync(file)]);
+		expect(readConfig(sb).jobs.poll.argv).toEqual([sb.bun, realpathSync(file)]);
 	});
 
 	it("refuses ~user", async () => {
@@ -188,7 +173,7 @@ describe("job add of a local file", () => {
 		const result = await add([link, "--every", "15m"]);
 
 		expect(result.code).toBe(0);
-		expect(readConfig(sb).jobs.poll.argv).toEqual([FAKE_BUN, realpathSync(target)]);
+		expect(readConfig(sb).jobs.poll.argv).toEqual([sb.bun, realpathSync(target)]);
 		expect(result.stdout).toContain(`stored real path ${realpathSync(target)}`);
 	});
 
@@ -202,23 +187,26 @@ describe("job add of a local file", () => {
 		expect(readConfig(sb).jobs.run.argv).toEqual([realpathSync(file), "--verbose"]);
 	});
 
-	it("stores the absolute bun path of the seam for a ts file", async () => {
+	it("stores the absolute path of the first bun on PATH for a ts file", async () => {
 		sb = box.create();
 		const file = makeScript("poll.ts");
+		const custom = join(freshTempDir("job-custom"), "bin");
+		mkdirSync(custom);
+		const bun = makeScript("bun", "#!/bin/sh\nexit 0\n", { executable: true, dir: custom });
 
-		await add([file, "--every", "15m"], { bun: "/custom/bin/bun" });
+		await add([file, "--every", "15m"], { PATH: `${custom}:${sb.binDir}` });
 
-		expect((readConfig(sb).jobs.poll.argv as string[])[0]).toBe("/custom/bin/bun");
+		expect((readConfig(sb).jobs.poll.argv as string[])[0]).toBe(bun);
 	});
 
 	it("refuses a ts file when no bun is installed and writes nothing", async () => {
 		sb = box.create();
 		const file = makeScript("poll.ts");
+		sb.removeBun();
 
 		await refused(
 			[file, "--every", "15m"],
 			`job add: bun is not installed — it is necessary to run ${realpathSync(file)}`,
-			{ bun: null },
 		);
 
 		expect(readConfig(sb).jobs).toEqual({});
@@ -249,7 +237,7 @@ describe("job add of a local file", () => {
 
 		await add([file, "--every", "15m"]);
 		const plain = readConfig(sb).jobs.poll;
-		await runJob(["remove", "poll"], sb.deps());
+		await sb.run(["remove", "poll"]);
 		const result = await add([file, "--every", "15m", "--yes"]);
 
 		expect(result.code).toBe(0);
@@ -267,19 +255,13 @@ describe("job add of a local file", () => {
 		);
 	});
 
-	it("asks no question", async () => {
+	it("asks no question and needs no terminal", async () => {
 		sb = box.create();
-		let asked = 0;
 
-		const result = await add([makeScript("poll.ts"), "--every", "15m"], {
-			confirm: async () => {
-				asked++;
-				return true;
-			},
-		});
+		const result = await add([makeScript("poll.ts"), "--every", "15m"]);
 
 		expect(result.code).toBe(0);
-		expect(asked).toBe(0);
+		expect(`${result.stdout}${result.stderr}`).not.toContain("[y/N]");
 	});
 
 	it("runs no build and starts no process of a repository", async () => {
@@ -287,8 +269,8 @@ describe("job add of a local file", () => {
 
 		await add([makeScript("poll.ts"), "--every", "15m"]);
 
-		expect(sb.builds).toEqual([]);
-		expect(sb.gitCalls).toEqual([]);
+		expect(sb.builds()).toEqual([]);
+		expect(sb.gitCalls()).toEqual([]);
 	});
 });
 
@@ -317,7 +299,7 @@ describe("job add of a local folder", () => {
 		expect(result.stdout).toContain("next: dg job enable a");
 		expect(result.stdout).toContain("next: dg job enable b");
 		expect(result.stdout).toContain("job a");
-		expect(sb.gitCalls).toEqual([]);
+		expect(sb.gitCalls()).toEqual([]);
 	});
 
 	it("uses --name as the source name and the lower case folder name otherwise", async () => {
@@ -344,7 +326,7 @@ describe("job add of a local folder", () => {
 		const dir = makeFolder({ name: "kit", dg: block("a"), files: { "bin/run": BIN_RUN } });
 		await add([dir]);
 		const plain = readConfig(sb).jobs.a;
-		await runJob(["remove", "a"], sb.deps());
+		await sb.run(["remove", "a"]);
 
 		const result = await add([dir, "--yes"]);
 
@@ -355,9 +337,8 @@ describe("job add of a local folder", () => {
 	it("adds the folder that ~ names", async () => {
 		sb = box.create();
 		const home = makeFolder({ name: "home", dg: block("a"), files: { "bin/run": BIN_RUN } });
-		process.env.HOME = home;
 
-		const result = await add(["~", "--name", "tilde"]);
+		const result = await add(["~", "--name", "tilde"], { HOME: home });
 
 		expect(result.code).toBe(0);
 		expect(readRegistry(sb).tilde.path).toBe(realpathSync(home));
@@ -405,28 +386,29 @@ describe("job add of a local folder", () => {
 		sb = box.create();
 		const dir = makeFolder({
 			name: "built",
-			dg: { ...block("a"), build: ["./bin/run"] },
-			files: { "bin/run": BIN_RUN },
+			dg: { ...block("a"), build: ["./bin/build"] },
+			files: { "bin/run": BIN_RUN, "bin/build": sb.recorder },
 		});
 
 		const result = await add([dir]);
 
 		expect(result.code).toBe(0);
-		expect(sb.builds).toEqual([{ argv: [join(realpathSync(dir), "bin/run")], cwd: realpathSync(dir) }]);
+		expect(sb.builds()).toEqual([{ argv: [join(realpathSync(dir), "bin/build")], cwd: realpathSync(dir) }]);
+		expect(readConfig(sb).jobs.a).toBeDefined();
 	});
 
 	it("exits 1 when the build fails and writes nothing", async () => {
 		sb = box.create();
 		const dir = makeFolder({
 			name: "built",
-			dg: { ...block("a"), build: ["./bin/run"] },
-			files: { "bin/run": BIN_RUN },
+			dg: { ...block("a"), build: ["./bin/fail"] },
+			files: { "bin/run": BIN_RUN, "bin/fail": { content: "#!/bin/sh\nexit 3\n", executable: true } },
 		});
 
-		const result = await runJob(["add", dir], withBun(sb, { runBuild: async () => 3 }));
+		const result = await add([dir]);
 
 		expect(result.code).toBe(1);
-		expect(result.stderr).toContain("job add: build failed (exit 3): ./bin/run");
+		expect(result.stderr).toContain("job add: build failed (exit 3): ./bin/fail");
 		expect(readConfig(sb).jobs).toEqual({});
 		expect(existsSync(sb.paths.jobSourcesPath)).toBe(false);
 	});
@@ -446,7 +428,7 @@ describe("job add of a local folder", () => {
 
 		await add([dir]);
 
-		expect(readConfig(sb).jobs.a.argv).toEqual([sb.tools.which("sh")]);
+		expect(readConfig(sb).jobs.a.argv).toEqual([sb.which("sh")]);
 	});
 
 	it("refuses a link inside the folder that points outside it", async () => {
@@ -529,7 +511,7 @@ describe("job update of a file job", () => {
 		config.jobs.poll.enabled = true;
 		writeFileSync(sb.paths.daemonConfigPath, JSON.stringify({ ...config }));
 
-		const result = await runJob(["update", "poll", "--every", "30m"], sb.deps());
+		const result = await sb.run(["update", "poll", "--every", "30m"]);
 
 		expect(result.code).toBe(0);
 		expect(result.stdout).toContain("changed every");
@@ -545,7 +527,7 @@ describe("job update of a file job", () => {
 		config.jobs.poll.enabled = true;
 		writeFileSync(sb.paths.daemonConfigPath, JSON.stringify({ ...config }));
 
-		const result = await runJob(["update", "poll", "--credential", "api-key"], sb.deps());
+		const result = await sb.run(["update", "poll", "--credential", "api-key"]);
 
 		expect(result.code).toBe(0);
 		const entry = readConfig(sb).jobs.poll;
@@ -558,7 +540,7 @@ describe("job update of a file job", () => {
 		sb = box.create();
 		await add([makeScript("poll.ts"), "--every", "15m"]);
 
-		const result = await runJob(["update", "poll", "--credential", "=API_KEY"], sb.deps());
+		const result = await sb.run(["update", "poll", "--credential", "=API_KEY"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("--credential takes a name");

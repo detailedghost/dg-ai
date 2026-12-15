@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { format } from "node:util";
@@ -114,7 +114,7 @@ export type HomeSeed = {
 	ownerToken?: string;
 	pinnedOrigin?: string;
 	program?: boolean;
-	files?: Array<{ path: string; text?: string; base64?: string; mode?: string }>;
+	files?: Array<{ path: string; text?: string; base64?: string; mode?: string; link?: string }>;
 	config?: Record<string, unknown>;
 	logs?: Record<string, string>;
 };
@@ -222,6 +222,10 @@ export function seedFixtureHome(home: FixtureHome, seed: HomeSeed, port: number,
 	for (const file of seed.files ?? []) {
 		const path = home.expand(file.path);
 		mkdirSync(dirname(path), { recursive: true });
+		if (file.link !== undefined) {
+			symlinkSync(home.expand(file.link), path);
+			continue;
+		}
 		writeFileSync(path, file.base64 !== undefined ? Buffer.from(file.base64, "base64") : home.expand(file.text ?? ""));
 		if (file.mode !== undefined) chmodSync(path, Number.parseInt(file.mode, 8));
 	}
@@ -752,6 +756,219 @@ function commandCases(): unknown[] {
 
 const render = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
 
+/** The fixed git identity, dates and config of every repository a source row builds; the C# GitRepo uses the same values. */
+const GIT_FIXED: Record<string, string> = {
+	GIT_AUTHOR_NAME: "bot",
+	GIT_AUTHOR_EMAIL: "bot@example.invalid",
+	GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z",
+	GIT_COMMITTER_NAME: "bot",
+	GIT_COMMITTER_EMAIL: "bot@example.invalid",
+	GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
+	GIT_CONFIG_GLOBAL: "/dev/null",
+	GIT_CONFIG_NOSYSTEM: "1",
+};
+const MIN_GIT = [2, 38];
+const RUN_SCRIPT: Record<string, string> = { "bin/run": "#!/bin/sh\nexec sleep 600\n" };
+const BOT = { jobs: { bot: { argv: ["./bin/run"], continuous: true } } };
+const BUILD_FILES = { ...RUN_SCRIPT, "build.sh": "#!/bin/sh\nexit 7\n" };
+const SOURCE_CONFIG = { jobsVersion: 2, jobs: {} };
+const CREDENTIAL_CONFIG = {
+	jobsVersion: 2,
+	jobs: { bot: { continuous: true, argv: ["/bin/sleep", "600"], cwd: "$HOME", credentials: ["token"], grant: "bot" } },
+};
+const RUN_FILE = "#!/bin/sh\nexit 0\n";
+
+type RepoCommit = { dg?: unknown; files?: Record<string, string>; tag?: string; symlink?: boolean };
+type SourceCase = {
+	name: string;
+	file: string;
+	argv: string[];
+	home: HomeSeed;
+	repos?: Record<string, { commits: RepoCommit[] }>;
+	before?: string[][];
+	changes?: Array<{ path: string; text: string }>;
+	terminal?: boolean;
+	answers?: string[];
+};
+type SourceRow = Omit<SourceCase, "file"> & { gitEnv?: Record<string, string>; expect: Expect };
+
+const oneCommit = (dg: unknown, files?: Record<string, string>): { commits: RepoCommit[] } => ({ commits: [{ dg, ...(files ? { files } : {}) }] });
+const gitAdd = (url: string, ...extra: string[]): string[] => ["job", "add", "--yes", "--name", "src", ...extra, url];
+const gitRow = (file: string, name: string, argv: string[], extra: Partial<SourceCase> = {}): SourceCase => ({
+	name: `job-source-${name}`,
+	file: `job-source-${file}.json`,
+	argv,
+	home: { config: SOURCE_CONFIG },
+	...extra,
+});
+const folderFiles = (packageJson: string, root = "$HOME/tool") => [
+	{ path: `${root}/package.json`, text: packageJson },
+	{ path: `${root}/bin/run`, text: RUN_FILE, mode: "755" },
+];
+const FOLDER_BLOCK = JSON.stringify({ name: "t", dg: BOT });
+
+const SOURCE_CASES: SourceCase[] = [
+	gitRow("add-git", "add-git-yes", gitAdd("$REPO_A"), { repos: { A: oneCommit(BOT) } }),
+	gitRow("add-git", "add-git-ref-tag", gitAdd("$REPO_A@v1"), { repos: { A: { commits: [{ dg: BOT, tag: "v1" }, { dg: BOT }] } } }),
+	gitRow("add-git", "add-git-no-terminal", ["job", "add", "--name", "src", "$REPO_A"], { repos: { A: oneCommit(BOT) } }),
+	gitRow("add-git", "add-git-declined", ["job", "add", "--name", "src", "$REPO_A"], { repos: { A: oneCommit(BOT) }, terminal: true, answers: ["n"] }),
+	gitRow("add-git", "add-git-password-refused", gitAdd("https://user:hunter2@host/o/r.git")),
+	gitRow("add-git", "add-git-percent-password-refused", gitAdd("https://user%3Ahunter2@host/o/r.git")),
+	gitRow("add-git", "add-git-ext-refused", ["job", "add", "--yes", "ext::sh -c id"]),
+	gitRow("add-git", "add-git-dash-url-refused", ["job", "add", "--yes", "--", "-oProxyCommand=x"]),
+	gitRow("add-git", "add-git-dash-ref-refused", gitAdd("$REPO_A@-bad"), { repos: { A: oneCommit(BOT) } }),
+	gitRow("add-git", "add-git-already-added", gitAdd("$REPO_A"), { repos: { A: oneCommit(BOT) }, before: [gitAdd("$REPO_A")] }),
+	gitRow("add-git", "add-git-no-block", gitAdd("$REPO_A"), { repos: { A: oneCommit({ jobs: {} }) } }),
+	gitRow("add-git", "add-git-bad-ref", gitAdd("$REPO_A@nope"), { repos: { A: oneCommit(BOT) } }),
+	gitRow("add-git", "add-git-build-failed", gitAdd("$REPO_A"), { repos: { A: oneCommit({ ...BOT, build: ["./build.sh"] }, BUILD_FILES) } }),
+	gitRow("add-git", "add-git-symlink-package", gitAdd("$REPO_A"), { repos: { A: { commits: [{ symlink: true }] } } }),
+	gitRow("add-git", "add-git-package-too-large", gitAdd("$REPO_A"), { repos: { A: oneCommit({ ...BOT, pad: "x".repeat(256 * 1024) }) } }),
+	gitRow("add-git", "add-git-clone-failed-stderr-with-password", gitAdd("file://user@localhost/nonexistent/r.git")),
+	gitRow("add-local", "add-local-file", ["job", "add", "--continuous", "$HOME/tool"], {
+		home: { config: SOURCE_CONFIG, files: [{ path: "$HOME/tool", text: RUN_FILE, mode: "755" }] },
+	}),
+	gitRow("add-local", "add-local-file-symlink", ["job", "add", "--continuous", "$HOME/link"], {
+		home: { config: SOURCE_CONFIG, files: [{ path: "$HOME/tool", text: RUN_FILE, mode: "755" }, { path: "$HOME/link", link: "$HOME/tool" }] },
+	}),
+	gitRow("add-local", "add-local-file-not-executable", ["job", "add", "--continuous", "$HOME/tool"], {
+		home: { config: SOURCE_CONFIG, files: [{ path: "$HOME/tool", text: RUN_FILE, mode: "644" }] },
+	}),
+	gitRow("add-local", "add-local-folder", ["job", "add", "$HOME/tool"], { home: { config: SOURCE_CONFIG, files: folderFiles(FOLDER_BLOCK) } }),
+	gitRow("add-local", "add-local-folder-no-block", ["job", "add", "$HOME/tool"], { home: { config: SOURCE_CONFIG, files: folderFiles('{"name":"t"}') } }),
+	gitRow("add-local", "add-local-folder-package-too-large", ["job", "add", "$HOME/tool"], {
+		home: { config: SOURCE_CONFIG, files: folderFiles(JSON.stringify({ name: "t", dg: BOT, pad: "x".repeat(256 * 1024) })) },
+	}),
+	gitRow("add-local", "add-local-missing", ["job", "add", "$HOME/missing"]),
+	gitRow("update", "update-git-up-to-date", ["job", "update", "bot"], { repos: { A: oneCommit(BOT) }, before: [gitAdd("$REPO_A")] }),
+	gitRow("update", "update-git-changed-no-terminal", ["job", "update", "bot"], { repos: { A: { commits: [{ dg: BOT }, { dg: BOT }] } }, before: [gitAdd("$REPO_A")] }),
+	gitRow("update", "update-git-changed-yes", ["job", "update", "--yes", "bot"], { repos: { A: { commits: [{ dg: BOT }, { dg: BOT }] } }, before: [gitAdd("$REPO_A")] }),
+	gitRow("update", "update-local-folder", ["job", "update", "bot"], {
+		home: { config: SOURCE_CONFIG, files: folderFiles(FOLDER_BLOCK) },
+		before: [["job", "add", "$HOME/tool"]],
+		changes: [{ path: "$HOME/tool/package.json", text: JSON.stringify({ name: "t", dg: { jobs: { bot: { argv: ["./bin/run"], every: "5m" } } } }) }],
+	}),
+	gitRow("setup", "enable-setup-missing-answer", ["job", "enable", "bot", "--setup", "$HOME/answers.json"], {
+		home: { config: CREDENTIAL_CONFIG, files: [{ path: "$HOME/answers.json", text: '{"version":1,"credentials":{"token":{}}}', mode: "600" }] },
+	}),
+	gitRow("setup", "enable-setup-not-private", ["job", "enable", "bot", "--setup", "$HOME/answers.json"], {
+		home: { config: CREDENTIAL_CONFIG, files: [{ path: "$HOME/answers.json", text: '{"version":1,"credentials":{"token":{"value":"v"}}}', mode: "644" }] },
+	}),
+	gitRow("url", "url-ipv6-host", ["job", "add", "--yes", "https://[::1]:8080/o/R.git"], { home: { config: SOURCE_CONFIG, files: [{ path: "$DATA/jobs/r", text: "" }] } }),
+	gitRow("url", "url-at-in-path", ["job", "add", "--yes", "https://host/a@b/r"], { home: { config: SOURCE_CONFIG, files: [{ path: "$DATA/jobs/a", text: "" }] } }),
+	gitRow("url", "url-uppercase-scheme", ["job", "add", "--yes", "HTTPS://host/o/Up.git"], { home: { config: SOURCE_CONFIG, files: [{ path: "$DATA/jobs/up", text: "" }] } }),
+	gitRow("url", "url-drive-path", ["job", "add", "--continuous", "C:\\tools\\tool.ts"]),
+	gitRow("url", "url-percent-encoded-user", gitAdd("https://us%3Aer@host/o/r.git")),
+];
+
+function gitIn(cwd: string, args: string[]): string {
+	const result = Bun.spawnSync(["git", ...args], { cwd, env: { PATH: process.env.PATH ?? "", ...GIT_FIXED }, stdout: "pipe", stderr: "pipe" });
+	if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
+	return result.stdout.toString().trim();
+}
+
+function assertGitVersion(): void {
+	const [major = 0, minor = 0] = (gitIn(process.cwd(), ["--version"]).match(/(\d+)\.(\d+)/)?.slice(1) ?? []).map(Number);
+	if (major < (MIN_GIT[0] as number) || (major === MIN_GIT[0] && minor < (MIN_GIT[1] as number))) {
+		throw new Error(`daemon-commands-fixtures: the job source rows need git ${MIN_GIT.join(".")} or newer`);
+	}
+}
+
+/** Commits as the C# GitRepo.Commit does: the files at mode 755, package.json with the dg block, then a .stamp with the commit index. */
+function commitRepo(dir: string, commit: RepoCommit, index: number): void {
+	if (commit.symlink) {
+		writeFileSync(join(dir, "real.json"), `{"dg":${JSON.stringify(BOT)}}`);
+		symlinkSync("real.json", join(dir, "package.json"));
+	} else {
+		for (const [path, text] of Object.entries(commit.files ?? RUN_SCRIPT)) {
+			const target = join(dir, path);
+			mkdirSync(dirname(target), { recursive: true });
+			writeFileSync(target, text);
+			chmodSync(target, 0o755);
+		}
+		writeFileSync(join(dir, "package.json"), `{"name":"fixture","dg":${JSON.stringify(commit.dg)}}`);
+		writeFileSync(join(dir, ".stamp"), String(index));
+	}
+	gitIn(dir, ["add", "-A"]);
+	gitIn(dir, ["commit", "-m", "fixture"]);
+	if (commit.tag !== undefined) gitIn(dir, ["tag", "-a", commit.tag, "-m", commit.tag]);
+}
+
+async function runSourceVerb(item: SourceCase, argv: string[], home: FixtureHome, port: number, preload: string, answers: string): Promise<{ stdout: string; stderr: string; exit: number }> {
+	const proc = Bun.spawn([process.execPath, ...(item.terminal ? ["--preload", preload] : []), ENTRY, ...argv], {
+		cwd: home.env.HOME,
+		env: {
+			PATH: process.env.PATH ?? "",
+			...home.env,
+			GIT_CONFIG_GLOBAL: "/dev/null",
+			GIT_CONFIG_NOSYSTEM: "1",
+			TZ: "UTC",
+			DG_PORT: String(port),
+			DG_AUTOSTART: "0",
+			DG_KEY_SOURCE: "file",
+			DG_PATH_FENCE: home.root,
+		},
+		stdin: new Response(answers).body,
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+	return { stdout, stderr, exit };
+}
+
+/** Records one job source row by spawning the Bun entry; repositories, shas and trees become $REPO_, $SHA_, $SHA12_ and $TREE_ tokens. */
+async function recordSource(item: SourceCase): Promise<SourceRow> {
+	const port = closedPort();
+	const home = createFixtureHome(port);
+	try {
+		seedFixtureHome(home, item.home, port);
+		const preload = join(home.root, "tty-preload.ts");
+		writeFileSync(preload, "process.stdin.isTTY = true;\nprocess.stdout.isTTY = true;\n");
+		const repos = Object.entries(item.repos ?? {}).map(([name, spec]) => {
+			const dir = join(home.root, `repo-${name}`);
+			mkdirSync(dir, { recursive: true });
+			gitIn(dir, ["init", "-b", "main"]);
+			commitRepo(dir, spec.commits[0] as RepoCommit, 0);
+			return { name, dir, spec };
+		});
+		const expandRepos = (text: string): string =>
+			repos.reduce((out, repo) => out.split(`$REPO_${repo.name}`).join(`file://${repo.dir}`), text);
+		const argvOf = (words: string[]): string[] => words.map((word) => home.expand(expandRepos(word)));
+		for (const step of item.before ?? []) await runSourceVerb({ ...item, terminal: false }, argvOf(step), home, port, preload, "");
+		for (const repo of repos) repo.spec.commits.slice(1).forEach((commit, at) => commitRepo(repo.dir, commit, at + 1));
+		for (const change of item.changes ?? []) writeFileSync(home.expand(change.path), home.expand(change.text));
+		const result = await runSourceVerb(item, argvOf(item.argv), home, port, preload, (item.answers ?? []).map((answer) => `${answer}\n`).join(""));
+		const heads = repos.map((repo) => ({ ...repo, sha: gitIn(repo.dir, ["rev-parse", "HEAD"]), tree: gitIn(repo.dir, ["rev-parse", "HEAD^{tree}"]) }));
+		const tokenize = (text: string): string =>
+			home.tokenize(
+				heads.reduce(
+					(out, repo) =>
+						out
+							.split(`file://${repo.dir}`)
+							.join(`$REPO_${repo.name}`)
+							.split(repo.sha)
+							.join(`$SHA_${repo.name}`)
+							.split(repo.sha.slice(0, 12))
+							.join(`$SHA12_${repo.name}`)
+							.split(repo.tree)
+							.join(`$TREE_${repo.name}`),
+					text,
+				),
+			);
+		const files: NonNullable<Expect["files"]> = {};
+		for (const path of [home.paths.daemonConfigPath, home.paths.jobSourcesPath]) {
+			files[home.tokenize(path)] = existsSync(path) ? { text: tokenize(readFileSync(path, "utf8")) } : { absent: true };
+		}
+		const { file: _file, ...row } = item;
+		return {
+			...row,
+			...(item.repos ? { gitEnv: GIT_FIXED } : {}),
+			expect: { stdout: tokenize(result.stdout), stderr: tokenize(result.stderr), exit: result.exit, files },
+		};
+	} finally {
+		home.dispose();
+	}
+}
+
 function renderCases(cases: unknown[]): string {
 	return `{"cases":[\n${cases.map((item) => JSON.stringify(item)).join(",\n")}\n]}\n`;
 }
@@ -781,6 +998,8 @@ export async function runCommandsFixtures(options: CommandsFixtureOptions): Prom
 	const grouped: Record<string, Recorded[]> = {};
 	for (const item of CASES) (grouped[item.file] ??= []).push(await recordInProcess(item));
 	for (const item of JOB_CASES) (grouped[item.file] ??= []).push(await recordJob(item));
+	assertGitVersion();
+	for (const item of SOURCE_CASES) (grouped[item.file] ??= []).push(await recordSource(item) as unknown as Recorded);
 	grouped["completion-scripts.json"] = [];
 	for (const shell of COMPLETION_SHELLS) grouped["completion-scripts.json"].push(await recordCompletion(shell));
 	const names = Object.values(grouped).flatMap((rows) => rows.map((row) => row.name));

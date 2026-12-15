@@ -81,6 +81,18 @@ internal static class CommandFixtures
 
     public static bool IsJob(string name) => name.StartsWith("job-", StringComparison.Ordinal);
 
+    public static bool IsSource(string name) => name.StartsWith("job-source-", StringComparison.Ordinal);
+
+    public static TheoryData<string> SourceNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var item in All().Where(item => IsSource(item.Name)))
+            data.Add(item.Name);
+        if (data.Count == 0)
+            data.Add("no job source fixture on disk");
+        return data;
+    }
+
     public static string Folder => RepoPaths.Combine("pkg", "common", "fixtures", "daemon", "commands");
 
     public static IReadOnlyList<CommandCase> All() =>
@@ -107,7 +119,7 @@ internal static class CommandFixtures
     public static TheoryData<string> JobNames()
     {
         var data = new TheoryData<string>();
-        foreach (var item in All().Where(item => IsJob(item.Name)))
+        foreach (var item in All().Where(item => IsJob(item.Name) && !IsSource(item.Name)))
             data.Add(item.Name);
         if (data.Count == 0)
             data.Add("no job fixture on disk");

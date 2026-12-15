@@ -246,4 +246,42 @@ public sealed class ServiceApiRefreshReplayTests : IDisposable
             Assert.DoesNotContain("s3cret", SessionRig.Text(answer), StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public async Task Refresh_SourceRecordWhoseSetupDoneAnUpdateCleared_Answers409UntilJobSetupMarksTheJob()
+    {
+        var row = JobFixtures.Row("refresh", "fetches-the-value");
+        using var rig = new CredentialsCliRig(path: InstallAws(row.At("aws")));
+        rig.Set("a/x", "fixture-value-a-x-31f9", new JsonObject());
+        rig.Call("grant", new JsonObject { ["prefix"] = "a" });
+        var token = File.ReadAllText(System.IO.Path.Combine(rig.GrantsDir, "a.token")).Trim();
+        var sources = rig.Credentials.Home.Paths.JobSourcesPath;
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(sources)!);
+        var marked = JsonNode.Parse(row.Text("sources"))!.AsObject();
+        var record = marked["a"]!.AsObject();
+        var was = JobFixtures.Parse("""{"x":{"source":{"type":"aws-secretsmanager","secretId":"prod/old","region":"eu-west-1"}}}""");
+        var now = JobFixtures.Parse(record["credentials"]!.ToJsonString());
+        var reset = Dg.Daemon.Commands.Job.SourceUpdates.ResetSetupOnSourceChange(was, ["svc"], now, [new Dg.Daemon.Jobs.DeclaredJob("svc", JobFixtures.Parse("""{"credentials":["x"]}"""))]);
+        var cleared = JsonNode.Parse(row.Text("sources"))!.AsObject();
+        cleared["a"]!.AsObject()["setupDone"] = new JsonArray([.. reset.SetupDone!.Value.Select(name => (JsonNode)JsonValue.Create(name)!)]);
+        rig.Rig.JobsConfig = JsJson.Parse(Encoding.UTF8.GetBytes("{\"jobs\":{\"svc\":" + JobFixtures.Compact(row.At("entry")) + "}}"));
+        var headers = new Dictionary<string, string>
+        {
+            ["Content-Type"] = "application/json",
+            ["X-Dg-Grant-Prefix"] = "a",
+            ["X-Dg-Grant-Token"] = token,
+        };
+        const string body = """{"operation":"refresh","name":"a/x","job":"svc"}""";
+
+        File.WriteAllText(sources, cleared.ToJsonString());
+        var refused = await rig.RequestWhenReadyAsync("POST", "/service-api/v1/credentials", body, headers, TimeSpan.FromSeconds(20));
+        File.WriteAllText(sources, marked.ToJsonString());
+        var refreshed = await rig.RequestWhenReadyAsync("POST", "/service-api/v1/credentials", body, headers, TimeSpan.FromSeconds(20));
+
+        Assert.Equal(["svc"], reset.Reset.ToArray());
+        Assert.Equal(409, refused.Status);
+        Assert.Equal("credential \"a/x\" has no source — run dg job setup svc", SessionRig.Parse(refused).GetProperty("error").GetString());
+        Assert.Equal(200, refreshed.Status);
+        Assert.True(SessionRig.Parse(refreshed).GetProperty("ok").GetBoolean());
+    }
 }

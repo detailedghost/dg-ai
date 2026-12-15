@@ -51,12 +51,12 @@ public sealed class JobVerbBranchTests
     }
 
     [Fact]
-    public void EnableNative_EntryThatListsCredentials_LeavesTheVerbToDgCore()
+    public void EnableNative_EntryThatListsCredentials_RunsTheWizardNatively()
     {
         using var rig = new LifecycleRig();
         SeedConfig(rig, """ "x":{"continuous":true,"argv":["/bin/sleep","1"],"cwd":"/","credentials":["token"],"grant":"x"} """);
 
-        Assert.False(JobStateVerbs.EnableNative(HostOf(rig), Parsed(["job", "enable"], ["x"], ["job", "enable", "x"])));
+        Assert.True(JobStateVerbs.EnableNative(HostOf(rig), Parsed(["job", "enable"], ["x"], ["job", "enable", "x"])));
     }
 
     [Fact]

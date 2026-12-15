@@ -97,31 +97,6 @@ public static class JobSourceRecords
         }
         JobSources.WriteSource(paths, found.Source, null);
         if (found.Record is GitSourceRecord)
-            RemoveInside(paths.JobsDir, JobNames.JobSourceDir(paths.JobsDir, found.Source));
-    }
-
-    private static void RemoveInside(string root, string dir)
-    {
-        var target = Path.GetFullPath(dir);
-        var parent = Path.GetDirectoryName(target);
-        if (!JobPaths.InsideRoot(root, target) || parent is null || !RealInside(root, parent))
-            throw new InvalidOperationException($"refused to delete {dir}: it is not inside {root}");
-        if (Directory.Exists(target))
-            Directory.Delete(target, recursive: true);
-        else if (File.Exists(target))
-            File.Delete(target);
-    }
-
-    private static bool RealInside(string root, string parent)
-    {
-        var realRoot = RealPathOf(root);
-        var realParent = RealPathOf(parent);
-        return realParent == realRoot || JobPaths.InsideRoot(realRoot, realParent);
-    }
-
-    private static string RealPathOf(string path)
-    {
-        var info = new DirectoryInfo(path);
-        return info.LinkTarget is not null ? info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? info.FullName : info.FullName;
+            Job.SourceRollback.RemoveInside(paths.JobsDir, JobNames.JobSourceDir(paths.JobsDir, found.Source));
     }
 }

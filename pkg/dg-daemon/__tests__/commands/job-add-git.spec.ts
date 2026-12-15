@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { CHAT_PROTOCOL_VERSION } from "@dg/common";
 import { jobSourceDir, jobStateDir, writePidFileAtomic } from "@dg/common/node";
 import { servicePidFile } from "../../src/services/supervisor";
-import { ENTRY, freshTempDir, subprocessEnv, trackChild } from "../utils/daemon-harness";
+import { cliInvocation, freshTempDir, trackChild } from "../utils/daemon-harness";
 import { configPathOf } from "../utils/service-daemon";
 import {
 	homeTracker,
@@ -315,12 +315,8 @@ describe.each([
 		const paths = pathsOf(dgHome);
 		const clone = jobSourceDir(paths, "tools");
 		const before = read(configPathOf(dgHome));
-		const proc = trackChild(
-			Bun.spawn(
-				[process.execPath, ENTRY, "job", "add", fileUrl(repo), "--name", "tools", "--yes"],
-				{ env: subprocessEnv(dgHome, 0), stdout: "pipe", stderr: "pipe" },
-			),
-		);
+		const invocation = cliInvocation(dgHome, ["job", "add", fileUrl(repo), "--name", "tools", "--yes"]);
+		const proc = trackChild(Bun.spawn(invocation.argv, { env: invocation.env, stdout: "pipe", stderr: "pipe" }));
 		const pidFile = join(clone, "build.pid");
 		await waitUntil(() => existsSync(pidFile) && /^\d+$/.test(readFileSync(pidFile, "utf8")), 12000);
 		const buildPid = Number(readFileSync(pidFile, "utf8"));

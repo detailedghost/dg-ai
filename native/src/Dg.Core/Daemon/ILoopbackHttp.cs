@@ -25,4 +25,16 @@ public interface ILoopbackHttp
         method == "GET" && headers.Count == 0
             ? GetAsync(port, path, hostHeader, timeout, cancellationToken)
             : throw new NotSupportedException("this loopback client sends GET without extra headers only");
+
+    /// <summary>A request with a body; the caller owns the body bytes and may clear them after the call.</summary>
+    Task<LoopbackResponse> SendAsync(
+        int port,
+        string method,
+        string path,
+        string hostHeader,
+        IReadOnlyList<KeyValuePair<string, string>> headers,
+        ReadOnlyMemory<byte> body,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException("this loopback client sends no body");
 }

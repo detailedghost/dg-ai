@@ -6,16 +6,20 @@ using Dg.Daemon.Jobs;
 
 namespace Dg.Daemon.Commands;
 
-/// <summary>Port of addVerb of commands/jobs.ts; a positional file, folder or git source stays in dg-core.</summary>
+/// <summary>Port of addVerb of commands/jobs.ts with the positional file, folder or git source of job-source.ts and job-local.ts.</summary>
 public static class JobAddVerb
 {
     private const string Prefix = "job add";
 
+    private static readonly string[] SourceOptionKeys =
+        ["continuous", "schedule", "every", "timeout", "feed", "notify", "cwd", "env", "envFile", "stopTimeout", "credential"];
+
+    /// <summary>A source add needs no SQLite; the plain command form reads scheduled_jobs.</summary>
     public static bool Native(JobHost host, CliResult.Matched parsed)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(parsed);
-        return !HasPositionalSource(parsed) && host.StoreAvailable();
+        return HasPositionalSource(parsed) || host.StoreAvailable();
     }
 
     /// <summary>True when exactly one argument stands before the bare --, as positionalSource reads it.</summary>
@@ -32,6 +36,21 @@ public static class JobAddVerb
         ArgumentNullException.ThrowIfNull(parsed);
         var flags = EntryFlags.Of(parsed);
         var argv = parsed.Arguments;
+        if (HasPositionalSource(parsed))
+        {
+            var given = new Job.SourceArgument(
+                argv[0],
+                [.. argv.Skip(1)],
+                [.. SourceOptionKeys.Where(key => parsed.Options.TryGetValue(key, out var value) && value.Source == OptionValue.Cli)],
+                flags.Name,
+                flags.Yes
+            );
+            if (SourceUrls.Classify(given.Argument) == SourceKind.Path)
+                await Job.AddLocal.RunAsync(host, given, flags, ct).ConfigureAwait(false);
+            else
+                await Job.AddSource.RunAsync(host, given, ct).ConfigureAwait(false);
+            return;
+        }
         var name = flags.Name ?? throw Stop("--name is required");
         JobEntryFlags.AssertOneMode(flags, Prefix);
         if (!JobNames.IsJobName(name))

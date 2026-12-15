@@ -176,19 +176,19 @@ public sealed class DaemonCommandsTests
         Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
     }
 
-    public static TheoryData<string[]> VerbsWithNoHandlerYet() => new() { new[] { "job", "setup", "x" }, new[] { "job", "setup", "x", "--refresh" } };
+    public static TheoryData<string[]> JobSetupVerbs() => new() { new[] { "job", "setup", "x" }, new[] { "job", "setup", "x", "--refresh" } };
 
     [Theory]
-    [MemberData(nameof(VerbsWithNoHandlerYet))]
-    public async Task Daemon_ValidVerbWithNoHandlerYet_GivesNotNative(string[] verb)
+    [MemberData(nameof(JobSetupVerbs))]
+    public async Task Daemon_JobSetupInAStampedHome_RunsNatively(string[] verb)
     {
         using var surface = new Surface(native: true);
         surface.Stamp();
 
         var exit = await RunAsync(surface, "daemon", verb);
 
-        Assert.Equal(ExitCodes.NotNative, exit);
-        Assert.Equal("", surface.Stdout + surface.Stderr);
+        Assert.NotEqual(ExitCodes.NotNative, exit);
+        Assert.StartsWith("dg home: ", surface.Stderr);
     }
 
     public static TheoryData<string[]> HiddenWords() => new() { new[] { "__complete", "job", "lo" }, new[] { "__prestart" } };

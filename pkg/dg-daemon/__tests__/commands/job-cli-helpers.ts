@@ -202,10 +202,10 @@ export type FakeDaemon = {
 	stop: () => void;
 };
 
-/** A daemon stand-in that answers health, then each route through `answer`. */
+/** A daemon stand-in that answers health, then each route through `answer`, which may read the request body. */
 export function startFakeDaemon(
 	dgHome: string,
-	answer: (method: string, path: string) => Response,
+	answer: (method: string, path: string, request: Request) => Response | Promise<Response>,
 ): FakeDaemon {
 	const paths = pathsOf(dgHome);
 	const instanceId = crypto.randomUUID();
@@ -217,7 +217,7 @@ export function startFakeDaemon(
 			const path = new URL(req.url).pathname;
 			if (path === CHAT_HEALTH_PATH) return Response.json({ instanceId });
 			requests.push(`${req.method} ${path}`);
-			return answer(req.method, path);
+			return answer(req.method, path, req);
 		},
 	});
 	const handle: DaemonHandle = {

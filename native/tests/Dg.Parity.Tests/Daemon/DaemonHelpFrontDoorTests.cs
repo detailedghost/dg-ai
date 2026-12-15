@@ -210,7 +210,7 @@ public sealed class DaemonHelpFrontDoorTests
     }
 
     [Fact]
-    public async Task Run_ValidVerbWithNoHandlerYet_RunsInDgCoreEvenInAStampedHome()
+    public async Task Run_JobSetupInAStampedHome_RunsNatively()
     {
         Linux();
         using var home = new NativeHome();
@@ -218,9 +218,8 @@ public sealed class DaemonHelpFrontDoorTests
 
         var run = await RunAsync(home, true, "daemon", "job", "setup", "x");
 
-        Assert.Equal(0, run.Exit);
-        Assert.Equal(["daemon job"], home.ShimCalls);
-        Assert.Equal("", run.Stdout);
+        Assert.Empty(home.ShimCalls);
+        Assert.StartsWith("dg home: ", run.Stderr);
     }
 
     public static TheoryData<bool, string[]> NoCoreCases() =>

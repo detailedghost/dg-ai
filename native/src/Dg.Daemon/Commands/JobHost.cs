@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Daemon.Errors;
+using Dg.Daemon.Jobs;
 using Dg.Daemon.Store;
 using Microsoft.Data.Sqlite;
 
@@ -38,6 +39,27 @@ public sealed class JobHost
     public required Func<TimeSpan, CancellationToken, Task> Delay { get; init; }
 
     public required TimeZoneInfo Zone { get; init; }
+
+    public Job.IPrompter Prompter { get; init; } = Job.StreamPrompter.System();
+
+    public ISourceProcesses? Processes { get; init; }
+
+    public Job.ISignalSource? Signals { get; init; }
+
+    public Job.ChildRegistry Children { get; init; } = new();
+
+    public Func<Stream> Stdin { get; init; } = Console.OpenStandardInput;
+
+    public Action<Job.SourcePhase> OnPhase { get; init; } = _ => { };
+
+    public Action<int> Exit { get; init; } = Environment.Exit;
+
+    /// <summary>The folder a relative source path resolves against.</summary>
+    public string Cwd { get; init; } = Environment.CurrentDirectory;
+
+    public ISourceProcesses SourceProcesses => Processes ?? new SystemSourceProcesses(Children);
+
+    public Job.ISignalSource SignalSource => Signals ?? new Job.SystemSignals(Lifecycle.Platform);
 
     public DgPaths Paths => Lifecycle.Paths;
 

@@ -329,7 +329,7 @@ public sealed class NativeJobVerbsTests
     }
 
     [Fact]
-    public async Task JobAdd_FolderSource_RunsInDgCoreAndPrintsWhatBunPrints()
+    public async Task JobAdd_FolderSource_RunsNativelyAndPrintsWhatBunPrints()
     {
         Linux();
         using var bunHome = new NativeHome();
@@ -346,7 +346,7 @@ public sealed class NativeJobVerbsTests
         var expected = await BunAsync(bunHome, port, argv);
         var actual = await NativeAsync(home, port, argv);
 
-        Assert.Contains("job add", home.ShimCalls);
+        AssertNoJobShim(home);
         Assert.Equal(Normalize(expected.Stdout, bunHome, port), Normalize(actual.Stdout, home, port));
         Assert.Equal(Normalize(expected.Stderr, bunHome, port), Normalize(actual.Stderr, home, port));
         Assert.Equal(expected.Exit, actual.Exit);
@@ -478,7 +478,7 @@ public sealed class NativeJobVerbsTests
     }
 
     [Fact]
-    public async Task JobUpdate_GitSourcedJob_RunsInDgCoreAndPrintsWhatBunPrints()
+    public async Task JobUpdate_GitSourcedJob_RunsNativelyAndPrintsWhatBunPrints()
     {
         Linux();
         using var bunHome = new NativeHome();
@@ -492,7 +492,7 @@ public sealed class NativeJobVerbsTests
         var expected = await BunAsync(bunHome, port, argv);
         var actual = await NativeAsync(home, port, argv);
 
-        Assert.Contains("job update", home.ShimCalls);
+        AssertNoJobShim(home);
         Assert.Equal(Normalize(expected.Stdout, bunHome, port), Normalize(actual.Stdout, home, port));
         Assert.Equal(Normalize(expected.Stderr, bunHome, port), Normalize(actual.Stderr, home, port));
         Assert.Equal(expected.Exit, actual.Exit);
@@ -525,7 +525,7 @@ public sealed class NativeJobVerbsTests
     }
 
     [Fact]
-    public async Task JobEnable_EntryThatListsCredentials_RunsInDgCoreAndPrintsWhatBunPrints()
+    public async Task JobEnable_EntryThatListsCredentials_RunsNativelyAndPrintsWhatBunPrints()
     {
         Linux();
         using var bunHome = new NativeHome();
@@ -553,7 +553,7 @@ public sealed class NativeJobVerbsTests
             var expected = await BunAsync(bunHome, bunPort, argv);
             var actual = await NativeAsync(home, port, argv);
 
-            Assert.Contains("job enable", home.ShimCalls);
+            AssertNoJobShim(home);
             Assert.Equal(Normalize(expected.Stdout, bunHome, bunPort), Normalize(actual.Stdout, home, port));
             Assert.Equal(Normalize(expected.Stderr, bunHome, bunPort), Normalize(actual.Stderr, home, port));
             Assert.Equal(expected.Exit, actual.Exit);

@@ -76,16 +76,7 @@ public static class JobStateVerbs
         host.Say(JobSupport.FormatStatus(await JobSupport.CallJobRouteAsync(host, JobSupport.JobPath(name, "start"), "POST", ct).ConfigureAwait(false)));
     }
 
-    /// <summary>The credential branch of job enable runs the setup wizard, which stays in dg-core.</summary>
-    public static bool EnableNative(JobHost host, CliResult.Matched parsed)
-    {
-        ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(parsed);
-        var setup = EntryFlags.Value(parsed, "setup");
-        if (setup is not null && setup.TrimStart().StartsWith('{'))
-            return true;
-        return JobVerbs.Tolerant(() => ListedCredentials(host, parsed.Arguments[0]) == 0);
-    }
+    public static bool EnableNative(JobHost host, CliResult.Matched parsed) => true;
 
     private static int ListedCredentials(JobHost host, string name)
     {
@@ -115,7 +106,13 @@ public static class JobStateVerbs
         if (setup is not null && setup.TrimStart().StartsWith('{'))
             throw new DaemonCliException("--setup takes a file path or -");
         if (ListedCredentials(host, name) > 0)
-            throw new DaemonCliException($"job enable: job \"{name}\" lists credentials; run it with dg-core");
+        {
+            await Job.Setup.RunEnableWizardAsync(host, name, setup, ct).ConfigureAwait(false);
+            host.Say($"enabled job \"{name}\"");
+            await OfferLoginUnitAsync(host, ct).ConfigureAwait(false);
+            await StartAndReportAsync(host, name, ct).ConfigureAwait(false);
+            return;
+        }
         await LocateAsync(host, name, migrate: true, scheduled: false, ct).ConfigureAwait(false);
         if (setup is not null)
             throw new DaemonCliException($"job enable: job \"{name}\" lists no credential, so --setup has nothing to answer");

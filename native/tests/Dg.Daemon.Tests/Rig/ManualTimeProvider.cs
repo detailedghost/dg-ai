@@ -14,6 +14,15 @@ public sealed class ManualTimeProvider(DateTimeOffset start, TimeZoneInfo? local
             return _now;
     }
 
+    public bool HasArmedTimer
+    {
+        get
+        {
+            lock (_gate)
+                return _timers.Exists(t => t.Due is not null);
+        }
+    }
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         var timer = new ManualTimer(this, callback, state);

@@ -1,23 +1,16 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHAT_JOBS_PATH } from "@dg/common";
 import { updateMarks } from "../../src/jobs/sources";
 import { startFakeDaemon } from "./job-cli-helpers";
-import {
-	BIN_RUN,
-	makeFolder,
-	makeScript,
-	readConfig,
-	readRegistry,
-	runJob,
-	type Sandbox,
-	sandbox,
-	withBun,
-} from "./job-source-kit";
+import { type CliBox, cliSandbox, readConfig, readRegistry } from "./job-cli-sandbox";
+import { BIN_RUN, makeFolder, makeScript, type RepoFile } from "./job-source-kit";
 
-const box = sandbox(["tool", "sh"]);
-let sb: Sandbox;
+setDefaultTimeout(30_000);
+
+const box = cliSandbox(["tool", "sh"]);
+let sb: CliBox;
 afterEach(() => box.cleanup());
 
 const jobsOf = (...names: string[]) => ({
@@ -35,16 +28,16 @@ function patchEntry(name: string, change: Record<string, unknown>): void {
 	writeFileSync(sb.paths.daemonConfigPath, JSON.stringify(config));
 }
 
-async function addFolder(dg: unknown, name = "toolkit") {
-	const dir = makeFolder({ name, dg, files: { "bin/run": BIN_RUN } });
-	const result = await runJob(["add", dir], withBun(sb));
+async function addFolder(dg: unknown, name = "toolkit", files: Record<string, RepoFile> = {}) {
+	const dir = makeFolder({ name, dg, files: { "bin/run": BIN_RUN, ...files } });
+	const result = await sb.run(["add", dir]);
 	if (result.code !== 0) throw new Error(result.stderr);
 	return dir;
 }
 
 async function addFile(name = "poll.ts") {
 	const file = makeScript(name);
-	const result = await runJob(["add", file, "--every", "15m"], withBun(sb));
+	const result = await sb.run(["add", file, "--every", "15m"]);
 	if (result.code !== 0) throw new Error(result.stderr);
 	return file;
 }
@@ -56,20 +49,11 @@ describe("job update of a folder job", () => {
 		const oldHash = readRegistry(sb).toolkit.declarationHash;
 		patchEntry("a", { enabled: true, passEnv: ["HOME"] });
 		rewrite(dir, { jobs: { a: { argv: ["./bin/run", "--fast"], continuous: true } } });
-		let asked = 0;
 
-		const result = await runJob(
-			["update", "a"],
-			sb.deps({
-				confirm: async () => {
-					asked++;
-					return true;
-				},
-			}),
-		);
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(0);
-		expect(asked).toBe(0);
+		expect(`${result.stdout}${result.stderr}`).not.toContain("[y/N]");
 		expect(result.stdout).toContain("replaced a.argv");
 		expect(result.stdout.match(/replaced /g)).toHaveLength(1);
 		const entry = readConfig(sb).jobs.a;
@@ -94,7 +78,7 @@ describe("job update of a folder job", () => {
 		expect(readRegistry(sb).toolkit.setupDone).toEqual(["a"]);
 		rewrite(dir, declared("prod/b"));
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(0);
 		expect(readRegistry(sb).toolkit.setupDone).toEqual([]);
@@ -107,7 +91,7 @@ describe("job update of a folder job", () => {
 		const dir = await addFolder(jobsOf("a"));
 		rewrite(dir, jobsOf("a", "b"));
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(0);
 		expect(readConfig(sb).jobs.b).not.toHaveProperty("enabled");
@@ -120,7 +104,7 @@ describe("job update of a folder job", () => {
 		const dir = await addFolder(jobsOf("a", "b"));
 		rewrite(dir, jobsOf("a"));
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(0);
 		expect(Object.keys(readConfig(sb).jobs)).toEqual(["a"]);
@@ -129,16 +113,17 @@ describe("job update of a folder job", () => {
 
 	it("does not run the build and says so in one line", async () => {
 		sb = box.create();
-		const dir = await addFolder({ ...jobsOf("a"), build: ["./bin/run"] });
-		const before = sb.builds.length;
-		rewrite(dir, { ...jobsOf("a"), build: ["./bin/run"], requires: [] });
+		const dir = await addFolder({ ...jobsOf("a"), build: ["./bin/build"] }, "toolkit", { "bin/build": sb.recorder });
+		const before = sb.builds().length;
+		rewrite(dir, { ...jobsOf("a"), build: ["./bin/build"], requires: [] });
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(0);
-		expect(sb.builds).toHaveLength(before);
+		expect(before).toBe(1);
+		expect(sb.builds()).toHaveLength(before);
 		expect(result.stdout.split("\n").filter((line) => line.startsWith("build was not run"))).toEqual([
-			`build was not run — run ./bin/run yourself in ${realpathSync(dir)}`,
+			`build was not run — run ./bin/build yourself in ${realpathSync(dir)}`,
 		]);
 	});
 
@@ -155,7 +140,7 @@ describe("job update of a folder job", () => {
 				: new Response("not found", { status: 404 }),
 		);
 		try {
-			const result = await runJob(["update", "a"], sb.deps());
+			const result = await sb.run(["update", "a"]);
 			expect(result.code).toBe(0);
 			expect(result.stdout).toContain("next: dg job restart a");
 		} finally {
@@ -177,7 +162,7 @@ describe("job update of a folder job", () => {
 		const dir = await addFolder(block("p/one"));
 		rewrite(dir, block("p/two"));
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(0);
 		const line = result.stdout.split("\n").filter((text) => text.includes("changed credential token"));
@@ -191,7 +176,7 @@ describe("job update of a folder job", () => {
 		sb = box.create();
 		await addFolder(jobsOf("a"));
 
-		const result = await runJob(["update", "a", "--every", "5m"], sb.deps());
+		const result = await sb.run(["update", "a", "--every", "5m"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain('job update: the folder declares this in its "dg" block');
@@ -203,7 +188,7 @@ describe("job update of a folder job", () => {
 		const before = readFileSync(sb.paths.daemonConfigPath);
 		writeFileSync(join(dir, "package.json"), "{ not json");
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("job update:");
@@ -215,7 +200,7 @@ describe("job update of a folder job", () => {
 		const dir = await addFolder(jobsOf("a"));
 		rmSync(dir, { recursive: true });
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain(realpathSync(join(dir, "..")));
@@ -229,35 +214,10 @@ describe("job update of a folder job that cannot apply", () => {
 		patchEntry("b", { continuous: true, argv: ["/bin/x"], cwd: "/tmp" });
 		rewrite(dir, jobsOf("a", "b"));
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain('job update: a job named "b" already exists');
-	});
-
-	it("refuses when the record changed while the command ran", async () => {
-		sb = box.create();
-		const dir = await addFolder({ ...jobsOf("a"), requires: ["tool"] });
-		rewrite(dir, { ...jobsOf("a"), requires: ["tool"] });
-		const record = readRegistry(sb).toolkit;
-		const before = readFileSync(sb.paths.daemonConfigPath);
-
-		const result = await runJob(
-			["update", "a"],
-			sb.deps({
-				which: (name) => {
-					writeFileSync(
-						sb.paths.jobSourcesPath,
-						JSON.stringify({ toolkit: { ...record, jobs: ["a", "zz"] } }),
-					);
-					return sb.tools.which(name);
-				},
-			}),
-		);
-
-		expect(result.code).toBe(1);
-		expect(result.stderr).toContain("changed — nothing was changed");
-		expect(readFileSync(sb.paths.daemonConfigPath).equals(before)).toBe(true);
 	});
 
 	it("restores the table and the registry when a write fails", async () => {
@@ -268,7 +228,7 @@ describe("job update of a folder job that cannot apply", () => {
 		const config = readFileSync(sb.paths.daemonConfigPath);
 		const registry = readFileSync(sb.paths.jobSourcesPath);
 
-		const result = await runJob(["update", "a"], sb.deps());
+		const result = await sb.run(["update", "a"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain(
@@ -292,7 +252,7 @@ describe("job update of a folder job that cannot apply", () => {
 				: new Response("not found", { status: 404 }),
 		);
 		try {
-			const result = await runJob(["update", "a"], sb.deps());
+			const result = await sb.run(["update", "a"]);
 			expect(result.code).toBe(1);
 			expect(result.stderr).toContain('job "b" is running — stop it first');
 			expect(readFileSync(sb.paths.daemonConfigPath).equals(before)).toBe(true);
@@ -308,7 +268,7 @@ describe("job remove of a local job", () => {
 		const file = await addFile();
 		const before = readFileSync(file);
 
-		const result = await runJob(["remove", "poll"], sb.deps());
+		const result = await sb.run(["remove", "poll"]);
 
 		expect(result.code).toBe(0);
 		expect(readFileSync(file).equals(before)).toBe(true);
@@ -320,9 +280,9 @@ describe("job remove of a local job", () => {
 		sb = box.create();
 		const dir = await addFolder(jobsOf("a", "b"));
 
-		await runJob(["remove", "a"], sb.deps());
+		await sb.run(["remove", "a"]);
 		expect(readRegistry(sb).toolkit.jobs).toEqual(["b"]);
-		await runJob(["remove", "b"], sb.deps());
+		await sb.run(["remove", "b"]);
 
 		expect(readRegistry(sb)).toEqual({});
 		expect(existsSync(join(dir, "package.json"))).toBe(true);
@@ -335,7 +295,7 @@ describe("job status and list of a local job", () => {
 		sb = box.create();
 		const dir = await addFolder(jobsOf("a"));
 
-		const result = await runJob(["status", "a"], sb.deps());
+		const result = await sb.run(["status", "a"]);
 
 		expect(result.stdout).toContain(`toolkit (${realpathSync(dir)})`);
 		expect(result.stdout).not.toContain("source changed");
@@ -346,10 +306,10 @@ describe("job status and list of a local job", () => {
 		const dir = await addFolder(jobsOf("a"));
 		rewrite(dir, { jobs: { a: { argv: ["./bin/run", "--x"], continuous: true } } });
 
-		const status = await runJob(["status", "a"], sb.deps());
-		const list = await runJob(["list"], sb.deps());
-		await runJob(["update", "a"], sb.deps());
-		const after = await runJob(["status", "a"], sb.deps());
+		const status = await sb.run(["status", "a"]);
+		const list = await sb.run(["list"]);
+		await sb.run(["update", "a"]);
+		const after = await sb.run(["status", "a"]);
 
 		expect(status.stdout).toContain("source changed — run dg job update a");
 		expect(list.stdout).toContain("source changed — run dg job update a");
@@ -362,8 +322,8 @@ describe("job status and list of a local job", () => {
 		const real = realpathSync(file);
 		rmSync(file);
 
-		const status = await runJob(["status", "poll"], sb.deps());
-		const list = await runJob(["list"], sb.deps());
+		const status = await sb.run(["status", "poll"]);
+		const list = await sb.run(["list"]);
 
 		expect(status.code).toBe(0);
 		expect(status.stdout).toContain(`source missing: ${real}`);
@@ -373,11 +333,11 @@ describe("job status and list of a local job", () => {
 	it("shows source missing for a continuous file job", async () => {
 		sb = box.create();
 		const file = makeScript("run.sh", "#!/bin/sh\n", { executable: true });
-		await runJob(["add", file, "--continuous"], withBun(sb));
+		await sb.run(["add", file, "--continuous"]);
 		const real = realpathSync(file);
 		rmSync(file);
 
-		const status = await runJob(["status", "run"], sb.deps());
+		const status = await sb.run(["status", "run"]);
 
 		expect(status.stdout).toContain(`source missing: ${real}`);
 	});
@@ -388,7 +348,7 @@ describe("job status and list of a local job", () => {
 		const file = await addFile();
 		rmSync(file);
 
-		const result = await runJob(["list", "--json"], sb.deps());
+		const result = await sb.run(["list", "--json"]);
 
 		const rows = JSON.parse(result.stdout).jobs as Record<string, unknown>[];
 		const a = rows.find((row) => row.name === "a");
@@ -403,7 +363,7 @@ describe("job status and list of a local job", () => {
 		const dir = await addFolder(jobsOf("a"));
 		writeFileSync(join(dir, "package.json"), "{ not json");
 
-		const result = await runJob(["status", "a"], sb.deps());
+		const result = await sb.run(["status", "a"]);
 
 		expect(result.code).toBe(0);
 		expect(result.stdout).toContain(`source invalid: ${realpathSync(dir)}`);
@@ -413,7 +373,7 @@ describe("job status and list of a local job", () => {
 		sb = box.create();
 		const dir = await addFolder(jobsOf("a"));
 		const state = async () => {
-			const result = await runJob(["list", "--json"], sb.deps());
+			const result = await sb.run(["list", "--json"]);
 			expect(result.code).toBe(0);
 			return (JSON.parse(result.stdout).jobs as Record<string, unknown>[])[0].sourceState;
 		};

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using Dg.Core.Json;
 
 namespace Dg.Daemon.Jobs;
@@ -32,7 +33,14 @@ public sealed record GitSourceRecord(
     SourcePin? Pin,
     string? Tree,
     SourceMarks Marks
-) : SourceRecord(Marks);
+) : SourceRecord(Marks)
+{
+    protected override bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("Url = ").Append(SourceUrls.DisplayUrl(Url)).Append(", Ref = ").Append(Ref).Append(", Sha = ").Append(Sha);
+        return true;
+    }
+}
 
 public sealed record PathSourceRecord(
     string Path,

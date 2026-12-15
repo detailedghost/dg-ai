@@ -5,17 +5,26 @@
 		"pkg/dg-daemon/__tests__/assets/asset-upload.spec.ts",
 		"pkg/dg-daemon/__tests__/assets/config-directory.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-add-config.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add-git.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add-local.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-add.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-aliases.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-credential-env.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-enable-disable.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-enable-wizard.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-list-status.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-local-change.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-local-headless.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-logs.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-remove.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-schedule.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-setup-refresh.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-start-stop-restart.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-update-git.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/job-update.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-verbs.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/jobs.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/origin.spec.ts",
 		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
@@ -23,6 +32,7 @@
 		"pkg/dg-daemon/__tests__/dispatch/command-bounds.spec.ts",
 		"pkg/dg-daemon/__tests__/dispatch/command-invocation.spec.ts",
 		"pkg/dg-daemon/__tests__/dispatch/mention-routing.spec.ts",
+		"pkg/dg-daemon/__tests__/jobs/job-add-plugin-manifest.spec.ts",
 		"pkg/dg-daemon/__tests__/jobs/launcher-credential-env.spec.ts",
 		"pkg/dg-daemon/__tests__/jobs/scheduled-runner.spec.ts",
 		"pkg/dg-daemon/__tests__/jobs/tick.spec.ts",
@@ -82,45 +92,14 @@
 			"reason": "drives the autostart functions in process with Bun seams; the native proof is the autostart fixture replay and a C# test per case"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-add-git.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a repository source and its build"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-add-local.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "spawns the Bun entry for a local source"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-credential-env.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a credential write"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-enable-wizard.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs the enable wizard"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-list-renamed.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "mocks the scheduled-job module and drives the job list verb in process; the native proof is JobListVerbTests, one C# test per case"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-local-change.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a local source change"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-local-headless.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a local source with no terminal"
+			"path": "pkg/dg-daemon/__tests__/commands/job-local-change-race.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "swaps the source record from inside the injected which seam, between the first read and the config lock of job update; a spawned dg gives no hook at that point, so the native proof is the unit test AddLocalTests.JobUpdate_FolderRecordChangedAfterTheFirstRead_RefusesAndChangesNothing"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-login-unit.spec.ts",
@@ -128,34 +107,14 @@
 			"reason": "drives registerJobCommands in process with fake autostart deps; the native proof is JobLoginUnitTests, one C# test per case, with the default confirm answers as its Yes and No cases"
 		},
 		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-setup-refresh.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs the setup refresh"
-		},
-		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-setup.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs the setup flow"
+			"kind": "bun-runtime",
+			"reason": "drives runSetup and the prompt functions in process with a fake terminal and a fake credential client; the native proof is SetupTests and PromptMachineTests (hidden prompt, approval prompt and wizard on a terminal), one unit test per case"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/job-source.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a source"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-update-git.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a repository source update"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/commands/job-verbs.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a repository source and credential writes; the boot and restart cases run natively once slice 21 lands the source verbs"
+			"kind": "bun-runtime",
+			"reason": "drives the job-source.ts functions in process with mocked config writes and a scripted terminal; the native proof is SourceUrlsTests, SourceGitTests, SourceRequestTests, SourceRollbackTests, SourceInterruptTests, AddSourceTests and the job-source fixture replay, one unit test per case"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/commands/managed-start-stop.spec.ts",
@@ -196,12 +155,6 @@
 			"path": "pkg/dg-daemon/__tests__/dispatch/no-shell-source.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "reads the Bun dispatch source; DispatchInvocationTests is the native proof (the child starts as argv[0] with its arguments, never through a shell)"
-		},
-		{
-			"path": "pkg/dg-daemon/__tests__/jobs/job-add-plugin-manifest.spec.ts",
-			"kind": "pending-slice",
-			"slice": 21,
-			"reason": "needs a plugin source manifest"
 		},
 		{
 			"path": "pkg/dg-daemon/__tests__/jobs/migrate-scheduled-rows.spec.ts",

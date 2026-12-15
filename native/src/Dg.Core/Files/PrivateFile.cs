@@ -1,7 +1,11 @@
+using System.Runtime.InteropServices;
+using Dg.Core.Process;
+
 namespace Dg.Core.Files;
 
-public static class PrivateFile
+public static partial class PrivateFile
 {
+    private const int AlreadyExists = 183;
     private const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode OwnerAll = OwnerReadWrite | UnixFileMode.UserExecute;
 
@@ -46,4 +50,25 @@ public static class PrivateFile
         Directory.CreateDirectory(path, OwnerAll);
         File.SetUnixFileMode(path, OwnerAll);
     }
+
+    /// <summary>Creates one owner-only directory; throws <see cref="DirectoryExistsException"/> when the path exists.</summary>
+    public static void CreateNewDirectory(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (OperatingSystem.IsWindows())
+        {
+            if (CreateDirectoryW(path, 0))
+                return;
+            var code = Marshal.GetLastPInvokeError();
+            throw code == AlreadyExists ? new DirectoryExistsException(path) : new IOException($"cannot create {path} (error {code})");
+        }
+        if (Posix.mkdir(path, (uint)OwnerAll) == 0)
+            return;
+        var errno = Marshal.GetLastPInvokeError();
+        throw errno == Posix.FileExists ? new DirectoryExistsException(path) : new IOException($"cannot create {path} (errno {errno})");
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CreateDirectoryW(string path, nint securityAttributes);
 }

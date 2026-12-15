@@ -162,4 +162,150 @@ public sealed class PrivateFileTests
         Assert.ThrowsAny<IOException>(() => PrivateFile.EnsureDirectory(path));
         Assert.Equal("x", File.ReadAllText(path));
     }
+
+    [Fact]
+    public void CreateNewDirectory_NewPath_CreatesAnEmptyDirectory()
+    {
+        using var home = new DaemonTestHome();
+        var path = Path.Combine(home.Root, "clone");
+
+        PrivateFile.CreateNewDirectory(path);
+
+        Assert.True(Directory.Exists(path));
+        Assert.Empty(Directory.GetFileSystemEntries(path));
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void CreateNewDirectory_NewPath_IsOwnerOnly()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
+        using var home = new DaemonTestHome();
+        var path = Path.Combine(home.Root, "clone");
+
+        PrivateFile.CreateNewDirectory(path);
+
+        Assert.Equal(OwnerAll, File.GetUnixFileMode(path));
+    }
+
+    [Fact]
+    public void CreateNewDirectory_ExistingDirectory_ThrowsDirectoryExistsAndKeepsItsContent()
+    {
+        using var home = new DaemonTestHome();
+        var path = Path.Combine(home.Root, "clone");
+        Directory.CreateDirectory(path);
+        File.WriteAllText(Path.Combine(path, "kept"), "x");
+
+        Assert.Throws<DirectoryExistsException>(() => PrivateFile.CreateNewDirectory(path));
+        Assert.Equal("x", File.ReadAllText(Path.Combine(path, "kept")));
+    }
+
+    [Fact]
+    public void CreateNewDirectory_ExistingFile_ThrowsDirectoryExists()
+    {
+        using var home = new DaemonTestHome();
+        var path = Path.Combine(home.Root, "plain");
+        File.WriteAllText(path, "x");
+
+        Assert.Throws<DirectoryExistsException>(() => PrivateFile.CreateNewDirectory(path));
+        Assert.Equal("x", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void CreateNewDirectory_MissingParent_ThrowsAnIOExceptionThatIsNotDirectoryExists()
+    {
+        using var home = new DaemonTestHome();
+        var path = Path.Combine(home.Root, "absent", "clone");
+
+        var error = Assert.ThrowsAny<IOException>(() => PrivateFile.CreateNewDirectory(path));
+
+        Assert.IsNotType<DirectoryExistsException>(error);
+        Assert.False(Directory.Exists(path));
+    }
+
+    private const int Racers = 16;
+
+    private static Exception?[] RaceOnOnePath(string path)
+    {
+        var outcomes = new Exception?[Racers];
+        using var barrier = new Barrier(Racers);
+        var threads = new Thread[Racers];
+        for (var i = 0; i < Racers; i++)
+        {
+            var slot = i;
+            threads[i] = new Thread(() =>
+            {
+                barrier.SignalAndWait();
+                try
+                {
+                    PrivateFile.CreateNewDirectory(path);
+                }
+                catch (Exception failure)
+                {
+                    outcomes[slot] = failure;
+                }
+            });
+            threads[i].Start();
+        }
+        foreach (var thread in threads)
+            thread.Join();
+        return outcomes;
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void CreateNewDirectory_SixteenParallelCallersOnOnePath_ExactlyOneSucceedsAndTheRestGetDirectoryExists()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
+        using var home = new DaemonTestHome();
+        var path = Path.Combine(home.Root, "clone");
+
+        var outcomes = RaceOnOnePath(path);
+
+        Assert.Single(outcomes, outcome => outcome is null);
+        Assert.Equal(Racers - 1, outcomes.Count(outcome => outcome is DirectoryExistsException));
+        Assert.Equal(OwnerAll, File.GetUnixFileMode(path));
+        Assert.Empty(Directory.GetFileSystemEntries(path));
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void CreateNewDirectory_ExistingEmptyDirectory_ThrowsDirectoryExists()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
+        using var home = new DaemonTestHome();
+        var path = Directory.CreateDirectory(Path.Combine(home.Root, "empty")).FullName;
+
+        Assert.Throws<DirectoryExistsException>(() => PrivateFile.CreateNewDirectory(path));
+        Assert.Empty(Directory.GetFileSystemEntries(path));
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void CreateNewDirectory_DanglingSymlinkAtThePath_ThrowsDirectoryExistsAndLeavesTheLink()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "symlink semantics of Unix");
+        using var home = new DaemonTestHome();
+        var path = Path.Combine(home.Root, "link");
+        var target = Path.Combine(home.Root, "nowhere");
+        File.CreateSymbolicLink(path, target);
+
+        Assert.Throws<DirectoryExistsException>(() => PrivateFile.CreateNewDirectory(path));
+        Assert.Equal(target, new FileInfo(path).LinkTarget);
+        Assert.False(Path.Exists(target));
+    }
+
+    [Fact]
+    public void CreateNewDirectory_SixteenParallelCallersOnOnePathOnWindows_ExactlyOneSucceedsAndTheRestGetDirectoryExists()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows CreateDirectoryW twin; CI-pending off Windows");
+        using var home = new DaemonTestHome();
+        var path = Path.Combine(home.Root, "clone");
+
+        var outcomes = RaceOnOnePath(path);
+
+        Assert.Single(outcomes, outcome => outcome is null);
+        Assert.Equal(Racers - 1, outcomes.Count(outcome => outcome is DirectoryExistsException));
+        Assert.Throws<DirectoryExistsException>(() => PrivateFile.CreateNewDirectory(path));
+    }
 }

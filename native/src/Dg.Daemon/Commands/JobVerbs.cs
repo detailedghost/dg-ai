@@ -24,6 +24,11 @@ public static class JobVerbs
             (h, p, ct) => JobListVerb.RunAsync(h, p.Arguments.Count > 0 ? p.Arguments[0] : null, EntryFlags.Flag(p, "json"), ct)
         );
         handlers["job enable"] = new Verb(host, JobStateVerbs.EnableNative, JobStateVerbs.EnableAsync);
+        handlers["job setup"] = new Verb(
+            host,
+            Always,
+            (h, p, ct) => Job.Setup.RunSetupAsync(h, p.Arguments[0], EntryFlags.Flag(p, "refresh"), EntryFlags.Flag(p, "rotateToken"), ct)
+        );
         handlers["job disable"] = new Verb(host, Always, (h, p, ct) => JobStateVerbs.DisableAsync(h, p.Arguments[0], ct));
         handlers["job start"] = new Verb(host, NeedsStore, (h, p, ct) => JobStateVerbs.StartAsync(h, p.Arguments[0], ct));
         handlers["job stop"] = new Verb(host, Always, (h, p, ct) => JobStateVerbs.StopAsync(h, p.Arguments[0], ct));

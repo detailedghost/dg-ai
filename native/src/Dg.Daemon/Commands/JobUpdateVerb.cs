@@ -6,17 +6,14 @@ using Dg.Daemon.Jobs;
 
 namespace Dg.Daemon.Commands;
 
-/// <summary>Port of updateVerb of commands/jobs.ts for a plain table entry; a git or folder source stays in dg-core.</summary>
+/// <summary>Port of updateVerb of commands/jobs.ts; a git or folder source goes to updateSource or updateLocal.</summary>
 public static class JobUpdateVerb
 {
     private static readonly string[] ModeKeys = ["continuous", "schedule", "every"];
 
-    public static bool Native(JobHost host, CliResult.Matched parsed)
-    {
-        ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(parsed);
-        return JobVerbs.Tolerant(() => JobSourceRecords.RecordOf(host, parsed.Arguments[0])?.Record is not (GitSourceRecord or PathSourceRecord { DeclarationHash: not null }));
-    }
+    private static readonly string[] UpdateFlagKeys = ["continuous", "schedule", "every", "timeout", "feed", "notify", "credential"];
+
+    public static bool Native(JobHost host, CliResult.Matched parsed) => true;
 
     public static async Task RunAsync(JobHost host, CliResult.Matched parsed, CancellationToken ct)
     {
@@ -24,8 +21,16 @@ public static class JobUpdateVerb
         ArgumentNullException.ThrowIfNull(parsed);
         var name = parsed.Arguments[0];
         var flags = EntryFlags.Of(parsed);
-        if (JobSourceRecords.RecordOf(host, name)?.Record is GitSourceRecord or PathSourceRecord { DeclarationHash: not null })
-            throw Stop("this job comes from a source; run it with dg-core");
+        if (JobSourceRecords.RecordOf(host, name)?.Record is (GitSourceRecord or PathSourceRecord { DeclarationHash: not null }) and var record)
+        {
+            if (UpdateFlagKeys.Any(key => parsed.Options.TryGetValue(key, out var value) && value.Source == OptionValue.Cli))
+                throw Stop($"the {(record is GitSourceRecord ? "repository" : "folder")} declares this in its \"dg\" block");
+            if (record is GitSourceRecord)
+                await Job.UpdateSource.GitAsync(host, name, flags.Yes, ct).ConfigureAwait(false);
+            else
+                await Job.UpdateSource.LocalAsync(host, name, ct).ConfigureAwait(false);
+            return;
+        }
         var given = new List<KeyValuePair<string, JsValue>>();
         if (flags.Continuous)
             given.Add(new("continuous", JsValue.True));

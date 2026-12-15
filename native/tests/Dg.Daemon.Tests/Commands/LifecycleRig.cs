@@ -58,11 +58,28 @@ internal sealed class FakeRunner : IAutostartRunner
     }
 }
 
+internal sealed class HookedStream : MemoryStream
+{
+    public Action<string>? OnWrite { get; set; }
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        base.Write(buffer, offset, count);
+        OnWrite?.Invoke(Encoding.UTF8.GetString(buffer, offset, count));
+    }
+
+    public override void Write(ReadOnlySpan<byte> buffer)
+    {
+        base.Write(buffer);
+        OnWrite?.Invoke(Encoding.UTF8.GetString(buffer));
+    }
+}
+
 internal sealed class LifecycleRig : IDisposable
 {
     public const string Instance = "instance-1";
 
-    private readonly MemoryStream _out = new();
+    private readonly HookedStream _out = new();
     private readonly MemoryStream _err = new();
 
     public LifecycleRig(string platform = "linux")
@@ -90,6 +107,11 @@ internal sealed class LifecycleRig : IDisposable
     }
 
     public List<string> Events { get; } = [];
+
+    public Action<string>? OnStdout
+    {
+        set => _out.OnWrite = value;
+    }
 
     public static string PlatformOf(AutostartKind kind) =>
         kind switch
@@ -133,6 +155,9 @@ internal sealed class LifecycleRig : IDisposable
 
     public Dictionary<string, string?> Env { get; }
 
+    /// <summary>Replaces Env as the host sees it, for a test that must act on a variable read.</summary>
+    public IReadOnlyDictionary<string, string?>? EnvView { get; set; }
+
     public DgPaths Paths { get; private set; }
 
     public DgPathSeams Seams => DgPathSeams.Current(Env) with { Cwd = Root };
@@ -165,11 +190,17 @@ internal sealed class LifecycleRig : IDisposable
 
     public string Stderr => Encoding.UTF8.GetString(_err.ToArray());
 
+    public void ClearOutput()
+    {
+        _out.SetLength(0);
+        _err.SetLength(0);
+    }
+
     public LifecycleHost Host =>
         new()
         {
             Paths = Paths,
-            Env = Env,
+            Env = EnvView ?? Env,
             Output = new OutputWriter(_out),
             Error = new OutputWriter(_err),
             Platform = Platform,
@@ -230,7 +261,8 @@ internal sealed class LifecycleRig : IDisposable
         for (var count = 0; !task.IsCompleted && count < maxSteps; count++)
         {
             await Task.Delay(1, TestContext.Current.CancellationToken);
-            Time.Advance(increment);
+            if (Time.HasArmedTimer)
+                Time.Advance(increment);
         }
         return await task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
     }

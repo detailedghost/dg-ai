@@ -22,12 +22,23 @@ public sealed class LoopbackHttp : ILoopbackHttp
         CancellationToken cancellationToken
     ) => SendAsync(port, "GET", path, hostHeader, [], timeout, cancellationToken);
 
+    public Task<LoopbackResponse> SendAsync(
+        int port,
+        string method,
+        string path,
+        string hostHeader,
+        IReadOnlyList<KeyValuePair<string, string>> headers,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    ) => SendAsync(port, method, path, hostHeader, headers, ReadOnlyMemory<byte>.Empty, timeout, cancellationToken);
+
     public async Task<LoopbackResponse> SendAsync(
         int port,
         string method,
         string path,
         string hostHeader,
         IReadOnlyList<KeyValuePair<string, string>> headers,
+        ReadOnlyMemory<byte> body,
         TimeSpan timeout,
         CancellationToken cancellationToken
     )
@@ -38,8 +49,9 @@ public sealed class LoopbackHttp : ILoopbackHttp
         var token = budget.Token;
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), token).ConfigureAwait(false);
-        var request = Encoding.ASCII.GetBytes(RequestHead(method, path, hostHeader, headers));
-        await socket.SendAsync(request, token).ConfigureAwait(false);
+        var request = Encoding.ASCII.GetBytes(RequestHead(method, path, hostHeader, headers, body.Length));
+        await SendAllAsync(socket.SendAsync, request, token).ConfigureAwait(false);
+        await SendAllAsync(socket.SendAsync, body, token).ConfigureAwait(false);
         var received = new ArrayBufferWriter<byte>();
         var headEnd = -1;
         var bodyLength = -1;
@@ -65,13 +77,28 @@ public sealed class LoopbackHttp : ILoopbackHttp
         return Parse(received.WrittenMemory, headEnd, bodyLength);
     }
 
-    private static string RequestHead(string method, string path, string hostHeader, IReadOnlyList<KeyValuePair<string, string>> headers)
+    internal static async ValueTask SendAllAsync(
+        Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<int>> send,
+        ReadOnlyMemory<byte> buffer,
+        CancellationToken cancellationToken
+    )
+    {
+        while (!buffer.IsEmpty)
+        {
+            var sent = await send(buffer, cancellationToken).ConfigureAwait(false);
+            if (sent <= 0)
+                throw new IOException("the loopback connection took no bytes");
+            buffer = buffer[sent..];
+        }
+    }
+
+    private static string RequestHead(string method, string path, string hostHeader, IReadOnlyList<KeyValuePair<string, string>> headers, int bodyLength)
     {
         var head = new StringBuilder($"{method} {path} HTTP/1.1\r\nHost: {hostHeader}\r\n");
         foreach (var (name, value) in headers)
             head.Append(name).Append(": ").Append(value).Append("\r\n");
-        if (method != "GET")
-            head.Append("Content-Length: 0\r\n");
+        if (method != "GET" || bodyLength > 0)
+            head.Append("Content-Length: ").Append(bodyLength.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
         return head.Append("Connection: close\r\n\r\n").ToString();
     }
 
