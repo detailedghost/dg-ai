@@ -53,8 +53,11 @@ slices:
       - 2
     files:
       - "pkg/skills-cli/src/clockout/**"
+      - "pkg/skills-cli/src/commands/clockout.ts"
+      - "pkg/skills-cli/src/completion/tree.json"
       - "pkg/skills-cli/__tests__/clockout-*.spec.ts"
       - "pkg/skills-cli/__tests__/clockout-fixtures.ts"
+      - "pkg/skills-cli/__tests__/completion.spec.ts"
     agents:
       primary: "dg:js"
       complexity: "high"
