@@ -70,7 +70,7 @@ public sealed class SetupTests : IDisposable
 
     private string EverythingPrinted()
     {
-        var logs = Directory.Exists(_rig.Lifecycle.Paths.LogDir) ? string.Concat(Directory.EnumerateFiles(_rig.Lifecycle.Paths.LogDir).Select(File.ReadAllText)) : "";
+        var logs = Directory.Exists(_rig.Lifecycle.Paths.LogDir) ? string.Concat(Directory.EnumerateFiles(_rig.Lifecycle.Paths.LogDir).Select(SharedFile.ReadAllText)) : "";
         return _rig.Stdout + _rig.Stderr + logs + _rig.ConfigText + _rig.SourcesText + string.Join('\n', _rig.Lifecycle.Events);
     }
 

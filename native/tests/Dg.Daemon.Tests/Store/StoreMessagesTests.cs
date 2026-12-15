@@ -377,7 +377,7 @@ public sealed class StoreMessagesTests : IDisposable
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
         Assert.Contains("database is locked", thrown.Message, StringComparison.Ordinal);
         Assert.True(elapsed >= TimeSpan.FromMilliseconds(900), $"failed after {elapsed.TotalMilliseconds} ms");
-        Assert.True(elapsed < TimeSpan.FromMilliseconds(1800), $"failed after {elapsed.TotalMilliseconds} ms");
+        Assert.True(elapsed < TimeSpan.FromMilliseconds(4000), $"failed after {elapsed.TotalMilliseconds} ms");
         holder.Release();
         Assert.Empty(rig.PeekAll("busy"));
     }

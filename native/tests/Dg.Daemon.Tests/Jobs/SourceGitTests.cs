@@ -1,11 +1,13 @@
 using Dg.Core.Process;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Jobs;
+using Dg.Daemon.Tests.Rig;
 
 namespace Dg.Daemon.Tests.Jobs;
 
 [System.Runtime.Versioning.SupportedOSPlatform("linux")]
 [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+[Collection(WorkingDirectoryCollection.Name)]
 public sealed class SourceGitTests : IDisposable
 {
     private const string Sha = "0123456789abcdef0123456789abcdef01234567";

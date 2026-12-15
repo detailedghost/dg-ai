@@ -87,7 +87,7 @@ internal sealed class ServeRun : IAsyncDisposable
     {
         var dir = DgPaths.Resolve(DgPathSeams.Current(Env)).Value!.LogDir;
         return Directory.Exists(dir)
-            ? Directory.GetFiles(dir).SelectMany(File.ReadAllLines)
+            ? Directory.GetFiles(dir).SelectMany(SharedFile.ReadAllLines)
             : [];
     }
 

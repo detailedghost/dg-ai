@@ -99,6 +99,10 @@ public static class InstallLock
         {
             return Attempt.Retry;
         }
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+        {
+            return Attempt.Wait;
+        }
         return Attempt.Wait;
     }
 
@@ -110,11 +114,15 @@ public static class InstallLock
             stream.Write(System.Text.Encoding.UTF8.GetBytes(token));
             return true;
         }
-        catch (IOException) when (Directory.Exists(Path.GetDirectoryName(path)))
+        catch (Exception ex) when (IsHeld(ex, path))
         {
             return false;
         }
     }
+
+    private static bool IsHeld(Exception ex, string path) =>
+        Directory.Exists(Path.GetDirectoryName(path))
+        && (ex is IOException || (ex is UnauthorizedAccessException && OperatingSystem.IsWindows()));
 
     private static bool TryGuard(string guard, string token)
     {
@@ -171,7 +179,7 @@ public static class InstallLock
             if (ReadText(path) == token)
                 File.Delete(path);
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException || (ex is UnauthorizedAccessException && OperatingSystem.IsWindows()))
         {
         }
     }

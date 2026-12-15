@@ -19,7 +19,7 @@ public sealed class CredentialsLogRedactionTests : IDisposable
         var logger = new DaemonLogger(_logDir, TimeProvider.System);
         logger.Error(line);
         await logger.FlushAsync();
-        return string.Concat(Directory.GetFiles(_logDir).Select(File.ReadAllText));
+        return string.Concat(Directory.GetFiles(_logDir).Select(SharedFile.ReadAllText));
     }
 
     [Fact]

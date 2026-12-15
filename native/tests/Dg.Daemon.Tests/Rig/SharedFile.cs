@@ -10,5 +10,14 @@ internal static class SharedFile
         return buffer.ToArray();
     }
 
+    public static string[] ReadAllLines(string path)
+    {
+        using var reader = new StringReader(ReadAllText(path));
+        var lines = new List<string>();
+        while (reader.ReadLine() is { } line)
+            lines.Add(line);
+        return [.. lines];
+    }
+
     public static string ReadAllText(string path) => System.Text.Encoding.UTF8.GetString(ReadAllBytes(path));
 }

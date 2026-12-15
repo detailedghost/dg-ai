@@ -37,7 +37,7 @@ public sealed class AssetInterpreterTests : IDisposable
     private string LogText()
     {
         _logger.FlushAsync().GetAwaiter().GetResult();
-        return Directory.Exists(_home.Paths.LogDir) ? string.Concat(Directory.GetFiles(_home.Paths.LogDir).Select(File.ReadAllText)) : "";
+        return Directory.Exists(_home.Paths.LogDir) ? string.Concat(Directory.GetFiles(_home.Paths.LogDir).Select(SharedFile.ReadAllText)) : "";
     }
 
     private string? DeletedAt(string session, string asset)

@@ -112,12 +112,13 @@ public sealed partial class DaemonLoggerTests : IDisposable
     }
 
     [Fact]
-    public void Create_WritesIntoAFileNamedForTodayNotOneSharedFile()
+    public async Task Create_WritesIntoAFileNamedForTodayNotOneSharedFile()
     {
         var time = At("2026-03-14T09:00:00.000Z");
 
         var logger = new DaemonLogger(LogDir, time);
         logger.Info("first line");
+        await logger.FlushAsync();
 
         Assert.True(File.Exists(Path.Combine(LogDir, "daemon-2026-03-14.log")));
     }
@@ -223,23 +224,25 @@ public sealed partial class DaemonLoggerTests : IDisposable
     }
 
     [Fact]
-    public void LastError_NoErrorYet_IsNull()
+    public async Task LastError_NoErrorYet_IsNull()
     {
         var logger = new DaemonLogger(LogDir, At("2026-03-14T09:00:00.000Z"));
         logger.Info("not an error");
         logger.Warn("not an error either");
+        await logger.FlushAsync();
 
         Assert.Null(logger.LastError);
     }
 
     [Fact]
-    public void LastError_AfterErrors_HoldsTheLatestUnredactedText()
+    public async Task LastError_AfterErrors_HoldsTheLatestUnredactedText()
     {
         var logger = new DaemonLogger(LogDir, At("2026-03-14T09:00:00.000Z"));
 
         logger.Error("first");
         logger.Error("second Bearer abcdef123456");
         logger.Info("later info");
+        await logger.FlushAsync();
 
         Assert.Equal("second Bearer abcdef123456", logger.LastError);
     }
