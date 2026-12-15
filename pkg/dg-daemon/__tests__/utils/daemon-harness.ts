@@ -44,8 +44,8 @@ export { ChatStore } from "../../src/store";
 
 export const ENTRY = join(import.meta.dir, "../../src/index.ts");
 
-const PORT_SEARCH_BASE = 47500;
-const PORT_SEARCH_SPAN = 16_896;
+const PORT_SEARCH_BASE = 20_480;
+const PORT_SEARCH_SPAN = 12_288;
 const PORT_BUCKETS = 512;
 const PORT_BUCKET_STRIDE = PORT_SEARCH_SPAN / PORT_BUCKETS;
 

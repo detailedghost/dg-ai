@@ -5,7 +5,6 @@ import { wait } from "@dg/common";
 import { isAlive } from "@dg/common/node";
 import {
 	disposeRigs,
-	IGNORE_SIGTERM,
 	rig,
 	SLEEPER,
 	scratchDir,
@@ -158,7 +157,8 @@ describe("supervisor status after a declaration is removed", () => {
 describe("supervisor crash with a surviving child", () => {
 	const crashLeavingStubbornChild = (pidsFile: string, counter: string) => `
 		const fs = require("node:fs");
-		const child = Bun.spawn([process.execPath, "-e", ${JSON.stringify(IGNORE_SIGTERM)}]);
+		const child = Bun.spawn([process.execPath, "-e", ${JSON.stringify(`process.on("SIGTERM", () => {}); ${READY} ${SLEEPER}`)}], { stdout: "pipe" });
+		await child.stdout.getReader().read();
 		fs.appendFileSync(${JSON.stringify(pidsFile)}, child.pid + "\\n");
 		fs.appendFileSync(${JSON.stringify(counter)}, "x");
 		if (fs.readFileSync(${JSON.stringify(counter)}, "utf8").length === 1) {

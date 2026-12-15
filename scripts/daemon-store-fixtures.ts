@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { mock } from "bun:test";
 import { createHash } from "node:crypto";
-import * as realCrypto from "node:crypto";
+import * as liveCrypto from "node:crypto";
 import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,15 +17,24 @@ const NO_DRAW: Draw = {
 		throw new Error("unscripted randomUUID draw");
 	},
 };
+const realCrypto = { ...liveCrypto };
 const REAL: Draw = { bytes: (size) => realCrypto.randomBytes(size), uuid: () => realCrypto.randomUUID() };
 let draw: Draw = REAL;
 
-mock.module("node:crypto", () => ({
-	...realCrypto,
-	default: { ...realCrypto },
-	randomBytes: (size: number) => draw.bytes(size),
-	randomUUID: () => draw.uuid(),
-}));
+async function withScriptedCrypto<T>(work: () => Promise<T>): Promise<T> {
+	mock.module("node:crypto", () => ({
+		...realCrypto,
+		default: { ...realCrypto },
+		randomBytes: (size: number) => draw.bytes(size),
+		randomUUID: () => draw.uuid(),
+	}));
+	try {
+		return await work();
+	} finally {
+		draw = REAL;
+		mock.module("node:crypto", () => realCrypto);
+	}
+}
 
 const RealDate = Date;
 let clockMs = 0;
@@ -737,17 +746,18 @@ async function runScenario(def: ScenarioDef): Promise<string> {
 export const storeArea: FixtureArea = {
 	name: "store",
 	dirs: ["crypto", "db", "db/scenarios"],
-	files: async () => {
-		const files: Record<string, string> = {
-			"crypto/envelope.json": await envelopeFile(),
-			"crypto/key-wrap.json": await keyWrapFile(),
-			"crypto/key-resolution.json": await keyResolutionFile(),
-			"crypto/keychain-accounts.json": await keychainAccountsFile(),
-			"db/schema-master.json": await schemaMasterFile(),
-			"db/open-outcomes.json": await openOutcomesFile(),
-			"db/history-tail.json": await historyTailFile(),
-		};
-		for (const def of SCENARIOS) files[`db/scenarios/${def.name}.json`] = await runScenario(def);
-		return files;
-	},
+	files: () =>
+		withScriptedCrypto(async () => {
+			const files: Record<string, string> = {
+				"crypto/envelope.json": await envelopeFile(),
+				"crypto/key-wrap.json": await keyWrapFile(),
+				"crypto/key-resolution.json": await keyResolutionFile(),
+				"crypto/keychain-accounts.json": await keychainAccountsFile(),
+				"db/schema-master.json": await schemaMasterFile(),
+				"db/open-outcomes.json": await openOutcomesFile(),
+				"db/history-tail.json": await historyTailFile(),
+			};
+			for (const def of SCENARIOS) files[`db/scenarios/${def.name}.json`] = await runScenario(def);
+			return files;
+		}),
 };
