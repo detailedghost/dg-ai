@@ -4,7 +4,7 @@ feature_snake_case: native_daemon
 date: "2026-12-10"
 version: "1.0"
 status: draft
-current_slice: 21
+current_slice: 22
 pr_strategy: single
 slices:
   - id: 1
@@ -1225,48 +1225,48 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 ### Slice 22 — gate-flip
 
 #### Engineering
-- [ ] `daemon.native` (boolean, default true): add the `daemon` table to DG_TOML_SECTIONS and DG_TOML_DEFAULTS of dg-toml.ts and to the section lists of ConfigRules, DgTomlValidator, DgToml and DgSettings, with the same validation and error text; run native/tests/Dg.Core.Tests/Config/fixtures/generate.ts and commit the `daemon.native` fixtures (a valid one, and `native = "yes"` with its .error.txt); update the goldens of `dg config list` (Dg.Config.Tests) and of key completion (Dg.Completion.Tests); one `daemon.` row in docs/config.md that names daemon.native, DG_DAEMON_NATIVE=0 and 1, DG_FRONT=0, the breaker and the one-shot (config-docs.spec.ts)
-- [ ] DaemonGate, a thin wrapper over NativeGate.IsEnabled(env, `DG_DAEMON_NATIVE`, static t => t.DaemonNative) of Dg.Core/Config, for every daemon verb and the flat words `job` and `autostart`: DG_DAEMON_NATIVE=0, daemon.native = false or DG_FRONT=0 (FrontGate, tests only) run dg-core; the env var wins over the config key; a value other than 0 or 1 falls through to the config key; a config.toml that does not parse makes the gate false; the default is native; `__complete` and `__prestart` still return NotNative; remove the slice 1 opt-in check and update every test of slices 1 to 21 that relied on it
-- [ ] Breaker file `<daemonDir>/native-starts.json` = {version, starts, open}, where `version` is DaemonBuild.PackageVersion: a sealed record changed with `with`, a pure Breaker.Evaluate(file, nowMs, version, force) that returns the decision, and a thin file step (source-generated System.Text.Json, PrivateFile temp file plus rename, under InstallLock); start order: breaker check, add the start time, one-shot, bind, pid write, clear; an unreadable or malformed file is an empty list and never opens the breaker; start times in the future are dropped; time comes from TimeProvider
-- [ ] Breaker open (a latch, owner decision R6): when the list holds 3 start times inside 600 s, `open` is set; an open breaker makes serve return NotNative and print one time `dg daemon: the native daemon failed to start 3 times in 10 minutes; running the Bun daemon. Set DG_DAEMON_NATIVE=1 to try again.`; the 600 s window governs only the opening, and an open breaker does not close with time
-- [ ] Breaker close: a dg version change (the file `version` differs from the running version), DG_DAEMON_NATIVE=1 (it clears the list and `open` and then adds this start time, so a forced start that fails counts again) or a start that reaches the pid write clears the list and `open`
-- [ ] A NotNative return (the breaker one included), a deferral to a live rival and a one-shot exit other than 0 add no start time; a start that fails at the bind adds one; a crash after the pid write adds none
-- [ ] ensureDaemonRunning (daemon-start.ts) starts `<root>/bin/current/dg daemon serve` through launcherCommand when that file exists (`<root>` is the compiled layout root, found from process.execPath when isCompiled()), keeps programCommand for a source checkout and for a missing or dangling file, and keeps the seams.daemonArgv seam; the child inherits the environment, so the gate applies to it; check every other programCommand(`dg-daemon`, ...) and daemon spawn (pkg/skills-cli/src/install/daemon-autostart.ts, the Bun `daemon start` and `restart` verbs) and route each through the front door, or write `no other spawner` into the slice summary
-- [ ] daemon-harness.ts and scripts/native-daemon-parity.ts stop setting DG_DAEMON_NATIVE=1, so the specs run on the default gate; a spec that spawns from source (no DG_DAEMON_TEST_BIN) still runs Bun; each spec uses a fresh home, so it never reads the breaker file of another spec; the native.yml parity step is the slice 3 `native-daemon` job and slice 23 adds only the RAM gate
-- [ ] pkg/dg-daemon/__tests__/native-parity.json: no `pending-slice` entry is left; each `bunOnly` entry has kind `legacy-start` or `bun-runtime` (for example server/heap-leak.spec.ts, which reads the Bun heap)
-- [ ] native-parity-list.spec.ts fails on a `pending-slice` entry
-- [ ] The gate, the breaker and the spawn logic are pre-runtime start steps and CLI code (rule K1): records and pure functions with a thin file step; no message, reducer or effect type; errors go through DaemonCliException with the `dg daemon:` prefix; the `dg daemon --help` text does not name the gate; the PR is not ready for release without slice 23
-- [ ] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
-- [ ] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
-- [ ] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
-- [ ] The breaker file update holds InstallLock only for its read and write and releases it before the one-shot starts
+- [x] `daemon.native` (boolean, default true): add the `daemon` table to DG_TOML_SECTIONS and DG_TOML_DEFAULTS of dg-toml.ts and to the section lists of ConfigRules, DgTomlValidator, DgToml and DgSettings, with the same validation and error text; run native/tests/Dg.Core.Tests/Config/fixtures/generate.ts and commit the `daemon.native` fixtures (a valid one, and `native = "yes"` with its .error.txt); update the goldens of `dg config list` (Dg.Config.Tests) and of key completion (Dg.Completion.Tests); one `daemon.` row in docs/config.md that names daemon.native, DG_DAEMON_NATIVE=0 and 1, DG_FRONT=0, the breaker and the one-shot (config-docs.spec.ts) (plan correction, slice 22: Dg.Completion has no config-key completion golden, so no completion golden changes)
+- [x] DaemonGate, a thin wrapper over NativeGate.IsEnabled(env, `DG_DAEMON_NATIVE`, static t => t.DaemonNative) of Dg.Core/Config, for every daemon verb and the flat words `job` and `autostart`: DG_DAEMON_NATIVE=0, daemon.native = false or DG_FRONT=0 (FrontGate, tests only) run dg-core; the env var wins over the config key; a value other than 0 or 1 falls through to the config key; a config.toml that does not parse makes the gate false; the default is native; `__complete` and `__prestart` still return NotNative; remove the slice 1 opt-in check and update every test of slices 1 to 21 that relied on it
+- [x] Breaker file `<daemonDir>/native-starts.json` = {version, starts, open}, where `version` is DaemonBuild.PackageVersion: a sealed record changed with `with`, a pure Breaker.Evaluate(file, nowMs, version, force) that returns the decision, and a thin file step (source-generated System.Text.Json, PrivateFile temp file plus rename, under InstallLock); start order: breaker check, add the start time, one-shot, bind, pid write, clear; an unreadable or malformed file is an empty list and never opens the breaker; start times in the future are dropped; time comes from TimeProvider (plan correction, slice 22: with a native-starts.json present the check and the start time come before the one-shot and roll back when it fails or defers; with no file they come after the one-shot, because a file in daemonDir before it breaks the Bun legacy move)
+- [x] Breaker open (a latch, owner decision R6): when the list holds 3 start times inside 600 s, `open` is set; an open breaker makes serve return NotNative and print one time `dg daemon: the native daemon failed to start 3 times in 10 minutes; running the Bun daemon. Set DG_DAEMON_NATIVE=1 to try again.`; the 600 s window governs only the opening, and an open breaker does not close with time
+- [x] Breaker close: a dg version change (the file `version` differs from the running version), DG_DAEMON_NATIVE=1 (it clears the list and `open` and then adds this start time, so a forced start that fails counts again) or a start that reaches the pid write clears the list and `open`
+- [x] A NotNative return (the breaker one included), a deferral to a live rival and a one-shot exit other than 0 add no start time; a start that fails at the bind adds one; a crash after the pid write adds none
+- [x] ensureDaemonRunning (daemon-start.ts) starts `<root>/bin/current/dg daemon serve` through launcherCommand when that file exists (`<root>` is the compiled layout root, found from process.execPath when isCompiled()), keeps programCommand for a source checkout and for a missing or dangling file, and keeps the seams.daemonArgv seam; the child inherits the environment, so the gate applies to it; check every other programCommand(`dg-daemon`, ...) and daemon spawn (pkg/skills-cli/src/install/daemon-autostart.ts, the Bun `daemon start` and `restart` verbs) and route each through the front door, or write `no other spawner` into the slice summary
+- [x] daemon-harness.ts and scripts/native-daemon-parity.ts stop setting DG_DAEMON_NATIVE=1, so the specs run on the default gate; a spec that spawns from source (no DG_DAEMON_TEST_BIN) still runs Bun; each spec uses a fresh home, so it never reads the breaker file of another spec; the native.yml parity step is the slice 3 `native-daemon` job and slice 23 adds only the RAM gate
+- [x] pkg/dg-daemon/__tests__/native-parity.json: no `pending-slice` entry is left; each `bunOnly` entry has kind `legacy-start` or `bun-runtime` (for example server/heap-leak.spec.ts, which reads the Bun heap)
+- [x] native-parity-list.spec.ts fails on a `pending-slice` entry
+- [x] The gate, the breaker and the spawn logic are pre-runtime start steps and CLI code (rule K1): records and pure functions with a thin file step; no message, reducer or effect type; errors go through DaemonCliException with the `dg daemon:` prefix; the `dg daemon --help` text does not name the gate; the PR is not ready for release without slice 23
+- [x] Code follows the C# 14 idioms of Code Structure: primary constructors, file-scoped namespaces, collection expressions, pattern matching and switch expressions, required and init members; readonly structs and spans on the frame and row hot paths
+- [x] No record member that the generated ToString prints holds a key, token or credential value; such values use the Secret holder of Dg.Core/Credentials (redacting ToString)
+- [x] Spec 027 rules hold: no reflection, System.Text.Json source generation only, sealed types, no LINQ on hot paths, NativeAOT publish with zero IL and trim warnings
+- [x] The breaker file update holds InstallLock only for its read and write and releases it before the one-shot starts
 
 #### Testing Criteria
 ##### Contracts
-- [ ] DG_DAEMON_NATIVE=0 runs dg-core; daemon.native = false runs dg-core; DG_DAEMON_NATIVE=1 with daemon.native = false runs native; DG_FRONT=0 runs dg-core
-- [ ] `native = "yes"` under `[daemon]` gives the same error text from Bun and from C#
-- [ ] With no gate variable and no config key, `dg daemon serve` runs native
-- [ ] A one-shot that exits 78 three times inside 10 minutes does not open the breaker
-- [ ] 3 native starts that die before the pid write inside 10 minutes: the 4th start runs dg-core and prints the breaker line
-- [ ] Latch rows: after the breaker opens, a start 11 minutes later still runs dg-core and prints the line; 3 failed starts at 0, 5 and 11 minutes do not open the breaker
-- [ ] A start that reaches the pid write clears the count; a kill of the daemon 5 s after ready adds no count
-- [ ] With the breaker open, DG_DAEMON_NATIVE=1 runs native
-- [ ] Two starts at the same time in one home leave a native-starts.json that is complete JSON at every read and holds both start times
+- [x] DG_DAEMON_NATIVE=0 runs dg-core; daemon.native = false runs dg-core; DG_DAEMON_NATIVE=1 with daemon.native = false runs native; DG_FRONT=0 runs dg-core
+- [x] `native = "yes"` under `[daemon]` gives the same error text from Bun and from C#
+- [x] With no gate variable and no config key, `dg daemon serve` runs native
+- [x] A one-shot that exits 78 three times inside 10 minutes does not open the breaker
+- [x] 3 native starts that die before the pid write inside 10 minutes: the 4th start runs dg-core and prints the breaker line
+- [x] Latch rows: after the breaker opens, a start 11 minutes later still runs dg-core and prints the line; 3 failed starts at 0, 5 and 11 minutes do not open the breaker
+- [x] A start that reaches the pid write clears the count; a kill of the daemon 5 s after ready adds no count
+- [x] With the breaker open, DG_DAEMON_NATIVE=1 runs native
+- [x] Two starts at the same time in one home leave a native-starts.json that is complete JSON at every read and holds both start times
 - [ ] In the compiled layout a Bun `dg agent start` with no daemon starts a daemon whose process is dg, not dg-core
-- [ ] The two-cell matrix in Dg.Parity.Tests/Daemon passes the `lifecycle-` fixtures of slice 19: Bun verbs against a native daemon, and native verbs against a Bun daemon
-- [ ] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
-- [ ] The breaker line prints one time for each refused start and never with DG_DAEMON_NATIVE=0 or daemon.native = false; a start that the breaker refuses adds no time
-- [ ] A start that fails at the bind (the port is taken and no rival is live) counts; a forced start on an open breaker that fails again leaves one start time
-- [ ] A native-starts.json that is not JSON reads as an empty list; a start time in the future is dropped
-- [ ] DG_DAEMON_NATIVE=2 and an empty DG_DAEMON_NATIVE use the config key; with a config.toml that does not parse the Bun daemon runs and reports the config error
-- [ ] `dg job list` and `dg autostart status` follow the gate; `dg daemon __complete` and `dg daemon __prestart` run in dg-core on the default gate
-- [ ] With no `bin/current/dg` file, or a dangling link, ensureDaemonRunning uses programCommand
-- [ ] On the default gate a spec that spawns from source runs the Bun daemon, and the /proc/<pid>/exe check of the harness fails when a native run falls back to Bun
-- [ ] native-parity-list.spec.ts passes on the merged native-parity.json with no `pending-slice` entry, and config-docs.spec.ts passes
+- [x] The two-cell matrix in Dg.Parity.Tests/Daemon passes the `lifecycle-` fixtures of slice 19: Bun verbs against a native daemon, and native verbs against a Bun daemon
+- [x] bun scripts/native-daemon-parity.ts passes on linux-x64 for the whole `native` list, with the daemon process being the native binary
+- [x] The breaker line prints one time for each refused start and never with DG_DAEMON_NATIVE=0 or daemon.native = false; a start that the breaker refuses adds no time
+- [x] A start that fails at the bind (the port is taken and no rival is live) counts; a forced start on an open breaker that fails again leaves one start time
+- [x] A native-starts.json that is not JSON reads as an empty list; a start time in the future is dropped
+- [x] DG_DAEMON_NATIVE=2 and an empty DG_DAEMON_NATIVE use the config key; with a config.toml that does not parse the Bun daemon runs and reports the config error
+- [x] `dg job list` and `dg autostart status` follow the gate; `dg daemon __complete` and `dg daemon __prestart` run in dg-core on the default gate
+- [x] With no `bin/current/dg` file, or a dangling link, ensureDaemonRunning uses programCommand
+- [x] On the default gate a spec that spawns from source runs the Bun daemon, and the /proc/<pid>/exe check of the harness fails when a native run falls back to Bun
+- [x] native-parity-list.spec.ts passes on the merged native-parity.json with no `pending-slice` entry, and config-docs.spec.ts passes
 
 #### Acceptance Criteria
-- [ ] On a default install `dg daemon start` runs the native daemon
-- [ ] `DG_DAEMON_NATIVE=0 dg daemon restart` runs the Bun daemon on the same home; a restart without the variable returns to native; the sessions and jobs are the same in each step
+- [x] On a default install `dg daemon start` runs the native daemon
+- [x] `DG_DAEMON_NATIVE=0 dg daemon restart` runs the Bun daemon on the same home; a restart without the variable returns to native; the sessions and jobs are the same in each step
 
 ### Slice 23 — budgets-release-docs
 
@@ -1329,6 +1329,7 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - **Slice 19 (commands-lifecycle), a613fbf1, clean.** Lifecycle verbs (status, start, stop, restart, autostart install/remove/status, origin, sessions clear, completion) run natively over Dg.Core/Daemon ports and a Windows process identity reader. Fixtures: scripts/daemon-commands-fixtures.ts records lifecycle, autostart and completion rows; three dg-completion files are embedded. WaitForFreshAsync takes the previous instanceId (owner-approved stricter check than Bun). Parity 63 of 63; Bun specs start, stop, managed-start-stop, autostart, stop-jobs-listing are bun-runtime with C# twins. CI-pending: Windows and macOS legs.
 - **Slice 20 (commands-jobs), 98acc52b, clean.** Native job verbs (add, list, status, enable, disable, start, stop, restart, remove, update, logs, schedule) run in a stamped home with no dg-core; source, wizard and credential branches return NotNative until slice 21. Dg.Core gained LogTail, JobExecutables and a FileIdentity handle overload; ExecutableLookup uses access(X_OK). runCli routes through DG_DAEMON_TEST_BIN; native-parity.json entries moved; 8 job-* fixture rows plus C# replay added. Gates: 74 of 74 parity, 3 test projects green, AOT publish clean. RSS rises 1.7 to 2.2 MB over pub17, within noise.
 - **Slice 21 (commands-job-sources), ba1e455d, needs-attention.** Source verbs run native: job add (file, folder, git), job update of a source, job enable --setup wizard and job setup, over a rollback/interrupt kit (exit 130/143/129) and a Secret-only credential client on the slice 19 loopback client. SQLite-less positional source add runs native; plain add and scheduled_jobs verbs keep NotNative (K14). 34 job-source-* fixture rows added; native-parity.json has no pending-slice entry; five in-process Bun specs now run the native binary; terminal-only cases stay bun-runtime with C# unit tests. Accepted divergences: git/build children use a new process group only when stdin is not a terminal; GitLine hides a password in any URL of git stderr; piped readLine returns all lines (unreachable path); setup gate is stdin+stderr as in Bun; RestoreFile writes mode 0600. Parity 84 of 84, build clean, AOT clean; RSS listener +0.97 MB vs pub17.
+- **Slice 22 (gate-flip), e526bbd1, clean.** Gate flipped: daemon.native key, DaemonGate (default native, DG_DAEMON_NATIVE 0/1, DG_FRONT=0), breaker latch with native-starts.json under InstallLock, ensureDaemonRunning launcherRoot seam; no other spawner. Harness and replay specs no longer set DG_DAEMON_NATIVE=1; native-parity.json has 0 pending-slice entries and the list spec fails on one. Breaker order amended: with an existing native-starts.json the check and start time come before the one-shot; with none, after it (a file in daemonDir before the one-shot breaks the Bun legacy move). A forced start (DG_DAEMON_NATIVE=1) clears the list and the latch; if its one-shot fails it leaves no start time and the next unforced start is not refused. Config-key completion golden: none exists in Dg.Completion; item vacuous. Parity 84 of 84; RAM near pub17 (+2.3 MB listener).
 
 ## Agent Notes
 
@@ -1578,6 +1579,14 @@ Port all of pkg/dg-daemon, the serve path and every daemon CLI verb, from Bun to
 - (slice 21, residual) [LOW] A bare kill -TERM of the CLI pid leaves grandchildren of a terminal-attached child (accepted cost of the owner choice: new process group only when stdin is not a terminal).
 - (slice 21, residual) [LOW] RestoreFile writes mode 0600 where Bun keeps the old mode.
 - (slice 21, residual) [LOW] /tmp leaks: dg-ai test runs left about 145,000 temp folders (job-tools-*, job-repo-*, hook-*, sched-cwd-*, dg-test-home-*) that filled the 16 GB /tmp tmpfs; the owner allowed a cleanup. Test cleanup is not fixed.
+- (slice 22) Slice 22: DaemonGate.IsNative(env) = DG_FRONT != 0 && NativeGate.IsEnabled(env, DG_DAEMON_NATIVE, DaemonNative); IsForced = DG_DAEMON_NATIVE == 1. Breaker lives in Dg.Daemon/Gate (Breaker.Evaluate pure, BreakerStore with native-starts.lock in DaemonDir); nothing may create DaemonDir before the one-shot.
+- (slice 22) Slice 22: ensureDaemonRunning seam launcherRoot; default derives root from process.execPath only when isCompiled().
+- (slice 22) Slice 22 breaker order: with native-starts.json present BeginAsync runs before PrestartGate and ForgetAsync rolls back on one-shot failure or deferral; with no file Begin runs after the one-shot. The third start in 600 s sets Open and still runs. A forced start whose one-shot fails leaves an empty list with Open=false.
+- (slice 22) Slice 23: native.yml RAM step still passes --env DG_DAEMON_NATIVE=1; the 15-jobs RAM case fails on this machine for pub17 and pub22 alike (dg job start reports no live daemon).
+- (slice 22) Plan corrections: no config-key completion golden exists in Dg.Completion; breaker start order depends on whether native-starts.json exists (see plan line). Main loop checked BreakerServeTests: a forced start whose one-shot fails leaves no start time and a closed latch.
+- (slice 22, residual) [LOW] native/tests/Dg.Daemon.Tests: one unidentified test failed on one of six full runs (not reproduced in five reruns); needs a root-cause look
+- (slice 22, residual) [LOW] compiled-layout Bun `dg agent start` check and native daemon RAM cases not run on this machine; CI-pending (slices 22/23)
+- (slice 22, residual) [LOW] breaker and front-door tests on Windows and macOS are CI-pending
 
 ## Issues Remediation
 
