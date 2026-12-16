@@ -174,37 +174,37 @@ Keep config, credentials and state in one standard SQLite file, <state>/dg.db, w
 Add the dg.db path to both path resolvers and give C# a read-only open with a per-domain version guard. This slice moves no data and reads no secret. It proves that C# opens a file that TypeScript made.
 
 #### Engineering
-- [ ] `resolveDgPaths` returns `dgDbPath` = `<stateDir>/dg.db`; `dgDbPath(paths)` in `dgdb/db.ts` returns the same value
-- [ ] C# `DgPaths.DgDbPath` = `<StateDir>/dg.db`; regenerate `paths.expected.json` with `native/tests/Dg.Core.Tests/Config/fixtures/generate.ts`
-- [ ] `native/src/Dg.Daemon/DgDb/DgDb.cs`: `Open(path, domains)` opens read-write with no create, then applies `busy_timeout = 5000`, WAL with the SQLITE_BUSY retry, `synchronous = NORMAL` and `foreign_keys = ON`
-- [ ] `DgDb.Open` outcomes are sealed records: `DgDbAbsent` (no file, or no `core_meta` table) and `DgDbOpened`
-- [ ] `DgDb.Open` throws `DgDbForwardOnlyException` when a domain row is above the supported version
-- [ ] `DgDb` reads `schema_migrations` and `core_meta` only; C# never creates dg.db, never runs the core schema and never writes these two tables
-- [ ] `DgDb.Open` refuses a path that is not a regular file and sets mode 0600 on POSIX
-- [ ] `DgDb.ReadMeta(key)` returns a blob, a text or null; a `dek_wrapped` value that is not a blob is an error
-- [ ] `scripts/dgdb-fixtures.ts [--check]` writes `pkg/common/fixtures/dgdb/core.json`: the `sqlite_master` rows of a TypeScript-made dg.db in rowid order, the pragma values and the forward-only cases
-- [ ] `pkg/common/__tests__/dgdb-fixtures.spec.ts` runs `scripts/dgdb-fixtures.ts --check`
-- [ ] Delete the wrong comment in `pkg/dg-daemon/src/dgdb/identity.ts` (lines 4 to 5); the import of `../crypto/keychain-backends` stays
-- [ ] Remove the `native/**` edit ban from `.agents/decisions/0071-*.md` and add `native/src/Dg.Daemon/DgDb/**` to its `covers` list
-- [ ] Update the Sequencing paragraph of `docs/adr/0071-*.md`: the port merged (ADR 0070); link this plan; the status stays Proposed until slice 10
-- [ ] Spec 027 and 032 rules hold: sealed records, no reflection, no `System.Text.RegularExpressions` in Dg.Daemon, zero IL and trim warnings
+- [x] `resolveDgPaths` returns `dgDbPath` = `<stateDir>/dg.db`; `dgDbPath(paths)` in `dgdb/db.ts` returns the same value
+- [x] C# `DgPaths.DgDbPath` = `<StateDir>/dg.db`; regenerate `paths.expected.json` with `native/tests/Dg.Core.Tests/Config/fixtures/generate.ts`
+- [x] `native/src/Dg.Daemon/DgDb/DgDb.cs`: `Open(path, domains)` opens read-write with no create, then applies `busy_timeout = 5000`, WAL with the SQLITE_BUSY retry, `synchronous = NORMAL` and `foreign_keys = ON`
+- [x] `DgDb.Open` outcomes are sealed records: `DgDbAbsent` (no file, or no `core_meta` table) and `DgDbOpened`
+- [x] `DgDb.Open` throws `DgDbForwardOnlyException` when a domain row is above the supported version
+- [x] `DgDb` reads `schema_migrations` and `core_meta` only; C# never creates dg.db, never runs the core schema and never writes these two tables
+- [x] `DgDb.Open` refuses a path that is not a regular file and sets mode 0600 on POSIX
+- [x] `DgDb.ReadMeta(key)` returns a blob, a text or null; a `dek_wrapped` value that is not a blob is an error
+- [x] `scripts/dgdb-fixtures.ts [--check]` writes `pkg/common/fixtures/dgdb/core.json`: the `sqlite_master` rows of a TypeScript-made dg.db in rowid order, the pragma values and the forward-only cases
+- [x] `pkg/common/__tests__/dgdb-fixtures.spec.ts` runs `scripts/dgdb-fixtures.ts --check`
+- [x] Delete the wrong comment in `pkg/dg-daemon/src/dgdb/identity.ts` (lines 4 to 5); the import of `../crypto/keychain-backends` stays
+- [x] Remove the `native/**` edit ban from `.agents/decisions/0071-*.md` and add `native/src/Dg.Daemon/DgDb/**` to its `covers` list
+- [x] Update the Sequencing paragraph of `docs/adr/0071-*.md`: the port merged (ADR 0070); link this plan; the status stays Proposed until slice 10
+- [x] Spec 027 and 032 rules hold: sealed records, no reflection, no `System.Text.RegularExpressions` in Dg.Daemon, zero IL and trim warnings
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Input: a path. Output: `DgDbOpened` with `journal_mode` = `wal` and `busy_timeout` = 5000
-- [ ] A missing file gives `DgDbAbsent` and creates no file, no `-wal` and no `-shm`
-- [ ] A domain at version 2 with a supported version 1 throws with the text `dg.db domain "cred" is at version 2, newer than this build supports (1); upgrade dg`
-- [ ] C# reads every `sqlite_master` row of the fixture database and the rows equal `core.json`
-- [ ] Each case of `paths.cases.json` gives the same `dgDbPath` in TypeScript and C#, with `DG_HOME` set and unset, on linux, darwin and win32
-- [ ] `bun scripts/dgdb-fixtures.ts --check` exits 1 when `CORE_SCHEMA_SQL` changes and the fixture does not
+- [x] Input: a path. Output: `DgDbOpened` with `journal_mode` = `wal` and `busy_timeout` = 5000
+- [x] A missing file gives `DgDbAbsent` and creates no file, no `-wal` and no `-shm`
+- [x] A domain at version 2 with a supported version 1 throws with the text `dg.db domain "cred" is at version 2, newer than this build supports (1); upgrade dg`
+- [x] C# reads every `sqlite_master` row of the fixture database and the rows equal `core.json`
+- [x] Each case of `paths.cases.json` gives the same `dgDbPath` in TypeScript and C#, with `DG_HOME` set and unset, on linux, darwin and win32
+- [x] `bun scripts/dgdb-fixtures.ts --check` exits 1 when `CORE_SCHEMA_SQL` changes and the fixture does not
 ##### Edge cases
-- [ ] A dg.db with no `core_meta` table gives `DgDbAbsent`
-- [ ] A second process that holds a write lock makes `Open` wait up to 5000 ms and then fail with the SQLite busy text
-- [ ] A directory or a FIFO at the path is refused without a block
+- [x] A dg.db with no `core_meta` table gives `DgDbAbsent`
+- [x] A second process that holds a write lock makes `Open` wait up to 5000 ms and then fail with the SQLite busy text
+- [x] A directory or a FIFO at the path is refused without a block
 
 #### Acceptance Criteria
-- [ ] Given a dg.db that `openDgDb` made, when C# opens it, then both runtimes read the same `schema_migrations` rows
-- [ ] Given this slice, when the daemon runs, then no daemon behavior changes (the new code has no caller in serve yet)
+- [x] Given a dg.db that `openDgDb` made, when C# opens it, then both runtimes read the same `schema_migrations` rows
+- [x] Given this slice, when the daemon runs, then no daemon behavior changes (the new code has no caller in serve yet)
 
 ### Slice 5 — age-ci-pin
 
@@ -475,6 +475,8 @@ Open questions (the numbers are those of the re-plan report of 2026-12-16):
 - ⚑ RATIFY 16 (PR F): the wait window before `dg clean --legacy` removes files. — 14 days / 30 days / a flag with no default — Recommendation: 30 days, the state TTL.
 
 ## Slice Summaries
+
+**Slice 4 (dgdb-paths-native-open).** `resolveDgPaths` and C# `DgPaths` now return `dgDbPath` = `<stateDir>/dg.db` (paths.expected.json regenerated). `native/src/Dg.Daemon/DgDb/` adds `DgDb.Open(path, domains)`: it returns `DgDbAbsent` for no file, no `core_meta` or an empty file (creating nothing), refuses a directory or FIFO through `RegularFile.Is` without blocking, sets 0600, runs the domain guard (`DgDbForwardOnlyException`, same text as TypeScript) before it switches to WAL, then applies busy_timeout 5000, WAL with the busy retry, synchronous NORMAL and foreign_keys ON. `DomainVersion` and `ReadMeta` (blob or text, `dek_wrapped` must be a blob) are the only reads. `scripts/dgdb-fixtures.ts [--check] [--dir]` writes `pkg/common/fixtures/dgdb/core.json` from a TypeScript-made dg.db; `dgdb-fixtures.spec.ts` runs the check. ADR 0071 sequencing text and its decision file are updated, and the wrong comment in `identity.ts` is gone. In a full `bun test pkg/dg-daemon/__tests__/dgdb pkg/common pkg/skills-test` run, `identity edges > uses the OS keychain` fails with and without this slice (test-order issue, passes alone).
 
 ## Agent Notes
 - (re-plan, 2026-12-16) Slices 1 to 3 merged in PR #312 as the squash commit fd8fec8c. That commit has no `slice-N:` subject, so `dg spec ready` reports slices 4 and 7 as blocked by slices 1 to 3. Treat slices 1 to 3 as committed.

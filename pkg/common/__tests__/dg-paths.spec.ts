@@ -195,6 +195,7 @@ describe("resolveDgPaths files", () => {
 		expect(paths.pidPath).toBe("/t/state/daemon/daemon.pid");
 		expect(paths.dbPath).toBe("/t/state/daemon/daemon.db");
 		expect(paths.credentialsDbPath).toBe("/t/state/daemon/credentials.db");
+		expect(paths.dgDbPath).toBe("/t/state/dg.db");
 		expect(paths.keyPath).toBe("/t/state/daemon/key");
 		expect(paths.daemonConfigPath).toBe("/t/state/daemon/config.json");
 		expect(paths.agentsDir).toBe("/t/state/agents");

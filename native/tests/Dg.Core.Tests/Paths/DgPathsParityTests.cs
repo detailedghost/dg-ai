@@ -49,6 +49,21 @@ public sealed class DgPathsParityTests
         );
     }
 
+    [Theory]
+    [InlineData(DgPlatform.Linux, "/home/u", "DG_HOME", "/srv/dg", "/srv/dg/state/dg.db")]
+    [InlineData(DgPlatform.Linux, "/home/u", "XDG_STATE_HOME", "/xdg", "/xdg/dg/dg.db")]
+    [InlineData(DgPlatform.MacOs, "/Users/u", "DG_HOME", "/srv/dg", "/srv/dg/state/dg.db")]
+    [InlineData(DgPlatform.MacOs, "/Users/u", "XDG_STATE_HOME", "/xdg", "/Users/u/Library/Application Support/dg/state/dg.db")]
+    public void Resolve_DgDbPath_SitsInTheStateDir(DgPlatform platform, string home, string name, string value, string expected)
+    {
+        Dictionary<string, string?> env = new() { [name] = value };
+
+        var paths = DgPaths.Resolve(new DgPathSeams(platform, home, "/", env)).GetOrThrow();
+
+        Assert.Equal(expected, paths.DgDbPath);
+        Assert.Equal(Path.GetDirectoryName(expected), paths.StateDir);
+    }
+
     [Fact]
     public void Resolve_RelativeDgHome_ResolvesAgainstCwd()
     {
@@ -96,6 +111,7 @@ public sealed class DgPathsParityTests
             ("pidPath", paths.PidPath),
             ("dbPath", paths.DbPath),
             ("credentialsDbPath", paths.CredentialsDbPath),
+            ("dgDbPath", paths.DgDbPath),
             ("keyPath", paths.KeyPath),
             ("daemonConfigPath", paths.DaemonConfigPath),
             ("agentsDir", paths.AgentsDir),

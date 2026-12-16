@@ -85,9 +85,11 @@ to a recipient whose identity is held off the host.
 cold snapshots only. The Nostr transport stays `secp256k1`. SQLite itself is not encrypted: table and column names, row ids, times and the
 full-text index stay readable in the live file. Only the field envelopes are ciphertext.
 
-**Sequencing with the C# port.** The C# daemon port moves `pkg/dg-daemon/src/crypto`, `pkg/dg-daemon/src/store`, `daemon.db` v16 and its parity
-fixtures into `native/src/Dg.Daemon`. Slices 1 to 3 touch none of them: they add `pkg/dg-daemon/src/dgdb/**`, `pkg/common/data/dg-db-schema-v1.sql`,
-a `backup` command and tests. Slices 4 to 6 start after that port merges, so each domain's tables are written once, against the C# store.
+**Sequencing with the C# port.** The C# daemon port merged ([ADR 0070](0070-the-daemon-runs-native.md)). Slices 1 to 3 added
+`pkg/dg-daemon/src/dgdb/**`, `pkg/common/data/dg-db-schema-v1.sql`, a `backup` command and tests. Slices 4 to 10 add the dg.db path to both
+path resolvers, the C# read side in `native/src/Dg.Daemon/DgDb/**` (open, domain guard, key read) and the `cred_` tables in both runtimes behind a
+migration gate. Key making, wrap, backup and data migration stay in TypeScript. The plan is
+`.agents/spec/033_single_dg_db/plan.md`. The status stays Proposed until slice 10.
 
 The contract is language neutral:
 
@@ -179,7 +181,7 @@ flowchart TD
 - [pkg/dg-daemon/src/dgdb/dek.ts](../../pkg/dg-daemon/src/dgdb/dek.ts)
 - [pkg/dg-daemon/src/dgdb/backup.ts](../../pkg/dg-daemon/src/dgdb/backup.ts)
 - [pkg/dg-daemon/src/crypto/envelope.ts](../../pkg/dg-daemon/src/crypto/envelope.ts)
-- [.agents/spec/033_single_dg_db/plan.md](../../.agents/spec/033_single_dg_db/plan.md)
+- `.agents/spec/033_single_dg_db/plan.md`
 - [age 1.4.0 release notes](https://github.com/FiloSottile/age/releases/tag/v1.4.0)
 
 ## Open questions

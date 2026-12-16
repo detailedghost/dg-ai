@@ -33,6 +33,7 @@ export type DgPaths = DgRoots & {
 	pidPath: string;
 	dbPath: string;
 	credentialsDbPath: string;
+	dgDbPath: string;
 	keyPath: string;
 	daemonConfigPath: string;
 	agentsDir: string;
@@ -194,6 +195,7 @@ function computeDgPaths(platform: NodeJS.Platform, home: string, env: Env): DgPa
 		pidPath: path.join(daemonDir, "daemon.pid"),
 		dbPath: path.join(daemonDir, "daemon.db"),
 		credentialsDbPath: path.join(daemonDir, "credentials.db"),
+		dgDbPath: path.join(r.stateDir, "dg.db"),
 		keyPath: path.join(daemonDir, "key"),
 		daemonConfigPath: path.join(daemonDir, "config.json"),
 		agentsDir,

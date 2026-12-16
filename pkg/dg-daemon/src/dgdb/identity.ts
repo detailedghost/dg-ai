@@ -1,8 +1,6 @@
 import { chmodSync, closeSync, existsSync, fstatSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { ensurePrivateDir, type DgPaths } from "@dg/common/node";
-// Read-only imports of the existing keychain backends. The C# daemon port (feature/native_daemon) moves src/crypto;
-// when it lands, point these two imports at the kept TypeScript module or replace them. Nothing in src/crypto is changed here.
 import { dpapiBackend, guardedBackend, keychainAccountFor, macKeychainBackend, secretToolBackend } from "../crypto/keychain-backends";
 import type { KeychainBackend } from "../crypto/key-resolution";
 import { isPqIdentity } from "./age";
