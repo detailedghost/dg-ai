@@ -338,4 +338,26 @@ public sealed class JobInterpreterTests : IDisposable
         if (_poster.All.OfType<JobChildStarted>().FirstOrDefault(message => message.Key == "job:12") is { } started)
             Assert.False(ProcessAlive.Is(started.Pid));
     }
+
+    [Fact]
+    public async Task Run_CredentialBoundStart_ReadsCredentialsOnTheCallingThreadOnly()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        var readers = new ConcurrentBag<int>();
+        var interpreter = Open(
+            """{"every":"1h","argv":["/bin/sh","-c","exit 0"],"cwd":"$CWD","enabled":true,"grant":"github.com","credentials":["api-key"],"credentialEnv":{"API_KEY":"api-key"}}""",
+            credential: _ =>
+            {
+                readers.Add(Environment.CurrentManagedThreadId);
+                return "bound-value-4c7e";
+            }
+        );
+        var caller = Environment.CurrentManagedThreadId;
+
+        interpreter.Run(new StartJobChild("job:13", "job", 13), _poster);
+        await FinishedAsync(13);
+
+        Assert.NotEmpty(readers);
+        Assert.All(readers, reader => Assert.Equal(caller, reader));
+    }
 }

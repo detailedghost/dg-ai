@@ -142,18 +142,39 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
             poster.Post(refusal!);
             return null;
         }
+        var prepared = Prepare(entry);
         lock (_gate)
             _pending[start.Key] = new PendingStart();
-        _ = Task.Run(() => Launch(start, entry, poster));
+        _ = Task.Run(() => Launch(start, entry, prepared, poster));
         return null;
     }
 
-    private void Launch(StartJobChild start, JobEntry entry, IMessagePoster poster)
+    private Prepared Prepare(JobEntry entry)
+    {
+        try
+        {
+            var env = JobLauncher.BuildEnvironment(entry, Inputs());
+            string[] scrubbed = GrantToken(entry) is { } token ? [.. env.BoundValues, token] : [.. env.BoundValues];
+            foreach (var value in scrubbed)
+                SecretRegistry.Default.Note(value);
+            foreach (var warning in env.Warnings)
+                seams.Warn(warning);
+            return new Prepared(env, scrubbed, env.Error);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return new Prepared(null, [], ErrorText.Describe(ex));
+        }
+    }
+
+    private sealed record Prepared(JobEnvironmentResult? Env, string[] Scrubbed, string? Failure);
+
+    private void Launch(StartJobChild start, JobEntry entry, Prepared prepared, IMessagePoster poster)
     {
         IDaemonMessage? refusal;
         try
         {
-            refusal = Spawn(start, entry, poster);
+            refusal = Spawn(start, entry, prepared, poster);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -168,25 +189,18 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
             poster.Post(refusal);
     }
 
-    private IDaemonMessage? Spawn(StartJobChild start, JobEntry entry, IMessagePoster poster)
+    private IDaemonMessage? Spawn(StartJobChild start, JobEntry entry, Prepared prepared, IMessagePoster poster)
     {
         var argv0 = entry.Argv.Length > 0 ? entry.Argv[0] : "";
         string? failure;
         ChildProcess? child = null;
-        JobEnvironmentResult? env = null;
-        string[] scrubbed = [];
+        var scrubbed = prepared.Scrubbed;
         string? program = null;
         try
         {
             PinCheck.AssertJobPinned(entry.Name, Sources, seams.Environment);
-            env = JobLauncher.BuildEnvironment(entry, Inputs());
-            scrubbed = GrantToken(entry) is { } token ? [.. env.BoundValues, token] : [.. env.BoundValues];
-            foreach (var value in scrubbed)
-                SecretRegistry.Default.Note(value);
-            foreach (var warning in env.Warnings)
-                seams.Warn(warning);
-            failure = env.Error;
-            if (env.IsOk)
+            failure = prepared.Failure;
+            if (prepared.Env is { IsOk: true } env)
             {
                 var childEnv = new Dictionary<string, string?>(StringComparer.Ordinal);
                 foreach (var (key, value) in env.Variables)
