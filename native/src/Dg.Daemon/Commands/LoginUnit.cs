@@ -50,7 +50,7 @@ internal static class LoginUnit
             return null;
         try
         {
-            return File.ReadAllBytes(location.Path).AsSpan().SequenceEqual(Payload(location.Kind, spec, Xdg(host))) ? location.Kind : null;
+            return PrivateFile.ReadAllBytes(location.Path).AsSpan().SequenceEqual(Payload(location.Kind, spec, Xdg(host))) ? location.Kind : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -68,7 +68,7 @@ internal static class LoginUnit
             string text;
             try
             {
-                text = File.ReadAllText(location.Path);
+                text = PrivateFile.ReadAllText(location.Path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

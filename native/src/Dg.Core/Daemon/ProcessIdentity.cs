@@ -161,7 +161,7 @@ public static partial class ProcessIdentityReader
                 new ProcessStart("ps", ["-o", $"{field}=", "-p", pid.ToString(CultureInfo.InvariantCulture)]) { Environment = env },
                 PsTimeout
             );
-            return result.Status == 0 && !result.TimedOut ? Encoding.UTF8.GetString(result.Stdout.Span) : null;
+            return result is { Status: 0, TimedOut: false, Drained: true } ? Encoding.UTF8.GetString(result.Stdout.Span) : null;
         }
         catch (ProcessLaunchException)
         {

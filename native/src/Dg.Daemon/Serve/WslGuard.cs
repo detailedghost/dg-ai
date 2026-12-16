@@ -87,7 +87,7 @@ public static class WslGuard
         if (path is null)
             throw new FileNotFoundException(program);
         var result = ProcessLauncher.Capture(new ProcessStart(path, args), CaptureTimeout);
-        return result.Status == 0 && !result.TimedOut ? Encoding.UTF8.GetString(result.Stdout.Span) : null;
+        return result is { Status: 0, TimedOut: false, Drained: true } ? Encoding.UTF8.GetString(result.Stdout.Span) : null;
     }
 
     private static string StripOneNewline(string text) =>

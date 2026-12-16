@@ -22,6 +22,7 @@ public sealed class ProcessLauncherCaptureTests
 
         Assert.Equal(0, result.Status);
         Assert.False(result.TimedOut);
+        Assert.True(result.Drained);
         Assert.Equal("out", Text(result.Stdout));
         Assert.Equal("err", Text(result.Stderr));
     }
@@ -117,6 +118,7 @@ public sealed class ProcessLauncherCaptureTests
         Assert.False(result.TimedOut);
         Assert.Equal(0, result.Status);
         Assert.Equal("done\n", Text(result.Stdout));
+        Assert.False(result.Drained);
         Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(6));
     }
 

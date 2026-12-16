@@ -25,6 +25,8 @@ public sealed class MacKeychainBackend : IKeychainBackend
         try
         {
             var result = KeychainTool.Run(Program, ["find-generic-password", "-a", _account, "-s", KeychainIdentity.Service, "-w"], _env);
+            if (!result.Drained)
+                return KeychainLookup.Unreachable;
             if (result.Status == 0)
                 return KeychainLookup.Found(Encoding.UTF8.GetString(result.Stdout.Span).Trim());
             return Encoding.UTF8.GetString(result.Stderr.Span).Contains(NotFoundText, StringComparison.OrdinalIgnoreCase)

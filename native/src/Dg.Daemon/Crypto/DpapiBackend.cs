@@ -25,7 +25,7 @@ public sealed class DpapiBackend : IKeychainBackend
             return KeychainLookup.Unreachable;
         try
         {
-            var plain = Dpapi.Unprotect(File.ReadAllBytes(Path));
+            var plain = Dpapi.Unprotect(PrivateFile.ReadAllBytes(Path));
             try
             {
                 return plain.Length > 0 ? KeychainLookup.Found(Convert.ToBase64String(plain)) : KeychainLookup.Unreachable;

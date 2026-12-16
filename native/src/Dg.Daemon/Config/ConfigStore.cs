@@ -16,7 +16,7 @@ public static class ConfigStore
         ArgumentException.ThrowIfNullOrEmpty(path);
         try
         {
-            if (File.Exists(path) && JsJson.TryParse(File.ReadAllBytes(path), out var parsed) && parsed!.Kind == JsKind.Object)
+            if (File.Exists(path) && JsJson.TryParse(PrivateFile.ReadAllBytes(path), out var parsed) && parsed!.Kind == JsKind.Object)
                 return parsed;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -30,7 +30,7 @@ public static class ConfigStore
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (!File.Exists(path))
             return JsJson.Parse(EmptyObject);
-        if (!JsJson.TryParse(File.ReadAllBytes(path), out var parsed))
+        if (!JsJson.TryParse(PrivateFile.ReadAllBytes(path), out var parsed))
             throw new DaemonCliException($"{path}: not valid JSON (the text is not valid JSON)");
         return parsed!.Kind == JsKind.Object
             ? parsed

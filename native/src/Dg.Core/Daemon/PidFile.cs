@@ -34,7 +34,7 @@ public static class PidFile
         ArgumentException.ThrowIfNullOrEmpty(pidPath);
         try
         {
-            return File.Exists(pidPath) && JsJson.TryParse(File.ReadAllBytes(pidPath), out var value)
+            return File.Exists(pidPath) && JsJson.TryParse(PrivateFile.ReadAllBytes(pidPath), out var value)
                 ? DaemonHandle.Validate(value!)
                 : null;
         }

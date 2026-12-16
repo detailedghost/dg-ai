@@ -40,6 +40,23 @@ public static partial class PrivateFile
         }
     }
 
+    public static byte[] ReadAllBytes(string path)
+    {
+        using var stream = OpenShared(path);
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
+    public static string ReadAllText(string path)
+    {
+        using var reader = new StreamReader(OpenShared(path));
+        return reader.ReadToEnd();
+    }
+
+    private static FileStream OpenShared(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
     public static void EnsureDirectory(string path)
     {
         if (OperatingSystem.IsWindows())

@@ -137,6 +137,8 @@ public static class SecretSources
             return SecretFetchResult.Fail(SecretFetchKind.Failed, "output is larger than 128 KiB");
         if (result.TimedOut)
             return SecretFetchResult.Fail(SecretFetchKind.Timeout, $"timed out after {JsNumberText.Of(timeout.TotalMilliseconds / 1000)} s");
+        if (!result.Drained)
+            return SecretFetchResult.Fail(SecretFetchKind.Failed, "output was not fully read");
         SecretRegistry.Default.Note(Utf8.GetString(result.Stdout.Span));
         if (result.Status != 0)
         {

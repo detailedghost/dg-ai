@@ -1,3 +1,4 @@
+using Dg.Core.Files;
 using Dg.Core.Json;
 using Dg.Core.Paths;
 
@@ -25,7 +26,7 @@ public static class ActiveDaemonFile
         ArgumentException.ThrowIfNullOrEmpty(path);
         try
         {
-            return File.Exists(path) && JsJson.TryParse(File.ReadAllBytes(path), out var value) ? Parse(value!) : null;
+            return File.Exists(path) && JsJson.TryParse(PrivateFile.ReadAllBytes(path), out var value) ? Parse(value!) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

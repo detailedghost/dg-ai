@@ -126,7 +126,7 @@ public static class PinCheck
         try
         {
             var result = ProcessLauncher.Capture(start, Timeout.InfiniteTimeSpan);
-            return new GitOut(result.Status, Encoding.UTF8.GetString(result.Stdout.Span));
+            return result.Drained ? new GitOut(result.Status, Encoding.UTF8.GetString(result.Stdout.Span)) : null;
         }
         catch (Exception error) when (error is ProcessLaunchException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {

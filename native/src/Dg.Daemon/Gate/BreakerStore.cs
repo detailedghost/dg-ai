@@ -23,7 +23,7 @@ public static class BreakerStore
         {
             if (!File.Exists(path))
                 return BreakerFile.Empty("");
-            var json = JsonSerializer.Deserialize(File.ReadAllBytes(path), GateJsonContext.Default.BreakerJson);
+            var json = JsonSerializer.Deserialize(PrivateFile.ReadAllBytes(path), GateJsonContext.Default.BreakerJson);
             return json is { Version: { } version, Starts: { } starts, Open: { } open }
                 ? new BreakerFile(version, starts, open)
                 : BreakerFile.Empty("");

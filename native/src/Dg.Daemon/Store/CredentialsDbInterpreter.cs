@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using Dg.Core.Credentials;
+using Dg.Core.Files;
 using Dg.Core.Json;
 using Dg.Core.Paths;
 using Dg.Core.Redact;
@@ -177,7 +178,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
         try
         {
             if (CredentialsFormat.ValidateGrantPrefix(inspect.Prefix) is { IsOk: true } prefix)
-                token = File.ReadAllText(TokenPath(prefix.Value)).Trim();
+                token = PrivateFile.ReadAllText(TokenPath(prefix.Value)).Trim();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         if (token is { Length: 0 })

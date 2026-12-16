@@ -16,7 +16,7 @@ public static class ServicePidFile
         string text;
         try
         {
-            text = File.ReadAllText(file);
+            text = PrivateFile.ReadAllText(file);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

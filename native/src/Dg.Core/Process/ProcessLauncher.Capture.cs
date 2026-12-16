@@ -4,6 +4,9 @@ public sealed record CaptureResult(int Status, bool TimedOut, ReadOnlyMemory<byt
 {
     /// <summary>True when stdout passed its cap and the group was killed for it.</summary>
     public bool Overflowed { get; init; }
+
+    /// <summary>False when a pipe was still open or failed after the grace, so the bytes may be cut short.</summary>
+    public bool Drained { get; init; }
 }
 
 public static partial class ProcessLauncher
@@ -39,8 +42,8 @@ public static partial class ProcessLauncher
                 status = WaitAfterKill(child);
             }
         }
-        Task.WaitAll([stdout.Pump, stderr.Pump], PipeCloseGrace);
-        return new CaptureResult(status, timedOut, stdout.Snapshot(), stderr.Snapshot()) { Overflowed = overflow.Raised };
+        var drained = Task.WaitAll([stdout.Pump, stderr.Pump], PipeCloseGrace) && stdout.Pump.Result && stderr.Pump.Result;
+        return new CaptureResult(status, timedOut, stdout.Snapshot(), stderr.Snapshot()) { Overflowed = overflow.Raised, Drained = drained };
     }
 
     private sealed class OverflowFlag
@@ -85,7 +88,7 @@ public static partial class ProcessLauncher
             Pump = Task.Run(ReadAll);
         }
 
-        public Task Pump { get; }
+        public Task<bool> Pump { get; }
 
         public byte[] Snapshot()
         {
@@ -95,7 +98,7 @@ public static partial class ProcessLauncher
 
         public void Dispose() => _source.Dispose();
 
-        private async Task ReadAll()
+        private async Task<bool> ReadAll()
         {
             var chunk = new byte[8192];
             try
@@ -114,8 +117,12 @@ public static partial class ProcessLauncher
                         break;
                     }
                 }
+                return true;
             }
-            catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+            {
+                return false;
+            }
         }
     }
 }

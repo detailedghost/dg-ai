@@ -42,7 +42,7 @@ public static class OwnerToken
         {
             if (!File.Exists(path))
                 return null;
-            var token = JsWhiteSpace.Trim(Encoding.UTF8.GetString(File.ReadAllBytes(path)));
+            var token = JsWhiteSpace.Trim(Encoding.UTF8.GetString(PrivateFile.ReadAllBytes(path)));
             if (token.Length == 0)
                 return null;
             SecretRegistry.Default.Note(token);
