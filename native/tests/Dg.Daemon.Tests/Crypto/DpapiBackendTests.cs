@@ -36,6 +36,23 @@ public sealed class DpapiBackendTests : IDisposable
         return ProcessLauncher.Capture(new ProcessStart("bun", ["run", script]) { Environment = environment }, TimeSpan.FromSeconds(60));
     }
 
+    private static string Describe(string label, CaptureResult result) =>
+        $"{label}: status {result.Status}, timed out {result.TimedOut}, stdout [{System.Text.Encoding.UTF8.GetString(result.Stdout.Span)}], stderr [{System.Text.Encoding.UTF8.GetString(result.Stderr.Span)}]";
+
+    private static string Probe(string label, ProcessStart start)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var result = ProcessLauncher.Capture(start, TimeSpan.FromSeconds(60));
+        return $"{Describe(label, result)}, took {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms";
+    }
+
+    private static string Probes() =>
+        string.Join(
+            "\n",
+            Probe("bun -e", new ProcessStart("bun", ["-e", "process.stdout.write('ok')"])),
+            Probe("powershell", new ProcessStart("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Add-Type -AssemblyName System.Security; 'ok'"]) { Stdin = StdinMode.Null })
+        );
+
     [Fact]
     public void StoreThenLookup_OnWindows_RoundTripsTheKeyThroughCryptProtectData()
     {
@@ -67,7 +84,8 @@ public sealed class DpapiBackendTests : IDisposable
         var written = RunBun("process.stdout.write(await backend.store(process.env.DG_DPAPI_KEY as string));", Key);
         var lookup = new DpapiBackend(KeyPath, NoEnv).Lookup();
 
-        Assert.Equal("stored", System.Text.Encoding.UTF8.GetString(written.Stdout.Span));
+        if (System.Text.Encoding.UTF8.GetString(written.Stdout.Span) != "stored")
+            Assert.Fail($"{Describe("bun store", written)}\n{Probes()}");
         Assert.Equal(KeychainStatus.Found, lookup.Status);
         Assert.Equal(Key, lookup.Key!.Reveal());
     }
@@ -81,6 +99,7 @@ public sealed class DpapiBackendTests : IDisposable
 
         var read = RunBun("const found = await backend.lookup();\nprocess.stdout.write(found.status === 'found' ? found.keyBase64 : found.status);", Key);
 
-        Assert.Equal(Key, System.Text.Encoding.UTF8.GetString(read.Stdout.Span));
+        if (System.Text.Encoding.UTF8.GetString(read.Stdout.Span) != Key)
+            Assert.Fail($"{Describe("bun lookup", read)}\n{Probes()}");
     }
 }

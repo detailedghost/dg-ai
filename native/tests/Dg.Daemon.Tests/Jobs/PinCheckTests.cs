@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text;
+using Dg.Core.Process;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Jobs;
 
@@ -25,6 +27,23 @@ public sealed class PinCheckTests : IDisposable
         new(sha, tree, [.. dirty ?? []], [.. hidden ?? []], excludes);
 
     private static string Failure(Action action) => Assert.Throws<DaemonCliException>(action).Message;
+
+    private static string GitReport(string clone)
+    {
+        var report = new StringBuilder();
+        string[][] runs = [["rev-parse", "HEAD", "HEAD^{tree}"], ["status", "--porcelain", "--untracked-files=all"], ["ls-files", "-v"]];
+        foreach (var args in runs)
+        {
+            var result = ProcessLauncher.Capture(
+                new ProcessStart("git", ["-c", "core.fsmonitor=false", "-c", "core.excludesFile=/dev/null", .. args]) { Cwd = clone, Stdin = StdinMode.Null },
+                TimeSpan.FromSeconds(30)
+            );
+            report.Append(
+                $"git {string.Join(' ', args)}: status {result.Status}, timed out {result.TimedOut}, stdout [{Encoding.UTF8.GetString(result.Stdout.Span)}], stderr [{Encoding.UTF8.GetString(result.Stderr.Span)}]\n"
+            );
+        }
+        return report.ToString();
+    }
 
     public static TheoryData<string> JudgeRows => JobFixtures.Names("manifest", "judge");
 
@@ -169,9 +188,12 @@ public sealed class PinCheckTests : IDisposable
     [Fact]
     public void AssertJobPinned_CleanClone_Passes()
     {
-        var (paths, _, _) = Prepare();
+        var (paths, clone, _) = Prepare();
 
-        PinCheck.AssertJobPinned("demo", paths, environment: null);
+        var error = Record.Exception(() => PinCheck.AssertJobPinned("demo", paths, environment: null));
+
+        if (error is not null)
+            Assert.Fail($"{error}\n{GitReport(clone)}");
     }
 
     [Fact]
@@ -180,9 +202,12 @@ public sealed class PinCheckTests : IDisposable
         var (paths, clone, _) = Prepare();
         File.WriteAllText(Path.Combine(clone, "extra.txt"), "x");
 
-        var message = Failure(() => PinCheck.AssertJobPinned("demo", paths, environment: null));
+        const string expected = "dg job: the clone of \"demo\" has uncommitted changes (extra.txt). Next: run dg job remove demo, then dg job add it again.";
 
-        Assert.Equal("dg job: the clone of \"demo\" has uncommitted changes (extra.txt). Next: run dg job remove demo, then dg job add it again.", message);
+        var error = Record.Exception(() => PinCheck.AssertJobPinned("demo", paths, environment: null));
+
+        if (error is not DaemonCliException { Message: expected })
+            Assert.Fail($"{error?.Message ?? "no exception"}\n{GitReport(clone)}");
     }
 
     [Fact]
