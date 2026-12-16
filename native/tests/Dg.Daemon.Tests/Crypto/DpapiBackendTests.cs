@@ -80,6 +80,10 @@ public sealed class DpapiBackendTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "CI-pending: DPAPI needs a Windows runner");
         Assert.SkipUnless(ExecutableLookup.Which("bun") is not null, "bun is not on PATH");
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64,
+            "powershell.exe hangs for 60 s on the Windows arm64 runner, so the Bun DPAPI backend cannot answer"
+        );
 
         var written = RunBun("process.stdout.write(await backend.store(process.env.DG_DPAPI_KEY as string));", Key);
         var lookup = new DpapiBackend(KeyPath, NoEnv).Lookup();
@@ -95,6 +99,10 @@ public sealed class DpapiBackendTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "CI-pending: DPAPI needs a Windows runner");
         Assert.SkipUnless(ExecutableLookup.Which("bun") is not null, "bun is not on PATH");
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64,
+            "powershell.exe hangs for 60 s on the Windows arm64 runner, so the Bun DPAPI backend cannot answer"
+        );
         Assert.Equal(StoreOutcome.Stored, new DpapiBackend(KeyPath, NoEnv).Store(Key));
 
         var read = RunBun("const found = await backend.lookup();\nprocess.stdout.write(found.status === 'found' ? found.keyBase64 : found.status);", Key);
