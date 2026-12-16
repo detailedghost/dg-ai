@@ -343,6 +343,26 @@ public sealed class AgeIdentityReaderTests : IDisposable
     }
 
     [Fact]
+    public void Read_FileThatStartsWithAByteOrderMark_ReturnsTheIdentityLikeTypeScriptTrim()
+    {
+        Posix();
+        var identity = AgeTestKit.IdentityLine();
+        Write(IdentityFile, "\uFEFF" + identity + "\n", OwnerOnly);
+
+        Assert.Equal(identity, Reader(NoEnv(), null).Read()!.Value.Reveal());
+    }
+
+    [Fact]
+    public void Read_KeychainValueThatStartsWithAByteOrderMark_ReturnsTheIdentity()
+    {
+        var identity = AgeTestKit.IdentityLine('Z');
+
+        var read = Reader(NoEnv(), new FakeKeychain(Encoded("\uFEFF" + identity + "\n"))).Read();
+
+        Assert.Equal(identity, read!.Value.Reveal());
+    }
+
+    [Fact]
     public void Read_OnlyTheFirstIdentityLineCounts()
     {
         Posix();
