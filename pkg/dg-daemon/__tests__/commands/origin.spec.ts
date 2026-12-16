@@ -3,27 +3,16 @@ import { resolveDgPaths } from "@dg/common/node";
 import { getPinnedOrigin } from "../../src/server/origin";
 import {
 	cleanupDgHome,
-	ENTRY,
 	EXTENSION_ORIGIN,
 	freshDgHome,
-	subprocessEnv,
+	runDaemonCommand,
 } from "../utils/daemon-harness";
-import { trackChild } from "../utils/child-registry";
 
 type RunResult = { code: number; stdout: string; stderr: string };
 
 async function dg(dgHome: string, ...args: string[]): Promise<RunResult> {
-	const proc = trackChild(Bun.spawn([process.execPath, ENTRY, ...args], {
-		env: subprocessEnv(dgHome, 0),
-		stdout: "pipe",
-		stderr: "pipe",
-	}));
-	const [stdout, stderr, code] = await Promise.all([
-		new Response(proc.stdout).text(),
-		new Response(proc.stderr).text(),
-		proc.exited,
-	]);
-	return { code, stdout, stderr };
+	const { exitCode, stdout, stderr } = await runDaemonCommand(dgHome, ...args);
+	return { code: exitCode, stdout, stderr };
 }
 
 async function withHome(run: (dgHome: string) => Promise<void>): Promise<void> {

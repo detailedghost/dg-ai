@@ -1,0 +1,240 @@
+{
+	"native": [
+		"pkg/dg-daemon/__tests__/assets/asset-cleanup.spec.ts",
+		"pkg/dg-daemon/__tests__/assets/asset-http.spec.ts",
+		"pkg/dg-daemon/__tests__/assets/asset-upload.spec.ts",
+		"pkg/dg-daemon/__tests__/assets/config-directory.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add-config.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add-git.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add-local.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add-migration-mark.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-add.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-aliases.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-credential-env.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-enable-disable.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-enable-wizard.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-home-line.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-list-status.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-local-change.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-local-headless.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-logs.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-remove.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-schedule.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-setup-refresh.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-start-stop-restart.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-update-git.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-update.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/job-verbs.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/jobs.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/origin.spec.ts",
+		"pkg/dg-daemon/__tests__/commands/serve-exit-code.spec.ts",
+		"pkg/dg-daemon/__tests__/completion-tree.spec.ts",
+		"pkg/dg-daemon/__tests__/dispatch/command-bounds.spec.ts",
+		"pkg/dg-daemon/__tests__/dispatch/command-invocation.spec.ts",
+		"pkg/dg-daemon/__tests__/dispatch/mention-routing.spec.ts",
+		"pkg/dg-daemon/__tests__/jobs/job-add-plugin-manifest.spec.ts",
+		"pkg/dg-daemon/__tests__/jobs/launcher-credential-env.spec.ts",
+		"pkg/dg-daemon/__tests__/jobs/scheduled-runner.spec.ts",
+		"pkg/dg-daemon/__tests__/jobs/tick.spec.ts",
+		"pkg/dg-daemon/__tests__/native/active-daemon-record.spec.ts",
+		"pkg/dg-daemon/__tests__/native/agent-start-parity.spec.ts",
+		"pkg/dg-daemon/__tests__/native/cli-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/daemon-commands-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/daemon-help-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/overwatch-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/relay-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/native/ws-native-replay.spec.ts",
+		"pkg/dg-daemon/__tests__/server/chat-code.spec.ts",
+		"pkg/dg-daemon/__tests__/server/chat-delivery.spec.ts",
+		"pkg/dg-daemon/__tests__/server/cli-recv-wake.spec.ts",
+		"pkg/dg-daemon/__tests__/server/credentials-frame.spec.ts",
+		"pkg/dg-daemon/__tests__/server/heap-leak.spec.ts",
+		"pkg/dg-daemon/__tests__/server/http-polish.spec.ts",
+		"pkg/dg-daemon/__tests__/server/inbox-relay.spec.ts",
+		"pkg/dg-daemon/__tests__/server/job-credentials-route.spec.ts",
+		"pkg/dg-daemon/__tests__/server/jobs-http.spec.ts",
+		"pkg/dg-daemon/__tests__/server/local-pages.spec.ts",
+		"pkg/dg-daemon/__tests__/server/loopback-and-health.spec.ts",
+		"pkg/dg-daemon/__tests__/server/outside-service.spec.ts",
+		"pkg/dg-daemon/__tests__/server/overwatch-frames.spec.ts",
+		"pkg/dg-daemon/__tests__/server/overwatch-http.spec.ts",
+		"pkg/dg-daemon/__tests__/server/proto-relay.spec.ts",
+		"pkg/dg-daemon/__tests__/server/pw-ext-credential-read.spec.ts",
+		"pkg/dg-daemon/__tests__/server/pw-ext-credential.spec.ts",
+		"pkg/dg-daemon/__tests__/server/pw-ext-relay.spec.ts",
+		"pkg/dg-daemon/__tests__/server/pw-ext-stop.spec.ts",
+		"pkg/dg-daemon/__tests__/server/scheduler-routes-removed.spec.ts",
+		"pkg/dg-daemon/__tests__/server/secret-intake.spec.ts",
+		"pkg/dg-daemon/__tests__/server/service-api-refresh.spec.ts",
+		"pkg/dg-daemon/__tests__/server/service-api.spec.ts",
+		"pkg/dg-daemon/__tests__/server/service-autostart.spec.ts",
+		"pkg/dg-daemon/__tests__/server/service-shutdown.spec.ts",
+		"pkg/dg-daemon/__tests__/server/services-http.spec.ts",
+		"pkg/dg-daemon/__tests__/server/session-adopt.spec.ts",
+		"pkg/dg-daemon/__tests__/server/session-cap.spec.ts",
+		"pkg/dg-daemon/__tests__/server/session-connect.spec.ts",
+		"pkg/dg-daemon/__tests__/server/session-friendly-name.spec.ts",
+		"pkg/dg-daemon/__tests__/server/status-command.spec.ts",
+		"pkg/dg-daemon/__tests__/server/upgrade-origin-and-host.spec.ts",
+		"pkg/dg-daemon/__tests__/services/supervisor-state-dir.spec.ts",
+		"pkg/dg-daemon/__tests__/session/capability-set.spec.ts",
+		"pkg/dg-daemon/__tests__/session/frame-security.spec.ts",
+		"pkg/dg-daemon/__tests__/session/idle-ttl.spec.ts",
+		"pkg/dg-daemon/__tests__/session/restart.spec.ts",
+		"pkg/dg-daemon/__tests__/session/session-ttl.spec.ts",
+		"pkg/dg-daemon/__tests__/store/claim-recovery.spec.ts",
+		"pkg/dg-daemon/__tests__/utils/daemon-harness-fence.spec.ts"
+	],
+	"bunOnly": [
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/autostart.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the autostart functions in process with Bun seams; the native proof is the autostart fixture replay and a C# test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-list-renamed.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "mocks the scheduled-job module and drives the job list verb in process; the native proof is JobListVerbTests, one C# test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-local-change-race.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "swaps the source record from inside the injected which seam, between the first read and the config lock of job update; a spawned dg gives no hook at that point, so the native proof is the unit test AddLocalTests.JobUpdate_FolderRecordChangedAfterTheFirstRead_RefusesAndChangesNothing"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-login-unit.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives registerJobCommands in process with fake autostart deps; the native proof is JobLoginUnitTests, one C# test per case, with the default confirm answers as its Yes and No cases"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-setup.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives runSetup and the prompt functions in process with a fake terminal and a fake credential client; the native proof is SetupTests and PromptMachineTests (hidden prompt, approval prompt and wizard on a terminal), one unit test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/job-source.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the job-source.ts functions in process with mocked config writes and a scripted terminal; the native proof is SourceUrlsTests, SourceGitTests, SourceRequestTests, SourceRollbackTests, SourceInterruptTests, AddSourceTests and the job-source fixture replay, one unit test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/managed-start-stop.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives cmdStart and cmdStop with a login unit in process with Bun seams; the native proof is the lifecycle fixture replay and a C# test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/start.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives cmdStart in process with Bun seams; the native proof is a C# test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/stop-jobs-listing.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives cmdStop in process with a fake process table; the native proof is the /jobs listing cases of StopVerbTests"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/commands/stop.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives cmdStop in process with Bun seams; the native proof is a C# test per case"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/dispatch/admission-release.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives dispatchCommand in process with a throwing store; DispatchAdmissionLimitTests is the native proof (a failed insertCommandInvocation releases the admission)"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/dispatch/exec.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives executeCommand in process; DispatchInvocationTests is the native proof (timeout kill, output cap, detached grandchild drain bound); the win32 cases are the Windows leg of ProcessLauncherTests"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/dispatch/kill-process-group.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives killProcessGroup in process with signal seams; ProcessLauncherTests (KillTree grace and 50 ms probe) and DispatchInvocationTests (KillChild with the 500 ms grace) are the native proof"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/dispatch/no-shell-source.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "reads the Bun dispatch source; DispatchInvocationTests is the native proof (the child starts as argv[0] with its arguments, never through a shell)"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/migrate-scheduled-rows.spec.ts",
+			"kind": "legacy-start",
+			"reason": "migrates legacy scheduled rows at start time"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/runner.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the job runner in process; the owner slice maps each case to a C# test"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/jobs/scheduled-migration-boot.spec.ts",
+			"kind": "legacy-start",
+			"reason": "migrates legacy scheduled rows at boot"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/native/cli-fixtures.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "records the cli transcripts from the Bun daemon and checks them against disk; the native replay is native/cli-native-replay.spec.ts and CliTranscriptReplayTests"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/native/relay-fixtures.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "records the relay transcripts from the Bun daemon and checks them against disk; the native replay is native/relay-native-replay.spec.ts and RelayTranscriptReplayTests"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/native/ws-fixtures.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "records the transcripts from the Bun daemon and checks them against disk; the native replay is native/ws-native-replay.spec.ts and WsTranscriptReplayTests"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/prestart.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "injects Bun seams (platform, backends, warn) into runPrestart; the native proof is DaemonPrestartTests"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/agent-message-retention.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "native prunes agent messages on the hourly SweepTick gate, Bun on every tick (timing divergence)"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/browser-relay.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives createBrowserRelay and the frame handlers in process; each it maps to a C# test in native/relay-case-map.json"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/jobs-migrate-boot.spec.ts",
+			"kind": "legacy-start",
+			"reason": "migrates legacy job rows at boot"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/pw-ext-revoked.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the pw-ext relay hooks in process; each it maps to a C# test in native/relay-case-map.json"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/single-instance.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the Bun stop-after-bind order and the port fallback in process; the one-shot of prestart.spec.ts and the C# Prestart tests cover the native order"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/server/wsl-startup-refusal.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "its spawn cases skip off WSL, so no native process starts; WslGuardTests is the native proof"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/store/overwatch-board.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives ChatStore in process; OverwatchStoreRowsTests, OverwatchCommandScenarioTests (Bun rows with injected nonces) and OverwatchFrameTests are the native proof; the schema v9 migration case is the Bun one-shot (slice 5)"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/store/scheduled-jobs-moved-columns.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "drives the schema step in process; the owner slice maps each case to a C# test"
+		},
+		{
+			"path": "pkg/dg-daemon/__tests__/utils/daemon-harness-native-bin.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "tests the harness command builder with a fake binary; no native serve starts"
+		}
+	]
+}

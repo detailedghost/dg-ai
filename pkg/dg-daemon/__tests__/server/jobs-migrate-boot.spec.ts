@@ -16,6 +16,7 @@ import {
 	killDaemonByPidFile,
 	readDaemonLog,
 	spawnServe,
+	stopServe,
 	waitForDaemonExit,
 	waitForHealth,
 	waitForValue,
@@ -34,10 +35,9 @@ const extraProcs: Array<{ kill: () => void }> = [];
 
 afterEach(async () => {
 	for (const proc of extraProcs.splice(0)) proc.kill();
-	for (const { dgHome, proc } of booted.splice(0)) {
-		killDaemonByPidFile(dgHome);
-		proc.kill("SIGKILL");
-		await proc.exited;
+	const stopping = booted.splice(0);
+	await Promise.all(stopping.map(({ proc }) => stopServe(proc)));
+	for (const { dgHome } of stopping) {
 		await waitForDaemonExit(dgHome).catch(() => {});
 		cleanupDgHome(dgHome);
 	}

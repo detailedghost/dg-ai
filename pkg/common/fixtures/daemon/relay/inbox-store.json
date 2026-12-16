@@ -1,0 +1,374 @@
+{
+	"scenarios": [
+		{
+			"name": "relay-inbox-profile-operations",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "g-0",
+						"operation": "profile-get",
+						"name": "personal"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "g-0",
+						"ok": true,
+						"value": null
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "s-1",
+						"operation": "profile-set",
+						"name": "personal",
+						"profile": {
+							"provider": "gmail",
+							"gmail": {
+								"clientId": "fixture-client-id-9f3a",
+								"authMode": "browser",
+								"redirectUri": "http://localhost:8765/oauth/callback",
+								"scopes": [
+									"https://www.googleapis.com/auth/gmail.modify"
+								],
+								"pageSize": 100,
+								"clientSecretEnv": "DG_INBOX_GMAIL_CLIENT_SECRET"
+							}
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "s-1",
+						"ok": true,
+						"value": null
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "s-2",
+						"operation": "profile-set",
+						"name": "Work",
+						"profile": {
+							"provider": "outlook",
+							"outlook": {
+								"clientId": "fixture-client-id-9f3a",
+								"authMode": "browser",
+								"redirectUri": "http://localhost:8765/oauth/callback",
+								"scopes": [
+									"https://www.googleapis.com/auth/gmail.modify"
+								],
+								"pageSize": 100,
+								"clientSecretEnv": "DG_INBOX_GMAIL_CLIENT_SECRET"
+							}
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "s-2",
+						"ok": true,
+						"value": null
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "g-1",
+						"operation": "profile-get",
+						"name": "personal"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "g-1",
+						"ok": true,
+						"value": {
+							"provider": "gmail",
+							"gmail": {
+								"clientId": "fixture-client-id-9f3a",
+								"authMode": "browser",
+								"redirectUri": "http://localhost:8765/oauth/callback",
+								"scopes": [
+									"https://www.googleapis.com/auth/gmail.modify"
+								],
+								"pageSize": 100,
+								"clientSecretEnv": "DG_INBOX_GMAIL_CLIENT_SECRET"
+							}
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "l-1",
+						"operation": "profile-list"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "l-1",
+						"ok": true,
+						"value": [
+							{
+								"name": "Work",
+								"provider": "outlook"
+							},
+							{
+								"name": "personal",
+								"provider": "gmail"
+							}
+						]
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		},
+		{
+			"name": "relay-inbox-cache-operations",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "c-0",
+						"operation": "cache-get",
+						"name": "personal",
+						"provider": "gmail"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "c-0",
+						"ok": true,
+						"value": null
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "c-1",
+						"operation": "cache-set",
+						"name": "personal",
+						"provider": "gmail",
+						"cache": "fixture-cache-gmail-58a4ab"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "c-1",
+						"ok": true,
+						"value": null
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "c-2",
+						"operation": "cache-set",
+						"name": "personal",
+						"provider": "outlook",
+						"cache": "fixture-cache-outlook-77c1d0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "c-2",
+						"ok": true,
+						"value": null
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "c-3",
+						"operation": "cache-get",
+						"name": "personal",
+						"provider": "gmail"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "c-3",
+						"ok": true,
+						"value": "fixture-cache-gmail-58a4ab"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "c-4",
+						"operation": "cache-get",
+						"name": "personal",
+						"provider": "outlook"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "c-4",
+						"ok": true,
+						"value": "fixture-cache-outlook-77c1d0"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "c-5",
+						"operation": "cache-set",
+						"name": "personal",
+						"provider": "gmail",
+						"cache": "fixture-cache-gmail-second"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "c-5",
+						"ok": true,
+						"value": null
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "c-6",
+						"operation": "cache-get",
+						"name": "personal",
+						"provider": "gmail"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "c-6",
+						"ok": true,
+						"value": "fixture-cache-gmail-second"
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		}
+	]
+}

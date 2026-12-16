@@ -1,0 +1,1217 @@
+{
+	"scenarios": [
+		{
+			"name": "chat-code-bearer",
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "mint",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"Origin": "@@extension-origin@@",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"code": "/code"
+					}
+				},
+				{
+					"name": "exchange",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"@@var:code@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@var:idA@@",
+								"token": "@@var:tokenA@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@"
+							}
+						}
+					}
+				},
+				{
+					"name": "exchange-again",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"@@var:code@@\"}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "no such code"
+						}
+					}
+				},
+				{
+					"name": "mint-no-bearer",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"Origin": "@@extension-origin@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 403,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "mint-wrong-bearer",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"Origin": "@@extension-origin@@",
+							"Authorization": "Bearer stale-token-value"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 403,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "mint-foreign-origin",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"Origin": "https://evil.example",
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: requires the DeeGee extension Origin"
+						}
+					}
+				},
+				{
+					"name": "mint-no-origin",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"Authorization": "Bearer @@var:tokenA@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: requires the DeeGee extension Origin"
+						}
+					}
+				},
+				{
+					"name": "exchange-foreign-origin",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "https://evil.example"
+						},
+						"body": "{\"code\":\"x\"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "exchange-no-code",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: body must carry a code"
+						}
+					}
+				},
+				{
+					"name": "exchange-empty-code",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"\"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: body must carry a code"
+						}
+					}
+				},
+				{
+					"name": "exchange-unknown-code",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"unknown\"}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "no such code"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "chat-code-owner",
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "mint-owner",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					}
+				},
+				{
+					"name": "mint-owner-origin",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: the owner token takes no Origin"
+						}
+					}
+				},
+				{
+					"name": "mint-owner-wrong",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "wrong-owner-token",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "mint-owner-bad-json",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "invalid JSON body"
+						}
+					}
+				},
+				{
+					"name": "mint-owner-no-session-id",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "body must carry a sessionId"
+						}
+					}
+				},
+				{
+					"name": "mint-owner-unknown-session",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"unknown\"}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "no such session"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "chat-exchange-limiter",
+			"steps": [
+				{
+					"name": "thirty-answers",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"x\"}",
+						"times": 30
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "no such code"
+						}
+					}
+				},
+				{
+					"name": "thirty-first-refused",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"x\"}"
+					},
+					"response": {
+						"status": 429,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "too many requests"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "page-codes-cap-17",
+			"steps": [
+				{
+					"name": "start-a",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@uuid@@",
+								"token": "@@token@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@",
+								"extensionLinked": false
+							}
+						}
+					},
+					"bind": {
+						"idA": "/sessionId",
+						"tokenA": "/token"
+					}
+				},
+				{
+					"name": "mint-1",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c1": "/code"
+					}
+				},
+				{
+					"name": "mint-2",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c2": "/code"
+					}
+				},
+				{
+					"name": "mint-3",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c3": "/code"
+					}
+				},
+				{
+					"name": "mint-4",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c4": "/code"
+					}
+				},
+				{
+					"name": "mint-5",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c5": "/code"
+					}
+				},
+				{
+					"name": "mint-6",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c6": "/code"
+					}
+				},
+				{
+					"name": "mint-7",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c7": "/code"
+					}
+				},
+				{
+					"name": "mint-8",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c8": "/code"
+					}
+				},
+				{
+					"name": "mint-9",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c9": "/code"
+					}
+				},
+				{
+					"name": "mint-10",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c10": "/code"
+					}
+				},
+				{
+					"name": "mint-11",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c11": "/code"
+					}
+				},
+				{
+					"name": "mint-12",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c12": "/code"
+					}
+				},
+				{
+					"name": "mint-13",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c13": "/code"
+					}
+				},
+				{
+					"name": "mint-14",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c14": "/code"
+					}
+				},
+				{
+					"name": "mint-15",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c15": "/code"
+					}
+				},
+				{
+					"name": "mint-16",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c16": "/code"
+					}
+				},
+				{
+					"name": "mint-17",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"@@var:idA@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"code": "@@code@@"
+							}
+						}
+					},
+					"bind": {
+						"c17": "/code"
+					}
+				},
+				{
+					"name": "exchange-first-dropped",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"@@var:c1@@\"}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "no such code"
+						}
+					}
+				},
+				{
+					"name": "exchange-second-kept",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"@@var:c2@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@var:idA@@",
+								"token": "@@var:tokenA@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@"
+							}
+						}
+					}
+				},
+				{
+					"name": "exchange-last-kept",
+					"request": {
+						"method": "POST",
+						"path": "/chat/exchange",
+						"headers": {
+							"Content-Type": "application/json",
+							"Origin": "http://127.0.0.1:@@port@@"
+						},
+						"body": "{\"code\":\"@@var:c17@@\"}"
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"port": "@@port@@",
+								"sessionId": "@@var:idA@@",
+								"token": "@@var:tokenA@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name@@"
+							}
+						}
+					}
+				}
+			]
+		}
+	]
+}

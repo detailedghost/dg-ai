@@ -1,0 +1,1112 @@
+{
+	"rows": [
+		{
+			"name": "iso-valid-z",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00Z\"",
+			"path": "ts",
+			"valid": true
+		},
+		{
+			"name": "iso-valid-fraction",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00.123Z\"",
+			"path": "ts",
+			"valid": true
+		},
+		{
+			"name": "iso-valid-offset",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-06-30T23:59:59+05:30\"",
+			"path": "ts",
+			"valid": true
+		},
+		{
+			"name": "iso-valid-negative-offset",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-06-30T23:59:59.5-08:00\"",
+			"path": "ts",
+			"valid": true
+		},
+		{
+			"name": "iso-final-line-feed",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00Z\\n\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-non-ascii-digit",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:0١Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-final-carriage-return-line-feed",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00Z\\r\\n\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-leading-line-feed",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"\\n2024-01-01T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-year-non-ascii-digit",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"٢024-01-01T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-fraction-non-ascii-digit",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00.١Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-offset-non-ascii-digit",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00+0١:00\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-fullwidth-digit",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:0０Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-leap-day",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-02-29T00:00:00Z\"",
+			"path": "ts",
+			"valid": true
+		},
+		{
+			"name": "iso-non-leap-day",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2023-02-29T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-century-non-leap-day",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"1900-02-29T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-400-year-leap-day",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2000-02-29T00:00:00Z\"",
+			"path": "ts",
+			"valid": true
+		},
+		{
+			"name": "iso-offset-14-00",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00+14:00\"",
+			"path": "ts",
+			"valid": true
+		},
+		{
+			"name": "iso-offset-14-30",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00+14:30\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-offset-15-00",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00+15:00\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-offset-minute-60",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00+01:60\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-fraction-four-digits",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00.1234Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-fraction-empty",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00.Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-second-60",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:60Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-hour-24",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T24:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-minute-60",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:60:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-month-13",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-13-01T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-month-00",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-00-01T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-day-00",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-00T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-no-timezone",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01T00:00:00\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-day-past-month-end",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-04-31T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-lowercase-separators",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01t00:00:00z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-space-separator",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01 00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-date-only",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"2024-01-01\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-year-0000",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"0000-01-01T00:00:00Z\"",
+			"path": "ts",
+			"valid": true
+		},
+		{
+			"name": "iso-leading-space",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\" 2024-01-01T00:00:00Z\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "iso-empty",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"\"",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be a non-empty string"
+		},
+		{
+			"name": "iso-number",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "5",
+			"path": "ts",
+			"valid": false,
+			"error": "ts must be a non-empty string"
+		},
+		{
+			"name": "iso-absent",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "null",
+			"path": "ts",
+			"absent": true,
+			"valid": false,
+			"error": "ts must be a non-empty string"
+		},
+		{
+			"name": "iso-custom-path",
+			"exports": [
+				"chat-format/validateIsoTimestamp"
+			],
+			"input": "\"bad\"",
+			"path": "board.goLive",
+			"valid": false,
+			"error": "board.goLive must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "lane-valid",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": true
+		},
+		{
+			"name": "lane-valid-minimal",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"c\",\"task\":\"t\",\"stage\":\"done\",\"kind\":\"background\",\"publisher\":\"p\",\"updatedAt\":\"2024-01-01T00:00:00Z\"}",
+			"valid": true
+		},
+		{
+			"name": "lane-chat-too-long",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": false,
+			"error": "overwatch lane.chat must be at most 40 characters"
+		},
+		{
+			"name": "lane-chat-at-limit",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": true
+		},
+		{
+			"name": "lane-stage-unknown",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ship\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": false,
+			"error": "overwatch lane.stage must be \"review\", \"ci\", \"e2e\", \"merge\", or \"done\""
+		},
+		{
+			"name": "lane-mr-too-long",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": false,
+			"error": "overwatch lane.mr must be at most 80 characters"
+		},
+		{
+			"name": "lane-next-empty",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": false,
+			"error": "overwatch lane.next must be a non-empty string"
+		},
+		{
+			"name": "lane-url-foreign",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://example.org/\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": false,
+			"error": "overwatch lane.url must start with \"https://claude.ai/\""
+		},
+		{
+			"name": "lane-url-too-long",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": false,
+			"error": "overwatch lane.url must be at most 2048 characters"
+		},
+		{
+			"name": "lane-kind-unknown",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"x\",\"publisher\":\"orchestrator\",\"updatedAt\":\"2024-01-01T00:00:00.000Z\"}",
+			"valid": false,
+			"error": "overwatch lane.kind must be \"chat\" or \"background\""
+		},
+		{
+			"name": "lane-updated-at-bad",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "{\"chat\":\"chat-1\",\"task\":\"ship the slice\",\"stage\":\"ci\",\"mr\":\"!12\",\"eta\":\"10m\",\"next\":\"wait for CI\",\"url\":\"https://claude.ai/chat/1\",\"kind\":\"chat\",\"publisher\":\"orchestrator\",\"updatedAt\":\"yesterday\"}",
+			"valid": false,
+			"error": "overwatch lane.updatedAt must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "lane-array",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "[]",
+			"valid": false,
+			"error": "overwatch lane must be an object"
+		},
+		{
+			"name": "lane-update-valid",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "{\"chat\":\"c\"}",
+			"valid": true
+		},
+		{
+			"name": "lane-update-full",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "{\"chat\":\"c\",\"task\":\"t\",\"stage\":\"merge\",\"next\":\"n\",\"kind\":\"background\",\"clearNext\":false}",
+			"valid": true
+		},
+		{
+			"name": "lane-update-clear-next",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "{\"chat\":\"c\",\"clearNext\":true}",
+			"valid": true
+		},
+		{
+			"name": "lane-update-next-and-clear",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "{\"chat\":\"c\",\"next\":\"n\",\"clearNext\":true}",
+			"valid": false,
+			"error": "overwatch lane update.next and overwatch lane update.clearNext cannot be used together"
+		},
+		{
+			"name": "lane-update-clear-next-string",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "{\"chat\":\"c\",\"clearNext\":\"yes\"}",
+			"valid": false,
+			"error": "overwatch lane update.clearNext must be a boolean"
+		},
+		{
+			"name": "lane-update-chat-missing",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "{\"task\":\"t\"}",
+			"valid": false,
+			"error": "overwatch lane update.chat must be a non-empty string"
+		},
+		{
+			"name": "lane-update-task-null",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "{\"chat\":\"c\",\"task\":null}",
+			"valid": false,
+			"error": "overwatch lane update.task must be a non-empty string"
+		},
+		{
+			"name": "lane-update-stage-unknown",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "{\"chat\":\"c\",\"stage\":\"x\"}",
+			"valid": false,
+			"error": "overwatch lane update.stage must be \"review\", \"ci\", \"e2e\", \"merge\", or \"done\""
+		},
+		{
+			"name": "merge-valid",
+			"exports": [
+				"chat-format/validateOverwatchMerge"
+			],
+			"input": "{\"mr\":\"!11\",\"title\":\"earlier merge\",\"at\":\"2024-01-01T00:00:00Z\"}",
+			"valid": true
+		},
+		{
+			"name": "merge-title-too-long",
+			"exports": [
+				"chat-format/validateOverwatchMerge"
+			],
+			"input": "{\"mr\":\"!11\",\"title\":\"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\",\"at\":\"2024-01-01T00:00:00Z\"}",
+			"valid": false,
+			"error": "overwatch merge.title must be at most 200 characters"
+		},
+		{
+			"name": "merge-at-bad",
+			"exports": [
+				"chat-format/validateOverwatchMerge"
+			],
+			"input": "{\"mr\":\"!11\",\"title\":\"earlier merge\",\"at\":\"2024-01-01\"}",
+			"valid": false,
+			"error": "overwatch merge.at must be an ISO timestamp with a timezone"
+		},
+		{
+			"name": "merge-mr-missing",
+			"exports": [
+				"chat-format/validateOverwatchMerge"
+			],
+			"input": "{\"title\":\"t\",\"at\":\"2024-01-01T00:00:00Z\"}",
+			"valid": false,
+			"error": "overwatch merge.mr must be a non-empty string"
+		},
+		{
+			"name": "action-reply",
+			"exports": [
+				"chat-format/validateOverwatchAction"
+			],
+			"input": "{\"chat\":\"c\",\"action\":\"reply\",\"note\":\"hello\"}",
+			"valid": true
+		},
+		{
+			"name": "action-approve",
+			"exports": [
+				"chat-format/validateOverwatchAction"
+			],
+			"input": "{\"chat\":\"c\",\"action\":\"approve\"}",
+			"valid": true
+		},
+		{
+			"name": "action-reject-with-note",
+			"exports": [
+				"chat-format/validateOverwatchAction"
+			],
+			"input": "{\"chat\":\"c\",\"action\":\"reject\",\"note\":\"no\"}",
+			"valid": true
+		},
+		{
+			"name": "action-reject-without-note",
+			"exports": [
+				"chat-format/validateOverwatchAction"
+			],
+			"input": "{\"chat\":\"c\",\"action\":\"reject\"}",
+			"valid": false,
+			"error": "overwatch action.note must be a non-empty string for reject"
+		},
+		{
+			"name": "action-reject-blank-note",
+			"exports": [
+				"chat-format/validateOverwatchAction"
+			],
+			"input": "{\"chat\":\"c\",\"action\":\"reject\",\"note\":\"   \"}",
+			"valid": false,
+			"error": "overwatch action.note must be a non-empty string for reject"
+		},
+		{
+			"name": "action-unknown",
+			"exports": [
+				"chat-format/validateOverwatchAction"
+			],
+			"input": "{\"chat\":\"c\",\"action\":\"merge\"}",
+			"valid": false,
+			"error": "overwatch action.action must be \"reply\", \"approve\", or \"reject\""
+		},
+		{
+			"name": "action-note-too-long",
+			"exports": [
+				"chat-format/validateOverwatchAction"
+			],
+			"input": "{\"chat\":\"c\",\"action\":\"reply\",\"note\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+			"valid": false,
+			"error": "overwatch action.note must be at most 2000 characters"
+		},
+		{
+			"name": "manifest-valid",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"Build\",\"argv\":[\"dg\",\"{target}\"],\"params\":[{\"name\":\"target\",\"type\":\"string\"}]}]",
+			"valid": true
+		},
+		{
+			"name": "manifest-empty",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[]",
+			"valid": true
+		},
+		{
+			"name": "manifest-not-array",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "{}",
+			"valid": false,
+			"error": "command manifest must be an array"
+		},
+		{
+			"name": "manifest-command-string",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"command\":\"ls\",\"params\":[],\"argv\":[]}]",
+			"valid": false,
+			"error": "command manifest[0] must declare argv, not a command string"
+		},
+		{
+			"name": "manifest-label-empty",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"\",\"params\":[],\"argv\":[]}]",
+			"valid": false,
+			"error": "command manifest[0].label must be a non-empty string"
+		},
+		{
+			"name": "manifest-params-missing",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"argv\":[]}]",
+			"valid": false,
+			"error": "command manifest[0].params must be an array"
+		},
+		{
+			"name": "manifest-param-name-empty",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[{\"name\":\"\",\"type\":\"t\"}],\"argv\":[]}]",
+			"valid": false,
+			"error": "command manifest[0].params[0].name must be a non-empty string"
+		},
+		{
+			"name": "manifest-argv-missing",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[]}]",
+			"valid": false,
+			"error": "command manifest[0].argv must be an array"
+		},
+		{
+			"name": "manifest-argv-undeclared",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[],\"argv\":[\"{missing}\"]}]",
+			"valid": false,
+			"error": "command manifest[0].argv[0] references undeclared param \"{missing}\""
+		},
+		{
+			"name": "manifest-argv-embedded",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[{\"name\":\"a\",\"type\":\"t\"}],\"argv\":[\"--x={a}\"]}]",
+			"valid": false,
+			"error": "command manifest[0].argv[0] embeds param placeholder \"{a}\" within a larger element — a placeholder must occupy the WHOLE argv element"
+		},
+		{
+			"name": "manifest-argv-embedded-undeclared-ok",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[{\"name\":\"a\",\"type\":\"t\"}],\"argv\":[\"--x={b}\",\"{}\",\"{a\",\"{{a}}x\"]}]",
+			"valid": false,
+			"error": "command manifest[0].argv[3] embeds param placeholder \"{a}\" within a larger element — a placeholder must occupy the WHOLE argv element"
+		},
+		{
+			"name": "manifest-argv-literal-braces",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[{\"name\":\"a\",\"type\":\"t\"}],\"argv\":[\"--x={b}\",\"{}\",\"{a\",\"a}\"]}]",
+			"valid": true
+		},
+		{
+			"name": "manifest-argv-number",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[],\"argv\":[1]}]",
+			"valid": false,
+			"error": "command manifest[0].argv[0] must be string"
+		},
+		{
+			"name": "argv-whole-placeholder-final-line-feed",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[{\"name\":\"a\",\"type\":\"t\"}],\"argv\":[\"{a}\\n\"]}]",
+			"valid": false,
+			"error": "command manifest[0].argv[0] embeds param placeholder \"{a}\" within a larger element — a placeholder must occupy the WHOLE argv element"
+		},
+		{
+			"name": "argv-whole-placeholder-non-ascii-digit",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[{\"name\":\"a١\",\"type\":\"t\"}],\"argv\":[\"{a١}\"]}]",
+			"valid": true
+		},
+		{
+			"name": "argv-whole-placeholder-final-carriage-return-line-feed",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[{\"name\":\"a\",\"type\":\"t\"}],\"argv\":[\"{a}\\r\\n\"]}]",
+			"valid": false,
+			"error": "command manifest[0].argv[0] embeds param placeholder \"{a}\" within a larger element — a placeholder must occupy the WHOLE argv element"
+		},
+		{
+			"name": "argv-whole-placeholder-leading-line-feed",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[{\"name\":\"a\",\"type\":\"t\"}],\"argv\":[\"\\n{a}\"]}]",
+			"valid": false,
+			"error": "command manifest[0].argv[0] embeds param placeholder \"{a}\" within a larger element — a placeholder must occupy the WHOLE argv element"
+		},
+		{
+			"name": "argv-whole-placeholder-undeclared-final-line-feed",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[],\"argv\":[\"{b}\\n\"]}]",
+			"valid": true
+		},
+		{
+			"name": "argv-whole-placeholder-fullwidth-digit",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[],\"argv\":[\"{a１}\"]}]",
+			"valid": true
+		},
+		{
+			"name": "argv-whole-placeholder-undeclared-non-ascii-digit",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[],\"argv\":[\"{١}\"]}]",
+			"valid": true
+		},
+		{
+			"name": "argv-whole-placeholder-undeclared-digits",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "[{\"label\":\"x\",\"params\":[],\"argv\":[\"{9_z}\"]}]",
+			"valid": false,
+			"error": "command manifest[0].argv[0] references undeclared param \"{9_z}\""
+		},
+		{
+			"name": "bootstrap-valid",
+			"exports": [
+				"chat-format/validateSessionBootstrap"
+			],
+			"input": "{\"port\":4000,\"sessionId\":\"s\",\"token\":\"bootstrap-token-5a1e\",\"agentIdentity\":\"claude\",\"friendlyName\":\"C\"}",
+			"valid": true,
+			"secrets": [
+				"bootstrap-token-5a1e"
+			]
+		},
+		{
+			"name": "bootstrap-port-string",
+			"exports": [
+				"chat-format/validateSessionBootstrap"
+			],
+			"input": "{\"port\":\"4000\",\"sessionId\":\"s\",\"token\":\"bootstrap-token-5a1e\",\"agentIdentity\":\"claude\"}",
+			"valid": false,
+			"error": "session bootstrap.port must be a finite number",
+			"secrets": [
+				"bootstrap-token-5a1e"
+			]
+		},
+		{
+			"name": "bootstrap-token-empty",
+			"exports": [
+				"chat-format/validateSessionBootstrap"
+			],
+			"input": "{\"port\":4000,\"sessionId\":\"s\",\"token\":\"\",\"agentIdentity\":\"claude\"}",
+			"valid": false,
+			"error": "session bootstrap.token must be a non-empty string"
+		},
+		{
+			"name": "bootstrap-friendly-name-empty",
+			"exports": [
+				"chat-format/validateSessionBootstrap"
+			],
+			"input": "{\"port\":1.5,\"sessionId\":\"s\",\"token\":\"t1\",\"agentIdentity\":\"claude\",\"friendlyName\":\"\"}",
+			"valid": false,
+			"error": "session bootstrap.friendlyName must be a non-empty string"
+		},
+		{
+			"name": "bootstrap-null",
+			"exports": [
+				"chat-format/validateSessionBootstrap"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "session bootstrap must be an object"
+		},
+		{
+			"name": "adopt-valid",
+			"exports": [
+				"chat-format/validateSessionAdopt"
+			],
+			"input": "{\"type\":\"session-adopt\",\"bootstrap\":{\"port\":1,\"sessionId\":\"s\",\"token\":\"adopt-token-9c0d\",\"agentIdentity\":\"a\",\"daemonId\":\"d\",\"groupKey\":\"g\",\"groupLabel\":\"G\"}}",
+			"valid": true,
+			"secrets": [
+				"adopt-token-9c0d"
+			]
+		},
+		{
+			"name": "adopt-type-wrong",
+			"exports": [
+				"chat-format/validateSessionAdopt"
+			],
+			"input": "{\"type\":\"adopt\",\"bootstrap\":{\"port\":1,\"sessionId\":\"s\",\"token\":\"adopt-token-9c0d\",\"agentIdentity\":\"a\",\"daemonId\":\"d\"}}",
+			"valid": false,
+			"error": "session-adopt.type must be \"session-adopt\"",
+			"secrets": [
+				"adopt-token-9c0d"
+			]
+		},
+		{
+			"name": "adopt-daemon-id-missing",
+			"exports": [
+				"chat-format/validateSessionAdopt"
+			],
+			"input": "{\"type\":\"session-adopt\",\"bootstrap\":{\"port\":1,\"sessionId\":\"s\",\"token\":\"t\",\"agentIdentity\":\"a\"}}",
+			"valid": false,
+			"error": "session-adopt.bootstrap.daemonId must be a non-empty string"
+		},
+		{
+			"name": "adopt-group-label-empty",
+			"exports": [
+				"chat-format/validateSessionAdopt"
+			],
+			"input": "{\"type\":\"session-adopt\",\"bootstrap\":{\"port\":1,\"sessionId\":\"s\",\"token\":\"t\",\"agentIdentity\":\"a\",\"daemonId\":\"d\",\"groupLabel\":\"\"}}",
+			"valid": false,
+			"error": "session-adopt.bootstrap.groupLabel must be a non-empty string"
+		},
+		{
+			"name": "adopt-bootstrap-invalid",
+			"exports": [
+				"chat-format/validateSessionAdopt"
+			],
+			"input": "{\"type\":\"session-adopt\",\"bootstrap\":{}}",
+			"valid": false,
+			"error": "session bootstrap.port must be a finite number"
+		},
+		{
+			"name": "link-ready",
+			"exports": [
+				"chat-format/validateLinkFrame"
+			],
+			"input": "{\"type\":\"link-ready\"}",
+			"valid": true,
+			"result": {
+				"type": "link-ready"
+			}
+		},
+		{
+			"name": "link-ping",
+			"exports": [
+				"chat-format/validateLinkFrame"
+			],
+			"input": "{\"type\":\"link-ping\"}",
+			"valid": true,
+			"result": {
+				"type": "link-ping"
+			}
+		},
+		{
+			"name": "link-unknown",
+			"exports": [
+				"chat-format/validateLinkFrame"
+			],
+			"input": "{\"type\":\"link-other\"}",
+			"valid": false,
+			"error": "link frame.type must be \"link-ready\" or \"link-ping\""
+		},
+		{
+			"name": "link-not-object",
+			"exports": [
+				"chat-format/validateLinkFrame"
+			],
+			"input": "[]",
+			"valid": false,
+			"error": "link frame must be an object"
+		},
+		{
+			"name": "is-link-frame-ready",
+			"exports": [
+				"chat-format/isLinkFrame"
+			],
+			"input": "{\"type\":\"link-ready\"}",
+			"valid": true,
+			"result": true
+		},
+		{
+			"name": "is-link-frame-prefix-only",
+			"exports": [
+				"chat-format/isLinkFrame"
+			],
+			"input": "{\"type\":\"link-\"}",
+			"valid": true,
+			"result": true
+		},
+		{
+			"name": "is-link-frame-other",
+			"exports": [
+				"chat-format/isLinkFrame"
+			],
+			"input": "{\"type\":\"ack\"}",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "is-link-frame-type-number",
+			"exports": [
+				"chat-format/isLinkFrame"
+			],
+			"input": "{\"type\":5}",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "is-link-frame-null",
+			"exports": [
+				"chat-format/isLinkFrame"
+			],
+			"input": "null",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "is-link-frame-array",
+			"exports": [
+				"chat-format/isLinkFrame"
+			],
+			"input": "[]",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "absent-validateOverwatchLane",
+			"exports": [
+				"chat-format/validateOverwatchLane"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "overwatch lane must be an object"
+		},
+		{
+			"name": "absent-validateOverwatchLaneUpdate",
+			"exports": [
+				"chat-format/validateOverwatchLaneUpdate"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "overwatch lane update must be an object"
+		},
+		{
+			"name": "absent-validateOverwatchMerge",
+			"exports": [
+				"chat-format/validateOverwatchMerge"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "overwatch merge must be an object"
+		},
+		{
+			"name": "absent-validateOverwatchAction",
+			"exports": [
+				"chat-format/validateOverwatchAction"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "overwatch action must be an object"
+		},
+		{
+			"name": "absent-validateCommandManifest",
+			"exports": [
+				"chat-format/validateCommandManifest"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "command manifest must be an array"
+		},
+		{
+			"name": "absent-validateSessionBootstrap",
+			"exports": [
+				"chat-format/validateSessionBootstrap"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "session bootstrap must be an object"
+		},
+		{
+			"name": "absent-validateSessionAdopt",
+			"exports": [
+				"chat-format/validateSessionAdopt"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "session-adopt must be an object"
+		},
+		{
+			"name": "absent-validateLinkFrame",
+			"exports": [
+				"chat-format/validateLinkFrame"
+			],
+			"input": "null",
+			"absent": true,
+			"valid": false,
+			"error": "link frame must be an object"
+		}
+	]
+}

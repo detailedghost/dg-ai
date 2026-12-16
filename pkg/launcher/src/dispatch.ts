@@ -56,7 +56,7 @@ export async function reexecWithoutJit(
 		delete env[REEXEC_MARK];
 		return;
 	}
-	const keepsJit = target === "darwin-arm64" || typeof execve !== "function";
+	const keepsJit = target.startsWith("darwin-") || typeof execve !== "function";
 	if (keepsJit || env[JIT_ENV] !== undefined || env[KEEP_JIT] === "1" || needsFfi(argv) || staysInBudgetWithJit(argv)) return;
 	try {
 		const { isCompiled } = await import("@dg/common/node/program");

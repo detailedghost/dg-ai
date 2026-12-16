@@ -1,0 +1,435 @@
+{
+	"cases": [
+		{
+			"name": "origin --help",
+			"argv": [
+				"origin",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can\n                  pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin --help at stdout width 40",
+			"argv": [
+				"origin",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin\nthe daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin --help at stdout width 120",
+			"argv": [
+				"origin",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin -h",
+			"argv": [
+				"origin",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can\n                  pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin -h at stdout width 40",
+			"argv": [
+				"origin",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin\nthe daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin -h at stdout width 120",
+			"argv": [
+				"origin",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin with no verb",
+			"argv": [
+				"origin"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can\n                  pin\n  help [command]  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin unknown command",
+			"argv": [
+				"origin",
+				"zzqqxx"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'zzqqxx'\n\nUsage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can\n                  pin\n  help [command]  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin near-miss command",
+			"argv": [
+				"origin",
+				"sho"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'sho'\n(Did you mean show?)\n\nUsage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can\n                  pin\n  help [command]  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin unknown option",
+			"argv": [
+				"origin",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can\n                  pin\n  help [command]  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin show --help",
+			"argv": [
+				"origin",
+				"show",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin show [options]\n\nprint the pinned extension origin, or say none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin show --help at stdout width 40",
+			"argv": [
+				"origin",
+				"show",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin show [options]\n\nprint the pinned extension origin, or\nsay none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin show --help at stdout width 120",
+			"argv": [
+				"origin",
+				"show",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin show [options]\n\nprint the pinned extension origin, or say none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin show -h",
+			"argv": [
+				"origin",
+				"show",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin show [options]\n\nprint the pinned extension origin, or say none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin show -h at stdout width 40",
+			"argv": [
+				"origin",
+				"show",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin show [options]\n\nprint the pinned extension origin, or\nsay none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin show -h at stdout width 120",
+			"argv": [
+				"origin",
+				"show",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin show [options]\n\nprint the pinned extension origin, or say none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin show unknown option",
+			"argv": [
+				"origin",
+				"show",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon origin show [options]\n\nprint the pinned extension origin, or say none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin show near-miss help option",
+			"argv": [
+				"origin",
+				"show",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon origin show [options]\n\nprint the pinned extension origin, or say none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin show excess argument",
+			"argv": [
+				"origin",
+				"show",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'show'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon origin show [options]\n\nprint the pinned extension origin, or say none is pinned\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin clear --help",
+			"argv": [
+				"origin",
+				"clear",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin clear [options]\n\nforget the pinned origin so the next connecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin clear --help at stdout width 40",
+			"argv": [
+				"origin",
+				"clear",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin clear [options]\n\nforget the pinned origin so the next\nconnecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin clear --help at stdout width 120",
+			"argv": [
+				"origin",
+				"clear",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin clear [options]\n\nforget the pinned origin so the next connecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin clear -h",
+			"argv": [
+				"origin",
+				"clear",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin clear [options]\n\nforget the pinned origin so the next connecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin clear -h at stdout width 40",
+			"argv": [
+				"origin",
+				"clear",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin clear [options]\n\nforget the pinned origin so the next\nconnecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin clear -h at stdout width 120",
+			"argv": [
+				"origin",
+				"clear",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin clear [options]\n\nforget the pinned origin so the next connecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin clear unknown option",
+			"argv": [
+				"origin",
+				"clear",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon origin clear [options]\n\nforget the pinned origin so the next connecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin clear near-miss help option",
+			"argv": [
+				"origin",
+				"clear",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon origin clear [options]\n\nforget the pinned origin so the next connecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin clear excess argument",
+			"argv": [
+				"origin",
+				"clear",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'clear'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon origin clear [options]\n\nforget the pinned origin so the next connecting extension can pin\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "origin help --help",
+			"argv": [
+				"origin",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can\n                  pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin help --help at stdout width 40",
+			"argv": [
+				"origin",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin\nthe daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin help --help at stdout width 120",
+			"argv": [
+				"origin",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin help -h",
+			"argv": [
+				"origin",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can\n                  pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin help -h at stdout width 40",
+			"argv": [
+				"origin",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin\nthe daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "origin help -h at stdout width 120",
+			"argv": [
+				"origin",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon origin [options] [command]\n\ninspect or forget the extension origin the daemon has pinned\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  show            print the pinned extension origin, or say none is pinned\n  clear           forget the pinned origin so the next connecting extension can pin\n  help [command]  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		}
+	]
+}

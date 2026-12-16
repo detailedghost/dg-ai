@@ -114,5 +114,17 @@
 	{
 		"name": "phone-native-env-on-beats-toml",
 		"value": true
+	},
+	{
+		"name": "daemon-native-default",
+		"value": true
+	},
+	{
+		"name": "daemon-native-toml-false",
+		"value": false
+	},
+	{
+		"name": "daemon-native-env-on-beats-toml",
+		"value": true
 	}
 ]

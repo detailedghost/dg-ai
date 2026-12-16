@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/dg-daemon/src/services/**", "pkg/dg-daemon/src/server/service-api.ts", "pkg/dg-daemon/src/server/credentials.ts", "pkg/dg-daemon/src/commands/stop.ts", "pkg/common/src/node/daemon-start.ts", "docs/service-api.md"]
+covers: ["pkg/dg-daemon/src/services/**", "pkg/dg-daemon/src/server/service-api.ts", "pkg/dg-daemon/src/server/credentials.ts", "pkg/dg-daemon/src/commands/stop.ts", "pkg/common/src/node/daemon-start.ts", "docs/service-api.md", "native/src/Dg.Daemon/Services/**", "native/src/Dg.Daemon/Credentials/**", "native/src/Dg.Daemon/Commands/StopVerb.cs"]
 ---
 
 [ADR 0043](../../docs/adr/0043-outside-services.md)

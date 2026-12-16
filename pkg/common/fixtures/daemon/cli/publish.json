@@ -1,0 +1,657 @@
+{
+	"scenarios": [
+		{
+			"name": "manifest-publish-broadcast",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"bin": {
+				"tool": "",
+				"sh": "",
+				"python3.12": "",
+				"harmless": "sh"
+			},
+			"env": {
+				"PATH": "@@cwd@@/bin"
+			},
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-manifest-publish",
+						"commands": [
+							{
+								"label": "Tool",
+								"params": [],
+								"argv": [
+									"tool"
+								],
+								"future": "kept"
+							}
+						],
+						"subagents": [
+							"reviewer"
+						]
+					}
+				},
+				{
+					"op": "advance",
+					"ms": 30
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "manifest-publish",
+						"commands": [
+							{
+								"label": "Tool",
+								"params": [],
+								"argv": [
+									"tool"
+								],
+								"future": "kept"
+							}
+						],
+						"subagents": [
+							"reviewer"
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-manifest-publish",
+						"commands": [
+							{
+								"label": "Again",
+								"params": [],
+								"argv": [
+									"tool"
+								]
+							}
+						]
+					}
+				},
+				{
+					"op": "advance",
+					"ms": 30
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "manifest-publish",
+						"commands": [
+							{
+								"label": "Again",
+								"params": [],
+								"argv": [
+									"tool"
+								]
+							}
+						]
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		},
+		{
+			"name": "manifest-subagent-mention-reaches-recv",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"bin": {
+				"tool": "",
+				"sh": "",
+				"python3.12": "",
+				"harmless": "sh"
+			},
+			"env": {
+				"PATH": "@@cwd@@/bin"
+			},
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-manifest-publish",
+						"commands": [
+							{
+								"label": "Tool",
+								"params": [],
+								"argv": [
+									"tool"
+								]
+							}
+						],
+						"subagents": [
+							"reviewer"
+						]
+					}
+				},
+				{
+					"op": "advance",
+					"ms": 30
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "manifest-publish",
+						"commands": [
+							{
+								"label": "Tool",
+								"params": [],
+								"argv": [
+									"tool"
+								]
+							}
+						],
+						"subagents": [
+							"reviewer"
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "user-message",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"messageId": "mention-1",
+						"body": "please ask @reviewer to look"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "ack",
+						"messageId": "mention-1"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-recv",
+						"block": false
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-recv-result",
+						"outcome": "delivered",
+						"message": {
+							"claimId": "@@claim-id@@",
+							"seq": "@@seq@@",
+							"id": "mention-1",
+							"sessionId": "@@id:A@@",
+							"role": "user",
+							"body": "please ask @reviewer to look",
+							"createdAt": "@@time@@",
+							"subagentName": "reviewer"
+						}
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		},
+		{
+			"name": "manifest-over-cap",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"bin": {
+				"tool": "",
+				"sh": "",
+				"python3.12": "",
+				"harmless": "sh"
+			},
+			"env": {
+				"PATH": "@@cwd@@/bin"
+			},
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-manifest-publish",
+						"commands": [
+							{
+								"label": "@@repeat:65536:x@@",
+								"params": [],
+								"argv": [
+									"tool"
+								]
+							}
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "command manifest of 65578 bytes exceeds CHAT_MAX_MANIFEST_BYTES (65536)"
+					}
+				}
+			]
+		},
+		{
+			"name": "manifest-forbidden-host",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"bin": {
+				"tool": "",
+				"sh": "",
+				"python3.12": "",
+				"harmless": "sh"
+			},
+			"env": {
+				"PATH": "@@cwd@@/bin"
+			},
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-manifest-publish",
+						"commands": [
+							{
+								"label": "Fine",
+								"params": [],
+								"argv": [
+									"tool"
+								]
+							},
+							{
+								"label": "Shell",
+								"params": [],
+								"argv": [
+									"sh"
+								]
+							}
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "command manifest[1] (Shell) resolves \"sh\" to forbidden shell or script host \"sh\""
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-manifest-publish",
+						"commands": [
+							{
+								"label": "Snake",
+								"params": [],
+								"argv": [
+									"python3.12"
+								]
+							}
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "command manifest[0] (Snake) resolves \"python3.12\" to forbidden shell or script host \"python3.12\""
+					}
+				}
+			]
+		},
+		{
+			"name": "manifest-unresolvable",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"bin": {
+				"tool": "",
+				"sh": "",
+				"python3.12": "",
+				"harmless": "sh"
+			},
+			"env": {
+				"PATH": "@@cwd@@/bin"
+			},
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-manifest-publish",
+						"commands": [
+							{
+								"label": "Ghost",
+								"params": [],
+								"argv": [
+									"no-such-tool-xyz"
+								]
+							}
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "command manifest[0] (Ghost) executable \"no-such-tool-xyz\" does not resolve on PATH"
+					}
+				}
+			]
+		},
+		{
+			"name": "manifest-symlink-to-forbidden-host",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"bin": {
+				"tool": "",
+				"sh": "",
+				"python3.12": "",
+				"harmless": "sh"
+			},
+			"env": {
+				"PATH": "@@cwd@@/bin"
+			},
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-manifest-publish",
+						"commands": [
+							{
+								"label": "Harmless",
+								"params": [],
+								"argv": [
+									"harmless"
+								]
+							}
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "command manifest[0] (Harmless) resolves \"harmless\" to forbidden shell or script host \"sh\""
+					}
+				}
+			]
+		}
+	]
+}

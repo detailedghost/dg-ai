@@ -1,0 +1,660 @@
+{
+	"name": "dg daemon",
+	"aliases": [],
+	"description": "Loopback HTTP+WebSocket daemon hosting many chat sessions for dg:start.",
+	"hidden": false,
+	"arguments": [],
+	"options": [],
+	"commands": [
+		{
+			"name": "serve",
+			"aliases": [],
+			"description": "Run the daemon in the foreground; dg starts this for you",
+			"hidden": false,
+			"arguments": [],
+			"options": [],
+			"commands": []
+		},
+		{
+			"name": "status",
+			"aliases": [],
+			"description": "report the live daemon's status, or that none is running",
+			"hidden": false,
+			"arguments": [],
+			"options": [],
+			"commands": []
+		},
+		{
+			"name": "start",
+			"aliases": [],
+			"description": "start the daemon in the background, or report the live one",
+			"hidden": false,
+			"arguments": [],
+			"options": [
+				{
+					"long": "--json",
+					"repeatable": false,
+					"negatable": false,
+					"description": "print one JSON line"
+				}
+			],
+			"commands": []
+		},
+		{
+			"name": "stop",
+			"aliases": [],
+			"description": "stop the daemon and its jobs",
+			"hidden": false,
+			"arguments": [],
+			"options": [
+				{
+					"long": "--force",
+					"repeatable": false,
+					"negatable": false,
+					"description": "kill the daemon and each job process tree at once"
+				}
+			],
+			"commands": []
+		},
+		{
+			"name": "restart",
+			"aliases": [],
+			"description": "stop the daemon, then start it again",
+			"hidden": false,
+			"arguments": [],
+			"options": [
+				{
+					"long": "--force",
+					"repeatable": false,
+					"negatable": false,
+					"description": "kill the daemon and each job process tree at once"
+				}
+			],
+			"commands": []
+		},
+		{
+			"name": "autostart",
+			"aliases": [],
+			"description": "start the daemon at login through the service manager",
+			"hidden": false,
+			"arguments": [],
+			"options": [],
+			"commands": [
+				{
+					"name": "install",
+					"aliases": [],
+					"description": "install and start the login unit",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "remove",
+					"aliases": [],
+					"description": "disable and remove the login unit",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "status",
+					"aliases": [],
+					"description": "report whether the login unit is installed",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--json",
+							"repeatable": false,
+							"negatable": false,
+							"description": "print one JSON line"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "help",
+					"aliases": [],
+					"description": "display help for command",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "command",
+							"required": false,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				}
+			]
+		},
+		{
+			"name": "job",
+			"aliases": [],
+			"description": "run and manage the jobs the daemon runs",
+			"hidden": false,
+			"arguments": [],
+			"options": [],
+			"commands": [
+				{
+					"name": "add",
+					"aliases": [],
+					"description": "add a job from a repository URL, a local file or folder, or a command: continuous, on a cron schedule, or at an interval",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "command",
+							"required": false,
+							"variadic": true,
+							"description": "the command to run, after a bare --"
+						}
+					],
+					"options": [
+						{
+							"long": "--name",
+							"valueName": "name",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "unique name for the job"
+						},
+						{
+							"long": "--cwd",
+							"valueName": "path",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "working directory for the command"
+						},
+						{
+							"long": "--continuous",
+							"repeatable": false,
+							"negatable": false,
+							"description": "keep the job running"
+						},
+						{
+							"long": "--schedule",
+							"valueName": "cron",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "a cron expression, e.g. \"0 9 * * 1-5\""
+						},
+						{
+							"long": "--every",
+							"valueName": "duration",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "how often to run it, e.g. 15m"
+						},
+						{
+							"long": "--timeout",
+							"valueName": "duration",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "stop a run that takes longer, e.g. 5m"
+						},
+						{
+							"long": "--feed",
+							"repeatable": false,
+							"negatable": false,
+							"description": "read one JSON object per item from the output"
+						},
+						{
+							"long": "--notify",
+							"valueName": "identity",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "agent identity to queue new items to"
+						},
+						{
+							"long": "--env-file",
+							"valueName": "path",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "env file to load"
+						},
+						{
+							"long": "--env",
+							"valueName": "NAME",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "environment variable to pass through (repeatable)"
+						},
+						{
+							"long": "--stop-timeout",
+							"valueName": "duration",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "grace period on stop, e.g. 30s"
+						},
+						{
+							"long": "--yes",
+							"repeatable": false,
+							"negatable": false,
+							"description": "approve the jobs of a repository without asking"
+						},
+						{
+							"long": "--credential",
+							"valueName": "name[=ENV_NAME]",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "credential the job needs, with an optional variable name for its value (repeatable)"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "list",
+					"aliases": [],
+					"description": "show every job",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--json",
+							"repeatable": false,
+							"negatable": false,
+							"description": "print one JSON line"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "status",
+					"aliases": [],
+					"description": "show every job, or one by name",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": false,
+							"variadic": false
+						}
+					],
+					"options": [
+						{
+							"long": "--json",
+							"repeatable": false,
+							"negatable": false,
+							"description": "print one JSON line"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "enable",
+					"aliases": [],
+					"description": "start the job now and at each daemon start",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [
+						{
+							"long": "--setup",
+							"valueName": "file",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "answers for the credentials: a file path, or - for stdin"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "setup",
+					"aliases": [],
+					"description": "store the credentials of a job, or fetch them again",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [
+						{
+							"long": "--refresh",
+							"repeatable": false,
+							"negatable": false,
+							"description": "fetch each credential that has a source again"
+						},
+						{
+							"long": "--rotate-token",
+							"repeatable": false,
+							"negatable": false,
+							"description": "make a new token for the credential prefix of the job"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "disable",
+					"aliases": [],
+					"description": "stop the job and keep it from starting at daemon start",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "start",
+					"aliases": [],
+					"description": "run the job now",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "stop",
+					"aliases": [],
+					"description": "stop the job now",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "restart",
+					"aliases": [],
+					"description": "stop the job, then start it again",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "update",
+					"aliases": [],
+					"description": "change the mode or the settings of a job",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [
+						{
+							"long": "--continuous",
+							"repeatable": false,
+							"negatable": false,
+							"description": "keep the job running"
+						},
+						{
+							"long": "--schedule",
+							"valueName": "cron",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "a cron expression"
+						},
+						{
+							"long": "--every",
+							"valueName": "duration",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "how often to run it, e.g. 15m"
+						},
+						{
+							"long": "--timeout",
+							"valueName": "duration",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "stop a run that takes longer"
+						},
+						{
+							"long": "--feed",
+							"repeatable": false,
+							"negatable": false,
+							"description": "read one JSON object per item from the output"
+						},
+						{
+							"long": "--notify",
+							"valueName": "identity",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "agent identity to queue new items to"
+						},
+						{
+							"long": "--yes",
+							"repeatable": false,
+							"negatable": false,
+							"description": "approve a repository update without asking"
+						},
+						{
+							"long": "--credential",
+							"valueName": "name[=ENV_NAME]",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "add a credential the job needs, with an optional variable name for its value (repeatable)"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "remove",
+					"aliases": [],
+					"description": "remove a job",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "logs",
+					"aliases": [],
+					"description": "print the last lines of the job log",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "name",
+							"required": true,
+							"variadic": false
+						}
+					],
+					"options": [
+						{
+							"short": "-n",
+							"long": "--lines",
+							"valueName": "n",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "how many lines to print",
+							"default": "40"
+						},
+						{
+							"short": "-f",
+							"long": "--follow",
+							"repeatable": false,
+							"negatable": false,
+							"description": "keep printing new lines"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "help",
+					"aliases": [],
+					"description": "display help for command",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "command",
+							"required": false,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				}
+			]
+		},
+		{
+			"name": "origin",
+			"aliases": [],
+			"description": "inspect or forget the extension origin the daemon has pinned",
+			"hidden": false,
+			"arguments": [],
+			"options": [],
+			"commands": [
+				{
+					"name": "show",
+					"aliases": [],
+					"description": "print the pinned extension origin, or say none is pinned",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "clear",
+					"aliases": [],
+					"description": "forget the pinned origin so the next connecting extension can pin",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "help",
+					"aliases": [],
+					"description": "display help for command",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "command",
+							"required": false,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				}
+			]
+		},
+		{
+			"name": "sessions",
+			"aliases": [],
+			"description": "inspect or clear chat sessions on the running daemon",
+			"hidden": false,
+			"arguments": [],
+			"options": [],
+			"commands": [
+				{
+					"name": "clear",
+					"aliases": [],
+					"description": "close sessions no CLI is attached to",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "help",
+					"aliases": [],
+					"description": "display help for command",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "command",
+							"required": false,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				}
+			]
+		},
+		{
+			"name": "completion",
+			"aliases": [],
+			"description": "print the bash, zsh or fish completion script for dg",
+			"hidden": false,
+			"arguments": [
+				{
+					"name": "shell",
+					"required": true,
+					"variadic": false,
+					"choices": [
+						"bash",
+						"zsh",
+						"fish"
+					],
+					"description": "bash, zsh or fish"
+				}
+			],
+			"options": [],
+			"commands": []
+		},
+		{
+			"name": "help",
+			"aliases": [],
+			"description": "display help for command",
+			"hidden": false,
+			"arguments": [
+				{
+					"name": "command",
+					"required": false,
+					"variadic": false
+				}
+			],
+			"options": [],
+			"commands": []
+		}
+	]
+}

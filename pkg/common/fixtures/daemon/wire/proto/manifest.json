@@ -1,0 +1,94 @@
+{
+	"modules": {
+		"proto-format": {
+			"PROTO_DEFAULT_TIMEOUT_MS": {
+				"mark": "constant",
+				"value": {
+					"scrape": 45000,
+					"plant": 900000
+				}
+			},
+			"PROTO_MARKED_URL_MAX_LENGTH": {
+				"mark": "constant",
+				"value": 32256
+			},
+			"PROTO_MARKER_URL_MAX_LENGTH": {
+				"mark": "constant",
+				"value": 32000
+			},
+			"PROTO_MAX_MARKUP_CHARS": {
+				"mark": "not-ported",
+				"reason": "the Bun CLI bounds a plan before it renders; the daemon never renders a plan"
+			},
+			"PROTO_MAX_TIMEOUT_MS": {
+				"mark": "constant",
+				"value": 900000
+			},
+			"PROTO_MAX_VARIATIONS": {
+				"mark": "not-ported",
+				"reason": "the Bun CLI bounds a plan before it renders; the daemon never renders a plan"
+			},
+			"PROTO_PREVIEW_MAX_CHARS": {
+				"mark": "constant",
+				"value": 600000
+			},
+			"PROTO_WIRE": {
+				"mark": "validator"
+			},
+			"STYLE_GUIDE_MAX_CONTROLS": {
+				"mark": "constant",
+				"value": 32
+			},
+			"assembleAnswerPage": {
+				"mark": "not-ported",
+				"reason": "the Bun CLI assembles the answer page; the daemon only relays"
+			},
+			"canonicalizeStyleGuide": {
+				"mark": "not-ported",
+				"reason": "the Bun CLI writes the canonical style guide; the daemon only relays"
+			},
+			"escapeHtml": {
+				"mark": "not-ported",
+				"reason": "the Bun CLI escapes the answer page; the daemon only relays"
+			},
+			"markedUrlForTimeout": {
+				"mark": "not-ported",
+				"reason": "ported as ProtoFormat.MarkedUrlForTimeout; a total function with no rejected input, so the marked-url rows hold its results"
+			},
+			"sanitizeVariationHtml": {
+				"mark": "not-ported",
+				"reason": "the Bun CLI sanitizes variation markup; the daemon only relays"
+			},
+			"validateProtoBrowserData": {
+				"mark": "validator"
+			},
+			"validateProtoCliRequest": {
+				"mark": "validator"
+			},
+			"validateProtoIdentifier": {
+				"mark": "not-ported",
+				"reason": "ported as ChatFormat.ValidateProtoIdentifier; the wire/chat proto-format rows hold its fixtures"
+			},
+			"validateProtoMarkedUrl": {
+				"mark": "validator"
+			},
+			"validateProtoNotReadyError": {
+				"mark": "validator"
+			},
+			"validateProtoPlan": {
+				"mark": "not-ported",
+				"reason": "the Bun CLI validates a plan; the daemon never reads one"
+			},
+			"validateProtoRenderLimits": {
+				"mark": "not-ported",
+				"reason": "the Bun CLI bounds a plan before it renders; the daemon never renders a plan"
+			},
+			"validateStyleGuide": {
+				"mark": "validator"
+			},
+			"validateVerdict": {
+				"mark": "validator"
+			}
+		}
+	}
+}

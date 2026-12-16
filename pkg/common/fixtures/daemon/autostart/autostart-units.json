@@ -1,0 +1,137 @@
+{
+	"cases": [
+		{
+			"name": "systemd-dg-home-and-xdg",
+			"kind": "systemd",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"/data/bin/current/dg",
+					"daemon",
+					"serve"
+				],
+				"dgHome": "/home/u/dg home",
+				"logPath": "/log/a.log"
+			},
+			"xdgEnv": {
+				"XDG_CONFIG_HOME": "/home/u/.config",
+				"XDG_DATA_HOME": "/home/u/100%\\data",
+				"XDG_STATE_HOME": "/home/u/\"state\""
+			},
+			"text": "[Unit]\nDescription=dg daemon\n\n[Service]\nExecStart=\"/data/bin/current/dg\" \"daemon\" \"serve\"\nRestart=on-failure\nRestartSec=5\nEnvironment=\"DG_HOME=/home/u/dg home\"\nEnvironment=\"XDG_CONFIG_HOME=/home/u/.config\"\nEnvironment=\"XDG_DATA_HOME=/home/u/100%%\\\\data\"\nEnvironment=\"XDG_STATE_HOME=/home/u/\\\"state\\\"\"\n\n[Install]\nWantedBy=default.target\n"
+		},
+		{
+			"name": "systemd-restart-prevent-exit-status",
+			"kind": "systemd",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"/data/bin/current/dg",
+					"daemon",
+					"serve"
+				],
+				"logPath": "/log/a.log",
+				"restartPreventExitStatus": [
+					3,
+					78
+				]
+			},
+			"text": "[Unit]\nDescription=dg daemon\n\n[Service]\nExecStart=\"/data/bin/current/dg\" \"daemon\" \"serve\"\nRestart=on-failure\nRestartSec=5\nRestartPreventExitStatus=3 78\n\n[Install]\nWantedBy=default.target\n"
+		},
+		{
+			"name": "systemd-escapes-without-dg-home",
+			"kind": "systemd",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"/opt/$HOME/dg",
+					"say \"hi\"",
+					"50%",
+					"back\\slash"
+				],
+				"logPath": "/log/a.log"
+			},
+			"text": "[Unit]\nDescription=dg daemon\n\n[Service]\nExecStart=\"/opt/$$HOME/dg\" \"say \\\"hi\\\"\" \"50%%\" \"back\\\\slash\"\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n"
+		},
+		{
+			"name": "launchd-dg-home",
+			"kind": "launchd",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"/Users/u/dg/bin/current/dg",
+					"daemon",
+					"serve"
+				],
+				"dgHome": "/Users/u/a&b<c>",
+				"logPath": "/Users/u/log/a&.log"
+			},
+			"text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>Label</key>\n\t<string>com.detailedghost.dg-daemon</string>\n\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>/Users/u/dg/bin/current/dg</string>\n\t\t<string>daemon</string>\n\t\t<string>serve</string>\n\t</array>\n\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>\n\t</dict>\n\t<key>StandardOutPath</key>\n\t<string>/Users/u/log/a&amp;.log</string>\n\t<key>StandardErrorPath</key>\n\t<string>/Users/u/log/a&amp;.log</string>\n\t<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>DG_HOME</key>\n\t\t<string>/Users/u/a&amp;b&lt;c&gt;</string>\n\t</dict>\n</dict>\n</plist>\n"
+		},
+		{
+			"name": "launchd-no-dg-home",
+			"kind": "launchd",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"/Users/u/dg/bin/current/dg",
+					"daemon",
+					"serve"
+				],
+				"logPath": "/Users/u/log/a.log"
+			},
+			"text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>Label</key>\n\t<string>com.detailedghost.dg-daemon</string>\n\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>/Users/u/dg/bin/current/dg</string>\n\t\t<string>daemon</string>\n\t\t<string>serve</string>\n\t</array>\n\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>\n\t</dict>\n\t<key>StandardOutPath</key>\n\t<string>/Users/u/log/a.log</string>\n\t<key>StandardErrorPath</key>\n\t<string>/Users/u/log/a.log</string>\n</dict>\n</plist>\n"
+		},
+		{
+			"name": "task-quoting",
+			"kind": "task",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"C:\\dg\\bin\\current\\dg.exe",
+					"daemon",
+					"serve",
+					"a b",
+					"q\"uote",
+					"tail\\",
+					""
+				],
+				"logPath": "C:\\log\\a.log"
+			},
+			"text": "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\t<Triggers>\n\t\t<LogonTrigger>\n\t\t\t<Enabled>true</Enabled>\n\t\t</LogonTrigger>\n\t</Triggers>\n\t<Settings>\n\t\t<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n\t\t<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\n\t\t<RestartOnFailure>\n\t\t\t<Interval>PT1M</Interval>\n\t\t\t<Count>10</Count>\n\t\t</RestartOnFailure>\n\t</Settings>\n\t<Actions Context=\"Author\">\n\t\t<Exec>\n\t\t\t<Command>C:\\dg\\bin\\current\\dg.exe</Command>\n\t\t\t<Arguments>daemon serve \"a b\" \"q\\\"uote\" tail\\ \"\"</Arguments>\n\t\t</Exec>\n\t</Actions>\n</Task>\n"
+		},
+		{
+			"name": "task-dg-home-after-listen",
+			"kind": "task",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"C:\\dg\\dg.exe",
+					"phone",
+					"listen",
+					"--x"
+				],
+				"dgHome": "D:\\dg home",
+				"logPath": "C:\\log\\a.log"
+			},
+			"text": "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\t<Triggers>\n\t\t<LogonTrigger>\n\t\t\t<Enabled>true</Enabled>\n\t\t</LogonTrigger>\n\t</Triggers>\n\t<Settings>\n\t\t<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n\t\t<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\n\t\t<RestartOnFailure>\n\t\t\t<Interval>PT1M</Interval>\n\t\t\t<Count>10</Count>\n\t\t</RestartOnFailure>\n\t</Settings>\n\t<Actions Context=\"Author\">\n\t\t<Exec>\n\t\t\t<Command>C:\\dg\\dg.exe</Command>\n\t\t\t<Arguments>phone listen --dg-home \"D:\\dg home\" --x</Arguments>\n\t\t</Exec>\n\t</Actions>\n</Task>\n"
+		},
+		{
+			"name": "task-bytes-wsl",
+			"kind": "task-bytes",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"wsl.exe",
+					"-d",
+					"Ubuntu",
+					"--exec",
+					"sleep",
+					"infinity"
+				],
+				"logPath": "/log/<a>.log"
+			},
+			"bytesBase64": "//48AD8AeABtAGwAIAB2AGUAcgBzAGkAbwBuAD0AIgAxAC4AMAAiACAAZQBuAGMAbwBkAGkAbgBnAD0AIgBVAFQARgAtADEANgAiAD8APgAKADwAVABhAHMAawAgAHYAZQByAHMAaQBvAG4APQAiADEALgAyACIAIAB4AG0AbABuAHMAPQAiAGgAdAB0AHAAOgAvAC8AcwBjAGgAZQBtAGEAcwAuAG0AaQBjAHIAbwBzAG8AZgB0AC4AYwBvAG0ALwB3AGkAbgBkAG8AdwBzAC8AMgAwADAANAAvADAAMgAvAG0AaQB0AC8AdABhAHMAawAiAD4ACgAJADwAVAByAGkAZwBnAGUAcgBzAD4ACgAJAAkAPABMAG8AZwBvAG4AVAByAGkAZwBnAGUAcgA+AAoACQAJAAkAPABFAG4AYQBiAGwAZQBkAD4AdAByAHUAZQA8AC8ARQBuAGEAYgBsAGUAZAA+AAoACQAJADwALwBMAG8AZwBvAG4AVAByAGkAZwBnAGUAcgA+AAoACQA8AC8AVAByAGkAZwBnAGUAcgBzAD4ACgAJADwAUwBlAHQAdABpAG4AZwBzAD4ACgAJAAkAPABNAHUAbAB0AGkAcABsAGUASQBuAHMAdABhAG4AYwBlAHMAUABvAGwAaQBjAHkAPgBJAGcAbgBvAHIAZQBOAGUAdwA8AC8ATQB1AGwAdABpAHAAbABlAEkAbgBzAHQAYQBuAGMAZQBzAFAAbwBsAGkAYwB5AD4ACgAJAAkAPABFAHgAZQBjAHUAdABpAG8AbgBUAGkAbQBlAEwAaQBtAGkAdAA+AFAAVAAwAFMAPAAvAEUAeABlAGMAdQB0AGkAbwBuAFQAaQBtAGUATABpAG0AaQB0AD4ACgAJAAkAPABSAGUAcwB0AGEAcgB0AE8AbgBGAGEAaQBsAHUAcgBlAD4ACgAJAAkACQA8AEkAbgB0AGUAcgB2AGEAbAA+AFAAVAAxAE0APAAvAEkAbgB0AGUAcgB2AGEAbAA+AAoACQAJAAkAPABDAG8AdQBuAHQAPgAxADAAPAAvAEMAbwB1AG4AdAA+AAoACQAJADwALwBSAGUAcwB0AGEAcgB0AE8AbgBGAGEAaQBsAHUAcgBlAD4ACgAJADwALwBTAGUAdAB0AGkAbgBnAHMAPgAKAAkAPABBAGMAdABpAG8AbgBzACAAQwBvAG4AdABlAHgAdAA9ACIAQQB1AHQAaABvAHIAIgA+AAoACQAJADwARQB4AGUAYwA+AAoACQAJAAkAPABDAG8AbQBtAGEAbgBkAD4AdwBzAGwALgBlAHgAZQA8AC8AQwBvAG0AbQBhAG4AZAA+AAoACQAJAAkAPABBAHIAZwB1AG0AZQBuAHQAcwA+AC0AZAAgAFUAYgB1AG4AdAB1ACAALQAtAGUAeABlAGMAIABzAGwAZQBlAHAAIABpAG4AZgBpAG4AaQB0AHkAPAAvAEEAcgBnAHUAbQBlAG4AdABzAD4ACgAJAAkAPAAvAEUAeABlAGMAPgAKAAkAPAAvAEEAYwB0AGkAbwBuAHMAPgAKADwALwBUAGEAcwBrAD4ACgA="
+		}
+	]
+}

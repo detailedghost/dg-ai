@@ -1,0 +1,380 @@
+{
+	"scenarios": [
+		{
+			"name": "relay-pw-ext-revoked",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-stop",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-stop",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "wrong-token"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "session @@id:A@@ is not authorized for this frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "tabs"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "The person clicked Stop in the browser; pw --ext is off for this dg session. Nothing ran. Next: start a new dg session."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-2",
+						"request": {
+							"verb": "tabs"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-2",
+						"ok": false,
+						"error": "The person clicked Stop in the browser; pw --ext is off for this dg session. Nothing ran. Next: start a new dg session."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "i-1",
+						"operation": "browser",
+						"request": {
+							"operation": "list-folders"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "inbox-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "i-1",
+						"request": {
+							"operation": "list-folders"
+						}
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "relay-pw-ext-stop",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "pw-ext-stop",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-stop",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "wrong-token"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "session @@id:A@@ is not authorized for this frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "tabs"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-1",
+						"request": {
+							"verb": "tabs",
+							"step": "Listing tabs"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-result",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "p-1",
+						"ok": true,
+						"data": {
+							"text": "### Page"
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": true,
+						"data": {
+							"text": "### Page"
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-stop",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-stop",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "wrong-token"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "session @@id:A@@ is not authorized for this frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-2",
+						"request": {
+							"verb": "tabs"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-2",
+						"ok": false,
+						"error": "The person clicked Stop in the browser; pw --ext is off for this dg session. Nothing ran. Next: start a new dg session."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		}
+	]
+}

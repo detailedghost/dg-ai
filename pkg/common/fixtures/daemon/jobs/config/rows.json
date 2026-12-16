@@ -1,0 +1,1839 @@
+{
+	"rows": [
+		{
+			"name": "entry-continuous-minimal",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "svc",
+				"mode": "continuous",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-continuous-full",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"enabled\":true,\"envFile\":\"/srv/env\",\"passEnv\":[\"HOME_X\",\"A\",\"A\"],\"stopTimeoutMs\":1000,\"grant\":\"svc\",\"credentials\":[\"Api/Key\",\"b\"],\"credentialEnv\":{\"API_KEY\":\"API/KEY\"}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "svc",
+				"mode": "continuous",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": true,
+				"feed": false,
+				"credentials": [
+					"api/key",
+					"b"
+				],
+				"envFile": "/srv/env",
+				"passEnv": [
+					"HOME_X",
+					"A"
+				],
+				"stopTimeoutMs": 1000,
+				"grant": "svc",
+				"credentialEnv": {
+					"API_KEY": "api/key"
+				}
+			}
+		},
+		{
+			"name": "entry-schedule-valid",
+			"op": "entry",
+			"jobName": "nightly",
+			"rawJson": "{\"schedule\":\"0 9 * * *\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"enabled\":true,\"feed\":true,\"notify\":\"me\",\"timeoutMs\":5000}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "nightly",
+				"mode": "schedule",
+				"schedule": "0 9 * * *",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": true,
+				"feed": true,
+				"notify": "me",
+				"timeoutMs": 5000,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-schedule-invalid",
+			"op": "entry",
+			"jobName": "nightly",
+			"rawJson": "{\"schedule\":\"nope\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "nightly",
+				"error": "\"schedule\": invalid cron expression \"nope\": CronPattern: invalid configuration format ('nope'), exactly five, six, or seven space separated parts are required."
+			}
+		},
+		{
+			"name": "entry-schedule-reboot",
+			"op": "entry",
+			"jobName": "nightly",
+			"rawJson": "{\"schedule\":\"@reboot\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "nightly",
+				"error": "\"schedule\": invalid cron expression \"@reboot\": CronPattern: @reboot is not supported in this environment. This is an event-based trigger that requires system startup detection."
+			}
+		},
+		{
+			"name": "entry-schedule-no-run",
+			"op": "entry",
+			"jobName": "nightly",
+			"rawJson": "{\"schedule\":\"0 0 30 2 *\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "nightly",
+				"error": "\"schedule\": cron expression \"0 0 30 2 *\" has no run after 2026-01-01T00:00:00.000Z"
+			}
+		},
+		{
+			"name": "entry-schedule-not-string",
+			"op": "entry",
+			"jobName": "nightly",
+			"rawJson": "{\"schedule\":5,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "nightly",
+				"error": "\"schedule\" must be a cron expression"
+			}
+		},
+		{
+			"name": "entry-schedule-new-york",
+			"op": "entry",
+			"jobName": "nightly",
+			"rawJson": "{\"schedule\":\"30 2 * * *\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "America/New_York",
+			"expect": {
+				"ok": true,
+				"name": "nightly",
+				"mode": "schedule",
+				"schedule": "30 2 * * *",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-every-valid",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"15m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "poll",
+				"mode": "every",
+				"every": "15m",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-every-padded",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\" 5m \",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "poll",
+				"mode": "every",
+				"every": " 5m ",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-every-zero",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"0s\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "poll",
+				"error": "\"every\": every: interval must be greater than zero, got \"0s\""
+			}
+		},
+		{
+			"name": "entry-every-fraction",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"1.5h\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "poll",
+				"error": "\"every\": every: expected a count and a unit of s, m or h (for example 15m), got \"1.5h\""
+			}
+		},
+		{
+			"name": "entry-every-not-string",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "poll",
+				"error": "\"every\" must be a duration such as 15m"
+			}
+		},
+		{
+			"name": "entry-stop-timeout-5.0",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"stopTimeoutMs\":5.0}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "svc",
+				"mode": "continuous",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-stop-timeout-5e3",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"stopTimeoutMs\":5e3}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "svc",
+				"mode": "continuous",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-stop-timeout-above-2-53",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"stopTimeoutMs\":9007199254740993}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"stopTimeoutMs\" must be an integer from 1 to 240000"
+			}
+		},
+		{
+			"name": "entry-stop-timeout-fraction",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"stopTimeoutMs\":1.5}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"stopTimeoutMs\" must be an integer from 1 to 240000"
+			}
+		},
+		{
+			"name": "entry-stop-timeout-scheduled",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"stopTimeoutMs\":10}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "poll",
+				"error": "\"stopTimeoutMs\" needs \"continuous\""
+			}
+		},
+		{
+			"name": "entry-timeout-negative-zero",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"timeoutMs\":-0}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "poll",
+				"error": "\"timeoutMs\" must be a whole number of 1 or more"
+			}
+		},
+		{
+			"name": "entry-timeout-1e21",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"timeoutMs\":1e21}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "poll",
+				"mode": "every",
+				"every": "5m",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"timeoutMs": 1e+21,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-duplicate-key-argv",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"x\"],\"cwd\":\"/srv/app\",\"argv\":[\"b\"]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "svc",
+				"mode": "continuous",
+				"argv": [
+					"b"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-proto-key",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"__proto__\":1}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "unknown key(s): __proto__"
+			}
+		},
+		{
+			"name": "entry-unknown-keys-order",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"zz\":1,\"10\":1,\"2\":1,\"continuous\":true}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "unknown key(s): 2, 10, zz"
+			}
+		},
+		{
+			"name": "entry-array-entry",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "[]",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "must be an object"
+			}
+		},
+		{
+			"name": "entry-null-entry",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "null",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "must be an object"
+			}
+		},
+		{
+			"name": "entry-number-entry",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "5",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "must be an object"
+			}
+		},
+		{
+			"name": "entry-bad-name",
+			"op": "entry",
+			"jobName": "Bad Name",
+			"rawJson": "{}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "Bad Name",
+				"error": "label must be 1-64 lowercase letters, digits or hyphens, starting with a letter or digit"
+			}
+		},
+		{
+			"name": "entry-windows-device-name",
+			"op": "entry",
+			"jobName": "con",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "con",
+				"error": "label must be 1-64 lowercase letters, digits or hyphens, starting with a letter or digit"
+			}
+		},
+		{
+			"name": "entry-two-modes",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "give exactly one of \"continuous\", \"schedule\" or \"every\""
+			}
+		},
+		{
+			"name": "entry-no-mode",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "give exactly one of \"continuous\", \"schedule\" or \"every\""
+			}
+		},
+		{
+			"name": "entry-continuous-false",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":false,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"continuous\" must be true"
+			}
+		},
+		{
+			"name": "entry-argv-empty",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"argv\" must be a non-empty array of non-empty strings"
+			}
+		},
+		{
+			"name": "entry-argv-empty-arg-continuous",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"a\",\"\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"argv\" must be a non-empty array of non-empty strings"
+			}
+		},
+		{
+			"name": "entry-argv-empty-arg-scheduled",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"5m\",\"argv\":[\"a\",\"\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "poll",
+				"mode": "every",
+				"every": "5m",
+				"argv": [
+					"a",
+					""
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-argv-nul",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"a\\u0000b\"],\"cwd\":\"/srv/app\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"argv\" must be a non-empty array of non-empty strings"
+			}
+		},
+		{
+			"name": "entry-cwd-relative",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"a\"],\"cwd\":\"srv\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"cwd\" must be an absolute path"
+			}
+		},
+		{
+			"name": "entry-env-file-relative",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"envFile\":\"env\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"envFile\" must be an absolute path"
+			}
+		},
+		{
+			"name": "entry-enabled-not-boolean",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"enabled\":\"yes\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"enabled\" must be a boolean"
+			}
+		},
+		{
+			"name": "entry-pass-env-bad",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"passEnv\":[\"1A\"]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"passEnv\" must be an array of environment variable names"
+			}
+		},
+		{
+			"name": "entry-grant-bad",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"Svc\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"grant\" must be a credential grant prefix"
+			}
+		},
+		{
+			"name": "entry-grant-null",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":null}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"grant\" must be a credential grant prefix"
+			}
+		},
+		{
+			"name": "entry-feed-on-continuous",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"feed\":true}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"feed\" needs \"schedule\" or \"every\""
+			}
+		},
+		{
+			"name": "entry-feed-not-boolean",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"feed\":1}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "poll",
+				"error": "\"feed\" must be a boolean"
+			}
+		},
+		{
+			"name": "entry-notify-without-feed",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"notify\":\"me\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "poll",
+				"error": "\"notify\" needs \"feed\": true"
+			}
+		},
+		{
+			"name": "entry-notify-empty",
+			"op": "entry",
+			"jobName": "poll",
+			"rawJson": "{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"feed\":true,\"notify\":\"\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "poll",
+				"error": "\"notify\" must be a string that is not empty"
+			}
+		},
+		{
+			"name": "entry-credentials-without-grant",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"credentials\":[\"a\"]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentials\" needs \"grant\""
+			}
+		},
+		{
+			"name": "entry-credentials-not-array",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":\"a\"}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentials\" must be an array of at most 16 credential names"
+			}
+		},
+		{
+			"name": "entry-credentials-too-many",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\",\"c7\",\"c8\",\"c9\",\"c10\",\"c11\",\"c12\",\"c13\",\"c14\",\"c15\",\"c16\"]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentials\" must be an array of at most 16 credential names"
+			}
+		},
+		{
+			"name": "entry-credentials-dot-segment",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":[\"a/../b\"]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentials\" holds a name that is not valid under the grant: \"a/../b\""
+			}
+		},
+		{
+			"name": "entry-credentials-number",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":[5]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentials\" holds a name that is not valid under the grant: 5"
+			}
+		},
+		{
+			"name": "entry-credentials-twice-by-case",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":[\"A\",\"a\"]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentials\" must not list a name two times"
+			}
+		},
+		{
+			"name": "entry-credentials-kelvin",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":[\"\\u212aey\"]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": true,
+				"name": "svc",
+				"mode": "continuous",
+				"argv": [
+					"run"
+				],
+				"cwd": "/srv/app",
+				"enabled": false,
+				"feed": false,
+				"credentials": [
+					"key"
+				],
+				"passEnv": [],
+				"stopTimeoutMs": 5000,
+				"grant": "svc",
+				"credentialEnv": {}
+			}
+		},
+		{
+			"name": "entry-credential-env-without-grant",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"credentialEnv\":{}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentialEnv\" needs \"grant\""
+			}
+		},
+		{
+			"name": "entry-credential-env-not-object",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentialEnv\":[]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentialEnv\" must be an object of variable names"
+			}
+		},
+		{
+			"name": "entry-credential-env-reserved",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"pw\",\"credentials\":[\"a\"],\"credentialEnv\":{\"A_KEY\":\"a\"}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentialEnv\" cannot use the reserved credential prefix \"pw\""
+			}
+		},
+		{
+			"name": "entry-credential-env-not-listed",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":[\"a\"],\"credentialEnv\":{\"A_KEY\":\"b\"}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentialEnv\" binds \"A_KEY\" to a credential that is not in \"credentials\""
+			}
+		},
+		{
+			"name": "entry-credential-env-bad-name",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":[\"a\"],\"credentialEnv\":{\"DG_X\":\"a\"}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentialEnv\": environment variable \"DG_X\" starts with DG_, which dg sets"
+			}
+		},
+		{
+			"name": "entry-credential-env-injection",
+			"op": "entry",
+			"jobName": "svc",
+			"rawJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"grant\":\"svc\",\"credentials\":[\"a\"],\"credentialEnv\":{\"LD_PRELOAD\":\"a\"}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"expect": {
+				"ok": false,
+				"name": "svc",
+				"error": "\"credentialEnv\": environment variable \"LD_PRELOAD\" can change how a program loads code or finds its tools"
+			}
+		},
+		{
+			"name": "table-mixed",
+			"op": "table",
+			"configJson": "{\"jobs\":{\"svc\":{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"enabled\":true},\"nightly\":{\"schedule\":\"0 9 * * *\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"enabled\":true},\"poll\":{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\"},\"broken\":{\"every\":\"zz\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"enabled\":true},\"two\":{\"continuous\":true,\"every\":\"5m\"},\"Bad\":{}}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"all": [
+				{
+					"ok": true,
+					"name": "svc",
+					"mode": "continuous",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": true,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": true,
+					"name": "nightly",
+					"mode": "schedule",
+					"schedule": "0 9 * * *",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": true,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": true,
+					"name": "poll",
+					"mode": "every",
+					"every": "5m",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": false,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": false,
+					"name": "broken",
+					"error": "\"every\": every: expected a count and a unit of s, m or h (for example 15m), got \"zz\""
+				},
+				{
+					"ok": false,
+					"name": "two",
+					"error": "give exactly one of \"continuous\", \"schedule\" or \"every\""
+				},
+				{
+					"ok": false,
+					"name": "Bad",
+					"error": "label must be 1-64 lowercase letters, digits or hyphens, starting with a letter or digit"
+				}
+			],
+			"continuous": [
+				{
+					"ok": true,
+					"name": "svc",
+					"mode": "continuous",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": true,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": false,
+					"name": "two",
+					"error": "give exactly one of \"continuous\", \"schedule\" or \"every\""
+				},
+				{
+					"ok": false,
+					"name": "Bad",
+					"error": "label must be 1-64 lowercase letters, digits or hyphens, starting with a letter or digit"
+				}
+			],
+			"scheduled": [
+				{
+					"ok": true,
+					"name": "nightly",
+					"mode": "schedule",
+					"schedule": "0 9 * * *",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": true,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": true,
+					"name": "poll",
+					"mode": "every",
+					"every": "5m",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": false,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": false,
+					"name": "broken",
+					"error": "\"every\": every: expected a count and a unit of s, m or h (for example 15m), got \"zz\""
+				}
+			],
+			"enabledScheduled": 1
+		},
+		{
+			"name": "table-jobs-array",
+			"op": "table",
+			"configJson": "{\"jobs\":[]}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"all": [
+				{
+					"ok": false,
+					"name": "jobs",
+					"error": "must be an object keyed by name"
+				}
+			],
+			"continuous": [
+				{
+					"ok": false,
+					"name": "jobs",
+					"error": "must be an object keyed by name"
+				}
+			],
+			"scheduled": [],
+			"enabledScheduled": 0
+		},
+		{
+			"name": "table-jobs-null",
+			"op": "table",
+			"configJson": "{\"jobs\":null}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"all": [
+				{
+					"ok": false,
+					"name": "jobs",
+					"error": "must be an object keyed by name"
+				}
+			],
+			"continuous": [
+				{
+					"ok": false,
+					"name": "jobs",
+					"error": "must be an object keyed by name"
+				}
+			],
+			"scheduled": [],
+			"enabledScheduled": 0
+		},
+		{
+			"name": "table-no-jobs",
+			"op": "table",
+			"configJson": "{\"other\":1}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"all": [],
+			"continuous": [],
+			"scheduled": [],
+			"enabledScheduled": 0
+		},
+		{
+			"name": "table-proto-job",
+			"op": "table",
+			"configJson": "{\"jobs\":{\"__proto__\":{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"},\"a\":{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"enabled\":true}}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"all": [
+				{
+					"ok": false,
+					"name": "__proto__",
+					"error": "label must be 1-64 lowercase letters, digits or hyphens, starting with a letter or digit"
+				},
+				{
+					"ok": true,
+					"name": "a",
+					"mode": "every",
+					"every": "5m",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": true,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				}
+			],
+			"continuous": [
+				{
+					"ok": false,
+					"name": "__proto__",
+					"error": "label must be 1-64 lowercase letters, digits or hyphens, starting with a letter or digit"
+				}
+			],
+			"scheduled": [
+				{
+					"ok": true,
+					"name": "a",
+					"mode": "every",
+					"every": "5m",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": true,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				}
+			],
+			"enabledScheduled": 1
+		},
+		{
+			"name": "table-integer-names",
+			"op": "table",
+			"configJson": "{\"jobs\":{\"b\":{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"},\"7\":{\"every\":\"5m\",\"argv\":[\"run\"],\"cwd\":\"/srv/app\",\"enabled\":true},\"2\":{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}}}",
+			"now": "2026-01-01T00:00:00.000Z",
+			"tz": "UTC",
+			"all": [
+				{
+					"ok": true,
+					"name": "2",
+					"mode": "continuous",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": false,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": true,
+					"name": "7",
+					"mode": "every",
+					"every": "5m",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": true,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": true,
+					"name": "b",
+					"mode": "continuous",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": false,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				}
+			],
+			"continuous": [
+				{
+					"ok": true,
+					"name": "2",
+					"mode": "continuous",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": false,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				},
+				{
+					"ok": true,
+					"name": "b",
+					"mode": "continuous",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": false,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				}
+			],
+			"scheduled": [
+				{
+					"ok": true,
+					"name": "7",
+					"mode": "every",
+					"every": "5m",
+					"argv": [
+						"run"
+					],
+					"cwd": "/srv/app",
+					"enabled": true,
+					"feed": false,
+					"credentials": [],
+					"passEnv": [],
+					"stopTimeoutMs": 5000,
+					"credentialEnv": {}
+				}
+			],
+			"enabledScheduled": 1
+		},
+		{
+			"name": "env-name-0",
+			"op": "envName",
+			"value": "",
+			"expect": "environment variable \"\" must match ^[A-Za-z_][A-Za-z0-9_]*$"
+		},
+		{
+			"name": "env-name-1",
+			"op": "envName",
+			"value": "A_b",
+			"expect": null
+		},
+		{
+			"name": "env-name-2",
+			"op": "envName",
+			"value": "_x",
+			"expect": null
+		},
+		{
+			"name": "env-name-3",
+			"op": "envName",
+			"value": "1a",
+			"expect": "environment variable \"1a\" must match ^[A-Za-z_][A-Za-z0-9_]*$"
+		},
+		{
+			"name": "env-name-4",
+			"op": "envName",
+			"value": "dg_x",
+			"expect": "environment variable \"dg_x\" starts with DG_, which dg sets"
+		},
+		{
+			"name": "env-name-5",
+			"op": "envName",
+			"value": "DG_Y",
+			"expect": "environment variable \"DG_Y\" starts with DG_, which dg sets"
+		},
+		{
+			"name": "env-name-6",
+			"op": "envName",
+			"value": "Dg_",
+			"expect": "environment variable \"Dg_\" starts with DG_, which dg sets"
+		},
+		{
+			"name": "env-name-7",
+			"op": "envName",
+			"value": "LD_PRELOAD",
+			"expect": "environment variable \"LD_PRELOAD\" can change how a program loads code or finds its tools"
+		},
+		{
+			"name": "env-name-8",
+			"op": "envName",
+			"value": "ld_preload",
+			"expect": "environment variable \"ld_preload\" can change how a program loads code or finds its tools"
+		},
+		{
+			"name": "env-name-9",
+			"op": "envName",
+			"value": "PATH",
+			"expect": "environment variable \"PATH\" can change how a program loads code or finds its tools"
+		},
+		{
+			"name": "env-name-10",
+			"op": "envName",
+			"value": "PATHEXT",
+			"expect": null
+		},
+		{
+			"name": "env-name-11",
+			"op": "envName",
+			"value": "__proto__",
+			"expect": "environment variable \"__proto__\" cannot hold a credential"
+		},
+		{
+			"name": "env-name-12",
+			"op": "envName",
+			"value": "a-b",
+			"expect": "environment variable \"a-b\" must match ^[A-Za-z_][A-Za-z0-9_]*$"
+		},
+		{
+			"name": "env-name-13",
+			"op": "envName",
+			"value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"expect": null
+		},
+		{
+			"name": "env-name-14",
+			"op": "envName",
+			"value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"expect": "environment variable name is longer than 64 characters"
+		},
+		{
+			"name": "env-name-15",
+			"op": "envName",
+			"value": "NODE_OPTIONS",
+			"expect": "environment variable \"NODE_OPTIONS\" can change how a program loads code or finds its tools"
+		},
+		{
+			"name": "env-name-16",
+			"op": "envName",
+			"value": "MY_TOKEN",
+			"expect": null
+		},
+		{
+			"name": "env-name-17",
+			"op": "envName",
+			"value": "é",
+			"expect": "environment variable \"é\" must match ^[A-Za-z_][A-Za-z0-9_]*$"
+		},
+		{
+			"name": "job-name-0",
+			"op": "jobName",
+			"value": "a",
+			"expect": true
+		},
+		{
+			"name": "job-name-1",
+			"op": "jobName",
+			"value": "0-x",
+			"expect": true
+		},
+		{
+			"name": "job-name-2",
+			"op": "jobName",
+			"value": "-a",
+			"expect": false
+		},
+		{
+			"name": "job-name-3",
+			"op": "jobName",
+			"value": "A",
+			"expect": false
+		},
+		{
+			"name": "job-name-4",
+			"op": "jobName",
+			"value": "a_b",
+			"expect": false
+		},
+		{
+			"name": "job-name-5",
+			"op": "jobName",
+			"value": "",
+			"expect": false
+		},
+		{
+			"name": "job-name-6",
+			"op": "jobName",
+			"value": "con",
+			"expect": false
+		},
+		{
+			"name": "job-name-7",
+			"op": "jobName",
+			"value": "com1",
+			"expect": false
+		},
+		{
+			"name": "job-name-8",
+			"op": "jobName",
+			"value": "lpt9",
+			"expect": false
+		},
+		{
+			"name": "job-name-9",
+			"op": "jobName",
+			"value": "com0",
+			"expect": true
+		},
+		{
+			"name": "job-name-10",
+			"op": "jobName",
+			"value": "console",
+			"expect": true
+		},
+		{
+			"name": "job-name-11",
+			"op": "jobName",
+			"value": "nul",
+			"expect": false
+		},
+		{
+			"name": "job-name-12",
+			"op": "jobName",
+			"value": "aux",
+			"expect": false
+		},
+		{
+			"name": "job-name-13",
+			"op": "jobName",
+			"value": "prn",
+			"expect": false
+		},
+		{
+			"name": "job-name-14",
+			"op": "jobName",
+			"value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"expect": true
+		},
+		{
+			"name": "job-name-15",
+			"op": "jobName",
+			"value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"expect": false
+		},
+		{
+			"name": "job-name-16",
+			"op": "jobName",
+			"value": "job-1",
+			"expect": true
+		},
+		{
+			"name": "job-name-17",
+			"op": "jobName",
+			"value": "a--b",
+			"expect": true
+		},
+		{
+			"name": "job-name-18",
+			"op": "jobName",
+			"value": "a-",
+			"expect": true
+		},
+		{
+			"name": "injection-env-0",
+			"op": "injectionEnv",
+			"value": "LD_PRELOAD",
+			"expect": true
+		},
+		{
+			"name": "injection-env-1",
+			"op": "injectionEnv",
+			"value": "ld_preload",
+			"expect": true
+		},
+		{
+			"name": "injection-env-2",
+			"op": "injectionEnv",
+			"value": "DYLD_X",
+			"expect": true
+		},
+		{
+			"name": "injection-env-3",
+			"op": "injectionEnv",
+			"value": "_RLD",
+			"expect": true
+		},
+		{
+			"name": "injection-env-4",
+			"op": "injectionEnv",
+			"value": "NODE_OPTIONS",
+			"expect": true
+		},
+		{
+			"name": "injection-env-5",
+			"op": "injectionEnv",
+			"value": "NODE_OPTIONSX",
+			"expect": false
+		},
+		{
+			"name": "injection-env-6",
+			"op": "injectionEnv",
+			"value": "PATH",
+			"expect": true
+		},
+		{
+			"name": "injection-env-7",
+			"op": "injectionEnv",
+			"value": "path",
+			"expect": true
+		},
+		{
+			"name": "injection-env-8",
+			"op": "injectionEnv",
+			"value": "PATHEXT",
+			"expect": false
+		},
+		{
+			"name": "injection-env-9",
+			"op": "injectionEnv",
+			"value": "HTTPS_PROXY",
+			"expect": true
+		},
+		{
+			"name": "injection-env-10",
+			"op": "injectionEnv",
+			"value": "HTTP_PROXY",
+			"expect": true
+		},
+		{
+			"name": "injection-env-11",
+			"op": "injectionEnv",
+			"value": "HTTPSX_PROXY",
+			"expect": false
+		},
+		{
+			"name": "injection-env-12",
+			"op": "injectionEnv",
+			"value": "GIT_DIR",
+			"expect": true
+		},
+		{
+			"name": "injection-env-13",
+			"op": "injectionEnv",
+			"value": "NPM_CONFIG_REGISTRY",
+			"expect": true
+		},
+		{
+			"name": "injection-env-14",
+			"op": "injectionEnv",
+			"value": "PYTHONPATH",
+			"expect": true
+		},
+		{
+			"name": "injection-env-15",
+			"op": "injectionEnv",
+			"value": "MY_TOKEN",
+			"expect": false
+		},
+		{
+			"name": "injection-env-16",
+			"op": "injectionEnv",
+			"value": "ENVIRONMENT",
+			"expect": false
+		},
+		{
+			"name": "injection-env-17",
+			"op": "injectionEnv",
+			"value": "ENV",
+			"expect": true
+		},
+		{
+			"name": "injection-env-18",
+			"op": "injectionEnv",
+			"value": "IFS",
+			"expect": true
+		},
+		{
+			"name": "injection-env-19",
+			"op": "injectionEnv",
+			"value": "BUN_X",
+			"expect": true
+		},
+		{
+			"name": "inside-root-0",
+			"op": "insideRoot",
+			"root": "/r",
+			"dir": "/r/a",
+			"platform": "posix",
+			"expect": true
+		},
+		{
+			"name": "inside-root-1",
+			"op": "insideRoot",
+			"root": "/r",
+			"dir": "/r",
+			"platform": "posix",
+			"expect": false
+		},
+		{
+			"name": "inside-root-2",
+			"op": "insideRoot",
+			"root": "/r",
+			"dir": "/rr",
+			"platform": "posix",
+			"expect": false
+		},
+		{
+			"name": "inside-root-3",
+			"op": "insideRoot",
+			"root": "/r",
+			"dir": "/r/a/../..",
+			"platform": "posix",
+			"expect": false
+		},
+		{
+			"name": "inside-root-4",
+			"op": "insideRoot",
+			"root": "/r/",
+			"dir": "/r/a/b",
+			"platform": "posix",
+			"expect": true
+		},
+		{
+			"name": "inside-root-5",
+			"op": "insideRoot",
+			"root": "/",
+			"dir": "/a",
+			"platform": "posix",
+			"expect": true
+		},
+		{
+			"name": "inside-root-6",
+			"op": "insideRoot",
+			"root": "/r",
+			"dir": "/R/a",
+			"platform": "posix",
+			"expect": false
+		},
+		{
+			"name": "inside-root-7",
+			"op": "insideRoot",
+			"root": "C:\\Jobs",
+			"dir": "c:\\jobs\\a",
+			"platform": "win32",
+			"expect": true
+		},
+		{
+			"name": "inside-root-8",
+			"op": "insideRoot",
+			"root": "C:\\Jobs",
+			"dir": "c:\\jobs",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "inside-root-9",
+			"op": "insideRoot",
+			"root": "C:\\Jobs",
+			"dir": "D:\\Jobs\\a",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "inside-root-10",
+			"op": "insideRoot",
+			"root": "C:\\Jobs",
+			"dir": "C:/Jobs/a/b",
+			"platform": "win32",
+			"expect": true
+		},
+		{
+			"name": "inside-root-11",
+			"op": "insideRoot",
+			"root": "C:\\Jobs",
+			"dir": "C:\\Jobs\\..\\x",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "inside-root-12",
+			"op": "insideRoot",
+			"root": "\\\\server\\share\\repo",
+			"dir": "\\\\server\\other\\..\\share\\repo\\run.exe",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "inside-root-13",
+			"op": "insideRoot",
+			"root": "\\\\server\\share",
+			"dir": "\\\\server\\share\\",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "inside-root-14",
+			"op": "insideRoot",
+			"root": "\\\\server\\share",
+			"dir": "\\\\server\\share\\a\\..",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "inside-root-15",
+			"op": "insideRoot",
+			"root": "\\\\server\\share",
+			"dir": "\\\\server\\share\\repo",
+			"platform": "win32",
+			"expect": true
+		},
+		{
+			"name": "inside-root-16",
+			"op": "insideRoot",
+			"root": "\\\\server\\share\\",
+			"dir": "\\\\SERVER\\Share\\repo",
+			"platform": "win32",
+			"expect": true
+		},
+		{
+			"name": "inside-root-17",
+			"op": "insideRoot",
+			"root": "\\\\server\\share",
+			"dir": "\\\\server\\\\share\\repo",
+			"platform": "win32",
+			"expect": true
+		},
+		{
+			"name": "inside-root-18",
+			"op": "insideRoot",
+			"root": "\\\\server\\share\\repo",
+			"dir": "\\\\server\\share\\repo\\..\\..\\..\\share\\repo\\x",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "inside-root-19",
+			"op": "insideRoot",
+			"root": "\\\\server\\share\\repo",
+			"dir": "\\\\server\\share\\repo\\run.exe",
+			"platform": "win32",
+			"expect": true
+		},
+		{
+			"name": "inside-root-20",
+			"op": "insideRoot",
+			"root": "\\\\server\\share\\repo",
+			"dir": "\\\\SERVER\\Share\\Repo\\Run.exe",
+			"platform": "win32",
+			"expect": true
+		},
+		{
+			"name": "inside-root-21",
+			"op": "insideRoot",
+			"root": "\\\\server\\share\\repo",
+			"dir": "\\\\server\\share\\repo\\..\\x",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "inside-root-22",
+			"op": "insideRoot",
+			"root": "\\\\server\\share\\repo",
+			"dir": "\\\\server\\share2\\repo\\run.exe",
+			"platform": "win32",
+			"expect": false
+		},
+		{
+			"name": "write-keeps-other-keys-and-jobs-version",
+			"op": "write",
+			"before": "{\"jobsVersion\":2,\"native\":true,\"jobs\":{\"old\":{\"x\":1}}}",
+			"jobName": "new",
+			"entryJson": "{\"continuous\":true,\"argv\":[\"run\"],\"cwd\":\"/srv/app\"}",
+			"after": "{\n  \"jobsVersion\": 2,\n  \"native\": true,\n  \"jobs\": {\n    \"old\": {\n      \"x\": 1\n    },\n    \"new\": {\n      \"continuous\": true,\n      \"argv\": [\n        \"run\"\n      ],\n      \"cwd\": \"/srv/app\"\n    }\n  }\n}"
+		},
+		{
+			"name": "write-moves-existing-name-last",
+			"op": "write",
+			"before": "{\"jobs\":{\"a\":{\"k\":1},\"b\":{\"k\":2}}}",
+			"jobName": "a",
+			"entryJson": "{\"k\":3}",
+			"after": "{\n  \"jobs\": {\n    \"b\": {\n      \"k\": 2\n    },\n    \"a\": {\n      \"k\": 3\n    }\n  }\n}"
+		},
+		{
+			"name": "write-removes-a-name",
+			"op": "write",
+			"before": "{\"jobsVersion\":2,\"jobs\":{\"old\":{\"x\":1}}}",
+			"jobName": "old",
+			"after": "{\n  \"jobsVersion\": 2,\n  \"jobs\": {}\n}"
+		},
+		{
+			"name": "write-integer-name-goes-first",
+			"op": "write",
+			"before": "{\"jobs\":{\"a\":{\"k\":1}}}",
+			"jobName": "7",
+			"entryJson": "{\"k\":2}",
+			"after": "{\n  \"jobs\": {\n    \"7\": {\n      \"k\": 2\n    },\n    \"a\": {\n      \"k\": 1\n    }\n  }\n}"
+		},
+		{
+			"name": "write-no-jobs-key",
+			"op": "write",
+			"before": "{\"jobsVersion\":2,\"port\":1}",
+			"jobName": "a",
+			"entryJson": "{}",
+			"after": "{\n  \"jobsVersion\": 2,\n  \"port\": 1,\n  \"jobs\": {\n    \"a\": {}\n  }\n}"
+		},
+		{
+			"name": "write-proto-key-kept",
+			"op": "write",
+			"before": "{\"__proto__\":{\"x\":1},\"jobs\":{}}",
+			"jobName": "a",
+			"entryJson": "{}",
+			"after": "{\n  \"__proto__\": {\n    \"x\": 1\n  },\n  \"jobs\": {\n    \"a\": {}\n  }\n}"
+		},
+		{
+			"name": "write-values-kept-as-written",
+			"op": "write",
+			"before": "{\"jobs\":{}}",
+			"jobName": "a",
+			"entryJson": "{\"n\":-0,\"big\":1e21,\"s\":\"\\u2028\\ud83d\\ude00\"}",
+			"after": "{\n  \"jobs\": {\n    \"a\": {\n      \"n\": 0,\n      \"big\": 1e+21,\n      \"s\": \" 😀\"\n    }\n  }\n}"
+		}
+	]
+}

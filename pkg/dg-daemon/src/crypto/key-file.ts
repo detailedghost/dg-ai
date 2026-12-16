@@ -19,7 +19,7 @@ function readKeyFileContents(path: string): FallbackKeyFile {
 	const fd = openSync(path, "r");
 	try {
 		const mode = fstatSync(fd).mode & 0o777;
-		if (mode !== REQUIRED_MODE) {
+		if (process.platform !== "win32" && mode !== REQUIRED_MODE) {
 			throw new Error(
 				`key file ${path} has mode ${mode.toString(8)}, expected ${REQUIRED_MODE.toString(8)} — refusing to read it`,
 			);

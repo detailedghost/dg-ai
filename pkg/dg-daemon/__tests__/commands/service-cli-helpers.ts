@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { ENTRY, subprocessEnv } from "../utils/daemon-harness";
+import { cliInvocation } from "../utils/daemon-harness";
 import { configPathOf } from "../utils/service-daemon";
 import { trackChild } from "../utils/child-registry";
 
@@ -10,8 +10,9 @@ export async function runCli(
 	args: string[],
 	options: { port?: number; cwd?: string; env?: Record<string, string> } = {},
 ): Promise<RunResult> {
-	const proc = trackChild(Bun.spawn([process.execPath, ENTRY, ...args], {
-		env: subprocessEnv(dgHome, options.port ?? 0, options.env),
+	const { argv, env } = cliInvocation(dgHome, args, options.port ?? 0, options.env);
+	const proc = trackChild(Bun.spawn(argv, {
+		env,
 		cwd: options.cwd,
 		stdout: "pipe",
 		stderr: "pipe",

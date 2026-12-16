@@ -19,7 +19,9 @@ internal sealed class FrontDoorHost
         exit "${DG_PARITY_EXIT:-0}"
         """;
 
-    private static readonly string[] Runtime = ["dg", "dg.dll", "dg.deps.json", "dg.runtimeconfig.json"];
+    private static readonly string FrontName = OperatingSystem.IsWindows() ? "dg.exe" : "dg";
+
+    private static readonly string[] Runtime = [FrontName, "dg.dll", "dg.deps.json", "dg.runtimeconfig.json"];
 
     public static FrontDoorHost Shared { get; } = new();
 
@@ -46,7 +48,7 @@ internal sealed class FrontDoorHost
     private static string Install(string directory, bool withCore)
     {
         Directory.CreateDirectory(directory);
-        var front = Path.Combine(directory, "dg");
+        var front = Path.Combine(directory, FrontName);
         if (Environment.GetEnvironmentVariable("DG_PARITY_FRONT") is { Length: > 0 } published)
         {
             File.Copy(published, front);

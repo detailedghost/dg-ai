@@ -1,0 +1,110 @@
+{
+	"cases": [
+		{
+			"name": "restart-systemd",
+			"fn": "restart",
+			"kind": "systemd",
+			"uid": 501,
+			"unitPath": null,
+			"argv": [
+				[
+					"systemctl",
+					"--user",
+					"restart",
+					"dg-daemon.service"
+				]
+			]
+		},
+		{
+			"name": "stop-systemd",
+			"fn": "stop",
+			"kind": "systemd",
+			"uid": 501,
+			"argv": [
+				[
+					"systemctl",
+					"--user",
+					"stop",
+					"dg-daemon.service"
+				]
+			]
+		},
+		{
+			"name": "restart-launchd",
+			"fn": "restart",
+			"kind": "launchd",
+			"uid": 501,
+			"unitPath": "/Users/u/Library/LaunchAgents/com.detailedghost.dg-daemon.plist",
+			"argv": [
+				[
+					"launchctl",
+					"bootstrap",
+					"gui/501",
+					"/Users/u/Library/LaunchAgents/com.detailedghost.dg-daemon.plist"
+				],
+				[
+					"launchctl",
+					"kickstart",
+					"-k",
+					"gui/501/com.detailedghost.dg-daemon"
+				]
+			]
+		},
+		{
+			"name": "stop-launchd",
+			"fn": "stop",
+			"kind": "launchd",
+			"uid": 501,
+			"argv": [
+				[
+					"launchctl",
+					"bootout",
+					"gui/501/com.detailedghost.dg-daemon"
+				]
+			]
+		},
+		{
+			"name": "restart-task",
+			"fn": "restart",
+			"kind": "task",
+			"uid": 501,
+			"unitPath": null,
+			"argv": [
+				[
+					"schtasks",
+					"/End",
+					"/TN",
+					"dg-daemon"
+				],
+				[
+					"schtasks",
+					"/Run",
+					"/TN",
+					"dg-daemon"
+				]
+			]
+		},
+		{
+			"name": "stop-task",
+			"fn": "stop",
+			"kind": "task",
+			"uid": 501,
+			"argv": [
+				[
+					"schtasks",
+					"/End",
+					"/TN",
+					"dg-daemon"
+				]
+			]
+		},
+		{
+			"name": "restart-launchd-no-plist",
+			"fn": "restart",
+			"kind": "launchd",
+			"uid": 501,
+			"unitPath": null,
+			"throws": true
+		}
+	]
+}

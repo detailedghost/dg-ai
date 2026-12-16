@@ -1,0 +1,157 @@
+{
+	"rows": [
+		{
+			"name": "secret-short",
+			"exports": [
+				"pw-ext-format/isPwExtSecretTooShort"
+			],
+			"input": "\"abc\"",
+			"valid": true,
+			"result": true
+		},
+		{
+			"name": "secret-four",
+			"exports": [
+				"pw-ext-format/isPwExtSecretTooShort"
+			],
+			"input": "\"abcd\"",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "secret-space-run",
+			"exports": [
+				"pw-ext-format/isPwExtSecretTooShort"
+			],
+			"input": "\"a    b\"",
+			"valid": true,
+			"result": true
+		},
+		{
+			"name": "secret-feff-run",
+			"exports": [
+				"pw-ext-format/isPwExtSecretTooShort"
+			],
+			"input": "\"ab﻿﻿c\"",
+			"valid": false,
+			"result": false,
+			"edge": [
+				"u-feff"
+			]
+		},
+		{
+			"name": "secret-u-0085",
+			"exports": [
+				"pw-ext-format/isPwExtSecretTooShort"
+			],
+			"input": "\"ab\"",
+			"valid": true,
+			"result": true,
+			"edge": [
+				"u-0085"
+			]
+		},
+		{
+			"name": "secret-line-separators",
+			"exports": [
+				"pw-ext-format/isPwExtSecretTooShort"
+			],
+			"input": "\"a  \\nb\"",
+			"valid": true,
+			"result": true
+		},
+		{
+			"name": "secret-lone-surrogate",
+			"exports": [
+				"pw-ext-format/isPwExtSecretTooShort"
+			],
+			"input": "\"ab\\ud800c\"",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "web-https",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"https://example.org/a\"",
+			"valid": true,
+			"result": true
+		},
+		{
+			"name": "web-http-ip",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"http://127.0.0.1:8080/\"",
+			"valid": true,
+			"result": true
+		},
+		{
+			"name": "web-ftp",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"ftp://example.org/\"",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "web-chrome",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"chrome://extensions\"",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "web-relative",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"/a/b\"",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "web-uppercase",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"HTTPS://EXAMPLE.ORG\"",
+			"valid": true,
+			"result": true
+		},
+		{
+			"name": "web-bad-port",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"http://example.org:99999/\"",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "web-numeric-last-label",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"http://a.1/\"",
+			"valid": false,
+			"result": false
+		},
+		{
+			"name": "web-arabic-indic-port",
+			"exports": [
+				"pw-ext-format/isPwExtWebUrl"
+			],
+			"input": "\"http://example.org:٨٠/\"",
+			"valid": false,
+			"result": false,
+			"edge": [
+				"arabic-indic-digits"
+			]
+		}
+	]
+}

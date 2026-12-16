@@ -1,0 +1,9 @@
+{
+	"source": "ForwardOnlyVersionError of pkg/common/src/node/sqlite.ts",
+	"schemaUserVersion": 16,
+	"forwardOnly": {
+		"recorded": 17,
+		"supported": 16,
+		"message": "database schema user_version 17 is newer than this binary's supported version 16 — refusing to open a database written by a newer build"
+	}
+}

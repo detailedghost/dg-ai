@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/dg-daemon/src/server/**", "pkg/dg-daemon/src/store/**", "pkg/dg-daemon/src/services/**", "pkg/common/src/node/cli-client.ts"]
+covers: ["pkg/dg-daemon/src/server/**", "pkg/dg-daemon/src/store/**", "pkg/dg-daemon/src/services/**", "pkg/common/src/node/cli-client.ts", "native/src/Dg.Daemon/DaemonCommands.cs", "native/src/Dg.Daemon/Serve/**", "native/src/Dg.Daemon/Store/**", "native/src/Dg.Daemon/Services/**", "native/src/Dg.Daemon/Jobs/**", "native/src/Dg.Daemon/Sessions/**", "native/src/Dg.Daemon/Assets/**"]
 ---
 
 [ADR 0002](../../docs/adr/0002-daemon-hub.md)

@@ -22,5 +22,6 @@
     <ProjectReference Include="../Dg.Routing/Dg.Routing.csproj" />
     <ProjectReference Include="../Dg.Plugins/Dg.Plugins.csproj" />
     <ProjectReference Include="../Dg.Phone/Dg.Phone.csproj" />
+    <ProjectReference Include="../Dg.Daemon/Dg.Daemon.csproj" />
   </ItemGroup>
 </Project>

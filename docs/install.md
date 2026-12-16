@@ -378,6 +378,7 @@ start-up:
 - `dg config get`, `set`, `list` and `doctor`
 - `dg plugin list`, `verify`, `enable` and `disable`, until a record claims approval
   (the front door cannot check the approval MAC, so it hands those records to `dg-core`)
+- `dg daemon serve` and every other `dg daemon`, `dg job` and `dg autostart` verb
 
 Every other command runs `dg-core` with the same arguments. This includes a
 single-word completion, an unknown hook id, `dg plugin add`, `remove` and
@@ -388,6 +389,11 @@ single-word completion, an unknown hook id, `dg plugin add`, `remove` and
 Set `DG_FRONT=0` for one shell, or set `front.enabled = false` in `config.toml`
 for good. With either setting, the front door hands every command to `dg-core`.
 The [config table](config.md) lists the key.
+
+To run only the daemon on Bun, set `DG_DAEMON_NATIVE=0` for one shell or
+`daemon.native = false` in `config.toml`. The daemon also runs on Bun when the
+SQLite library is missing beside `dg`. The
+[native daemon runbook](runbooks/native-daemon.md) covers the other cases.
 
 With the front door off, `dg config list` and `dg config doctor` print an
 error and exit 1. Only the front door runs them.
@@ -436,14 +442,14 @@ The front doors are `dg-front-<rid>` for `linux-x64`, `linux-arm64`, `osx-x64`,
 `osx-arm64`, `win-x64` and `win-arm64`, with `.exe` on Windows. On x64 without
 AVX2, install picks the `-baseline` Bun asset and the shared x64 front door.
 
-Each front door has one SQLite library for the native phone listener:
+Each front door has one SQLite library for the native phone listener and daemon:
 `dg-sqlite-<rid>.so` on Linux, `.dylib` on macOS and `.dll` on Windows. It is not
 compressed. The installers check it against `SHA256SUMS` before they place it
 beside `dg` as `libe_sqlite3.so`, `libe_sqlite3.dylib` or `e_sqlite3.dll`, and they
 fetch it only after the front door runs. On Windows, the install also hard links
 `e_sqlite3.dll` next to `dg.exe` in the bin folder. If the library is missing or
 fails its check, the install prints one line and finishes, and the phone listener
-runs on Bun. Running the installer again on an installed version that has a front
+and the daemon run on Bun. Running the installer again on an installed version that has a front
 door and no library fetches it again.
 
 ## Shell completion

@@ -1,0 +1,118 @@
+{
+	"rows": [
+		{
+			"name": "plain",
+			"op": "text",
+			"input": "plain text",
+			"expect": "plain text"
+		},
+		{
+			"name": "nul",
+			"op": "text",
+			"input": "a\u0000b",
+			"expect": "a\\u{0}b"
+		},
+		{
+			"name": "tab-newline",
+			"op": "text",
+			"input": "\t\n",
+			"expect": "\\u{9}\\u{a}"
+		},
+		{
+			"name": "delete",
+			"op": "text",
+			"input": "",
+			"expect": "\\u{7f}"
+		},
+		{
+			"name": "c1",
+			"op": "text",
+			"input": "",
+			"expect": "\\u{85}\\u{9f}"
+		},
+		{
+			"name": "arabic-mark",
+			"op": "text",
+			"input": "؜",
+			"expect": "\\u{61c}"
+		},
+		{
+			"name": "mongolian-separator",
+			"op": "text",
+			"input": "᠎",
+			"expect": "\\u{180e}"
+		},
+		{
+			"name": "zero-width",
+			"op": "text",
+			"input": "​‌‍‎‏",
+			"expect": "\\u{200b}\\u{200c}\\u{200d}\\u{200e}\\u{200f}"
+		},
+		{
+			"name": "line-separators",
+			"op": "text",
+			"input": "  ",
+			"expect": "\\u{2028}\\u{2029}"
+		},
+		{
+			"name": "bidi-embedding",
+			"op": "text",
+			"input": "‪‮",
+			"expect": "\\u{202a}\\u{202e}"
+		},
+		{
+			"name": "word-joiner",
+			"op": "text",
+			"input": "⁠⁤⁥",
+			"expect": "\\u{2060}\\u{2064}⁥"
+		},
+		{
+			"name": "bidi-isolate",
+			"op": "text",
+			"input": "⁦⁩",
+			"expect": "\\u{2066}\\u{2069}"
+		},
+		{
+			"name": "bom",
+			"op": "text",
+			"input": "﻿",
+			"expect": "\\u{feff}"
+		},
+		{
+			"name": "annotation",
+			"op": "text",
+			"input": "￹￻￼",
+			"expect": "\\u{fff9}\\u{fffb}￼"
+		},
+		{
+			"name": "tag-characters",
+			"op": "text",
+			"input": "󠀀󠁁󠁿󠂀",
+			"expect": "\\u{e0000}\\u{e0041}\\u{e007f}󠂀"
+		},
+		{
+			"name": "emoji",
+			"op": "text",
+			"input": "😀",
+			"expect": "😀"
+		},
+		{
+			"name": "lone-high",
+			"op": "text",
+			"input": "\ud800x",
+			"expect": "\ud800x"
+		},
+		{
+			"name": "lone-low",
+			"op": "text",
+			"input": "x\udc00",
+			"expect": "x\udc00"
+		},
+		{
+			"name": "mixed",
+			"op": "text",
+			"input": "ok\u0007‮😀 end",
+			"expect": "ok\\u{7}\\u{202e}😀\\u{2028}end"
+		}
+	]
+}

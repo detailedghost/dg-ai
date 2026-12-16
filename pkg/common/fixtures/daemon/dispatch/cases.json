@@ -1,0 +1,137 @@
+{
+	"source": "a Bun daemon with a pinned PATH, HOME and LANG and no TZ; printenv prints the child environment, dg-argv-probe prints its argv",
+	"cases": [
+		{
+			"name": "printenv-sees-only-the-allowlisted-daemon-variables",
+			"child": "printenv",
+			"hostEnv": {
+				"PATH": "@@bin@@:/usr/bin:/bin",
+				"LANG": "C.UTF-8",
+				"TZ": null,
+				"DG_DISPATCH_FIXTURE_SECRET": "must-not-leak"
+			},
+			"manifest": [
+				{
+					"label": "Env",
+					"params": [],
+					"argv": [
+						"printenv"
+					]
+				}
+			],
+			"label": "Env",
+			"params": {},
+			"expect": {
+				"argv": [
+					"printenv"
+				],
+				"env": {
+					"PATH": "@@bin@@:/usr/bin:/bin",
+					"HOME": "@@home@@",
+					"LANG": "C.UTF-8",
+					"TZ": null,
+					"DG_DISPATCH_FIXTURE_SECRET": null
+				},
+				"result": {
+					"ok": true,
+					"output": "PATH=@@bin@@:/usr/bin:/bin\nHOME=@@home@@\nLANG=C.UTF-8\n"
+				}
+			}
+		},
+		{
+			"name": "argv-probe-gets-one-separator-before-the-first-param",
+			"child": "argv-probe",
+			"hostEnv": {
+				"PATH": "@@bin@@:/usr/bin:/bin",
+				"LANG": "C.UTF-8",
+				"TZ": null
+			},
+			"manifest": [
+				{
+					"label": "Probe",
+					"params": [
+						{
+							"name": "msg",
+							"type": "string"
+						},
+						{
+							"name": "other",
+							"type": "string"
+						}
+					],
+					"argv": [
+						"dg-argv-probe",
+						"--flag",
+						"{msg}",
+						"fixed",
+						"{other}"
+					]
+				}
+			],
+			"label": "Probe",
+			"params": {
+				"msg": "hello world",
+				"other": "two"
+			},
+			"expect": {
+				"argv": [
+					"dg-argv-probe",
+					"--flag",
+					"--",
+					"hello world",
+					"fixed",
+					"two"
+				],
+				"env": {},
+				"result": {
+					"ok": true,
+					"output": "--flag\n--\nhello world\nfixed\ntwo\n"
+				}
+			}
+		},
+		{
+			"name": "argv-probe-repeats-a-param-after-one-separator",
+			"child": "argv-probe",
+			"hostEnv": {
+				"PATH": "@@bin@@:/usr/bin:/bin",
+				"LANG": "C.UTF-8",
+				"TZ": null
+			},
+			"manifest": [
+				{
+					"label": "Literal",
+					"params": [
+						{
+							"name": "msg",
+							"type": "string"
+						}
+					],
+					"argv": [
+						"dg-argv-probe",
+						"{msg}",
+						"--literal",
+						"{msg}"
+					]
+				}
+			],
+			"label": "Literal",
+			"params": {
+				"msg": "only"
+			},
+			"expect": {
+				"argv": [
+					"dg-argv-probe",
+					"--",
+					"only",
+					"--literal",
+					"only"
+				],
+				"env": {},
+				"result": {
+					"ok": true,
+					"output": "--\nonly\n--literal\nonly\n"
+				}
+			}
+		}
+	]
+}

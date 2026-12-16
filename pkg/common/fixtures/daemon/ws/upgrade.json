@@ -1,0 +1,269 @@
+{
+	"scenarios": [
+		{
+			"name": "upgrade-pin-moz-origin",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "moz-extension://abc-123",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "config",
+					"expect": {
+						"pinnedOrigin": "moz-extension://abc-123"
+					}
+				}
+			]
+		},
+		{
+			"name": "upgrade-pin-chrome-origin",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "config",
+					"expect": {
+						"pinnedOrigin": "@@extension-origin@@"
+					}
+				}
+			]
+		},
+		{
+			"name": "upgrade-chrome-origin-not-constant",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"expect": {
+						"status": 400,
+						"text": "refused: requires the DeeGee extension Origin",
+						"nosniff": true
+					}
+				},
+				{
+					"op": "config",
+					"expect": {
+						"pinnedOrigin": null
+					}
+				}
+			]
+		},
+		{
+			"name": "upgrade-stale-chrome-pin-rewritten",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "config",
+					"set": {
+						"pinnedOrigin": "chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "config",
+					"expect": {
+						"pinnedOrigin": "@@extension-origin@@"
+					}
+				}
+			]
+		},
+		{
+			"name": "upgrade-pin-mismatch",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "config",
+					"set": {
+						"pinnedOrigin": "moz-extension://pinned"
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "moz-extension://other",
+					"expect": {
+						"status": 400,
+						"text": "refused: Origin does not match the pinned extension origin — if the extension moved (e.g. an unpacked reload from a new path), run `dg daemon origin clear` and reconnect",
+						"nosniff": true
+					}
+				}
+			]
+		},
+		{
+			"name": "upgrade-foreign-host-refused",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "http",
+					"request": {
+						"method": "GET",
+						"path": "/ws",
+						"headers": {
+							"Host": "evil.example:@@port@@",
+							"Origin": "@@extension-origin@@"
+						}
+					},
+					"expect": {
+						"status": 400,
+						"text": "refused: Host header is not the loopback authority"
+					}
+				},
+				{
+					"op": "config",
+					"expect": {
+						"pinnedOrigin": null
+					}
+				}
+			]
+		},
+		{
+			"name": "upgrade-local-page",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P1",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "P2",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "bearer"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "P3",
+					"origin": "@@local-origin@@",
+					"token": {
+						"literal": "not-a-live-token",
+						"via": "query"
+					},
+					"expect": {
+						"status": 403,
+						"text": "refused",
+						"nosniff": true
+					}
+				},
+				{
+					"op": "open",
+					"socket": "P4",
+					"origin": "@@local-origin@@",
+					"expect": {
+						"status": 403,
+						"text": "refused",
+						"nosniff": true
+					}
+				},
+				{
+					"op": "open",
+					"socket": "P5",
+					"origin": null,
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 400,
+						"text": "refused: requires the DeeGee extension Origin",
+						"nosniff": true
+					}
+				},
+				{
+					"op": "open",
+					"socket": "P6",
+					"origin": "https://evil.example",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 400,
+						"text": "refused: requires the DeeGee extension Origin",
+						"nosniff": true
+					}
+				},
+				{
+					"op": "config",
+					"expect": {
+						"pinnedOrigin": null
+					}
+				}
+			]
+		},
+		{
+			"name": "upgrade-get-without-upgrade",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"steps": [
+				{
+					"op": "http",
+					"request": {
+						"method": "GET",
+						"path": "/ws",
+						"headers": {
+							"Origin": "@@extension-origin@@"
+						}
+					},
+					"expect": {
+						"status": 500,
+						"text": "upgrade failed"
+					}
+				},
+				{
+					"op": "config",
+					"expect": {
+						"pinnedOrigin": "@@extension-origin@@"
+					}
+				}
+			]
+		}
+	]
+}

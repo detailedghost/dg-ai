@@ -1027,8 +1027,64 @@ describe("the release builds the C# front door on six native runners", () => {
 		expect(runs.findIndex((run) => run.includes("bun scripts/native-completion.ts"))).toBeLessThan(publishAt);
 	});
 
+	test("it stamps the detect version into the sources before it publishes the front door", () => {
+		const stampAt = frontSteps.findIndex((s) => /release-version\.ts stamp --version/.test(s.run ?? ""));
+		const publishAt = frontSteps.findIndex((s) => s.name === "Publish the NativeAOT front door with the release version");
+
+		expect(stampAt).toBeGreaterThan(-1);
+		expect(publishAt).toBeGreaterThan(-1);
+		expect(stampAt).toBeLessThan(publishAt);
+		const stamp = frontSteps[stampAt] as WorkflowStep;
+		const passesDetectVersion = stamp.env?.VERSION === "${{ needs.detect.outputs.version }}";
+		const reusesJobVersion = buildFront.env?.VERSION === "${{ needs.detect.outputs.version }}" && stamp.env?.VERSION === undefined;
+		expect(passesDetectVersion || reusesJobVersion).toBe(true);
+	});
+
+	test("every job that publishes a daemon-bearing binary stamps the version before its build step", () => {
+		const builders: Record<string, RegExp> = {
+			"build-bundle": /build\.ts|dotnet publish/,
+			"build-front": /dotnet publish/,
+		};
+		for (const [id, buildPattern] of Object.entries(builders)) {
+			const steps = (workflow.jobs[id] as WorkflowJob).steps ?? [];
+			const stampAt = steps.findIndex((s) => /release-version\.ts stamp --version/.test(s.run ?? ""));
+			const buildAt = steps.findIndex((s) => buildPattern.test(s.run ?? ""));
+			expect([id, stampAt > -1]).toEqual([id, true]);
+			expect([id, buildAt > -1]).toEqual([id, true]);
+			expect([id, stampAt < buildAt]).toEqual([id, true]);
+		}
+	});
+
+	test("it builds the page files after the Bun install and before the front door is published", () => {
+		const runs = frontSteps.map((s) => s.run ?? "");
+		const installAt = runs.findIndex((run) => run.includes("bun install"));
+		const pagesAt = runs.findIndex((run) => run.includes("bun pkg/pages/build.ts"));
+		const publishAt = runs.findIndex((run) => /dotnet publish/.test(run));
+
+		expect(pagesAt).toBeGreaterThan(-1);
+		expect(installAt).toBeGreaterThan(-1);
+		expect(pagesAt).toBeGreaterThan(installAt);
+		expect(pagesAt).toBeLessThan(publishAt);
+		expect(runs.filter((run) => run.includes("bun pkg/pages/build.ts"))).toHaveLength(1);
+	});
+
+	test("it stamps the release version after the Bun install and before the pages and every dotnet publish", () => {
+		const runs = frontSteps.map((s) => s.run ?? "");
+		const installAt = runs.findIndex((run) => run.includes("bun install"));
+		const stampAt = frontSteps.findIndex((s) => s.name === STEP.stamp);
+		const pagesAt = runs.findIndex((run) => run.includes("bun pkg/pages/build.ts"));
+		const publishAts = runs.flatMap((run, i) => (/dotnet publish/.test(run) ? [i] : []));
+
+		expect(stampAt).toBeGreaterThan(installAt);
+		expect(stampAt).toBeLessThan(pagesAt);
+		expect(publishAts.length).toBeGreaterThan(0);
+		expect(publishAts.every((at) => at > stampAt)).toBe(true);
+		expect(frontSteps[stampAt].run).toBe('bun scripts/release-version.ts stamp --version "$VERSION"');
+		expect(frontSteps[stampAt].env?.VERSION).toBe("${{ needs.detect.outputs.version }}");
+	});
+
 	test("it names the asset dg-front-<rid>, runs it, and fails unless --version prints the release version", () => {
-		const check = frontSteps.find((s) => /--version/.test(s.run ?? ""));
+		const check = frontSteps.find((s) => /dg-front-\$\{RID\}.*--version/.test(s.run ?? ""));
 
 		expect(check?.run).toContain('"front/dg-front-${RID}${EXT}"');
 		expect(check?.run).toContain('[ "$reported" != "$VERSION" ]');
@@ -1109,6 +1165,133 @@ describe("the release builds the C# front door on six native runners", () => {
 		expect(runs).toContain("DG_PHONE_NATIVE=0");
 		expect(runs).toContain("agent phone listen --help");
 		expect(smoke.strategy?.matrix?.include?.map((entry) => entry.front).sort()).toEqual([...FRONT_RIDS].sort());
+	});
+});
+
+describe("the smoke job runs the native daemon smoke on all six platforms", () => {
+	const smoke = () => workflow.jobs[smokeJobIds()[0] as string] as WorkflowJob;
+	const steps = () => smoke().steps ?? [];
+	const textOf = (step: WorkflowStep): string => `${JSON.stringify(step.env ?? {})}\n${step.run ?? ""}`;
+	const daemonSteps = () => steps().filter((s) => (s.run ?? "").includes("scripts/native-daemon-smoke.ts"));
+	const bunStep = () => daemonSteps().find((s) => textOf(s).includes("DG_DAEMON_NATIVE=0") || s.env?.DG_DAEMON_NATIVE === "0");
+	const nativeStep = () => daemonSteps().find((s) => s !== bunStep());
+	const copyIndex = () => steps().findIndex((s) => (s.run ?? "").includes("dg-sqlite-") && (s.run ?? "").includes("pair"));
+
+	test("one step runs the daemon smoke native and one runs it with DG_DAEMON_NATIVE=0", () => {
+		expect(daemonSteps()).toHaveLength(2);
+		expect(nativeStep()).toBeDefined();
+		expect(bunStep()).toBeDefined();
+		expect(textOf(nativeStep() as WorkflowStep)).not.toContain("DG_DAEMON_NATIVE=0");
+	});
+
+	test("both steps come after the step that copies dg-sqlite-<rid> beside dg", () => {
+		const names = steps();
+		expect(copyIndex()).toBeGreaterThan(-1);
+		expect(names.indexOf(nativeStep() as WorkflowStep)).toBeGreaterThan(copyIndex());
+		expect(names.indexOf(bunStep() as WorkflowStep)).toBeGreaterThan(copyIndex());
+	});
+
+	test("both steps run on every platform in bash with the release version", () => {
+		for (const step of daemonSteps()) {
+			expect(step.if).toBeUndefined();
+			expect((step as WorkflowStep & { shell?: string }).shell).toBe("bash");
+			expect(step.run).toContain('"$VERSION"');
+		}
+		expect(smoke().strategy?.matrix?.include).toHaveLength(6);
+	});
+
+	test("both steps find dg and dg-core still beside each other in the pair layout", () => {
+		const removal = steps().findIndex((s) => (s.run ?? "").includes('rm "pair/dg-core'));
+		for (const step of daemonSteps()) {
+			const at = steps().indexOf(step);
+			const restored = steps().slice(removal + 1, at).some((s) => (s.run ?? "").includes("cp") && (s.run ?? "").includes("dg-core"));
+			expect(removal === -1 || removal > at || restored).toBe(true);
+			expect(step.run).toContain("pair");
+		}
+	});
+
+	test("the smoke job has a bun to run the script and the script itself", () => {
+		const hasBun = steps().some((s) => s.uses?.startsWith("oven-sh/setup-bun@")) || daemonSteps().every((s) => (s.run ?? "").includes("runtime/") || (s.run ?? "").includes("$bun"));
+		expect(hasBun).toBe(true);
+		const checkout = steps().find((s) => s.uses?.startsWith("actions/checkout@"));
+		const sparse = String(checkout?.with?.["sparse-checkout"] ?? "scripts");
+		expect(sparse).toContain("scripts");
+	});
+
+	test("the release job still waits for the smoke job", () => {
+		expect(jobNeeds(workflow.jobs.release as WorkflowJob)).toContain(smokeJobIds()[0]);
+	});
+});
+
+describe("a dispatch with dry_run builds and smokes a branch and publishes nothing", () => {
+	const DRY_GUARD = "!inputs.dry_run";
+	const PUBLISH = /\bgit push\b|\bgit tag\b|\bgh release\b|\bgh workflow run\b|\bgh api\b/;
+
+	const publishes = (job: WorkflowJob): boolean =>
+		Object.values(job.permissions ?? {}).includes("write") || (job.steps ?? []).some((s) => PUBLISH.test(s.run ?? ""));
+	const publishingJobs = () => Object.entries(workflow.jobs).filter(([, job]) => publishes(job)).map(([id]) => id);
+	const mentionsDryRun = (value: unknown): boolean => JSON.stringify(value ?? null).includes("dry_run");
+
+	test("only the dispatch trigger takes a boolean dry_run input that defaults to false", () => {
+		const input = workflow.on.workflow_dispatch?.inputs?.dry_run;
+		expect(input?.type).toBe("boolean");
+		expect(input?.default).toBe(false);
+		const owners = Object.entries(workflow.on).filter(([, trigger]) => mentionsDryRun(trigger)).map(([name]) => name);
+		expect(owners).toEqual(["workflow_dispatch"]);
+	});
+
+	test("every condition reads the typed inputs.dry_run, never the string github.event.inputs form", () => {
+		expect(text).not.toContain("github.event.inputs");
+		expect(text).toContain(DRY_GUARD);
+	});
+
+	test("detect lets a branch through only when dry_run is true", () => {
+		const refuse = findStep(workflow.jobs.detect as WorkflowJob, "Refuse to run outside master");
+		expect(refuse.if).toBe(`github.ref != 'refs/heads/master' && ${DRY_GUARD}`);
+		expect(refuse.run).toContain("exit 1");
+	});
+
+	test("a dry run with the auto bump detects as a patch, so detect never skips the build and smoke jobs", () => {
+		const step = findStep(workflow.jobs.detect as WorkflowJob, "Work out the next version");
+		expect(step.env?.DRY_RUN).toBe("${{ inputs.dry_run }}");
+		expect(step.run).toContain('if [ "$DRY_RUN" = true ] && [ "$bump" = auto ]; then');
+		expect(step.run).toContain("bump=patch");
+		expect(step.run).toContain('--bump "$bump"');
+	});
+
+	test("the jobs that tag, push, publish or dispatch are exactly release and dispatch-patches", () => {
+		expect(publishingJobs().sort()).toEqual(["dispatch-patches", "release"]);
+	});
+
+	test("each publishing job carries the dry_run guard beside the skip guard", () => {
+		for (const id of publishingJobs()) {
+			expect([id, workflow.jobs[id]?.if]).toEqual([id, `needs.detect.outputs.mode != 'skip' && ${DRY_GUARD}`]);
+		}
+	});
+
+	test("no job that is not publishing names dry_run, so the builds and the smoke run in a dry run", () => {
+		const publishing = new Set(publishingJobs());
+		for (const [id, job] of Object.entries(workflow.jobs)) {
+			if (publishing.has(id) || id === "detect") continue;
+			expect([id, mentionsDryRun(job)]).toEqual([id, false]);
+		}
+	});
+
+	test("the smoke job and both native daemon smoke steps carry no dry_run guard", () => {
+		const smoke = workflow.jobs["smoke-bundle"] as WorkflowJob;
+		expect(smoke.if).toBeUndefined();
+		expect(mentionsDryRun(smoke)).toBe(false);
+		const daemonSteps = (smoke.steps ?? []).filter((s) => (s.run ?? "").includes("scripts/native-daemon-smoke.ts"));
+		expect(daemonSteps).toHaveLength(2);
+		for (const s of daemonSteps) expect(s.if).toBeUndefined();
+		expect(smoke.strategy?.matrix?.include).toHaveLength(6);
+	});
+
+	test("only a publishing job needs a publishing job, so a skipped publish breaks no other job", () => {
+		const publishing = new Set(publishingJobs());
+		for (const [id, job] of Object.entries(workflow.jobs)) {
+			if (jobNeeds(job).some((need) => publishing.has(need))) expect([id, publishing.has(id)]).toEqual([id, true]);
+		}
 	});
 });
 

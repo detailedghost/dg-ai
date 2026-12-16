@@ -2,4 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Dg.Core/Dg.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/RealTempDirectory.cs" Link="Shared/RealTempDirectory.cs" />
+  </ItemGroup>
 </Project>

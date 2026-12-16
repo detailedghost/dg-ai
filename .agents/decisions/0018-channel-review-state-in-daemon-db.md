@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/common/src/node/daemon-db.ts", "pkg/common/src/node/daemon-schema.ts", "pkg/common/src/node/sqlite.ts", "pkg/channel-review/src/state.ts", "pkg/dg-daemon/__tests__/store/channel-review-state.spec.ts"]
+covers: ["pkg/common/src/node/daemon-db.ts", "pkg/common/src/node/daemon-schema.ts", "pkg/common/src/node/sqlite.ts", "pkg/channel-review/src/state.ts", "pkg/dg-daemon/__tests__/store/channel-review-state.spec.ts", "native/src/Dg.Daemon/Store/**"]
 ---
 
 [ADR 0018](../../docs/adr/0018-channel-review-state-in-daemon-db.md)
@@ -20,3 +20,4 @@ covers: ["pkg/common/src/node/daemon-db.ts", "pkg/common/src/node/daemon-schema.
 - Coalesce replay cursor writes for at most one second. Flush held cursors on job writes and orderly close.
 - Refuse independent writers for the same environment.
 - Ship `dg-daemon` and `dg-skills` builds that both support schema 12 as a pair.
+- This decision is superseded in part by 0070: see [ADR 0070](../../docs/adr/0070-the-daemon-runs-native.md). C# creates `daemon.db` from the v16 snapshot; a later schema step lands in both runtimes in one PR.

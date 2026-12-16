@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/dg-daemon/src/server/**", "pkg/common/src/node/session-tokens.ts"]
+covers: ["pkg/dg-daemon/src/server/**", "pkg/common/src/node/session-tokens.ts", "native/src/Dg.Daemon/Host/**", "native/src/Dg.Daemon/Http/**", "native/src/Dg.Daemon/Sockets/**"]
 ---
 
 [ADR 0004](../../docs/adr/0004-loopback-pairing.md)

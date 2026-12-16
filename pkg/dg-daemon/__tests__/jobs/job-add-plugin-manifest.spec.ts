@@ -1,25 +1,28 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { type CliBox, cliSandbox, readConfig, readRegistry } from "../commands/job-cli-sandbox";
 import {
-	addFixture,
 	BIN_RUN,
 	changeBlock,
 	commit,
+	fileUrl,
 	gitIn,
 	makeFolder,
 	makeRepo,
-	readConfig,
-	readRegistry,
-	runJob,
-	type Sandbox,
-	sandbox,
-	withBun,
+	type Repo,
 } from "../commands/job-source-kit";
 
-const box = sandbox(["tool", "sh"]);
-let sb: Sandbox;
+setDefaultTimeout(30_000);
+
+const box = cliSandbox(["tool", "sh"]);
+let sb: CliBox;
 afterEach(() => box.cleanup());
+
+async function addRepo(repo: Repo): Promise<void> {
+	const result = await sb.run(["add", fileUrl(repo), "--name", "tools", "--yes"]);
+	if (result.code !== 0) throw new Error(`add failed: ${result.stderr}`);
+}
 
 const COMMIT = "b".repeat(40);
 
@@ -43,7 +46,7 @@ describe("job add of a folder with a plugin.toml", () => {
 			files: { "plugin.toml": manifest(`commit = "${COMMIT}"`), "bin/run": BIN_RUN },
 		});
 
-		const result = await runJob(["add", dir], withBun(sb));
+		const result = await sb.run(["add", dir]);
 
 		expect(result.code).toBe(0);
 		expect(argvOf()).toEqual([expect.stringMatching(/\/bin\/run$/), "--fast"]);
@@ -57,7 +60,7 @@ describe("job add of a folder with a plugin.toml", () => {
 		sb = box.create();
 		const dir = makeFolder({ files: { "plugin.toml": manifest(), "bin/run": BIN_RUN } });
 
-		const result = await runJob(["add", dir], withBun(sb));
+		const result = await sb.run(["add", dir]);
 
 		expect(result.code).toBe(0);
 		expect(readRegistry(sb).toolkit).not.toHaveProperty("pin");
@@ -72,7 +75,7 @@ describe("job add of a folder with a plugin.toml", () => {
 			},
 		});
 
-		const result = await runJob(["add", dir], withBun(sb));
+		const result = await sb.run(["add", dir]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("not a job");
@@ -81,13 +84,13 @@ describe("job add of a folder with a plugin.toml", () => {
 	it("refreshes the argv and the pin on update", async () => {
 		sb = box.create();
 		const dir = makeFolder({ files: { "plugin.toml": manifest(), "bin/run": BIN_RUN } });
-		await runJob(["add", dir], withBun(sb));
+		await sb.run(["add", dir]);
 		writeFileSync(
 			join(dir, "plugin.toml"),
 			manifest(`commit = "${COMMIT}"`, '["--slow"]'),
 		);
 
-		const result = await runJob(["update", "bot"], withBun(sb));
+		const result = await sb.run(["update", "bot"]);
 
 		expect(result.code).toBe(0);
 		expect(argvOf()).toEqual([expect.stringMatching(/\/bin\/run$/), "--slow"]);
@@ -100,7 +103,7 @@ describe("job add of a repository with a plugin.toml", () => {
 		sb = box.create();
 		const repo = makeRepo({ files: { "plugin.toml": manifest(), "bin/run": BIN_RUN } });
 
-		await addFixture(sb, repo, "tools");
+		await addRepo(repo);
 
 		expect(argvOf()).toEqual([expect.stringMatching(/\/bin\/run$/), "--fast"]);
 		const record = readRegistry(sb).tools;
@@ -114,10 +117,7 @@ describe("job add of a repository with a plugin.toml", () => {
 			files: { "plugin.toml": manifest(`commit = "${COMMIT}"`), "bin/run": BIN_RUN },
 		});
 
-		const result = await runJob(
-			["add", `file://${repo.dir}`, "--name", "tools", "--yes"],
-			withBun(sb),
-		);
+		const result = await sb.run(["add", fileUrl(repo), "--name", "tools", "--yes"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("is not the checked-out commit");
@@ -133,10 +133,7 @@ describe("job add of a repository with a plugin.toml", () => {
 		gitIn(repo.dir, ["update-index", "--add", "--cacheinfo", `120000,${blob},plugin.toml`]);
 		gitIn(repo.dir, ["commit", "-m", "link"]);
 
-		const result = await runJob(
-			["add", `file://${repo.dir}`, "--name", "tools", "--yes"],
-			withBun(sb),
-		);
+		const result = await sb.run(["add", fileUrl(repo), "--name", "tools", "--yes"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("plugin.toml is not a regular file");
@@ -145,12 +142,12 @@ describe("job add of a repository with a plugin.toml", () => {
 	it("takes the new argv, pin and tree id on update", async () => {
 		sb = box.create();
 		const repo = makeRepo({ files: { "plugin.toml": manifest(), "bin/run": BIN_RUN } });
-		await addFixture(sb, repo, "tools");
+		await addRepo(repo);
 		const next = changeBlock(repo, undefined, {
 			"plugin.toml": manifest("", '["--slow"]'),
 		});
 
-		const result = await runJob(["update", "bot"], withBun(sb));
+		const result = await sb.run(["update", "bot", "--yes"]);
 
 		expect(result.code).toBe(0);
 		expect(argvOf()).toEqual([expect.stringMatching(/\/bin\/run$/), "--slow"]);

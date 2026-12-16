@@ -1,0 +1,549 @@
+{
+	"scenarios": [
+		{
+			"name": "invalid-frame-budget-malformed-json",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "expectNone",
+					"socket": "P"
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "{"
+				},
+				{
+					"op": "expectClose",
+					"socket": "P",
+					"code": 1008,
+					"reason": "invalid frame budget exceeded"
+				}
+			]
+		},
+		{
+			"name": "invalid-frame-budget-error-frames",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "bogus-frame",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got bogus-frame"
+					}
+				},
+				{
+					"op": "expectClose",
+					"socket": "P",
+					"code": 1008,
+					"reason": "invalid frame budget exceeded"
+				}
+			]
+		},
+		{
+			"name": "payload-over-chat-max",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "@@repeat:1048577:a@@"
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "transport-error",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "payload of 1048577 bytes exceeds CHAT_MAX_PAYLOAD_BYTES (1048576)"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "payload-over-host-cap",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"text": "@@repeat:1052673:a@@"
+				},
+				{
+					"op": "expectClose",
+					"socket": "P",
+					"code": 1006,
+					"reason": null
+				}
+			]
+		},
+		{
+			"name": "history-request-limit-and-cut",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a"
+				}
+			],
+			"seed": {
+				"userMessages": [
+					{
+						"session": "A",
+						"count": 6,
+						"idPrefix": "seed-a",
+						"body": "@@repeat:131072:é@@"
+					},
+					{
+						"session": "A",
+						"count": 6,
+						"idPrefix": "seed-b",
+						"body": "@@repeat:87381:€@@a"
+					}
+				]
+			},
+			"steps": [
+				{
+					"op": "open",
+					"socket": "P",
+					"origin": "@@local-origin@@",
+					"token": {
+						"session": "A",
+						"via": "query"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "P",
+					"frame": {
+						"type": "history-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "P",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "history-response",
+						"messages": [
+							{
+								"seq": 10,
+								"id": "seed-b-3",
+								"role": "user",
+								"body": "@@repeat:87381:€@@a",
+								"createdAt": "@@time@@"
+							},
+							{
+								"seq": 11,
+								"id": "seed-b-4",
+								"role": "user",
+								"body": "@@repeat:87381:€@@a",
+								"createdAt": "@@time@@"
+							},
+							{
+								"seq": 12,
+								"id": "seed-b-5",
+								"role": "user",
+								"body": "@@repeat:87381:€@@a",
+								"createdAt": "@@time@@"
+							}
+						]
+					}
+				}
+			]
+		}
+	]
+}

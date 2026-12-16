@@ -35,7 +35,7 @@ export type Workflow = {
 	on: {
 		push?: { branches?: string[]; paths?: string[] };
 		workflow_dispatch?: {
-			inputs?: Record<string, { type?: string; options?: string[] }>;
+			inputs?: Record<string, { type?: string; options?: string[]; default?: unknown }>;
 		} | null;
 	} & Record<string, unknown>;
 	concurrency?: { group?: string; "cancel-in-progress"?: boolean };

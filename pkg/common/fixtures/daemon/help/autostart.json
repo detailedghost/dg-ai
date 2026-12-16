@@ -1,0 +1,565 @@
+{
+	"cases": [
+		{
+			"name": "autostart --help",
+			"argv": [
+				"autostart",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart --help at stdout width 40",
+			"argv": [
+				"autostart",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the\nservice manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart --help at stdout width 120",
+			"argv": [
+				"autostart",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart -h",
+			"argv": [
+				"autostart",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart -h at stdout width 40",
+			"argv": [
+				"autostart",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the\nservice manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart -h at stdout width 120",
+			"argv": [
+				"autostart",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart with no verb",
+			"argv": [
+				"autostart"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart unknown command",
+			"argv": [
+				"autostart",
+				"zzqqxx"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'zzqqxx'\n\nUsage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart near-miss command",
+			"argv": [
+				"autostart",
+				"instal"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'instal'\n(Did you mean install?)\n\nUsage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart unknown option",
+			"argv": [
+				"autostart",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart install --help",
+			"argv": [
+				"autostart",
+				"install",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart install --help at stdout width 40",
+			"argv": [
+				"autostart",
+				"install",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart install --help at stdout width 120",
+			"argv": [
+				"autostart",
+				"install",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart install -h",
+			"argv": [
+				"autostart",
+				"install",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart install -h at stdout width 40",
+			"argv": [
+				"autostart",
+				"install",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart install -h at stdout width 120",
+			"argv": [
+				"autostart",
+				"install",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart install unknown option",
+			"argv": [
+				"autostart",
+				"install",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart install near-miss help option",
+			"argv": [
+				"autostart",
+				"install",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart install excess argument",
+			"argv": [
+				"autostart",
+				"install",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'install'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon autostart install [options]\n\ninstall and start the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart remove --help",
+			"argv": [
+				"autostart",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart remove --help at stdout width 40",
+			"argv": [
+				"autostart",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart remove --help at stdout width 120",
+			"argv": [
+				"autostart",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart remove -h",
+			"argv": [
+				"autostart",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart remove -h at stdout width 40",
+			"argv": [
+				"autostart",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart remove -h at stdout width 120",
+			"argv": [
+				"autostart",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart remove unknown option",
+			"argv": [
+				"autostart",
+				"remove",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart remove near-miss help option",
+			"argv": [
+				"autostart",
+				"remove",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart remove excess argument",
+			"argv": [
+				"autostart",
+				"remove",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'remove'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon autostart remove [options]\n\ndisable and remove the login unit\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart status --help",
+			"argv": [
+				"autostart",
+				"status",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart status [options]\n\nreport whether the login unit is installed\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart status --help at stdout width 40",
+			"argv": [
+				"autostart",
+				"status",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart status [options]\n\nreport whether the login unit is\ninstalled\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart status --help at stdout width 120",
+			"argv": [
+				"autostart",
+				"status",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart status [options]\n\nreport whether the login unit is installed\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart status -h",
+			"argv": [
+				"autostart",
+				"status",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart status [options]\n\nreport whether the login unit is installed\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart status -h at stdout width 40",
+			"argv": [
+				"autostart",
+				"status",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart status [options]\n\nreport whether the login unit is\ninstalled\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart status -h at stdout width 120",
+			"argv": [
+				"autostart",
+				"status",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart status [options]\n\nreport whether the login unit is installed\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart status unknown option",
+			"argv": [
+				"autostart",
+				"status",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon autostart status [options]\n\nreport whether the login unit is installed\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart status near-miss help option",
+			"argv": [
+				"autostart",
+				"status",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon autostart status [options]\n\nreport whether the login unit is installed\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart status near-miss option",
+			"argv": [
+				"autostart",
+				"status",
+				"--jso"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--jso'\n(Did you mean --json?)\n\nUsage: dg daemon autostart status [options]\n\nreport whether the login unit is installed\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart status excess argument",
+			"argv": [
+				"autostart",
+				"status",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'status'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon autostart status [options]\n\nreport whether the login unit is installed\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "autostart help --help",
+			"argv": [
+				"autostart",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart help --help at stdout width 40",
+			"argv": [
+				"autostart",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the\nservice manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart help --help at stdout width 120",
+			"argv": [
+				"autostart",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart help -h",
+			"argv": [
+				"autostart",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart help -h at stdout width 40",
+			"argv": [
+				"autostart",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the\nservice manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "autostart help -h at stdout width 120",
+			"argv": [
+				"autostart",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon autostart [options] [command]\n\nstart the daemon at login through the service manager\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  install           install and start the login unit\n  remove            disable and remove the login unit\n  status [options]  report whether the login unit is installed\n  help [command]    display help for command\n",
+			"stderr": "",
+			"exit": 0
+		}
+	]
+}

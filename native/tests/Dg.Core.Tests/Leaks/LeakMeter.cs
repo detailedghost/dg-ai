@@ -96,7 +96,7 @@ internal static class LeakMeter
             return Directory.GetFileSystemEntries("/proc/self/fd").Length;
         if (OperatingSystem.IsMacOS())
             return Directory.GetFileSystemEntries("/dev/fd").Length;
-        using var process = Process.GetCurrentProcess();
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
         return process.HandleCount;
     }
 

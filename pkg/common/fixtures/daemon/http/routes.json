@@ -1,0 +1,205 @@
+{
+	"scenarios": [
+		{
+			"name": "not-found",
+			"steps": [
+				{
+					"name": "unknown-path",
+					"request": {
+						"method": "GET",
+						"path": "/nope",
+						"headers": {}
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				},
+				{
+					"name": "prefix-of-reserved",
+					"request": {
+						"method": "GET",
+						"path": "/overwatch-x",
+						"headers": {}
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				},
+				{
+					"name": "delete-start",
+					"request": {
+						"method": "DELETE",
+						"path": "/start",
+						"headers": {}
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				},
+				{
+					"name": "get-start",
+					"request": {
+						"method": "GET",
+						"path": "/start",
+						"headers": {}
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				},
+				{
+					"name": "post-status",
+					"request": {
+						"method": "POST",
+						"path": "/status",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				},
+				{
+					"name": "get-chat-code",
+					"request": {
+						"method": "GET",
+						"path": "/chat/code",
+						"headers": {}
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "pair-404",
+			"steps": [
+				{
+					"name": "post-pair",
+					"request": {
+						"method": "POST",
+						"path": "/pair",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				},
+				{
+					"name": "post-pair-offer",
+					"request": {
+						"method": "POST",
+						"path": "/pair/offer",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				},
+				{
+					"name": "post-pair-claim",
+					"request": {
+						"method": "POST",
+						"path": "/pair/claim",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{}"
+					},
+					"response": {
+						"status": 404,
+						"headers": {},
+						"body": {
+							"text": "not found"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "status-ok",
+			"steps": [
+				{
+					"name": "status",
+					"request": {
+						"method": "GET",
+						"path": "/status",
+						"headers": {}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"daemon": "dg-daemon",
+								"version": "@@version@@",
+								"instanceId": "@@uuid@@",
+								"boundPort": "@@port@@",
+								"keySource": "file",
+								"lastError": null,
+								"wslNetworkingMode": "n/a",
+								"sessionCount": 0,
+								"versions": {
+									"package": "@@version@@",
+									"protocol": 1,
+									"userVersion": 16,
+									"extension": null
+								}
+							}
+						}
+					}
+				}
+			]
+		}
+	]
+}

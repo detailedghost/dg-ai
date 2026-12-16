@@ -13,12 +13,16 @@ on:
           - minor
           - major
         default: auto
+      dry_run:
+        description: Build and smoke this ref, then stop. Tags, pushes, publishes and dispatches nothing.
+        type: boolean
+        default: false
   push:
     branches:
       - master
 
 concurrency:
-  group: release
+  group: ${{ inputs.dry_run && 'release-dry-run' || 'release' }}
   cancel-in-progress: false
 
 permissions:
@@ -34,7 +38,7 @@ jobs:
       previous_tag: ${{ steps.detect.outputs.previous_tag }}
     steps:
       - name: Refuse to run outside master
-        if: github.ref != 'refs/heads/master'
+        if: github.ref != 'refs/heads/master' && !inputs.dry_run
         run: |
           echo "::error::A release runs from master only."
           exit 1
@@ -56,12 +60,17 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BUMP_INPUT: ${{ inputs.bump }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           event=push
           if [ "$EVENT_NAME" = workflow_dispatch ]; then
             event=dispatch
           fi
-          result="$(bun scripts/release-version.ts detect --event "$event" --bump "${BUMP_INPUT:-auto}")"
+          bump="${BUMP_INPUT:-auto}"
+          if [ "$DRY_RUN" = true ] && [ "$bump" = auto ]; then
+            bump=patch
+          fi
+          result="$(bun scripts/release-version.ts detect --event "$event" --bump "$bump")"
           echo "$result" | tee -a "$GITHUB_OUTPUT"
 
   blt-skills:
@@ -214,6 +223,14 @@ jobs:
       - name: Install the Bun dependencies
         run: bun install --frozen-lockfile --ignore-scripts
 
+      - name: Stamp the release version
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: bun scripts/release-version.ts stamp --version "$VERSION"
+
+      - name: Build the page files that the daemon embeds
+        run: bun pkg/pages/build.ts
+
       - name: Generate the route table
         run: bun scripts/native-routes.ts
 
@@ -297,7 +314,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/actions
+          sparse-checkout: |
+            .github/actions
+            scripts
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -437,6 +456,49 @@ jobs:
             exit 1
           fi
 
+      - name: Put dg-core and the SQLite library beside dg in the pair layout
+        shell: bash
+        env:
+          FRONT_RID: ${{ matrix.front }}
+        run: |
+          set -euo pipefail
+          case "${RUNNER_OS}" in
+            Windows) ext=".exe" sqlite="e_sqlite3.dll" sqlite_ext="dll" ;;
+            macOS) ext="" sqlite="libe_sqlite3.dylib" sqlite_ext="dylib" ;;
+            *) ext="" sqlite="libe_sqlite3.so" sqlite_ext="so" ;;
+          esac
+          cp "dg-${RUNTIME_KEY}${ext}" "pair/dg-core${ext}"
+          cp "front/dg-sqlite-${FRONT_RID}.${sqlite_ext}" "pair/${sqlite}"
+          if [ "${RUNNER_OS}" != Windows ]; then
+            chmod +x "pair/dg-core"
+          fi
+
+      - name: Smoke the native daemon from the pair layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun="runtime/${BUN_ZIP%.zip}/bun"
+          ext=""
+          if [ -f "${bun}.exe" ]; then
+            bun="${bun}.exe"
+            ext=".exe"
+          fi
+          "$bun" scripts/native-daemon-smoke.ts --dg "pair/dg${ext}" --version "$VERSION"
+
+      - name: Smoke the Bun daemon from the pair layout with the opt-out
+        shell: bash
+        env:
+          DG_DAEMON_NATIVE: "0"
+        run: |
+          set -euo pipefail
+          bun="runtime/${BUN_ZIP%.zip}/bun"
+          ext=""
+          if [ -f "${bun}.exe" ]; then
+            bun="${bun}.exe"
+            ext=".exe"
+          fi
+          "$bun" scripts/native-daemon-smoke.ts --dg "pair/dg${ext}" --version "$VERSION"
+
   build-ext:
     needs: [detect, blt-ext]
     if: needs.detect.outputs.mode != 'skip'
@@ -515,7 +577,7 @@ jobs:
 
   release:
     needs: [detect, build-bundle, build-ext, build-front, build-narration, smoke-bundle]
-    if: needs.detect.outputs.mode != 'skip'
+    if: needs.detect.outputs.mode != 'skip' && !inputs.dry_run
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -673,7 +735,7 @@ jobs:
 
   dispatch-patches:
     needs: [detect, release]
-    if: needs.detect.outputs.mode != 'skip'
+    if: needs.detect.outputs.mode != 'skip' && !inputs.dry_run
     permissions:
       actions: write
     runs-on: ubuntu-latest

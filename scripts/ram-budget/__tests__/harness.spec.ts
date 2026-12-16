@@ -62,12 +62,15 @@ describe.skipIf(process.platform === "win32")("ram-budget latency cases", () => 
 describe.skipIf(process.platform !== "linux")("ram-budget long-running cases", () => {
 	function longRun(): { stdout: string; results: Record<string, Record<string, number>>; code: number } {
 		const longDg = join(dir, "long-dg");
-		writeFileSync(longDg, '#!/bin/sh\n[ "$2" = status ] && exit 0\nexec sleep 30\n');
-		chmodSync(longDg, 0o755);
+		const built = Bun.spawnSync([process.execPath, "build", "--compile", join(import.meta.dir, "fake-daemon.ts"), "--outfile", longDg], { stdout: "pipe", stderr: "pipe" });
+		if (built.exitCode !== 0) throw new Error(built.stderr.toString());
+		const probe = Bun.serve({ port: 0, fetch: () => new Response("") });
+		const port = probe.port as number;
+		probe.stop(true);
 		const budgets = join(dir, "budgets-long.json");
 		writeFileSync(budgets, JSON.stringify({ version: 1, cases: { "daemon idle": { peakMB: 64 } } }));
 		const out = join(dir, "out-long.json");
-		const run = Bun.spawnSync([process.execPath, SCRIPT, "--dg", longDg, "--budgets", budgets, "--only", "daemon idle", "--idle", "0", "--json", out], {
+		const run = Bun.spawnSync([process.execPath, SCRIPT, "--dg", longDg, "--budgets", budgets, "--only", "daemon idle", "--idle", "0", "--env", `DG_PORT=${port}`, "--json", out], {
 			stdout: "pipe",
 			stderr: "pipe",
 		});
@@ -85,7 +88,7 @@ describe.skipIf(process.platform !== "linux")("ram-budget long-running cases", (
 		expect(sample?.anon).toBeGreaterThan(0);
 		expect(sample?.budget).toBe(64);
 		expect(sample?.peak).toBeGreaterThan(0);
-	});
+	}, 60_000);
 });
 
 describe.skipIf(process.platform === "win32")("ram-budget case setup and teardown", () => {

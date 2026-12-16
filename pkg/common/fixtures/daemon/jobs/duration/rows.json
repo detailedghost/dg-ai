@@ -1,0 +1,592 @@
+{
+	"rows": [
+		{
+			"name": "every-0-every",
+			"op": "parseEvery",
+			"input": "0s",
+			"flag": "every",
+			"expect": {
+				"error": "every: interval must be greater than zero, got \"0s\""
+			}
+		},
+		{
+			"name": "every-0---every",
+			"op": "parseEvery",
+			"input": "0s",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: interval must be greater than zero, got \"0s\""
+			}
+		},
+		{
+			"name": "duration-0",
+			"op": "duration",
+			"input": "0s",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: interval must be greater than zero, got \"0s\""
+			}
+		},
+		{
+			"name": "every-1-every",
+			"op": "parseEvery",
+			"input": " 5m ",
+			"flag": "every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-1---every",
+			"op": "parseEvery",
+			"input": " 5m ",
+			"flag": "--every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "duration-1",
+			"op": "duration",
+			"input": " 5m ",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-2-every",
+			"op": "parseEvery",
+			"input": "05m",
+			"flag": "every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-2---every",
+			"op": "parseEvery",
+			"input": "05m",
+			"flag": "--every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "duration-2",
+			"op": "duration",
+			"input": "05m",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-3-every",
+			"op": "parseEvery",
+			"input": "12345678901234567890s",
+			"flag": "every",
+			"expect": {
+				"value": 1.2345678901234568e+22
+			}
+		},
+		{
+			"name": "every-3---every",
+			"op": "parseEvery",
+			"input": "12345678901234567890s",
+			"flag": "--every",
+			"expect": {
+				"value": 1.2345678901234568e+22
+			}
+		},
+		{
+			"name": "duration-3",
+			"op": "duration",
+			"input": "12345678901234567890s",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 1.2345678901234568e+22
+			}
+		},
+		{
+			"name": "every-4-every",
+			"op": "parseEvery",
+			"input": "1.5h",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"1.5h\""
+			}
+		},
+		{
+			"name": "every-4---every",
+			"op": "parseEvery",
+			"input": "1.5h",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"1.5h\""
+			}
+		},
+		{
+			"name": "duration-4",
+			"op": "duration",
+			"input": "1.5h",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"1.5h\""
+			}
+		},
+		{
+			"name": "every-5-every",
+			"op": "parseEvery",
+			"input": "30s",
+			"flag": "every",
+			"expect": {
+				"value": 30000
+			}
+		},
+		{
+			"name": "every-5---every",
+			"op": "parseEvery",
+			"input": "30s",
+			"flag": "--every",
+			"expect": {
+				"value": 30000
+			}
+		},
+		{
+			"name": "duration-5",
+			"op": "duration",
+			"input": "30s",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 30000
+			}
+		},
+		{
+			"name": "every-6-every",
+			"op": "parseEvery",
+			"input": "2h",
+			"flag": "every",
+			"expect": {
+				"value": 7200000
+			}
+		},
+		{
+			"name": "every-6---every",
+			"op": "parseEvery",
+			"input": "2h",
+			"flag": "--every",
+			"expect": {
+				"value": 7200000
+			}
+		},
+		{
+			"name": "duration-6",
+			"op": "duration",
+			"input": "2h",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 7200000
+			}
+		},
+		{
+			"name": "every-7-every",
+			"op": "parseEvery",
+			"input": "5",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"5\""
+			}
+		},
+		{
+			"name": "every-7---every",
+			"op": "parseEvery",
+			"input": "5",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"5\""
+			}
+		},
+		{
+			"name": "duration-7",
+			"op": "duration",
+			"input": "5",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"5\""
+			}
+		},
+		{
+			"name": "every-8-every",
+			"op": "parseEvery",
+			"input": "-5m",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"-5m\""
+			}
+		},
+		{
+			"name": "every-8---every",
+			"op": "parseEvery",
+			"input": "-5m",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"-5m\""
+			}
+		},
+		{
+			"name": "duration-8",
+			"op": "duration",
+			"input": "-5m",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"-5m\""
+			}
+		},
+		{
+			"name": "every-9-every",
+			"op": "parseEvery",
+			"input": "+5m",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"+5m\""
+			}
+		},
+		{
+			"name": "every-9---every",
+			"op": "parseEvery",
+			"input": "+5m",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"+5m\""
+			}
+		},
+		{
+			"name": "duration-9",
+			"op": "duration",
+			"input": "+5m",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"+5m\""
+			}
+		},
+		{
+			"name": "every-10-every",
+			"op": "parseEvery",
+			"input": "x",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"x\""
+			}
+		},
+		{
+			"name": "every-10---every",
+			"op": "parseEvery",
+			"input": "x",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"x\""
+			}
+		},
+		{
+			"name": "duration-10",
+			"op": "duration",
+			"input": "x",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"x\""
+			}
+		},
+		{
+			"name": "every-11-every",
+			"op": "parseEvery",
+			"input": "",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"\""
+			}
+		},
+		{
+			"name": "every-11---every",
+			"op": "parseEvery",
+			"input": "",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"\""
+			}
+		},
+		{
+			"name": "duration-11",
+			"op": "duration",
+			"input": "",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"\""
+			}
+		},
+		{
+			"name": "every-12-every",
+			"op": "parseEvery",
+			"input": "5M",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"5M\""
+			}
+		},
+		{
+			"name": "every-12---every",
+			"op": "parseEvery",
+			"input": "5M",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"5M\""
+			}
+		},
+		{
+			"name": "duration-12",
+			"op": "duration",
+			"input": "5M",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"5M\""
+			}
+		},
+		{
+			"name": "every-13-every",
+			"op": "parseEvery",
+			"input": "1d",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"1d\""
+			}
+		},
+		{
+			"name": "every-13---every",
+			"op": "parseEvery",
+			"input": "1d",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"1d\""
+			}
+		},
+		{
+			"name": "duration-13",
+			"op": "duration",
+			"input": "1d",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"1d\""
+			}
+		},
+		{
+			"name": "every-14-every",
+			"op": "parseEvery",
+			"input": "0005s",
+			"flag": "every",
+			"expect": {
+				"value": 5000
+			}
+		},
+		{
+			"name": "every-14---every",
+			"op": "parseEvery",
+			"input": "0005s",
+			"flag": "--every",
+			"expect": {
+				"value": 5000
+			}
+		},
+		{
+			"name": "duration-14",
+			"op": "duration",
+			"input": "0005s",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 5000
+			}
+		},
+		{
+			"name": "every-15-every",
+			"op": "parseEvery",
+			"input": "9007199254740993s",
+			"flag": "every",
+			"expect": {
+				"value": 9007199254740992000
+			}
+		},
+		{
+			"name": "every-15---every",
+			"op": "parseEvery",
+			"input": "9007199254740993s",
+			"flag": "--every",
+			"expect": {
+				"value": 9007199254740992000
+			}
+		},
+		{
+			"name": "duration-15",
+			"op": "duration",
+			"input": "9007199254740993s",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 9007199254740992000
+			}
+		},
+		{
+			"name": "every-16-every",
+			"op": "parseEvery",
+			"input": "﻿5m﻿",
+			"flag": "every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-16---every",
+			"op": "parseEvery",
+			"input": "﻿5m﻿",
+			"flag": "--every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "duration-16",
+			"op": "duration",
+			"input": "﻿5m﻿",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-17-every",
+			"op": "parseEvery",
+			"input": "5m\n",
+			"flag": "every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-17---every",
+			"op": "parseEvery",
+			"input": "5m\n",
+			"flag": "--every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "duration-17",
+			"op": "duration",
+			"input": "5m\n",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-18-every",
+			"op": "parseEvery",
+			"input": " 5m",
+			"flag": "every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-18---every",
+			"op": "parseEvery",
+			"input": " 5m",
+			"flag": "--every",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "duration-18",
+			"op": "duration",
+			"input": " 5m",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"value": 300000
+			}
+		},
+		{
+			"name": "every-19-every",
+			"op": "parseEvery",
+			"input": "5 m",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"5 m\""
+			}
+		},
+		{
+			"name": "every-19---every",
+			"op": "parseEvery",
+			"input": "5 m",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"5 m\""
+			}
+		},
+		{
+			"name": "duration-19",
+			"op": "duration",
+			"input": "5 m",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"5 m\""
+			}
+		},
+		{
+			"name": "every-20-every",
+			"op": "parseEvery",
+			"input": "٥m",
+			"flag": "every",
+			"expect": {
+				"error": "every: expected a count and a unit of s, m or h (for example 15m), got \"٥m\""
+			}
+		},
+		{
+			"name": "every-20---every",
+			"op": "parseEvery",
+			"input": "٥m",
+			"flag": "--every",
+			"expect": {
+				"error": "--every: expected a count and a unit of s, m or h (for example 15m), got \"٥m\""
+			}
+		},
+		{
+			"name": "duration-20",
+			"op": "duration",
+			"input": "٥m",
+			"flag": "--every",
+			"prefix": "dg job add",
+			"expect": {
+				"error": "dg job add: --every: expected a count and a unit of s, m or h (for example 15m), got \"٥m\""
+			}
+		}
+	]
+}

@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Dg.Core.Credentials;
+using Dg.Core.Files;
 using Dg.Core.Paths;
 using Dg.Phone.Crypto;
 using Dg.Phone.Vault;
@@ -69,7 +70,7 @@ public sealed class GrantCredentialStore(
     {
         try
         {
-            return File.ReadAllText(Path.Join(paths.GrantsDir, $"{prefix}.token")).Trim();
+            return PrivateFile.ReadAllText(Path.Join(paths.GrantsDir, $"{prefix}.token")).Trim();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

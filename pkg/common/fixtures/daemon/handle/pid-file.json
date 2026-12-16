@@ -1,0 +1,274 @@
+{
+	"source": "validateDaemonHandle through readPidFile and writePidFileAtomic of pkg/common/src/node/pidfile.ts, one temp DG_HOME",
+	"rows": [
+		{
+			"name": "canonical",
+			"input": "{\"pid\":4242,\"port\":52311,\"instanceId\":\"0123456789abcdef\",\"versions\":{\"package\":\"9.13.0\",\"protocol\":1}}",
+			"accepted": true,
+			"text": "{\"pid\":4242,\"port\":52311,\"instanceId\":\"0123456789abcdef\",\"versions\":{\"package\":\"9.13.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 4242,
+				"port": 52311,
+				"instanceId": "0123456789abcdef",
+				"package": "9.13.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "port-zero-accepted",
+			"input": "{\"pid\":1,\"port\":0,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": true,
+			"text": "{\"pid\":1,\"port\":0,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 1,
+				"port": 0,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "port-65536-accepted",
+			"input": "{\"pid\":1,\"port\":65536,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": true,
+			"text": "{\"pid\":1,\"port\":65536,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 1,
+				"port": 65536,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "port-fraction-accepted",
+			"input": "{\"pid\":1,\"port\":1.5,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": true,
+			"text": "{\"pid\":1,\"port\":1.5,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 1,
+				"port": 1.5,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "pid-negative-accepted",
+			"input": "{\"pid\":-7,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": true,
+			"text": "{\"pid\":-7,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": -7,
+				"port": 10,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "pid-huge-exponent",
+			"input": "{\"pid\":1e21,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": true,
+			"text": "{\"pid\":1e+21,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 1e+21,
+				"port": 10,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "pid-negative-zero",
+			"input": "{\"pid\":-0,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": true,
+			"text": "{\"pid\":0,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 0,
+				"port": 10,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "protocol-fraction-accepted",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1.5}}",
+			"accepted": true,
+			"text": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1.5}}",
+			"handle": {
+				"pid": 3,
+				"port": 10,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1.5
+			}
+		},
+		{
+			"name": "package-empty",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"\",\"protocol\":1}}",
+			"accepted": true,
+			"text": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"\",\"protocol\":1}}",
+			"handle": {
+				"pid": 3,
+				"port": 10,
+				"instanceId": "a",
+				"package": "",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "instance-id-non-ascii",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"\\u00e9\\ud83d\\ude00\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":2}}",
+			"accepted": true,
+			"text": "{\"pid\":3,\"port\":10,\"instanceId\":\"é😀\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":2}}",
+			"handle": {
+				"pid": 3,
+				"port": 10,
+				"instanceId": "é😀",
+				"package": "1.0.0",
+				"protocol": 2
+			}
+		},
+		{
+			"name": "surrounding-whitespace",
+			"input": " \n{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}\n",
+			"accepted": true,
+			"text": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 3,
+				"port": 10,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "extra-key-accepted",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1},\"note\":\"x\"}",
+			"accepted": true,
+			"text": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 3,
+				"port": 10,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "key-order-differs",
+			"input": "{\"instanceId\":\"a\",\"port\":10,\"pid\":3,\"versions\":{\"protocol\":1,\"package\":\"1.0.0\"}}",
+			"accepted": true,
+			"text": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"handle": {
+				"pid": 3,
+				"port": 10,
+				"instanceId": "a",
+				"package": "1.0.0",
+				"protocol": 1
+			}
+		},
+		{
+			"name": "token-key-rejected",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"token\":\"t\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "token-key-null-rejected",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"token\":null,\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "instance-id-missing",
+			"input": "{\"pid\":3,\"port\":10,\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "instance-id-empty",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "instance-id-number",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":7,\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "package-missing",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "protocol-string",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":\"1\"}}",
+			"accepted": false
+		},
+		{
+			"name": "protocol-null",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":null}}",
+			"accepted": false
+		},
+		{
+			"name": "protocol-infinity-literal",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1e400}}",
+			"accepted": false
+		},
+		{
+			"name": "versions-missing",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\"}",
+			"accepted": false
+		},
+		{
+			"name": "versions-array",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":[]}",
+			"accepted": false
+		},
+		{
+			"name": "pid-string",
+			"input": "{\"pid\":\"3\",\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "port-null",
+			"input": "{\"pid\":3,\"port\":null,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "port-missing",
+			"input": "{\"pid\":3,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0.0\",\"protocol\":1}}",
+			"accepted": false
+		},
+		{
+			"name": "root-array",
+			"input": "[]",
+			"accepted": false
+		},
+		{
+			"name": "root-null",
+			"input": "null",
+			"accepted": false
+		},
+		{
+			"name": "root-string",
+			"input": "\"handle\"",
+			"accepted": false
+		},
+		{
+			"name": "not-json",
+			"input": "{pid:3}",
+			"accepted": false
+		},
+		{
+			"name": "empty-file",
+			"input": "",
+			"accepted": false
+		},
+		{
+			"name": "truncated",
+			"input": "{\"pid\":3,\"port\":10,\"instanceId\":\"a\",\"versions\":{\"package\":\"1.0",
+			"accepted": false
+		}
+	]
+}

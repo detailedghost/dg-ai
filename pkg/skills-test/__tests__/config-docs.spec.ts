@@ -24,6 +24,19 @@ describe("docs/config.md", () => {
 		for (const key of [...Object.keys(DG_TOML_DEFAULTS), ...PATTERN_KEYS]) expect([key, DOC.includes(`\`${key}\``)]).toEqual([key, true]);
 	});
 
+	test("has one daemon.native row that names the env values, DG_FRONT, the breaker and the one-shot", () => {
+		const rows = DOC.split("\n").filter((line) => line.startsWith("| `daemon."));
+
+		expect(rows).toHaveLength(1);
+		const [row = ""] = rows;
+		expect(row).toContain("`daemon.native`");
+		expect(row).toContain("boolean");
+		expect(row).toContain("`true`");
+		for (const text of ["DG_DAEMON_NATIVE=0", "DG_DAEMON_NATIVE=1", "DG_FRONT=0"]) expect([text, row.includes(text)]).toEqual([text, true]);
+		expect(row.toLowerCase()).toContain("breaker");
+		expect(row.toLowerCase()).toContain("one-shot");
+	});
+
 	test("says where each old file went and where its backup is", () => {
 		const backups = [
 			"<config>/config.json.pre-toml",

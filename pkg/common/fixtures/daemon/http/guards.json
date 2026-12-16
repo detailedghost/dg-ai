@@ -1,0 +1,287 @@
+{
+	"scenarios": [
+		{
+			"name": "guards-host",
+			"steps": [
+				{
+					"name": "status-foreign-host",
+					"request": {
+						"method": "GET",
+						"path": "/status",
+						"headers": {
+							"Host": "evil.example:@@port@@"
+						}
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: Host header is not the loopback authority"
+						}
+					}
+				},
+				{
+					"name": "start-foreign-host",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "@@owner-token@@",
+							"Content-Type": "application/json",
+							"Host": "evil.example:@@port@@"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: Host header is not the loopback authority"
+						}
+					}
+				},
+				{
+					"name": "healthz-foreign-host",
+					"request": {
+						"method": "GET",
+						"path": "/healthz",
+						"headers": {
+							"Host": "evil.example:@@port@@"
+						}
+					},
+					"response": {
+						"status": 204,
+						"headers": {
+							"content-type": null,
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"empty": true
+						}
+					}
+				},
+				{
+					"name": "healthz-browser-origin",
+					"request": {
+						"method": "GET",
+						"path": "/healthz",
+						"headers": {
+							"Origin": "https://evil.example"
+						}
+					},
+					"response": {
+						"status": 204,
+						"headers": {
+							"content-type": null,
+							"x-content-type-options": null,
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"empty": true
+						}
+					}
+				},
+				{
+					"name": "status-loopback",
+					"request": {
+						"method": "GET",
+						"path": "/status",
+						"headers": {}
+					},
+					"response": {
+						"status": 200,
+						"headers": {
+							"content-type": "application/json",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"json": {
+								"daemon": "dg-daemon",
+								"version": "@@version@@",
+								"instanceId": "@@uuid@@",
+								"boundPort": "@@port@@",
+								"keySource": "file",
+								"lastError": null,
+								"wslNetworkingMode": "n/a",
+								"sessionCount": 0,
+								"versions": {
+									"package": "@@version@@",
+									"protocol": 1,
+									"userVersion": 16,
+									"extension": null
+								}
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "guards-owner",
+			"steps": [
+				{
+					"name": "start-missing",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "start-wrong",
+					"request": {
+						"method": "POST",
+						"path": "/start",
+						"headers": {
+							"X-Dg-Owner-Token": "wrong-owner-token",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"cwd\":\"@@cwd@@\"}"
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "local-missing",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"headers": {}
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "local-wrong",
+					"request": {
+						"method": "GET",
+						"path": "/sessions/local",
+						"headers": {
+							"X-Dg-Owner-Token": "wrong-owner-token"
+						}
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "code-wrong",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"X-Dg-Owner-Token": "wrong-owner-token",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"x\"}"
+					},
+					"response": {
+						"status": 401,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": "no-store",
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused"
+						}
+					}
+				},
+				{
+					"name": "code-missing-header",
+					"request": {
+						"method": "POST",
+						"path": "/chat/code",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"sessionId\":\"x\"}"
+					},
+					"response": {
+						"status": 400,
+						"headers": {
+							"content-type": "text/plain;charset=utf-8",
+							"x-content-type-options": "nosniff",
+							"x-frame-options": null,
+							"cache-control": null,
+							"content-security-policy": null
+						},
+						"body": {
+							"text": "refused: requires the DeeGee extension Origin"
+						}
+					}
+				}
+			]
+		}
+	]
+}

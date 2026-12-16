@@ -1,0 +1,386 @@
+{
+	"root": "/fixture",
+	"cases": [
+		{
+			"mode": "dg-home-set",
+			"env": {
+				"HOME": "/fixture/home",
+				"DG_HOME": "/fixture/dg",
+				"XDG_CONFIG_HOME": "/fixture/xdg/config",
+				"XDG_DATA_HOME": "/fixture/xdg/data",
+				"XDG_STATE_HOME": "/fixture/xdg/state",
+				"XDG_CACHE_HOME": "/fixture/xdg/cache"
+			},
+			"legacyHome": "/fixture/dg",
+			"entries": [
+				{
+					"name": "runtime",
+					"sources": [
+						"/fixture/dg/runtime"
+					],
+					"target": "/fixture/dg/data/runtime"
+				},
+				{
+					"name": "lib",
+					"sources": [
+						"/fixture/dg/lib"
+					],
+					"target": "/fixture/dg/data/lib"
+				},
+				{
+					"name": "skills",
+					"sources": [
+						"/fixture/dg/skills"
+					],
+					"target": "/fixture/dg/data/skills"
+				},
+				{
+					"name": "browsers",
+					"sources": [
+						"/fixture/dg/browsers"
+					],
+					"target": "/fixture/dg/data/browsers"
+				},
+				{
+					"name": "demo-narration",
+					"sources": [
+						"/fixture/dg/demo-narration"
+					],
+					"target": "/fixture/dg/data/demo-narration"
+				},
+				{
+					"name": "sessions",
+					"sources": [
+						"/fixture/dg/agents/sessions"
+					],
+					"target": "/fixture/dg/state/agents/sessions"
+				},
+				{
+					"name": "assets",
+					"sources": [
+						"/fixture/dg/agents/assets"
+					],
+					"target": "/fixture/dg/state/agents/assets"
+				},
+				{
+					"name": "memory",
+					"sources": [
+						"/fixture/dg/agents/memory.db",
+						"/fixture/dg/agents/memory.db-wal",
+						"/fixture/dg/agents/memory.db-shm"
+					],
+					"target": "/fixture/dg/state/agents/memory.db"
+				},
+				{
+					"name": "personas",
+					"sources": [
+						"/fixture/dg/agents"
+					],
+					"target": "/fixture/dg/data/agents"
+				},
+				{
+					"name": "daemon-logs",
+					"sources": [
+						"/fixture/dg/daemon/logs"
+					],
+					"target": "/fixture/dg/log"
+				},
+				{
+					"name": "daemon",
+					"sources": [
+						"/fixture/dg/daemon"
+					],
+					"target": "/fixture/dg/state/daemon"
+				},
+				{
+					"name": "grants",
+					"sources": [
+						"/fixture/dg/grants"
+					],
+					"target": "/fixture/dg/state/grants"
+				},
+				{
+					"name": "phone",
+					"sources": [
+						"/fixture/dg/phone"
+					],
+					"target": "/fixture/dg/state/phone"
+				},
+				{
+					"name": "phone-friend",
+					"sources": [
+						"/fixture/dg/phone-friend"
+					],
+					"target": "/fixture/dg/state/phone-friend"
+				},
+				{
+					"name": "inbox",
+					"sources": [
+						"/fixture/dg/inbox"
+					],
+					"target": "/fixture/dg/state/inbox"
+				},
+				{
+					"name": "browser-profiles",
+					"sources": [
+						"/fixture/dg/browser-profiles"
+					],
+					"target": "/fixture/dg/state/browser-profiles"
+				},
+				{
+					"name": "demo-profile",
+					"sources": [
+						"/fixture/dg/demo-profile"
+					],
+					"target": "/fixture/dg/state/demo-profile"
+				},
+				{
+					"name": "channel-review-config",
+					"sources": [
+						"/fixture/dg/channel-review/config.json"
+					],
+					"target": "/fixture/dg/config/channel-review/config.json"
+				},
+				{
+					"name": "channel-review",
+					"sources": [
+						"/fixture/dg/channel-review"
+					],
+					"target": "/fixture/dg/state/channel-review"
+				},
+				{
+					"name": "ssms-config",
+					"sources": [
+						"/fixture/dg/ssms/config.yaml"
+					],
+					"target": "/fixture/dg/config/ssms/config.yaml"
+				},
+				{
+					"name": "ssms",
+					"sources": [
+						"/fixture/dg/ssms"
+					],
+					"target": "/fixture/dg/state/ssms"
+				},
+				{
+					"name": "proto",
+					"sources": [
+						"/fixture/dg/proto"
+					],
+					"target": "/fixture/dg/cache/proto"
+				},
+				{
+					"name": "demos",
+					"sources": [
+						"/fixture/dg/demos"
+					],
+					"target": "/fixture/dg/cache/demos"
+				},
+				{
+					"name": "config",
+					"sources": [
+						"/fixture/dg/config.json"
+					],
+					"target": "/fixture/dg/config/config.json"
+				},
+				{
+					"name": "cli-only",
+					"sources": [
+						"/fixture/dg/cli-only"
+					],
+					"target": "/fixture/dg/config/cli-only"
+				}
+			]
+		},
+		{
+			"mode": "dg-home-unset",
+			"env": {
+				"HOME": "/fixture/home",
+				"XDG_CONFIG_HOME": "/fixture/xdg/config",
+				"XDG_DATA_HOME": "/fixture/xdg/data",
+				"XDG_STATE_HOME": "/fixture/xdg/state",
+				"XDG_CACHE_HOME": "/fixture/xdg/cache"
+			},
+			"legacyHome": "/fixture/home/.dg",
+			"entries": [
+				{
+					"name": "runtime",
+					"sources": [
+						"/fixture/home/.dg/runtime"
+					],
+					"target": "/fixture/xdg/data/dg/runtime"
+				},
+				{
+					"name": "lib",
+					"sources": [
+						"/fixture/home/.dg/lib"
+					],
+					"target": "/fixture/xdg/data/dg/lib"
+				},
+				{
+					"name": "skills",
+					"sources": [
+						"/fixture/home/.dg/skills"
+					],
+					"target": "/fixture/xdg/data/dg/skills"
+				},
+				{
+					"name": "browsers",
+					"sources": [
+						"/fixture/home/.dg/browsers"
+					],
+					"target": "/fixture/xdg/data/dg/browsers"
+				},
+				{
+					"name": "demo-narration",
+					"sources": [
+						"/fixture/home/.dg/demo-narration"
+					],
+					"target": "/fixture/xdg/data/dg/demo-narration"
+				},
+				{
+					"name": "sessions",
+					"sources": [
+						"/fixture/home/.dg/agents/sessions"
+					],
+					"target": "/fixture/xdg/state/dg/agents/sessions"
+				},
+				{
+					"name": "assets",
+					"sources": [
+						"/fixture/home/.dg/agents/assets"
+					],
+					"target": "/fixture/xdg/state/dg/agents/assets"
+				},
+				{
+					"name": "memory",
+					"sources": [
+						"/fixture/home/.dg/agents/memory.db",
+						"/fixture/home/.dg/agents/memory.db-wal",
+						"/fixture/home/.dg/agents/memory.db-shm"
+					],
+					"target": "/fixture/xdg/state/dg/agents/memory.db"
+				},
+				{
+					"name": "personas",
+					"sources": [
+						"/fixture/home/.dg/agents"
+					],
+					"target": "/fixture/xdg/data/dg/agents"
+				},
+				{
+					"name": "daemon-logs",
+					"sources": [
+						"/fixture/home/.dg/daemon/logs"
+					],
+					"target": "/fixture/xdg/state/dg/log"
+				},
+				{
+					"name": "daemon",
+					"sources": [
+						"/fixture/home/.dg/daemon"
+					],
+					"target": "/fixture/xdg/state/dg/daemon"
+				},
+				{
+					"name": "grants",
+					"sources": [
+						"/fixture/home/.dg/grants"
+					],
+					"target": "/fixture/xdg/state/dg/grants"
+				},
+				{
+					"name": "phone",
+					"sources": [
+						"/fixture/home/.dg/phone"
+					],
+					"target": "/fixture/xdg/state/dg/phone"
+				},
+				{
+					"name": "phone-friend",
+					"sources": [
+						"/fixture/home/.dg/phone-friend"
+					],
+					"target": "/fixture/xdg/state/dg/phone-friend"
+				},
+				{
+					"name": "inbox",
+					"sources": [
+						"/fixture/home/.dg/inbox"
+					],
+					"target": "/fixture/xdg/state/dg/inbox"
+				},
+				{
+					"name": "browser-profiles",
+					"sources": [
+						"/fixture/home/.dg/browser-profiles"
+					],
+					"target": "/fixture/xdg/state/dg/browser-profiles"
+				},
+				{
+					"name": "demo-profile",
+					"sources": [
+						"/fixture/home/.dg/demo-profile"
+					],
+					"target": "/fixture/xdg/state/dg/demo-profile"
+				},
+				{
+					"name": "channel-review-config",
+					"sources": [
+						"/fixture/home/.dg/channel-review/config.json"
+					],
+					"target": "/fixture/xdg/config/dg/channel-review/config.json"
+				},
+				{
+					"name": "channel-review",
+					"sources": [
+						"/fixture/home/.dg/channel-review"
+					],
+					"target": "/fixture/xdg/state/dg/channel-review"
+				},
+				{
+					"name": "ssms-config",
+					"sources": [
+						"/fixture/home/.dg/ssms/config.yaml"
+					],
+					"target": "/fixture/xdg/config/dg/ssms/config.yaml"
+				},
+				{
+					"name": "ssms",
+					"sources": [
+						"/fixture/home/.dg/ssms"
+					],
+					"target": "/fixture/xdg/state/dg/ssms"
+				},
+				{
+					"name": "proto",
+					"sources": [
+						"/fixture/home/.dg/proto"
+					],
+					"target": "/fixture/xdg/cache/dg/proto"
+				},
+				{
+					"name": "demos",
+					"sources": [
+						"/fixture/home/.dg/demos"
+					],
+					"target": "/fixture/xdg/cache/dg/demos"
+				},
+				{
+					"name": "config",
+					"sources": [
+						"/fixture/home/.dg/config.json"
+					],
+					"target": "/fixture/xdg/config/dg/config.json"
+				},
+				{
+					"name": "cli-only",
+					"sources": [
+						"/fixture/home/.dg/cli-only"
+					],
+					"target": "/fixture/xdg/config/dg/cli-only"
+				}
+			]
+		}
+	]
+}

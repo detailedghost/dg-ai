@@ -1,0 +1,732 @@
+{
+	"rows": [
+		{
+			"name": "data-verdict",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}}",
+			"valid": true
+		},
+		{
+			"name": "data-verdict-preview-png",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"data:image/png;base64,iVBORw0KGgo=\"}",
+			"valid": true
+		},
+		{
+			"name": "data-verdict-preview-jpeg-uppercase",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"DATA:IMAGE/JPEG;BASE64,abc\"}",
+			"valid": true
+		},
+		{
+			"name": "data-style-guide",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"style-guide\",\"styleGuide\":{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}}",
+			"valid": true
+		},
+		{
+			"name": "data-preview-at-600000",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"data:image/png;base64,@@PAD@@\"}",
+			"pad": {
+				"unit": "A",
+				"count": 599978
+			},
+			"valid": true,
+			"edge": [
+				"preview-at-600000"
+			]
+		},
+		{
+			"name": "data-preview-over-600000",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"data:image/png;base64,A@@PAD@@\"}",
+			"pad": {
+				"unit": "A",
+				"count": 599978
+			},
+			"valid": false,
+			"error": "proto browser data.previewDataUrl exceeds 600000 characters",
+			"edge": [
+				"preview-over-600000"
+			]
+		},
+		{
+			"name": "data-null",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "proto browser data must be an object"
+		},
+		{
+			"name": "data-truncated",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":",
+			"valid": false,
+			"parse": "fail"
+		},
+		{
+			"name": "data-kind-bogus",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"bogus\"}",
+			"valid": false,
+			"error": "proto browser data.kind must be \"style-guide\" or \"verdict\""
+		},
+		{
+			"name": "data-kind-absent",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}}",
+			"valid": false,
+			"error": "proto browser data.kind must be \"style-guide\" or \"verdict\""
+		},
+		{
+			"name": "data-style-guide-missing",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"style-guide\"}",
+			"valid": false,
+			"error": "style guide must be an object"
+		},
+		{
+			"name": "data-verdict-missing",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\"}",
+			"valid": false,
+			"error": "verdict must be an object"
+		},
+		{
+			"name": "data-preview-empty",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"\"}",
+			"valid": false,
+			"error": "proto browser data.previewDataUrl must be a non-empty string"
+		},
+		{
+			"name": "data-preview-gif",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"data:image/gif;base64,R0lGOD==\"}",
+			"valid": false,
+			"error": "proto browser data.previewDataUrl must be a PNG or JPEG data URL"
+		},
+		{
+			"name": "data-preview-three-pads",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"data:image/png;base64,A===\"}",
+			"valid": false,
+			"error": "proto browser data.previewDataUrl must be a PNG or JPEG data URL"
+		},
+		{
+			"name": "data-preview-final-line-feed",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"data:image/png;base64,AB\\n\"}",
+			"valid": false,
+			"error": "proto browser data.previewDataUrl must be a PNG or JPEG data URL",
+			"edge": [
+				"final-line-feed"
+			]
+		},
+		{
+			"name": "data-preview-non-ascii-digit",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"data:image/png;base64,A١\"}",
+			"valid": false,
+			"error": "proto browser data.previewDataUrl must be a PNG or JPEG data URL",
+			"edge": [
+				"non-ascii-digit"
+			]
+		},
+		{
+			"name": "data-preview-lone-surrogate",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"data:image/png;base64,A\\ud800\"}",
+			"valid": false,
+			"error": "proto browser data.previewDataUrl must be a non-empty string",
+			"edge": [
+				"lone-surrogate"
+			]
+		},
+		{
+			"name": "data-bad-verdict-and-bad-preview",
+			"exports": [
+				"proto-format/validateProtoBrowserData"
+			],
+			"input": "{\"kind\":\"verdict\",\"verdict\":{\"action\":\"x\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000},\"previewDataUrl\":\"x\"}",
+			"valid": false,
+			"error": "verdict.action must be \"approve\", \"reject\", or \"tweak\"",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "guide-minimal",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": true
+		},
+		{
+			"name": "guide-full",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true,\"colorScheme\":\"dark\"},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{},\"select\":{},\"textarea\":{\"a\":\"b\"}},\"controls\":[{\"tag\":\"input\",\"classes\":\"field\",\"type\":\"email\",\"wrapperClasses\":\"w\"}]}",
+			"valid": true
+		},
+		{
+			"name": "guide-controls-at-32",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}},\"controls\":[{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"}]}",
+			"valid": true
+		},
+		{
+			"name": "guide-null",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "style guide must be an object"
+		},
+		{
+			"name": "guide-meta-missing",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.meta must be an object"
+		},
+		{
+			"name": "guide-meta-url-number",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":5,\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.meta.url must be string"
+		},
+		{
+			"name": "guide-meta-scraped-at-1e400",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1e400,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.meta.scrapedAt must be a finite number"
+		},
+		{
+			"name": "guide-meta-same-origin-string",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":\"yes\"},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.meta.sameOrigin must be a boolean"
+		},
+		{
+			"name": "guide-meta-color-scheme-bogus",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true,\"colorScheme\":\"dim\"},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.meta.colorScheme must be \"light\" or \"dark\""
+		},
+		{
+			"name": "guide-meta-color-scheme-null",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true,\"colorScheme\":null},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.meta.colorScheme must be \"light\" or \"dark\""
+		},
+		{
+			"name": "guide-tokens-array",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":[],\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.tokens must be an object"
+		},
+		{
+			"name": "guide-custom-props-array",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":[],\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.tokens.customProps must be an object"
+		},
+		{
+			"name": "guide-custom-prop-number",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--a\":\"x\",\"--b\":1},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.tokens.customProps.--b must be string"
+		},
+		{
+			"name": "guide-colors-empty",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.tokens.colors must be a non-empty array"
+		},
+		{
+			"name": "guide-color-number",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"a\",2],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.tokens.colors[1] must be string"
+		},
+		{
+			"name": "guide-font-stack-missing",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.tokens.fontStack must be string"
+		},
+		{
+			"name": "guide-type-scale-string",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":\"16px\",\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.tokens.typeScale must be an array"
+		},
+		{
+			"name": "guide-shadows-missing",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.tokens.shadows must be an array"
+		},
+		{
+			"name": "guide-components-missing",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]}}",
+			"valid": false,
+			"error": "style guide.components must be an object"
+		},
+		{
+			"name": "guide-button-string",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":\"x\",\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.components.button must be an object"
+		},
+		{
+			"name": "guide-link-value-number",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{\"color\":1}}}",
+			"valid": false,
+			"error": "style guide.components.link.color must be string"
+		},
+		{
+			"name": "guide-select-null",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{},\"select\":null}}",
+			"valid": false,
+			"error": "style guide.components.select must be an object"
+		},
+		{
+			"name": "guide-controls-object",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}},\"controls\":{}}",
+			"valid": false,
+			"error": "style guide.controls must be an array"
+		},
+		{
+			"name": "guide-controls-over-32",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}},\"controls\":[{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"},{\"tag\":\"input\",\"classes\":\"field\"}]}",
+			"valid": false,
+			"error": "style guide.controls must contain at most 32 entries"
+		},
+		{
+			"name": "guide-control-string",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}},\"controls\":[{\"tag\":\"input\",\"classes\":\"field\"},\"x\"]}",
+			"valid": false,
+			"error": "style guide.controls[1] must be an object"
+		},
+		{
+			"name": "guide-control-tag-div",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}},\"controls\":[{\"tag\":\"div\",\"classes\":\"field\"}]}",
+			"valid": false,
+			"error": "style guide.controls[0].tag must be \"input\", \"select\", \"textarea\", or \"button\""
+		},
+		{
+			"name": "guide-control-type-number",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}},\"controls\":[{\"tag\":\"input\",\"classes\":\"field\",\"type\":1}]}",
+			"valid": false,
+			"error": "style guide.controls[0].type must be string"
+		},
+		{
+			"name": "guide-control-classes-missing",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}},\"controls\":[{\"tag\":\"button\"}]}",
+			"valid": false,
+			"error": "style guide.controls[0].classes must be string"
+		},
+		{
+			"name": "guide-control-wrapper-number",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":\"https://example.com/\",\"scrapedAt\":1700000000000,\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}},\"controls\":[{\"tag\":\"input\",\"classes\":\"field\",\"wrapperClasses\":1}]}",
+			"valid": false,
+			"error": "style guide.controls[0].wrapperClasses must be string"
+		},
+		{
+			"name": "guide-url-and-scraped-at-bad",
+			"exports": [
+				"proto-format/validateStyleGuide"
+			],
+			"input": "{\"meta\":{\"url\":5,\"scrapedAt\":\"x\",\"sameOrigin\":true},\"tokens\":{\"customProps\":{\"--brand\":\"#123456\"},\"colors\":[\"#123456\"],\"fontStack\":\"system-ui\",\"typeScale\":[\"16px\"],\"spacing\":[\"4px\"],\"radii\":[\"2px\"],\"shadows\":[]},\"components\":{\"button\":{\"color\":\"#fff\"},\"input\":{},\"link\":{}}}",
+			"valid": false,
+			"error": "style guide.meta.url must be string",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "not-ready-login-page",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "{\"code\":\"login-page\",\"message\":\"Sign in first.\",\"landedUrl\":\"https://example.com/login\"}",
+			"valid": true
+		},
+		{
+			"name": "not-ready-message-at-2048",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "{\"code\":\"mount-missing\",\"message\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\"landedUrl\":\"uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\"}",
+			"valid": true
+		},
+		{
+			"name": "not-ready-null",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "proto not-ready error must be an object"
+		},
+		{
+			"name": "not-ready-code-bogus",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "{\"code\":\"x\",\"message\":\"Sign in first.\",\"landedUrl\":\"https://example.com/login\"}",
+			"valid": false,
+			"error": "proto not-ready error.code must be \"login-page\", \"redirected\", \"http-error\", or \"mount-missing\""
+		},
+		{
+			"name": "not-ready-message-blank",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "{\"code\":\"login-page\",\"message\":\" \",\"landedUrl\":\"https://example.com/login\"}",
+			"valid": false,
+			"error": "proto not-ready error.message must be a non-empty string",
+			"edge": [
+				"white-space"
+			]
+		},
+		{
+			"name": "not-ready-message-over-2048",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "{\"code\":\"login-page\",\"message\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\"landedUrl\":\"https://example.com/login\"}",
+			"valid": false,
+			"error": "proto not-ready error.message exceeds 2048 characters"
+		},
+		{
+			"name": "not-ready-landed-missing",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "{\"code\":\"login-page\",\"message\":\"Sign in first.\"}",
+			"valid": false,
+			"error": "proto not-ready error.landedUrl must be a non-empty string"
+		},
+		{
+			"name": "not-ready-landed-over-4096",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "{\"code\":\"login-page\",\"message\":\"Sign in first.\",\"landedUrl\":\"uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\"}",
+			"valid": false,
+			"error": "proto not-ready error.landedUrl exceeds 4096 characters"
+		},
+		{
+			"name": "not-ready-code-and-message-bad",
+			"exports": [
+				"proto-format/validateProtoNotReadyError"
+			],
+			"input": "{\"code\":\"x\",\"message\":\"\",\"landedUrl\":\"https://example.com/login\"}",
+			"valid": false,
+			"error": "proto not-ready error.code must be \"login-page\", \"redirected\", \"http-error\", or \"mount-missing\"",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "verdict-approve",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}",
+			"valid": true
+		},
+		{
+			"name": "verdict-approve-notes",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"notes\":\"n\"}",
+			"valid": true
+		},
+		{
+			"name": "verdict-reject",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"reject\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"feedback\":\"f\"}",
+			"valid": true
+		},
+		{
+			"name": "verdict-tweak",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"tweak\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"notes\":\"n\"}",
+			"valid": true
+		},
+		{
+			"name": "verdict-duplicate-action-last-wins",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"bogus\",\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}",
+			"valid": true,
+			"edge": [
+				"duplicate-key"
+			]
+		},
+		{
+			"name": "verdict-null",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "verdict must be an object"
+		},
+		{
+			"name": "verdict-slug-slash",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"a/b\",\"selectedKey\":\"a\",\"ts\":1700000000000}",
+			"valid": false,
+			"error": "verdict.slug must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "verdict-selected-key-missing",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"demo\",\"ts\":1700000000000}",
+			"valid": false,
+			"error": "verdict.selectedKey must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)"
+		},
+		{
+			"name": "verdict-ts-1e400",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1e400}",
+			"valid": false,
+			"error": "verdict.ts must be a finite number"
+		},
+		{
+			"name": "verdict-ts-string",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":\"1\"}",
+			"valid": false,
+			"error": "verdict.ts must be a finite number"
+		},
+		{
+			"name": "verdict-approve-feedback",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"feedback\":\"f\"}",
+			"valid": false,
+			"error": "approve verdicts must not include feedback"
+		},
+		{
+			"name": "verdict-approve-feedback-null",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"feedback\":null}",
+			"valid": false,
+			"error": "approve verdicts must not include feedback"
+		},
+		{
+			"name": "verdict-approve-notes-empty",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"approve\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"notes\":\"\"}",
+			"valid": false,
+			"error": "verdict.notes must be a non-empty string"
+		},
+		{
+			"name": "verdict-reject-notes",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"reject\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"feedback\":\"f\",\"notes\":\"n\"}",
+			"valid": false,
+			"error": "reject verdicts must not include notes"
+		},
+		{
+			"name": "verdict-reject-without-feedback",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"reject\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}",
+			"valid": false,
+			"error": "reject verdicts must include feedback"
+		},
+		{
+			"name": "verdict-reject-feedback-blank",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"reject\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"feedback\":\" \"}",
+			"valid": false,
+			"error": "verdict.feedback must be a non-empty string"
+		},
+		{
+			"name": "verdict-tweak-feedback",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"tweak\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000,\"feedback\":\"f\",\"notes\":\"n\"}",
+			"valid": false,
+			"error": "tweak verdicts must not include feedback"
+		},
+		{
+			"name": "verdict-tweak-without-notes",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"tweak\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}",
+			"valid": false,
+			"error": "verdict.notes must be a non-empty string"
+		},
+		{
+			"name": "verdict-action-bogus",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"x\",\"slug\":\"demo\",\"selectedKey\":\"a\",\"ts\":1700000000000}",
+			"valid": false,
+			"error": "verdict.action must be \"approve\", \"reject\", or \"tweak\""
+		},
+		{
+			"name": "verdict-slug-and-action-bad",
+			"exports": [
+				"proto-format/validateVerdict"
+			],
+			"input": "{\"action\":\"x\",\"slug\":\"!\",\"selectedKey\":\"a\",\"ts\":1700000000000}",
+			"valid": false,
+			"error": "verdict.slug must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ (1-128 letters, digits, underscores, or hyphens; starts alphanumeric)",
+			"edge": [
+				"two-errors"
+			]
+		}
+	]
+}

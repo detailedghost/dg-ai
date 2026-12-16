@@ -1,0 +1,484 @@
+{
+	"rows": [
+		{
+			"name": "response-empty",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{}",
+			"valid": true
+		},
+		{
+			"name": "response-folders",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folders\":[{\"id\":\"f1\",\"name\":\"Inbox\"},{\"id\":\"f2\",\"name\":\"Inbox\",\"type\":\"label\",\"path\":\"a/b\",\"parentId\":\"f1\",\"total\":3,\"unread\":0,\"aliases\":[\"x\"]}]}",
+			"valid": true
+		},
+		{
+			"name": "response-folder-total-1-point-0",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"id\":\"f1\",\"name\":\"Inbox\",\"total\":1.0}}",
+			"valid": true,
+			"edge": [
+				"integer-1-point-0"
+			]
+		},
+		{
+			"name": "response-filters",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filters\":[{\"id\":\"r1\",\"name\":\"rule\",\"enabled\":true,\"conditions\":[\"c\"],\"actions\":[\"a\"]},{\"id\":\"r2\",\"name\":\"rule\",\"enabled\":true,\"conditions\":[],\"actions\":[],\"sequence\":0}]}",
+			"valid": true
+		},
+		{
+			"name": "response-messages",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m2\",\"from\":\"\",\"subject\":\"\",\"snippet\":\"\",\"folderId\":\"f\",\"read\":true,\"isRead\":false,\"categories\":[\"c\"],\"labels\":[],\"threadId\":\"t\"}],\"hasMore\":true}",
+			"valid": true
+		},
+		{
+			"name": "response-message-lone-surrogate-snippet",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"\\ud800\",\"folderId\":\"f\"}]}",
+			"valid": true,
+			"edge": [
+				"lone-surrogate"
+			]
+		},
+		{
+			"name": "response-folders-at-2000",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folders\":[@@PAD@@{\"id\":\"f1\",\"name\":\"Inbox\"}]}",
+			"pad": {
+				"unit": "{\"id\":\"f1\",\"name\":\"Inbox\"},",
+				"count": 1999
+			},
+			"valid": true
+		},
+		{
+			"name": "response-at-786432",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filter\":{\"id\":\"r1\",\"name\":\"rule\",\"enabled\":true,\"conditions\":[@@PAD@@\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"],\"actions\":[]}}",
+			"pad": {
+				"unit": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",",
+				"count": 196
+			},
+			"valid": true,
+			"edge": [
+				"inbox-response-at-786432"
+			]
+		},
+		{
+			"name": "response-over-786432",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filter\":{\"id\":\"r1\",\"name\":\"rule\",\"enabled\":true,\"conditions\":[@@PAD@@\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"],\"actions\":[]}}",
+			"pad": {
+				"unit": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",",
+				"count": 196
+			},
+			"valid": false,
+			"error": "inbox browser response exceeds 786432 bytes",
+			"edge": [
+				"inbox-response-over-786432"
+			]
+		},
+		{
+			"name": "response-spaced-duplicate-surrogate-at-786432",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{ \"hasMore\" : true ,\n\t\"filter\" : { \"id\":\"r1\", \"name\":\"rule\", \"enabled\":true, \"conditions\":[ @@PAD@@ \"\\ud800yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\" ] , \"actions\":[ ] } ,\r\n \"hasMore\" : false }",
+			"pad": {
+				"unit": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",",
+				"count": 196
+			},
+			"valid": true,
+			"edge": [
+				"inbox-response-at-786432",
+				"white-space",
+				"duplicate-key",
+				"lone-surrogate"
+			]
+		},
+		{
+			"name": "response-spaced-duplicate-surrogate-over-786432",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{ \"hasMore\" : true ,\n\t\"filter\" : { \"id\":\"r1\", \"name\":\"rule\", \"enabled\":true, \"conditions\":[ @@PAD@@ \"\\ud800yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\" ] , \"actions\":[ ] } ,\r\n \"hasMore\" : false }",
+			"pad": {
+				"unit": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",",
+				"count": 196
+			},
+			"valid": false,
+			"error": "inbox browser response exceeds 786432 bytes",
+			"edge": [
+				"inbox-response-over-786432",
+				"white-space",
+				"duplicate-key",
+				"lone-surrogate"
+			]
+		},
+		{
+			"name": "response-null",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "null",
+			"valid": false,
+			"error": "inbox browser response must be an object"
+		},
+		{
+			"name": "response-truncated",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[",
+			"valid": false,
+			"parse": "fail"
+		},
+		{
+			"name": "response-byte-order-mark",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "﻿{}",
+			"valid": false,
+			"parse": "fail"
+		},
+		{
+			"name": "response-array",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "[]",
+			"valid": false,
+			"error": "inbox browser response must be an object"
+		},
+		{
+			"name": "response-unknown-field",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"extra\":1}",
+			"valid": false,
+			"error": "inbox browser response.extra is not supported"
+		},
+		{
+			"name": "response-integer-like-unknown-field",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"3\":1,\"zz\":1}",
+			"valid": false,
+			"error": "inbox browser response.3 is not supported"
+		},
+		{
+			"name": "response-folders-not-array",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folders\":{}}",
+			"valid": false,
+			"error": "inbox browser response.folders must be an array of at most 2000 items"
+		},
+		{
+			"name": "response-folders-over-2000",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folders\":[@@PAD@@{\"id\":\"f1\",\"name\":\"Inbox\"}]}",
+			"pad": {
+				"unit": "{\"id\":\"f1\",\"name\":\"Inbox\"},",
+				"count": 2000
+			},
+			"valid": false,
+			"error": "inbox browser response.folders must be an array of at most 2000 items"
+		},
+		{
+			"name": "response-filters-null",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filters\":null}",
+			"valid": false,
+			"error": "inbox browser response.filters must be an array of at most 1000 items"
+		},
+		{
+			"name": "response-messages-over-200",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"},{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"}]}",
+			"valid": false,
+			"error": "inbox browser response.messages must be an array of at most 200 items"
+		},
+		{
+			"name": "response-folder-string",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folders\":[\"f\"]}",
+			"valid": false,
+			"error": "inbox folder must be an object"
+		},
+		{
+			"name": "response-folder-unknown-field",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"id\":\"f1\",\"name\":\"Inbox\",\"color\":\"red\"}}",
+			"valid": false,
+			"error": "inbox folder.color is not supported"
+		},
+		{
+			"name": "response-folder-id-missing",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"name\":\"n\"}}",
+			"valid": false,
+			"error": "inbox folder.id must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "response-folder-name-blank",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"id\":\"f1\",\"name\":\" \"}}",
+			"valid": false,
+			"error": "inbox folder.name must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "response-folder-path-over-1024",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"id\":\"f1\",\"name\":\"Inbox\",\"path\":\"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\"}}",
+			"valid": false,
+			"error": "inbox folder.path must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "response-folder-type-bogus",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"id\":\"f1\",\"name\":\"Inbox\",\"type\":\"x\"}}",
+			"valid": false,
+			"error": "inbox folder.type must be one of folder, label, system"
+		},
+		{
+			"name": "response-folder-total-1-point-5",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"id\":\"f1\",\"name\":\"Inbox\",\"total\":1.5}}",
+			"valid": false,
+			"error": "inbox folder.total must be an integer between 0 and 9007199254740991",
+			"edge": [
+				"integer-1-point-5"
+			]
+		},
+		{
+			"name": "response-folder-unread-negative",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"id\":\"f1\",\"name\":\"Inbox\",\"unread\":-1}}",
+			"valid": false,
+			"error": "inbox folder.unread must be an integer between 0 and 9007199254740991"
+		},
+		{
+			"name": "response-folder-aliases-over-64",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"folder\":{\"id\":\"f1\",\"name\":\"Inbox\",\"aliases\":[\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\"]}}",
+			"valid": false,
+			"error": "inbox folder.aliases must be an array of 0 to 64 strings"
+		},
+		{
+			"name": "response-filter-unknown-field",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filter\":{\"id\":\"r1\",\"name\":\"rule\",\"enabled\":true,\"conditions\":[\"c\"],\"actions\":[\"a\"],\"html\":\"<p>\"}}",
+			"valid": false,
+			"error": "inbox filter.html is not supported"
+		},
+		{
+			"name": "response-filter-id-number",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filter\":{\"id\":1,\"name\":\"rule\",\"enabled\":true,\"conditions\":[\"c\"],\"actions\":[\"a\"]}}",
+			"valid": false,
+			"error": "inbox filter.id must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "response-filter-enabled-number",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filter\":{\"id\":\"r1\",\"name\":\"rule\",\"enabled\":1,\"conditions\":[\"c\"],\"actions\":[\"a\"]}}",
+			"valid": false,
+			"error": "inbox filter.enabled must be a boolean"
+		},
+		{
+			"name": "response-filter-conditions-missing",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filter\":{\"id\":\"r1\",\"name\":\"rule\",\"enabled\":true,\"actions\":[\"a\"]}}",
+			"valid": false,
+			"error": "inbox filter.conditions must be an array of 0 to 200 strings"
+		},
+		{
+			"name": "response-filter-action-empty",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filter\":{\"id\":\"r1\",\"name\":\"rule\",\"enabled\":true,\"conditions\":[\"c\"],\"actions\":[\"\"]}}",
+			"valid": false,
+			"error": "inbox filter.actions[0] must be a non-empty string of at most 65536 bytes"
+		},
+		{
+			"name": "response-filter-sequence-string",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"filter\":{\"id\":\"r1\",\"name\":\"rule\",\"enabled\":true,\"conditions\":[\"c\"],\"actions\":[\"a\"],\"sequence\":\"1\"}}",
+			"valid": false,
+			"error": "inbox filter.sequence must be an integer between 0 and 9007199254740991"
+		},
+		{
+			"name": "response-message-unknown-field",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\",\"body\":\"message-body-secret-11\"}]}",
+			"valid": false,
+			"error": "inbox message.body is not supported",
+			"secrets": [
+				"message-body-secret-11"
+			]
+		},
+		{
+			"name": "response-message-id-missing",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"}]}",
+			"valid": false,
+			"error": "inbox message.id must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "response-message-folder-id-empty",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"\"}]}",
+			"valid": false,
+			"error": "inbox message.folderId must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "response-message-from-number",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":1,\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\"}]}",
+			"valid": false,
+			"error": "inbox message.from must be a string of at most 2048 bytes"
+		},
+		{
+			"name": "response-message-subject-over-2048",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\",\"snippet\":\"x\",\"folderId\":\"f\"}]}",
+			"valid": false,
+			"error": "inbox message.subject must be a string of at most 2048 bytes"
+		},
+		{
+			"name": "response-message-snippet-over-4096",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"folderId\":\"f\"}]}",
+			"valid": false,
+			"error": "inbox message.snippet must be a string of at most 4096 bytes"
+		},
+		{
+			"name": "response-message-thread-id-empty",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\",\"threadId\":\"\"}]}",
+			"valid": false,
+			"error": "inbox message.threadId must be a non-empty string of at most 1024 bytes"
+		},
+		{
+			"name": "response-message-read-string",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\",\"read\":\"yes\"}]}",
+			"valid": false,
+			"error": "inbox message.read must be a boolean"
+		},
+		{
+			"name": "response-message-is-read-string",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\",\"isRead\":\"yes\"}]}",
+			"valid": false,
+			"error": "inbox message.isRead must be a boolean"
+		},
+		{
+			"name": "response-message-labels-over-100",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"messages\":[{\"id\":\"m1\",\"from\":\"a@example.com\",\"subject\":\"s\",\"snippet\":\"x\",\"folderId\":\"f\",\"labels\":[\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\"]}]}",
+			"valid": false,
+			"error": "inbox message.labels must be an array of 0 to 100 strings"
+		},
+		{
+			"name": "response-has-more-number",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"hasMore\":1}",
+			"valid": false,
+			"error": "inbox browser response.hasMore must be a boolean"
+		},
+		{
+			"name": "response-unknown-field-and-has-more-bad",
+			"exports": [
+				"inbox-format/validateInboxBrowserResponse"
+			],
+			"input": "{\"extra\":1,\"hasMore\":1}",
+			"valid": false,
+			"error": "inbox browser response.extra is not supported",
+			"edge": [
+				"two-errors"
+			]
+		}
+	]
+}

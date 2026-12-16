@@ -5,6 +5,7 @@ Channel review left dg; see [ADR 0053](0053-job-sources-and-credentials.md).
 Date: 2026-10-16
 Topic: Channel review
 Updates: [0003](0003-storage-by-writer.md) (the accepted JSON-state decision).
+This record is superseded in part by 0070: see [ADR 0070](0070-the-daemon-runs-native.md) for who creates `daemon.db` and how a schema step lands.
 
 ## Context
 

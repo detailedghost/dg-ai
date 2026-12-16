@@ -1,0 +1,61 @@
+{
+	"rows": [
+		{
+			"name": "constant-proto-default-timeout-ms",
+			"exports": [
+				"proto-format/PROTO_DEFAULT_TIMEOUT_MS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": {
+				"scrape": 45000,
+				"plant": 900000
+			}
+		},
+		{
+			"name": "constant-proto-marked-url-max-length",
+			"exports": [
+				"proto-format/PROTO_MARKED_URL_MAX_LENGTH"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 32256
+		},
+		{
+			"name": "constant-proto-marker-url-max-length",
+			"exports": [
+				"proto-format/PROTO_MARKER_URL_MAX_LENGTH"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 32000
+		},
+		{
+			"name": "constant-proto-max-timeout-ms",
+			"exports": [
+				"proto-format/PROTO_MAX_TIMEOUT_MS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 900000
+		},
+		{
+			"name": "constant-proto-preview-max-chars",
+			"exports": [
+				"proto-format/PROTO_PREVIEW_MAX_CHARS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 600000
+		},
+		{
+			"name": "constant-style-guide-max-controls",
+			"exports": [
+				"proto-format/STYLE_GUIDE_MAX_CONTROLS"
+			],
+			"input": "null",
+			"valid": true,
+			"result": 32
+		}
+	]
+}

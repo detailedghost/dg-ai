@@ -1,0 +1,70 @@
+{
+	"input": {
+		"verbs": ["check", "uncheck", "type", "keydown", "keyup"],
+		"allowedKeys": {
+			"check": ["verb", "tabId", "target"],
+			"uncheck": ["verb", "tabId", "target"],
+			"type": ["verb", "tabId", "text", "submit", "trusted"],
+			"keydown": ["verb", "tabId", "key"],
+			"keyup": ["verb", "tabId", "key"]
+		},
+		"constants": {}
+	},
+	"navigation": {
+		"verbs": ["go-back", "go-forward", "reload"],
+		"allowedKeys": {
+			"go-back": ["verb", "tabId"],
+			"go-forward": ["verb", "tabId"],
+			"reload": ["verb", "tabId"]
+		},
+		"constants": {}
+	},
+	"page": {
+		"verbs": ["eval", "tab-select", "resize"],
+		"allowedKeys": {
+			"eval": ["verb", "expression", "tabId"],
+			"tab-select": ["verb", "tabId"],
+			"resize": ["verb", "width", "height", "tabId"]
+		},
+		"constants": {
+			"EVAL_MAX_BYTES": 16384,
+			"RESIZE_MIN": 200,
+			"RESIZE_MAX": 10000
+		}
+	},
+	"pointer": {
+		"verbs": ["hover", "dblclick", "drag", "mousedown", "mouseup", "mousemove", "mousewheel"],
+		"allowedKeys": {
+			"hover": ["verb", "tabId", "target", "trusted", "at"],
+			"dblclick": ["verb", "tabId", "target", "trusted", "at"],
+			"drag": ["verb", "tabId", "target", "to"],
+			"mousedown": ["verb", "tabId", "button"],
+			"mouseup": ["verb", "tabId", "button"],
+			"mousemove": ["verb", "tabId", "x", "y"],
+			"mousewheel": ["verb", "tabId", "dx", "dy", "target", "trusted", "at"]
+		},
+		"constants": {
+			"POINTER_MAX_COORD": 100000,
+			"POINTER_BUTTONS": ["left", "middle", "right"]
+		}
+	},
+	"storage": {
+		"verbs": [
+			"localstorage-set",
+			"localstorage-delete",
+			"localstorage-clear",
+			"sessionstorage-set",
+			"sessionstorage-delete",
+			"sessionstorage-clear"
+		],
+		"allowedKeys": {
+			"localstorage-set": ["verb", "tabId", "key", "value"],
+			"localstorage-delete": ["verb", "tabId", "key", "value"],
+			"localstorage-clear": ["verb", "tabId", "key", "value"],
+			"sessionstorage-set": ["verb", "tabId", "key", "value"],
+			"sessionstorage-delete": ["verb", "tabId", "key", "value"],
+			"sessionstorage-clear": ["verb", "tabId", "key", "value"]
+		},
+		"constants": {}
+	}
+}

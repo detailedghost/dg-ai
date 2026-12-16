@@ -26,6 +26,11 @@ routes accept a request only from a loopback `Origin` or no `Origin`, and only
 with the token of a live session. A dead token gets 403 and a foreign origin
 gets 400.
 
+The dg daemon runs in the native front door by default. Set
+`DG_DAEMON_NATIVE=0` for one shell, or `daemon.native = false` in `config.toml`,
+to run the Bun daemon instead. Chat works the same on both. See the
+[native daemon runbook](runbooks/native-daemon.md).
+
 The dg daemon hosts every session on loopback only, each gated by a
 capability token, with messages and staged assets encrypted at rest. On WSL it
 needs **mirrored** networking mode, since NAT cannot reach the loopback port

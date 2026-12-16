@@ -1,0 +1,850 @@
+{
+	"scenarios": [
+		{
+			"name": "set-broadcasts-state-to-extension",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "print-agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "print",
+						"task": "Prepare launch collateral",
+						"stage": "review",
+						"kind": "chat"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "__overwatch__",
+						"protocolVersion": 1,
+						"type": "overwatch-state",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "set",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "set-then-result-carries-fresh-board",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "print",
+						"task": "Prepare launch collateral",
+						"stage": "review",
+						"kind": "chat",
+						"next": "Approve copy"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "set",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"next": "Approve copy",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "advance",
+					"ms": 5
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "print",
+						"stage": "merge"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "set",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "merge",
+									"next": "Approve copy",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "advance",
+					"ms": 5
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "print",
+						"clearNext": true
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "set",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "merge",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "advance",
+					"ms": 5
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "web",
+						"stage": "ci",
+						"kind": "background",
+						"mr": "!12",
+						"eta": "Friday",
+						"url": "https://claude.ai/chat/web"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "set",
+						"board": {
+							"lanes": [
+								{
+									"chat": "web",
+									"task": "web",
+									"stage": "ci",
+									"mr": "!12",
+									"eta": "Friday",
+									"url": "https://claude.ai/chat/web",
+									"kind": "background",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								},
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "merge",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "fresh"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "stage is required when creating a new overwatch lane"
+					}
+				}
+			]
+		},
+		{
+			"name": "remove-lane",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "print-agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "print",
+						"task": "Prepare launch collateral",
+						"stage": "review",
+						"kind": "chat"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "__overwatch__",
+						"protocolVersion": 1,
+						"type": "overwatch-state",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "set",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-remove",
+						"chat": "print"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "__overwatch__",
+						"protocolVersion": 1,
+						"type": "overwatch-state",
+						"board": {
+							"lanes": [],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "remove",
+						"board": {
+							"lanes": [],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-remove",
+						"chat": "ghost"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "remove",
+						"board": {
+							"lanes": [],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "merged-today",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-merged",
+						"mr": "!298",
+						"title": "Launch checklist"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "merged",
+						"board": {
+							"lanes": [],
+							"merges": [
+								{
+									"mr": "!298",
+									"title": "Launch checklist",
+									"at": "@@time@@"
+								}
+							]
+						}
+					}
+				},
+				{
+					"op": "advance",
+					"ms": 5
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-merged",
+						"mr": "!299",
+						"title": "Copy pass"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "merged",
+						"board": {
+							"lanes": [],
+							"merges": [
+								{
+									"mr": "!299",
+									"title": "Copy pass",
+									"at": "@@time@@"
+								},
+								{
+									"mr": "!298",
+									"title": "Launch checklist",
+									"at": "@@time@@"
+								}
+							]
+						}
+					}
+				},
+				{
+					"op": "advance",
+					"ms": 5
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-merged",
+						"mr": "!298",
+						"title": "Launch checklist, second pass"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "merged",
+						"board": {
+							"lanes": [],
+							"merges": [
+								{
+									"mr": "!298",
+									"title": "Launch checklist, second pass",
+									"at": "@@time@@"
+								},
+								{
+									"mr": "!299",
+									"title": "Copy pass",
+									"at": "@@time@@"
+								}
+							]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "launch-times",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-launch",
+						"goLive": "2026-10-24T14:00:00.000Z",
+						"goNoGo": "2026-10-17T14:00:00.000Z"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "launch",
+						"board": {
+							"goLive": "@@time@@",
+							"goNoGo": "@@time@@",
+							"lanes": [],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-launch",
+						"goLive": "2026-10-25T14:00:00.000Z"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "launch",
+						"board": {
+							"goLive": "@@time@@",
+							"lanes": [],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-launch",
+						"goLive": "not a time"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"sessionId": "transport-error",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "chat frame.type must be one of the ratified discriminants, got cli-overwatch-launch"
+					}
+				}
+			]
+		},
+		{
+			"name": "snapshot-empty-board",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-snapshot"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-snapshot-result",
+						"board": {
+							"lanes": [],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		},
+		{
+			"name": "lane-cap-100",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "repeat",
+					"count": 100,
+					"steps": [
+						{
+							"op": "send",
+							"socket": "C",
+							"frame": {
+								"type": "cli-overwatch-set",
+								"chat": "lane-@@n@@",
+								"task": "task",
+								"stage": "review"
+							}
+						}
+					]
+				},
+				{
+					"op": "drain",
+					"socket": "C",
+					"count": 100
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "one-too-many",
+						"task": "task",
+						"stage": "review"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "error",
+						"message": "overwatch board already has 100 lanes"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "lane-3",
+						"stage": "done"
+					}
+				},
+				{
+					"op": "drain",
+					"socket": "C",
+					"count": 1
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		}
+	]
+}

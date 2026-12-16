@@ -1,0 +1,108 @@
+{
+	"required": [
+		"upgrade-pin-moz-origin",
+		"upgrade-pin-chrome-origin",
+		"upgrade-chrome-origin-not-constant",
+		"upgrade-stale-chrome-pin-rewritten",
+		"upgrade-pin-mismatch",
+		"upgrade-foreign-host-refused",
+		"upgrade-local-page",
+		"upgrade-get-without-upgrade",
+		"connect-accepted",
+		"connect-protocol-mismatch",
+		"connect-non-integer-protocol-version",
+		"connect-invalid-session",
+		"connect-pins-origin-after-handshake",
+		"connect-pw-ext-verb-limits",
+		"connect-empty-extension-version",
+		"link-ready-extension-peer",
+		"link-ready-page-and-stale-pin",
+		"frame-before-link-ready",
+		"session-adopt-on-start",
+		"start-extension-linked-false",
+		"user-message-ack",
+		"user-message-body-too-large",
+		"history-request-order",
+		"session-close-page",
+		"session-close-unknown",
+		"session-disconnect-ws",
+		"config-frames",
+		"session-create-on-ws",
+		"keepalive-no-reply",
+		"protocol-mismatch-and-unknown-type",
+		"later-slice-frames",
+		"credentials-request-invalid",
+		"pw-ext-credential-frames",
+		"session-closed-sigterm",
+		"session-closed-other-reason",
+		"session-list-on-change",
+		"invalid-frame-budget-malformed-json",
+		"invalid-frame-budget-error-frames",
+		"payload-over-chat-max",
+		"payload-over-host-cap",
+		"history-request-limit-and-cut"
+	],
+	"files": {
+		"upgrade": [
+			"upgrade-pin-moz-origin",
+			"upgrade-pin-chrome-origin",
+			"upgrade-chrome-origin-not-constant",
+			"upgrade-stale-chrome-pin-rewritten",
+			"upgrade-pin-mismatch",
+			"upgrade-foreign-host-refused",
+			"upgrade-local-page",
+			"upgrade-get-without-upgrade"
+		],
+		"handshake": [
+			"connect-accepted",
+			"connect-protocol-mismatch",
+			"connect-non-integer-protocol-version",
+			"connect-invalid-session",
+			"connect-pins-origin-after-handshake",
+			"connect-pw-ext-verb-limits",
+			"connect-empty-extension-version"
+		],
+		"link": [
+			"link-ready-extension-peer",
+			"link-ready-page-and-stale-pin",
+			"frame-before-link-ready",
+			"session-adopt-on-start",
+			"start-extension-linked-false"
+		],
+		"frames": [
+			"user-message-ack",
+			"user-message-body-too-large",
+			"history-request-order",
+			"session-close-page",
+			"session-close-unknown",
+			"session-disconnect-ws",
+			"config-frames",
+			"session-create-on-ws",
+			"keepalive-no-reply",
+			"protocol-mismatch-and-unknown-type",
+			"later-slice-frames",
+			"credentials-request-invalid",
+			"pw-ext-credential-frames"
+		],
+		"events": [
+			"session-closed-sigterm",
+			"session-closed-other-reason",
+			"session-list-on-change"
+		],
+		"limits": [
+			"invalid-frame-budget-malformed-json",
+			"invalid-frame-budget-error-frames",
+			"payload-over-chat-max",
+			"payload-over-host-cap",
+			"history-request-limit-and-cut"
+		]
+	},
+	"limits": {
+		"historyTailRowLimit": 12788,
+		"chatMaxPayloadBytes": 1048576,
+		"payloadHeadroomBytes": 4096,
+		"chatMaxMessageBodyBytes": 262144,
+		"invalidFrameBudget": 10,
+		"agentGoneDelayMs": 100
+	}
+}

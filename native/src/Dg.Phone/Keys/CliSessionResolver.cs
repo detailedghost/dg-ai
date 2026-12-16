@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Dg.Core.Files;
 using Dg.Core.Paths;
 
 namespace Dg.Phone.Keys;
@@ -85,7 +86,7 @@ internal sealed class CliSessionResolver(
     {
         try
         {
-            var token = File.ReadAllText(Path.Join(paths.DaemonDir, "owner.token")).Trim();
+            var token = PrivateFile.ReadAllText(Path.Join(paths.DaemonDir, "owner.token")).Trim();
             return token.Length == 0 ? null : token;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -129,7 +130,7 @@ internal sealed class CliSessionResolver(
                 continue;
             try
             {
-                using var document = JsonDocument.Parse(File.ReadAllText(file));
+                using var document = JsonDocument.Parse(PrivateFile.ReadAllText(file));
                 if (Read(document.RootElement, tokenRequired: true) is { } record)
                     records.Add(record);
             }

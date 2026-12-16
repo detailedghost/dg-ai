@@ -11,7 +11,7 @@ const SCOPE_HASH_CHARS = 12;
 const BASE64_KEY = /^[A-Za-z0-9+/]{1,512}={0,2}$/;
 const SECURITY_TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]*$/;
 const DPAPI_STORE_SCRIPT = (dpapiPath: string): string =>
-	`$ErrorActionPreference = 'Stop'; [IO.File]::WriteAllBytes('${powershellQuote(dpapiPath)}', [Security.Cryptography.ProtectedData]::Protect([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()), $null, 'CurrentUser'))`;
+	`$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Security; [IO.File]::WriteAllBytes('${powershellQuote(dpapiPath)}', [Security.Cryptography.ProtectedData]::Protect([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()), $null, 'CurrentUser'))`;
 
 export class RealKeychainInTestError extends Error {
 	constructor(backend: string) {
@@ -216,7 +216,7 @@ export function dpapiBackend(dpapiPath: string): KeychainBackend {
 				const result = await runCapture("powershell.exe", [
 					"-NoProfile",
 					"-Command",
-					`[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('${powershellQuote(dpapiPath)}'), $null, 'CurrentUser'))`,
+					`Add-Type -AssemblyName System.Security; [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('${powershellQuote(dpapiPath)}'), $null, 'CurrentUser'))`,
 				]);
 				if (result.status === 0 && result.stdout.trim().length > 0) {
 					return { status: "found", keyBase64: result.stdout.trim() };

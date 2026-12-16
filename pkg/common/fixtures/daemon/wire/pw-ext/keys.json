@@ -1,0 +1,289 @@
+{
+	"rows": [
+		{
+			"name": "chord-enter",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Enter\"",
+			"valid": true,
+			"result": {
+				"key": "Enter",
+				"modifiers": []
+			}
+		},
+		{
+			"name": "chord-shift-tab",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Shift+Tab\"",
+			"valid": true,
+			"result": {
+				"key": "Tab",
+				"modifiers": [
+					"Shift"
+				]
+			}
+		},
+		{
+			"name": "chord-control-a",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Control+a\"",
+			"valid": true,
+			"result": {
+				"key": "a",
+				"modifiers": [
+					"Control"
+				]
+			}
+		},
+		{
+			"name": "chord-control-shift-f5",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Control+Shift+F5\"",
+			"valid": true,
+			"result": {
+				"key": "F5",
+				"modifiers": [
+					"Control",
+					"Shift"
+				]
+			}
+		},
+		{
+			"name": "chord-modifier-alone",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Shift\"",
+			"valid": true,
+			"result": {
+				"key": "Shift",
+				"modifiers": []
+			}
+		},
+		{
+			"name": "chord-plus",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"+\"",
+			"valid": true,
+			"result": {
+				"key": "+",
+				"modifiers": []
+			}
+		},
+		{
+			"name": "chord-shift-plus",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Shift++\"",
+			"valid": true,
+			"result": {
+				"key": "+",
+				"modifiers": [
+					"Shift"
+				]
+			}
+		},
+		{
+			"name": "chord-double-plus",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"++\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-trailing-plus",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Shift+\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-empty",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-unknown-key",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Foo\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-unknown-modifier",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Hyper+a\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-duplicate-modifier",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Shift+Shift+a\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-modifier-repeated-as-key",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Shift+Shift\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-two-plain-keys",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"a+b\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-astral",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"😀\"",
+			"valid": true,
+			"result": {
+				"key": "😀",
+				"modifiers": []
+			}
+		},
+		{
+			"name": "chord-combining",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"é\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-lower-case-named",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"enter\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-at-length-limit",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Shift+Shift+Shift+Shift+Shift+Shift+Shift+Shift+Shift+Shift+abcd\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "chord-over-length-limit",
+			"exports": [
+				"keyboard-keys/parseKeyChord"
+			],
+			"input": "\"Shift+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+			"valid": false,
+			"result": null
+		},
+		{
+			"name": "normalize-enter",
+			"exports": [
+				"keyboard-keys/normalizeKey"
+			],
+			"input": "\"enter\"",
+			"valid": true,
+			"result": "Enter"
+		},
+		{
+			"name": "normalize-shift-tab",
+			"exports": [
+				"keyboard-keys/normalizeKey"
+			],
+			"input": "\"shift+tab\"",
+			"valid": true,
+			"result": "Shift+Tab"
+		},
+		{
+			"name": "normalize-single",
+			"exports": [
+				"keyboard-keys/normalizeKey"
+			],
+			"input": "\"a\"",
+			"valid": true,
+			"result": "a"
+		},
+		{
+			"name": "normalize-upper",
+			"exports": [
+				"keyboard-keys/normalizeKey"
+			],
+			"input": "\"BACKSPACE\"",
+			"valid": true,
+			"result": "Backspace"
+		},
+		{
+			"name": "normalize-function",
+			"exports": [
+				"keyboard-keys/normalizeKey"
+			],
+			"input": "\"f12\"",
+			"valid": true,
+			"result": "F12"
+		},
+		{
+			"name": "normalize-unknown",
+			"exports": [
+				"keyboard-keys/normalizeKey"
+			],
+			"input": "\"hyper+x\"",
+			"valid": true,
+			"result": "hyper+x"
+		},
+		{
+			"name": "normalize-kelvin",
+			"exports": [
+				"keyboard-keys/normalizeKey"
+			],
+			"input": "\"bacKspace\"",
+			"valid": true,
+			"result": "Backspace"
+		},
+		{
+			"name": "normalize-dotted-capital-i",
+			"exports": [
+				"keyboard-keys/normalizeKey"
+			],
+			"input": "\"İnsert\"",
+			"valid": true,
+			"result": "İnsert"
+		}
+	]
+}

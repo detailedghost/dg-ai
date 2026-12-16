@@ -1,0 +1,2013 @@
+{
+	"scenarios": [
+		{
+			"name": "relay-no-extension",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "No extension peer on session @@id:A@@. Pair the dg-ai-extension with this session, then retry. Run dg doctor pw for the steps."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "i-1",
+						"operation": "browser",
+						"request": {
+							"operation": "list-folders"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "i-1",
+						"ok": false,
+						"error": "No extension peer on session @@id:A@@. Start the session with dg agent start. If no extension is connected, install it with dg install. Then open or reload an authenticated Proton Mail tab and retry. Inbox requires dg extension 1.11.0 or newer."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-request",
+						"requestId": "x-1",
+						"phase": "scrape",
+						"slug": "account-summary-1a2b3c4d",
+						"markedUrl": "https://example.test/account#_proto=fixture",
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "x-1",
+						"ok": false,
+						"error": "No extension peer on session @@id:A@@. Start the session with dg agent start. If no extension is connected, install it with dg install. Then retry."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		},
+		{
+			"name": "relay-old-extension",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "1.10.99"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "pw --ext requires dg-ai-extension 8.0.0 or newer; update the extension, reload it, and reconnect this session."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "i-1",
+						"operation": "browser",
+						"request": {
+							"operation": "list-folders"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "i-1",
+						"ok": false,
+						"error": "Inbox requires dg extension 1.11.0 or newer; update the extension, reload it, and reconnect this session."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "relay-two-extension-peers",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "open",
+					"socket": "F",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "F",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "F",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "Multiple extension peers make the pw --ext request ambiguous; keep one extension connected to this session."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-request",
+						"requestId": "i-1",
+						"operation": "browser",
+						"request": {
+							"operation": "list-folders"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-inbox-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "i-1",
+						"ok": false,
+						"error": "Multiple extension peers make the inbox request ambiguous; keep one extension connected to this session."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-request",
+						"requestId": "x-1",
+						"phase": "scrape",
+						"slug": "account-summary-1a2b3c4d",
+						"markedUrl": "https://example.test/account#_proto=fixture",
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "x-1",
+						"ok": false,
+						"error": "Multiple extension peers make the prototype request ambiguous; keep one extension connected to this session."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				},
+				{
+					"op": "expectNone",
+					"socket": "F"
+				}
+			]
+		},
+		{
+			"name": "relay-refused-version-burns-id",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "7.99.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "pw --ext requires dg-ai-extension 8.0.0 or newer; update the extension, reload it, and reconnect this session."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "pw --ext requestId was already used on this session; send a new one."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "relay-verb-not-listed",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0",
+						"pwExtVerbs": [
+							"current",
+							"tabs",
+							"new",
+							"select",
+							"close",
+							"snapshot",
+							"click",
+							"fill",
+							"type",
+							"upload"
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "count",
+							"target": "#q"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "pw --ext count needs a newer dg-ai-extension; update the extension, reload it, and reconnect this session."
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-2",
+						"request": {
+							"verb": "tabs"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-2",
+						"request": {
+							"verb": "tabs",
+							"step": "Listing tabs"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		},
+		{
+			"name": "relay-proto-duplicate-same-requester",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-request",
+						"requestId": "x-1",
+						"phase": "scrape",
+						"slug": "account-summary-1a2b3c4d",
+						"markedUrl": "https://example.test/account#_proto=fixture",
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "proto-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "x-1",
+						"phase": "scrape",
+						"slug": "account-summary-1a2b3c4d",
+						"markedUrl": "https://example.test/account#_proto=fixture",
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-request",
+						"requestId": "x-1",
+						"phase": "scrape",
+						"slug": "account-summary-1a2b3c4d",
+						"markedUrl": "https://example.test/account#_proto=fixture",
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "proto-browser-result",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "x-1",
+						"ok": true,
+						"data": {
+							"kind": "verdict",
+							"verdict": {
+								"slug": "account-summary-1a2b3c4d",
+								"action": "approve",
+								"selectedKey": "compact",
+								"ts": 1
+							}
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "x-1",
+						"ok": true,
+						"data": {
+							"kind": "verdict",
+							"verdict": {
+								"slug": "account-summary-1a2b3c4d",
+								"action": "approve",
+								"selectedKey": "compact",
+								"ts": 1
+							}
+						}
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "C"
+				}
+			]
+		},
+		{
+			"name": "relay-proto-duplicate-other-requester",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "D",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-request",
+						"requestId": "x-1",
+						"phase": "scrape",
+						"slug": "account-summary-1a2b3c4d",
+						"markedUrl": "https://example.test/account#_proto=fixture",
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "proto-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "x-1",
+						"phase": "scrape",
+						"slug": "account-summary-1a2b3c4d",
+						"markedUrl": "https://example.test/account#_proto=fixture",
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "D",
+					"frame": {
+						"type": "cli-proto-request",
+						"requestId": "x-1",
+						"phase": "scrape",
+						"slug": "account-summary-1a2b3c4d",
+						"markedUrl": "https://example.test/account#_proto=fixture",
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "D",
+					"frame": {
+						"type": "cli-proto-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "x-1",
+						"ok": false,
+						"error": "duplicate requestId"
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "proto-browser-result",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "x-1",
+						"ok": true,
+						"data": {
+							"kind": "verdict",
+							"verdict": {
+								"slug": "account-summary-1a2b3c4d",
+								"action": "approve",
+								"selectedKey": "compact",
+								"ts": 1
+							}
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-proto-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "x-1",
+						"ok": true,
+						"data": {
+							"kind": "verdict",
+							"verdict": {
+								"slug": "account-summary-1a2b3c4d",
+								"action": "approve",
+								"selectedKey": "compact",
+								"ts": 1
+							}
+						}
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "D"
+				}
+			]
+		},
+		{
+			"name": "relay-used-request-id",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-1",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-result",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "p-1",
+						"ok": true,
+						"data": {
+							"text": "### Page"
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": true,
+						"data": {
+							"text": "### Page"
+						}
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "pw --ext requestId was already used on this session; send a new one."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "relay-cap-requester",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-1",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-2",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-2",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-3",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-3",
+						"ok": false,
+						"error": "pw --ext has too many pending requests; wait for the open requests to finish."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "relay-cap-pending",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C0",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C1",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C2",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C3",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C4",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C5",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C6",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C7",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "C8",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C0",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-0-a",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-0-a",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C0",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-0-b",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-0-b",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C1",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1-a",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-1-a",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C1",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1-b",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-1-b",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C2",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-2-a",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-2-a",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C2",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-2-b",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-2-b",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C3",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-3-a",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-3-a",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C3",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-3-b",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-3-b",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C4",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-4-a",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-4-a",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C4",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-4-b",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-4-b",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C5",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-5-a",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-5-a",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C5",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-5-b",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-5-b",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C6",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-6-a",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-6-a",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C6",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-6-b",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-6-b",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C7",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-7-a",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-7-a",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C7",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-7-b",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-7-b",
+						"request": {
+							"verb": "current",
+							"step": "Reading the page address"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C8",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-late",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C8",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-late",
+						"ok": false,
+						"error": "pw --ext has too many pending requests; wait for the open requests to finish."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "relay-cap-session-ids",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"reducerOnly": true,
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "7.99.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "repeat",
+					"count": 10000,
+					"steps": [
+						{
+							"op": "send",
+							"socket": "C",
+							"frame": {
+								"type": "cli-pw-ext-request",
+								"requestId": "id-@@n@@",
+								"request": {
+									"verb": "current"
+								},
+								"timeoutMs": 60000
+							}
+						}
+					]
+				},
+				{
+					"op": "repeat",
+					"count": 10000,
+					"steps": [
+						{
+							"op": "expect",
+							"socket": "C",
+							"frame": {
+								"type": "cli-pw-ext-result",
+								"sessionId": "@@id:A@@",
+								"requestId": "id-@@n@@",
+								"ok": false,
+								"error": "pw --ext requires dg-ai-extension 8.0.0 or newer; update the extension, reload it, and reconnect this session."
+							}
+						}
+					]
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "one-too-many",
+						"request": {
+							"verb": "current"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "one-too-many",
+						"ok": false,
+						"error": "pw --ext request capacity reached; start a new session."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		}
+	]
+}

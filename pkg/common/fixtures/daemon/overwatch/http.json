@@ -1,0 +1,555 @@
+{
+	"scenarios": [
+		{
+			"name": "http-board-get",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "print-agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "print",
+						"task": "Prepare launch collateral",
+						"stage": "review",
+						"kind": "chat"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "__overwatch__",
+						"protocolVersion": 1,
+						"type": "overwatch-state",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "set",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "GET",
+						"path": "/overwatch",
+						"headers": {
+							"Origin": "@@extension-origin@@"
+						}
+					},
+					"expect": {
+						"status": 200,
+						"json": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						},
+						"nosniff": true
+					}
+				}
+			]
+		},
+		{
+			"name": "http-action-success",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "print-agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-set",
+						"chat": "print",
+						"task": "Prepare launch collateral",
+						"stage": "review",
+						"kind": "chat"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "__overwatch__",
+						"protocolVersion": 1,
+						"type": "overwatch-state",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-overwatch-mutation-result",
+						"operation": "set",
+						"board": {
+							"lanes": [
+								{
+									"chat": "print",
+									"task": "Prepare launch collateral",
+									"stage": "review",
+									"kind": "chat",
+									"publisher": "print-agent",
+									"updatedAt": "@@time@@"
+								}
+							],
+							"merges": []
+						}
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "POST",
+						"path": "/overwatch/action",
+						"headers": {
+							"Origin": "@@extension-origin@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"chat\":\"print\",\"action\":\"reject\",\"note\":\"Revise the copy\"}"
+					},
+					"expect": {
+						"status": 200,
+						"json": {
+							"ok": true
+						},
+						"nosniff": true
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-recv",
+						"block": false
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-recv-result",
+						"outcome": "delivered",
+						"message": {
+							"claimId": "@@claim-id@@",
+							"seq": "@@seq@@",
+							"id": "@@uuid@@",
+							"role": "agent",
+							"from": "overwatch-board",
+							"to": "print-agent",
+							"body": "{\"overwatch\":{\"chat\":\"print\",\"action\":\"reject\",\"note\":\"Revise the copy\"}}",
+							"createdAt": "@@time@@"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "http-action-unknown-lane",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "print-agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "POST",
+						"path": "/overwatch/action",
+						"headers": {
+							"Origin": "@@extension-origin@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"chat\":\"missing\",\"action\":\"approve\"}"
+					},
+					"expect": {
+						"status": 404,
+						"text": "no such overwatch lane",
+						"nosniff": true
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "POST",
+						"path": "/overwatch/action",
+						"headers": {
+							"Origin": "@@extension-origin@@",
+							"Content-Type": "application/json"
+						},
+						"body": "{\"chat\":\"print\",\"action\":\"explode\"}"
+					},
+					"expect": {
+						"status": 400,
+						"text": "overwatch action.action must be \"reply\", \"approve\", or \"reject\"",
+						"nosniff": true
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "DELETE",
+						"path": "/overwatch",
+						"headers": {
+							"Origin": "@@extension-origin@@"
+						}
+					},
+					"expect": {
+						"status": 404,
+						"text": "not found",
+						"nosniff": true
+					}
+				}
+			]
+		},
+		{
+			"name": "http-foreign-host",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "print-agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "GET",
+						"path": "/overwatch",
+						"headers": {
+							"Host": "evil.example",
+							"Origin": "@@extension-origin@@"
+						}
+					},
+					"expect": {
+						"status": 400,
+						"text": "refused: Host header is not the loopback authority"
+					}
+				}
+			]
+		},
+		{
+			"name": "http-foreign-origin",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "print-agent"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "print-agent",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "idle"
+							}
+						]
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "GET",
+						"path": "/overwatch",
+						"headers": {
+							"Origin": "https://evil.example"
+						}
+					},
+					"expect": {
+						"status": 400,
+						"text": "refused: Origin does not match a pinned extension origin",
+						"nosniff": true
+					}
+				},
+				{
+					"op": "http",
+					"request": {
+						"method": "POST",
+						"path": "/overwatch/action",
+						"headers": {
+							"Origin": "chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						},
+						"body": "{\"chat\":\"print\",\"action\":\"approve\"}"
+					},
+					"expect": {
+						"status": 400,
+						"text": "refused: Origin does not match a pinned extension origin",
+						"nosniff": true
+					}
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,238 @@
+{
+	"rows": [
+		{
+			"name": "parse-pairs-comments-blanks",
+			"op": "parse",
+			"text": "# note\n\nA=1\r\n  B = two words \nC=\"quoted\"\nD='single'\nE=\"open\nF==x\n",
+			"expect": {
+				"ok": true,
+				"env": {
+					"A": "1",
+					"B": "two words",
+					"C": "quoted",
+					"D": "single",
+					"E": "\"open",
+					"F": "=x"
+				}
+			}
+		},
+		{
+			"name": "parse-repeated-key",
+			"op": "parse",
+			"text": "A=1\nA=2",
+			"expect": {
+				"ok": true,
+				"env": {
+					"A": "2"
+				}
+			}
+		},
+		{
+			"name": "parse-empty-value",
+			"op": "parse",
+			"text": "A=\nB=''\n",
+			"expect": {
+				"ok": true,
+				"env": {
+					"A": "",
+					"B": ""
+				}
+			}
+		},
+		{
+			"name": "parse-mismatched-quotes",
+			"op": "parse",
+			"text": "A=\"x'\nB='y\"",
+			"expect": {
+				"ok": true,
+				"env": {
+					"A": "\"x'",
+					"B": "'y\""
+				}
+			}
+		},
+		{
+			"name": "parse-single-quote-char",
+			"op": "parse",
+			"text": "A='",
+			"expect": {
+				"ok": true,
+				"env": {
+					"A": "'"
+				}
+			}
+		},
+		{
+			"name": "parse-only-comments",
+			"op": "parse",
+			"text": "# a\n# b\n",
+			"expect": {
+				"ok": true,
+				"env": {}
+			}
+		},
+		{
+			"name": "parse-empty-text",
+			"op": "parse",
+			"text": "",
+			"expect": {
+				"ok": true,
+				"env": {}
+			}
+		},
+		{
+			"name": "parse-crlf-lines",
+			"op": "parse",
+			"text": "A=1\r\nB=2\r\n",
+			"expect": {
+				"ok": true,
+				"env": {
+					"A": "1",
+					"B": "2"
+				}
+			}
+		},
+		{
+			"name": "parse-hash-inside-value",
+			"op": "parse",
+			"text": "A=x#y\n",
+			"expect": {
+				"ok": true,
+				"env": {
+					"A": "x#y"
+				}
+			}
+		},
+		{
+			"name": "parse-indented-comment",
+			"op": "parse",
+			"text": "  # still a comment\nA=1",
+			"expect": {
+				"ok": true,
+				"env": {
+					"A": "1"
+				}
+			}
+		},
+		{
+			"name": "parse-no-equals",
+			"op": "parse",
+			"text": "A=1\nnoequals",
+			"expect": {
+				"ok": false,
+				"error": "env file entry 2 is not KEY=VALUE"
+			}
+		},
+		{
+			"name": "parse-digit-first-key",
+			"op": "parse",
+			"text": "1BAD=x",
+			"expect": {
+				"ok": false,
+				"error": "env file entry 1 is not KEY=VALUE"
+			}
+		},
+		{
+			"name": "parse-empty-key",
+			"op": "parse",
+			"text": "# c\n\n=x",
+			"expect": {
+				"ok": false,
+				"error": "env file entry 1 is not KEY=VALUE"
+			}
+		},
+		{
+			"name": "parse-dash-in-key",
+			"op": "parse",
+			"text": "A=1\nB-C=2",
+			"expect": {
+				"ok": false,
+				"error": "env file entry 2 is not KEY=VALUE"
+			}
+		},
+		{
+			"name": "parse-space-in-key",
+			"op": "parse",
+			"text": "A B=1",
+			"expect": {
+				"ok": false,
+				"error": "env file entry 1 is not KEY=VALUE"
+			}
+		},
+		{
+			"name": "load-private-0600",
+			"op": "load",
+			"text": "TOKEN=abc\nOTHER=\"two words\"\n",
+			"mode": 384,
+			"expect": {
+				"ok": true,
+				"env": {
+					"TOKEN": "abc",
+					"OTHER": "two words"
+				}
+			}
+		},
+		{
+			"name": "load-private-0400",
+			"op": "load",
+			"text": "TOKEN=abc\n",
+			"mode": 256,
+			"expect": {
+				"ok": true,
+				"env": {
+					"TOKEN": "abc"
+				}
+			}
+		},
+		{
+			"name": "load-group-readable-0640",
+			"op": "load",
+			"text": "TOKEN=abc\n",
+			"mode": 416,
+			"expect": {
+				"ok": false,
+				"error": "env file {path} is readable by other users; run chmod 600 on it"
+			}
+		},
+		{
+			"name": "load-world-readable-0644",
+			"op": "load",
+			"text": "TOKEN=abc\n",
+			"mode": 420,
+			"expect": {
+				"ok": false,
+				"error": "env file {path} is readable by other users; run chmod 600 on it"
+			}
+		},
+		{
+			"name": "load-group-writable-0660",
+			"op": "load",
+			"text": "TOKEN=abc\n",
+			"mode": 432,
+			"expect": {
+				"ok": false,
+				"error": "env file {path} is readable by other users; run chmod 600 on it"
+			}
+		},
+		{
+			"name": "load-world-only-0604",
+			"op": "load",
+			"text": "TOKEN=abc\n",
+			"mode": 388,
+			"expect": {
+				"ok": false,
+				"error": "env file {path} is readable by other users; run chmod 600 on it"
+			}
+		},
+		{
+			"name": "load-invalid-private",
+			"op": "load",
+			"text": "A=1\nbroken\n",
+			"mode": 384,
+			"expect": {
+				"ok": false,
+				"error": "env file entry 2 is not KEY=VALUE"
+			}
+		}
+	]
+}

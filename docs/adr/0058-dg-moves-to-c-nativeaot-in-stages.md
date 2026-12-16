@@ -1,6 +1,6 @@
 # dg moves to C# NativeAOT in stages
 
-Status: Accepted (stage 1 implemented; stages 2 and 3 not yet; plan in `.agents/spec/027_dg_cli_lean/plan.md`)
+Status: Accepted (stages 1 and 2 implemented; stage 3 not yet; plan in `.agents/spec/027_dg_cli_lean/plan.md`)
 Date: 2026-11-24
 Topic: Platform
 
@@ -8,6 +8,8 @@ This record builds on [ADR 0055](0055-one-dg-program-with-flat-commands.md) (one
 [ADR 0056](0056-long-running-dg-processes-run-without-the-jit.md) and
 [ADR 0057](0057-every-dg-command-runs-without-the-jit.md) (the JIT is off to cut RSS). The staged port replaces the
 JIT workaround for every command it moves.
+
+Amended by: [ADR 0067](0067-the-phone-listener-runs-native.md) and [ADR 0070](0070-the-daemon-runs-native.md) (stage 2 is done).
 
 ## Context
 
@@ -29,7 +31,8 @@ JIT workaround for every command it moves.
 - Stage 1 is a C# front door. It runs every hook id, `--version`, completion, config, routing and the plugin
   commands natively, and execs the Bun binary (`dg-core`) for every other command. It is on by default; `DG_FRONT=0` or
   `front.enabled = false` opts out, and a missing or failing native binary falls back to the Bun dg.
-- Stage 2 moves the phone listener and the daemon (HttpListener, not Kestrel). Stage 3 moves the command groups by
+- Stage 2 moves the phone listener (ADR 0067) and the daemon (ADR 0070). The daemon runs on its own `SocketHost`, not
+  HttpListener and not Kestrel, because HttpListener answers a bad Host header itself (D5). Stage 3 moves the command groups by
   use and size. At the final switch, the Bun binary becomes a sidecar that downloads on first use.
 - pw local (Playwright), Snowflake, verify capture and demo recording stay in the Bun sidecar until the end.
 - The browser extension stays TypeScript, built and tested with Bun. C# talks to it only through the written relay
@@ -37,7 +40,7 @@ JIT workaround for every command it moves.
 - config.toml (ADR 0054) stays the only user config for both runtimes, with the same validation and error text.
 - The solution has one project per command group plus a shared Dg.Core. Groups register through `AddX()`
   extensions on IServiceCollection, explicitly and without scanning. Reflection is not allowed; source generators
-  only.
+  only. (Replaced by #301: groups register through a static factory such as `DaemonCommands.Create(...)`; see ADR 0070.)
 - RSS, size, download, latency and skill-token budgets are gated on every PR with a ratchet that only goes down,
   unless a PR carries a reviewed `Budget-Increase:` line. Latency and memory-growth budgets are ceilings that fail
   only on an overrun (owner decision R18, 2026-11-25; see "Agent Notes" in

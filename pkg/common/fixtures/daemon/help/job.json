@@ -1,0 +1,2159 @@
+{
+	"cases": [
+		{
+			"name": "job --help",
+			"argv": [
+				"job",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job --help at stdout width 40",
+			"argv": [
+				"job",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job --help at stdout width 120",
+			"argv": [
+				"job",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a\n                              cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job -h",
+			"argv": [
+				"job",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job -h at stdout width 40",
+			"argv": [
+				"job",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job -h at stdout width 120",
+			"argv": [
+				"job",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a\n                              cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job with no verb",
+			"argv": [
+				"job"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job unknown command",
+			"argv": [
+				"job",
+				"zzqqxx"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'zzqqxx'\n\nUsage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job near-miss command",
+			"argv": [
+				"job",
+				"addd"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'addd'\n(Did you mean add?)\n\nUsage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job unknown option",
+			"argv": [
+				"job",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add --help",
+			"argv": [
+				"job",
+				"add",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job add --help at stdout width 40",
+			"argv": [
+				"job",
+				"add",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local\nfile or folder, or a command:\ncontinuous, on a cron schedule, or at an\ninterval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job add --help at stdout width 120",
+			"argv": [
+				"job",
+				"add",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command: continuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job add -h",
+			"argv": [
+				"job",
+				"add",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job add -h at stdout width 40",
+			"argv": [
+				"job",
+				"add",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local\nfile or folder, or a command:\ncontinuous, on a cron schedule, or at an\ninterval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job add -h at stdout width 120",
+			"argv": [
+				"job",
+				"add",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command: continuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job add unknown option",
+			"argv": [
+				"job",
+				"add",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add near-miss help option",
+			"argv": [
+				"job",
+				"add",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add near-miss option",
+			"argv": [
+				"job",
+				"add",
+				"--nam"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--nam'\n(Did you mean --name?)\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --name with no value",
+			"argv": [
+				"job",
+				"add",
+				"--name"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--name <name>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --cwd with no value",
+			"argv": [
+				"job",
+				"add",
+				"--cwd"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--cwd <path>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --schedule with no value",
+			"argv": [
+				"job",
+				"add",
+				"--schedule"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--schedule <cron>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --every with no value",
+			"argv": [
+				"job",
+				"add",
+				"--every"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--every <duration>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --timeout with no value",
+			"argv": [
+				"job",
+				"add",
+				"--timeout"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--timeout <duration>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --notify with no value",
+			"argv": [
+				"job",
+				"add",
+				"--notify"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--notify <identity>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --env-file with no value",
+			"argv": [
+				"job",
+				"add",
+				"--env-file"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--env-file <path>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --env with no value",
+			"argv": [
+				"job",
+				"add",
+				"--env"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--env <NAME>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --stop-timeout with no value",
+			"argv": [
+				"job",
+				"add",
+				"--stop-timeout"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--stop-timeout <duration>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job add option --credential with no value",
+			"argv": [
+				"job",
+				"add",
+				"--credential"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--credential <name[=ENV_NAME]>' argument missing\n\nUsage: dg daemon job add [options] [command...]\n\nadd a job from a repository URL, a local file or folder, or a command:\ncontinuous, on a cron schedule, or at an interval\n\nArguments:\n  command                         the command to run, after a bare --\n\nOptions:\n  --name <name>                   unique name for the job\n  --cwd <path>                    working directory for the command\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression, e.g. \"0 9 * * 1-5\"\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer, e.g. 5m\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --env-file <path>               env file to load\n  --env <NAME>                    environment variable to pass through\n                                  (repeatable)\n  --stop-timeout <duration>       grace period on stop, e.g. 30s\n  --yes                           approve the jobs of a repository without\n                                  asking\n  --credential <name[=ENV_NAME]>  credential the job needs, with an optional\n                                  variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job list --help",
+			"argv": [
+				"job",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job list --help at stdout width 40",
+			"argv": [
+				"job",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job list --help at stdout width 120",
+			"argv": [
+				"job",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job list -h",
+			"argv": [
+				"job",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job list -h at stdout width 40",
+			"argv": [
+				"job",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job list -h at stdout width 120",
+			"argv": [
+				"job",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job list unknown option",
+			"argv": [
+				"job",
+				"list",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job list near-miss help option",
+			"argv": [
+				"job",
+				"list",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job list near-miss option",
+			"argv": [
+				"job",
+				"list",
+				"--jso"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--jso'\n(Did you mean --json?)\n\nUsage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job list excess argument",
+			"argv": [
+				"job",
+				"list",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'list'. Expected 0 arguments but got 1: extra.\n\nUsage: dg daemon job list [options]\n\nshow every job\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job status --help",
+			"argv": [
+				"job",
+				"status",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job status --help at stdout width 40",
+			"argv": [
+				"job",
+				"status",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job status --help at stdout width 120",
+			"argv": [
+				"job",
+				"status",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job status -h",
+			"argv": [
+				"job",
+				"status",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job status -h at stdout width 40",
+			"argv": [
+				"job",
+				"status",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job status -h at stdout width 120",
+			"argv": [
+				"job",
+				"status",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job status unknown option",
+			"argv": [
+				"job",
+				"status",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job status near-miss help option",
+			"argv": [
+				"job",
+				"status",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job status near-miss option",
+			"argv": [
+				"job",
+				"status",
+				"--jso"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--jso'\n(Did you mean --json?)\n\nUsage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job status excess argument",
+			"argv": [
+				"job",
+				"status",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'status'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job status [options] [name]\n\nshow every job, or one by name\n\nOptions:\n  --json      print one JSON line\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job enable --help",
+			"argv": [
+				"job",
+				"enable",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job enable --help at stdout width 40",
+			"argv": [
+				"job",
+				"enable",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon\nstart\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job enable --help at stdout width 120",
+			"argv": [
+				"job",
+				"enable",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job enable -h",
+			"argv": [
+				"job",
+				"enable",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job enable -h at stdout width 40",
+			"argv": [
+				"job",
+				"enable",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon\nstart\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job enable -h at stdout width 120",
+			"argv": [
+				"job",
+				"enable",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job enable unknown option",
+			"argv": [
+				"job",
+				"enable",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job enable near-miss help option",
+			"argv": [
+				"job",
+				"enable",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job enable near-miss option",
+			"argv": [
+				"job",
+				"enable",
+				"x",
+				"--setu"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--setu'\n(Did you mean --setup?)\n\nUsage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job enable missing argument",
+			"argv": [
+				"job",
+				"enable"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job enable excess argument",
+			"argv": [
+				"job",
+				"enable",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'enable'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job enable option --setup with no value",
+			"argv": [
+				"job",
+				"enable",
+				"x",
+				"--setup"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--setup <file>' argument missing\n\nUsage: dg daemon job enable [options] <name>\n\nstart the job now and at each daemon start\n\nOptions:\n  --setup <file>  answers for the credentials: a file path, or - for stdin\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job setup --help",
+			"argv": [
+				"job",
+				"setup",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job setup --help at stdout width 40",
+			"argv": [
+				"job",
+				"setup",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch\nthem again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job setup --help at stdout width 120",
+			"argv": [
+				"job",
+				"setup",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job setup -h",
+			"argv": [
+				"job",
+				"setup",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job setup -h at stdout width 40",
+			"argv": [
+				"job",
+				"setup",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch\nthem again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job setup -h at stdout width 120",
+			"argv": [
+				"job",
+				"setup",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job setup unknown option",
+			"argv": [
+				"job",
+				"setup",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job setup near-miss help option",
+			"argv": [
+				"job",
+				"setup",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job setup near-miss option",
+			"argv": [
+				"job",
+				"setup",
+				"x",
+				"--refres"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--refres'\n(Did you mean --refresh?)\n\nUsage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job setup missing argument",
+			"argv": [
+				"job",
+				"setup"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job setup excess argument",
+			"argv": [
+				"job",
+				"setup",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'setup'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job setup [options] <name>\n\nstore the credentials of a job, or fetch them again\n\nOptions:\n  --refresh       fetch each credential that has a source again\n  --rotate-token  make a new token for the credential prefix of the job\n  -h, --help      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job disable --help",
+			"argv": [
+				"job",
+				"disable",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting at daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job disable --help at stdout width 40",
+			"argv": [
+				"job",
+				"disable",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting\nat daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job disable --help at stdout width 120",
+			"argv": [
+				"job",
+				"disable",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting at daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job disable -h",
+			"argv": [
+				"job",
+				"disable",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting at daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job disable -h at stdout width 40",
+			"argv": [
+				"job",
+				"disable",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting\nat daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job disable -h at stdout width 120",
+			"argv": [
+				"job",
+				"disable",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting at daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job disable unknown option",
+			"argv": [
+				"job",
+				"disable",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting at daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job disable near-miss help option",
+			"argv": [
+				"job",
+				"disable",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting at daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job disable missing argument",
+			"argv": [
+				"job",
+				"disable"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting at daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job disable excess argument",
+			"argv": [
+				"job",
+				"disable",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'disable'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job disable [options] <name>\n\nstop the job and keep it from starting at daemon start\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job start --help",
+			"argv": [
+				"job",
+				"start",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job start --help at stdout width 40",
+			"argv": [
+				"job",
+				"start",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job start --help at stdout width 120",
+			"argv": [
+				"job",
+				"start",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job start -h",
+			"argv": [
+				"job",
+				"start",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job start -h at stdout width 40",
+			"argv": [
+				"job",
+				"start",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job start -h at stdout width 120",
+			"argv": [
+				"job",
+				"start",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job start unknown option",
+			"argv": [
+				"job",
+				"start",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job start near-miss help option",
+			"argv": [
+				"job",
+				"start",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job start missing argument",
+			"argv": [
+				"job",
+				"start"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job start excess argument",
+			"argv": [
+				"job",
+				"start",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'start'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job start [options] <name>\n\nrun the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job stop --help",
+			"argv": [
+				"job",
+				"stop",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job stop --help at stdout width 40",
+			"argv": [
+				"job",
+				"stop",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job stop --help at stdout width 120",
+			"argv": [
+				"job",
+				"stop",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job stop -h",
+			"argv": [
+				"job",
+				"stop",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job stop -h at stdout width 40",
+			"argv": [
+				"job",
+				"stop",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job stop -h at stdout width 120",
+			"argv": [
+				"job",
+				"stop",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job stop unknown option",
+			"argv": [
+				"job",
+				"stop",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job stop near-miss help option",
+			"argv": [
+				"job",
+				"stop",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job stop missing argument",
+			"argv": [
+				"job",
+				"stop"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job stop excess argument",
+			"argv": [
+				"job",
+				"stop",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'stop'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job stop [options] <name>\n\nstop the job now\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job restart --help",
+			"argv": [
+				"job",
+				"restart",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job restart --help at stdout width 40",
+			"argv": [
+				"job",
+				"restart",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job restart --help at stdout width 120",
+			"argv": [
+				"job",
+				"restart",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job restart -h",
+			"argv": [
+				"job",
+				"restart",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job restart -h at stdout width 40",
+			"argv": [
+				"job",
+				"restart",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job restart -h at stdout width 120",
+			"argv": [
+				"job",
+				"restart",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job restart unknown option",
+			"argv": [
+				"job",
+				"restart",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job restart near-miss help option",
+			"argv": [
+				"job",
+				"restart",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job restart missing argument",
+			"argv": [
+				"job",
+				"restart"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job restart excess argument",
+			"argv": [
+				"job",
+				"restart",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'restart'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job restart [options] <name>\n\nstop the job, then start it again\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update --help",
+			"argv": [
+				"job",
+				"update",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job update --help at stdout width 40",
+			"argv": [
+				"job",
+				"update",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an optional variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job update --help at stdout width 120",
+			"argv": [
+				"job",
+				"update",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job update -h",
+			"argv": [
+				"job",
+				"update",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job update -h at stdout width 40",
+			"argv": [
+				"job",
+				"update",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an optional variable name for its value (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job update -h at stdout width 120",
+			"argv": [
+				"job",
+				"update",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job update unknown option",
+			"argv": [
+				"job",
+				"update",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update near-miss help option",
+			"argv": [
+				"job",
+				"update",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update near-miss option",
+			"argv": [
+				"job",
+				"update",
+				"x",
+				"--continuou"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--continuou'\n(Did you mean --continuous?)\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update missing argument",
+			"argv": [
+				"job",
+				"update"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update excess argument",
+			"argv": [
+				"job",
+				"update",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'update'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update option --schedule with no value",
+			"argv": [
+				"job",
+				"update",
+				"x",
+				"--schedule"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--schedule <cron>' argument missing\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update option --every with no value",
+			"argv": [
+				"job",
+				"update",
+				"x",
+				"--every"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--every <duration>' argument missing\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update option --timeout with no value",
+			"argv": [
+				"job",
+				"update",
+				"x",
+				"--timeout"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--timeout <duration>' argument missing\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update option --notify with no value",
+			"argv": [
+				"job",
+				"update",
+				"x",
+				"--notify"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--notify <identity>' argument missing\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job update option --credential with no value",
+			"argv": [
+				"job",
+				"update",
+				"x",
+				"--credential"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--credential <name[=ENV_NAME]>' argument missing\n\nUsage: dg daemon job update [options] <name>\n\nchange the mode or the settings of a job\n\nOptions:\n  --continuous                    keep the job running\n  --schedule <cron>               a cron expression\n  --every <duration>              how often to run it, e.g. 15m\n  --timeout <duration>            stop a run that takes longer\n  --feed                          read one JSON object per item from the output\n  --notify <identity>             agent identity to queue new items to\n  --yes                           approve a repository update without asking\n  --credential <name[=ENV_NAME]>  add a credential the job needs, with an\n                                  optional variable name for its value\n                                  (repeatable)\n  -h, --help                      display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job remove --help",
+			"argv": [
+				"job",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job remove --help at stdout width 40",
+			"argv": [
+				"job",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job remove --help at stdout width 120",
+			"argv": [
+				"job",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job remove -h",
+			"argv": [
+				"job",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job remove -h at stdout width 40",
+			"argv": [
+				"job",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job remove -h at stdout width 120",
+			"argv": [
+				"job",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job remove unknown option",
+			"argv": [
+				"job",
+				"remove",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job remove near-miss help option",
+			"argv": [
+				"job",
+				"remove",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job remove missing argument",
+			"argv": [
+				"job",
+				"remove"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job remove excess argument",
+			"argv": [
+				"job",
+				"remove",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'remove'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job remove [options] <name>\n\nremove a job\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs --help",
+			"argv": [
+				"job",
+				"logs",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job logs --help at stdout width 40",
+			"argv": [
+				"job",
+				"logs",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job logs --help at stdout width 120",
+			"argv": [
+				"job",
+				"logs",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job logs -h",
+			"argv": [
+				"job",
+				"logs",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job logs -h at stdout width 40",
+			"argv": [
+				"job",
+				"logs",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job logs -h at stdout width 120",
+			"argv": [
+				"job",
+				"logs",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job logs unknown option",
+			"argv": [
+				"job",
+				"logs",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs near-miss help option",
+			"argv": [
+				"job",
+				"logs",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs near-miss option",
+			"argv": [
+				"job",
+				"logs",
+				"x",
+				"--line"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--line'\n(Did you mean --lines?)\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs missing argument",
+			"argv": [
+				"job",
+				"logs"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs excess argument",
+			"argv": [
+				"job",
+				"logs",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'logs'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs option --lines with no value",
+			"argv": [
+				"job",
+				"logs",
+				"x",
+				"--lines"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '-n, --lines <n>' argument missing\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs option -n with no value",
+			"argv": [
+				"job",
+				"logs",
+				"x",
+				"-n"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '-n, --lines <n>' argument missing\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job help --help",
+			"argv": [
+				"job",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job help --help at stdout width 40",
+			"argv": [
+				"job",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job help --help at stdout width 120",
+			"argv": [
+				"job",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a\n                              cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job help -h",
+			"argv": [
+				"job",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job help -h at stdout width 40",
+			"argv": [
+				"job",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job help -h at stdout width 120",
+			"argv": [
+				"job",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a\n                              cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job help command for logs",
+			"argv": [
+				"job",
+				"help",
+				"logs"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "version inside job",
+			"argv": [
+				"job",
+				"--version"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--version'\n\nUsage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs empty lines value",
+			"argv": [
+				"job",
+				"logs",
+				"--lines="
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs short help after the flag group",
+			"argv": [
+				"job",
+				"logs",
+				"-fh"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job help flag before the verb",
+			"argv": [
+				"job",
+				"--help",
+				"logs"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or\n                              folder, or a command: continuous, on a cron\n                              schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them\n                              again\n  disable <name>              stop the job and keep it from starting at daemon\n                              start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "job with no verb at stderr width 40",
+			"argv": [
+				"job"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": 40,
+			"stdout": "",
+			"stderr": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job with no verb at stderr width 120",
+			"argv": [
+				"job"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": 120,
+			"stdout": "",
+			"stderr": "Usage: dg daemon job [options] [command]\n\nrun and manage the jobs the daemon runs\n\nOptions:\n  -h, --help                  display help for command\n\nCommands:\n  add [options] [command...]  add a job from a repository URL, a local file or folder, or a command: continuous, on a\n                              cron schedule, or at an interval\n  list [options]              show every job\n  status [options] [name]     show every job, or one by name\n  enable [options] <name>     start the job now and at each daemon start\n  setup [options] <name>      store the credentials of a job, or fetch them again\n  disable <name>              stop the job and keep it from starting at daemon start\n  start <name>                run the job now\n  stop <name>                 stop the job now\n  restart <name>              stop the job, then start it again\n  update [options] <name>     change the mode or the settings of a job\n  remove <name>               remove a job\n  logs [options] <name>       print the last lines of the job log\n  help [command]              display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs unknown option at stderr width 40",
+			"argv": [
+				"job",
+				"logs",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": 40,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "job logs unknown option at stderr width 120",
+			"argv": [
+				"job",
+				"logs",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": 120,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg daemon job logs [options] <name>\n\nprint the last lines of the job log\n\nOptions:\n  -n, --lines <n>  how many lines to print (default: \"40\")\n  -f, --follow     keep printing new lines\n  -h, --help       display help for command\n",
+			"exit": 1
+		}
+	]
+}

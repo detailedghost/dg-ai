@@ -1,0 +1,19 @@
+{
+	"source": "error texts of pkg/dg-daemon/src/crypto/key-resolution.ts, key-file.ts and keychain-backends.ts",
+	"refused": {
+		"recordedSource": "file",
+		"recordedKeyId": "k-1",
+		"message": "key resolution refused: no resolvable candidate matches recorded key_id k-1 (recorded source: file)"
+	},
+	"entryExists": {
+		"source": "keychain",
+		"message": "keychain mint refused: a keychain key-encryption key already exists and this store has no record of it; remove it by hand only if it protects no data"
+	},
+	"keychainRequiresBackend": "DG_KEY_SOURCE=keychain requires a keychain backend",
+	"keychainMintUnreachable": "keychain mint refused: backend reported unreachable while writing the key-encryption key",
+	"keyFileMode": {
+		"mode": "644",
+		"message": "key file <PATH> has mode 644, expected 600 — refusing to read it"
+	},
+	"realKeychainInTest": "refusing to use the real <BACKEND> keychain backend under test; inject a fake backend or set DG_KEY_SOURCE=file"
+}

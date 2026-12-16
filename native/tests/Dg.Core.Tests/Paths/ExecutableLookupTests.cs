@@ -57,6 +57,48 @@ public sealed class ExecutableLookupTests : IDisposable
         Assert.Equal(planted, ExecutableLookup.Which("dg-tool", Env($"{_other}{Path.PathSeparator}{_bin}")));
     }
 
+    [Fact]
+    public void Which_OnlyOtherExecuteBitForTheOwner_IsSkipped()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "effective access needs a non-root unix user");
+        var foreign = Path.Combine(_other, "dg-tool");
+        File.WriteAllText(foreign, "#!/bin/sh\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(foreign, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherExecute);
+        var planted = Plant(_bin, "dg-tool");
+
+        Assert.Null(ExecutableLookup.Which(foreign, Env(null)));
+        Assert.Equal(planted, ExecutableLookup.Which("dg-tool", Env($"{_other}{Path.PathSeparator}{_bin}")));
+    }
+
+    [Theory]
+    [InlineData(0x1A1, false)]
+    [InlineData(0x1ED, true)]
+    [InlineData(0x1C0, true)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Which_ModeBits_DecideResolutionByEffectiveUserExecute(int mode, bool resolves)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "effective access needs a non-root unix user");
+        var planted = Plant(_bin, "dg-tool");
+        File.SetUnixFileMode(planted, (UnixFileMode)mode);
+        var expected = resolves ? planted : null;
+
+        Assert.Equal(expected, ExecutableLookup.Which(planted, Env(null)));
+        Assert.Equal(expected, ExecutableLookup.Which("dg-tool", Env(_bin)));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Which_Mode0000_IsNeverExecutable()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "unix modes");
+        var planted = Plant(_bin, "dg-tool");
+        File.SetUnixFileMode(planted, UnixFileMode.None);
+
+        Assert.Null(ExecutableLookup.Which(planted, Env(null)));
+        Assert.Null(ExecutableLookup.Which("dg-tool", Env(_bin)));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

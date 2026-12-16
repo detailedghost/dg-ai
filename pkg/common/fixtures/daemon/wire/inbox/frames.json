@@ -1,0 +1,220 @@
+{
+	"rows": [
+		{
+			"name": "request",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-request\",\"requestId\":\"req-1\",\"request\":{\"operation\":\"session-status\"}}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1"
+			},
+			"type": "inbox-browser-request"
+		},
+		{
+			"name": "request-extra-member-unchecked",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-request\",\"requestId\":\"req-1\",\"request\":{\"operation\":\"session-status\"},\"extra\":1}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1"
+			},
+			"type": "inbox-browser-request"
+		},
+		{
+			"name": "request-request-id-empty",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-request\",\"requestId\":\"\",\"request\":{\"operation\":\"session-status\"}}",
+			"valid": false,
+			"error": "chat frame.requestId must be a non-empty string",
+			"type": "inbox-browser-request"
+		},
+		{
+			"name": "request-request-id-over-128",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-request\",\"requestId\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\",\"request\":{\"operation\":\"session-status\"}}",
+			"valid": false,
+			"error": "inbox requestId exceeds 128 characters",
+			"type": "inbox-browser-request"
+		},
+		{
+			"name": "request-request-missing",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-request\",\"requestId\":\"req-1\"}",
+			"valid": false,
+			"error": "inbox browser request must be an object",
+			"type": "inbox-browser-request"
+		},
+		{
+			"name": "request-operation-bogus",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-request\",\"requestId\":\"req-1\",\"request\":{\"operation\":\"nope\"}}",
+			"valid": false,
+			"error": "inbox browser request.operation must be one of session-status, list-folders, list-filters, list-messages, create-folder, rename-folder, delete-folder, create-filter, update-filter, delete-filter, reorder-filters, move-messages, mark-read, unlabel-messages",
+			"type": "inbox-browser-request"
+		},
+		{
+			"name": "request-request-id-and-request-bad",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-request\",\"requestId\":\"\",\"request\":null}",
+			"valid": false,
+			"error": "chat frame.requestId must be a non-empty string",
+			"type": "inbox-browser-request",
+			"edge": [
+				"two-errors"
+			]
+		},
+		{
+			"name": "result-ok",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"folders\":[{\"id\":\"f1\",\"name\":\"Inbox\"}]}}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1",
+				"ok": true
+			},
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-error",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"Mail tab not found.\"}",
+			"valid": true,
+			"result": {
+				"requestId": "req-1",
+				"ok": false
+			},
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-request-id-number",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":5,\"ok\":true,\"data\":{\"folders\":[{\"id\":\"f1\",\"name\":\"Inbox\"}]}}",
+			"valid": false,
+			"error": "chat frame.requestId must be a non-empty string",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-ok-string",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":\"true\",\"data\":{\"folders\":[{\"id\":\"f1\",\"name\":\"Inbox\"}]}}",
+			"valid": false,
+			"error": "inbox result.ok must be a boolean",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-ok-with-error",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"folders\":[{\"id\":\"f1\",\"name\":\"Inbox\"}]},\"error\":\"x\"}",
+			"valid": false,
+			"error": "successful inbox result must not contain an error",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-ok-without-data",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true}",
+			"valid": false,
+			"error": "inbox browser response must be an object",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-ok-bad-data",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"folders\":[{\"name\":\"n\"}]}}",
+			"valid": false,
+			"error": "inbox folder.id must be a non-empty string of at most 1024 bytes",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-failed-with-data",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"Mail tab not found.\",\"data\":{}}",
+			"valid": false,
+			"error": "failed inbox result must not contain data",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-failed-without-error",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false}",
+			"valid": false,
+			"error": "inbox result.error must be a non-empty string",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-error-blank",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"　\"}",
+			"valid": false,
+			"error": "inbox result.error must be a non-empty string",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-error-over-2048",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"}",
+			"valid": false,
+			"error": "inbox result.error exceeds 2048 characters",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-unknown-field",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"Mail tab not found.\",\"extra\":1}",
+			"valid": false,
+			"error": "unknown inbox result field",
+			"type": "inbox-browser-result"
+		},
+		{
+			"name": "result-ok-error-and-unknown-field",
+			"exports": [
+				"inbox-format/INBOX_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"inbox-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"folders\":[{\"id\":\"f1\",\"name\":\"Inbox\"}]},\"error\":\"x\",\"extra\":1}",
+			"valid": false,
+			"error": "successful inbox result must not contain an error",
+			"type": "inbox-browser-result",
+			"edge": [
+				"two-errors"
+			]
+		}
+	]
+}

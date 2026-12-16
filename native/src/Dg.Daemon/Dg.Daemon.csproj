@@ -1,0 +1,74 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dg.Daemon.Tests" />
+    <InternalsVisibleTo Include="Dg.Parity.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+  <PropertyGroup>
+    <DaemonSchemaSnapshot>$(MSBuildThisFileDirectory)../../../pkg/common/data/daemon-schema-v16.sql</DaemonSchemaSnapshot>
+    <PwExtVerbsData>$(MSBuildThisFileDirectory)../../../pkg/common/data/pw-ext-verbs.json</PwExtVerbsData>
+    <DaemonCommandTree>$(MSBuildThisFileDirectory)../../../pkg/common/data/daemon-command-tree.json</DaemonCommandTree>
+    <DgCompletionData>$(MSBuildThisFileDirectory)../../../pkg/common/data</DgCompletionData>
+    <DgPagesDist Condition="'$(DgPagesDist)' == ''">$(MSBuildThisFileDirectory)../../../pkg/pages/dist</DgPagesDist>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Dg.Core/Dg.Core.csproj" />
+    <EmbeddedResource Include="$(DaemonSchemaSnapshot)" LogicalName="daemon-schema-v16.sql" />
+    <EmbeddedResource Include="$(PwExtVerbsData)" LogicalName="pw-ext-verbs.json" />
+    <EmbeddedResource Include="$(DaemonCommandTree)" LogicalName="daemon-command-tree.json" />
+    <EmbeddedResource Include="$(DgCompletionData)/dg-completion.bash" LogicalName="completion/dg-completion.bash" />
+    <EmbeddedResource Include="$(DgCompletionData)/dg-completion.zsh" LogicalName="completion/dg-completion.zsh" />
+    <EmbeddedResource Include="$(DgCompletionData)/dg-completion.fish" LogicalName="completion/dg-completion.fish" />
+    <EmbeddedResource Include="$(DgPagesDist)/chat.html" LogicalName="pages/chat.html" />
+    <EmbeddedResource Include="$(DgPagesDist)/board.html" LogicalName="pages/board.html" />
+    <EmbeddedResource Include="$(DgPagesDist)/secret.html" LogicalName="pages/secret.html" />
+    <EmbeddedResource Include="$(DgPagesDist)/chat.js" LogicalName="pages/chat.js" />
+    <EmbeddedResource Include="$(DgPagesDist)/board.js" LogicalName="pages/board.js" />
+    <EmbeddedResource Include="$(DgPagesDist)/secret.js" LogicalName="pages/secret.js" />
+  </ItemGroup>
+  <Target Name="RequireDaemonSchemaSnapshot" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(DaemonSchemaSnapshot)')" Text="pkg/common/data/daemon-schema-v16.sql is missing; run bun scripts/daemon-schema-snapshot.ts" />
+  </Target>
+  <Target Name="RequirePwExtVerbsData" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(PwExtVerbsData)')" Text="pkg/common/data/pw-ext-verbs.json is missing; restore it from git" />
+  </Target>
+  <Target Name="RequireDaemonCommandTree" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(DaemonCommandTree)')" Text="pkg/common/data/daemon-command-tree.json is missing; run bun scripts/daemon-help-fixtures.ts" />
+  </Target>
+  <Target Name="RequireCompletionScripts" BeforeTargets="PrepareForBuild">
+    <Error
+      Condition="!Exists('$(DgCompletionData)/dg-completion.bash') Or !Exists('$(DgCompletionData)/dg-completion.zsh') Or !Exists('$(DgCompletionData)/dg-completion.fish')"
+      Text="pkg/common/data/dg-completion.bash, dg-completion.zsh or dg-completion.fish is missing; run bun scripts/daemon-commands-fixtures.ts"
+    />
+  </Target>
+  <Target Name="CheckPagesDist" BeforeTargets="PrepareForBuild">
+    <Error
+      Condition="!Exists('$(DgPagesDist)/chat.html') Or !Exists('$(DgPagesDist)/board.html') Or !Exists('$(DgPagesDist)/secret.html') Or !Exists('$(DgPagesDist)/chat.js') Or !Exists('$(DgPagesDist)/board.js') Or !Exists('$(DgPagesDist)/secret.js')"
+      Text="pkg/pages/dist is missing. Run bun pkg/pages/build.ts from the repo root."
+    />
+  </Target>
+  <Target Name="WriteDaemonBuild" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <DaemonPackageJson>$(MSBuildThisFileDirectory)../../../pkg/dg-daemon/package.json</DaemonPackageJson>
+      <DaemonPackageText>$([System.IO.File]::ReadAllText($(DaemonPackageJson)))</DaemonPackageText>
+      <DaemonPackageVersion>$([System.Text.RegularExpressions.Regex]::Match($(DaemonPackageText), '&quot;version&quot;:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value)</DaemonPackageVersion>
+      <DaemonBuildFile>$(IntermediateOutputPath)DaemonBuild.g.cs</DaemonBuildFile>
+    </PropertyGroup>
+    <Error Condition="'$(DaemonPackageVersion)' == ''" Text="pkg/dg-daemon/package.json has no version" />
+    <WriteLinesToFile
+      File="$(DaemonBuildFile)"
+      Lines="namespace Dg.Daemon%3B;public static class DaemonBuild { public const string PackageVersion = &quot;$(DaemonPackageVersion)&quot;%3B }"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <Compile Include="$(DaemonBuildFile)" />
+      <FileWrites Include="$(DaemonBuildFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

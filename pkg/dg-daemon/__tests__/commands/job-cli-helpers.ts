@@ -17,12 +17,12 @@ import {
 	bootServe,
 	cleanupDgHome,
 	createCleanupSlot,
-	ENTRY,
+	cliInvocation,
 	freshDgHome,
 	killDaemonByPidFile,
 	ownerTokenHeader,
 	stopServe,
-	subprocessEnv,
+	stampForNativeEnv,
 	waitForDaemonExit,
 	waitForPidFile,
 } from "../utils/daemon-harness";
@@ -172,7 +172,8 @@ export async function runCliWithoutDgHome(
 	args: string[],
 	dgHome: string,
 ): Promise<RunResult> {
-	const env = subprocessEnv(dgHome, 0);
+	const invocation = cliInvocation(dgHome, args);
+	const env = invocation.env;
 	delete env.DG_HOME;
 	for (const key of Object.keys(env)) {
 		if (key.startsWith("XDG_") && key.endsWith("_HOME")) delete env[key];
@@ -181,7 +182,8 @@ export async function runCliWithoutDgHome(
 	delete env.APPDATA;
 	env.HOME = dgHome;
 	env.USERPROFILE = dgHome;
-	const proc = Bun.spawn([process.execPath, ENTRY, ...args], {
+	stampForNativeEnv(env);
+	const proc = Bun.spawn(invocation.argv, {
 		env,
 		stdout: "pipe",
 		stderr: "pipe",
@@ -200,10 +202,10 @@ export type FakeDaemon = {
 	stop: () => void;
 };
 
-/** A daemon stand-in that answers health, then each route through `answer`. */
+/** A daemon stand-in that answers health, then each route through `answer`, which may read the request body. */
 export function startFakeDaemon(
 	dgHome: string,
-	answer: (method: string, path: string) => Response,
+	answer: (method: string, path: string, request: Request) => Response | Promise<Response>,
 ): FakeDaemon {
 	const paths = pathsOf(dgHome);
 	const instanceId = crypto.randomUUID();
@@ -215,7 +217,7 @@ export function startFakeDaemon(
 			const path = new URL(req.url).pathname;
 			if (path === CHAT_HEALTH_PATH) return Response.json({ instanceId });
 			requests.push(`${req.method} ${path}`);
-			return answer(req.method, path);
+			return answer(req.method, path, req);
 		},
 	});
 	const handle: DaemonHandle = {

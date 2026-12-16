@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { freshTempDir } from "../utils/daemon-harness";
+import { type CliBox, cliSandbox, readConfig, readRegistry } from "./job-cli-sandbox";
 import {
-	addFixture,
 	changeBlock,
 	fileUrl,
 	jobDeclaration,
@@ -10,25 +10,27 @@ import {
 	makeRepo,
 	makeScript,
 	QUICK_SCRIPT,
-	readConfig,
-	readRegistry,
+	type Repo,
 	RUN_SCRIPT,
-	runJob,
-	type Sandbox,
-	sandbox,
-	withBun,
 } from "./job-source-kit";
 
-const box = sandbox(["tool", "sh"]);
-let sb: Sandbox;
+setDefaultTimeout(30_000);
+
+const box = cliSandbox(["tool", "sh"]);
+let sb: CliBox;
 afterEach(() => box.cleanup());
 
 const FILES = { "bin/run": RUN_SCRIPT, "bin/quick": QUICK_SCRIPT };
 const VALUE = "tok-alpha-91f3c2d8";
 const CMD = [process.execPath, "-e", "1"];
 
-const add = (args: string[]) => runJob(["add", ...args], withBun(sb));
-const update = (args: string[]) => runJob(["update", ...args], withBun(sb));
+const add = (args: string[]) => sb.run(["add", ...args]);
+const update = (args: string[]) => sb.run(["update", ...args]);
+
+async function addRepo(repo: Repo): Promise<void> {
+	const result = await sb.run(["add", fileUrl(repo), "--name", "tools", "--yes"]);
+	if (result.code !== 0) throw new Error(`add failed: ${result.stderr}`);
+}
 
 const refused = async (args: string[], ...texts: string[]) => {
 	const result = await add(args);
@@ -246,10 +248,7 @@ describe("job add of a source with --credential <name>=<NAME>", () => {
 		sb = box.create();
 		const repo = makeRepo({ dg: jobDeclaration("bot"), files: FILES });
 
-		const result = await runJob(
-			["add", fileUrl(repo), "--name", "tools", "--yes", "--credential", "k=NAME"],
-			sb.deps(),
-		);
+		const result = await add([fileUrl(repo), "--name", "tools", "--yes", "--credential", "k=NAME"]);
 
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain('job add: the repository declares this in its "dg" block');
@@ -268,7 +267,7 @@ describe("a dg block with env on a credential", () => {
 		sb = box.create();
 		const repo = makeRepo({ dg: withBlock(), files: FILES });
 
-		const result = await runJob(["add", fileUrl(repo), "--name", "tools", "--yes"], sb.deps());
+		const result = await add([fileUrl(repo), "--name", "tools", "--yes"]);
 
 		expect(result.code).toBe(0);
 		expect(readConfig(sb).jobs.bot).toMatchObject({
@@ -359,7 +358,7 @@ describe("job update and credentialEnv", () => {
 
 	it("exits 1 with the repository text for a repository job", async () => {
 		sb = box.create();
-		await addFixture(sb, makeRepo({ dg: jobDeclaration("bot"), files: FILES }));
+		await addRepo(makeRepo({ dg: jobDeclaration("bot"), files: FILES }));
 
 		const result = await update(["bot", "--credential", "k=NAME"]);
 
@@ -381,7 +380,7 @@ describe("job update and credentialEnv", () => {
 	it("prints replaced <job>.credentialEnv when a block update changes the binding", async () => {
 		sb = box.create();
 		const repo = makeRepo({ dg: withBlock(), files: FILES });
-		await addFixture(sb, repo);
+		await addRepo(repo);
 		changeBlock(repo, withBlock({ "api-key": { env: "OTHER_KEY" } }));
 
 		const result = await update(["bot", "--yes"]);
@@ -394,7 +393,7 @@ describe("job update and credentialEnv", () => {
 	it("drops credentialEnv when the block no longer binds the credential", async () => {
 		sb = box.create();
 		const repo = makeRepo({ dg: withBlock(), files: FILES });
-		await addFixture(sb, repo);
+		await addRepo(repo);
 		changeBlock(repo, withBlock({ "api-key": { prompt: "Key" } }));
 
 		const result = await update(["bot", "--yes"]);
@@ -412,7 +411,7 @@ describe("a hand edit of the jobs table", () => {
 		config.jobs.poll.credentialEnv = { LD_PRELOAD: "k" };
 		writeFileSync(sb.paths.daemonConfigPath, JSON.stringify(config));
 
-		const result = await runJob(["list"], withBun(sb));
+		const result = await sb.run(["list"]);
 
 		expect(result.stdout + result.stderr).toContain("LD_PRELOAD");
 	});

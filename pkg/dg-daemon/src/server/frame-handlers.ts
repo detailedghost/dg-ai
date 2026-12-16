@@ -885,7 +885,7 @@ async function handleCliFrame(
 	}
 }
 
-function isConnectHandshake(value: unknown): value is ConnectHandshake {
+export function isConnectHandshake(value: unknown): value is ConnectHandshake {
 	if (typeof value !== "object" || value === null) return false;
 	const record = value as Record<string, unknown>;
 	return (

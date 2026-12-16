@@ -1,0 +1,480 @@
+{
+	"rows": [
+		{
+			"name": "browser-request",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000}",
+			"valid": true
+		},
+		{
+			"name": "browser-request-with-step-and-sites",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"reload\",\"step\":\"Reloading the page\",\"phiSites\":[\"https://a.org\"]},\"timeoutMs\":30000}",
+			"valid": true
+		},
+		{
+			"name": "browser-request-with-token",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"token\":\"tok-relay-req-77\"}",
+			"valid": false,
+			"error": "chat frame.token must not be present on outbound \"pw-ext-browser-request\" frames",
+			"secrets": [
+				"tok-relay-req-77"
+			]
+		},
+		{
+			"name": "browser-request-timeout-zero",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":0}",
+			"valid": false,
+			"error": "chat frame.timeoutMs must be an integer between 1 and 300000"
+		},
+		{
+			"name": "browser-request-timeout-missing",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"}}",
+			"valid": false,
+			"error": "chat frame.timeoutMs must be an integer between 1 and 300000"
+		},
+		{
+			"name": "browser-request-unknown-field",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"extra\":1}",
+			"valid": false,
+			"error": "chat frame has unknown field \"extra\""
+		},
+		{
+			"name": "browser-request-bad-verb",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"bogus\"},\"timeoutMs\":30000}",
+			"valid": false,
+			"error": "pw-ext request.verb is not a supported verb"
+		},
+		{
+			"name": "browser-request-inner-unknown",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"fill\",\"target\":\"#a\",\"value\":\"relay-fill-secret-2\",\"zzz\":1},\"timeoutMs\":30000}",
+			"valid": false,
+			"error": "pw-ext request has unknown field \"zzz\"",
+			"secrets": [
+				"relay-fill-secret-2"
+			]
+		},
+		{
+			"name": "browser-request-session-missing",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000}",
+			"valid": false,
+			"error": "chat frame.sessionId must be a non-empty string"
+		},
+		{
+			"name": "browser-cancel",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-cancel\",\"requestId\":\"req-1\"}",
+			"valid": true
+		},
+		{
+			"name": "browser-cancel-unknown-field",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-cancel\",\"requestId\":\"req-1\",\"reason\":\"x\"}",
+			"valid": false,
+			"error": "chat frame has unknown field \"reason\""
+		},
+		{
+			"name": "browser-cancel-request-id-long",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-cancel\",\"requestId\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\"}",
+			"valid": false,
+			"error": "chat frame.requestId exceeds 128 characters"
+		},
+		{
+			"name": "browser-result-ok",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"page text\"}}",
+			"valid": true
+		},
+		{
+			"name": "browser-result-error",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"no tab\"}",
+			"valid": true
+		},
+		{
+			"name": "browser-result-image-and-tools",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"shot\",\"image\":\"data:image/png;base64,iVBORw0KGgo=\",\"tools\":[{\"name\":\"search\",\"description\":\"Search the page\",\"title\":\"Search\",\"inputSchema\":\"{}\"}]}}",
+			"valid": true
+		},
+		{
+			"name": "browser-result-ok-without-data",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true}",
+			"valid": false,
+			"error": "pw-ext response must be an object"
+		},
+		{
+			"name": "browser-result-ok-with-error",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"page text\"},\"error\":\"x\"}",
+			"valid": false,
+			"error": "successful chat frame must not contain an error",
+			"secrets": [
+				"page text"
+			]
+		},
+		{
+			"name": "browser-result-failed-with-data",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"no tab\",\"data\":{\"text\":\"failed-data-secret-3\"}}",
+			"valid": false,
+			"error": "failed chat frame must not contain data",
+			"secrets": [
+				"failed-data-secret-3"
+			]
+		},
+		{
+			"name": "browser-result-error-empty",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\" \"}",
+			"valid": false,
+			"error": "chat frame.error must be a non-empty string"
+		},
+		{
+			"name": "browser-result-error-too-long",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"}",
+			"valid": false,
+			"error": "chat frame.error exceeds 2048 characters"
+		},
+		{
+			"name": "browser-result-ok-not-boolean",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":\"true\",\"data\":{\"text\":\"page text\"}}",
+			"valid": false,
+			"error": "chat frame.ok must be a boolean",
+			"secrets": [
+				"page text"
+			]
+		},
+		{
+			"name": "browser-result-token-missing",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"page text\"}}",
+			"valid": false,
+			"error": "chat frame.token must be a non-empty string",
+			"secrets": [
+				"page text"
+			]
+		},
+		{
+			"name": "browser-result-unknown-field",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"no tab\",\"extra\":1}",
+			"valid": false,
+			"error": "chat frame has unknown field \"extra\""
+		},
+		{
+			"name": "browser-result-data-unknown-field",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"data-secret-6612\",\"html\":\"<p>\"}}",
+			"valid": false,
+			"error": "pw-ext response has unknown field \"html\"",
+			"secrets": [
+				"data-secret-6612"
+			]
+		},
+		{
+			"name": "browser-result-image-not-data-url",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"img-secret-0045\",\"image\":\"https://x/y.png\"}}",
+			"valid": false,
+			"error": "pw-ext response.image must be a base64 JPEG or PNG data URL",
+			"secrets": [
+				"img-secret-0045"
+			]
+		},
+		{
+			"name": "browser-result-image-gif",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"img-secret-0046\",\"image\":\"data:image/gif;base64,R0lGOD==\"}}",
+			"valid": false,
+			"error": "pw-ext response.image must be a base64 JPEG or PNG data URL",
+			"secrets": [
+				"img-secret-0046"
+			]
+		},
+		{
+			"name": "browser-result-tool-unknown-key",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"tool-secret-1101\",\"tools\":[{\"name\":\"a\",\"description\":\"d\",\"extra\":1}]}}",
+			"valid": false,
+			"error": "pw-ext response.tools[0] has unknown field \"extra\"",
+			"secrets": [
+				"tool-secret-1101"
+			]
+		},
+		{
+			"name": "browser-result-text-lone-surrogate",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"text-secret-\\ud800\"}}",
+			"valid": false,
+			"error": "pw-ext response.text must be string",
+			"secrets": [
+				"text-secret-"
+			],
+			"edge": [
+				"lone-surrogate-three-bytes"
+			]
+		},
+		{
+			"name": "browser-result-text-u-0085",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtResponse"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":true,\"data\":{\"text\":\"\"}}",
+			"valid": true,
+			"edge": [
+				"u-0085"
+			]
+		},
+		{
+			"name": "browser-result-error-feff",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-result\",\"token\":\"t-1\",\"requestId\":\"req-1\",\"ok\":false,\"error\":\"﻿\"}",
+			"valid": false,
+			"error": "chat frame.error must be a non-empty string",
+			"edge": [
+				"u-feff"
+			]
+		},
+		{
+			"name": "browser-request-timeout-1-point-0",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":1.0}",
+			"valid": true,
+			"edge": [
+				"number-1-point-0"
+			]
+		},
+		{
+			"name": "browser-request-timeout-1e400",
+			"validator": "chat-frame",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE"
+			],
+			"input": "{\"sessionId\":\"s-1\",\"protocolVersion\":1,\"type\":\"pw-ext-browser-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":1e400}",
+			"valid": false,
+			"error": "chat frame.timeoutMs must be an integer between 1 and 300000",
+			"edge": [
+				"number-1e400"
+			]
+		},
+		{
+			"name": "cli-request",
+			"validator": "cli-request:pw-ext",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtCliRequest"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "cli-request-fill-secret",
+			"validator": "cli-request:pw-ext",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtCliRequest"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"fill\",\"target\":\"#pw\",\"value\":\"cli-secret-5500\",\"secret\":true},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": true
+		},
+		{
+			"name": "cli-request-fill-bad-secret-flag",
+			"validator": "cli-request:pw-ext",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtCliRequest"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"fill\",\"target\":\"#pw\",\"value\":\"cli-secret-5501\",\"secret\":1},\"timeoutMs\":30000,\"protocolVersion\":1}",
+			"valid": false,
+			"error": "pw-ext request.secret must be true when set",
+			"secrets": [
+				"cli-secret-5501"
+			]
+		},
+		{
+			"name": "cli-request-session-id-field",
+			"validator": "cli-request:pw-ext",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtCliRequest"
+			],
+			"input": "{\"type\":\"cli-pw-ext-request\",\"requestId\":\"req-1\",\"request\":{\"verb\":\"snapshot\"},\"timeoutMs\":30000,\"protocolVersion\":1,\"sessionId\":\"s-1\"}",
+			"valid": false,
+			"error": "pw-ext CLI request has unknown field \"sessionId\""
+		},
+		{
+			"name": "cli-cancel",
+			"validator": "cli-cancel:pw-ext",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtCliCancel"
+			],
+			"input": "{\"type\":\"cli-pw-ext-cancel\",\"requestId\":\"req-1\"}",
+			"valid": true
+		},
+		{
+			"name": "cli-cancel-timeout-field",
+			"validator": "cli-cancel:pw-ext",
+			"exports": [
+				"relay-features/PW_EXT_RELAY",
+				"pw-ext-format/PW_EXT_WIRE",
+				"pw-ext-format/validatePwExtCliCancel"
+			],
+			"input": "{\"type\":\"cli-pw-ext-cancel\",\"requestId\":\"req-1\",\"timeoutMs\":1}",
+			"valid": false,
+			"error": "pw-ext CLI cancel has unknown field \"timeoutMs\""
+		}
+	]
+}

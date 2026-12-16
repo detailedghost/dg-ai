@@ -1,16 +1,20 @@
 import "../build-pages-shim";
 import { randomUUID } from "node:crypto";
 import {
+	appendFileSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	readlinkSync,
+	realpathSync,
 	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
 	ASSET_FILENAME_HEADER,
 	CHAT_PROTOCOL_VERSION,
@@ -24,12 +28,14 @@ import {
 	validateDaemonHandle,
 	validateSessionBootstrap,
 } from "@dg/common";
+import { CURRENT_SCHEMA_VERSION } from "@dg/common/daemon-db";
 import {
 	readAssetSourceFile,
 	readOwnerToken,
 	resolveDgPaths,
 } from "@dg/common/node";
 import type { Subprocess } from "bun";
+import { DG_DAEMON_PACKAGE_VERSION } from "../../src/server/status";
 import { trackChild } from "./child-registry";
 
 export { killTrackedChildren, settleChildren, trackChild } from "./child-registry";
@@ -38,8 +44,8 @@ export { ChatStore } from "../../src/store";
 
 export const ENTRY = join(import.meta.dir, "../../src/index.ts");
 
-const PORT_SEARCH_BASE = 47500;
-const PORT_SEARCH_SPAN = 16_896;
+const PORT_SEARCH_BASE = 20_480;
+const PORT_SEARCH_SPAN = 12_288;
 const PORT_BUCKETS = 512;
 const PORT_BUCKET_STRIDE = PORT_SEARCH_SPAN / PORT_BUCKETS;
 
@@ -149,6 +155,20 @@ export function subprocessEnv(
 
 const dgHomeByPort = new Map<number, string>();
 
+/** The native dg that stands in for the Bun daemon entry, or undefined for the Bun daemon. */
+export function nativeTestBin(): string | undefined {
+	const bin = process.env.DG_DAEMON_TEST_BIN;
+	return bin === undefined || bin === "" ? undefined : bin;
+}
+
+function daemonCommand(args: string[]): string[] {
+	const bin = nativeTestBin();
+	if (bin === undefined) return [process.execPath, ENTRY, ...args];
+	const log = process.env.DG_DAEMON_TEST_BIN_LOG;
+	if (log !== undefined && log !== "") appendFileSync(log, `${args.join(" ")}\n`);
+	return [bin, "daemon", ...args];
+}
+
 export function spawnServe(
 	dgHome: string,
 	port: number,
@@ -156,7 +176,7 @@ export function spawnServe(
 ) {
 	dgHomeByPort.set(port, dgHome);
 	return trackChild(
-		Bun.spawn([process.execPath, ENTRY, "serve"], {
+		Bun.spawn(daemonCommand(["serve"]), {
 			env: subprocessEnv(dgHome, port, extraEnv),
 			stdout: "pipe",
 			stderr: "pipe",
@@ -216,11 +236,26 @@ export function createCleanupSlot(): CleanupSlot {
 
 export type StartResult = { stdout: string; stderr: string; exitCode: number };
 
+/** Writes the prestart stamp that a native install home holds after its first start, so stamped verbs run natively. */
+function stampForNativeBin(dgHome: string): void {
+	stampForNativeEnv({ DG_HOME: dgHome });
+}
+
+/** Stamps the home that the given env resolves to; a no-op for the Bun daemon. */
+export function stampForNativeEnv(env: Record<string, string>): void {
+	if (nativeTestBin() === undefined) return;
+	const stamp = join(resolveDgPaths({ env, homeDir: env.HOME }).daemonDir, "native-prestart.json");
+	if (existsSync(stamp)) return;
+	mkdirSync(dirname(stamp), { recursive: true });
+	writeFileSync(stamp, JSON.stringify({ version: DG_DAEMON_PACKAGE_VERSION, schema: CURRENT_SCHEMA_VERSION }));
+}
+
 export async function runDaemonCommand(
 	dgHome: string,
 	...args: string[]
 ): Promise<StartResult> {
-	const proc = trackChild(Bun.spawn([process.execPath, ENTRY, ...args], {
+	stampForNativeBin(dgHome);
+	const proc = trackChild(Bun.spawn(daemonCommand(args), {
 		env: subprocessEnv(dgHome, 0),
 		stdout: "pipe",
 		stderr: "pipe",
@@ -233,11 +268,22 @@ export async function runDaemonCommand(
 	return { stdout, stderr, exitCode };
 }
 
+/** The spawn argv and env of one CLI call; the native bin gets a stamped home and the daemon prefix. */
+export function cliInvocation(
+	dgHome: string,
+	args: string[],
+	port = 0,
+	extraEnv: Record<string, string> = {},
+): { argv: string[]; env: Record<string, string> } {
+	stampForNativeBin(dgHome);
+	return { argv: daemonCommand(args), env: subprocessEnv(dgHome, port, extraEnv) };
+}
+
 export async function runStatus(
 	dgHome: string,
 	extraEnv: Record<string, string> = {},
 ): Promise<StartResult> {
-	const proc = trackChild(Bun.spawn([process.execPath, ENTRY, "status"], {
+	const proc = trackChild(Bun.spawn(daemonCommand(["status"]), {
 		env: subprocessEnv(dgHome, 0, extraEnv),
 		stdout: "pipe",
 		stderr: "pipe",
@@ -250,6 +296,23 @@ export async function runStatus(
 	return { stdout, stderr, exitCode };
 }
 
+const PID_FILE_WAIT_MS = 2000;
+
+/** Fails a native boot whose pid file names a process that is not the native dg; Linux only. */
+async function assertNativeDaemon(port: number): Promise<void> {
+	const bin = nativeTestBin();
+	const dgHome = dgHomeByPort.get(port);
+	if (bin === undefined || dgHome === undefined || process.platform !== "linux") return;
+	const handle = await waitForPidFile(dgHome, PID_FILE_WAIT_MS);
+	const actual = readlinkSync(`/proc/${handle.pid}/exe`);
+	const expected = realpathSync(bin);
+	if (actual !== expected) {
+		throw new Error(
+			`DG_DAEMON_TEST_BIN is set, but /proc/${handle.pid}/exe is ${actual} and not ${expected}`,
+		);
+	}
+}
+
 export async function waitForHealth(
 	port: number,
 	timeoutMs = 3000,
@@ -257,14 +320,19 @@ export async function waitForHealth(
 	const deadline = Date.now() + timeoutMs;
 	let lastError: unknown;
 	while (Date.now() < deadline) {
+		let healthy = false;
 		try {
 			const resp = await fetch(`http://127.0.0.1:${port}/healthz`, {
 				headers: { Host: `127.0.0.1:${port}` },
 			});
-			if (resp.ok) return;
-			lastError = new Error(`/healthz responded ${resp.status}`);
+			healthy = resp.ok;
+			if (!healthy) lastError = new Error(`/healthz responded ${resp.status}`);
 		} catch (err) {
 			lastError = err;
+		}
+		if (healthy) {
+			await assertNativeDaemon(port);
+			return;
 		}
 		await new Promise((r) => setTimeout(r, 100));
 	}
@@ -327,11 +395,7 @@ function pidAlive(pid: number): boolean {
 	}
 }
 
-/**
- * SIGTERM starts shutdown, which still holds the sqlite lock until the process
- * exits. A replacement daemon's open can block for the 5s busy timeout, longer
- * than the default health wait, so callers that restart must wait for exit.
- */
+/** Waits for the daemon to exit so a replacement can open the sqlite store. */
 export async function waitForDaemonExit(
 	dgHome: string,
 	timeoutMs = 5000,

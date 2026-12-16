@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { appendFileSync, truncateSync, writeFileSync } from "node:fs";
 import { runJobLogs } from "../../src/commands/job-logs";
-import { freshTempDir, ENTRY, subprocessEnv } from "../utils/daemon-harness";
+import { cliInvocation, freshTempDir } from "../utils/daemon-harness";
 import {
 	homeTracker,
 	lines,
@@ -32,10 +32,8 @@ function seededHome() {
 }
 
 function follow(dgHome: string, extra: string[] = []) {
-	const proc = Bun.spawn(
-		[process.execPath, ENTRY, "job", "logs", "x", "-f", ...extra],
-		{ env: subprocessEnv(dgHome, 0), stdout: "pipe", stderr: "pipe" },
-	);
+	const { argv, env } = cliInvocation(dgHome, ["job", "logs", "x", "-f", ...extra], 0);
+	const proc = Bun.spawn(argv, { env, stdout: "pipe", stderr: "pipe" });
 	children.push(proc);
 	const seen = { out: "", err: "" };
 	const pump = async (stream: ReadableStream<Uint8Array>, key: "out" | "err") => {
