@@ -13,6 +13,7 @@ const READY_TIMEOUT_MS = 30_000;
 const STOP_TIMEOUT_MS = 15_000;
 const VERB_TIMEOUT_MS = 60_000;
 const POLL_MS = 100;
+const FOREGROUND_MS = 20_000;
 const IMAGES: Record<Runtime, string> = { native: "dg", bun: "dg-core" };
 const SCRUBBED = ["DG_", "CLAUDE", "CODEX_", "GROK_", "XDG_"];
 
@@ -138,6 +139,21 @@ function startReport(root: string, child: ChildProcess | undefined, output: Buff
 	return report;
 }
 
+/** Runs dg daemon serve in the foreground for a short time and reports how it ended and what it printed. */
+async function foregroundReport(bin: string, env: Record<string, string>, cwd: string): Promise<string> {
+	const output: Buffer[] = [];
+	const child = spawn(bin, ["daemon", "serve"], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+	child.stdout?.on("data", (chunk: Buffer) => output.push(chunk));
+	child.stderr?.on("data", (chunk: Buffer) => output.push(chunk));
+	const code = await Promise.race([exited(child), sleep(FOREGROUND_MS).then(() => "running" as const)]);
+	if (code === "running") {
+		child.kill();
+		await exited(child);
+	}
+	const text = Buffer.concat(output).toString("utf8").slice(-2000).replaceAll("\n", " | ");
+	return `dg daemon serve in the foreground: ${code === "running" ? `still running after ${FOREGROUND_MS / 1000} s` : `exit ${code}`}, output: ${text}`;
+}
+
 function exited(child: ChildProcess): Promise<number | null> {
 	if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(child.exitCode);
 	return new Promise((done) => child.once("exit", (code) => done(code)));
@@ -158,7 +174,8 @@ async function smoke(bin: string, version: string, runtime: Runtime, root: strin
 		if (windows) {
 			detached = true;
 			const started = dg(bin, ["daemon", "start"], env, work);
-			if (started.code !== 0) return [`dg daemon start gave exit ${started.code}: ${started.stderr}`, ...startReport(root, undefined, [])];
+			if (started.code !== 0)
+				return [`dg daemon start gave exit ${started.code}: ${started.stderr}`, ...startReport(root, undefined, []), await foregroundReport(bin, env, work)];
 		} else {
 			child = spawn(bin, ["daemon", "serve"], { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
 			child.stdout?.on("data", (chunk: Buffer) => output.push(chunk));
