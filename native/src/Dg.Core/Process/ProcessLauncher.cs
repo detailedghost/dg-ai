@@ -205,7 +205,11 @@ public static partial class ProcessLauncher
         catch (IOException) { }
         finally
         {
-            writer.Close();
+            try
+            {
+                writer.Close();
+            }
+            catch (IOException) { }
         }
     }
 

@@ -28,6 +28,22 @@ public sealed class ProcessLauncherCaptureTests
     }
 
     [Fact]
+    public void Capture_ChildThatExitsWithoutReadingItsStdin_ReturnsItsStatusAndStderr()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "needs a POSIX shell");
+        var unread = new string('x', 1 << 20);
+
+        var result = ProcessLauncher.Capture(
+            new ProcessStart("sh", ["-c", "printf oops >&2; exit 3"]) { Stdin = StdinMode.Text, StdinText = unread },
+            Generous
+        );
+
+        Assert.Equal(3, result.Status);
+        Assert.False(result.TimedOut);
+        Assert.Equal("oops", Text(result.Stderr));
+    }
+
+    [Fact]
     public void Capture_StdoutPastItsCap_KillsTheGroupKeepsTheCapAndIsNotATimeout()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "needs a POSIX shell");

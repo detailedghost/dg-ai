@@ -233,42 +233,42 @@ Install a pinned, checksummed age 1.4.0 in CI so the real-age tests gate. Reuse 
 Give C# the identity read and the DEK unwrap, with the argument contract of `age.ts`, `identity.ts` and `dek.ts`. C# makes no key and wraps nothing. A real-age round trip proves the contract with a key made at test time.
 
 #### Engineering
-- [ ] `AgeRunner` resolves `age` from `DG_AGE_DIR` (absolute folder, regular file), else through `ExecutableLookup.Which` on PATH; it never starts a bare program name
-- [ ] `AgeRunner` runs through `ProcessLauncher.Capture` with a 30 s limit; a positive finite `DG_AGE_TIMEOUT_MS` overrides the limit
-- [ ] `AgeRunner` is behind an `IAgeRunner` seam; tests inject a fake
-- [ ] `AgeIdentityReader` reads in this order: the `DG_AGE_IDENTITY` file, the keychain, `<state>/identity.agekey`
-- [ ] Keychain: service `dg-server`, account `KeychainAccounts.For(stateDir, home)` plus `:age-identity`, through `GuardedBackend`; Windows uses `DpapiBackend` at `<state>/identity.dpapi`; the stored value is base64 of the UTF-8 identity line
-- [ ] The keychain backend is built only when `DG_AGE_IDENTITY` is unset, so a test never reaches the real keychain
-- [ ] An identity file with a mode other than 0600 is refused on POSIX; an `AGE-PLUGIN-` line and a line that is not post-quantum are refused
-- [ ] With `<state>/identity.in-keychain` present and the keychain unreachable, the read fails and does not fall back to the file
-- [ ] The post-quantum identity check is a hand scanner with the meaning of `^AGE-SECRET-KEY-PQ-1[02-9AC-HJ-NP-Z]{20,}$`
-- [ ] `DekUnwrap` writes `core_meta.dek_wrapped` to a 0600 file in a new 0700 temp folder, runs `age -d -i - <file>` with the identity and `\n` on stdin, and removes the folder in a finally block
-- [ ] `DekUnwrap` accepts exactly 32 bytes of stdout; the identity is a `Secret`; the DEK and the capture buffer are cleared with `CryptographicOperations.ZeroMemory`
-- [ ] `DekUnwrap.KeyId(dek)` is the first 16 hex characters of HMAC-SHA256 with the key `dg-dek-id-v1`, as `dekId` in `dek.ts`
-- [ ] Error texts equal the TypeScript texts for: a relative `DG_AGE_DIR`, a missing file in `DG_AGE_DIR`, a program that cannot start, a timeout, a non-zero exit (first stderr line), a wrong key length and each identity refusal
-- [ ] `scripts/dgdb-fixtures.ts` adds `identity.json`: the error texts and the account names for sample state folders; it holds no identity-shaped literal (tests build the lines from a prefix and a filler)
-- [ ] `scripts/dgdb-parity-home.ts` makes a home with a real age: `age-keygen -pq`, an identity file and `ensureDek`
-- [ ] Spec 027 and 032 rules hold: sealed records, no reflection, no `System.Text.RegularExpressions` in Dg.Daemon, zero IL and trim warnings
+- [x] `AgeRunner` resolves `age` from `DG_AGE_DIR` (absolute folder, regular file), else through `ExecutableLookup.Which` on PATH; it never starts a bare program name
+- [x] `AgeRunner` runs through `ProcessLauncher.Capture` with a 30 s limit; a positive finite `DG_AGE_TIMEOUT_MS` overrides the limit
+- [x] `AgeRunner` is behind an `IAgeRunner` seam; tests inject a fake
+- [x] `AgeIdentityReader` reads in this order: the `DG_AGE_IDENTITY` file, the keychain, `<state>/identity.agekey`
+- [x] Keychain: service `dg-server`, account `KeychainAccounts.For(stateDir, home)` plus `:age-identity`, through `GuardedBackend`; Windows uses `DpapiBackend` at `<state>/identity.dpapi`; the stored value is base64 of the UTF-8 identity line
+- [x] The keychain backend is built only when `DG_AGE_IDENTITY` is unset, so a test never reaches the real keychain
+- [x] An identity file with a mode other than 0600 is refused on POSIX; an `AGE-PLUGIN-` line and a line that is not post-quantum are refused
+- [x] With `<state>/identity.in-keychain` present and the keychain unreachable, the read fails and does not fall back to the file
+- [x] The post-quantum identity check is a hand scanner with the meaning of `^AGE-SECRET-KEY-PQ-1[02-9AC-HJ-NP-Z]{20,}$`
+- [x] `DekUnwrap` writes `core_meta.dek_wrapped` to a 0600 file in a new 0700 temp folder, runs `age -d -i - <file>` with the identity and `\n` on stdin, and removes the folder in a finally block
+- [x] `DekUnwrap` accepts exactly 32 bytes of stdout; the identity is a `Secret`; the DEK and the capture buffer are cleared with `CryptographicOperations.ZeroMemory`
+- [x] `DekUnwrap.KeyId(dek)` is the first 16 hex characters of HMAC-SHA256 with the key `dg-dek-id-v1`, as `dekId` in `dek.ts`
+- [x] Error texts equal the TypeScript texts for: a relative `DG_AGE_DIR`, a missing file in `DG_AGE_DIR`, a program that cannot start, a timeout, a non-zero exit (first stderr line), a wrong key length and each identity refusal
+- [x] `scripts/dgdb-fixtures.ts` adds `identity.json`: the error texts and the account names for sample state folders; it holds no identity-shaped literal (tests build the lines from a prefix and a filler)
+- [x] `scripts/dgdb-parity-home.ts` makes a home with a real age: `age-keygen -pq`, an identity file and `ensureDek`
+- [x] Spec 027 and 032 rules hold: sealed records, no reflection, no `System.Text.RegularExpressions` in Dg.Daemon, zero IL and trim warnings
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Input: a dg.db with `dek_wrapped` and an identity. Output: 32 bytes whose `KeyId` equals `core_meta.dek_id`
-- [ ] The child argv is exactly `-d -i - <file>`; the identity is on stdin; no secret is in argv or env (a recording fake program in `DG_AGE_DIR`)
-- [ ] Real age: C# unwraps the DEK of a home that TypeScript made, and `KeyId` equals the stored `dek_id` (Dg.Parity.Tests; required when `DG_REQUIRE_AGE=1`)
-- [ ] A wrong identity fails with `age decrypt failed: <first stderr line>` and returns no bytes
-- [ ] Each row of `identity.json` gives the TypeScript text
+- [x] Input: a dg.db with `dek_wrapped` and an identity. Output: 32 bytes whose `KeyId` equals `core_meta.dek_id`
+- [x] The child argv is exactly `-d -i - <file>`; the identity is on stdin; no secret is in argv or env (a recording fake program in `DG_AGE_DIR`)
+- [x] Real age: C# unwraps the DEK of a home that TypeScript made, and `KeyId` equals the stored `dek_id` (Dg.Parity.Tests; required when `DG_REQUIRE_AGE=1`)
+- [x] A wrong identity fails with `age decrypt failed: <first stderr line>` and returns no bytes
+- [x] Each row of `identity.json` gives the TypeScript text
 ##### Edge cases
-- [ ] An `age` that never exits is killed after the limit and the temp folder is gone
-- [ ] A 31-byte and a 33-byte output each fail with `the wrapped data key has the wrong length`
-- [ ] A file named `age` in the cwd is not run when PATH has none
+- [x] An `age` that never exits is killed after the limit and the temp folder is gone
+- [x] A 31-byte and a 33-byte output each fail with `the wrapped data key has the wrong length`
+- [x] A file named `age` in the cwd is not run when PATH has none
 ##### Security
-- [ ] `ToString` of each record of this slice shows no identity and no key byte
-- [ ] The temp file is mode 0600 and its folder is mode 0700 while age runs
-- [ ] NativeAOT publish of Dg.Cli has zero IL and trim warnings
+- [x] `ToString` of each record of this slice shows no identity and no key byte
+- [x] The temp file is mode 0600 and its folder is mode 0700 while age runs
+- [x] NativeAOT publish of Dg.Cli has zero IL and trim warnings
 
 #### Acceptance Criteria
-- [ ] Given a home set up by `dg backup init` on a host with no keychain, when C# unwraps, then it gets the same DEK as `ensureDek`
-- [ ] Given the `dg` size case and the `daemon idle` RAM case, when measured, then no budget file changes
+- [x] Given a home set up by `dg backup init` on a host with no keychain, when C# unwraps, then it gets the same DEK as `ensureDek`
+- [x] Given the `dg` size case and the `daemon idle` RAM case, when measured, then no budget file changes
 
 ### Slice 7 — backup-source-paths
 
@@ -481,6 +481,8 @@ Open questions (the numbers are those of the re-plan report of 2026-12-16):
 **Slice 7 (backup-source-paths).** `backupSources` and `restoreBackup` take the stat ledger from `<stateRoot()>/stat/stat.db` (one private `statDbPath` helper in `backup.ts`), so `dg backup create` now writes `stat-<UTC>.db.age` for a host with `~/.local/state/ai/stat/stat.db` and ignores a stale `<dg state>/stat/stat.db`. `restoreBackup` now runs the live-store check before the exists check, so `--out <AI state>/stat/stat.db` (and its -wal/-shm) gives `is a live store file; restore to a new path` even when the file exists. pw states stay out of the set. A new spec `backup-source-paths.spec.ts` covers the contracts; the old dg-state stat tests were updated. The test home fence (`test-home-fence.ts`) now also sets `AI_STATE_DIR` inside the fence: Bun's `os.homedir()` ignores the faked `HOME`, so without it every backup spec read the real `~/.local/state/ai/stat/stat.db`.
 
 **Slice 5 (age-ci-pin).** `scripts/pin-age.ts` pins age 1.4.0 for `linux-x64`: asset `age-v1.4.0-linux-amd64.tar.gz`, SHA-256 `63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd`. The value is the one the GitHub release reports as the asset digest, and a local download hashed to the same value. `--check` re-downloads and compares through `pinDiff`, now exported from `pin-wormhole.ts`. `--install <dir>` checks the SHA-256 before it unpacks, then places only `age` and `age-keygen` (mode 0755); a changed byte exits 1 and creates no folder. New `age-pin.yml` runs `--check` on a change to the script or the workflow. `native.yml` (linux-x64 leg) and `dg-daemon-blt.yml` install it and set `DG_AGE_DIR` and `DG_REQUIRE_AGE=1`. `real-age.spec.ts` now runs, and so fails with the `age 1.4.0 or later` line, when `DG_REQUIRE_AGE=1` and age is missing; unset, it skips as before. Only linux-x64 is pinned because no other CI leg runs age yet; PR B adds the rest. `actionlint` was not installed, so the three workflows were checked as YAML only; CI proof comes with the PR.
+
+**Slice 6 (native-age-unwrap).** `native/src/Dg.Daemon/DgDb/` now has the read side of the age key. `AgeRunner : IAgeRunner` resolves `age` from an absolute `DG_AGE_DIR` (regular file) or `ExecutableLookup.Which` on PATH, runs it through `ProcessLauncher.Capture` (30 s, or a positive finite `DG_AGE_TIMEOUT_MS`, clamped to the timer range; stdout capped at 4 KiB, stderr at 8 KiB) with the seam environment as the whole child environment, and never reads the process environment. `AgeIdentityReader(stateDir, KeychainSeams)` reads the `DG_AGE_IDENTITY` file, then the keychain (`KeychainAccounts.For` plus `:age-identity` through `GuardedBackend`; `DpapiBackend` at `<state>/identity.dpapi` on Windows), then `<state>/identity.agekey`; the backend is built only when `DG_AGE_IDENTITY` is unset, the mode is read from the open handle, a FIFO or folder is refused, and `Require()` gives the TypeScript no-identity text. `PqIdentity` is the hand scanner (a spec compares it with the regex over several hundred mutated lines). `DekUnwrap.Unwrap(DgDb | bytes, Secret)` writes the wrapped key to a 0600 file in a fresh 0700 folder under the temp root, runs `age -d -i - <file>` with the identity and `\n` on stdin, removes the folder in a `finally`, and returns an `UnwrappedDek` (32 bytes exactly, `KeyId` as `dekId`, `Dispose` clears it); the capture snapshot is zeroed with `CryptographicOperations.ZeroMemory`, and the identity is redacted from a stderr line that echoes it. The `MemoryStream` and the 8 KiB chunk inside `CaptureBuffer` are in `Dg.Core` and are not cleared. `scripts/dgdb-fixtures.ts` writes `identity.json` (every error text comes from making the real TypeScript function throw; account names; key ids from the real `dekId`; no identity-shaped text), and `scripts/dgdb-parity-home.ts <dir>` makes a home with real age, a 0600 identity file and `ensureDek`. Real age through `Dg.Parity.Tests/Daemon/DgDbRealAgeTests.cs` (with a module initializer for the setsid word) fails, not skips, when `DG_REQUIRE_AGE=1` and age 1.4.0 is missing. One edit outside the slice list: `ProcessLauncher.FeedStdin` rethrew `Pipe is broken` from `Close()` when a child exited without reading its stdin (real age does that for a wrapped key that is not an age file), so `Capture` threw instead of returning stderr; it now ignores that `IOException`, with a regression test in `Dg.Core.Tests`. The native publish of `Dg.Cli` (`TreatWarningsAsErrors`, trim, AOT and single-file analyzers) has zero warnings, the new code is not linked into the binary (14,887,712 bytes, budget 15,300,000), and `daemon idle` (23.9 MB) and `daemon with 15 jobs` (26.8 MB) stay under 30 MB with no budget file changed. Nothing calls the new code in serve yet.
 
 ## Agent Notes
 - (re-plan, 2026-12-16) Slices 1 to 3 merged in PR #312 as the squash commit fd8fec8c. That commit has no `slice-N:` subject, so `dg spec ready` reports slices 4 and 7 as blocked by slices 1 to 3. Treat slices 1 to 3 as committed.
