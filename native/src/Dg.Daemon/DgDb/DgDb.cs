@@ -27,6 +27,8 @@ public sealed class DgDb : IDisposable
             return new DgDbAbsent();
         if (!RegularFile.Is(path))
             throw new IOException($"dg.db path {path} is not a regular file");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         var connection = new SqliteConnection(
             new SqliteConnectionStringBuilder
             {
@@ -45,8 +47,6 @@ public sealed class DgDb : IDisposable
                 connection.Dispose();
                 return new DgDbAbsent();
             }
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             var db = new DgDb(connection);
             db.Guard(domains);
             ApplyPragmas(connection);
