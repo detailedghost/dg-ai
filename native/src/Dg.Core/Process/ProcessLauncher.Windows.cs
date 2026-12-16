@@ -34,6 +34,10 @@ public static partial class ProcessLauncher
         }
     }
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CancelIoEx(SafeHandle handle, nint overlapped);
+
     [LibraryImport("kernel32.dll")]
     private static partial nint GetStdHandle(int id);
 
