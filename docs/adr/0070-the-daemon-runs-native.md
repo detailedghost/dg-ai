@@ -62,7 +62,9 @@ Changes: [ADR 0018](0018-channel-review-state-in-daemon-db.md) in part (who crea
 
 ## Consequences
 
-- The measured daemon RSS and binary size go here from the CI run of the final tree.
+- Measured in CI run 49695236332 on linux-x64, the native daemon peaks at 26.1 MB idle and 29.2 MB with 15 jobs,
+  against the Bun daemon budgets of 38.5 MB and 40.7 MB. The `dg` binary is 14,887,536 bytes raw and 5,657,371
+  bytes after zstd.
 - The 13 to 17 MB goal of ADR 0058 is not met yet. Work to lower the daemon RSS is a later follow-up.
 - Every schema step after v16 costs a change in both runtimes and a new snapshot in the same PR.
 - An old home pays one Bun one-shot at its first native start. A legacy folder beside its new place makes every start
