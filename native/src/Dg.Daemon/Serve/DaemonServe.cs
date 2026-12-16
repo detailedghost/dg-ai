@@ -266,7 +266,7 @@ public static class DaemonServe
             {
                 ActiveDaemonPath = ActiveDaemonPathFor(options),
                 ConfigPath = paths.DaemonConfigPath,
-                ExecutablePath = options.Env.GetValueOrDefault("PATH"),
+                ExecutablePath = ProcessEnvironment.Get(options.Env, "PATH"),
                 Credentials = credentials,
                 Jobs = jobs,
                 AssetsDir = paths.AssetsDir,

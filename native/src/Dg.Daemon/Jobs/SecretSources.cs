@@ -72,7 +72,7 @@ public static class SecretSources
         string? cwd,
         TimeSpan timeout,
         CancellationToken ct
-    ) => FetchAsync(source, env, cwd, timeout, env is not null && env.TryGetValue("PATH", out var path) ? path : null, ct);
+    ) => FetchAsync(source, env, cwd, timeout, env is not null ? ProcessEnvironment.Get(env, "PATH") : null, ct);
 
     /// <param name="searchPath">The PATH that finds aws; the child gets env as it is.</param>
     public static Task<SecretFetchResult> FetchAsync(
@@ -88,7 +88,7 @@ public static class SecretSources
         ArgumentNullException.ThrowIfNull(env);
         if (FieldProblem(source) is { } field)
             return Task.FromResult(SecretFetchResult.Fail(SecretFetchKind.Failed, $"the source \"{field}\" is not valid"));
-        var childEnv = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var childEnv = new Dictionary<string, string?>(ProcessEnvironment.Comparer);
         foreach (var (key, value) in env)
             childEnv[key] = value;
         var aws = ExecutableLookup.Which("aws", new Dictionary<string, string?> { ["PATH"] = searchPath });

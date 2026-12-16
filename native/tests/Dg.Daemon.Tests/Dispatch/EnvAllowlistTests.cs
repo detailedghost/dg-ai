@@ -45,4 +45,26 @@ public sealed class EnvAllowlistTests
 
         Assert.Equal(["PATH"], env.Keys);
     }
+
+    [Fact]
+    public void BuildAllowedEnv_WindowsEnvironmentHoldingPath_KeepsItAsOnePathKey()
+    {
+        var daemon = new Dictionary<string, string?> { ["Path"] = "C:\\bin", ["SYSTEMROOT"] = "C:\\Windows", ["PathExt"] = ".EXE" };
+
+        var env = EnvAllowlist.BuildAllowedEnv(daemon, windows: true);
+
+        Assert.Equal("C:\\bin", env["PATH"]);
+        Assert.Equal("C:\\bin", env["Path"]);
+        Assert.Equal("C:\\Windows", env["SystemRoot"]);
+        Assert.Equal(".EXE", env["PATHEXT"]);
+        Assert.Equal(3, env.Count);
+    }
+
+    [Fact]
+    public void BuildAllowedEnv_PosixEnvironmentHoldingPath_DoesNotTreatItAsPATH()
+    {
+        var env = EnvAllowlist.BuildAllowedEnv(new Dictionary<string, string?> { ["Path"] = "/x" }, windows: false);
+
+        Assert.Empty(env);
+    }
 }

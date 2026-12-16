@@ -283,7 +283,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
 
     private List<KeyValuePair<string, string>> SealedEnv(IReadOnlyList<KeyValuePair<string, string>> caller, string tmp)
     {
-        var env = new Dictionary<string, string>(StringComparer.Ordinal);
+        var env = new Dictionary<string, string>(ProcessEnvironment.Comparer);
         foreach (var (name, value) in caller)
         {
             if (IsSafeEnv(name))
@@ -323,7 +323,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
 
     private string Home() => Own("HOME") is { Length: > 0 } home ? home : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    private string? Own(string name) => _env.TryGetValue(name, out var value) ? value : null;
+    private string? Own(string name) => ProcessEnvironment.Get(_env, name);
 
     private static IDaemonMessage? RemoveCopy(string dir)
     {

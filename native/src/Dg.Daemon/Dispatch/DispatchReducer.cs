@@ -1,3 +1,4 @@
+using Dg.Core.Paths;
 using System.Buffers;
 using System.Text;
 using Dg.Core.Json;
@@ -127,7 +128,7 @@ public static class DispatchReducer
             return Unchanged(state);
         var key = KeyPrefix + state.Dispatch.NextKey.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var running = new RunningInvocation(key, pending.SocketId, pending.SessionId, pending.Id, inserted.Seq, argv[0], limits);
-        var environment = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var environment = new Dictionary<string, string?>(ProcessEnvironment.Comparer);
         foreach (var (name, value) in pending.Env ?? new Dictionary<string, string>())
             environment[name] = value;
         var arguments = new string[argv.Count - 1];

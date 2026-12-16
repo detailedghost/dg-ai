@@ -1,3 +1,5 @@
+using Dg.Core.Paths;
+
 namespace Dg.Daemon.Dispatch;
 
 /// <summary>buildAllowedEnv of dispatch/env-allowlist.ts over a given daemon environment.</summary>
@@ -9,10 +11,10 @@ public static class EnvAllowlist
     public static Dictionary<string, string> BuildAllowedEnv(IReadOnlyDictionary<string, string?> daemon, bool windows)
     {
         ArgumentNullException.ThrowIfNull(daemon);
-        var env = new Dictionary<string, string>(StringComparer.Ordinal);
+        var env = new Dictionary<string, string>(ProcessEnvironment.ComparerFor(windows));
         foreach (var key in windows ? Win32Keys : PosixKeys)
         {
-            if (daemon.TryGetValue(key, out var value) && value is not null)
+            if (ProcessEnvironment.Get(daemon, key, windows) is { } value)
                 env[key] = value;
         }
         return env;

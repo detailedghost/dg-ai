@@ -70,7 +70,7 @@ public static class SourceGit
     public static IReadOnlyDictionary<string, string?> EnvOf(GitContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var env = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var env = new Dictionary<string, string?>(ProcessEnvironment.Comparer);
         foreach (var (key, value) in context.Env)
             env[key] = value;
         env["GIT_LFS_SKIP_SMUDGE"] = "1";

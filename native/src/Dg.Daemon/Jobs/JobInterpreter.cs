@@ -202,7 +202,7 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
             failure = prepared.Failure;
             if (prepared.Env is { IsOk: true } env)
             {
-                var childEnv = new Dictionary<string, string?>(StringComparer.Ordinal);
+                var childEnv = new Dictionary<string, string?>(ProcessEnvironment.Comparer);
                 foreach (var (key, value) in env.Variables)
                     childEnv[key] = value;
                 var request = new ProcessStart(argv0, entry.Argv.Length > 1 ? [.. entry.Argv[1..]] : []) { Cwd = entry.Cwd, Environment = childEnv };
@@ -310,7 +310,7 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
         var argv0 = entry.Argv.Length > 0 ? entry.Argv[0] : null;
         if (string.IsNullOrEmpty(argv0))
             return "has no executable in argv[0]";
-        return ExecutableCheck.Lookup(argv0, seams.Environment.TryGetValue("PATH", out var path) ? path : null).ResolvedPath is null
+        return ExecutableCheck.Lookup(argv0, ProcessEnvironment.Get(seams.Environment, "PATH")).ResolvedPath is null
             ? $"executable \"{argv0}\" does not resolve on PATH"
             : null;
     }

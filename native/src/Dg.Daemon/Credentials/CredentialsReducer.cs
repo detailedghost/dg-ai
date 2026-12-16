@@ -1,3 +1,4 @@
+using Dg.Core.Paths;
 using System.Text;
 using Dg.Core.Credentials;
 using Dg.Core.Process;
@@ -411,7 +412,7 @@ public static class CredentialsReducer
             return;
         }
         var spec = exec.Request.Exec!;
-        var environment = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var environment = new Dictionary<string, string?>(ProcessEnvironment.Comparer);
         foreach (var (name, value) in baseEnv)
             environment[name] = value;
         for (var i = 0; i < spec.Bindings.Count; i++)

@@ -1,3 +1,4 @@
+using Dg.Core.Paths;
 using System.Text;
 using Dg.Core.Daemon;
 using Dg.Daemon.Dispatch;
@@ -114,7 +115,7 @@ public static class JobLauncher
         var env = EnvAllowlist.BuildAllowedEnv(daemon, OperatingSystem.IsWindows());
         foreach (var name in entry.PassEnv)
         {
-            if (daemon.TryGetValue(name, out var value) && value is not null)
+            if (ProcessEnvironment.Get(daemon, name) is { } value)
                 env[name] = value;
             else
                 warnings.Add($"service {entry.Name}: passEnv name {name} is not set in the daemon environment");

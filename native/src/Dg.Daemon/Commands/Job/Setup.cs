@@ -1,3 +1,4 @@
+using Dg.Core.Paths;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
@@ -321,7 +322,7 @@ public static class Setup
     {
         var effective = profile is null ? source : source with { Profile = profile };
         ctx.Host.Warn($"fetching {Sanitize.Apply(item.Name)} from {ServiceLabel}");
-        var env = new Dictionary<string, string>(StringComparer.Ordinal);
+        var env = new Dictionary<string, string>(ProcessEnvironment.Comparer);
         foreach (var (key, value) in ctx.Host.Lifecycle.Env)
         {
             if (value is not null)

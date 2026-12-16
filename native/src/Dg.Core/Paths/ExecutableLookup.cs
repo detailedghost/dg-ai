@@ -13,7 +13,7 @@ public static partial class ExecutableLookup
     public static string? Which(string bin, IReadOnlyDictionary<string, string?> env)
     {
         ArgumentNullException.ThrowIfNull(env);
-        return Which(bin, env.TryGetValue("PATH", out var path) ? path : null);
+        return Which(bin, ProcessEnvironment.Get(env, "PATH"));
     }
 
     public static string? Which(string bin) =>

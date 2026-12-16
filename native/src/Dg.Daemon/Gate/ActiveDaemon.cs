@@ -15,7 +15,7 @@ public static class ActiveDaemonFile
     public static string PathFor(DgPathSeams seams)
     {
         ArgumentNullException.ThrowIfNull(seams);
-        var env = new Dictionary<string, string?>(seams.Env, StringComparer.Ordinal);
+        var env = new Dictionary<string, string?>(seams.Env, ProcessEnvironment.Comparer);
         env.Remove("DG_HOME");
         env.Remove("DG_PATH_FENCE");
         return Path.Combine(DgPaths.Resolve(seams with { Env = env }).GetOrThrow().DaemonDir, FileName);

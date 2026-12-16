@@ -1,3 +1,4 @@
+using Dg.Core.Paths;
 using System.Collections;
 using System.Collections.Immutable;
 using System.Text;
@@ -97,7 +98,7 @@ public static class PinCheck
 
     private static Dictionary<string, string?> GitEnvironment(IReadOnlyDictionary<string, string?>? environment)
     {
-        var env = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var env = new Dictionary<string, string?>(ProcessEnvironment.Comparer);
         if (environment is not null)
         {
             foreach (var (key, value) in environment)
