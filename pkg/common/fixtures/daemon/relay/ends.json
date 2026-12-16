@@ -1534,7 +1534,7 @@
 						"request": {
 							"operation": "list-folders"
 						},
-						"timeoutMs": 300
+						"timeoutMs": 1000
 					}
 				},
 				{
@@ -1586,7 +1586,7 @@
 				},
 				{
 					"op": "advance",
-					"ms": 300
+					"ms": 1000
 				},
 				{
 					"op": "expect",
