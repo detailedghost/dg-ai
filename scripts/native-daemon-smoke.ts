@@ -118,6 +118,25 @@ function dg(bin: string, args: string[], env: Record<string, string>, cwd: strin
 	return { code: result.status, stdout: result.stdout ?? "", stderr: (result.stderr ?? "").trim() };
 }
 
+function logFiles(dir: string): string[] {
+	const found: string[] = [];
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) found.push(...logFiles(path));
+		else if (entry.isFile() && entry.name.endsWith(".log")) found.push(path);
+	}
+	return found;
+}
+
+/** What the daemon left behind when it never became healthy: its exit, its output and the tail of each log file. */
+function startReport(root: string, child: ChildProcess | undefined, output: Buffer[]): string[] {
+	const tail = (text: string) => text.slice(-2000).replaceAll("\n", " | ");
+	const report: string[] = [];
+	if (child) report.push(`dg daemon serve exit ${child.exitCode} signal ${child.signalCode}, output: ${tail(Buffer.concat(output).toString("utf8"))}`);
+	for (const file of logFiles(root)) report.push(`${file.slice(root.length)}: ${tail(readFileSync(file, "utf8"))}`);
+	return report;
+}
+
 function exited(child: ChildProcess): Promise<number | null> {
 	if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(child.exitCode);
 	return new Promise((done) => child.once("exit", (code) => done(code)));
@@ -132,18 +151,21 @@ async function smoke(bin: string, version: string, runtime: Runtime, root: strin
 	const note = (problem: string | null) => problem !== null && failures.push(problem);
 	const windows = process.platform === "win32";
 	let child: ChildProcess | undefined;
+	const output: Buffer[] = [];
 	let detached = false;
 	try {
 		if (windows) {
 			detached = true;
 			const started = dg(bin, ["daemon", "start"], env, work);
-			if (started.code !== 0) return [`dg daemon start gave exit ${started.code}: ${started.stderr}`];
+			if (started.code !== 0) return [`dg daemon start gave exit ${started.code}: ${started.stderr}`, ...startReport(root, undefined, [])];
 		} else {
-			child = spawn(bin, ["daemon", "serve"], { cwd: work, env, stdio: "ignore" });
+			child = spawn(bin, ["daemon", "serve"], { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
+			child.stdout?.on("data", (chunk: Buffer) => output.push(chunk));
+			child.stderr?.on("data", (chunk: Buffer) => output.push(chunk));
 		}
 		const status = await healthz(port);
 		note(checkHealthz(status));
-		if (status !== 200) return failures;
+		if (status !== 200) return [...failures, ...startReport(root, child, output)];
 		const reported = dg(bin, ["daemon", "status"], env, work);
 		let body: { versions?: { package?: unknown } } = {};
 		try {
