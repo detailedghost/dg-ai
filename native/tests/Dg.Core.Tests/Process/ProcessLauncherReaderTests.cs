@@ -107,7 +107,17 @@ public sealed class ProcessLauncherReaderTests
     }
 
     private static bool ReaderThreadAlive() =>
-        Directory
-            .EnumerateDirectories("/proc/self/task")
-            .Any(task => File.ReadAllText(Path.Combine(task, "comm")).StartsWith("dg-capture-read", StringComparison.Ordinal));
+        Directory.EnumerateDirectories("/proc/self/task").Any(task => IsReader(Path.Combine(task, "comm")));
+
+    private static bool IsReader(string comm)
+    {
+        try
+        {
+            return File.ReadAllText(comm).StartsWith("dg-capture-read", StringComparison.Ordinal);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 }
