@@ -32,12 +32,15 @@ internal readonly record struct BatchSample(
     int Gen2,
     long GcHeapSizeBytes,
     long GcCommittedBytes,
-    long AllocatedBytesPerCall
+    long AllocatedBytesPerCall,
+    int OpenFiles,
+    int Threads
 )
 {
     public override string ToString() =>
         $"heap={HeapBytes} gc0={Gen0} gc1={Gen1} gc2={Gen2} "
-        + $"heapSize={GcHeapSizeBytes} committed={GcCommittedBytes} alloc/call={AllocatedBytesPerCall}";
+        + $"heapSize={GcHeapSizeBytes} committed={GcCommittedBytes} alloc/call={AllocatedBytesPerCall} "
+        + $"files={OpenFiles} threads={Threads}";
 }
 
 internal static class LeakMeter
@@ -53,8 +56,6 @@ internal static class LeakMeter
         for (var i = 0; i < warmup; i++)
             await iteration();
         Settle();
-        var files = OpenFiles();
-        var threads = ThreadPool.ThreadCount;
         var samples = new BatchSample[batches];
         for (var b = 0; b < batches; b++)
         {
@@ -78,14 +79,16 @@ internal static class LeakMeter
                 batchGen2,
                 info.HeapSizeBytes,
                 info.TotalCommittedBytes,
-                perCall
+                perCall,
+                OpenFiles(),
+                ThreadPool.ThreadCount
             );
         }
         var slope = (double)(samples[^1].HeapBytes - samples[0].HeapBytes) / ((batches - 1) * perBatch);
         return new LeakReport(
             slope,
-            OpenFiles() - files,
-            ThreadPool.ThreadCount - threads,
+            samples[^1].OpenFiles - samples[0].OpenFiles,
+            samples[^1].Threads - samples[0].Threads,
             samples
         );
     }

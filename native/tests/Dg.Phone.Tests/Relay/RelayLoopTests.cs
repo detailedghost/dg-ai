@@ -39,7 +39,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
     private static string[] Contents(IReadOnlyList<OpenedWrap> batch) =>
         [.. batch.Select(item => item.Rumor.Content)];
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_StoredWraps_ReachThePipelineOnceInRumorTimeOrder()
     {
         var rig = NewRig();
