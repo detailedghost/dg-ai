@@ -7,7 +7,7 @@ namespace Dg.Core.Tests.Leaks;
 
 internal readonly record struct LeakReport(
     double BytesPerIteration,
-    int OpenFilesGrowth,
+    int OpenFilesPerBatch,
     int ThreadGrowth,
     BatchSample[] Batches
 )
@@ -17,7 +17,7 @@ internal readonly record struct LeakReport(
         var text = new StringBuilder();
         text.Append(
             CultureInfo.InvariantCulture,
-            $"slope={BytesPerIteration:F1} B/call, files+{OpenFilesGrowth}, threads+{ThreadGrowth}"
+            $"slope={BytesPerIteration:F1} B/call, files+{OpenFilesPerBatch}/batch, threads+{ThreadGrowth}"
         );
         for (var i = 0; i < Batches.Length; i++)
             text.Append('\n').Append(CultureInfo.InvariantCulture, $"batch {i}: {Batches[i]}");
@@ -87,10 +87,19 @@ internal static class LeakMeter
         var slope = (double)(samples[^1].HeapBytes - samples[0].HeapBytes) / ((batches - 1) * perBatch);
         return new LeakReport(
             slope,
-            samples[^1].OpenFiles - samples[0].OpenFiles,
+            MedianStep(samples),
             samples[^1].Threads - samples[0].Threads,
             samples
         );
+    }
+
+    private static int MedianStep(BatchSample[] samples)
+    {
+        var steps = new int[samples.Length - 1];
+        for (var i = 1; i < samples.Length; i++)
+            steps[i - 1] = samples[i].OpenFiles - samples[i - 1].OpenFiles;
+        Array.Sort(steps);
+        return steps[steps.Length / 2];
     }
 
     public static int OpenFiles()

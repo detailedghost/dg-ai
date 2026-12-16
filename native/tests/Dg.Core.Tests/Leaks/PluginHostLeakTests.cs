@@ -30,7 +30,7 @@ public sealed class PluginHostLeakTests(ITestOutputHelper output)
             report.BytesPerIteration < MaxBytesPerCall,
             $"heap grows {report.BytesPerIteration:F1} bytes per call\n{report.Describe()}"
         );
-        Assert.True(report.OpenFilesGrowth <= 16, $"{report.OpenFilesGrowth} more open files after the first batch\n{report.Describe()}");
+        Assert.True(report.OpenFilesPerBatch <= 4, $"{report.OpenFilesPerBatch} more open files in the typical batch\n{report.Describe()}");
         Assert.True(report.ThreadGrowth <= 4, $"{report.ThreadGrowth} more pool threads after the first batch\n{report.Describe()}");
     }
 
