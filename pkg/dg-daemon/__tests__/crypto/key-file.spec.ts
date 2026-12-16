@@ -56,11 +56,18 @@ describe("readFallbackKeyFile", () => {
 		expect(read.keyId).toBe("fingerprint-b");
 	});
 
-	it("refuses to read a key file whose mode has drifted from 0600", () => {
+	it.skipIf(process.platform === "win32")("refuses to read a key file whose mode has drifted from 0600", () => {
 		const keyPath = tempKeyPath();
 		mintFallbackKeyFile(keyPath, randomBytes(32), "fingerprint-c");
 		chmodSync(keyPath, 0o644);
 
 		expect(() => readFallbackKeyFile(keyPath)).toThrow();
+	});
+
+	it.skipIf(process.platform !== "win32")("reads a key file on Windows, where fstat reports no POSIX mode", () => {
+		const keyPath = tempKeyPath();
+		mintFallbackKeyFile(keyPath, randomBytes(32), "fingerprint-w");
+
+		expect(readFallbackKeyFile(keyPath).keyId).toBe("fingerprint-w");
 	});
 });
