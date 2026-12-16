@@ -121,15 +121,15 @@ describe("reexecWithoutJit", () => {
 		expect(calls).toHaveLength(0);
 	});
 
-	test("keeps the JIT on darwin-arm64, where JSC drops SharedArrayBuffer without it", async () => {
+	test.each([["darwin-arm64"], ["darwin-x64"]])("keeps the JIT on %s, where JSC drops SharedArrayBuffer without it", async (target) => {
 		const { calls, execve } = recorder();
-		await reexecWithoutJit(["phone", "status"], {}, execve, "darwin-arm64");
+		await reexecWithoutJit(["phone", "status"], {}, execve, target);
 		expect(calls).toHaveLength(0);
 	});
 
-	test("still re-executes on darwin-x64", async () => {
+	test("still re-executes on linux-x64", async () => {
 		const { calls, execve } = recorder();
-		await reexecWithoutJit(["phone", "status"], {}, execve, "darwin-x64");
+		await reexecWithoutJit(["phone", "status"], {}, execve, "linux-x64");
 		expect(calls).toHaveLength(1);
 	});
 
