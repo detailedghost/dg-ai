@@ -218,6 +218,22 @@ public sealed class WormholeClientTests : IDisposable
     }
 
     [Fact]
+    public async Task ReceiveAsync_OversizeSeenOnEveryPoll_KillsTheChildOnce()
+    {
+        _fake.Receive = FakeReceiveMode.TwoFilesOver;
+        _fake.KillDelayMs = 100;
+        _fake.LingerAfterWriteMs = 2_000;
+        var (cipher, x) = Payload();
+        _fake.Offer("1-abc", cipher, x);
+
+        var result = await Client(new WormholeLimits(10_000, 10_000, 1)).ReceiveAsync("1-abc", x, cipher.Length, TestContext.Current.CancellationToken);
+
+        Assert.Equal(FetchReason.TooLarge, result.Reason);
+        Assert.Equal(1, _fake.Kills);
+        Assert.Equal(0, _fake.LateKills);
+    }
+
+    [Fact]
     public async Task ReceiveAsync_SenderKeepsWriting_IsKilledAsTooLarge()
     {
         _fake.Receive = FakeReceiveMode.Oversize;

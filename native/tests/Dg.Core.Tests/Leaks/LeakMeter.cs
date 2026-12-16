@@ -7,7 +7,7 @@ namespace Dg.Core.Tests.Leaks;
 
 internal readonly record struct LeakReport(
     double BytesPerIteration,
-    int OpenFilesGrowth,
+    int OpenFilesPerBatch,
     int ThreadGrowth,
     BatchSample[] Batches
 )
@@ -17,7 +17,7 @@ internal readonly record struct LeakReport(
         var text = new StringBuilder();
         text.Append(
             CultureInfo.InvariantCulture,
-            $"slope={BytesPerIteration:F1} B/call, files+{OpenFilesGrowth}, threads+{ThreadGrowth}"
+            $"slope={BytesPerIteration:F1} B/call, files+{OpenFilesPerBatch}/batch, threads+{ThreadGrowth}"
         );
         for (var i = 0; i < Batches.Length; i++)
             text.Append('\n').Append(CultureInfo.InvariantCulture, $"batch {i}: {Batches[i]}");
@@ -32,12 +32,15 @@ internal readonly record struct BatchSample(
     int Gen2,
     long GcHeapSizeBytes,
     long GcCommittedBytes,
-    long AllocatedBytesPerCall
+    long AllocatedBytesPerCall,
+    int OpenFiles,
+    int Threads
 )
 {
     public override string ToString() =>
         $"heap={HeapBytes} gc0={Gen0} gc1={Gen1} gc2={Gen2} "
-        + $"heapSize={GcHeapSizeBytes} committed={GcCommittedBytes} alloc/call={AllocatedBytesPerCall}";
+        + $"heapSize={GcHeapSizeBytes} committed={GcCommittedBytes} alloc/call={AllocatedBytesPerCall} "
+        + $"files={OpenFiles} threads={Threads}";
 }
 
 internal static class LeakMeter
@@ -53,8 +56,6 @@ internal static class LeakMeter
         for (var i = 0; i < warmup; i++)
             await iteration();
         Settle();
-        var files = OpenFiles();
-        var threads = ThreadPool.ThreadCount;
         var samples = new BatchSample[batches];
         for (var b = 0; b < batches; b++)
         {
@@ -78,16 +79,27 @@ internal static class LeakMeter
                 batchGen2,
                 info.HeapSizeBytes,
                 info.TotalCommittedBytes,
-                perCall
+                perCall,
+                OpenFiles(),
+                ThreadPool.ThreadCount
             );
         }
         var slope = (double)(samples[^1].HeapBytes - samples[0].HeapBytes) / ((batches - 1) * perBatch);
         return new LeakReport(
             slope,
-            OpenFiles() - files,
-            ThreadPool.ThreadCount - threads,
+            MedianStep(samples),
+            samples[^1].Threads - samples[0].Threads,
             samples
         );
+    }
+
+    private static int MedianStep(BatchSample[] samples)
+    {
+        var steps = new int[samples.Length - 1];
+        for (var i = 1; i < samples.Length; i++)
+            steps[i - 1] = samples[i].OpenFiles - samples[i - 1].OpenFiles;
+        Array.Sort(steps);
+        return steps[steps.Length / 2];
     }
 
     public static int OpenFiles()

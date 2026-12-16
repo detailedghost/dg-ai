@@ -32,6 +32,8 @@ internal sealed class FakeWormhole : IWormholeSpawner
 {
     private readonly ConcurrentDictionary<string, (byte[] Data, string Name)> _rendezvous = new();
     private readonly ConcurrentQueue<FakeRun> _runs = new();
+    private int _kills;
+    private int _lateKills;
 
     public byte[] Binary { get; } = Encoding.UTF8.GetBytes("fake wormhole binary");
 
@@ -40,6 +42,14 @@ internal sealed class FakeWormhole : IWormholeSpawner
     public bool SendHangs { get; set; }
 
     public int Downloads { get; private set; }
+
+    public int Kills => Volatile.Read(ref _kills);
+
+    public int KillDelayMs { get; set; }
+
+    public int LateKills => Volatile.Read(ref _lateKills);
+
+    public int LingerAfterWriteMs { get; set; }
 
     public Func<HttpResponseMessage>? Download { get; set; }
 
@@ -117,6 +127,8 @@ internal sealed class FakeWormhole : IWormholeSpawner
         private readonly System.Threading.Channels.Channel<string> _stdin = System.Threading.Channels.Channel.CreateUnbounded<string>();
         private readonly CancellationTokenSource _killed = new();
         private string? _answer;
+        private int _logged;
+        private int _disposed;
 
         public ReceiveChild(FakeWormhole owner, WormholeStart start)
         {
@@ -132,15 +144,30 @@ internal sealed class FakeWormhole : IWormholeSpawner
 
         public void Kill()
         {
+            Interlocked.Increment(ref _owner._kills);
+            if (Volatile.Read(ref _disposed) == 1)
+            {
+                Interlocked.Increment(ref _owner._lateKills);
+                return;
+            }
+            if (_owner.KillDelayMs > 0)
+                Thread.Sleep(_owner.KillDelayMs);
             _killed.Cancel();
             Log();
             _exited.TrySetResult(null);
         }
 
-        public void Dispose() => _killed.Dispose();
+        public void Dispose()
+        {
+            Volatile.Write(ref _disposed, 1);
+            _killed.Dispose();
+        }
 
-        private void Log() =>
-            _owner._runs.Enqueue(new FakeRun(_start.Args, _start.WorkingDirectory, _start.Platform, _answer));
+        private void Log()
+        {
+            if (Interlocked.Exchange(ref _logged, 1) == 0)
+                _owner._runs.Enqueue(new FakeRun(_start.Args, _start.WorkingDirectory, _start.Platform, _answer));
+        }
 
         private async Task ScriptAsync(Action<string> onOutput)
         {
@@ -179,6 +206,8 @@ internal sealed class FakeWormhole : IWormholeSpawner
                     return;
                 }
                 await WriteOutputAsync(data, name);
+                if (_owner.LingerAfterWriteMs > 0)
+                    await Task.Delay(_owner.LingerAfterWriteMs, _killed.Token);
                 _exited.TrySetResult(0);
             }
             catch (OperationCanceledException)

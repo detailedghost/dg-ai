@@ -112,7 +112,7 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
             timedOut = true;
             child.Kill();
         }
-        using var timer = new Timer(_ => Stop(), null, _options.Limits.SendMs, Timeout.Infinite);
+        await using var timer = new Timer(_ => Stop(), null, _options.Limits.SendMs, Timeout.Infinite);
         await using var registration = cancellationToken.Register(Stop);
         var exit = await child.ExitedAsync;
         if (timedOut)
@@ -171,6 +171,7 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
     {
         var gate = new Lock();
         string? failure = null;
+        var killed = false;
         var offered = false;
         var output = new StringBuilder();
         var expected =
@@ -181,9 +182,15 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
 
         void Fail(string reason)
         {
+            bool first;
             lock (gate)
+            {
                 failure ??= reason;
-            child.Kill();
+                first = !killed;
+                killed = true;
+            }
+            if (first)
+                child.Kill();
         }
 
         void OnOutput(string chunk)
@@ -215,7 +222,7 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
 
         child.Pump(OnOutput);
         child.Write($"{code}\n");
-        using var poll = new Timer(
+        await using var poll = new Timer(
             _ =>
             {
                 if (Oversize(dir, size))
@@ -225,7 +232,7 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
             limits.PollMs,
             limits.PollMs
         );
-        using var deadline = new Timer(
+        await using var deadline = new Timer(
             _ => Fail(FetchReason.Timeout),
             null,
             limits.ReceiveMs,

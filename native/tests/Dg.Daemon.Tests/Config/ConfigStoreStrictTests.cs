@@ -134,7 +134,14 @@ public sealed class ConfigStoreStrictTests : IDisposable
         using var release = new ManualResetEventSlim();
         var holder = HoldLock(_dir, held, release, 10, () => File.WriteAllText(ConfigPath, """{"jobs":{"svc":{"cwd":"/srv"}}}"""), ct);
         Assert.True(held.Wait(TimeSpan.FromSeconds(10), ct));
-        _ = Task.Delay(300, ct).ContinueWith(_ => release.Set(), ct, TaskContinuationOptions.None, TaskScheduler.Default);
+        new Thread(() =>
+        {
+            Thread.Sleep(300);
+            release.Set();
+        })
+        {
+            IsBackground = true,
+        }.Start();
         var started = System.Diagnostics.Stopwatch.StartNew();
 
         ConfigStore.Write(ConfigPath, Patch("pinnedOrigin", "\"o\""));

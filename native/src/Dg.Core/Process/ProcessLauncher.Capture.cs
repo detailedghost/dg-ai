@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+
 namespace Dg.Core.Process;
 
 public sealed record CaptureResult(int Status, bool TimedOut, ReadOnlyMemory<byte> Stdout, ReadOnlyMemory<byte> Stderr)
@@ -42,7 +46,10 @@ public static partial class ProcessLauncher
                 status = WaitAfterKill(child);
             }
         }
-        var drained = Task.WaitAll([stdout.Pump, stderr.Pump], PipeCloseGrace) && stdout.Pump.Result && stderr.Pump.Result;
+        var grace = Stopwatch.StartNew();
+        var outDrained = stdout.Drain(PipeCloseGrace);
+        var errDrained = stderr.Drain(PipeCloseGrace - grace.Elapsed);
+        var drained = outDrained && errDrained;
         return new CaptureResult(status, timedOut, stdout.Snapshot(), stderr.Snapshot()) { Overflowed = overflow.Raised, Drained = drained };
     }
 
@@ -74,21 +81,27 @@ public static partial class ProcessLauncher
 
     private sealed class CaptureBuffer : IDisposable
     {
+        private const int PollSliceMs = 100;
+        private const int CancelAttempts = 20;
+
         private readonly Lock _gate = new();
         private readonly MemoryStream _bytes = new();
         private readonly Stream _source;
         private readonly int _cap;
         private readonly Action? _exceeded;
+        private readonly ManualResetEventSlim _finished = new();
+        private readonly Thread _reader;
+        private volatile bool _abandoned;
+        private volatile bool _complete;
 
         public CaptureBuffer(Stream source, int cap, Action? exceeded)
         {
             _source = source;
             _cap = cap;
             _exceeded = exceeded;
-            Pump = Task.Run(ReadAll);
+            _reader = new Thread(ReadAll, 256 * 1024) { IsBackground = true, Name = "dg-capture-reader" };
+            _reader.Start();
         }
-
-        public Task<bool> Pump { get; }
 
         public byte[] Snapshot()
         {
@@ -96,33 +109,89 @@ public static partial class ProcessLauncher
                 return _bytes.ToArray();
         }
 
-        public void Dispose() => _source.Dispose();
-
-        private async Task<bool> ReadAll()
+        public bool Drain(TimeSpan grace)
         {
-            var chunk = new byte[8192];
+            if (_finished.Wait(grace < TimeSpan.Zero ? TimeSpan.Zero : grace))
+                return _complete;
+            _abandoned = true;
+            Interrupt();
+            return false;
+        }
+
+        public void Dispose()
+        {
+            _abandoned = true;
+            Interrupt();
+            _source.Dispose();
+        }
+
+        private void Interrupt()
+        {
+            for (var attempt = 0; attempt < CancelAttempts && !_finished.IsSet; attempt++)
+            {
+                if (OperatingSystem.IsWindows() && HandleOf(_source) is { IsClosed: false } handle)
+                    CancelIoEx(handle, 0);
+                _finished.Wait(TimeSpan.FromMilliseconds(PollSliceMs / 2));
+            }
+        }
+
+        private static SafeHandle? HandleOf(Stream stream) =>
+            stream switch
+            {
+                FileStream file => file.SafeFileHandle,
+                PipeStream pipe => pipe.SafePipeHandle,
+                _ => null,
+            };
+
+        private void ReadAll()
+        {
+            var handle = HandleOf(_source);
+            var held = false;
             try
             {
-                int read;
-                long total = 0;
-                while ((read = await _source.ReadAsync(chunk).ConfigureAwait(false)) > 0)
-                {
-                    var keep = (int)Math.Clamp(_cap - total, 0, read);
-                    total += read;
-                    lock (_gate)
-                        _bytes.Write(chunk, 0, keep);
-                    if (total > _cap && _exceeded is not null)
-                    {
-                        _exceeded();
-                        break;
-                    }
-                }
-                return true;
+                handle?.DangerousAddRef(ref held);
+                Pump(handle is not null && held && !OperatingSystem.IsWindows() ? (int)handle.DangerousGetHandle() : -1);
             }
-            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
             {
-                return false;
+                _complete = false;
             }
+            finally
+            {
+                if (held)
+                    handle!.DangerousRelease();
+                _finished.Set();
+            }
+        }
+
+        private void Pump(int pollFd)
+        {
+            var chunk = new byte[8192];
+            long total = 0;
+            while (!_abandoned)
+            {
+                if (pollFd >= 0 && !Readable(pollFd))
+                    continue;
+                var read = _source.Read(chunk);
+                if (read == 0)
+                    break;
+                var keep = (int)Math.Clamp(_cap - total, 0, read);
+                total += read;
+                lock (_gate)
+                    _bytes.Write(chunk, 0, keep);
+                if (total > _cap && _exceeded is not null)
+                {
+                    _exceeded();
+                    break;
+                }
+            }
+            _complete = !_abandoned;
+        }
+
+        private static bool Readable(int fd)
+        {
+            var poll = new Posix.PollFd { Fd = fd, Events = Posix.PollIn };
+            return Posix.poll(ref poll, 1, PollSliceMs) > 0;
         }
     }
 }
