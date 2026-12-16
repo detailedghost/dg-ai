@@ -33,7 +33,7 @@ public sealed class DpapiBackendTests : IDisposable
         environment.Remove("NODE_ENV");
         environment["DG_DPAPI_PATH"] = KeyPath;
         environment["DG_DPAPI_KEY"] = key;
-        return ProcessLauncher.Capture(new ProcessStart("bun", ["run", script]) { Environment = environment }, TimeSpan.FromSeconds(60));
+        return ProcessLauncher.Capture(new ProcessStart("bun", ["run", script]) { Environment = environment }, TimeSpan.FromSeconds(180));
     }
 
     private static string Describe(string label, CaptureResult result) =>

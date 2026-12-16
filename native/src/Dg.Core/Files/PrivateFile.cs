@@ -25,18 +25,36 @@ public static partial class PrivateFile
             File.SetUnixFileMode(path, OwnerReadWrite);
     }
 
+    private const int ReplaceAttempts = 30;
+
     public static void WriteAtomic(string path, ReadOnlySpan<byte> data)
     {
         var temp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid()}.tmp";
         try
         {
             Create(temp, data);
-            File.Move(temp, path, overwrite: true);
+            Replace(temp, path);
         }
         catch
         {
             File.Delete(temp);
             throw;
+        }
+    }
+
+    private static void Replace(string temp, string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                return;
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && attempt < ReplaceAttempts)
+            {
+                Thread.Sleep(Math.Min(attempt * 10, 100));
+            }
         }
     }
 
