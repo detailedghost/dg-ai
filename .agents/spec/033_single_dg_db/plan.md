@@ -275,18 +275,18 @@ Give C# the identity read and the DEK unwrap, with the argument contract of `age
 Repair the stat path of `dg backup` (a defect of slice 3). The stat ledger is under the AI state root (`AI_STATE_DIR`, else `<XDG state>/ai`), not under the dg state root.
 
 #### Engineering
-- [ ] `backupSources` takes the stat ledger from `<stateRoot()>/stat/stat.db` (`stateRoot` of `pkg/common/src/node/scratch-paths.ts`, which creates no folder)
-- [ ] `restoreBackup` uses the same path in its live-store list
-- [ ] The pw states stay out of the backup set (they are JSON files, not SQLite; a later PR moves them)
+- [x] `backupSources` takes the stat ledger from `<stateRoot()>/stat/stat.db` (`stateRoot` of `pkg/common/src/node/scratch-paths.ts`, which creates no folder)
+- [x] `restoreBackup` uses the same path in its live-store list
+- [x] The pw states stay out of the backup set (they are JSON files, not SQLite; a later PR moves them)
 
 #### Testing Criteria
 ##### Contracts
-- [ ] With `AI_STATE_DIR` set to a temp folder that holds `stat/stat.db`, `backup create` writes `stat-<UTC>.db.age`
-- [ ] `restore --out <AI state>/stat/stat.db` is refused with `is a live store file; restore to a new path`
-- [ ] A home with no stat ledger gives no stat backup and no error
+- [x] With `AI_STATE_DIR` set to a temp folder that holds `stat/stat.db`, `backup create` writes `stat-<UTC>.db.age`
+- [x] `restore --out <AI state>/stat/stat.db` is refused with `is a live store file; restore to a new path`
+- [x] A home with no stat ledger gives no stat backup and no error
 
 #### Acceptance Criteria
-- [ ] Given a host with `~/.local/state/ai/stat/stat.db`, when `dg backup create` runs, then a stat backup exists and passes `verify --full`
+- [x] Given a host with `~/.local/state/ai/stat/stat.db`, when `dg backup create` runs, then a stat backup exists and passes `verify --full`
 
 ### Slice 8 — cred-tables-bun
 
@@ -477,6 +477,8 @@ Open questions (the numbers are those of the re-plan report of 2026-12-16):
 ## Slice Summaries
 
 **Slice 4 (dgdb-paths-native-open).** `resolveDgPaths` and C# `DgPaths` now return `dgDbPath` = `<stateDir>/dg.db` (paths.expected.json regenerated). `native/src/Dg.Daemon/DgDb/` adds `DgDb.Open(path, domains)`: it returns `DgDbAbsent` for no file, no `core_meta` or an empty file (creating nothing), refuses a directory or FIFO through `RegularFile.Is` without blocking, sets 0600, runs the domain guard (`DgDbForwardOnlyException`, same text as TypeScript) before it switches to WAL, then applies busy_timeout 5000, WAL with the busy retry, synchronous NORMAL and foreign_keys ON. `DomainVersion` and `ReadMeta` (blob or text, `dek_wrapped` must be a blob) are the only reads. `scripts/dgdb-fixtures.ts [--check] [--dir]` writes `pkg/common/fixtures/dgdb/core.json` from a TypeScript-made dg.db; `dgdb-fixtures.spec.ts` runs the check. ADR 0071 sequencing text and its decision file are updated, and the wrong comment in `identity.ts` is gone. In a full `bun test pkg/dg-daemon/__tests__/dgdb pkg/common pkg/skills-test` run, `identity edges > uses the OS keychain` fails with and without this slice (test-order issue, passes alone).
+
+**Slice 7 (backup-source-paths).** `backupSources` and `restoreBackup` take the stat ledger from `<stateRoot()>/stat/stat.db` (one private `statDbPath` helper in `backup.ts`), so `dg backup create` now writes `stat-<UTC>.db.age` for a host with `~/.local/state/ai/stat/stat.db` and ignores a stale `<dg state>/stat/stat.db`. `restoreBackup` now runs the live-store check before the exists check, so `--out <AI state>/stat/stat.db` (and its -wal/-shm) gives `is a live store file; restore to a new path` even when the file exists. pw states stay out of the set. A new spec `backup-source-paths.spec.ts` covers the contracts; the old dg-state stat tests were updated. The test home fence (`test-home-fence.ts`) now also sets `AI_STATE_DIR` inside the fence: Bun's `os.homedir()` ignores the faked `HOME`, so without it every backup spec read the real `~/.local/state/ai/stat/stat.db`.
 
 ## Agent Notes
 - (re-plan, 2026-12-16) Slices 1 to 3 merged in PR #312 as the squash commit fd8fec8c. That commit has no `slice-N:` subject, so `dg spec ready` reports slices 4 and 7 as blocked by slices 1 to 3. Treat slices 1 to 3 as committed.

@@ -39,19 +39,6 @@ describe("review fixes", () => {
 		expect(readdirSync(backupDir(paths)).some((name) => name.endsWith(".part"))).toBe(false);
 	});
 
-	it("backs up stat.db when it exists", async () => {
-		const { paths } = host();
-		const run = fakeAge();
-		const store = createIdentityStore(paths, { env: {}, keychain: null });
-		await ensureAgeKey(run, paths, store);
-		openDgDb(join(paths.stateDir, "dg.db")).close();
-		mkdirSync(join(paths.stateDir, "stat"), { recursive: true });
-		const stat = openDgDb(join(paths.stateDir, "stat", "stat.db"));
-		stat.close();
-		expect(backupSources(paths).map((s) => s.name)).toEqual(["dg", "stat"]);
-		expect((await createBackups(run, paths)).map((b) => b.name).sort()).toEqual(["dg", "stat"]);
-	});
-
 	it("refuses a recipients file that does not list the stored identity's recipient", async () => {
 		const { paths } = host();
 		const run = fakeAge();

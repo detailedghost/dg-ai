@@ -180,16 +180,24 @@ describe("restore integrity and placement", () => {
 
 	it("refuses every live store path, including the stat store", async () => {
 		const h = await ready();
-		const [backup] = await createBackups(h.run, h.paths);
-		const live = [
-			h.paths.dbPath,
-			h.paths.memoryDbPath,
-			join(h.paths.phoneRoot, "phone.db"),
-			join(h.paths.stateDir, "stat", "stat.db"),
-			join(h.paths.stateDir, "stat", "stat.db-wal"),
-		];
-		for (const target of live) {
-			await expect(restoreBackup(h.run, h.paths, backup.file, target, h.identity)).rejects.toThrow("live store");
+		const aiState = makeTempDir("dg-ai-state-");
+		const saved = process.env["AI_STATE_DIR"];
+		process.env["AI_STATE_DIR"] = aiState;
+		try {
+			const [backup] = await createBackups(h.run, h.paths);
+			const live = [
+				h.paths.dbPath,
+				h.paths.memoryDbPath,
+				join(h.paths.phoneRoot, "phone.db"),
+				join(aiState, "stat", "stat.db"),
+				join(aiState, "stat", "stat.db-wal"),
+			];
+			for (const target of live) {
+				await expect(restoreBackup(h.run, h.paths, backup.file, target, h.identity)).rejects.toThrow("live store");
+			}
+		} finally {
+			if (saved === undefined) delete process.env["AI_STATE_DIR"];
+			else process.env["AI_STATE_DIR"] = saved;
 		}
 	});
 });
