@@ -12,7 +12,7 @@ async function hashAsset(asset: string): Promise<string> {
 }
 
 /** Lines of `<asset>: pinned <a>, downloaded <b>` for every asset whose hash differs. */
-function pinDiff(pins: Readonly<Record<string, string>>, downloaded: ReadonlyMap<string, string>): string[] {
+export function pinDiff(pins: Readonly<Record<string, string>>, downloaded: ReadonlyMap<string, string>): string[] {
 	return Object.entries(pins)
 		.filter(([asset, pin]) => downloaded.get(asset) !== pin)
 		.map(([asset, pin]) => `${asset}: pinned ${pin}, downloaded ${downloaded.get(asset) ?? "nothing"}`);

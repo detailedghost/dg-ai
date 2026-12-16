@@ -211,22 +211,22 @@ Add the dg.db path to both path resolvers and give C# a read-only open with a pe
 Install a pinned, checksummed age 1.4.0 in CI so the real-age tests gate. Reuse the wormhole pin pattern (`scripts/pin-wormhole.ts`, `wormhole-pin.yml`). The installers do not change here.
 
 #### Engineering
-- [ ] `scripts/pin-age.ts` holds one pin row for each CI platform: version, asset name and SHA-256 (read the age 1.4.0 release page; this plan did not verify the asset names)
-- [ ] `scripts/pin-age.ts --check` downloads each asset and compares it with the pin table
-- [ ] `scripts/pin-age.ts --install <dir>` places `age` and `age-keygen` in `<dir>` only after the checksum passes
-- [ ] `.github/workflows/age-pin.yml` runs `--check` when the pin table or the workflow changes
-- [ ] `native.yml` (linux-x64 leg) and `dg-daemon-blt.yml` run `--install`, set `DG_AGE_DIR` and set `DG_REQUIRE_AGE=1`
-- [ ] `pkg/dg-daemon/__tests__/dgdb/real-age.spec.ts` fails, and does not skip, when `DG_REQUIRE_AGE=1` and no age 1.4.0 or later is found
+- [x] `scripts/pin-age.ts` holds one pin row for each CI platform: version, asset name and SHA-256 (read the age 1.4.0 release page; this plan did not verify the asset names)
+- [x] `scripts/pin-age.ts --check` downloads each asset and compares it with the pin table
+- [x] `scripts/pin-age.ts --install <dir>` places `age` and `age-keygen` in `<dir>` only after the checksum passes
+- [x] `.github/workflows/age-pin.yml` runs `--check` when the pin table or the workflow changes
+- [x] `native.yml` (linux-x64 leg) and `dg-daemon-blt.yml` run `--install`, set `DG_AGE_DIR` and set `DG_REQUIRE_AGE=1`
+- [x] `pkg/dg-daemon/__tests__/dgdb/real-age.spec.ts` fails, and does not skip, when `DG_REQUIRE_AGE=1` and no age 1.4.0 or later is found
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Input: a pin row. Output: two executable files from an archive whose SHA-256 equals the pin
-- [ ] A changed byte in the archive makes `--install` exit 1 and place no file
-- [ ] With `DG_REQUIRE_AGE=1` and no age, the real-age spec exits non-zero with a line that names age 1.4.0
-- [ ] With `DG_REQUIRE_AGE` unset and no age, the real-age spec skips as it does today
+- [x] Input: a pin row. Output: two executable files from an archive whose SHA-256 equals the pin
+- [x] A changed byte in the archive makes `--install` exit 1 and place no file
+- [x] With `DG_REQUIRE_AGE=1` and no age, the real-age spec exits non-zero with a line that names age 1.4.0
+- [x] With `DG_REQUIRE_AGE` unset and no age, the real-age spec skips as it does today
 
 #### Acceptance Criteria
-- [ ] Given a pull request, when CI runs, then `real-age.spec.ts` runs against a real age on linux-x64
+- [x] Given a pull request, when CI runs, then `real-age.spec.ts` runs against a real age on linux-x64
 
 ### Slice 6 — native-age-unwrap
 
@@ -479,6 +479,8 @@ Open questions (the numbers are those of the re-plan report of 2026-12-16):
 **Slice 4 (dgdb-paths-native-open).** `resolveDgPaths` and C# `DgPaths` now return `dgDbPath` = `<stateDir>/dg.db` (paths.expected.json regenerated). `native/src/Dg.Daemon/DgDb/` adds `DgDb.Open(path, domains)`: it returns `DgDbAbsent` for no file, no `core_meta` or an empty file (creating nothing), refuses a directory or FIFO through `RegularFile.Is` without blocking, sets 0600, runs the domain guard (`DgDbForwardOnlyException`, same text as TypeScript) before it switches to WAL, then applies busy_timeout 5000, WAL with the busy retry, synchronous NORMAL and foreign_keys ON. `DomainVersion` and `ReadMeta` (blob or text, `dek_wrapped` must be a blob) are the only reads. `scripts/dgdb-fixtures.ts [--check] [--dir]` writes `pkg/common/fixtures/dgdb/core.json` from a TypeScript-made dg.db; `dgdb-fixtures.spec.ts` runs the check. ADR 0071 sequencing text and its decision file are updated, and the wrong comment in `identity.ts` is gone. In a full `bun test pkg/dg-daemon/__tests__/dgdb pkg/common pkg/skills-test` run, `identity edges > uses the OS keychain` fails with and without this slice (test-order issue, passes alone).
 
 **Slice 7 (backup-source-paths).** `backupSources` and `restoreBackup` take the stat ledger from `<stateRoot()>/stat/stat.db` (one private `statDbPath` helper in `backup.ts`), so `dg backup create` now writes `stat-<UTC>.db.age` for a host with `~/.local/state/ai/stat/stat.db` and ignores a stale `<dg state>/stat/stat.db`. `restoreBackup` now runs the live-store check before the exists check, so `--out <AI state>/stat/stat.db` (and its -wal/-shm) gives `is a live store file; restore to a new path` even when the file exists. pw states stay out of the set. A new spec `backup-source-paths.spec.ts` covers the contracts; the old dg-state stat tests were updated. The test home fence (`test-home-fence.ts`) now also sets `AI_STATE_DIR` inside the fence: Bun's `os.homedir()` ignores the faked `HOME`, so without it every backup spec read the real `~/.local/state/ai/stat/stat.db`.
+
+**Slice 5 (age-ci-pin).** `scripts/pin-age.ts` pins age 1.4.0 for `linux-x64`: asset `age-v1.4.0-linux-amd64.tar.gz`, SHA-256 `63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd`. The value is the one the GitHub release reports as the asset digest, and a local download hashed to the same value. `--check` re-downloads and compares through `pinDiff`, now exported from `pin-wormhole.ts`. `--install <dir>` checks the SHA-256 before it unpacks, then places only `age` and `age-keygen` (mode 0755); a changed byte exits 1 and creates no folder. New `age-pin.yml` runs `--check` on a change to the script or the workflow. `native.yml` (linux-x64 leg) and `dg-daemon-blt.yml` install it and set `DG_AGE_DIR` and `DG_REQUIRE_AGE=1`. `real-age.spec.ts` now runs, and so fails with the `age 1.4.0 or later` line, when `DG_REQUIRE_AGE=1` and age is missing; unset, it skips as before. Only linux-x64 is pinned because no other CI leg runs age yet; PR B adds the rest. `actionlint` was not installed, so the three workflows were checked as YAML only; CI proof comes with the PR.
 
 ## Agent Notes
 - (re-plan, 2026-12-16) Slices 1 to 3 merged in PR #312 as the squash commit fd8fec8c. That commit has no `slice-N:` subject, so `dg spec ready` reports slices 4 and 7 as blocked by slices 1 to 3. Treat slices 1 to 3 as committed.

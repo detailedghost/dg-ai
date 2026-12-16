@@ -12,9 +12,9 @@ afterEach(removeTempDirs);
 
 const dir = process.env.DG_AGE_DIR;
 const have = dir ? existsSync(join(dir, "age")) : Bun.which("age") !== null && Bun.which("age-keygen") !== null;
-const real = have ? describe : describe.skip;
+const real = have || process.env.DG_REQUIRE_AGE === "1" ? describe : describe.skip;
 
-/** Runs the real age 1.4+ binary. Skipped when it is not installed (set DG_AGE_DIR to its folder to run it). */
+/** Runs the real age 1.4+ binary. Skipped when it is not installed, unless DG_REQUIRE_AGE=1, which makes a missing age a failure. */
 real("with the real age binary", () => {
 	it("is 1.4.0 or later and makes a post-quantum pair", async () => {
 		await assertAge(spawnAge);
