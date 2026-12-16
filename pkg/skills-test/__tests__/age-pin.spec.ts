@@ -23,7 +23,7 @@ function fakeRelease(): { bytes: Buffer; pin: string } {
 }
 
 const deps = (bytes: Buffer, pin: string) => ({
-	fetch: (async () => new Response(bytes)) as unknown as typeof fetch,
+	fetch: (async () => new Response(new Uint8Array(bytes))) as unknown as typeof fetch,
 	pins: { "linux-x64": pin },
 	assets: { "linux-x64": ASSET },
 });
