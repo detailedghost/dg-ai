@@ -12,20 +12,33 @@ public static class ProcessEnvironment
         where T : class? => Get(env, name, OperatingSystem.IsWindows());
 
     public static T? Get<T>(IReadOnlyDictionary<string, T> env, string name, bool windows)
+        where T : class? => TryFind(env, name, windows, out var value) ? value : null;
+
+    public static bool Has<T>(IReadOnlyDictionary<string, T> env, string name)
+        where T : class? => Has(env, name, OperatingSystem.IsWindows());
+
+    public static bool Has<T>(IReadOnlyDictionary<string, T> env, string name, bool windows)
+        where T : class? => TryFind(env, name, windows, out _);
+
+    private static bool TryFind<T>(IReadOnlyDictionary<string, T> env, string name, bool windows, out T? found)
         where T : class?
     {
         ArgumentNullException.ThrowIfNull(env);
-        if (env.TryGetValue(name, out var exact))
-            return exact;
+        if (env.TryGetValue(name, out found))
+            return true;
         if (windows)
         {
             foreach (var (key, value) in env)
             {
                 if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
-                    return value;
+                {
+                    found = value;
+                    return true;
+                }
             }
         }
-        return null;
+        found = null;
+        return false;
     }
 
     public static Dictionary<string, string?> Capture()

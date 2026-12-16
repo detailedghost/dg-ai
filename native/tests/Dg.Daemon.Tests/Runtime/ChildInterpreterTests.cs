@@ -373,6 +373,14 @@ public sealed class ChildInterpreterTests : IDisposable
         Assert.Empty(_poster.All);
     }
 
+    [Fact]
+    public void Resolve_BareProgramWithAnExplicitlyNullPath_FailsInsteadOfUsingTheDaemonPath()
+    {
+        var start = new ProcessStart("git", []) { Environment = new Dictionary<string, string?> { ["PATH"] = null }, Cwd = _dir };
+
+        Assert.Throws<ProcessLaunchException>(() => ChildInterpreter.Resolve(start));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

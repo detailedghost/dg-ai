@@ -140,7 +140,7 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         var resolved =
             Path.GetFileName(program).Length != program.Length
                 ? ExecutableLookup.Which(Path.GetFullPath(Path.Combine(start.Cwd ?? Environment.CurrentDirectory, program)))
-            : start.Environment is { } env && ProcessEnvironment.Get(env, "PATH") is not null ? ExecutableLookup.Which(program, env)
+            : start.Environment is { } env && ProcessEnvironment.Has(env, "PATH") ? ExecutableLookup.Which(program, env)
             : ExecutableLookup.Which(program);
         return Path.GetFullPath(resolved ?? throw new ProcessLaunchException($"cannot find executable {program}"));
     }

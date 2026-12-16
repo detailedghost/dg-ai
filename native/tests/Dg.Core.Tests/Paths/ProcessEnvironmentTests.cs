@@ -18,6 +18,18 @@ public sealed class ProcessEnvironmentTests
         Assert.Null(ProcessEnvironment.Get(Mixed, "PATH", windows: false));
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Has_KeyWithANullValue_IsPresentOnlyWhenTheNameMatches(bool windows, bool expected)
+    {
+        var env = new Dictionary<string, string?>(StringComparer.Ordinal) { ["Path"] = null };
+
+        Assert.Equal(expected, ProcessEnvironment.Has(env, "PATH", windows));
+        Assert.True(ProcessEnvironment.Has(env, "Path", windows));
+        Assert.False(ProcessEnvironment.Has(env, "HOME", windows));
+    }
+
     [Fact]
     public void ComparerFor_Windows_TreatsPathAndPATHAsOneKey()
     {
