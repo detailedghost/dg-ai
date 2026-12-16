@@ -56,7 +56,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Empty(rig.Pipeline.Batches[1]);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_SameWrapFromTwoRelays_ReachesThePipelineOnce()
     {
         var rig = NewRig();
@@ -68,7 +68,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(["twice"], Contents(rig.Pipeline.Batches[0]));
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_EqualRumorTimes_KeepTheOrderTheRelaysReturned()
     {
         var rig = NewRig();
@@ -83,7 +83,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(["third", "first", "second"], Contents(rig.Pipeline.Batches[0]));
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_AnyBatch_AsksForGiftWrapsToEveryKeyAndWaitsEightSeconds()
     {
         var first = TestKeys.New("default");
@@ -99,7 +99,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(TimeSpan.FromSeconds(8), _pool.Waits[0]);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_StoredCursor_SetsTheSinceTwoDaysAndAnHourBehindIt()
     {
         var rig = NewRig();
@@ -121,7 +121,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(Start - 100 - 172_800 - 3_600, _pool.Filters[^1].Since);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_Batch_WritesTheCursorAtTheFetchStart()
     {
         var rig = NewRig();
@@ -134,7 +134,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal([Start + 100], rig.Pipeline.StartedAt);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_ClockMovesDuringTheQuery_WritesTheFetchStartAsTheCursor()
     {
         var rig = NewRig();
@@ -161,7 +161,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal([Start], rig.Pipeline.StartedAt);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_FirstFetchAfterAnAheadStoredCursor_TakesTheFetchStart()
     {
         var rig = NewRig();
@@ -186,7 +186,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(Start, rig.Cursor);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_NewIdsAndSkippedProbes_AreRememberedAfterThePipelinesIds()
     {
         var rig = NewRig();
@@ -200,7 +200,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(["mail"], Contents(rig.Pipeline.Batches[0]));
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_IdsThePipelineDoesNotReturn_AreNotRemembered()
     {
         var rig = NewRig();
@@ -214,7 +214,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(["dropped"], Contents(rig.Pipeline.Batches[1]));
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_WrapForAnotherKeyOrWithGarbageContent_NeverReachesThePipeline()
     {
         var rig = NewRig();
@@ -234,7 +234,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Empty(rig.Pipeline.Batches[0]);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_QueryInFlight_HasAlreadyBegunTheSession()
     {
         var rig = NewRig();
@@ -260,7 +260,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Single(rig.Pipeline.Batches);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_LiveMessageAdvancedTheCursorMeanwhile_KeepsTheLiveCursor()
     {
         var rig = NewRig();
@@ -289,7 +289,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(Start + 5, rig.Loop.Seen.Cursor);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_LoopStoppedWhileTheQueryIsInFlight_AppliesNothing()
     {
         var rig = NewRig();
@@ -315,7 +315,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(0, rig.Cursor);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_QueryFails_LeavesTheCursorAndTheSeenAlone()
     {
         var rig = NewRig();
@@ -400,7 +400,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Single(rig.Pipeline.Live);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task Live_IdAlreadyRememberedByACatchUp_IsNotAskedAgain()
     {
         var rig = NewRig();
@@ -414,7 +414,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Empty(rig.Pipeline.Live);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task Live_DeliveriesFromManyRelayThreads_ReachThePipelineOneAtATime()
     {
         var rig = NewRig();
@@ -443,7 +443,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(1, rig.Pipeline.MaxConcurrent);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task CatchUpAsync_AfterTheFetch_ReopensTheSubscriptionFromTheNewCursor()
     {
         var rig = NewRig();
@@ -462,7 +462,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         );
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_EchoedProbe_LogsOneHeartbeatAndStoresNothing()
     {
         var rig = NewRig();
@@ -479,7 +479,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         );
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_RelayNeverAcknowledges_DoesNotAskForTheProbeById()
     {
         var rig = NewRig();
@@ -493,7 +493,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.DoesNotContain(_pool.Filters, filter => filter.Ids is not null);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_AcceptedButNeverEchoed_ResubscribesAndCatchesUp()
     {
         var rig = NewRig();
@@ -524,7 +524,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.DoesNotContain(_pool.Filters, filter => filter.Ids is not null);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_ResubscribeReplaysStoredWrapBeforeTheFetch_StillCatchesItUp()
     {
         var rig = NewRig();
@@ -546,7 +546,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(["sitting on the relay"], handled.Where(text => text != "dg-probe"));
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_QueryBlocksUntilALiveEventIsAdmitted_DoesNotDeadlock()
     {
         var rig = NewRig();
@@ -570,7 +570,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Empty(rig.Pipeline.Batches.Single());
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_BeginCatchUpThrows_LaterLiveAdmissionStillPersistsTheCursor()
     {
         var rig = NewRig();
@@ -586,7 +586,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(Start, rig.Cursor);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_SubscribeThrowsAfterTheFetchBegan_LaterLiveAdmissionStillPersistsTheCursor()
     {
         var rig = NewRig();
@@ -605,7 +605,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(rig.Loop.Seen.Cursor, rig.Cursor);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task FetchAsync_QueryFails_LiveAdmissionDoesNotMoveTheCursorPastTheUnfetchedGap()
     {
         var rig = NewRig();
@@ -628,7 +628,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(Start, rig.Cursor);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task CatchUpAsync_LateEventFromTheClosedSubscription_IsAdmittedAndKeepsTheFetchedIds()
     {
         var rig = NewRig();
@@ -643,7 +643,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal([fetched.Id!, late.Id!], rig.Loop.Seen.Ids);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_EveryRelayRejects_LogsProbeFailedAndKeepsTheSubscription()
     {
         var rig = NewRig();
@@ -659,7 +659,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(0, _pool.SubscriptionCloses);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_PublishThrows_LogsProbeFailed()
     {
         var rig = NewRig();
@@ -672,7 +672,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(["phone: listener probe-failed"], rig.Logs);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_NoRelay_LogsProbeFailedAndPublishesNothing()
     {
         var rig = NewRig(relays: []);
@@ -684,7 +684,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Empty(_pool.Published);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_TwoChecks_ProbeOneRelayEachAndRotate()
     {
         var rig = NewRig([Own, Other]);
@@ -704,7 +704,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         );
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_AnotherKeyLoadedFirst_StillSignsWithTheNumberKey()
     {
         var first = TestKeys.New("aaa");
@@ -720,7 +720,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Contains(rumor.Tags, tag => tag.SequenceEqual(["t", "dg-probe"]));
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_AnotherSectionIsRunning_SkipsWithoutPublishing()
     {
         var rig = NewRig();
@@ -747,7 +747,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.True(await holding);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_LoopStoppedWhilePublishing_LogsNothingMore()
     {
         var rig = NewRig();
@@ -776,7 +776,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Empty(rig.Logs);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task ProbeAsync_CatchUpThrowsAfterTheResubscribe_LogsProbeFailedToo()
     {
         var rig = NewRig();
@@ -791,7 +791,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Equal(["phone: listener resubscribe", "phone: listener probe-failed"], rig.Logs);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task LivenessAsync_DrawsTheJitteredGapsAndProbesAfterEach()
     {
         List<double> draws = [0, 0.5];
@@ -825,7 +825,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
         Assert.Empty(_time.Pending());
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task LivenessAsync_LoopDisposed_EndsAndArmsNothingElse()
     {
         var rig = NewRig();

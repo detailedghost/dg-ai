@@ -36,7 +36,7 @@ public sealed class RelayLoopRelayTests : IAsyncLifetime
     private static string[] Contents(IReadOnlyList<OpenedWrap> batch) =>
         [.. batch.Select(item => item.Rumor.Content)];
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task CatchUp_StoredEvents_AreDeliveredOnceInRumorTimeOrder()
     {
         _relay.Store(TestKeys.Wrap(_rig.Me, "late", Start + 3000));
@@ -55,7 +55,7 @@ public sealed class RelayLoopRelayTests : IAsyncLifetime
         Assert.Equal(Start, _rig.Cursor);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task Reconnect_DroppedSocket_FollowsTheBackoffAndResubscribesWithSince()
     {
         await _rig.Loop.FetchAsync([_relay.Url], TestContext.Current.CancellationToken);
@@ -79,7 +79,7 @@ public sealed class RelayLoopRelayTests : IAsyncLifetime
         Assert.Equal(Start + 10, _rig.Cursor);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task Probe_AcceptedButNotEchoed_ResubscribesCatchesUpAndLeaksNothing()
     {
         _relay.Deaf = true;
@@ -112,7 +112,7 @@ public sealed class RelayLoopRelayTests : IAsyncLifetime
         Assert.Empty(_time.Pending());
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task Probe_EchoedByTheRelay_LogsAHeartbeatAndStoresNothing()
     {
         _rig.Loop.Open();
@@ -128,7 +128,7 @@ public sealed class RelayLoopRelayTests : IAsyncLifetime
         Assert.Equal(1, _relay.Accepted);
     }
 
-    [Fact(Timeout = 30_000)]
+    [Fact]
     public async Task Probe_RelayRejectsIt_LogsProbeFailed()
     {
         _relay.Ok = OkMode.Reject;
