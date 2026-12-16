@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.16.1 (2026-12-16)
+
+### Fixes
+
+- fix(native): make the Windows native tests reliable ([#318](https://github.com/detailedghost/dg-ai/pull/318))
+
 ## v9.16.0 (2026-12-16)
 
 ### Features
