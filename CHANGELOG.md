@@ -1,5 +1,15 @@
 # Changelog
 
+## v9.16.0 (2026-12-16)
+
+### Features
+
+- feat(daemon): run the dg daemon natively (spec 032) ([#317](https://github.com/detailedghost/dg-ai/pull/317))
+
+### Fixes
+
+- fix(proto): run proto and demo browser steps headless ([#300](https://github.com/detailedghost/dg-ai/pull/300))
+
 ## v9.15.1 (2026-12-13)
 
 ### Fixes
