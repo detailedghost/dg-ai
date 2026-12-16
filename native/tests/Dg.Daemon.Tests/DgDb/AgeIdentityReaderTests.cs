@@ -332,6 +332,17 @@ public sealed class AgeIdentityReaderTests : IDisposable
     }
 
     [Fact]
+    public void Read_FileOverTheSizeLimit_IsRefusedAsNotAnIdentityFile()
+    {
+        Posix();
+        Write(IdentityFile, AgeTestKit.IdentityLine() + "\n" + new string('#', 70_000) + "\n", OwnerOnly);
+
+        var thrown = Assert.Throws<AgeIdentityException>(() => Reader(NoEnv(), null).Read());
+
+        Assert.Equal(AgeTestKit.Expand(Texts.Text("notPostQuantum"), IdentityFile), thrown.Message);
+    }
+
+    [Fact]
     public void Read_OnlyTheFirstIdentityLineCounts()
     {
         Posix();

@@ -2,8 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Dg.Core.Credentials;
 using Dg.Core.Paths;
-using Dg.Daemon.Credentials;
 using Dg.Daemon.Crypto;
+using Dg.Daemon.Jobs;
 
 namespace Dg.Daemon.DgDb;
 
@@ -27,6 +27,7 @@ public sealed class AgeIdentityReader
     private const string AccountSuffix = ":age-identity";
     private const string PluginPrefix = "AGE-PLUGIN-";
     private const string SecretPrefix = "AGE-SECRET-KEY-";
+    private const long MaxIdentityBytes = 1 << 16;
     private const int ModeMask = 0x1FF;
     private const int OwnerReadWrite = 0x180;
     private const int OctalBase = 8;
@@ -103,40 +104,34 @@ public sealed class AgeIdentityReader
 
     private static string? ReadFile(string path)
     {
-        if (!RegularFile.Is(path))
-        {
-            return File.Exists(path) || Directory.Exists(path)
-                ? throw new AgeIdentityException($"age identity {path} is not a regular file; refusing to read it")
-                : null;
-        }
+        byte[] bytes = [];
         try
         {
-            using var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete
-            );
-            if (!OperatingSystem.IsWindows())
+            switch (RegularFileRead.TryRead(path, MaxIdentityBytes, out bytes, out var mode))
             {
-                var mode = (int)File.GetUnixFileMode(stream.SafeFileHandle) & ModeMask;
-                if (mode != OwnerReadWrite)
-                {
-                    throw new AgeIdentityException(
-                        $"age identity {path} has mode {Convert.ToString(mode, OctalBase)}, expected 600; refusing to read it"
-                    );
-                }
+                case FileReadOutcome.Missing:
+                    return null;
+                case FileReadOutcome.NotRegular:
+                    throw new AgeIdentityException($"age identity {path} is not a regular file; refusing to read it");
+                case FileReadOutcome.TooLarge:
+                    throw NotPostQuantum(path);
             }
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-            return IdentityLine(path, reader.ReadToEnd());
-        }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return null;
+            var permissions = mode & ModeMask;
+            if (!OperatingSystem.IsWindows() && permissions != OwnerReadWrite)
+            {
+                throw new AgeIdentityException(
+                    $"age identity {path} has mode {Convert.ToString(permissions, OctalBase)}, expected 600; refusing to read it"
+                );
+            }
+            return IdentityLine(path, Encoding.UTF8.GetString(bytes));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new AgeIdentityException($"age identity {path} cannot be read");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
         }
     }
 

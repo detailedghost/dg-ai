@@ -86,7 +86,8 @@ public sealed class AgeRunner : IAgeRunner
         var candidate = Path.Combine(directory, Program);
         return RegularFile.Is(candidate)
             ? candidate
-            : throw new AgeException($"{candidate} is not a file; {InstallHint}");
+            : ExecutableLookup.Which(Program, new Dictionary<string, string?> { ["PATH"] = directory })
+                ?? throw new AgeException($"{candidate} is not a file; {InstallHint}");
     }
 
     private static byte[] TakeOwnership(ReadOnlyMemory<byte> captured)
