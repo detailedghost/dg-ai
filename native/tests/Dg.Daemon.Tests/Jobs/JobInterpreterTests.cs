@@ -232,4 +232,110 @@ public sealed class JobInterpreterTests : IDisposable
         Assert.NotEqual(0, done.ExitCode);
         Assert.Contains("is not a regular file", done.FailureReason ?? "", StringComparison.Ordinal);
     }
+
+    private const string PinnedSha = "0123456789012345678901234567890123456789";
+
+    private string GatedGit()
+    {
+        var gate = Path.Combine(_cwd, "git.gate");
+        Tool(
+            "git",
+            $"#!/bin/sh\nwhile [ ! -e '{gate}' ]; do /bin/sleep 0.05; done\ncase \"$*\" in *rev-parse*) echo {PinnedSha}; echo abcdef;; esac\n"
+        );
+        Directory.CreateDirectory(Path.Combine(_home.Paths.JobsDir, "demo"));
+        File.WriteAllText(
+            _home.Paths.JobSourcesPath,
+            "{\"demo\":{\"kind\":\"git\",\"url\":\"https://example.org/d.git\",\"ref\":null,\"sha\":\"" + PinnedSha
+            + "\",\"jobs\":[\"job\"],\"declarationHash\":\"h\",\"credentials\":{},\"pin\":{\"kind\":\"commit\",\"value\":\"" + PinnedSha + "\"}}}"
+        );
+        return gate;
+    }
+
+    private async Task<T> PostedAsync<T>(Func<T, bool> match)
+        where T : IDaemonMessage
+    {
+        var deadline = DateTime.UtcNow + Limit;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (_poster.All.OfType<T>().FirstOrDefault(match) is { } found)
+                return found;
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
+        throw new TimeoutException($"no {typeof(T).Name} was posted");
+    }
+
+    [Fact]
+    public async Task Run_StartWhoseGitPinCheckIsSlow_ReturnsAtOnceAndPostsTheStartedChildAfterwards()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        var gate = GatedGit();
+        var interpreter = Open("""{"every":"1h","argv":["/bin/sh","-c","exec /bin/sleep 300"],"cwd":"$CWD","enabled":true,"timeoutMs":600000}""");
+        int pid;
+        try
+        {
+            var returned = await Task.Run(() => interpreter.Run(new StartJobChild("job:10", "job", 10), _poster), TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+            Assert.Null(returned);
+            Assert.Empty(_poster.All.OfType<JobChildStarted>());
+            Assert.False(interpreter.TryPidOf("job:10", out _));
+        }
+        finally
+        {
+            File.WriteAllText(gate, "");
+        }
+        var started = await PostedAsync<JobChildStarted>(message => message.Key == "job:10");
+        pid = started.Pid;
+
+        Assert.True(interpreter.TryPidOf("job:10", out var known));
+        Assert.Equal(pid, known);
+        interpreter.Run(new KillChild("job:10", 0), _poster);
+        await FinishedAsync(10);
+    }
+
+    [Fact]
+    public async Task Run_KillChildWhileThePinCheckIsPending_KillsTheChildRightAfterItStartsAndReportsTheExit()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        var gate = GatedGit();
+        var interpreter = Open("""{"every":"1h","argv":["/bin/sh","-c","exec /bin/sleep 300"],"cwd":"$CWD","enabled":true,"timeoutMs":600000}""");
+        try
+        {
+            await Task.Run(() => interpreter.Run(new StartJobChild("job:11", "job", 11), _poster), TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            interpreter.Run(new KillChild("job:11", 0), _poster);
+        }
+        finally
+        {
+            File.WriteAllText(gate, "");
+        }
+
+        var started = await PostedAsync<JobChildStarted>(message => message.Key == "job:11");
+        var done = await FinishedAsync(11);
+
+        Assert.True(done.TimedOut);
+        Assert.False(ProcessAlive.Is(started.Pid));
+    }
+
+    [Fact]
+    public async Task Dispose_WhileThePinCheckIsPending_LeavesNoChildBehind()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        var gate = GatedGit();
+        var interpreter = Open("""{"every":"1h","argv":["/bin/sh","-c","exec /bin/sleep 300"],"cwd":"$CWD","enabled":true,"timeoutMs":600000}""");
+        try
+        {
+            await Task.Run(() => interpreter.Run(new StartJobChild("job:12", "job", 12), _poster), TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            interpreter.Dispose();
+        }
+        finally
+        {
+            File.WriteAllText(gate, "");
+        }
+
+        await FinishedAsync(12);
+        if (_poster.All.OfType<JobChildStarted>().FirstOrDefault(message => message.Key == "job:12") is { } started)
+            Assert.False(ProcessAlive.Is(started.Pid));
+    }
 }

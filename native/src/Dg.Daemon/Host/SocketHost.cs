@@ -34,6 +34,7 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
 
     private readonly ConcurrentDictionary<Task, byte> _connections = new();
     private Socket? _listener;
+    private int _httpInFlight;
 
     public void Bind(int port)
     {
@@ -72,11 +73,12 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
                     await Task.Delay(AcceptRetryDelay, ct).ConfigureAwait(false);
                     continue;
                 }
-                if (_connections.Count >= MaxConnections || !TryTune(client))
+                if (Volatile.Read(ref _httpInFlight) >= MaxConnections || !TryTune(client))
                 {
                     client.Dispose();
                     continue;
                 }
+                Interlocked.Increment(ref _httpInFlight);
                 var connection = ServeConnectionAsync(client, handler, ct);
                 _connections[connection] = 0;
                 _ = connection.ContinueWith(
@@ -124,6 +126,7 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
     private async Task ServeConnectionAsync(Socket client, IDaemonHandler handler, CancellationToken ct)
     {
         await using var stream = new NetworkStream(client, ownsSocket: true);
+        var admitted = true;
         try
         {
             ReadResult? read;
@@ -151,12 +154,19 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
                     await DrainAsync(client, stream, drain.Bytes, drain.Budget).ConfigureAwait(false);
                 return;
             }
+            admitted = false;
+            Interlocked.Decrement(ref _httpInFlight);
             await UpgradeAsync(stream, handler, request, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
         catch (Exception ex) when (ex is IOException or SocketException or WebSocketException or InvalidOperationException)
         {
             Note($"connection fault: {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            if (admitted)
+                Interlocked.Decrement(ref _httpInFlight);
         }
     }
 

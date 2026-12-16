@@ -70,4 +70,34 @@ public sealed class WebSocketEchoTests : IAsyncLifetime
 
         Assert.StartsWith("HTTP/1.1 400", Encoding.Latin1.GetString(buffer, 0, read));
     }
+
+    [Fact]
+    public async Task Ws_UpgradedSocketsPastTheHttpAdmissionCap_DoNotBlockLaterRequests()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var sockets = new List<ClientWebSocket>();
+        try
+        {
+            for (var i = 0; i < 70; i++)
+            {
+                var socket = new ClientWebSocket();
+                sockets.Add(socket);
+                await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{Port}/ws"), cts.Token);
+            }
+
+            using var client = new System.Net.Sockets.TcpClient();
+            await client.ConnectAsync(System.Net.IPAddress.Loopback, Port, cts.Token);
+            var stream = client.GetStream();
+            await stream.WriteAsync(Encoding.Latin1.GetBytes($"GET /other HTTP/1.1\r\nHost: 127.0.0.1:{Port}\r\n\r\n"), cts.Token);
+            var buffer = new byte[256];
+            var read = await stream.ReadAsync(buffer, cts.Token);
+
+            Assert.StartsWith("HTTP/1.1 404", Encoding.Latin1.GetString(buffer, 0, read));
+        }
+        finally
+        {
+            foreach (var socket in sockets)
+                socket.Dispose();
+        }
+    }
 }

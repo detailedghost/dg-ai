@@ -87,8 +87,8 @@ public sealed class JobInterpreterProcessTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
         var interpreter = Open("""{"every":"1h","argv":["/bin/sh","-c","trap '' TERM; while :; do /bin/sleep 1; done"],"cwd":"$CWD","enabled":true,"feed":true,"timeoutMs":600000}""");
-        var started = interpreter.Run(new StartJobChild("job:run:job:2", "job", 2), _poster);
-        var pid = Assert.IsType<JobChildStarted>(started).Pid;
+        interpreter.Run(new StartJobChild("job:run:job:2", "job", 2), _poster);
+        var pid = (await PostedAsync<JobChildStarted>(message => message.Key == "job:run:job:2")).Pid;
 
         interpreter.Run(new KillChild("job:run:job:2", DispatchLimits.KillGraceMs), _poster);
         var done = await PostedAsync<JobRunFinished>(finished => finished.RunId == 2);

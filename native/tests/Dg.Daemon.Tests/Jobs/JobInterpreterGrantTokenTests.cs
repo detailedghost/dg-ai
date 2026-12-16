@@ -78,6 +78,19 @@ public sealed class JobInterpreterGrantTokenTests : IDisposable
         throw new TimeoutException($"no {typeof(T).Name} was posted");
     }
 
+    private static async Task<T> RigPostedAsync<T>(ReducerHarness rig)
+        where T : IDaemonMessage
+    {
+        var deadline = DateTime.UtcNow + Limit;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (rig.Posted.OfType<T>().SingleOrDefault() is { } found)
+                return found;
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
+        throw new TimeoutException($"no {typeof(T).Name} was posted");
+    }
+
     private static void AssertTokenRedactedInLog(string log)
     {
         Assert.DoesNotContain(Token, log, StringComparison.Ordinal);
@@ -269,7 +282,7 @@ public sealed class JobInterpreterGrantTokenTests : IDisposable
         var rig = new ReducerHarness(TestStates.Start(), interpreters: [interpreter]) { Facts = new MessageFacts(TestStates.Epoch) { JobsConfig = config } };
 
         rig.Send(new ServiceStartRequested("job") { RequestId = 5 });
-        var failed = Assert.Single(rig.Posted.OfType<ServiceStartFailed>());
+        var failed = await RigPostedAsync<ServiceStartFailed>(rig);
         rig.Send(failed);
 
         var waiting = rig.State.Services.Get("job")!;
@@ -278,6 +291,7 @@ public sealed class JobInterpreterGrantTokenTests : IDisposable
         File.Delete(_home.Paths.JobSourcesPath);
 
         rig.Send(new TimerFired(waiting.BackoffKey));
+        rig.Send(await RigPostedAsync<JobChildStarted>(rig));
 
         var running = rig.State.Services.Get("job")!;
         Assert.Equal(ServiceRunState.Running, running.State);

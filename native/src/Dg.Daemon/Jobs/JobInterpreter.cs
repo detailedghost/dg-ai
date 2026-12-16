@@ -41,6 +41,9 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
     private static readonly UTF8Encoding Utf8 = new(false);
 
     private readonly ConcurrentDictionary<string, Running> _running = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PendingStart> _pending = new(StringComparer.Ordinal);
+    private readonly Lock _gate = new();
+    private bool _disposed;
 
     public bool Handles(IDaemonEffect effect) =>
         effect is StartJobChild or ResolveRefreshSource or FetchRefreshSecret or CheckJobCredentials
@@ -57,7 +60,7 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
         ArgumentNullException.ThrowIfNull(poster);
         return effect switch
         {
-            StartJobChild start => Posted(Start(start, poster), poster),
+            StartJobChild start => Begin(start, poster),
             KillChild kill => Kill(kill),
             ResolveRefreshSource resolve => Resolve(resolve),
             FetchRefreshSecret fetch => Fetch(fetch, poster),
@@ -66,17 +69,10 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
         };
     }
 
-    /// <summary>A refused start posts its result, so the start effect never answers in the same turn.</summary>
-    private static IDaemonMessage? Posted(IDaemonMessage? result, IMessagePoster poster)
-    {
-        if (result is JobChildStarted or null)
-            return result;
-        poster.Post(result);
-        return null;
-    }
-
     public void Dispose()
     {
+        lock (_gate)
+            _disposed = true;
         foreach (var running in _running.Values)
         {
             try
@@ -137,11 +133,43 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
         }
     }
 
-    private IDaemonMessage? Start(StartJobChild start, IMessagePoster poster)
+    /// <summary>The start answers by posting, because the pin check runs git and must not hold the runtime thread.</summary>
+    private IDaemonMessage? Begin(StartJobChild start, IMessagePoster poster)
     {
         var (checkedEntry, refusal) = Checked(start);
         if (checkedEntry is not { } entry)
-            return refusal;
+        {
+            poster.Post(refusal!);
+            return null;
+        }
+        lock (_gate)
+            _pending[start.Key] = new PendingStart();
+        _ = Task.Run(() => Launch(start, entry, poster));
+        return null;
+    }
+
+    private void Launch(StartJobChild start, JobEntry entry, IMessagePoster poster)
+    {
+        IDaemonMessage? refusal;
+        try
+        {
+            refusal = Spawn(start, entry, poster);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            refusal = Refused(start, ErrorText.Describe(ex), ServiceFailKind.Invalid);
+        }
+        finally
+        {
+            lock (_gate)
+                _pending.Remove(start.Key);
+        }
+        if (refusal is not null)
+            poster.Post(refusal);
+    }
+
+    private IDaemonMessage? Spawn(StartJobChild start, JobEntry entry, IMessagePoster poster)
+    {
         var argv0 = entry.Argv.Length > 0 ? entry.Argv[0] : "";
         string? failure;
         ChildProcess? child = null;
@@ -194,9 +222,19 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
                 : new JobRunFinished(start.Label, start.RunId, "", 1, false, false) { FailureReason = $"failed to start \"{argv0}\": {reason}" };
         }
         var running = new Running(start, child, log, entry.Feed && !start.Service, (int)Math.Min(entry.StopTimeoutMs, int.MaxValue));
-        _running[start.Key] = running;
+        lock (_gate)
+        {
+            _pending.Remove(start.Key, out var pending);
+            _running[start.Key] = running;
+            if (_disposed || pending is { Killed: true })
+            {
+                running.Killed = true;
+                running.Termination = SweepAsync(child.Pid, _disposed ? 0 : pending!.GraceMs);
+            }
+        }
+        poster.Post(new JobChildStarted(start.Key, child.Pid));
         _ = Task.Run(() => WatchAsync(running, poster));
-        return new JobChildStarted(start.Key, child.Pid);
+        return null;
     }
 
     private string? GrantToken(JobEntry entry)
@@ -290,10 +328,21 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
 
     private IDaemonMessage? Kill(KillChild kill)
     {
-        if (_running.TryGetValue(kill.Key, out var running) && !running.Killed)
+        lock (_gate)
         {
-            running.Killed = true;
-            running.Termination = SweepAsync(running.Process.Pid, kill.GraceMs);
+            if (_running.TryGetValue(kill.Key, out var running))
+            {
+                if (!running.Killed)
+                {
+                    running.Killed = true;
+                    running.Termination = SweepAsync(running.Process.Pid, kill.GraceMs);
+                }
+            }
+            else if (_pending.TryGetValue(kill.Key, out var pending))
+            {
+                pending.Killed = true;
+                pending.GraceMs = kill.GraceMs;
+            }
         }
         return null;
     }
@@ -473,6 +522,13 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
             poster.Post(new RefreshFetched(fetch.RequestId, fetch.Name, fetch.Job.Name, fetch.Source.Key, result));
         });
         return null;
+    }
+
+    private sealed class PendingStart
+    {
+        public bool Killed;
+
+        public int GraceMs;
     }
 
     private sealed class Running(StartJobChild start, ChildProcess process, LogSink log, bool feed, int stopTimeoutMs)
