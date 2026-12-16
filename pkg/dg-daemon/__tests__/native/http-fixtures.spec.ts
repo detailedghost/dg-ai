@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAEMON_FIXTURE_DIR } from "../../../../scripts/daemon-fixtures";
 import { httpArea } from "../../../../scripts/daemon-http-fixtures";
+import { checkFixtureArea, expectAreaUpToDate } from "./fixture-area-check";
 
 type Step = {
 	name: string;
@@ -38,7 +39,6 @@ const REQUIRED = [
 	"pair-404",
 	"status-ok",
 ];
-const SCRIPT = join(import.meta.dir, "..", "..", "..", "..", "scripts", "daemon-fixtures.ts");
 const FOLDER = join(DAEMON_FIXTURE_DIR, "http");
 
 const read = <T>(name: string): T => JSON.parse(readFileSync(join(FOLDER, name), "utf8")) as T;
@@ -55,11 +55,7 @@ afterEach(() => {
 	rmSync(copy, { recursive: true, force: true });
 });
 
-async function check(dir: string): Promise<{ code: number; stderr: string; stdout: string }> {
-	const child = Bun.spawn([process.execPath, SCRIPT, "--check", "--dir", dir], { stdout: "pipe", stderr: "pipe" });
-	const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-	return { code, stderr, stdout };
-}
+const check = (dir: string) => checkFixtureArea("http", dir);
 
 describe("the http fixture area", () => {
 	it("owns the http directory and writes the manifest and the seven scenario files", async () => {
@@ -137,8 +133,7 @@ describe("bun scripts/daemon-fixtures.ts --check for the http area", () => {
 	it("exits 0 on the fixtures as they are", async () => {
 		const result = await check(copy);
 
-		expect(result.code).toBe(0);
-		expect(result.stdout).toContain("daemon fixtures up to date");
+		expectAreaUpToDate(result);
 	}, 240_000);
 
 	it("exits 1 when a recorded status no longer matches the Bun server", async () => {

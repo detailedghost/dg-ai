@@ -7,6 +7,7 @@ import { DAEMON_FIXTURE_DIR } from "../../../../scripts/daemon-fixtures";
 import { wsArea } from "../../../../scripts/daemon-ws-fixtures";
 import { HISTORY_TAIL_ROW_LIMIT } from "../../src/server/frame-handlers";
 import { type Manifest, type Scenario, type Step, WS_FILES } from "./ws-transcript";
+import { checkFixtureArea, expectAreaUpToDate } from "./fixture-area-check";
 
 const REQUIRED = [
 	"upgrade-pin-moz-origin",
@@ -52,7 +53,6 @@ const REQUIRED = [
 	"history-request-limit-and-cut",
 ];
 const LATER_SLICE_TYPES = ["command-invocation", "overwatch-open-result"];
-const SCRIPT = join(import.meta.dir, "..", "..", "..", "..", "scripts", "daemon-fixtures.ts");
 const FOLDER = join(DAEMON_FIXTURE_DIR, "ws");
 const NATIVE = (process.env.DG_DAEMON_TEST_BIN ?? "") !== "";
 
@@ -71,11 +71,7 @@ afterEach(() => {
 	rmSync(copy, { recursive: true, force: true });
 });
 
-async function check(dir: string): Promise<{ code: number; stderr: string; stdout: string }> {
-	const child = Bun.spawn([process.execPath, SCRIPT, "--check", "--dir", dir], { stdout: "pipe", stderr: "pipe" });
-	const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-	return { code, stderr, stdout };
-}
+const check = (dir: string) => checkFixtureArea("ws", dir);
 
 describe("the ws fixture area", () => {
 	it("owns the ws directory and writes the manifest and the six transcript files", async () => {
@@ -200,8 +196,7 @@ describe("bun scripts/daemon-fixtures.ts --check for the ws area", () => {
 	it.skipIf(NATIVE)("exits 0 on the fixtures as they are", async () => {
 		const result = await check(copy);
 
-		expect(result.code).toBe(0);
-		expect(result.stdout).toContain("daemon fixtures up to date");
+		expectAreaUpToDate(result);
 	}, 900_000);
 
 	it("exits 1 when a recorded frame no longer matches the Bun server", async () => {

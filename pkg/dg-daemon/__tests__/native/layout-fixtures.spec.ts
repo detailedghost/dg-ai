@@ -6,6 +6,7 @@ import { moveEntries, placeOf, sourcesOf, destOf } from "@dg/common/node/layout"
 import { resolveDgPaths } from "@dg/common/node";
 import { DAEMON_FIXTURE_DIR } from "../../../../scripts/daemon-fixtures";
 import { layoutArea, layoutFixtureFiles } from "../../../../scripts/daemon-layout-fixtures";
+import { checkFixtureArea, expectAreaUpToDate } from "./fixture-area-check";
 
 type FixtureEntry = { name: string; sources: string[]; target: string };
 type FixtureCase = { mode: string; env: Record<string, string>; legacyHome: string; entries: FixtureEntry[] };
@@ -13,7 +14,6 @@ type LayoutFixture = { root: string; cases: FixtureCase[] };
 
 const CHECK_TIMEOUT_MS = 900_000;
 const FIXTURE_FILE = "layout/entries.json";
-const SCRIPT = join(import.meta.dir, "..", "..", "..", "..", "scripts", "daemon-fixtures.ts");
 
 const load = (): LayoutFixture => JSON.parse(readFileSync(join(DAEMON_FIXTURE_DIR, FIXTURE_FILE), "utf8")) as LayoutFixture;
 
@@ -28,11 +28,7 @@ afterEach(() => {
 	rmSync(copy, { recursive: true, force: true });
 });
 
-async function check(dir: string): Promise<{ code: number; stderr: string; stdout: string }> {
-	const child = Bun.spawn([process.execPath, SCRIPT, "--check", "--dir", dir], { stdout: "pipe", stderr: "pipe" });
-	const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-	return { code, stderr, stdout };
-}
+const check = (dir: string) => checkFixtureArea("layout", dir);
 
 describe("the layout fixture area", () => {
 	it("owns the layout directory and writes entries.json into it", async () => {
@@ -74,8 +70,7 @@ describe("bun scripts/daemon-fixtures.ts --check for the layout area", () => {
 	it("exits 0 on the fixtures as they are", async () => {
 		const result = await check(copy);
 
-		expect(result.code).toBe(0);
-		expect(result.stdout).toContain("daemon fixtures up to date");
+		expectAreaUpToDate(result);
 	}, CHECK_TIMEOUT_MS);
 
 	it("exits 1 when the fixture no longer matches the move entries of layout.ts", async () => {

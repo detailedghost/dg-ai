@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { DAEMON_FIXTURE_DIR } from "../../../../scripts/daemon-fixtures";
 import { credentialsArea } from "../../../../scripts/daemon-credentials-fixtures";
 import { APPROVAL_KEY_REFUSED, NOT_ALLOWED } from "../../src/server/credentials";
+import { checkFixtureArea, expectAreaUpToDate } from "./fixture-area-check";
 
 type Step = { request: { operation: string }; socket?: string; expect: { ok: boolean; error?: string; value?: unknown } };
 type Fixture = { scenarios: { name: string; steps: Step[] }[] };
 
 const OPERATIONS = ["set", "get", "list", "delete", "grant", "revoke", "grant-list", "intake", "approval-sign", "approval-verify", "exec"];
 const SEALED_GET = "Credentials under pw/ are never returned; use dg credentials exec to run a command with them.";
-const SCRIPT = join(import.meta.dir, "..", "..", "..", "..", "scripts", "daemon-fixtures.ts");
 
 const fixture = JSON.parse(readFileSync(join(DAEMON_FIXTURE_DIR, "credentials", "frames.json"), "utf8")) as Fixture;
 const steps = fixture.scenarios.flatMap((scenario) => scenario.steps);
@@ -42,9 +42,6 @@ describe("the credentials fixture area", () => {
 	});
 
 	it("matches a fresh recording from a Bun daemon", async () => {
-		const child = Bun.spawn([process.execPath, SCRIPT, "--check"], { stdout: "pipe", stderr: "pipe" });
-		const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
-
-		expect({ code, stderr: stderr.slice(0, 400) }).toEqual({ code: 0, stderr: expect.any(String) });
+		expectAreaUpToDate(await checkFixtureArea("credentials"));
 	}, 900_000);
 });

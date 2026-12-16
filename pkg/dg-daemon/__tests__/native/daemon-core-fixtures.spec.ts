@@ -121,27 +121,32 @@ describe("daemon fixture registry check", () => {
 	});
 
 	it("reports success for the committed fixtures", async () => {
-		expect(await runAreas(DAEMON_FIXTURE_DIR, true)).toBe(0);
+		expect(await runAreas(DAEMON_FIXTURE_DIR, true, ["core"])).toBe(0);
+	});
+
+	it("rejects an unknown area name before it records anything", async () => {
+		expect(await runAreas(copy, true, ["nope"])).toBe(2);
+		expect(errors.mock.calls.flat().join("\n")).toContain("unknown fixture area: nope");
 	});
 
 	it("exits with 1 when a fixture file differs", async () => {
 		const file = join(copy, "redact", "redact.json");
 		writeFileSync(file, `${readFileSync(file, "utf8")} `);
 
-		await expect(runAreas(copy, true)).rejects.toThrow("exit 1");
+		await expect(runAreas(copy, true, ["core"])).rejects.toThrow("exit 1");
 		expect(errors.mock.calls.flat().join("\n")).toContain("redact.json");
 	});
 
 	it("exits with 1 when a fixture file is missing", async () => {
 		rmSync(join(copy, "json", "parse", "parse.json"));
 
-		await expect(runAreas(copy, true)).rejects.toThrow("exit 1");
+		await expect(runAreas(copy, true, ["core"])).rejects.toThrow("exit 1");
 	});
 
 	it("exits with 1 when an orphan fixture file sits in an owned folder", async () => {
 		writeFileSync(join(copy, "handle", "orphan.json"), "{}");
 
-		await expect(runAreas(copy, true)).rejects.toThrow("exit 1");
+		await expect(runAreas(copy, true, ["core"])).rejects.toThrow("exit 1");
 		expect(errors.mock.calls.flat().join("\n")).toContain("orphan");
 	});
 
@@ -149,7 +154,7 @@ describe("daemon fixture registry check", () => {
 		rmSync(join(copy, "handle", "pid-file.json"));
 		writeFileSync(join(copy, "handle", "keep.txt"), "other area");
 
-		expect(await runAreas(copy, false)).toBe(0);
+		expect(await runAreas(copy, false, ["core"])).toBe(0);
 
 		expect(readFileSync(join(copy, "handle", "pid-file.json"), "utf8")).toBe(readFileSync(join(DAEMON_FIXTURE_DIR, "handle", "pid-file.json"), "utf8"));
 		expect(readFileSync(join(copy, "handle", "keep.txt"), "utf8")).toBe("other area");

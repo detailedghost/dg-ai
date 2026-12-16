@@ -49,8 +49,16 @@ const AREAS: ReadonlyArray<AreaEntry> = [
 
 const owned = (name: string): boolean => name.endsWith(".json");
 
-export async function runAreas(root: string, check: boolean): Promise<number> {
+export const AREA_NAMES: readonly string[] = AREAS.map((entry) => entry.name);
+
+export async function runAreas(root: string, check: boolean, only: readonly string[] = []): Promise<number> {
+	const unknown = only.filter((name) => !AREA_NAMES.includes(name));
+	if (unknown.length > 0) {
+		console.error(`unknown fixture area: ${unknown.join(", ")} (known: ${AREA_NAMES.join(", ")})`);
+		return 2;
+	}
 	for (const entry of AREAS) {
+		if (only.length > 0 && !only.includes(entry.name)) continue;
 		if ("run" in entry) {
 			const code = await entry.run(root, check);
 			if (code !== 0) return code;
@@ -77,12 +85,13 @@ export async function runAreas(root: string, check: boolean): Promise<number> {
 			if (!area.dirs.includes(dirname(name))) throw new Error(`area ${entry.name} wrote outside its dirs: ${name}`);
 		}
 	}
-	if (check) console.log("daemon fixtures up to date");
+	if (check) console.log(only.length > 0 ? `daemon fixtures up to date (area ${only.join(", ")})` : "daemon fixtures up to date");
 	return 0;
 }
 
 if (import.meta.main) {
 	const at = process.argv.indexOf("--dir");
 	const root = at >= 0 ? (process.argv[at + 1] ?? DAEMON_FIXTURE_DIR) : DAEMON_FIXTURE_DIR;
-	process.exit(await runAreas(root, process.argv.includes("--check")));
+	const only = process.argv.flatMap((arg, index) => (arg === "--area" ? [process.argv[index + 1] ?? ""] : []));
+	process.exit(await runAreas(root, process.argv.includes("--check"), only));
 }

@@ -22,12 +22,12 @@ import { parseSetupAnswers } from "../../src/jobs/setup-answers";
 import { duration } from "../../src/commands/job-entry";
 import { parseEnvFile } from "../../src/services/env-file";
 import { exponentialBackoffMs } from "../../src/services/supervisor";
+import { checkFixtureArea, expectAreaUpToDate } from "./fixture-area-check";
 
 type Row = { name: string; op: string } & Record<string, unknown>;
 type CronRow = { name: string; expr: string; from: string; tz: string; tags: string[]; expect: { ok: boolean; next?: string; error?: string } };
 
 const FOLDERS = ["config", "declaration", "manifest", "sources", "setup-answers", "sanitize", "parse", "duration", "idle", "backoff", "env-file", "launcher-env", "feed", "refresh"];
-const SCRIPT = join(import.meta.dir, "..", "..", "..", "..", "scripts", "daemon-fixtures.ts");
 const CRON_REASONS = [
 	"CronPattern: Invalid value for minute: 61",
 	"CronPattern: Invalid value for dayOfWeek: 8",
@@ -80,10 +80,7 @@ describe("the jobs fixture area", () => {
 	});
 
 	it("matches a fresh recording", async () => {
-		const child = Bun.spawn([process.execPath, SCRIPT, "--check"], { stdout: "pipe", stderr: "pipe" });
-		const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
-
-		expect({ code, stderr: stderr.slice(0, 400) }).toEqual({ code: 0, stderr: expect.any(String) });
+		expectAreaUpToDate(await checkFixtureArea("jobs"));
 	}, 900_000);
 
 	it("writes the same cron bytes on two different days", () => {
