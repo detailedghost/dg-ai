@@ -79,6 +79,7 @@ function smokeEnv(root: string, port: number): Record<string, string> {
 		XDG_CACHE_HOME: join(home, ".cache"),
 		DG_HOME: join(root, "dg"),
 		DG_PORT: String(port),
+		DG_KEY_SOURCE: "file",
 		NO_COLOR: "1",
 	};
 }
