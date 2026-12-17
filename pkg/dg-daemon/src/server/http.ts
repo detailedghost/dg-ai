@@ -68,7 +68,6 @@ import {
 	type SocketState,
 } from "./connection";
 import { hasCredentialGrant } from "./credentials";
-import { handleSocketMessage } from "./frame-handlers";
 import { isLoopbackHost } from "./host-guard";
 import { handleJobCredentials } from "./job-credentials";
 import type { Logger } from "./log";
@@ -253,6 +252,7 @@ export function createHttpServer(deps: HttpServerDeps): Server<SocketState> {
 	const secretIntents = createPageCodes<SecretIntent>({
 		ttlMs: SECRET_INTENT_TTL_MS,
 	});
+	let handleSocketMessage: typeof import("./frame-handlers").handleSocketMessage;
 	const frameDeps = {
 		registry,
 		connections,
@@ -396,12 +396,15 @@ export function createHttpServer(deps: HttpServerDeps): Server<SocketState> {
 				return handleLocalSessions(req, url, deps);
 			}
 
-			if (url.pathname === CHAT_WS_PATH) {
-				return handleWsUpgrade(req, url, server, deps);
-			}
-
-			if (url.pathname === CHAT_CLI_PATH) {
-				return handleCliUpgrade(req, server, deps);
+			if (url.pathname === CHAT_WS_PATH || url.pathname === CHAT_CLI_PATH) {
+				// Load the relay and frame validators before upgrade so even the
+				// first message dispatches synchronously, in arrival order.
+				return import("./frame-handlers").then((handlers) => {
+					handleSocketMessage = handlers.handleSocketMessage;
+					return url.pathname === CHAT_WS_PATH
+						? handleWsUpgrade(req, url, server, deps)
+						: handleCliUpgrade(req, server, deps);
+				});
 			}
 
 			if (url.pathname === CHAT_ASSETS_PATH && req.method === "POST") {
