@@ -67,6 +67,18 @@ describe("backup source paths", () => {
 		expect(made.map((b) => b.name)).toEqual(["dg"]);
 	});
 
+	it("backs up only the named sets and reads no other store", async () => {
+		const { paths, run, statPath } = await host(true);
+		mkdirSync(join(paths.stateDir, "daemon"), { recursive: true });
+		openDgDb(paths.credentialsDbPath).close();
+		expect(backupSources(paths, ["credentials"])).toEqual([{ name: "credentials", path: paths.credentialsDbPath }]);
+		expect(backupSources(paths, [])).toEqual([]);
+		expect(backupSources(paths, ["stat"])).toEqual([{ name: "stat", path: statPath }]);
+		const made = await createBackups(run, paths, new Date("2026-12-16T11:00:00Z"), ["credentials"]);
+		expect(made.map((b) => b.name)).toEqual(["credentials"]);
+		expect(listBackups(paths).map((b) => b.name)).toEqual(["credentials"]);
+	});
+
 	it("refuses a restore over the live stat ledger", async () => {
 		const { paths, run, store, statPath } = await host(true);
 		const stat = (await createBackups(run, paths)).find((b) => b.name === "stat")!;

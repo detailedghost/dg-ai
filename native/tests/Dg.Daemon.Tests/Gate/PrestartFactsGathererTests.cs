@@ -4,6 +4,7 @@ using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Daemon.Gate;
 using Dg.Daemon.Store;
+using Dg.Daemon.Tests.DgDb;
 
 namespace Dg.Daemon.Tests.Gate;
 
@@ -93,6 +94,110 @@ public sealed class PrestartFactsGathererTests : IDisposable
         var facts = await PrestartFactsGatherer.GatherAsync(Paths, Seams(), TestContext.Current.CancellationToken);
 
         Assert.Equal(PrestartReason.None, PrestartCheck.Evaluate(facts).Reasons & PrestartReason.DbBelowCurrent);
+    }
+
+    private async Task<PrestartFacts> GatherWith(string? gate = null)
+    {
+        if (gate is not null)
+            _env["DG_DB_MIGRATE"] = gate;
+        return await PrestartFactsGatherer.GatherAsync(Paths, Seams(), TestContext.Current.CancellationToken);
+    }
+
+    private void WriteConfig(string text)
+    {
+        Directory.CreateDirectory(Paths.ConfigDir);
+        File.WriteAllText(Paths.ConfigTomlPath, text);
+    }
+
+    [Fact]
+    public async Task Gather_NoGate_IsOffAndReadsNoDgDb()
+    {
+        DgDbFile.MakeLive(Paths.DgDbPath);
+        var entries = Directory.GetFileSystemEntries(Paths.StateDir).Order().ToArray();
+        var hash = SHA256.HashData(File.ReadAllBytes(Paths.DgDbPath));
+
+        var facts = await GatherWith();
+
+        Assert.False(facts.MigrateGate);
+        Assert.False(facts.CredLive);
+        Assert.Equal(entries, Directory.GetFileSystemEntries(Paths.StateDir).Order().ToArray());
+        Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(Paths.DgDbPath)));
+    }
+
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("true", true)]
+    [InlineData("YES", true)]
+    [InlineData("on", true)]
+    [InlineData("0", false)]
+    [InlineData("false", false)]
+    [InlineData("Off", false)]
+    [InlineData("maybe", false)]
+    [InlineData("", false)]
+    public async Task Gather_EnvVar_SetsTheGateByTheSameWordsAsBun(string value, bool expected)
+    {
+        var facts = await GatherWith(value);
+
+        Assert.Equal(expected, facts.MigrateGate);
+    }
+
+    [Theory]
+    [InlineData("[db]\nmigrate = true\n", null, true)]
+    [InlineData("[db]\nmigrate = false\n", null, false)]
+    [InlineData("[db]\nmigrate = true\n", "0", false)]
+    [InlineData("[db]\nmigrate = false\n", "1", true)]
+    [InlineData("[db]\nmigrate = \"yes\"\n", null, false)]
+    [InlineData("not toml [", null, false)]
+    [InlineData("not toml [", "1", true)]
+    public async Task Gather_ConfigToml_SetsTheGateWhenNoEnvVarDecidesAndAnErrorIsOff(string toml, string? env, bool expected)
+    {
+        WriteConfig(toml);
+
+        var facts = await GatherWith(env);
+
+        Assert.Equal(expected, facts.MigrateGate);
+    }
+
+    [Fact]
+    public async Task Gather_GateOnAndNoDgDb_IsNotLiveAndCreatesNothing()
+    {
+        var facts = await GatherWith("1");
+
+        Assert.True(facts.MigrateGate);
+        Assert.False(facts.CredLive);
+        Assert.False(File.Exists(Paths.DgDbPath));
+        Assert.False(Directory.Exists(Paths.StateDir));
+    }
+
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("'1'", false)]
+    [InlineData("0", false)]
+    [InlineData("1.0", false)]
+    public async Task Gather_GateOnAndCredLiveStored_IsLiveOnlyForTheInteger1AndWritesNothing(string literal, bool expected)
+    {
+        DgDbFile.Create(Paths.DgDbPath);
+        DgDbFile.SetMeta(Paths.DgDbPath, "cred_live", literal);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        var before = Directory.GetFileSystemEntries(Paths.StateDir).Order().ToArray();
+        var hash = SHA256.HashData(File.ReadAllBytes(Paths.DgDbPath));
+
+        var facts = await GatherWith("1");
+
+        Assert.Equal(expected, facts.CredLive);
+        Assert.Equal(before, Directory.GetFileSystemEntries(Paths.StateDir).Order().ToArray());
+        Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(Paths.DgDbPath)));
+    }
+
+    [Fact]
+    public async Task Gather_GateOnAndDgDbThatIsNotADatabase_IsNotLive()
+    {
+        Directory.CreateDirectory(Paths.StateDir);
+        File.WriteAllText(Paths.DgDbPath, "this is not a database file at all, but it is long enough to read as a header");
+
+        var facts = await GatherWith("1");
+
+        Assert.False(facts.CredLive);
     }
 
     [Theory]

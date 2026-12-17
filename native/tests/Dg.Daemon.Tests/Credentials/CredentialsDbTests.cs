@@ -84,6 +84,29 @@ public sealed class CredentialsDbTests : IDisposable
     }
 
     [Fact]
+    public void Open_FileFencedAtTheOldVersionPlus1000_RefusesWithTheForwardOnlyTextAndChangesNoByte()
+    {
+        using (var first = Open())
+        {
+        }
+        SqliteConnection.ClearAllPools();
+        using (var raw = RawDb.Open(_home.Paths.CredentialsDbPath, readOnly: false))
+            RawDb.Run(raw, "PRAGMA user_version = 1001");
+        SqliteConnection.ClearAllPools();
+        var kek = ReadDaemonMeta();
+        var before = SHA256.HashData(File.ReadAllBytes(_home.Paths.CredentialsDbPath));
+
+        var thrown = Assert.Throws<ForwardOnlyVersionException>(() => CredentialsRig.OpenAgainst(_home, kek));
+
+        Assert.Equal(
+            "database schema user_version 1001 is newer than this binary's supported version 1 \u2014 refusing to open a database written by a newer build",
+            thrown.Message
+        );
+        SqliteConnection.ClearAllPools();
+        Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(_home.Paths.CredentialsDbPath)));
+    }
+
+    [Fact]
     public void Open_FreshFile_GetsItsOwnDataKeyThatDiffersFromTheDaemonOne()
     {
         using var rig = Open();

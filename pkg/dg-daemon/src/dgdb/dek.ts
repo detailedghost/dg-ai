@@ -52,7 +52,7 @@ export async function ensureAgeKey(run: AgeRunner, paths: Pick<DgPaths, "configD
 const dekId = (dek: Uint8Array): string => createHmac("sha256", "dg-dek-id-v1").update(dek).digest("hex").slice(0, 16);
 
 /** True when dg.db exists and already holds a wrapped data key. */
-function wrappedDekExists(paths: Pick<DgPaths, "stateDir">): boolean {
+export function wrappedDekExists(paths: Pick<DgPaths, "stateDir">): boolean {
 	const path = dgDbPath(paths);
 	if (!existsSync(path)) return false;
 	const db = new Database(path, { readonly: true });

@@ -81,6 +81,7 @@ public sealed class DgSettings(DgToml toml, IReadOnlyDictionary<string, string?>
             ["front", "enabled"] => toml.FrontEnabled,
             ["phone", "native"] => toml.PhoneNative,
             ["daemon", "native"] => toml.DaemonNative,
+            ["db", "migrate"] => toml.DbMigrate,
             ["install", "cli_only"] => toml.InstallCliOnly,
             ["refs", "default_repo"] => toml.RefsDefaultRepo,
             ["refs", "aliases", var alias] => toml.RefsAliases.GetValueOrDefault(alias),

@@ -34,6 +34,7 @@ public sealed record DgToml(
     bool FrontEnabled,
     bool PhoneNative,
     bool DaemonNative,
+    bool DbMigrate,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Hooks,
     bool InstallCliOnly,
     string? RefsDefaultRepo,

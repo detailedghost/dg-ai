@@ -18,6 +18,8 @@ public static class PrestartCheck
             reasons |= PrestartReason.LiveRival;
         if (facts.LegacyLayout)
             reasons |= PrestartReason.LegacyLayout;
+        if (facts.MigrateGate && !facts.CredLive)
+            reasons |= PrestartReason.DgDbNotLive;
         return new PrestartDecision(reasons);
     }
 }

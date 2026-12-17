@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/dg-daemon/src/dgdb/**","pkg/common/data/dg-db-schema-v1.sql","pkg/skills-cli/src/backup/**","pkg/skills-cli/src/commands/backup.ts","native/src/Dg.Daemon/DgDb/**"]
+covers: ["pkg/dg-daemon/src/dgdb/**","pkg/common/data/dg-db-schema-v1.sql","pkg/common/data/dg-db-cred-v1.sql","pkg/skills-cli/src/backup/**","pkg/skills-cli/src/commands/backup.ts","native/src/Dg.Daemon/DgDb/**","native/src/Dg.Daemon/Store/CredentialsDb*.cs","pkg/dg-daemon/src/store/credentials-store.ts","docs/runbooks/dg-db.md"]
 ---
 
 [ADR 0071](../../docs/adr/0071-one-dg-db-with-field-encryption-and-an-age-post-quantum-key.md)
@@ -14,7 +14,14 @@ covers: ["pkg/dg-daemon/src/dgdb/**","pkg/common/data/dg-db-schema-v1.sql","pkg/
 - Tables are prefixed by domain (`config_`, `daemon_`, `cred_`, `phone_`, `stat_`, `memory_`, `pw_`). One owner program per prefix; others read through it.
 - Migrate each domain with `migrateDomain`: forward-only, one version per domain in `schema_migrations`, each step in its own transaction.
 - Keep the schema as SQL in `pkg/common/data/dg-db-schema-v1.sql`, equal to `CORE_SCHEMA_SQL`. The C# port reads the same file.
-- C# reads dg.db through `native/src/Dg.Daemon/DgDb/**` only: it never creates the file and never writes `schema_migrations` or `core_meta`.
+- C# opens dg.db through `native/src/Dg.Daemon/DgDb/**` only. It never creates the file, never writes `schema_migrations` or `core_meta`,
+  and writes only `cred_` rows, through `CredentialsDb`. Key making, wrap, backup and data migration stay in TypeScript.
+- `core_meta.cred_live = 1` (the integer) means the credentials are in the `cred_` tables; every other state means `credentials.db`.
+  Never write both stores.
+- The credential move runs only in the Bun one-shot `daemon __prestart`, behind `DG_DB_MIGRATE` or `[db] migrate` (default off), under the install lock,
+  and never while a daemon holds the state folder. C# only asks for the one-shot when the gate is on and `cred_live` is not 1.
+- A migrated `credentials.db` gets `PRAGMA user_version` = its old version plus 1000, so every runtime refuses to open it. A rollback is the manual
+  runbook `docs/runbooks/dg-db.md`; it loses credentials written after the cutover.
 - `dg backup` writes `.db.age` through `VACUUM INTO` and the `age` binary. `restore` goes to a new path only. `prune` keeps the last copy.
 - Leave live browser profiles and `signal-cli` data as plain folders. `age` is for cold snapshots only.
 - `dg clean --legacy` removes nothing until its `.tar.age` archive decrypts and lists.

@@ -1,17 +1,20 @@
 # One dg.db holds config, credentials and state, with field encryption and an age post-quantum key
 
-Status: Proposed
+Status: Accepted (implemented in part: spec 033 slices 1 to 10)
 Date: 2026-12-12
 Topic: Security
 Level: technical
 
-This record is Proposed. Slices 1 to 3 of `.agents/spec/033_single_dg_db/plan.md` add new files only: the dg.db core, the age key and data key, and
-`dg backup`. Nothing reads or writes dg.db yet. Slices 4 to 6 (the tables, the move, the cleanup) wait for the C# daemon port. See Sequencing.
+This record is Accepted from slice 10 of `.agents/spec/033_single_dg_db/plan.md`. What is implemented: the dg.db core, the age key and data key,
+`dg backup`, the C# read side of dg.db, a pinned age in CI, the `cred_` tables in both runtimes, and the credential move behind the gate
+`DG_DB_MIGRATE` or `[db] migrate` (default off). What is planned and not implemented: the `pw_`, `stat_`, `memory_`, `phone_` and `daemon_`
+tables, the `[age]` mirror in `config.toml`, the installers that ship age, and `dg clean --legacy`. See Sequencing and Rollout.
 
 It builds on [ADR 0005](0005-field-encryption.md) (field encryption), [ADR 0025](0025-per-os-layout.md) and [ADR 0036](0036-one-layout-module.md)
-(the layout), and [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (the C# port). When it is Accepted it supersedes in part
-[ADR 0003](0003-storage-by-writer.md), [ADR 0006](0006-credential-store.md) and [ADR 0066](0066-the-stat-ledger-is-one-sqlite-file-per-user.md)
-(one file instead of one per store) and extends ADR 0005 (same envelope, new key source). Until then they stay as they are.
+(the layout), and [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (the C# port). It changes [ADR 0006](0006-credential-store.md) in part: on a
+migrated home the credentials live in `cred_` tables of dg.db. It will supersede in part [ADR 0003](0003-storage-by-writer.md) and
+[ADR 0066](0066-the-stat-ledger-is-one-sqlite-file-per-user.md) (one file instead of one per store) as their domains move, and it extends ADR 0005
+(same envelope, new key source). Until a domain moves, its older record stays as it is.
 
 ## Context
 
@@ -89,7 +92,7 @@ full-text index stay readable in the live file. Only the field envelopes are cip
 `pkg/dg-daemon/src/dgdb/**`, `pkg/common/data/dg-db-schema-v1.sql`, a `backup` command and tests. Slices 4 to 10 add the dg.db path to both
 path resolvers, the C# read side in `native/src/Dg.Daemon/DgDb/**` (open, domain guard, key read) and the `cred_` tables in both runtimes behind a
 migration gate. Key making, wrap, backup and data migration stay in TypeScript. The plan is
-`.agents/spec/033_single_dg_db/plan.md`. The status stays Proposed until slice 10.
+`.agents/spec/033_single_dg_db/plan.md`. The slice numbers in the sections below are those of the first plan; the plan holds the current numbering.
 
 The contract is language neutral:
 
@@ -122,6 +125,25 @@ The contract is language neutral:
    and `<state>/daemon/key` once no database needs it. It never touches a live browser profile, `signal-cli` data, or a store that
    failed its check. Until phase 4 every step can be undone by hand.
 
+## Rollout
+
+The human answered these on 2026-12-16. They hold for the credential move of spec 033.
+
+- **Gate.** `DG_DB_MIGRATE` (the env var wins) and `[db] migrate` in `config.toml`, default off. The gate decides only whether the migrator runs.
+  The home state picks the store: `core_meta.cred_live = 1` means the `cred_` tables of dg.db, and the env does not. There is never a dual write.
+- **Both paths stay live.** Both runtimes keep the `credentials.db` path and add the `cred_` path. The Bun daemon reads and writes dg.db on a
+  migrated home ([ADR 0070](0070-the-daemon-runs-native.md) keeps its rule). A host with no age 1.4.0 skips the migration and stays on `credentials.db`.
+- **Where it runs.** The Bun one-shot `dg daemon __prestart` migrates, under the install lock and only when no daemon holds the state folder.
+  C# never migrates. It only asks for the one-shot when the gate is on and `cred_live` is not 1.
+- **The fence.** After a verified copy, the old file gets `PRAGMA user_version` set to its old version plus 1000. Both runtimes refuse it with
+  the forward-only text, and so does a release that knows nothing of dg.db. A rollback is a manual runbook procedure, because
+  [ADR 0036](0036-one-layout-module.md) and this record allow no rollback command. Credentials written after the cutover are lost by it.
+- **Recovery recipient.** The migration goes on with the one recipient, prints one line on how to add a recovery recipient, and `dg doctor` warns
+  until a second recipient exists.
+- **Supply of age.** A pinned, checksummed age 1.4.0 runs in CI. The installers ship it in a later PR, with the flip of the gate default.
+- **Key reads.** After a migration each daemon start needs age and the identity, in both runtimes. A failure exits 1 with one line. It never reads
+  old data and never opens the native breaker.
+
 ## Consequences
 
 - **Good:** one file to back up, move and check. One key story. Cold copies are ciphertext, with a recovery recipient. The plaintext key
@@ -135,7 +157,7 @@ The contract is language neutral:
 - **Bad:** the live file leaks structure (names, ids, times, search terms), and a full-text index cannot be encrypted by field.
 - **Bad:** the DEK has no rotation yet. A rotation re-encrypts every field in one transaction per domain; it is not in slices 1 to 3.
 - **Bad:** a lost identity with no recovery recipient makes every field and every backup unreadable. Install offers the recovery recipient.
-- **Neutral:** the tests use a fake age for logic and a real age binary when one is on PATH or in `DG_AGE_DIR`. CI has no age yet.
+- **Neutral:** the tests use a fake age for logic and a real age binary when one is on PATH or in `DG_AGE_DIR`. CI installs a pinned age 1.4.0 on linux-x64.
 
 ## Diagram
 
@@ -186,8 +208,8 @@ flowchart TD
 
 ## Open questions
 
-1. **Recovery recipient.** Offer a second recipient at install, held off the host, so a lost identity does not lose everything? Recommended: yes.
-   Should backups use that off-host recipient alone, so the backup identity never touches the host? Recommended: yes for backups only.
+1. **Recovery recipient.** Answered 2026-12-16: the migration goes on with one recipient, prints one line on how to add a recovery recipient to
+   `<config>/age-recipients.txt`, and `dg doctor` warns until there is a second one.
 2. **Headless hosts.** Keep `<state>/identity.agekey` (0600) as the fallback. Hardware-plugin identities (`AGE-PLUGIN-...`) are refused for now,
    because they are not post-quantum and `age-keygen -y` cannot read them. Should a later slice support them? Recommended: no, unless Dante wants
    hardware keys.
@@ -201,6 +223,5 @@ flowchart TD
 7. **Should human-edited `config.toml` ever move into dg.db?** Recommended: no, for the front-door budget and for hand editing.
 8. **`pw` and the phone listener unwrap the DEK themselves** (a short `age` child process, same user) rather than ask the daemon. Is that
    acceptable, or must every secret read go through the daemon and its grants?
-9. **age on PATH.** Install uses age from PATH or `DG_AGE_DIR`. Should install download a pinned, checksummed age,
-   and should CI install one so the real-age tests run there?
+9. **age on PATH.** Answered 2026-12-16: CI installs a pinned, checksummed age (spec 033 slice 5). The installers ship it in a later PR.
 10. **`dg track`.** Stay `track.json`, or join dg.db as `track_*` later?

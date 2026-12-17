@@ -43,15 +43,15 @@ export type CredentialSeams = {
 	mintToken?: () => string;
 };
 
-type Layout = { credentials: string; grants: string; aadScope: string };
+export type CredentialLayout = { credentials: string; grants: string; aadScope: string };
 
 
 const AAD_CREDENTIAL_VALUE = "credentials.value";
 const CREDENTIALS_AAD_SCOPE = "credentials";
 const UNKNOWN_GRANT_HASH = "0".repeat(64);
-const DG_DB_FORMAT_VERSION = 1;
-const LEGACY_LAYOUT: Layout = { credentials: "credentials", grants: "credential_grants", aadScope: CREDENTIALS_AAD_SCOPE };
-const DG_DB_LAYOUT: Layout = { credentials: CRED_CREDENTIALS_TABLE, grants: CRED_GRANTS_TABLE, aadScope: CRED_CREDENTIALS_TABLE };
+export const DG_DB_FORMAT_VERSION = 1;
+export const LEGACY_LAYOUT: CredentialLayout = { credentials: "credentials", grants: "credential_grants", aadScope: CREDENTIALS_AAD_SCOPE };
+export const DG_DB_LAYOUT: CredentialLayout = { credentials: CRED_CREDENTIALS_TABLE, grants: CRED_GRANTS_TABLE, aadScope: CRED_CREDENTIALS_TABLE };
 const GRANT_LAST_USED_RESOLUTION_MS = 60 * 60 * 1000;
 
 function createV1Credentials(db: Database): void {
@@ -83,6 +83,11 @@ export const CREDENTIALS_SCHEMA_STEPS: MigrationStep[] = [
 	{ version: 1, run: createV1Credentials },
 ];
 
+/** The AAD of a credential value: the table scope, the canonical name and the key format version. */
+export function credentialAad(scope: string, name: string, formatVersion: number): Buffer {
+	return buildAad({ domain: AAD_CREDENTIAL_VALUE, sessionId: scope, rowId: name, formatVersion });
+}
+
 function hashToken(token: string): string {
 	return createHash("sha256").update(token, "utf8").digest("hex");
 }
@@ -94,13 +99,77 @@ type RawCryptoMeta = {
 	wrapped_data_key: Uint8Array;
 };
 
+export type LegacyCredentials = { db: Database; cipherBox: CipherBox; formatVersion: number };
+
+/** Opens `credentials.db` and resolves its data key; a file that a newer build wrote or fenced throws ForwardOnlyVersionError. */
+export async function openLegacyCredentials(
+	paths: DgPaths,
+	kek: Pick<CryptoMetaRow, "keyId" | "keySource">,
+	seams: StoreSeams = {},
+): Promise<LegacyCredentials> {
+	const env = seams.env ?? process.env;
+	ensurePrivateDir(paths.daemonDir);
+	if (!existsSync(paths.credentialsDbPath))
+		writeFileSync(paths.credentialsDbPath, "", { mode: 0o600 });
+	chmodSync(paths.credentialsDbPath, 0o600);
+	const db = new Database(paths.credentialsDbPath, {
+		strict: true,
+		readwrite: true,
+	});
+	try {
+		applyConnectionPragmas(db, DEFAULT_BUSY_TIMEOUT_MS);
+		runMigrations(db, CREDENTIALS_SCHEMA_STEPS);
+		const row = db
+			.query(
+				"SELECT format_version, key_id, key_source, wrapped_data_key FROM crypto_meta WHERE id = 1",
+			)
+			.get() as RawCryptoMeta | null;
+		const mode = resolveKeyMode(env.DG_KEY_SOURCE);
+		const resolved = await resolveSiblingDataKey({
+			existing: row
+				? {
+						formatVersion: row.format_version,
+						keyId: row.key_id,
+						keySource: row.key_source,
+						wrappedDataKey: Buffer.from(row.wrapped_data_key),
+					}
+				: undefined,
+			kek,
+			keyPath: paths.keyPath,
+			mode,
+			keychain:
+				mode === "file"
+					? undefined
+					: (seams.keychain ?? createKeychainBackendForPlatform(paths)),
+		});
+		if (!row)
+			db.run(
+				"INSERT INTO crypto_meta (id, format_version, key_id, key_source, wrapped_data_key) VALUES (1, ?, ?, ?, ?)",
+				[
+					resolved.cryptoMeta.formatVersion,
+					resolved.cryptoMeta.keyId,
+					resolved.cryptoMeta.keySource,
+					resolved.cryptoMeta.wrappedDataKey,
+				],
+			);
+		return {
+			db,
+			cipherBox: createCipherBox(resolved.dataKey, { randomIv: seams.credentials?.randomIv }),
+			formatVersion: resolved.cryptoMeta.formatVersion,
+		};
+	} catch (err) {
+		db.close();
+		throw err;
+	}
+}
+
 /** Secrets in `cred_` tables of dg.db on a live home, and in their own `credentials.db` under a separate data key otherwise. */
 export class CredentialStore {
 	private constructor(
 		private readonly db: Database,
 		private readonly cipherBox: CipherBox,
 		private readonly formatVersion: number,
-		private readonly layout: Layout,
+		private readonly layout: CredentialLayout,
 		private readonly clock: () => Date,
 		private readonly mint: () => string,
 	) {}
@@ -143,63 +212,15 @@ export class CredentialStore {
 		kek: Pick<CryptoMetaRow, "keyId" | "keySource">,
 		seams: StoreSeams,
 	): Promise<CredentialStore> {
-		const env = seams.env ?? process.env;
-		ensurePrivateDir(paths.daemonDir);
-		if (!existsSync(paths.credentialsDbPath))
-			writeFileSync(paths.credentialsDbPath, "", { mode: 0o600 });
-		chmodSync(paths.credentialsDbPath, 0o600);
-		const db = new Database(paths.credentialsDbPath, {
-			strict: true,
-			readwrite: true,
-		});
-		try {
-			applyConnectionPragmas(db, DEFAULT_BUSY_TIMEOUT_MS);
-			runMigrations(db, CREDENTIALS_SCHEMA_STEPS);
-			const row = db
-				.query(
-					"SELECT format_version, key_id, key_source, wrapped_data_key FROM crypto_meta WHERE id = 1",
-				)
-				.get() as RawCryptoMeta | null;
-			const mode = resolveKeyMode(env.DG_KEY_SOURCE);
-			const resolved = await resolveSiblingDataKey({
-				existing: row
-					? {
-							formatVersion: row.format_version,
-							keyId: row.key_id,
-							keySource: row.key_source,
-							wrappedDataKey: Buffer.from(row.wrapped_data_key),
-						}
-					: undefined,
-				kek,
-				keyPath: paths.keyPath,
-				mode,
-				keychain:
-					mode === "file"
-						? undefined
-						: (seams.keychain ?? createKeychainBackendForPlatform(paths)),
-			});
-			if (!row)
-				db.run(
-					"INSERT INTO crypto_meta (id, format_version, key_id, key_source, wrapped_data_key) VALUES (1, ?, ?, ?, ?)",
-					[
-						resolved.cryptoMeta.formatVersion,
-						resolved.cryptoMeta.keyId,
-						resolved.cryptoMeta.keySource,
-						resolved.cryptoMeta.wrappedDataKey,
-					],
-				);
-			return new CredentialStore(
-				db,
-				createCipherBox(resolved.dataKey, { randomIv: seams.credentials?.randomIv }),
-				resolved.cryptoMeta.formatVersion,
-				LEGACY_LAYOUT,
-				seams.credentials?.now ?? (() => new Date()),
-				seams.credentials?.mintToken ?? mintToken,
-			);
-		} catch (err) {
-			db.close();
-			throw err;
-		}
+		const legacy = await openLegacyCredentials(paths, kek, seams);
+		return new CredentialStore(
+			legacy.db,
+			legacy.cipherBox,
+			legacy.formatVersion,
+			LEGACY_LAYOUT,
+			seams.credentials?.now ?? (() => new Date()),
+			seams.credentials?.mintToken ?? mintToken,
+		);
 	}
 
 	close(): void {
@@ -221,12 +242,7 @@ export class CredentialStore {
 	}
 
 	#aad(name: string): Buffer {
-		return buildAad({
-			domain: AAD_CREDENTIAL_VALUE,
-			sessionId: this.layout.aadScope,
-			rowId: name,
-			formatVersion: this.formatVersion,
-		});
+		return credentialAad(this.layout.aadScope, name, this.formatVersion);
 	}
 
 	/** Encrypts the secret under AAD bound to the table, column and name; meta stays plaintext. */

@@ -7,6 +7,8 @@
 	{ "name": "get-phone-native-false", "toml": "[phone]\nnative = false\n", "argv": ["config", "get", "phone.native"] },
 	{ "name": "get-daemon-native-default", "argv": ["config", "get", "daemon.native"] },
 	{ "name": "get-daemon-native-false", "toml": "[daemon]\nnative = false\n", "argv": ["config", "get", "daemon.native"] },
+	{ "name": "get-db-migrate-default", "argv": ["config", "get", "db.migrate"] },
+	{ "name": "get-db-migrate-true", "toml": "[db]\nmigrate = true\n", "argv": ["config", "get", "db.migrate"] },
 	{ "name": "get-cli-only-default", "argv": ["config", "get", "install.cli_only"] },
 	{ "name": "get-cli-only-true", "toml": "[install]\ncli_only = true\n", "argv": ["config", "get", "install.cli_only"] },
 	{ "name": "get-allow-send-default", "argv": ["config", "get", "ssms.allow_send"] },

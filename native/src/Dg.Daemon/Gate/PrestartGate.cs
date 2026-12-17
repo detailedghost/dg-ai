@@ -44,7 +44,8 @@ public static class PrestartGate
         catch (InstallLockHeldException held)
         {
             var again = await PrestartFactsGatherer.GatherAsync(context.Paths, seams, ct).ConfigureAwait(false);
-            return PrestartCheck.Evaluate(again).RunOneShot ? throw new DaemonCliException(held.Message) : PrestartResult.Proceed;
+            var required = PrestartCheck.Evaluate(again).Reasons & ~PrestartReason.DgDbNotLive;
+            return required != PrestartReason.None ? throw new DaemonCliException(held.Message) : PrestartResult.Proceed;
         }
     }
 

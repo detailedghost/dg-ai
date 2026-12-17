@@ -15,6 +15,8 @@ public sealed class PrestartCheckTests
             JobsVersion = 2,
             ActiveDaemon = null,
             LegacyLayout = false,
+            MigrateGate = false,
+            CredLive = false,
         };
 
     private static ActiveDaemonFact Rival(bool live, bool sameStateDir) =>
@@ -130,6 +132,25 @@ public sealed class PrestartCheckTests
     }
 
     [Fact]
+    public void Evaluate_GateOnAndCredentialsNotLive_RunsTheOneShot()
+    {
+        var decision = PrestartCheck.Evaluate(Current() with { MigrateGate = true, CredLive = false });
+
+        Assert.True(decision.RunOneShot);
+        Assert.Equal(PrestartReason.DgDbNotLive, decision.Reasons);
+        Assert.Equal(32, (int)PrestartReason.DgDbNotLive);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void Evaluate_GateOffOrCredentialsLive_RunsNothing(bool gate, bool live)
+    {
+        Assert.False(PrestartCheck.Evaluate(Current() with { MigrateGate = gate, CredLive = live }).RunOneShot);
+    }
+
+    [Fact]
     public void Evaluate_SeveralChecksHold_ReportsEachReason()
     {
         var decision = PrestartCheck.Evaluate(
@@ -140,6 +161,7 @@ public sealed class PrestartCheckTests
                 JobsVersion = null,
                 ActiveDaemon = Rival(live: true, sameStateDir: false),
                 LegacyLayout = true,
+                MigrateGate = true,
             }
         );
 
@@ -148,7 +170,8 @@ public sealed class PrestartCheckTests
                 | PrestartReason.DbBelowCurrent
                 | PrestartReason.JobsConfigOld
                 | PrestartReason.LiveRival
-                | PrestartReason.LegacyLayout,
+                | PrestartReason.LegacyLayout
+                | PrestartReason.DgDbNotLive,
             decision.Reasons
         );
         Assert.True(decision.RunOneShot);

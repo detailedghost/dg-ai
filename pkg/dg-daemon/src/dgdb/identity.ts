@@ -73,6 +73,15 @@ function defaultKeychain(paths: Pick<DgPaths, "stateDir">, platform: NodeJS.Plat
 	return undefined;
 }
 
+export type IdentityLocation = IdentitySource | "none";
+
+/** Where the identity is, from the env var and the files beside it. It never reads the identity. */
+export function identityLocation(paths: Pick<DgPaths, "stateDir">, env: Record<string, string | undefined> = process.env): IdentityLocation {
+	if (env[IDENTITY_ENV]) return "env";
+	if (existsSync(join(paths.stateDir, KEYCHAIN_MARK))) return "keychain";
+	return existsSync(join(paths.stateDir, IDENTITY_FILE)) || existsSync(join(paths.stateDir, IDENTITY_DPAPI)) ? "file" : "none";
+}
+
 export type IdentityStore = {
 	read(): Promise<{ identity: string; source: IdentitySource } | undefined>;
 	/** Keychain first; the 0600 file in a 0700 folder when there is no keychain. Returns where it went. */
@@ -86,7 +95,11 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 	const mark = join(paths.stateDir, KEYCHAIN_MARK);
 	const unreachable = (): IdentityError =>
 		new IdentityError("the OS keychain holds the age identity but cannot be reached now; unlock it and retry (dg will not make a new key)");
-	const keychain = seams.keychain === undefined ? defaultKeychain(paths, platform) : (seams.keychain ?? undefined);
+	let built: { backend: KeychainBackend | undefined } | undefined;
+	const keychainBackend = (): KeychainBackend | undefined => {
+		built ??= { backend: seams.keychain === undefined ? defaultKeychain(paths, platform) : (seams.keychain ?? undefined) };
+		return built.backend;
+	};
 	return {
 		async read() {
 			const custom = env[IDENTITY_ENV];
@@ -98,7 +111,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 					throw error;
 				}
 			}
-			const found = await keychain?.lookup();
+			const found = await keychainBackend()?.lookup();
 			if (found?.status === "found") {
 				const identity = Buffer.from(found.keyBase64, "base64").toString("utf8").trim();
 				if (!isPqIdentity(identity)) throw new IdentityError("the age identity in the OS keychain is not a post-quantum identity");
@@ -114,6 +127,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 		},
 		async write(identity) {
 			if (!isPqIdentity(identity)) throw new IdentityError("refusing to store a key that is not a post-quantum age identity");
+			const keychain = keychainBackend();
 			if (keychain) {
 				const stored = await keychain.store(Buffer.from(identity, "utf8").toString("base64"));
 				if (stored === "stored") {

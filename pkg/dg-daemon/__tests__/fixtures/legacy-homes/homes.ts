@@ -86,6 +86,26 @@ async function buildCredentials(dgHome: string): Promise<void> {
 	store.close();
 }
 
+export const MIGRATE_CREDENTIALS = [
+	{ name: "legacy-api", value: CREDENTIAL_VALUE, meta: { note: "first" } },
+	{ name: "svc/provider/token", value: "legacy-fixture-second-value", meta: { note: "second", tags: ["a", "b"] } },
+] as const;
+export const MIGRATE_GRANT_PREFIX = "svc";
+export const MIGRATE_GRANT_TOKEN = "legacy-fixture-grant-token";
+
+async function buildCredentialsAndGrant(dgHome: string): Promise<void> {
+	const paths = pathsOf(dgHome);
+	const store = await openStore(paths);
+	const credentials = await CredentialStore.open(paths, store.cryptoMeta(), {
+		...FILE_ONLY,
+		credentials: { mintToken: () => MIGRATE_GRANT_TOKEN, now: () => new Date("2026-12-01T10:00:00.000Z") },
+	});
+	for (const item of MIGRATE_CREDENTIALS) credentials.setCredential(item.name, item.value, item.meta);
+	credentials.createCredentialGrant(MIGRATE_GRANT_PREFIX);
+	credentials.close();
+	store.close();
+}
+
 export const LEGACY_HOMES: readonly LegacyHome[] = [
 	{
 		name: "fresh",
@@ -122,6 +142,14 @@ export const LEGACY_HOMES: readonly LegacyHome[] = [
 		credentialName: "legacy-api",
 		jobLabels: [],
 		build: buildCredentials,
+	},
+	{
+		name: "credentials-grants",
+		description: "a credentials.db that holds two credentials and one grant",
+		sessionIds: [],
+		credentialName: "legacy-api",
+		jobLabels: [],
+		build: buildCredentialsAndGrant,
 	},
 ];
 

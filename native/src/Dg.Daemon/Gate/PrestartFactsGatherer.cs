@@ -23,6 +23,7 @@ public sealed record GatherSeams
 
 public static class PrestartFactsGatherer
 {
+    private const string CredLiveKey = "cred_live";
     private const int HeaderLength = 100;
     private const int UserVersionOffset = 60;
     private static readonly byte[] Magic = "SQLite format 3\0"u8.ToArray();
@@ -31,6 +32,7 @@ public static class PrestartFactsGatherer
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(seams);
+        var gate = DbMigrateGate.IsOn(paths, seams.Env);
         return new PrestartFacts
         {
             Expected = PrestartStamp.Current,
@@ -39,7 +41,21 @@ public static class PrestartFactsGatherer
             JobsVersion = ReadJobsVersion(paths.DaemonConfigPath),
             ActiveDaemon = await ReadActiveDaemonAsync(paths, seams, ct).ConfigureAwait(false),
             LegacyLayout = LegacyLayoutProbe.Exists(paths),
+            MigrateGate = gate,
+            CredLive = gate && ReadCredLive(paths.DgDbPath),
         };
+    }
+
+    private static bool ReadCredLive(string path)
+    {
+        try
+        {
+            return DgDb.DgDb.IsFlagSet(path, CredLiveKey);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            return false;
+        }
     }
 
     private static int? ReadUserVersion(string path)

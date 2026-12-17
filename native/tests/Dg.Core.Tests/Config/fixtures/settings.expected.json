@@ -126,5 +126,33 @@
 	{
 		"name": "daemon-native-env-on-beats-toml",
 		"value": true
+	},
+	{
+		"name": "db-migrate-default",
+		"value": false
+	},
+	{
+		"name": "db-migrate-toml-true",
+		"value": true
+	},
+	{
+		"name": "db-migrate-env-beats-toml-false",
+		"value": true
+	},
+	{
+		"name": "db-migrate-env-off-beats-toml-true",
+		"value": false
+	},
+	{
+		"name": "db-migrate-env-word-true",
+		"value": true
+	},
+	{
+		"name": "db-migrate-env-bad",
+		"error": "dg config: DG_DB_MIGRATE must be true or false (or 1, 0, yes, no, on, off). Next: fix or unset DG_DB_MIGRATE."
+	},
+	{
+		"name": "db-migrate-env-empty",
+		"error": "dg config: DG_DB_MIGRATE must be true or false (or 1, 0, yes, no, on, off). Next: fix or unset DG_DB_MIGRATE."
 	}
 ]

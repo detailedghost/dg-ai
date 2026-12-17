@@ -4,6 +4,7 @@ import type { DomainStep } from "../db";
 
 export const CRED_DOMAIN = "cred";
 export const CRED_LIVE_KEY = "cred_live";
+export const CRED_MIGRATED_AT_KEY = "cred_migrated_at";
 export const CRED_CREDENTIALS_TABLE = "cred_credentials";
 export const CRED_GRANTS_TABLE = "cred_grants";
 
@@ -29,6 +30,17 @@ export const CRED_STEPS: readonly DomainStep[] = [{ version: 1, run: (db) => db.
 export function credLive(db: Database): boolean {
 	const row = db.query("SELECT value, typeof(value) AS type FROM core_meta WHERE key = ?").get(CRED_LIVE_KEY) as { value: unknown; type: string } | null;
 	return row?.type === "integer" && row.value === 1;
+}
+
+/** Sets `cred_live` to the integer 1 and `cred_migrated_at` to `at` (milliseconds). CAST keeps a large number an integer, not a real. */
+export function markCredLive(db: Database, at: number): void {
+	const put = db.query("INSERT INTO core_meta (key, value) VALUES (?, CAST(? AS INTEGER)) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+	put.run(CRED_LIVE_KEY, 1);
+	put.run(CRED_MIGRATED_AT_KEY, at);
+}
+
+export function clearCredLive(db: Database): void {
+	db.query("DELETE FROM core_meta WHERE key IN (?, ?)").run(CRED_LIVE_KEY, CRED_MIGRATED_AT_KEY);
 }
 
 /** Reads the flag without creating or changing dg.db: no file, an empty file or a file with no core_meta is not live. */

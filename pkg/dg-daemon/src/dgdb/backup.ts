@@ -36,8 +36,8 @@ const statDbPath = (): string => join(stateRoot(), "stat", "stat.db");
 
 export const backupDir = (paths: Pick<DgPaths, "stateDir">): string => join(paths.stateDir, "backup");
 
-/** dg.db plus any legacy store file that still exists (daemon, credentials, memory, phone, stat); each becomes its own .db.age. */
-export function backupSources(paths: BackupPaths): BackupSource[] {
+/** dg.db plus any legacy store file that still exists (daemon, credentials, memory, phone, stat); each becomes its own .db.age. `only` limits the sets by name. */
+export function backupSources(paths: BackupPaths, only?: readonly string[]): BackupSource[] {
 	const all: BackupSource[] = [
 		{ name: "dg", path: dgDbPath(paths) },
 		{ name: "daemon", path: paths.dbPath },
@@ -46,7 +46,7 @@ export function backupSources(paths: BackupPaths): BackupSource[] {
 		{ name: "phone", path: join(paths.phoneRoot, "phone.db") },
 		{ name: "stat", path: statDbPath() },
 	];
-	return all.filter((source) => existsSync(source.path));
+	return all.filter((source) => (only === undefined || only.includes(source.name)) && existsSync(source.path));
 }
 
 export const stampOf = (now: Date): string => now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
@@ -121,7 +121,7 @@ function integrityOk(path: string): boolean {
 	}
 }
 
-export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Date = new Date()): Promise<BackupFile[]> {
+export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Date = new Date(), only?: readonly string[]): Promise<BackupFile[]> {
 	const recipients = readRecipients(recipientsPath(paths));
 	if (recipients.length === 0) throw new AgeError("no age recipient; run the install step first");
 	const dir = backupDir(paths);
@@ -129,7 +129,7 @@ export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Dat
 	const unlock = lockCreate(dir);
 	const made: BackupFile[] = [];
 	try {
-		for (const source of backupSources(paths)) {
+		for (const source of backupSources(paths, only)) {
 			const scratch = scratchDir(paths, "create-");
 			const stamp = stampOf(now);
 			const out = join(dir, source.name + "-" + stamp + ".db.age");

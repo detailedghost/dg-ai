@@ -24,6 +24,7 @@ export type DgToml = {
 	front: { enabled: boolean };
 	phone: { native: boolean };
 	daemon: { native: boolean };
+	db: { migrate: boolean };
 	hooks: Record<string, Record<string, string>>;
 	install: { cli_only: boolean };
 	refs: { default_repo?: string; aliases: Record<string, string> };
@@ -33,7 +34,7 @@ export type DgToml = {
 	meta: { migrated: Record<string, string> };
 };
 
-export const DG_TOML_SECTIONS = ["pw", "front", "phone", "daemon", "hooks", "install", "refs", "inbox", "ssms", "plugins", "meta"] as const;
+export const DG_TOML_SECTIONS = ["pw", "front", "phone", "daemon", "db", "hooks", "install", "refs", "inbox", "ssms", "plugins", "meta"] as const;
 
 export const DG_TOML_DEFAULTS: Readonly<Record<string, unknown>> = {
 	"pw.mode": "auto",
@@ -41,6 +42,7 @@ export const DG_TOML_DEFAULTS: Readonly<Record<string, unknown>> = {
 	"front.enabled": true,
 	"phone.native": true,
 	"daemon.native": true,
+	"db.migrate": false,
 	"install.cli_only": false,
 	"ssms.allow_send": false,
 	"ssms.google.send_enabled": false,
@@ -264,6 +266,8 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 	onlyKeys(where, "phone", phone, ["native"]);
 	const daemon = table(where, "daemon", root.daemon);
 	onlyKeys(where, "daemon", daemon, ["native"]);
+	const db = table(where, "db", root.db);
+	onlyKeys(where, "db", db, ["migrate"]);
 	const hooksTable = table(where, "hooks", root.hooks);
 	const hooks: DgToml["hooks"] = {};
 	for (const [id, value] of Object.entries(hooksTable)) hooks[id] = stringTable(where, `hooks.${id}`, value);
@@ -285,6 +289,7 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 		front: { enabled: optionalBoolean(where, "front.enabled", front.enabled, true) },
 		phone: { native: optionalBoolean(where, "phone.native", phone.native, true) },
 		daemon: { native: optionalBoolean(where, "daemon.native", daemon.native, true) },
+		db: { migrate: optionalBoolean(where, "db.migrate", db.migrate, false) },
 		hooks,
 		install: { cli_only: optionalBoolean(where, "install.cli_only", install.cli_only, false) },
 		refs: { ...(defaultRepo === undefined ? {} : { default_repo: defaultRepo }), aliases: stringTable(where, "refs.aliases", refs.aliases) },
@@ -481,6 +486,14 @@ export function setting<T>(key: string, { flag, envVar, env = process.env }: Set
 	const raw = envVar ? env[envVar] : undefined;
 	if (envVar && raw !== undefined) return envValue(envVar, raw, fallback ?? fromToml) as T;
 	return (fromToml ?? fallback) as T;
+}
+
+export const DB_MIGRATE_ENV = "DG_DB_MIGRATE";
+
+/** The gate of the credential move into dg.db: DG_DB_MIGRATE, then `[db] migrate` of the config.toml of `paths`, then false. */
+export function dbMigrateEnabled(paths: DgPaths, env: Env = process.env): boolean {
+	const raw = env[DB_MIGRATE_ENV];
+	return raw === undefined ? readDgTomlFor(paths, { env }).db.migrate : (envValue(DB_MIGRATE_ENV, raw, false) as boolean);
 }
 
 /** The TOML text of `doc`. */
