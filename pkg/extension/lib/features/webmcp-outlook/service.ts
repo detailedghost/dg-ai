@@ -63,32 +63,63 @@ export function createOwaService({
 		}
 	}
 
-	async function send(
-		path: string,
-		anchor: string | undefined,
-		action: string,
-		body: Record<string, unknown>,
-		signal?: AbortSignal,
-		timeZone?: string,
-	): Promise<OwaItem[]> {
-		const held = await session(path, signal);
-		live(signal);
-		if (servicePathOf(location) !== path || (anchor !== undefined && held["x-anchormailbox"] !== anchor))
-			throw new Error(OUTLOOK_ACCOUNT_CHANGED);
-		let response: Response;
-		try {
-			response = await fetch(`${location.origin}${path}?action=${encodeURIComponent(action)}&app=Mail`, {
+	// Pin a multi-step operation to one account, including while queued.
+	function account(signal?: AbortSignal, multiStep = true) {
+		const path = servicePathOf(location);
+		const origin = location.origin;
+		let anchor = headers(path)?.["x-anchormailbox"];
+		let pinned = anchor !== undefined;
+		let unanchoredSession: string | undefined;
+		const sessionOf = (held: OutlookSessionHeaders) => held.authorization ?? held["x-owa-canary"];
+
+		function check(held = headers(path)) {
+			live(signal);
+			if (location.origin !== origin || servicePathOf(location) !== path ||
+				(pinned && (!held || held["x-anchormailbox"] !== anchor ||
+					(!anchor && sessionOf(held) !== unanchoredSession))))
+				throw new Error(OUTLOOK_ACCOUNT_CHANGED);
+		}
+
+		function request(url: string, init: RequestInit, settings = false) {
+			return limit(async () => {
+				const held = await session(path, signal);
+				check(held);
+				anchor = held["x-anchormailbox"];
+				pinned = true;
+				unanchoredSession = anchor ? undefined : sessionOf(held);
+				if (settings && (!anchor || !held.authorization || /^\/[a-z]+\/[^/]*(?:@|%40)/i.test(location.pathname)))
+					throw new Error("Outlook needs an authenticated mailbox for roaming signatures.");
+				let response: Response;
+				try {
+					response = await fetch(origin + url, {
+						credentials: "include", redirect: "error", signal, ...init,
+						headers: { ...held, ...init.headers },
+					});
+				} catch {
+					live(signal);
+					throw new Error("Outlook did not answer.");
+				}
+				if (multiStep) check();
+				if (REFUSED.has(response.status)) throw new Error(`Outlook refused the request (${response.status})`);
+				if (!response.ok) throw new Error(`Outlook returned an error (${response.status})`);
+				const parsed: unknown = await response.json().catch(() => undefined);
+				if (multiStep) check();
+				return parsed;
+			});
+		}
+
+		async function call(action: string, body: OwaItem, timeZone?: string) {
+			const attachment = action === "CreateAttachmentFromLocalFile";
+			const url = attachment ? path + "/" + action : path + "?action=" + encodeURIComponent(action) + "&app=Mail";
+			const parsed = await request(url, {
 				method: "POST",
-				credentials: "include",
-				signal,
 				headers: {
-					...held,
-					action,
+					...(attachment ? { "x-owa-action": action, "x-owa-correlationid": crypto.randomUUID() } : { action }),
 					"content-type": "application/json; charset=utf-8",
 					"x-req-source": "Mail",
 				},
 				body: JSON.stringify({
-					__type: `${action}JsonRequest:#Exchange`,
+					__type: `${attachment ? "CreateAttachment" : action}JsonRequest:#Exchange`,
 					Header: {
 						__type: "JsonRequestHeaders:#Exchange",
 						RequestServerVersion: "Exchange2016",
@@ -104,28 +135,56 @@ export function createOwaService({
 					Body: body,
 				}),
 			});
-		} catch {
-			live(signal);
-			throw new Error("Outlook did not answer.");
+			const items = record(record(record(parsed)?.Body)?.ResponseMessages)?.Items;
+			if (!Array.isArray(items) || items.length === 0)
+				throw new Error("Outlook sent a reply this tool does not understand.");
+			const messages = items.map((item) => record(item) ?? {});
+			if (!messages.some(owaSucceeded)) throw new Error(`Outlook could not run ${action} (${owaErrorCode(messages[0])}).`);
+			return messages;
 		}
-		if (REFUSED.has(response.status)) throw new Error(`Outlook refused the request (${response.status})`);
-		if (!response.ok) throw new Error(`Outlook returned an error (${response.status})`);
-		const parsed = await response.json().catch(() => undefined);
-		const items = record(record(record(parsed)?.Body)?.ResponseMessages)?.Items;
-		if (!Array.isArray(items) || items.length === 0)
-			throw new Error("Outlook sent a reply this tool does not understand.");
-		const messages = items.map((item) => record(item) ?? {});
-		if (!messages.some(owaSucceeded)) throw new Error(`Outlook could not run ${action} (${owaErrorCode(messages[0])}).`);
-		return messages;
+
+		// Cloud settings are routed by bearer and anchor, without a numeric mail route.
+		async function signatures(name?: string, patches?: OwaItem[]) {
+			const base = "/ows/v1/OutlookCloudSettings/settings/";
+			const target = name !== undefined || patches ? base + "account" : base;
+			const query = patches ? "" : "?settingname=" + encodeURIComponent(name ?? "roaming_signature_list");
+			const parsed = await request(target + query, {
+				method: patches ? "PATCH" : "GET",
+				headers: {
+					"x-outlook-client": "owa", accept: "application/json",
+					...(name !== undefined ? { "x-islargesetting": "true" } : {}),
+					...(patches ? { "content-type": "application/json" } : {}),
+				},
+				...(patches ? { body: JSON.stringify(patches) } : { cache: "no-store" }),
+			}, true);
+			if (patches) return [];
+			if (!Array.isArray(parsed) || parsed.some((entry) => !record(entry)))
+				throw new Error("Outlook returned unrecognized signature settings.");
+			return parsed as OwaItem[];
+		}
+
+		// The signature scope is Outlook's logon identity, which can differ from the sending address.
+		async function signatureScope() {
+			const action = "GetOwaUserConfiguration";
+			const parsed = await request(path + "?action=" + action + "&app=Mail", {
+				method: "POST", body: "{}",
+				headers: { action, "content-type": "application/json; charset=utf-8", "x-req-source": "Mail" },
+			}, true);
+			const scope = record(record(parsed)?.SessionSettings)?.LogonEmailAddress;
+			if (typeof scope !== "string" || !scope.trim()) throw new Error("Outlook signature account unavailable.");
+			return scope;
+		}
+
+		return { call, check, signatures, signatureScope };
 	}
 
 	return {
-		call(action: string, body: Record<string, unknown>, signal?: AbortSignal, timeZone?: string): Promise<OwaItem[]> {
-			const path = servicePathOf(location);
-			const anchor = headers(path)?.["x-anchormailbox"];
-			return limit(() => send(path, anchor, action, body, signal, timeZone));
+		account,
+		call(action: string, body: OwaItem, signal?: AbortSignal, timeZone?: string) {
+			return account(signal, false).call(action, body, timeZone);
 		},
 	};
 }
 
 export type OwaService = ReturnType<typeof createOwaService>;
+export type OwaAccount = ReturnType<OwaService["account"]>;

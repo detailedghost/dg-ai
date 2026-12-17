@@ -1,8 +1,7 @@
+import { composeTools } from "./compose";
 import type { WebMcpTool } from "../webmcp-shim";
 import { type OwaItem, type OwaService, owaErrorCode, owaSucceeded } from "./service";
 import {
-	ADDRESS,
-	type Args,
 	BODY_MAX,
 	DEFAULT_LIMIT,
 	distinguished,
@@ -32,19 +31,6 @@ import {
 export { htmlToText };
 
 const DISTINGUISHED_FOLDERS = ["inbox", "archive", "deleteditems", "junkemail", "drafts", "sentitems"];
-
-function addressesOf(args: Args): string[] {
-	const value = args.to;
-	if (
-		!Array.isArray(value) ||
-		value.length < 1 ||
-		value.length > MAX_IDS ||
-		!value.every((address) => typeof address === "string" && ADDRESS.test(address))
-	)
-		throw new Error(`to must hold 1 to ${MAX_IDS} addresses.`);
-	return value as string[];
-}
-
 
 function message(item: OwaItem) {
 	return {
@@ -81,8 +67,8 @@ const findItemsShape = {
 };
 
 
-/** The ten Outlook mail tools; each returns one JSON string and echoes no recipient, subject or body it was given. */
-export function createOutlookTools(service: OwaService): WebMcpTool[] {
+/** Outlook mail tools; each returns one JSON string and echoes no recipient, subject or body it was given. */
+export function createOutlookTools(service: OwaService, doc?: Document): WebMcpTool[] {
 	async function findItems(body: Record<string, unknown>, signal?: AbortSignal) {
 		return service.call("FindItem", {
 			__type: "FindItemRequest:#Exchange",
@@ -294,43 +280,7 @@ export function createOutlookTools(service: OwaService): WebMcpTool[] {
 				return JSON.stringify({ deleted: deleted.ids.length, ids: deleted.ids, ...errorsOf(deleted) });
 			},
 		},
-		{
-			name: "dg_outlook_draft",
-			description: "Save a new draft in Drafts without sending it. The body is plain text.",
-			inputSchema: schema(
-				{
-					to: {
-						type: "array",
-						items: { type: "string" },
-						minItems: 1,
-						maxItems: MAX_IDS,
-						description: "Recipient email addresses.",
-					},
-					subject: { type: "string" },
-					body: { type: "string", description: "Plain text; markup is sent as text." },
-				},
-				["to", "subject", "body"],
-			),
-			async execute(args, { signal } = {}) {
-				const to = addressesOf(args);
-				const Subject = requireText(args, "subject");
-				const body = requireText(args, "body");
-				const [response] = await service.call("CreateItem", {
-					__type: "CreateItemRequest:#Exchange",
-					MessageDisposition: "SaveOnly",
-					SavedItemFolderId: { __type: "TargetFolderId:#Exchange", BaseFolderId: distinguished("drafts") },
-					Items: [
-						{
-							__type: "Message:#Exchange",
-							Subject,
-							Body: htmlBody(body),
-							ToRecipients: to.map((EmailAddress) => ({ __type: "EmailAddress:#Exchange", EmailAddress })),
-						},
-					],
-				}, signal);
-				return JSON.stringify({ id: text(record(record(list(record(response).Items)[0]).ItemId).Id) });
-			},
-		},
+		...composeTools(service, doc),
 		{
 			name: "dg_outlook_reply",
 			description: "Send a reply, or a reply to all with replyAll, to one message. This sends mail. The body is plain text.",
