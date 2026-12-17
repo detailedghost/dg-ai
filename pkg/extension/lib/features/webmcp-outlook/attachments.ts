@@ -56,7 +56,7 @@ async function attachFile(account: OwaAccount, parent: Draft, file: File, inline
 
 export function attachmentTools(service: OwaService, doc: Document | undefined): WebMcpTool[] {
 	// Only accept the file on our own short-lived input, never a page selector from tool arguments.
-	let pending: { id: string; input: HTMLInputElement; account: OwaAccount; remove: () => void } | undefined;
+	let pending: { id: string; selector: string; input: HTMLInputElement; account: OwaAccount; remove: () => void } | undefined;
 	return [
 		{
 			name: "dg_outlook_prepare_upload",
@@ -78,20 +78,25 @@ export function attachmentTools(service: OwaService, doc: Document | undefined):
 					if (pending?.input === input) pending = undefined;
 				};
 				const timer = setTimeout(remove, 120_000);
-				pending = { id, input, account, remove };
+				const selector = "#" + input.id;
+				pending = { id, selector, input, account, remove };
 				doc.body.append(input);
-				return JSON.stringify({ selector: "#" + input.id });
+				return JSON.stringify({ selector });
 			},
 		},
 		{
 			name: "dg_outlook_attach_file",
 			description: "Attach the file staged by dg_outlook_prepare_upload, including .eml. Set inline to append an image to the draft body.",
-			inputSchema: schema({ id: idSchema, inline: { type: "boolean", default: false } }, ["id"]),
+			inputSchema: schema({
+				id: idSchema,
+				selector: { type: "string", description: "Exact selector returned by dg_outlook_prepare_upload." },
+				inline: { type: "boolean", default: false },
+			}, ["id", "selector"]),
 			async execute(args, { signal } = {}) {
 				const id = requireText(args, "id", { nonEmpty: true });
 				const inline = optionalFlag(args, "inline", false);
 				const file = pending?.input.files?.[0];
-				if (!pending || pending.id !== id || !pending.input.isConnected || !file)
+				if (!pending || pending.id !== id || pending.selector !== args.selector || !pending.input.isConnected || !file)
 					throw new Error("Prepare and upload one file for this draft on this tab first.");
 				pending.account.check();
 				pending.remove();

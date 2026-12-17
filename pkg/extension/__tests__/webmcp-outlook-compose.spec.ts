@@ -134,29 +134,39 @@ describe("Outlook compose through the pw bridge", () => {
 });
 
 describe("Outlook attachments", () => {
+	it("never lets a stale preparation consume another file for the same draft", async () => {
+		const { run, requests, upload } = setup(get(), get(), get(), attachment());
+		const old = await upload("first.txt", "text/plain");
+		const selector = await upload("second.txt", "text/plain");
+		await expect(run("attach_file", { id, selector: old })).rejects.toThrow("upload");
+		expect(requests).toHaveLength(2);
+		await run("attach_file", { id, selector });
+		expect(requests[3].data.Body.Attachments[0].Name).toBe("second.txt");
+	});
+
 	it("checks inline markup headroom before creating an attachment", async () => {
 		const { run, upload, requests } = setup(get(), get({ Body: { BodyType: "HTML", Value: "x".repeat(1_000_000) } }));
-		await upload("test.png", "image/png");
-		await expect(run("attach_file", { id, inline: true })).rejects.toThrow("too large");
+		const selector = await upload("test.png", "image/png");
+		await expect(run("attach_file", { id, selector, inline: true })).rejects.toThrow("too large");
 		expect(requests).toHaveLength(2);
 	});
 
 	it("consumes an uploaded .eml once as a file", async () => {
 		const { run, requests, upload } = setup(get(), get(), attachment());
 		const selector = await upload("test.eml", "application/octet-stream");
-		expect(await run("attach_file", { id })).toEqual({ id, attachmentId: "a" });
+		expect(await run("attach_file", { id, selector })).toEqual({ id, attachmentId: "a" });
 		expect(document.querySelector(selector)).toBeNull();
 		expect(requests[2].url.pathname).toBe("/owa/1/service.svc/CreateAttachmentFromLocalFile");
 		expect(requests[2].data.Body.Attachments[0]).toMatchObject({
 			__type: "FileAttachment:#Exchange", ContentType: "message/rfc822", Content: "YWJj", IsInline: false,
 		});
-		await expect(run("attach_file", { id })).rejects.toThrow("upload");
+		await expect(run("attach_file", { id, selector })).rejects.toThrow("upload");
 	});
 
 	it("uses the returned content id and the post-upload version for inline placement", async () => {
 		const { run, requests, upload } = setup(get(), get(), attachment({ ContentId: "image" }), success({}));
-		await upload("test.png", "image/png");
-		await run("attach_file", { id, inline: true });
+		const selector = await upload("test.png", "image/png");
+		await run("attach_file", { id, selector, inline: true });
 		expect(requests[2].data.Body.RequireImageType).toBe(true);
 		const change = requests[3].data.Body.ItemChanges[0];
 		expect(change.ItemId.ChangeKey).toBe("v2");
@@ -165,17 +175,17 @@ describe("Outlook attachments", () => {
 
 	it("refuses reuse across accounts or drafts", async () => {
 		const { run, upload, headers, requests } = setup(get());
-		await upload("test.png", "image/png");
-		await expect(run("attach_file", { id: "other" })).rejects.toThrow("upload");
+		const selector = await upload("test.png", "image/png");
+		await expect(run("attach_file", { id: "other", selector })).rejects.toThrow("upload");
 		headers["x-anchormailbox"] = "changed";
-		await expect(run("attach_file", { id })).rejects.toThrow("account");
+		await expect(run("attach_file", { id, selector })).rejects.toThrow("account");
 		expect(requests).toHaveLength(1);
 	});
 
 	it("reports partial success when the inline upload lacks a content id", async () => {
 		const { run, upload } = setup(get(), get(), attachment());
-		await upload("test.png", "image/png");
-		await expect(run("attach_file", { id, inline: true })).rejects.toThrow("File attached");
+		const selector = await upload("test.png", "image/png");
+		await expect(run("attach_file", { id, selector, inline: true })).rejects.toThrow("File attached");
 	});
 
 	it("uses an item reference without retrieving or reconstructing MIME or body data", async () => {
@@ -212,6 +222,14 @@ describe("Outlook roaming signatures", () => {
 		expect(requests[2].data.map((part: { value: string }) => part.value)).toEqual(["&amp;", "&"]);
 		expect(requests[4].data).toEqual([{ name: "roaming_signature_list", secondaryKey: "roaming_signature_list",
 			itemClass: "RoamingSetting", scope: "fixture", type: "BlobArray", value: "one,two" }]);
+	});
+
+	it("decodes HTML entities exactly once for the plain representation", async () => {
+		const body = "<b>&copy; &amp;copy;</b>";
+		const { run, requests } = setup([], { SessionSettings: { LogonEmailAddress: "fixture" } },
+			{}, [], {}, catalog("one"), [{ name: "one", secondaryKey: "htm", value: body }]);
+		await run("add_signature", { name: "one", body, format: "html" });
+		expect(requests[2].data[1].value).toBe("© &copy;");
 	});
 
 	it("refuses duplicates and changed lists", async () => {

@@ -163,6 +163,8 @@ mailbox. A managed signature inserted by the compose UI can differ from the
 saved list. Creating a draft through the service does not run that UI.
 Applying a signature keeps any existing content. Avoid concurrent changes to
 signature settings because Outlook saves the content and list separately.
+A Web Lock coordinates saves by these tools on the same origin. Outlook's own
+settings UI and other clients can still overwrite the list between requests.
 
 To attach a file, run these commands in the same tab. Substitute the draft
 id and the selector returned by the first call.
@@ -170,7 +172,7 @@ id and the selector returned by the first call.
 ```sh
 dg pw --ext call dg_outlook_prepare_upload '{"id":"DRAFT_ID"}'
 dg pw --ext upload '#RETURNED_SELECTOR' example.eml
-dg pw --ext call dg_outlook_attach_file '{"id":"DRAFT_ID"}'
+dg pw --ext call dg_outlook_attach_file '{"id":"DRAFT_ID","selector":"#RETURNED_SELECTOR"}'
 ```
 
 Each input expires after two minutes or one use. A new preparation replaces

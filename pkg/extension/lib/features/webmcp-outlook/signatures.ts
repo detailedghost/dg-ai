@@ -1,3 +1,4 @@
+import { decodeHTMLStrict } from "entities/decode";
 import type { WebMcpTool } from "../webmcp-shim";
 import { appendBody, bodyFields, content, draft, idSchema, update } from "./drafts";
 import type { OwaAccount, OwaService } from "./service";
@@ -65,7 +66,7 @@ export function signatureTools(service: OwaService, doc?: Document): WebMcpTool[
 		},
 		{
 			name: "dg_outlook_add_signature",
-			description: "Add an Outlook roaming signature without changing defaults. Requires Outlook to return the account scope.",
+			description: "Add an Outlook roaming signature without changing defaults. Avoid concurrent signature changes in other clients.",
 			inputSchema: schema({ name: nameSchema, ...bodyFields }, ["name", "body"]),
 			async execute(args, { signal } = {}) {
 				const name = requireText(args, "name", { nonEmpty: true });
@@ -80,7 +81,7 @@ export function signatureTools(service: OwaService, doc?: Document): WebMcpTool[
 				return locks.request("dg-outlook-signature-catalog", { ifAvailable: true }, async (lock) => {
 					if (!lock) throw new Error("A signature save is already running.");
 					account.check();
-					return add(account, name, html, args.format === "html" ? htmlToText(html) : text(args.body));
+					return add(account, name, html, args.format === "html" ? htmlToText(html, decodeHTMLStrict) : text(args.body));
 				});
 			},
 		},
