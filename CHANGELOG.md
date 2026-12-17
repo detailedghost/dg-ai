@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.17.0 (2026-12-17)
+
+### Features
+
+- feat(dgdb): move credentials into dg.db behind a gate (spec 033 PR A) ([#319](https://github.com/detailedghost/dg-ai/pull/319))
+
 ## v9.16.1 (2026-12-16)
 
 ### Fixes
