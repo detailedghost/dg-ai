@@ -134,7 +134,7 @@ The human answered these on 2026-12-16. They hold for the credential move of spe
 - **Both paths stay live.** Both runtimes keep the `credentials.db` path and add the `cred_` path. The Bun daemon reads and writes dg.db on a
   migrated home ([ADR 0070](0070-the-daemon-runs-native.md) keeps its rule). A host with no age 1.4.0 skips the migration and stays on `credentials.db`.
 - **Where it runs.** The Bun one-shot `dg daemon __prestart` migrates, under the install lock and only when no daemon holds the state folder.
-  C# never migrates. It only asks for the one-shot when the gate is on and `cred_live` is not 1.
+  C# never migrates. It only asks for the one-shot when the gate is on and either `cred_live` is not 1 or the old `credentials.db` of a live home has no fence.
 - **The fence.** After a verified copy, the old file gets `PRAGMA user_version` set to its old version plus 1000. Both runtimes refuse it with
   the forward-only text, and so does a release that knows nothing of dg.db. A rollback is a manual runbook procedure, because
   [ADR 0036](0036-one-layout-module.md) and this record allow no rollback command. Credentials written after the cutover are lost by it.

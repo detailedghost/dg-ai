@@ -193,10 +193,12 @@ public sealed class PrestartFactsGathererTests : IDisposable
     {
         Directory.CreateDirectory(Paths.DaemonDir);
         using var raw = RawDb.Create(Paths.CredentialsDbPath);
+        RawDb.Run(raw, "CREATE TABLE placeholder (id INTEGER PRIMARY KEY) STRICT");
         RawDb.Run(raw, $"PRAGMA user_version = {userVersion}");
     }
 
     [Theory]
+    [InlineData(0, true)]
     [InlineData(1, true)]
     [InlineData(1001, false)]
     [InlineData(1002, false)]
@@ -213,6 +215,27 @@ public sealed class PrestartFactsGathererTests : IDisposable
         Assert.Equal(unfenced, facts.CredentialsUnfenced);
         Assert.Equal(before, Directory.GetFileSystemEntries(Paths.DaemonDir).Order().ToArray());
         Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(Paths.CredentialsDbPath)));
+    }
+
+    [Fact]
+    public async Task Gather_GateOnAndLiveHomeWithAnEmptyOldFile_ReportsItUnfencedBecauseTheFenceWriterMayHaveDiedBeforeThePragma()
+    {
+        DgDbFile.MakeLive(Paths.DgDbPath);
+        Directory.CreateDirectory(Paths.DaemonDir);
+        File.WriteAllBytes(Paths.CredentialsDbPath, []);
+
+        Assert.True((await GatherWith("1")).CredentialsUnfenced);
+        Assert.Empty(File.ReadAllBytes(Paths.CredentialsDbPath));
+    }
+
+    [Fact]
+    public async Task Gather_GateOnAndLiveHomeWithAnOldFileThatIsNotADatabase_AsksForNoFenceBecauseNoBuildCanOpenIt()
+    {
+        DgDbFile.MakeLive(Paths.DgDbPath);
+        Directory.CreateDirectory(Paths.DaemonDir);
+        File.WriteAllText(Paths.CredentialsDbPath, "this is not a database file at all, but it is long enough to read as a header, and more");
+
+        Assert.False((await GatherWith("1")).CredentialsUnfenced);
     }
 
     [Fact]

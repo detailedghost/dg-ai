@@ -44,7 +44,7 @@ public static class PrestartFactsGatherer
             LegacyLayout = LegacyLayoutProbe.Exists(paths),
             MigrateGate = gate,
             CredLive = credLive,
-            CredentialsUnfenced = credLive && ReadUserVersion(paths.CredentialsDbPath) is { } fence && fence <= CredentialsDb.SchemaVersion,
+            CredentialsUnfenced = credLive && ReadUnfenced(paths.CredentialsDbPath),
         };
     }
 
@@ -58,6 +58,20 @@ public static class PrestartFactsGatherer
         {
             return false;
         }
+    }
+
+    private static bool ReadUnfenced(string path)
+    {
+        try
+        {
+            if (File.Exists(path) && new FileInfo(path).Length == 0)
+                return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        return ReadUserVersion(path) is { } version && version <= CredentialsDb.SchemaVersion;
     }
 
     private static int? ReadUserVersion(string path)
