@@ -342,6 +342,14 @@ describe("budgets.yml", () => {
 		expect(yml).not.toMatch(/run:[^\n]*\$\{\{ github\.event\.pull_request\.body/);
 	});
 
+	test("waits for native daemon results before downloading the native artifacts", () => {
+		const native = yml.slice(yml.indexOf("--workflow native.yml"), yml.indexOf("--workflow native-bench.yml"));
+		expect(native).toContain('while true; do');
+		expect(native).toContain('[ "$state" = "completed" ] && break');
+		expect(native.indexOf("gh run download")).toBeGreaterThan(native.indexOf("done"));
+		expect(native).not.toContain("|| echo");
+	});
+
 	test("downloads the bench measurements from the native-bench run on the head SHA", () => {
 		expect(yml).toContain("--workflow native-bench.yml");
 		expect(yml).toContain("--pattern 'bench-measurements-*'");

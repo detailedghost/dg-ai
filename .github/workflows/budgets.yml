@@ -62,15 +62,14 @@ jobs:
             echo "No native run for this commit; the native budgets have no measurements."
             exit 0
           fi
-          deadline=$((SECONDS + 600))
-          while [ "$SECONDS" -lt "$deadline" ]; do
+          # The job timeout bounds this wait. The daemon runs after the native build.
+          while true; do
             state=$(gh run view "$run_id" --json status --jq .status)
             [ "$state" = "completed" ] && break
             sleep 20
           done
           mkdir -p native-measurements
-          gh run download "$run_id" --pattern 'native-budget-measurements-*' --dir native-measurements \
-            || echo "The native run uploaded no budget measurements."
+          gh run download "$run_id" --pattern 'native-budget-measurements-*' --dir native-measurements
           for file in native-measurements/*/*.json; do
             [ -f "$file" ] && cp "$file" budget-measurements/
           done

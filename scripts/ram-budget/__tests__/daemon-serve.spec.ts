@@ -72,6 +72,15 @@ describe.skipIf(process.platform !== "linux")("ram-budget native daemon measurem
 		expect(result.growth).toBeNumber();
 	}, 60_000);
 
+	test("a fixed DG_HOME cannot silently share daemon state between samples", () => {
+		const fixed = { DG_HOME: join(dir, "fixed") };
+		const repeated = measure("fixed-repeat", compiled, fixed, ["--runs", "2"]);
+		expect(repeated.code).toBe(2);
+		expect(repeated.stderr).toContain("DG_HOME");
+		expect(existsSync(repeated.requests)).toBe(false);
+		expect(measure("fixed-once", compiled, fixed, ["--runs", "1"]).code).toBe(0);
+	}, 60_000);
+
 	test("--layout copies dg-core and libe_sqlite3 beside dg and nothing else", () => {
 		const run = measure("layout", join(layout, "dg"), {}, ["--layout", layout]);
 
