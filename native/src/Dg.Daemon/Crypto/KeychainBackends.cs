@@ -5,6 +5,18 @@ namespace Dg.Daemon.Crypto;
 public sealed record KeychainSeams(DgPlatform Platform, IReadOnlyDictionary<string, string?> Env, string HomeDir)
 {
     public Func<string, IKeychainBackend>? BackendFor { get; init; }
+
+    public static KeychainSeams Current(IReadOnlyDictionary<string, string?> env)
+    {
+        ArgumentNullException.ThrowIfNull(env);
+        return new KeychainSeams(
+            OperatingSystem.IsWindows() ? DgPlatform.Windows
+                : OperatingSystem.IsMacOS() ? DgPlatform.MacOs
+                : DgPlatform.Linux,
+            env,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        );
+    }
 }
 
 public static class KeychainBackends

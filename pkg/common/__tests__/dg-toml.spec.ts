@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
-import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, readDgToml, setting, writeDgToml } from "../src/node/dg-toml";
+import { resolveDgPaths } from "../src/node/dg-paths";
+import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, dbMigrateEnabled, readDgToml, setting, writeDgToml } from "../src/node/dg-toml";
 
 const FAKE_TOKEN = `ghp_${"Fake0".repeat(7)}x`;
 
@@ -425,6 +426,61 @@ describe("daemon.native key", () => {
 		writeFileSync(file, ["[daemon]", "speed = 1", ""].join("\n"));
 
 		expect(caught(() => readDgToml(env)).message).toContain("daemon.speed is not a dg config key");
+	});
+});
+
+describe("db.migrate key", () => {
+	test("defaults to false and reads true from config.toml", () => {
+		expect(setting<boolean>("db.migrate", { env })).toBe(false);
+		expect(readDgToml(env).db.migrate).toBe(false);
+
+		writeFileSync(file, ["[db]", "migrate = true", ""].join("\n"));
+
+		expect(readDgToml(env).db.migrate).toBe(true);
+		expect(setting<boolean>("db.migrate", { env })).toBe(true);
+	});
+
+	test("lists db among the sections and db.migrate among the defaults", () => {
+		expect(DG_TOML_SECTIONS).toContain("db");
+		expect(DG_TOML_DEFAULTS["db.migrate"]).toBe(false);
+	});
+
+	test("lets DG_DB_MIGRATE beat config.toml in both directions", () => {
+		writeFileSync(file, ["[db]", "migrate = false", ""].join("\n"));
+		expect(setting<boolean>("db.migrate", { envVar: "DG_DB_MIGRATE", env: { ...env, DG_DB_MIGRATE: "1" } })).toBe(true);
+
+		writeFileSync(file, ["[db]", "migrate = true", ""].join("\n"));
+		expect(setting<boolean>("db.migrate", { envVar: "DG_DB_MIGRATE", env: { ...env, DG_DB_MIGRATE: "off" } })).toBe(false);
+	});
+
+	test("refuses a DG_DB_MIGRATE that is not a boolean word", () => {
+		expect(caught(() => setting<boolean>("db.migrate", { envVar: "DG_DB_MIGRATE", env: { ...env, DG_DB_MIGRATE: "maybe" } })).message).toBe(
+			"dg config: DG_DB_MIGRATE must be true or false (or 1, 0, yes, no, on, off). Next: fix or unset DG_DB_MIGRATE.",
+		);
+	});
+
+	test("dbMigrateEnabled reads the config.toml of the given paths, with DG_DB_MIGRATE first", () => {
+		const paths = resolveDgPaths({ env });
+		expect(dbMigrateEnabled(paths, env)).toBe(false);
+
+		writeFileSync(file, ["[db]", "migrate = true", ""].join("\n"));
+		expect(dbMigrateEnabled(paths, env)).toBe(true);
+		expect(dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "0" })).toBe(false);
+		expect(caught(() => dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "" })).message).toContain("DG_DB_MIGRATE must be true or false");
+	});
+
+	test("rejects a db.migrate that is not a boolean with the text the C# parser also prints", () => {
+		writeFileSync(file, ["[db]", 'migrate = "yes"', ""].join("\n"));
+
+		expect(caught(() => readDgToml(env)).message).toBe(
+			`dg config: ${file}:2: db.migrate must be a boolean, got "yes". Next: run dg config edit, or dg config set db.migrate <value>.`,
+		);
+	});
+
+	test("rejects an unknown key in the db section", () => {
+		writeFileSync(file, ["[db]", "speed = 1", ""].join("\n"));
+
+		expect(caught(() => readDgToml(env)).message).toContain("db.speed is not a dg config key");
 	});
 });
 

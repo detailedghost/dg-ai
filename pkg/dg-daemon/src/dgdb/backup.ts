@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { ensurePrivateDir, type DgPaths } from "@dg/common/node";
+import { ensurePrivateDir, stateRoot, type DgPaths } from "@dg/common/node";
 import { AgeError, decryptFile, encryptFile, type AgeRunner } from "./age";
 import { dgDbPath } from "./db";
 import { readRecipients, recipientsPath } from "./dek";
@@ -32,19 +32,21 @@ type BackupPaths = Pick<DgPaths, "stateDir" | "configDir" | "dbPath" | "credenti
 export type BackupSource = { name: string; path: string };
 export type BackupFile = { name: string; stamp: string; file: string; bytes: number };
 
+const statDbPath = (): string => join(stateRoot(), "stat", "stat.db");
+
 export const backupDir = (paths: Pick<DgPaths, "stateDir">): string => join(paths.stateDir, "backup");
 
-/** dg.db plus any legacy store file that still exists (daemon, credentials, memory, phone, stat); each becomes its own .db.age. */
-export function backupSources(paths: BackupPaths): BackupSource[] {
+/** dg.db plus any legacy store file that still exists (daemon, credentials, memory, phone, stat); each becomes its own .db.age. `only` limits the sets by name. */
+export function backupSources(paths: BackupPaths, only?: readonly string[]): BackupSource[] {
 	const all: BackupSource[] = [
 		{ name: "dg", path: dgDbPath(paths) },
 		{ name: "daemon", path: paths.dbPath },
 		{ name: "credentials", path: paths.credentialsDbPath },
 		{ name: "memory", path: paths.memoryDbPath },
 		{ name: "phone", path: join(paths.phoneRoot, "phone.db") },
-		{ name: "stat", path: join(paths.stateDir, "stat", "stat.db") },
+		{ name: "stat", path: statDbPath() },
 	];
-	return all.filter((source) => existsSync(source.path));
+	return all.filter((source) => (only === undefined || only.includes(source.name)) && existsSync(source.path));
 }
 
 export const stampOf = (now: Date): string => now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
@@ -119,7 +121,7 @@ function integrityOk(path: string): boolean {
 	}
 }
 
-export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Date = new Date()): Promise<BackupFile[]> {
+export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Date = new Date(), only?: readonly string[]): Promise<BackupFile[]> {
 	const recipients = readRecipients(recipientsPath(paths));
 	if (recipients.length === 0) throw new AgeError("no age recipient; run the install step first");
 	const dir = backupDir(paths);
@@ -127,7 +129,7 @@ export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Dat
 	const unlock = lockCreate(dir);
 	const made: BackupFile[] = [];
 	try {
-		for (const source of backupSources(paths)) {
+		for (const source of backupSources(paths, only)) {
 			const scratch = scratchDir(paths, "create-");
 			const stamp = stampOf(now);
 			const out = join(dir, source.name + "-" + stamp + ".db.age");
@@ -216,19 +218,19 @@ export async function verifyBackup(run: AgeRunner, file: string, identity?: stri
  */
 export async function restoreBackup(run: AgeRunner, paths: BackupPaths, file: string, out: string, identity: string): Promise<void> {
 	const target = resolve(out);
-	if (present(target)) throw new AgeError(target + " already exists; restore never overwrites");
 	const stores = [
 		dgDbPath(paths),
 		paths.dbPath,
 		paths.credentialsDbPath,
 		paths.memoryDbPath,
 		join(paths.phoneRoot, "phone.db"),
-		join(paths.stateDir, "stat", "stat.db"),
+		statDbPath(),
 	];
 	const live = stores.flatMap((path) => [path, path + "-wal", path + "-shm"]).map((path) => resolve(path));
 	const realTarget = join(realOrSelf(dirname(target)), basename(target));
 	const realLive = stores.flatMap((path) => [path, path + "-wal", path + "-shm"]).map((path) => join(realOrSelf(dirname(path)), basename(path)));
 	if (live.includes(target) || realLive.includes(realTarget)) throw new AgeError(target + " is a live store file; restore to a new path");
+	if (present(target)) throw new AgeError(target + " already exists; restore never overwrites");
 	await verifyBackup(run, file);
 	ensurePrivateDir(backupDir(paths));
 	const scratch = scratchDir(paths, "restore-");

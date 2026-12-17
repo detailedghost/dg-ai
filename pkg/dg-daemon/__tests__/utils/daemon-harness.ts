@@ -1,4 +1,5 @@
 import "../build-pages-shim";
+import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import {
 	appendFileSync,
@@ -35,6 +36,8 @@ import {
 	resolveDgPaths,
 } from "@dg/common/node";
 import type { Subprocess } from "bun";
+import { dgDbPath } from "../../src/dgdb/db";
+import { credLiveAt } from "../../src/dgdb/domains/cred";
 import { DG_DAEMON_PACKAGE_VERSION } from "../../src/server/status";
 import { trackChild } from "./child-registry";
 
@@ -95,11 +98,35 @@ export function removeScratchDirs(): void {
 		rmSync(dir, { recursive: true, force: true });
 }
 
+const LIVE_HOME = process.env.DG_DAEMON_TEST_LIVE_HOME === "1";
+const LIVE_IDENTITY = process.env.DG_AGE_IDENTITY ?? "";
+const MIGRATING_HOME = process.env.DG_DB_MIGRATE === "1";
+
+/** With DG_DAEMON_TEST_LIVE_HOME=1 each home is a live dg.db wrapped to the identity in DG_AGE_IDENTITY. */
 export function freshDgHome(): string {
-	return scratchDir("dg-daemon");
+	const dir = scratchDir("dg-daemon");
+	if (LIVE_HOME) {
+		if (LIVE_IDENTITY === "") throw new Error("DG_DAEMON_TEST_LIVE_HOME=1 needs DG_AGE_IDENTITY");
+		const made = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "..", "..", "..", "scripts", "dgdb-parity-home.ts"), "--live", "--identity", LIVE_IDENTITY, dir], {
+			env: { ...process.env, DG_KEY_SOURCE: "file" },
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		if (made.exitCode !== 0) throw new Error(`the live dg.db home was not made: ${made.stderr.toString()}`);
+	}
+	return dir;
 }
 
-export const FILE_ONLY_SEAMS = { env: { DG_KEY_SOURCE: "file" } };
+const liveIdentityStore = {
+	read: async () => ({ identity: readFileSync(LIVE_IDENTITY, "utf8").trim(), source: "env" as const }),
+	write: async (): Promise<never> => {
+		throw new Error("the live test identity is read only");
+	},
+};
+
+export const FILE_ONLY_SEAMS = LIVE_HOME || MIGRATING_HOME
+	? { env: { DG_KEY_SOURCE: "file", DG_AGE_IDENTITY: LIVE_IDENTITY }, credentials: { identity: liveIdentityStore } }
+	: { env: { DG_KEY_SOURCE: "file" } };
 
 export function scanFileForBytes(path: string, needle: string): boolean {
 	if (!existsSync(path)) return false;
@@ -313,6 +340,19 @@ async function assertNativeDaemon(port: number): Promise<void> {
 	}
 }
 
+/** With DG_DB_MIGRATE=1 a native boot must have moved the credentials; a skipped move would let a credential spec pass on credentials.db. */
+function assertMigratedHome(port: number): void {
+	const dgHome = dgHomeByPort.get(port);
+	if (process.env.DG_DB_MIGRATE !== "1" || nativeTestBin() === undefined || dgHome === undefined) return;
+	const paths = resolveDgPaths({ env: { DG_HOME: dgHome } });
+	const old = existsSync(paths.credentialsDbPath) ? new Database(paths.credentialsDbPath, { readonly: true }) : undefined;
+	const fence = (old?.query("PRAGMA user_version").get() as { user_version: number } | undefined)?.user_version;
+	old?.close();
+	if (!credLiveAt(dgDbPath(paths)) || fence !== 1001) {
+		throw new Error(`DG_DB_MIGRATE=1 is set, but ${dgHome} is not live (credentials.db user_version ${String(fence)}); the move was skipped`);
+	}
+}
+
 export async function waitForHealth(
 	port: number,
 	timeoutMs = 3000,
@@ -332,6 +372,7 @@ export async function waitForHealth(
 		}
 		if (healthy) {
 			await assertNativeDaemon(port);
+			assertMigratedHome(port);
 			return;
 		}
 		await new Promise((r) => setTimeout(r, 100));

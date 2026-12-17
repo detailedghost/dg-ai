@@ -7,6 +7,7 @@ on:
       - pkg/dg-daemon/**
       - pkg/common/**
       - pkg/pages/**
+      - scripts/pin-age.ts
       - .github/workflows/dg-daemon-blt.yml
   workflow_call:
 
@@ -38,6 +39,9 @@ jobs:
       - name: Install (root — wires workspace symlinks, skip extension postinstall)
         run: bun install --frozen-lockfile --ignore-scripts
 
+      - name: Install the pinned age
+        run: bun scripts/pin-age.ts --install "$RUNNER_TEMP/age-bin"
+
       - name: Lint (common)
         working-directory: pkg/common
         run: bun run lint
@@ -64,6 +68,9 @@ jobs:
 
       - name: Test (dg-daemon — daemon, store, dispatch, assets)
         working-directory: pkg/dg-daemon
+        env:
+          DG_AGE_DIR: ${{ runner.temp }}/age-bin
+          DG_REQUIRE_AGE: "1"
         run: bun test
 
       - name: Build (dg-daemon)

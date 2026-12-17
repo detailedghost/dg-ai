@@ -42,6 +42,7 @@ public sealed record DgPaths
     public required string PidPath { get; init; }
     public required string DbPath { get; init; }
     public required string CredentialsDbPath { get; init; }
+    public required string DgDbPath { get; init; }
     public required string KeyPath { get; init; }
     public required string DaemonConfigPath { get; init; }
     public required string AgentsDir { get; init; }
@@ -164,6 +165,7 @@ public sealed record DgPaths
             PidPath = path.Join(daemon, "daemon.pid"),
             DbPath = path.Join(daemon, "daemon.db"),
             CredentialsDbPath = path.Join(daemon, "credentials.db"),
+            DgDbPath = path.Join(state, "dg.db"),
             KeyPath = path.Join(daemon, "key"),
             DaemonConfigPath = path.Join(daemon, "config.json"),
             AgentsDir = agents,

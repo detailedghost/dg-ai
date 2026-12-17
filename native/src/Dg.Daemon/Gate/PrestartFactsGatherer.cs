@@ -23,6 +23,7 @@ public sealed record GatherSeams
 
 public static class PrestartFactsGatherer
 {
+    private const string CredLiveKey = "cred_live";
     private const int HeaderLength = 100;
     private const int UserVersionOffset = 60;
     private static readonly byte[] Magic = "SQLite format 3\0"u8.ToArray();
@@ -31,6 +32,8 @@ public static class PrestartFactsGatherer
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(seams);
+        var gate = DbMigrateGate.IsOn(paths, seams.Env);
+        var credLive = gate && ReadCredLive(paths.DgDbPath);
         return new PrestartFacts
         {
             Expected = PrestartStamp.Current,
@@ -39,7 +42,36 @@ public static class PrestartFactsGatherer
             JobsVersion = ReadJobsVersion(paths.DaemonConfigPath),
             ActiveDaemon = await ReadActiveDaemonAsync(paths, seams, ct).ConfigureAwait(false),
             LegacyLayout = LegacyLayoutProbe.Exists(paths),
+            MigrateGate = gate,
+            CredLive = credLive,
+            CredentialsUnfenced = credLive && ReadUnfenced(paths.CredentialsDbPath),
         };
+    }
+
+    private static bool ReadCredLive(string path)
+    {
+        try
+        {
+            return DgDb.DgDb.IsFlagSet(path, CredLiveKey);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            return false;
+        }
+    }
+
+    private static bool ReadUnfenced(string path)
+    {
+        try
+        {
+            if (File.Exists(path) && new FileInfo(path).Length == 0)
+                return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        return ReadUserVersion(path) is { } version && version <= CredentialsDb.SchemaVersion;
     }
 
     private static int? ReadUserVersion(string path)

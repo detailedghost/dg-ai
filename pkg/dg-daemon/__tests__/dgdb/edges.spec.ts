@@ -164,7 +164,7 @@ describe("identity edges", () => {
 
 	it("uses the OS keychain on linux, macOS and Windows by default, and none elsewhere", async () => {
 		for (const platform of ["linux", "darwin", "win32"] as const) {
-			expect(() => createIdentityStore({ stateDir: "/s" }, { env: {}, platform })).toThrow(RealKeychainInTestError);
+			await expect(createIdentityStore({ stateDir: "/s" }, { env: {}, platform }).read()).rejects.toThrow(RealKeychainInTestError);
 		}
 		const store = createIdentityStore({ stateDir: makeTempDir("dg-id-") }, { env: {}, platform: "freebsd" });
 		expect(await store.read()).toBeUndefined();

@@ -20,6 +20,7 @@ import {
 	runMigrations,
 	tokensEqual,
 } from "@dg/common/node";
+import { DgCliError, describeError } from "@dg/common/errors";
 import { buildAad, type CipherBox, createCipherBox } from "../crypto/envelope";
 import {
 	type CryptoMetaRow,
@@ -27,11 +28,30 @@ import {
 	resolveSiblingDataKey,
 } from "../crypto/key-resolution";
 import { createKeychainBackendForPlatform } from "../crypto/keychain-backends";
+import { type AgeRunner, spawnAge } from "../dgdb/age";
+import { dgDbPath, migrateDomain, openDgDb } from "../dgdb/db";
+import { readDek } from "../dgdb/dek";
+import { CRED_CREDENTIALS_TABLE, CRED_DOMAIN, CRED_GRANTS_TABLE, CRED_STEPS, credLiveAt } from "../dgdb/domains/cred";
+import { createIdentityStore, type IdentityStore } from "../dgdb/identity";
 import type { StoreSeams } from ".";
+
+export type CredentialSeams = {
+	age?: AgeRunner;
+	identity?: IdentityStore;
+	randomIv?: () => Buffer;
+	now?: () => Date;
+	mintToken?: () => string;
+};
+
+export type CredentialLayout = { credentials: string; grants: string; aadScope: string };
+
 
 const AAD_CREDENTIAL_VALUE = "credentials.value";
 const CREDENTIALS_AAD_SCOPE = "credentials";
 const UNKNOWN_GRANT_HASH = "0".repeat(64);
+export const DG_DB_FORMAT_VERSION = 1;
+export const LEGACY_LAYOUT: CredentialLayout = { credentials: "credentials", grants: "credential_grants", aadScope: CREDENTIALS_AAD_SCOPE };
+export const DG_DB_LAYOUT: CredentialLayout = { credentials: CRED_CREDENTIALS_TABLE, grants: CRED_GRANTS_TABLE, aadScope: CRED_CREDENTIALS_TABLE };
 const GRANT_LAST_USED_RESOLUTION_MS = 60 * 60 * 1000;
 
 function createV1Credentials(db: Database): void {
@@ -63,6 +83,11 @@ export const CREDENTIALS_SCHEMA_STEPS: MigrationStep[] = [
 	{ version: 1, run: createV1Credentials },
 ];
 
+/** The AAD of a credential value: the table scope, the canonical name and the key format version. */
+export function credentialAad(scope: string, name: string, formatVersion: number): Buffer {
+	return buildAad({ domain: AAD_CREDENTIAL_VALUE, sessionId: scope, rowId: name, formatVersion });
+}
+
 function hashToken(token: string): string {
 	return createHash("sha256").update(token, "utf8").digest("hex");
 }
@@ -74,87 +99,150 @@ type RawCryptoMeta = {
 	wrapped_data_key: Uint8Array;
 };
 
-/** Secrets in their own `credentials.db`, under a data key separate from `daemon.db`'s. */
+export type LegacyCredentials = { db: Database; cipherBox: CipherBox; formatVersion: number };
+
+/** Opens `credentials.db` and resolves its data key; a file that a newer build wrote or fenced throws ForwardOnlyVersionError. */
+export async function openLegacyCredentials(
+	paths: DgPaths,
+	kek: Pick<CryptoMetaRow, "keyId" | "keySource">,
+	seams: StoreSeams = {},
+): Promise<LegacyCredentials> {
+	const env = seams.env ?? process.env;
+	ensurePrivateDir(paths.daemonDir);
+	if (!existsSync(paths.credentialsDbPath))
+		writeFileSync(paths.credentialsDbPath, "", { mode: 0o600 });
+	chmodSync(paths.credentialsDbPath, 0o600);
+	const db = new Database(paths.credentialsDbPath, {
+		strict: true,
+		readwrite: true,
+	});
+	try {
+		applyConnectionPragmas(db, DEFAULT_BUSY_TIMEOUT_MS);
+		runMigrations(db, CREDENTIALS_SCHEMA_STEPS);
+		const row = db
+			.query(
+				"SELECT format_version, key_id, key_source, wrapped_data_key FROM crypto_meta WHERE id = 1",
+			)
+			.get() as RawCryptoMeta | null;
+		const mode = resolveKeyMode(env.DG_KEY_SOURCE);
+		const resolved = await resolveSiblingDataKey({
+			existing: row
+				? {
+						formatVersion: row.format_version,
+						keyId: row.key_id,
+						keySource: row.key_source,
+						wrappedDataKey: Buffer.from(row.wrapped_data_key),
+					}
+				: undefined,
+			kek,
+			keyPath: paths.keyPath,
+			mode,
+			keychain:
+				mode === "file"
+					? undefined
+					: (seams.keychain ?? createKeychainBackendForPlatform(paths)),
+		});
+		if (!row)
+			db.run(
+				"INSERT INTO crypto_meta (id, format_version, key_id, key_source, wrapped_data_key) VALUES (1, ?, ?, ?, ?)",
+				[
+					resolved.cryptoMeta.formatVersion,
+					resolved.cryptoMeta.keyId,
+					resolved.cryptoMeta.keySource,
+					resolved.cryptoMeta.wrappedDataKey,
+				],
+			);
+		return {
+			db,
+			cipherBox: createCipherBox(resolved.dataKey, { randomIv: seams.credentials?.randomIv }),
+			formatVersion: resolved.cryptoMeta.formatVersion,
+		};
+	} catch (err) {
+		db.close();
+		throw err;
+	}
+}
+
+/** Secrets in `cred_` tables of dg.db on a live home, and in their own `credentials.db` under a separate data key otherwise. */
 export class CredentialStore {
 	private constructor(
 		private readonly db: Database,
 		private readonly cipherBox: CipherBox,
 		private readonly formatVersion: number,
+		private readonly layout: CredentialLayout,
+		private readonly clock: () => Date,
+		private readonly mint: () => string,
 	) {}
 
-	/** Opens or creates the 0600 file and wraps its own data key with the KEK `daemon.db` recorded. */
+	/** Uses dg.db when `core_meta.cred_live` is the integer 1, and `credentials.db` in every other case. */
 	static async open(
 		paths: DgPaths,
 		kek: Pick<CryptoMetaRow, "keyId" | "keySource">,
 		seams: StoreSeams = {},
 	): Promise<CredentialStore> {
-		const env = seams.env ?? process.env;
-		ensurePrivateDir(paths.daemonDir);
-		if (!existsSync(paths.credentialsDbPath))
-			writeFileSync(paths.credentialsDbPath, "", { mode: 0o600 });
-		chmodSync(paths.credentialsDbPath, 0o600);
-		const db = new Database(paths.credentialsDbPath, {
-			strict: true,
-			readwrite: true,
-		});
+		if (credLiveAt(dgDbPath(paths))) return CredentialStore.#openDgDb(paths, seams);
+		return CredentialStore.#openLegacy(paths, kek, seams);
+	}
+
+	static async #openDgDb(paths: DgPaths, seams: StoreSeams): Promise<CredentialStore> {
+		const extra = seams.credentials ?? {};
+		const db = openDgDb(dgDbPath(paths));
 		try {
-			applyConnectionPragmas(db, DEFAULT_BUSY_TIMEOUT_MS);
-			runMigrations(db, CREDENTIALS_SCHEMA_STEPS);
-			const row = db
-				.query(
-					"SELECT format_version, key_id, key_source, wrapped_data_key FROM crypto_meta WHERE id = 1",
-				)
-				.get() as RawCryptoMeta | null;
-			const mode = resolveKeyMode(env.DG_KEY_SOURCE);
-			const resolved = await resolveSiblingDataKey({
-				existing: row
-					? {
-							formatVersion: row.format_version,
-							keyId: row.key_id,
-							keySource: row.key_source,
-							wrappedDataKey: Buffer.from(row.wrapped_data_key),
-						}
-					: undefined,
-				kek,
-				keyPath: paths.keyPath,
-				mode,
-				keychain:
-					mode === "file"
-						? undefined
-						: (seams.keychain ?? createKeychainBackendForPlatform(paths)),
+			migrateDomain(db, CRED_DOMAIN, CRED_STEPS);
+			const identity = extra.identity ?? createIdentityStore(paths, { env: seams.env });
+			const dek = await readDek(db, extra.age ?? spawnAge, identity).catch((error: unknown) => {
+				throw new DgCliError(`cannot open the dg.db data key: ${describeError(error)}`);
 			});
-			if (!row)
-				db.run(
-					"INSERT INTO crypto_meta (id, format_version, key_id, key_source, wrapped_data_key) VALUES (1, ?, ?, ?, ?)",
-					[
-						resolved.cryptoMeta.formatVersion,
-						resolved.cryptoMeta.keyId,
-						resolved.cryptoMeta.keySource,
-						resolved.cryptoMeta.wrappedDataKey,
-					],
-				);
 			return new CredentialStore(
 				db,
-				createCipherBox(resolved.dataKey),
-				resolved.cryptoMeta.formatVersion,
+				createCipherBox(dek, { randomIv: extra.randomIv }),
+				DG_DB_FORMAT_VERSION,
+				DG_DB_LAYOUT,
+				extra.now ?? (() => new Date()),
+				extra.mintToken ?? mintToken,
 			);
-		} catch (err) {
+		} catch (error) {
 			db.close();
-			throw err;
+			throw error;
 		}
+	}
+
+	static async #openLegacy(
+		paths: DgPaths,
+		kek: Pick<CryptoMetaRow, "keyId" | "keySource">,
+		seams: StoreSeams,
+	): Promise<CredentialStore> {
+		const legacy = await openLegacyCredentials(paths, kek, seams);
+		return new CredentialStore(
+			legacy.db,
+			legacy.cipherBox,
+			legacy.formatVersion,
+			LEGACY_LAYOUT,
+			seams.credentials?.now ?? (() => new Date()),
+			seams.credentials?.mintToken ?? mintToken,
+		);
 	}
 
 	close(): void {
 		this.db.close(true);
 	}
 
+	#write<T>(run: () => T): T {
+		this.db.run("BEGIN IMMEDIATE");
+		try {
+			const result = run();
+			this.db.run("COMMIT");
+			return result;
+		} catch (error) {
+			try {
+				this.db.run("ROLLBACK");
+			} catch {}
+			throw error;
+		}
+	}
+
 	#aad(name: string): Buffer {
-		return buildAad({
-			domain: AAD_CREDENTIAL_VALUE,
-			sessionId: CREDENTIALS_AAD_SCOPE,
-			rowId: name,
-			formatVersion: this.formatVersion,
-		});
+		return credentialAad(this.layout.aadScope, name, this.formatVersion);
 	}
 
 	/** Encrypts the secret under AAD bound to the table, column and name; meta stays plaintext. */
@@ -163,18 +251,20 @@ export class CredentialStore {
 		const secret = validateCredentialValue(value);
 		const validatedMeta = validateCredentialMeta(meta);
 		const enc = this.cipherBox.encryptRecord(secret, this.#aad(canonical));
-		const now = new Date().toISOString();
-		this.db.run(
-			"INSERT INTO credentials (name, value_ciphertext, value_iv, value_tag, meta_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET value_ciphertext = excluded.value_ciphertext, value_iv = excluded.value_iv, value_tag = excluded.value_tag, meta_json = excluded.meta_json, updated_at = excluded.updated_at",
-			[
-				canonical,
-				enc.ciphertext,
-				enc.iv,
-				enc.tag,
-				JSON.stringify(validatedMeta),
-				now,
-				now,
-			],
+		const now = this.clock().toISOString();
+		this.#write(() =>
+			this.db.run(
+				`INSERT INTO ${this.layout.credentials} (name, value_ciphertext, value_iv, value_tag, meta_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET value_ciphertext = excluded.value_ciphertext, value_iv = excluded.value_iv, value_tag = excluded.value_tag, meta_json = excluded.meta_json, updated_at = excluded.updated_at`,
+				[
+					canonical,
+					enc.ciphertext,
+					enc.iv,
+					enc.tag,
+					JSON.stringify(validatedMeta),
+					now,
+					now,
+				],
+			),
 		);
 	}
 
@@ -183,7 +273,7 @@ export class CredentialStore {
 		const canonical = validateCredentialName(name);
 		const row = this.db
 			.query(
-				"SELECT value_ciphertext, value_iv, value_tag, meta_json, updated_at FROM credentials WHERE name = ?",
+				`SELECT value_ciphertext, value_iv, value_tag, meta_json, updated_at FROM ${this.layout.credentials} WHERE name = ?`,
 			)
 			.get(canonical) as {
 			value_ciphertext: Uint8Array;
@@ -213,7 +303,7 @@ export class CredentialStore {
 		return (
 			this.db
 				.query(
-					"SELECT name, meta_json, updated_at FROM credentials ORDER BY name",
+					`SELECT name, meta_json, updated_at FROM ${this.layout.credentials} ORDER BY name`,
 				)
 				.all() as { name: string; meta_json: string; updated_at: string }[]
 		).map((row) => ({
@@ -226,16 +316,18 @@ export class CredentialStore {
 	/** Removes a named credential and reports whether one existed. */
 	deleteCredential(name: string): boolean {
 		const canonical = validateCredentialName(name);
-		return this.db.run("DELETE FROM credentials WHERE name = ?", [canonical]).changes > 0;
+		return this.#write(() => this.db.run(`DELETE FROM ${this.layout.credentials} WHERE name = ?`, [canonical]).changes > 0);
 	}
 
 	/** Mints a service token for the prefix, keeping only its SHA-256; a repeat rotates it. */
 	createCredentialGrant(prefix: string): string {
 		const canonical = validateCredentialGrantPrefix(prefix);
-		const token = mintToken();
-		this.db.run(
-			"INSERT INTO credential_grants (prefix, token_hash, created_at, last_used_at) VALUES (?, ?, ?, NULL) ON CONFLICT(prefix) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at, last_used_at = NULL",
-			[canonical, hashToken(token), new Date().toISOString()],
+		const token = this.mint();
+		this.#write(() =>
+			this.db.run(
+				`INSERT INTO ${this.layout.grants} (prefix, token_hash, created_at, last_used_at) VALUES (?, ?, ?, NULL) ON CONFLICT(prefix) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at, last_used_at = NULL`,
+				[canonical, hashToken(token), this.clock().toISOString()],
+			),
 		);
 		return token;
 	}
@@ -249,21 +341,23 @@ export class CredentialStore {
 			return false;
 		}
 		const row = this.db
-			.query("SELECT token_hash FROM credential_grants WHERE prefix = ?")
+			.query(`SELECT token_hash FROM ${this.layout.grants} WHERE prefix = ?`)
 			.get(canonical) as { token_hash: string } | null;
 		const matches = tokensEqual(
 			row?.token_hash ?? UNKNOWN_GRANT_HASH,
 			hashToken(token),
 		);
 		if (!row || !matches) return false;
-		const now = Date.now();
-		this.db.run(
-			"UPDATE credential_grants SET last_used_at = ? WHERE prefix = ? AND (last_used_at IS NULL OR last_used_at < ?)",
-			[
-				new Date(now).toISOString(),
-				canonical,
-				new Date(now - GRANT_LAST_USED_RESOLUTION_MS).toISOString(),
-			],
+		const now = this.clock().getTime();
+		this.#write(() =>
+			this.db.run(
+				`UPDATE ${this.layout.grants} SET last_used_at = ? WHERE prefix = ? AND (last_used_at IS NULL OR last_used_at < ?)`,
+				[
+					new Date(now).toISOString(),
+					canonical,
+					new Date(now - GRANT_LAST_USED_RESOLUTION_MS).toISOString(),
+				],
+			),
 		);
 		return true;
 	}
@@ -280,7 +374,7 @@ export class CredentialStore {
 			return { row: false, valid: false };
 		}
 		const row = this.db
-			.query("SELECT token_hash FROM credential_grants WHERE prefix = ?")
+			.query(`SELECT token_hash FROM ${this.layout.grants} WHERE prefix = ?`)
 			.get(canonical) as { token_hash: string } | null;
 		const matches = tokensEqual(
 			row?.token_hash ?? UNKNOWN_GRANT_HASH,
@@ -294,7 +388,7 @@ export class CredentialStore {
 		return (
 			this.db
 				.query(
-					"SELECT prefix, created_at, last_used_at FROM credential_grants ORDER BY prefix",
+					`SELECT prefix, created_at, last_used_at FROM ${this.layout.grants} ORDER BY prefix`,
 				)
 				.all() as {
 				prefix: string;
@@ -311,6 +405,6 @@ export class CredentialStore {
 	/** Removes a grant and reports whether one existed. */
 	deleteCredentialGrant(prefix: string): boolean {
 		const canonical = validateCredentialGrantPrefix(prefix);
-		return this.db.run("DELETE FROM credential_grants WHERE prefix = ?", [canonical]).changes > 0;
+		return this.#write(() => this.db.run(`DELETE FROM ${this.layout.grants} WHERE prefix = ?`, [canonical]).changes > 0);
 	}
 }

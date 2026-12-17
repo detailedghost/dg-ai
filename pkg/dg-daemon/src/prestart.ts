@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { CURRENT_SCHEMA_VERSION } from "@dg/common/daemon-db";
 import {
 	type AutostartDeps,
+	dbMigrateEnabled,
 	defaultAutostartDeps,
 	type DgPaths,
 	ensurePrivateDir,
@@ -11,6 +12,8 @@ import {
 import { assertNotBlocked, ensureLayout, type LayoutHooks } from "@dg/common/node/layout";
 import { describeError } from "@dg/common";
 import { rewriteDaemonAutostart } from "./commands/autostart";
+import type { CryptoMetaRow } from "./crypto/key-resolution";
+import { migrateCredentials, skippedLine } from "./dgdb/migrate/cred";
 import { type DaemonLayoutDeps, daemonLayoutHooks } from "./layout-hooks";
 import { migrateJobsConfig } from "./server/bootstrap";
 import { createLogger } from "./server/log";
@@ -53,11 +56,16 @@ function layoutHooks(seams: PrestartSeams, log: (line: string) => void): LayoutH
 	return hooks;
 }
 
-async function migrateStores(paths: DgPaths, seams: PrestartSeams): Promise<void> {
+type Kek = Pick<CryptoMetaRow, "keyId" | "keySource">;
+
+async function migrateStores(paths: DgPaths, seams: PrestartSeams): Promise<Kek> {
 	const logger = createLogger(paths);
 	const store = await ChatStore.open(paths, seams.store);
+	let kek: Kek;
 	try {
-		const credentials = await CredentialStore.open(paths, store.cryptoMeta(), seams.store);
+		const { keyId, keySource } = store.cryptoMeta();
+		kek = { keyId, keySource };
+		const credentials = await CredentialStore.open(paths, kek, seams.store);
 		credentials.close();
 		migrateJobsConfig(paths, store, logger);
 	} finally {
@@ -73,6 +81,19 @@ async function migrateStores(paths: DgPaths, seams: PrestartSeams): Promise<void
 			logger.warn(`${describeError(err)}; the autostart unit was not rewritten, run dg autostart install`),
 	);
 	await logger.flush();
+	return kek;
+}
+
+async function moveCredentials(paths: DgPaths, seams: PrestartSeams, kek: Kek): Promise<void> {
+	const warn = seams.warn ?? ((line: string): void => console.error(line));
+	let gate: boolean;
+	try {
+		gate = dbMigrateEnabled(paths, seams.env ?? process.env);
+	} catch (error) {
+		warn(skippedLine(describeError(error)));
+		return;
+	}
+	if (gate) await migrateCredentials(paths, { kek, store: seams.store, warn });
 }
 
 async function layOut(paths: DgPaths, seams: PrestartSeams): Promise<void> {
@@ -95,7 +116,8 @@ export async function runPrestart(seams: PrestartSeams = {}): Promise<number> {
 	const paths = seams.paths ?? resolveDgPaths();
 	await layOut(paths, seams);
 	await daemonLayoutHooks(hookDeps(seams)).keychainMove(paths);
-	await migrateStores(paths, seams);
+	const kek = await migrateStores(paths, seams);
+	await moveCredentials(paths, seams, kek);
 	await stopOtherDaemon(paths, { warn: seams.warn, ...seams.single });
 	ensurePrivateDir(dirname(prestartStampPath(paths)));
 	writeFileAtomic(

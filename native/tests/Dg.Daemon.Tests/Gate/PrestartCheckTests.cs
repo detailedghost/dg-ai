@@ -15,6 +15,9 @@ public sealed class PrestartCheckTests
             JobsVersion = 2,
             ActiveDaemon = null,
             LegacyLayout = false,
+            MigrateGate = false,
+            CredLive = false,
+            CredentialsUnfenced = false,
         };
 
     private static ActiveDaemonFact Rival(bool live, bool sameStateDir) =>
@@ -130,6 +133,35 @@ public sealed class PrestartCheckTests
     }
 
     [Fact]
+    public void Evaluate_GateOnAndCredentialsNotLive_RunsTheOneShot()
+    {
+        var decision = PrestartCheck.Evaluate(Current() with { MigrateGate = true, CredLive = false });
+
+        Assert.True(decision.RunOneShot);
+        Assert.Equal(PrestartReason.DgDbNotLive, decision.Reasons);
+        Assert.Equal(32, (int)PrestartReason.DgDbNotLive);
+    }
+
+    [Fact]
+    public void Evaluate_CredentialsLiveButTheOldFileIsNotFenced_RunsTheOneShot()
+    {
+        var decision = PrestartCheck.Evaluate(Current() with { MigrateGate = true, CredLive = true, CredentialsUnfenced = true });
+
+        Assert.True(decision.RunOneShot);
+        Assert.Equal(PrestartReason.CredentialsNotFenced, decision.Reasons);
+        Assert.Equal(64, (int)PrestartReason.CredentialsNotFenced);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void Evaluate_GateOffOrCredentialsLive_RunsNothing(bool gate, bool live)
+    {
+        Assert.False(PrestartCheck.Evaluate(Current() with { MigrateGate = gate, CredLive = live }).RunOneShot);
+    }
+
+    [Fact]
     public void Evaluate_SeveralChecksHold_ReportsEachReason()
     {
         var decision = PrestartCheck.Evaluate(
@@ -140,6 +172,8 @@ public sealed class PrestartCheckTests
                 JobsVersion = null,
                 ActiveDaemon = Rival(live: true, sameStateDir: false),
                 LegacyLayout = true,
+                MigrateGate = true,
+                CredentialsUnfenced = true,
             }
         );
 
@@ -148,7 +182,9 @@ public sealed class PrestartCheckTests
                 | PrestartReason.DbBelowCurrent
                 | PrestartReason.JobsConfigOld
                 | PrestartReason.LiveRival
-                | PrestartReason.LegacyLayout,
+                | PrestartReason.LegacyLayout
+                | PrestartReason.DgDbNotLive
+                | PrestartReason.CredentialsNotFenced,
             decision.Reasons
         );
         Assert.True(decision.RunOneShot);

@@ -56,6 +56,20 @@
 		"file": "[daemon]\nnative = false\n"
 	},
 	{
+		"name": "get-db-migrate-default",
+		"stdout": "false\n",
+		"stderr": "",
+		"exit": 0,
+		"file": null
+	},
+	{
+		"name": "get-db-migrate-true",
+		"stdout": "true\n",
+		"stderr": "",
+		"exit": 0,
+		"file": "[db]\nmigrate = true\n"
+	},
+	{
 		"name": "get-cli-only-default",
 		"stdout": "false\n",
 		"stderr": "",

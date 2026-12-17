@@ -262,5 +262,71 @@
     "env": {
       "DG_DAEMON_NATIVE": "1"
     }
+  },
+  {
+    "name": "db-migrate-default",
+    "type": "bool",
+    "key": "db.migrate",
+    "toml": "",
+    "envVar": "DG_DB_MIGRATE",
+    "env": {}
+  },
+  {
+    "name": "db-migrate-toml-true",
+    "type": "bool",
+    "key": "db.migrate",
+    "toml": "[db]\nmigrate = true\n",
+    "envVar": "DG_DB_MIGRATE",
+    "env": {}
+  },
+  {
+    "name": "db-migrate-env-beats-toml-false",
+    "type": "bool",
+    "key": "db.migrate",
+    "toml": "[db]\nmigrate = false\n",
+    "envVar": "DG_DB_MIGRATE",
+    "env": {
+      "DG_DB_MIGRATE": "1"
+    }
+  },
+  {
+    "name": "db-migrate-env-off-beats-toml-true",
+    "type": "bool",
+    "key": "db.migrate",
+    "toml": "[db]\nmigrate = true\n",
+    "envVar": "DG_DB_MIGRATE",
+    "env": {
+      "DG_DB_MIGRATE": "off"
+    }
+  },
+  {
+    "name": "db-migrate-env-word-true",
+    "type": "bool",
+    "key": "db.migrate",
+    "toml": "",
+    "envVar": "DG_DB_MIGRATE",
+    "env": {
+      "DG_DB_MIGRATE": "True"
+    }
+  },
+  {
+    "name": "db-migrate-env-bad",
+    "type": "bool",
+    "key": "db.migrate",
+    "toml": "",
+    "envVar": "DG_DB_MIGRATE",
+    "env": {
+      "DG_DB_MIGRATE": "maybe"
+    }
+  },
+  {
+    "name": "db-migrate-env-empty",
+    "type": "bool",
+    "key": "db.migrate",
+    "toml": "",
+    "envVar": "DG_DB_MIGRATE",
+    "env": {
+      "DG_DB_MIGRATE": ""
+    }
   }
 ]

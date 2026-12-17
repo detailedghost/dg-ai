@@ -34,7 +34,8 @@ internal static partial class RegularFileRead
     public static FileReadOutcome TryRead(string path, long maxBytes, out byte[] bytes) => TryRead(path, maxBytes, out bytes, out _);
 
     /// <param name="mode">The st_mode of the open handle; 0 on Windows.</param>
-    public static FileReadOutcome TryRead(string path, long maxBytes, out byte[] bytes, out int mode)
+    /// <param name="notDirectoryIsMissing">When false, a path below a regular file throws instead of reading as missing.</param>
+    public static FileReadOutcome TryRead(string path, long maxBytes, out byte[] bytes, out int mode, bool notDirectoryIsMissing = true)
     {
         bytes = [];
         mode = 0;
@@ -45,7 +46,9 @@ internal static partial class RegularFileRead
         {
             var errno = Marshal.GetLastPInvokeError();
             handle.Dispose();
-            return errno is NoSuchEntry or NotDirectory ? FileReadOutcome.Missing : throw new IOException($"cannot open {path}: errno {errno}");
+            return errno == NoSuchEntry || (errno == NotDirectory && notDirectoryIsMissing)
+                ? FileReadOutcome.Missing
+                : throw new IOException($"cannot open {path}: errno {errno}");
         }
         using (handle)
         {

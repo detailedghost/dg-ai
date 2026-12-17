@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { resolveDgPaths } from "@dg/common/node";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
 import {
 	CORE_SCHEMA_SQL,
@@ -33,6 +34,12 @@ describe("the core schema file", () => {
 describe("openDgDb", () => {
 	it("puts dg.db in the state folder", () => {
 		expect(dgDbPath({ stateDir: "/s" })).toBe("/s/dg.db");
+	});
+
+	it("agrees with the shared path resolver", () => {
+		const paths = resolveDgPaths({ platform: "linux", homeDir: "/h", env: { DG_HOME: "/t" } });
+		expect(paths.dgDbPath).toBe("/t/state/dg.db");
+		expect(dgDbPath(paths)).toBe(paths.dgDbPath);
 	});
 
 	it("creates a 0600 file in a 0700 folder with WAL and busy_timeout 5000", () => {

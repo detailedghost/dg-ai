@@ -1,0 +1,70 @@
+{
+	"age": {
+		"relativeDir": "DG_AGE_DIR must be an absolute path",
+		"missingFile": "{file} is not a file; install age 1.4.0 or later",
+		"cannotStart": "could not run age; install age 1.4.0 or later",
+		"timeouts": [
+			{
+				"ms": 200,
+				"text": "age did not finish within 0.2 seconds and was stopped"
+			},
+			{
+				"ms": 250,
+				"text": "age did not finish within 0.25 seconds and was stopped"
+			}
+		],
+		"defaultTimeoutSeconds": 30,
+		"exitFailure": {
+			"stderr": "first line\nsecond line\n",
+			"text": "age decrypt failed: first line"
+		},
+		"wrongLength": "the wrapped data key has the wrong length",
+		"noIdentity": "no age identity; run the install step first",
+		"noWrappedKey": "dg.db holds no wrapped data key; run the install step first"
+	},
+	"identity": {
+		"envMissing": "age identity {file} was not found",
+		"notRegular": "age identity {file} is not a regular file; refusing to read it",
+		"cannotRead": "age identity {file} cannot be read",
+		"mode": {
+			"digits": "644",
+			"text": "age identity {file} has mode 644, expected 600; refusing to read it"
+		},
+		"plugin": "age identity {file} is a plugin identity; dg supports post-quantum age identities only",
+		"notPostQuantum": "age identity {file} is not a post-quantum identity",
+		"keychainNotPostQuantum": "the age identity in the OS keychain is not a post-quantum identity",
+		"keychainUnreachable": "the OS keychain holds the age identity but cannot be reached now; unlock it and retry (dg will not make a new key)"
+	},
+	"accounts": [
+		{
+			"home": "/fixture/home",
+			"stateDir": "/fixture/home/.dg",
+			"account": "chat-store-kek:age-identity"
+		},
+		{
+			"home": "/fixture/home",
+			"stateDir": "/srv/dg/state",
+			"account": "chat-store-kek:e71be35a1b72:age-identity"
+		},
+		{
+			"home": "/fixture/home",
+			"stateDir": "/var/lib/dg/state/",
+			"account": "chat-store-kek:068c2524373d:age-identity"
+		},
+		{
+			"home": "/fixture/home",
+			"stateDir": "/srv/dg/../other/state",
+			"account": "chat-store-kek:4c8c3b17df78:age-identity"
+		}
+	],
+	"keyIds": [
+		{
+			"testOnlyDekHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+			"id": "96d06a2bea55be52"
+		},
+		{
+			"testOnlyDekHex": "1111111111111111111111111111111111111111111111111111111111111111",
+			"id": "ceee7388adf06362"
+		}
+	]
+}

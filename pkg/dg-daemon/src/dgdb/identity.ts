@@ -1,8 +1,6 @@
-import { chmodSync, closeSync, existsSync, fstatSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, fstatSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { ensurePrivateDir, type DgPaths } from "@dg/common/node";
-// Read-only imports of the existing keychain backends. The C# daemon port (feature/native_daemon) moves src/crypto;
-// when it lands, point these two imports at the kept TypeScript module or replace them. Nothing in src/crypto is changed here.
 import { dpapiBackend, guardedBackend, keychainAccountFor, macKeychainBackend, secretToolBackend } from "../crypto/keychain-backends";
 import type { KeychainBackend } from "../crypto/key-resolution";
 import { isPqIdentity } from "./age";
@@ -28,11 +26,25 @@ export class IdentityError extends Error {
 	}
 }
 
-/** Reads an identity file only when it is mode 0600 (POSIX) and holds a post-quantum identity line. */
+const MAX_IDENTITY_BYTES = 1 << 16;
+const OPEN_WITHOUT_BLOCKING = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+
+const notPostQuantum = (path: string): IdentityError => new IdentityError("age identity " + path + " is not a post-quantum identity");
+
+/** Reads an identity file only when it is a regular file of at most 64 KiB, mode 0600 (POSIX), holding a post-quantum identity line. */
 export function readIdentityFile(path: string, platform: NodeJS.Platform = process.platform): string {
-	const fd = openSync(path, "r");
+	let fd: number;
 	try {
-		const mode = fstatSync(fd).mode & 0o777;
+		fd = openSync(path, OPEN_WITHOUT_BLOCKING);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") throw error;
+		throw new IdentityError("age identity " + path + " cannot be read");
+	}
+	try {
+		const info = fstatSync(fd);
+		if (!info.isFile()) throw new IdentityError("age identity " + path + " is not a regular file; refusing to read it");
+		if (info.size > MAX_IDENTITY_BYTES) throw notPostQuantum(path);
+		const mode = info.mode & 0o777;
 		if (platform !== "win32" && mode !== 0o600) {
 			throw new IdentityError("age identity " + path + " has mode " + mode.toString(8) + ", expected 600; refusing to read it");
 		}
@@ -43,10 +55,11 @@ export function readIdentityFile(path: string, platform: NodeJS.Platform = proce
 			throw new IdentityError("age identity " + path + " is a plugin identity; dg supports post-quantum age identities only");
 		}
 		const line = lines.find((text) => text.startsWith("AGE-SECRET-KEY-"));
-		if (!line || !isPqIdentity(line)) {
-			throw new IdentityError("age identity " + path + " is not a post-quantum identity");
-		}
+		if (!line || !isPqIdentity(line)) throw notPostQuantum(path);
 		return line;
+	} catch (error) {
+		if (error instanceof IdentityError) throw error;
+		throw new IdentityError("age identity " + path + " cannot be read");
 	} finally {
 		closeSync(fd);
 	}
@@ -58,6 +71,15 @@ function defaultKeychain(paths: Pick<DgPaths, "stateDir">, platform: NodeJS.Plat
 	if (platform === "linux") return guardedBackend(secretToolBackend(account));
 	if (platform === "darwin") return guardedBackend(macKeychainBackend(account));
 	return undefined;
+}
+
+export type IdentityLocation = IdentitySource | "none";
+
+/** Where the identity is, from the env var and the files beside it. It never reads the identity. */
+export function identityLocation(paths: Pick<DgPaths, "stateDir">, env: Record<string, string | undefined> = process.env): IdentityLocation {
+	if (env[IDENTITY_ENV]) return "env";
+	if (existsSync(join(paths.stateDir, KEYCHAIN_MARK))) return "keychain";
+	return existsSync(join(paths.stateDir, IDENTITY_FILE)) || existsSync(join(paths.stateDir, IDENTITY_DPAPI)) ? "file" : "none";
 }
 
 export type IdentityStore = {
@@ -73,12 +95,23 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 	const mark = join(paths.stateDir, KEYCHAIN_MARK);
 	const unreachable = (): IdentityError =>
 		new IdentityError("the OS keychain holds the age identity but cannot be reached now; unlock it and retry (dg will not make a new key)");
-	const keychain = seams.keychain === undefined ? defaultKeychain(paths, platform) : (seams.keychain ?? undefined);
+	let built: { backend: KeychainBackend | undefined } | undefined;
+	const keychainBackend = (): KeychainBackend | undefined => {
+		built ??= { backend: seams.keychain === undefined ? defaultKeychain(paths, platform) : (seams.keychain ?? undefined) };
+		return built.backend;
+	};
 	return {
 		async read() {
 			const custom = env[IDENTITY_ENV];
-			if (custom) return { identity: readIdentityFile(custom, platform), source: "env" };
-			const found = await keychain?.lookup();
+			if (custom) {
+				try {
+					return { identity: readIdentityFile(custom, platform), source: "env" };
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new IdentityError("age identity " + custom + " was not found");
+					throw error;
+				}
+			}
+			const found = await keychainBackend()?.lookup();
 			if (found?.status === "found") {
 				const identity = Buffer.from(found.keyBase64, "base64").toString("utf8").trim();
 				if (!isPqIdentity(identity)) throw new IdentityError("the age identity in the OS keychain is not a post-quantum identity");
@@ -94,6 +127,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 		},
 		async write(identity) {
 			if (!isPqIdentity(identity)) throw new IdentityError("refusing to store a key that is not a post-quantum age identity");
+			const keychain = keychainBackend();
 			if (keychain) {
 				const stored = await keychain.store(Buffer.from(identity, "utf8").toString("base64"));
 				if (stored === "stored") {

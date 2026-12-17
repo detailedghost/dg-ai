@@ -13,6 +13,12 @@ public sealed record PrestartFacts
     public ActiveDaemonFact? ActiveDaemon { get; init; }
 
     public bool LegacyLayout { get; init; }
+
+    public bool MigrateGate { get; init; }
+
+    public bool CredLive { get; init; }
+
+    public bool CredentialsUnfenced { get; init; }
 }
 
 [Flags]
@@ -24,6 +30,8 @@ public enum PrestartReason
     JobsConfigOld = 4,
     LiveRival = 8,
     LegacyLayout = 16,
+    DgDbNotLive = 32,
+    CredentialsNotFenced = 64,
 }
 
 public sealed record PrestartDecision(PrestartReason Reasons)

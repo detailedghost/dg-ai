@@ -9,10 +9,13 @@ on:
       - scripts/phone-*.ts
       - scripts/daemon-*.ts
       - scripts/native-daemon-*.ts
+      - scripts/pin-age.ts
+      - scripts/dgdb-*.ts
       - scripts/ram-budget.ts
       - scripts/ram-budget/**
       - pkg/common/fixtures/phone/**
       - pkg/common/fixtures/daemon/**
+      - pkg/common/fixtures/dgdb/**
       - pkg/common/src/**
       - pkg/common/__tests__/**
       - pkg/common/data/**
@@ -72,6 +75,13 @@ jobs:
 
       - name: Install the Bun dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Install the pinned age and require it in later steps
+        if: matrix.rid == 'linux-x64'
+        run: |
+          bun scripts/pin-age.ts --install "$RUNNER_TEMP/age-bin"
+          echo "DG_AGE_DIR=$RUNNER_TEMP/age-bin" >> "$GITHUB_ENV"
+          echo "DG_REQUIRE_AGE=1" >> "$GITHUB_ENV"
 
       - name: Build the page files that the daemon embeds
         run: bun pkg/pages/build.ts

@@ -5,6 +5,7 @@ covers: ["pkg/dg-daemon/src/store/credentials-store.ts", "pkg/dg-daemon/src/serv
 [ADR 0006](../../docs/adr/0006-credential-store.md)
 
 - Keep credentials in `credentials.db` with a separate data key wrapped by the daemon KEK.
+- On a home with `core_meta.cred_live = 1` the credentials live in the `cred_` tables of dg.db under the dg.db data key; see [ADR 0071](../../docs/adr/0071-one-dg-db-with-field-encryption-and-an-age-post-quantum-key.md).
 - Bind authenticated data to the credential table, column and name.
 - Name credentials `<consumer>/<provider>[/<qualifier>]`.
 - Let session-authenticated clients manage entries. Give services read-only grants for one consumer prefix.

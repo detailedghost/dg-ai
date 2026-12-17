@@ -17,7 +17,6 @@ namespace Dg.Daemon.Store;
 public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
 {
     private const string ValueDomain = "credentials.value";
-    private const string ValueScope = "credentials";
     private const int TokenBytes = 32;
     private const UnixFileMode PrivateDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode ReadExecute = UnixFileMode.UserRead | UnixFileMode.UserExecute;
@@ -27,6 +26,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
 
     private readonly CredentialsDb _db;
     private readonly CipherBox _box;
+    private readonly string _aadScope;
     private readonly int _formatVersion;
     private readonly IRandomSource _random;
     private readonly DgPaths _paths;
@@ -36,6 +36,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
     internal CredentialsInterpreter(
         CredentialsDb db,
         CipherBox box,
+        string aadScope,
         int formatVersion,
         IRandomSource random,
         DgPaths paths,
@@ -44,6 +45,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
     {
         _db = db;
         _box = box;
+        _aadScope = aadScope;
         _formatVersion = formatVersion;
         _random = random;
         _paths = paths;
@@ -90,7 +92,7 @@ public sealed class CredentialsInterpreter : IEffectInterpreter, IDisposable
     private static string Prefix(string prefix) =>
         CredentialsFormat.ValidateGrantPrefix(prefix) is { IsOk: true } valid ? valid.Value : throw new ArgumentException(CredentialsFormat.ValidateGrantPrefix(prefix).Error);
 
-    private byte[] AadFor(string name) => Aad.Build(ValueDomain, ValueScope, name, _formatVersion);
+    private byte[] AadFor(string name) => Aad.Build(ValueDomain, _aadScope, name, _formatVersion);
 
     private CredentialsAcked Set(SetCredential set)
     {

@@ -1,0 +1,59 @@
+{
+	"testOnlyDekHex": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+	"now": "2026-01-02T03:04:05.000Z",
+	"sets": [
+		{
+			"name": "Consumer/Example",
+			"value": "fixture-credential-value",
+			"meta": {
+				"provider": "example",
+				"scopes": [
+					"read"
+				]
+			},
+			"ivHex": "010101010101010101010101",
+			"aad": "{\"d\":\"credentials.value\",\"s\":\"cred_credentials\",\"r\":\"consumer/example\",\"v\":1}",
+			"row": {
+				"name": "consumer/example",
+				"value_ciphertext": "ab2b03b916ca737ab09a0eaf3fd60ba16a9059afc9d877e5",
+				"value_iv": "010101010101010101010101",
+				"value_tag": "c20020c20fd14379ece71053f1e03b34",
+				"meta_json": "{\"provider\":\"example\",\"scopes\":[\"read\"]}",
+				"created_at": "2026-01-02T03:04:05.000Z",
+				"updated_at": "2026-01-02T03:04:05.000Z"
+			}
+		},
+		{
+			"name": "second-name",
+			"value": "fixture-valüe-with-non-ascii",
+			"meta": {},
+			"ivHex": "020202020202020202020202",
+			"aad": "{\"d\":\"credentials.value\",\"s\":\"cred_credentials\",\"r\":\"second-name\",\"v\":1}",
+			"row": {
+				"name": "second-name",
+				"value_ciphertext": "dcdf0ed5c2a73b3acaa15cba0df213e7bd85915a9c289304b395b628fb",
+				"value_iv": "020202020202020202020202",
+				"value_tag": "37cd62a73b2d9818660346b463d2de6d",
+				"meta_json": "{}",
+				"created_at": "2026-01-02T03:04:05.000Z",
+				"updated_at": "2026-01-02T03:04:05.000Z"
+			}
+		}
+	],
+	"grant": {
+		"prefix": "fixture-service",
+		"token": "fixture-grant-token-0001",
+		"row": {
+			"prefix": "fixture-service",
+			"token_hash": "9ecb715d0bb1dae2734f249ad47672739a64fcb81272b75bd3ad3d8f56ed4a67",
+			"created_at": "2026-01-02T03:04:05.000Z",
+			"last_used_at": null
+		}
+	},
+	"afterDelete": {
+		"deleted": "second-name",
+		"remaining": [
+			"consumer/example"
+		]
+	}
+}

@@ -1,16 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
 import { CredentialStore } from "../../src/store/credentials-store";
 import { ChatStore } from "../../src/store";
-import { keychainFile, type Mode, openStores, seamsFor, SEED } from "./credentials-interop-home";
+import { GRANT_PREFIX, identityFileOf, keychainFile, type Mode, openStores, seamsFor, SEED } from "./credentials-interop-home";
 
 const ROOT = join(import.meta.dir, "..", "..", "..", "..");
 const TEST_PROJECT = join(ROOT, "native", "tests", "Dg.Daemon.Tests");
 const INTEROP_VARIABLE = "DG_DAEMON_INTEROP_DIR";
 const MODES: Mode[] = ["file", "keychain"];
+const REQUIRE_AGE = process.env.DG_REQUIRE_AGE === "1";
 
 const preset = process.env[INTEROP_VARIABLE];
 const presetUsable = Boolean(preset && existsSync(preset));
@@ -61,6 +62,19 @@ function csharpHome(mode: Mode): string {
 	return dgHome;
 }
 
+/** The live dg.db home that the C# writer made, or null when that row was skipped for want of age. */
+function csharpDgDbHome(): string | null {
+	const source = join(interopRoot, "credentials-dgdb");
+	if (!existsSync(source)) {
+		if (REQUIRE_AGE) throw new Error("DG_REQUIRE_AGE=1 but the C# credentials interop writer made no dgdb home");
+		return null;
+	}
+	const dgHome = mkdtempSync(join(tmpdir(), "dg-csharp-cred-dgdb-"));
+	homes.push(dgHome);
+	cpSync(source, dgHome, { recursive: true });
+	return dgHome;
+}
+
 describe("the credentials seed fixture", () => {
 	it("holds at least two credentials and a grant prefix", () => {
 		expect(SEED.length).toBeGreaterThanOrEqual(2);
@@ -85,6 +99,24 @@ describe.skipIf(!interopAvailable)(`a credentials.db that the C# store created a
 			}
 		});
 	}
+
+	it("is read by the Bun CredentialStore on a live dg.db home with every value, meta and the grant", async () => {
+		const home = csharpDgDbHome();
+		if (home === null) return;
+		const paths = resolveDgPaths({ env: { DG_HOME: home } });
+		const store = await CredentialStore.open(paths, { keyId: "unused", keySource: "file" }, seamsFor(home, "dgdb"));
+		try {
+			for (const row of SEED) expect(store.getCredential(row.name)).toMatchObject({ value: row.value, meta: row.meta });
+			expect(store.listCredentials().map((entry) => entry.name)).toEqual(SEED.map((row) => row.name).sort());
+			const token = readFileSync(join(home, "grant-token"), "utf8");
+			expect(store.verifyCredentialGrant(GRANT_PREFIX, token)).toBe(true);
+			expect(store.verifyCredentialGrant(GRANT_PREFIX, `${token}x`)).toBe(false);
+			expect(existsSync(paths.credentialsDbPath)).toBe(false);
+			expect(existsSync(identityFileOf(home))).toBe(true);
+		} finally {
+			store.close();
+		}
+	});
 
 	it("refuses the C# credentials.db with a KEK that differs from the one the daemon recorded", async () => {
 		const home = csharpHome("file");

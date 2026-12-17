@@ -1,0 +1,31 @@
+{
+	"coreVersion": 1,
+	"master": [
+		{
+			"type": "table",
+			"name": "schema_migrations",
+			"tbl_name": "schema_migrations",
+			"sql": "CREATE TABLE schema_migrations (\n  domain TEXT PRIMARY KEY,\n  version INTEGER NOT NULL CHECK (version >= 0),\n  updated_at INTEGER NOT NULL\n) STRICT, WITHOUT ROWID"
+		},
+		{
+			"type": "table",
+			"name": "core_meta",
+			"tbl_name": "core_meta",
+			"sql": "CREATE TABLE core_meta (\n  key TEXT PRIMARY KEY,\n  value ANY NOT NULL\n) STRICT, WITHOUT ROWID"
+		}
+	],
+	"pragmas": {
+		"journal_mode": "wal",
+		"busy_timeout": 5000,
+		"synchronous": 1,
+		"foreign_keys": 1
+	},
+	"forwardOnly": [
+		{
+			"domain": "cred",
+			"recorded": 2,
+			"supported": 1,
+			"message": "dg.db domain \"cred\" is at version 2, newer than this build supports (1); upgrade dg"
+		}
+	]
+}
