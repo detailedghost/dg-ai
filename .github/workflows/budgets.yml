@@ -15,8 +15,8 @@ permissions:
 jobs:
   ratchet:
     runs-on: ubuntu-latest
-    # The native matrix and its dependent daemon can each run for 30 minutes.
-    timeout-minutes: 75
+    # Bound the serial waits (30 compiled, 60 native including daemon, 10 bench) plus reporting.
+    timeout-minutes: 105
     steps:
       - name: Check out the pull request with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,6 +54,7 @@ jobs:
             || echo "The compiled-dg run uploaded no budget-measurements artifact."
 
       - name: Download the native measurements from the native run for this commit
+        id: native
         timeout-minutes: 60
         env:
           GH_TOKEN: ${{ github.token }}
@@ -114,6 +115,7 @@ jobs:
         if: success() || failure()
         id: ratchet
         env:
+          NATIVE_MEASUREMENTS_OUTCOME: ${{ steps.native.outcome }}
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bun scripts/budget-ratchet.ts --measured budget-measurements --growth growth.txt --comment comment.md

@@ -12,7 +12,7 @@ import {
 	run,
 	runLower,
 } from "../../../scripts/budget-ratchet";
-import { makeTempDir, readRepoFile, removeTempDirs } from "./test-support";
+import { makeTempDir, readRepoFile, removeTempDirs, REPO_ROOT } from "./test-support";
 import { parseWorkflow } from "./workflow-support";
 
 afterEach(removeTempDirs);
@@ -355,11 +355,29 @@ describe("budgets.yml", () => {
 		const job = parseWorkflow("budgets.yml").jobs.ratchet;
 		const steps = job.steps ?? [];
 		const native = steps.find((step) => step.run?.includes("--workflow native.yml"));
+		expect(job).toHaveProperty("timeout-minutes", 105);
 		expect(native).toHaveProperty("timeout-minutes", 60);
 		expect(native).not.toHaveProperty("continue-on-error");
 		for (const command of ["--workflow native-bench.yml", "scripts/size-diff.ts", "scripts/budget-ratchet.ts"]) {
 			expect(steps.find((step) => step.run?.includes(command))?.if).toBe("success() || failure()");
 		}
+	});
+
+	test("a missing native download cannot publish a passing ratchet comment", () => {
+		const steps = parseWorkflow("budgets.yml").jobs.ratchet.steps ?? [];
+		expect(steps.find((step) => step.run?.includes("--workflow native.yml"))).toHaveProperty("id", "native");
+		expect(steps.find((step) => step.run?.includes("scripts/budget-ratchet.ts"))?.env?.NATIVE_MEASUREMENTS_OUTCOME)
+			.toBe("${{ steps.native.outcome }}");
+		const root = makeTempDir("ratchet-download-");
+		const comment = join(root, "comment.md");
+		const result = Bun.spawnSync([process.execPath, join(REPO_ROOT, "scripts/budget-ratchet.ts"), "--comment", comment], {
+			cwd: root,
+			env: { ...process.env, NATIVE_MEASUREMENTS_OUTCOME: "failure" },
+		});
+		expect(result.exitCode).toBe(1);
+		const text = readFileSync(comment, "utf8");
+		expect(text).toContain("Budget ratchet: failing");
+		expect(text).toContain("native measurements");
 	});
 
 	test("downloads the bench measurements from the native-bench run on the head SHA", () => {
