@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.18.0 (2026-12-17)
+
+### Features
+
+- feat(extension): compose Outlook drafts with signatures and attachments over WebMCP ([#320](https://github.com/detailedghost/dg-ai/pull/320))
+
 ## v9.17.0 (2026-12-17)
 
 ### Features
