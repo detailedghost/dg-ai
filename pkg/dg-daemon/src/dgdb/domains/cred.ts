@@ -27,8 +27,8 @@ CREATE TABLE cred_grants (
 export const CRED_STEPS: readonly DomainStep[] = [{ version: 1, run: (db) => db.exec(CRED_SCHEMA_SQL) }];
 
 export function credLive(db: Database): boolean {
-	const row = db.query("SELECT value FROM core_meta WHERE key = ?").get(CRED_LIVE_KEY) as { value: unknown } | null;
-	return row?.value === 1;
+	const row = db.query("SELECT value, typeof(value) AS type FROM core_meta WHERE key = ?").get(CRED_LIVE_KEY) as { value: unknown; type: string } | null;
+	return row?.type === "integer" && row.value === 1;
 }
 
 /** Reads the flag without creating or changing dg.db: no file, an empty file or a file with no core_meta is not live. */

@@ -46,9 +46,17 @@ describe("credLive", () => {
 		db.close();
 	});
 
-	it.each([["1"], [0], [2], ["true"]])("is false for the stored value %p", (value) => {
+	it.each([["1"], [0], [2], ["true"], [1.0000001]])("is false for the stored value %p", (value) => {
 		const db = openDgDb(home());
 		db.query("INSERT INTO core_meta (key, value) VALUES ('cred_live', ?)").run(value);
+		expect(credLive(db)).toBe(false);
+		db.close();
+	});
+
+	it("is false for the real number 1.0", () => {
+		const db = openDgDb(home());
+		db.run("INSERT INTO core_meta (key, value) VALUES ('cred_live', 1.0)");
+		expect(db.query("SELECT typeof(value) AS type FROM core_meta WHERE key = 'cred_live'").get()).toEqual({ type: "real" });
 		expect(credLive(db)).toBe(false);
 		db.close();
 	});
