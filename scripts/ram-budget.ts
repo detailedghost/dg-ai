@@ -525,7 +525,7 @@ const fmt = (bytes: number) => (bytes / MB).toFixed(1);
 async function main(): Promise<number> {
 	const only = values.only?.split(",");
 	const cases = CASES.filter((c) => !only || only.some((name) => c.name.startsWith(name)));
-	if (RUNS > 1 && "DG_HOME" in EXTRA_ENV && cases.some((c) => c.name === "daemon idle"))
+	if (process.platform === "linux" && RUNS > 1 && "DG_HOME" in EXTRA_ENV && cases.some((c) => c.name === "daemon idle"))
 		usageError("daemon idle needs independent homes. Remove --env DG_HOME or use --runs 1.");
 	const mismatch = budgetMismatch(CASES.map((c) => c.name), BUDGETS, cases.map((c) => c.name));
 	if (mismatch.length > 0) usageError(mismatch.join("\n"));

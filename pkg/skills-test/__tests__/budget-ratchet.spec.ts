@@ -13,6 +13,7 @@ import {
 	runLower,
 } from "../../../scripts/budget-ratchet";
 import { makeTempDir, readRepoFile, removeTempDirs } from "./test-support";
+import { parseWorkflow } from "./workflow-support";
 
 afterEach(removeTempDirs);
 
@@ -348,6 +349,17 @@ describe("budgets.yml", () => {
 		expect(native).toContain('[ "$state" = "completed" ] && break');
 		expect(native.indexOf("gh run download")).toBeGreaterThan(native.indexOf("done"));
 		expect(native).not.toContain("|| echo");
+	});
+
+	test("a failed native download leaves the other comparisons running and the job red", () => {
+		const job = parseWorkflow("budgets.yml").jobs.ratchet;
+		const steps = job.steps ?? [];
+		const native = steps.find((step) => step.run?.includes("--workflow native.yml"));
+		expect(native).toHaveProperty("timeout-minutes", 60);
+		expect(native).not.toHaveProperty("continue-on-error");
+		for (const command of ["--workflow native-bench.yml", "scripts/size-diff.ts", "scripts/budget-ratchet.ts"]) {
+			expect(steps.find((step) => step.run?.includes(command))?.if).toBe("success() || failure()");
+		}
 	});
 
 	test("downloads the bench measurements from the native-bench run on the head SHA", () => {
