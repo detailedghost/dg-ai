@@ -30,6 +30,7 @@ internal static class RealAge
         var info = new ProcessStartInfo(bun) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in arguments)
             info.ArgumentList.Add(arg);
+        info.Environment.Remove("DG_AGE_IDENTITY");
         foreach (var (name, value) in env)
             info.Environment[name] = value;
         using var process = Process.Start(info)!;

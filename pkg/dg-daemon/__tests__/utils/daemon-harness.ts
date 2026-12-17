@@ -103,7 +103,7 @@ export function freshDgHome(): string {
 	const dir = scratchDir("dg-daemon");
 	if (LIVE_HOME) {
 		if (LIVE_IDENTITY === "") throw new Error("DG_DAEMON_TEST_LIVE_HOME=1 needs DG_AGE_IDENTITY");
-		const made = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "..", "..", "..", "scripts", "dgdb-parity-home.ts"), "--live", dir], {
+		const made = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "..", "..", "..", "scripts", "dgdb-parity-home.ts"), "--live", "--identity", LIVE_IDENTITY, dir], {
 			env: { ...process.env, DG_KEY_SOURCE: "file" },
 			stdout: "pipe",
 			stderr: "pipe",
@@ -172,7 +172,10 @@ export function subprocessEnv(
 	env.DG_IDLE_TTL_MS = String(LEAK_IDLE_TTL_MS);
 	env.DG_PORT = String(port);
 	env.DG_KEY_SOURCE = "file";
-	if (LIVE_HOME) delete env.NODE_ENV;
+	if (LIVE_HOME) {
+		delete env.NODE_ENV;
+		env.DG_OPEN_COMMAND = "true";
+	}
 	Object.assign(env, extraEnv);
 	return env;
 }

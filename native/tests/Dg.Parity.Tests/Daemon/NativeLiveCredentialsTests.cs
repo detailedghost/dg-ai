@@ -41,6 +41,13 @@ public sealed partial class NativeLiveCredentialsTests
         return identity;
     }
 
+    private static void Settle(NativeHome home)
+    {
+        home.WriteStamp(RepoVersion(), 16);
+        Directory.CreateDirectory(Path.GetDirectoryName(home.Paths.DaemonConfigPath)!);
+        File.WriteAllText(home.Paths.DaemonConfigPath, """{"jobsVersion":2}""");
+    }
+
     private static Dictionary<string, string> EnvOf(NativeHome home, bool native)
     {
         var env = home.Env(NativeHome.FreePort()).Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.Ordinal);
@@ -172,7 +179,7 @@ public sealed partial class NativeLiveCredentialsTests
         var age = RealAge.Require();
         using var home = new NativeHome();
         var identity = MakeLive(home, age);
-        home.WriteStamp(RepoVersion(), 16);
+        Settle(home);
         var failing = Path.Combine(home.Root, "failing.key");
         switch (cause)
         {
@@ -197,6 +204,7 @@ public sealed partial class NativeLiveCredentialsTests
         }
 
         var native = await ServeAsync(home, native: true);
+        Assert.Empty(home.ShimCalls);
         var bun = await ServeAsync(home, native: false);
 
         Assert.Equal(1, native.Exit);
@@ -212,7 +220,7 @@ public sealed partial class NativeLiveCredentialsTests
         var age = RealAge.Require();
         using var home = new NativeHome();
         MakeLive(home, age);
-        home.WriteStamp(RepoVersion(), 16);
+        Settle(home);
         home.Extra["DG_AGE_IDENTITY"] = Path.Combine(home.Root, "missing.key");
 
         for (var attempt = 0; attempt < 4; attempt++)
@@ -222,6 +230,7 @@ public sealed partial class NativeLiveCredentialsTests
             Assert.Equal(1, run.Exit);
             Assert.DoesNotContain("failed to start 3 times", run.Stderr, StringComparison.Ordinal);
             Assert.StartsWith(DataKeyLine + "age identity ", DataKeyOf(run), StringComparison.Ordinal);
+            Assert.Empty(home.ShimCalls);
         }
 
         var breaker = Path.Combine(home.Paths.DaemonDir, "native-starts.json");
@@ -231,7 +240,28 @@ public sealed partial class NativeLiveCredentialsTests
             Assert.Empty(json.RootElement.GetProperty("starts").EnumerateArray());
             Assert.False(json.RootElement.GetProperty("open").GetBoolean());
         }
-        Assert.DoesNotContain("daemon serve", home.ShimCalls);
+    }
+
+    [Fact]
+    public async Task Serve_UnstampedLiveHomeWithAnUnreachableIdentity_FailsInThePrestartWithTheSameLineAndNeverRecordsAStart()
+    {
+        Linux();
+        var age = RealAge.Require();
+        using var home = new NativeHome();
+        MakeLive(home, age);
+        home.Extra["DG_AGE_IDENTITY"] = Path.Combine(home.Root, "missing.key");
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var run = await ServeAsync(home, native: true);
+
+            Assert.Equal(1, run.Exit);
+            Assert.StartsWith(DataKeyLine + "age identity ", DataKeyOf(run), StringComparison.Ordinal);
+        }
+
+        Assert.All(home.ShimCalls, call => Assert.Equal("daemon __prestart", call));
+        Assert.False(File.Exists(Path.Combine(home.Paths.DaemonDir, "native-starts.json")));
+        Assert.False(File.Exists(home.Paths.PidPath));
     }
 
     [Fact]
