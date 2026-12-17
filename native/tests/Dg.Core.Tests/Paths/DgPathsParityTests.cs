@@ -61,7 +61,7 @@ public sealed class DgPathsParityTests
         var paths = DgPaths.Resolve(new DgPathSeams(platform, home, "/", env)).GetOrThrow();
 
         Assert.Equal(expected, paths.DgDbPath);
-        Assert.Equal(Path.GetDirectoryName(expected), paths.StateDir);
+        Assert.Equal(expected[..expected.LastIndexOf('/')], paths.StateDir);
     }
 
     [Fact]

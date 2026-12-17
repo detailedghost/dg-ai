@@ -189,7 +189,7 @@ public sealed class DekUnwrapTests : IDisposable
     public void Unwrap_OutputOfAnotherLength_FailsWithTheFixtureText(int length)
     {
         Posix();
-        using var tool = new FakeTool("age", $"#!/bin/sh\nhead -c {length} /dev/zero\n");
+        using var tool = new FakeTool("age", $"#!/bin/sh\nif [ {length} -gt 0 ]; then head -c {length} /dev/zero; fi\n");
 
         var thrown = Assert.Throws<AgeException>(() => Unwrapper(tool).Unwrap(_wrapped, _identity));
 
