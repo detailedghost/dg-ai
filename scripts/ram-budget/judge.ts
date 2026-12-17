@@ -56,6 +56,13 @@ export function summarize(samples: Sample[]): Sample {
 	return { peak: quantile(peaks, 0.5), ms: quantile(times, 0.5), p90: quantile(times, 0.9), p95: quantile(times, 0.95) };
 }
 
+/** Use the usual median peak and latency, but one growing daemon still trips the growth gate. */
+export function summarizeIdle(samples: (Sample & { growth: number })[]): Sample {
+	const summary = summarize(samples);
+	const typical = samples.find((sample) => sample.peak === summary.peak);
+	return { ...typical, ...summary, growth: Math.max(...samples.map((sample) => sample.growth)) };
+}
+
 export function gateExit(platform: string, gate: boolean, failed: number): number {
 	return gate && platform === "linux" && failed > 0 ? 1 : 0;
 }

@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { evictFromPageCache } from "@dg/common/node/page-cache";
 import { readSmapsRollup } from "@dg/common/node/proc-memory";
-import { type Budgets, budgetMismatch, type CaseBudget, gateExit, judge, MB, parseBudgets, type Sample, summarize } from "./ram-budget/judge";
+import { type Budgets, budgetMismatch, type CaseBudget, gateExit, judge, MB, parseBudgets, type Sample, summarize, summarizeIdle } from "./ram-budget/judge";
 
 const ROOT = resolve(import.meta.dir, "..");
 
@@ -121,13 +121,16 @@ function memory(pid: number): { hwm: number; rss: number; anon: number; pss: num
 	}
 }
 
-async function idle(pid: number, label: string): Promise<void> {
+async function idle(pid: number, label: string): Promise<number> {
+	let peak = 0;
 	const every = Math.min(IDLE_MS, 30_000);
 	for (let waited = 0; waited < IDLE_MS; waited += every) {
 		await sleep(every);
 		const now = memory(pid);
+		if (now) peak = Math.max(peak, now.hwm, now.rss);
 		if (IDLE_MS > 30_000 && now) console.error(`  ${label} +${(waited + every) / 1000}s rss ${fmt(now.rss)} anon ${fmt(now.anon)} pss ${fmt(now.pss)} hwm ${fmt(now.hwm)}`);
 	}
+	return peak;
 }
 
 const PEAK_PY = [
@@ -234,7 +237,7 @@ async function serve(
 	ctx: Ctx,
 	args: string[],
 	opts: { env?: Record<string, string>; ready?: (ctx: Ctx) => Promise<void>; drive?: (ctx: Ctx) => Promise<void>; exe?: boolean; readyMs?: boolean } = {},
-): Promise<Sample> {
+): Promise<Sample & { growth: number }> {
 	const started = performance.now();
 	const child = spawn(ctx.dg, args, { cwd: ctx.work, env: opts.env ?? ctx.env, stdio: "ignore" });
 	const pid = child.pid as number;
@@ -245,10 +248,13 @@ async function serve(
 		if (opts.exe) assertNativeExe(pid, ctx.dg);
 		await opts.drive?.(ctx);
 		const before = memory(pid);
-		await idle(pid, args.join(" "));
+		if (!before) throw new Error(`cannot measure dg ${args.join(" ")} before idle`);
+		const observed = await idle(pid, args.join(" "));
 		const end = memory(pid);
 		if (!end || exited()) throw new Error(`dg ${args.join(" ")} exited early with ${child.exitCode ?? child.signalCode}`);
-		return { peak: end.hwm, idle: end.rss, anon: end.anon, pss: end.pss, growth: end.rss - (before?.rss ?? end.rss), ms: opts.readyMs ? readyMs : performance.now() - started };
+		// Linux can report a lower VmHWM after reclaim. Keep peaks we already observed.
+		const peak = Math.max(before.hwm, before.rss, observed, end.hwm, end.rss);
+		return { peak, idle: end.rss, anon: end.anon, pss: end.pss, growth: end.rss - before.rss, ms: opts.readyMs ? readyMs : performance.now() - started };
 	} finally {
 		child.kill("SIGTERM");
 		await new Promise((done) => (exited() ? done(undefined) : child.once("exit", done)));
@@ -381,6 +387,24 @@ function healthzReady(ctx: Ctx): Promise<void> {
 	});
 }
 
+async function measureIdleDaemon(ctx: Ctx): Promise<Sample> {
+	const samples = [];
+	for (let i = 1; i <= RUNS; i++) {
+		// Start each daemon with the same seed. Leave the original home for the last
+		// run so the following jobs case still sees an initialized daemon database.
+		let run = ctx;
+		if (i < RUNS) {
+			const root = join(ctx.home, `idle-${i}`);
+			cpSync(join(ctx.home, "main"), root, { recursive: true });
+			run = { ...ctx, env: fencedEnv(root, 47_401) };
+		}
+		const sample = await serve(onDaemonPort(run), ["daemon", "serve"], { ready: healthzReady, exe: true, readyMs: true });
+		console.error(`  daemon idle ${i}/${RUNS} peak ${fmt(sample.peak)} growth ${fmt(sample.growth)}`);
+		samples.push(sample);
+	}
+	return summarizeIdle(samples);
+}
+
 const JOBS = 15;
 
 const HOOK_EDIT = JSON.stringify({
@@ -434,7 +458,7 @@ const CASES: Case[] = [
 	{
 		name: "daemon idle",
 		long: true,
-		measure: (ctx) => serve(onDaemonPort(ctx), ["daemon", "serve"], { ready: healthzReady, exe: true, readyMs: true }),
+		measure: measureIdleDaemon,
 	},
 	{
 		name: "daemon with 15 jobs",

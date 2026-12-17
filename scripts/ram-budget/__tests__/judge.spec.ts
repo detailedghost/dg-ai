@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { budgetMismatch, gateExit, judge, MB, parseBudgets, summarize } from "../judge";
+import { budgetMismatch, gateExit, judge, MB, parseBudgets, summarize, summarizeIdle } from "../judge";
 
 const budget = { peakMB: 30, msBudget: 50, growthMB: 2 };
 const sample = { peak: 20 * MB, ms: 40, p90: 45, p95: 48 };
@@ -36,6 +36,21 @@ describe("summarize", () => {
 
 	test("rejects an empty run", () => {
 		expect(() => summarize([])).toThrow("no samples");
+	});
+});
+
+describe("summarizeIdle", () => {
+	test("uses the median peak, keeps the worst growth and fails sustained overruns", () => {
+		const runs = [
+			{ peak: 50 * MB, ms: 25, idle: 40 * MB, growth: 3 * MB },
+			{ peak: 28 * MB, ms: 35, idle: 26 * MB, growth: -MB },
+			{ peak: 29 * MB, ms: 30, idle: 27 * MB, growth: 0 },
+		];
+		const result = summarizeIdle(runs);
+		expect(result).toMatchObject({ peak: 29 * MB, ms: 30, idle: 27 * MB, growth: 3 * MB });
+		expect(judge(result, budget, false)).toEqual({ over: false, slow: false, leaking: true });
+		runs[1]!.peak = 31 * MB;
+		expect(judge(summarizeIdle(runs), budget, false).over).toBe(true);
 	});
 });
 

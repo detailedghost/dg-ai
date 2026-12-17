@@ -212,6 +212,8 @@ jobs:
         run: bun scripts/budget-ratchet.ts --measured native-measurements
 
       - name: Upload the budget measurements
+        # Keep the measured overrun visible to the PR ratchet even when the gate fails.
+        if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-budget-measurements-${{ matrix.rid }}
