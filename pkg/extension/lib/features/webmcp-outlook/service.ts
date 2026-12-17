@@ -67,10 +67,11 @@ export function createOwaService({
 	function account(signal?: AbortSignal, multiStep = true) {
 		const path = servicePathOf(location);
 		const origin = location.origin;
-		let anchor = headers(path)?.["x-anchormailbox"];
-		let pinned = anchor !== undefined;
-		let unanchoredSession: string | undefined;
+		const initial = headers(path);
 		const sessionOf = (held: OutlookSessionHeaders) => held.authorization ?? held["x-owa-canary"];
+		let anchor = initial?.["x-anchormailbox"];
+		let pinned = anchor !== undefined || (multiStep && initial !== undefined);
+		let unanchoredSession = initial && !anchor ? sessionOf(initial) : undefined;
 
 		function check(held = headers(path)) {
 			live(signal);

@@ -7,10 +7,18 @@ import { createOwaService } from "@/lib/features/webmcp-outlook/service";
 import { createOutlookTools } from "@/lib/features/webmcp-outlook/tools";
 
 let win: Window;
+let locked = false;
 const original = Object.getOwnPropertyDescriptor(globalThis, "document");
 beforeEach(() => {
 	win = new Window({ url: "https://outlook.office.com/mail/1/" });
 	Object.defineProperty(globalThis, "document", { configurable: true, value: win.document });
+	locked = false;
+	Object.defineProperty(win.navigator, "locks", { value: {
+		request: (_key: string, options: LockOptions, use: LockGrantedCallback<string>) => {
+			expect(options.ifAvailable).toBe(true);
+			return use(locked ? null : {} as Lock);
+		},
+	} });
 });
 afterEach(async () => {
 	if (original) Object.defineProperty(globalThis, "document", original);
@@ -126,6 +134,13 @@ describe("Outlook compose through the pw bridge", () => {
 });
 
 describe("Outlook attachments", () => {
+	it("checks inline markup headroom before creating an attachment", async () => {
+		const { run, upload, requests } = setup(get(), get({ Body: { BodyType: "HTML", Value: "x".repeat(1_000_000) } }));
+		await upload("test.png", "image/png");
+		await expect(run("attach_file", { id, inline: true })).rejects.toThrow("too large");
+		expect(requests).toHaveLength(2);
+	});
+
 	it("consumes an uploaded .eml once as a file", async () => {
 		const { run, requests, upload } = setup(get(), get(), attachment());
 		const selector = await upload("test.eml", "application/octet-stream");
@@ -175,6 +190,13 @@ describe("Outlook attachments", () => {
 });
 
 describe("Outlook roaming signatures", () => {
+	it("refuses to save when another tab holds the catalog lock", async () => {
+		locked = true;
+		const { run, requests } = setup();
+		await expect(run("add_signature", { name: "one", body: "x" })).rejects.toThrow("already running");
+		expect(requests).toHaveLength(0);
+	});
+
 	it("lists names and appends the exact selection without echoing content", async () => {
 		const { run, requests } = setup(catalog("one,two"), catalog("one,two"),
 			[{ name: "two", secondaryKey: "htm", value: "<b>x</b>" }], get(), success({}));

@@ -55,7 +55,7 @@ export function composeTools(service: OwaService, doc?: Document): WebMcpTool[] 
 				});
 			},
 		},
-		...signatureTools(service),
+		...signatureTools(service, doc),
 		...attachmentTools(service, doc),
 		{
 			name: "dg_outlook_send_draft",

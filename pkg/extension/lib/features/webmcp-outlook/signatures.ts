@@ -52,8 +52,7 @@ async function add(account: OwaAccount, name: string, html: string, plain: strin
 	return JSON.stringify({ added: true });
 }
 
-export function signatureTools(service: OwaService): WebMcpTool[] {
-	let saving = false;
+export function signatureTools(service: OwaService, doc?: Document): WebMcpTool[] {
 	return [
 		{
 			name: "dg_outlook_list_signatures",
@@ -74,13 +73,15 @@ export function signatureTools(service: OwaService): WebMcpTool[] {
 					throw new Error("Invalid Outlook signature name.");
 				const html = content(args).Value;
 				if (!html.trim()) throw new Error("Signature body must not be empty.");
-				if (saving) throw new Error("A signature save is already running.");
-				saving = true;
-				try {
-					return await add(service.account(signal), name, html, args.format === "html" ? htmlToText(html) : text(args.body));
-				} finally {
-					saving = false;
-				}
+				const account = service.account(signal);
+				const locks = doc?.defaultView?.navigator.locks;
+				if (!locks) throw new Error("Saving signatures requires browser Web Locks.");
+				// The name list is a single setting shared by all Outlook tabs on this origin.
+				return locks.request("dg-outlook-signature-catalog", { ifAvailable: true }, async (lock) => {
+					if (!lock) throw new Error("A signature save is already running.");
+					account.check();
+					return add(account, name, html, args.format === "html" ? htmlToText(html) : text(args.body));
+				});
 			},
 		},
 		{

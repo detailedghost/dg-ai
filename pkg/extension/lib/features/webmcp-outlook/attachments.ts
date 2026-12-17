@@ -23,6 +23,9 @@ async function attach(account: OwaAccount, parent: Draft, attachment: OwaItem, i
 	return { attachmentId, result, changeKey: text(ref.RootItemChangeKey) };
 }
 
+const CID_MAX = 1024;
+const inlineImage = (cid: string) => `<img src="cid:${escapeHtml(cid)}" alt="">`;
+
 async function attachFile(account: OwaAccount, parent: Draft, file: File, inline: boolean) {
 	const id = parent.ref.Id;
 	if (!file.size || file.size > PW_EXT_MAX_UPLOAD_BYTES || !file.name || /[\\/\x00-\x1f]/.test(file.name))
@@ -30,7 +33,7 @@ async function attachFile(account: OwaAccount, parent: Draft, file: File, inline
 	const ContentType = /\.eml$/i.test(file.name) ? "message/rfc822" : file.type || "application/octet-stream";
 	if (inline && !/^image\/(png|jpeg|gif|bmp|webp)$/.test(ContentType))
 		throw new Error("Inline images must be PNG, JPEG, GIF, BMP or WebP.");
-	if (inline) appendBody(parent, "");
+	if (inline) appendBody(parent, inlineImage("x".repeat(CID_MAX)));
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	let binary = "";
 	for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -42,8 +45,8 @@ async function attachFile(account: OwaAccount, parent: Draft, file: File, inline
 	// The upload already changed the draft. Never replace a newer body or retry the upload.
 	const cid = text(result.ContentId);
 	try {
-		if (!changeKey || !cid || /[\s<>"'&]/.test(cid) || result.IsInline === false) throw new Error();
-		const Body = appendBody(parent, `<img src="cid:${escapeHtml(cid)}" alt="">`);
+		if (!changeKey || !cid || cid.length > CID_MAX || /[\s<>"'&]/.test(cid) || result.IsInline === false) throw new Error();
+		const Body = appendBody(parent, inlineImage(cid));
 		await update(account, { ...parent, ref: { ...parent.ref, ChangeKey: changeKey } }, { Body });
 	} catch {
 		throw new Error("File attached but inline placement unconfirmed. Inspect the draft before retrying.");
