@@ -225,11 +225,11 @@ describe("Outlook roaming signatures", () => {
 	});
 
 	it("decodes HTML entities exactly once for the plain representation", async () => {
-		const body = "<b>&copy; &amp;copy;</b>";
+		const body = "<b>&copy; &amp;copy; &#128;</b>";
 		const { run, requests } = setup([], { SessionSettings: { LogonEmailAddress: "fixture" } },
 			{}, [], {}, catalog("one"), [{ name: "one", secondaryKey: "htm", value: body }]);
 		await run("add_signature", { name: "one", body, format: "html" });
-		expect(requests[2].data[1].value).toBe("© &copy;");
+		expect(requests[2].data[1].value).toBe("© &copy; €");
 	});
 
 	it("refuses duplicates and changed lists", async () => {

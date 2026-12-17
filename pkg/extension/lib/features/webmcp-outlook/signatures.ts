@@ -1,4 +1,4 @@
-import { decodeHTMLStrict } from "entities/decode";
+import { decodeHTML } from "entities/decode";
 import type { WebMcpTool } from "../webmcp-shim";
 import { appendBody, bodyFields, content, draft, idSchema, update } from "./drafts";
 import type { OwaAccount, OwaService } from "./service";
@@ -81,7 +81,7 @@ export function signatureTools(service: OwaService, doc?: Document): WebMcpTool[
 				return locks.request("dg-outlook-signature-catalog", { ifAvailable: true }, async (lock) => {
 					if (!lock) throw new Error("A signature save is already running.");
 					account.check();
-					return add(account, name, html, args.format === "html" ? htmlToText(html, decodeHTMLStrict) : text(args.body));
+					return add(account, name, html, args.format === "html" ? htmlToText(html, decodeHTML) : text(args.body));
 				});
 			},
 		},

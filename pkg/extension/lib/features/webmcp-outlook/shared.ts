@@ -65,17 +65,21 @@ export function dropTags(html: string): string {
 	return out + html.slice(from);
 }
 
+function decodeMailEntities(value: string): string {
+	return value.replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (entity, name: string) => {
+		if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? entity;
+		return codePoint(name[1]?.toLowerCase() === "x" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1)));
+	});
+}
+
 /** Plain text of an OWA HTML body in linear time, built with string rules so it works under Trusted Types; capped at 50,000 characters. */
-export function htmlToText(html: string, decodeNamed?: (entity: string) => string): string {
-	return dropTags(
+export function htmlToText(html: string, decode = decodeMailEntities): string {
+	const visible = dropTags(
 		dropHidden(html.slice(0, HTML_MAX))
 			.replace(/<br\s*\/?>/gi, "\n")
 			.replace(/<\/(p|div|li|tr|h[1-6]|blockquote|table|ul|ol)\s*>/gi, "\n"),
-	)
-		.replace(/&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/gi, (entity, name: string) => {
-			if (name[0] !== "#") return decodeNamed?.(entity) ?? ENTITIES[name.toLowerCase()] ?? entity;
-			return codePoint(name[1]?.toLowerCase() === "x" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1)));
-		})
+	);
+	return decode(visible)
 		.split("\n")
 		.map((line) => line.trimEnd())
 		.join("\n")
