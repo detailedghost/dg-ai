@@ -179,6 +179,29 @@ public sealed class NativeCredentialMigrationTests
     }
 
     [Fact]
+    public async Task Serve_MovedHomeWhoseOldFileLostItsFence_RunsTheOneShotAgainAndFencesItWithoutCopyingAgain()
+    {
+        Linux();
+        var age = RealAge.Require();
+        using var home = await LegacyAsync(age);
+        await using (var moving = await StartAsync(home))
+            await StopAsync(moving);
+        Run(home.Paths.CredentialsDbPath, "PRAGMA user_version = 1");
+        var live = Scalar(home.Paths.DgDbPath, "SELECT value FROM core_meta WHERE key = 'cred_migrated_at'");
+
+        await using (var again = await StartAsync(home))
+        {
+            await AssertAnswersAsAsync(again);
+            await StopAsync(again);
+        }
+
+        Assert.Equal(2, PrestartCalls(home));
+        Assert.Equal(Fence, UserVersion(home.Paths.CredentialsDbPath));
+        Assert.Equal(live, Scalar(home.Paths.DgDbPath, "SELECT value FROM core_meta WHERE key = 'cred_migrated_at'"));
+        Assert.Equal(2L, Scalar(home.Paths.DgDbPath, "SELECT count(*) FROM cred_credentials"));
+    }
+
+    [Fact]
     public async Task Serve_GateOnAndAFreshHome_StartsLiveBehindAFencedStubAndSetWorksInBothRuntimes()
     {
         Linux();

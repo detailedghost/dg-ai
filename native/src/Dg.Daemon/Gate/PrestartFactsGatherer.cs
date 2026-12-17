@@ -33,6 +33,7 @@ public static class PrestartFactsGatherer
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(seams);
         var gate = DbMigrateGate.IsOn(paths, seams.Env);
+        var credLive = gate && ReadCredLive(paths.DgDbPath);
         return new PrestartFacts
         {
             Expected = PrestartStamp.Current,
@@ -42,7 +43,8 @@ public static class PrestartFactsGatherer
             ActiveDaemon = await ReadActiveDaemonAsync(paths, seams, ct).ConfigureAwait(false),
             LegacyLayout = LegacyLayoutProbe.Exists(paths),
             MigrateGate = gate,
-            CredLive = gate && ReadCredLive(paths.DgDbPath),
+            CredLive = credLive,
+            CredentialsUnfenced = credLive && ReadUserVersion(paths.CredentialsDbPath) is { } fence && fence <= CredentialsDb.SchemaVersion,
         };
     }
 

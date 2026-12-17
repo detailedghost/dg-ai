@@ -17,6 +17,8 @@ public sealed record PrestartFacts
     public bool MigrateGate { get; init; }
 
     public bool CredLive { get; init; }
+
+    public bool CredentialsUnfenced { get; init; }
 }
 
 [Flags]
@@ -29,6 +31,7 @@ public enum PrestartReason
     LiveRival = 8,
     LegacyLayout = 16,
     DgDbNotLive = 32,
+    CredentialsNotFenced = 64,
 }
 
 public sealed record PrestartDecision(PrestartReason Reasons)

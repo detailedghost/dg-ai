@@ -189,6 +189,50 @@ public sealed class PrestartFactsGathererTests : IDisposable
         Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(Paths.DgDbPath)));
     }
 
+    private void CreateCredentialsDbAt(int userVersion)
+    {
+        Directory.CreateDirectory(Paths.DaemonDir);
+        using var raw = RawDb.Create(Paths.CredentialsDbPath);
+        RawDb.Run(raw, $"PRAGMA user_version = {userVersion}");
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(1001, false)]
+    [InlineData(1002, false)]
+    public async Task Gather_GateOnAndLiveHome_ReportsAnOldFileBelowTheFenceAndTouchesNothing(int userVersion, bool unfenced)
+    {
+        DgDbFile.MakeLive(Paths.DgDbPath);
+        CreateCredentialsDbAt(userVersion);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        var before = Directory.GetFileSystemEntries(Paths.DaemonDir).Order().ToArray();
+        var hash = SHA256.HashData(File.ReadAllBytes(Paths.CredentialsDbPath));
+
+        var facts = await GatherWith("1");
+
+        Assert.Equal(unfenced, facts.CredentialsUnfenced);
+        Assert.Equal(before, Directory.GetFileSystemEntries(Paths.DaemonDir).Order().ToArray());
+        Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(Paths.CredentialsDbPath)));
+    }
+
+    [Fact]
+    public async Task Gather_GateOnAndLiveHomeWithNoOldFile_HasNothingToFence()
+    {
+        DgDbFile.MakeLive(Paths.DgDbPath);
+
+        Assert.False((await GatherWith("1")).CredentialsUnfenced);
+    }
+
+    [Fact]
+    public async Task Gather_GateOnAndNotLiveOrGateOff_DoesNotAskForAFence()
+    {
+        CreateCredentialsDbAt(1);
+        Assert.False((await GatherWith("1")).CredentialsUnfenced);
+
+        DgDbFile.MakeLive(Paths.DgDbPath);
+        Assert.False((await GatherWith("0")).CredentialsUnfenced);
+    }
+
     [Fact]
     public async Task Gather_GateOnAndDgDbThatIsNotADatabase_IsNotLive()
     {

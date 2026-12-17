@@ -3,6 +3,7 @@ using Dg.Core.Paths;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Gate;
 using Dg.Daemon.Tests.DgDb;
+using Dg.Daemon.Tests.Rig;
 
 namespace Dg.Daemon.Tests.Gate;
 
@@ -173,7 +174,7 @@ public sealed class PrestartGateTests : IDisposable
     }
 
     [Fact]
-    public async Task RunAsync_GateOnAndLockTimesOutAfterAPeerFinishedWithTheHomeNotLive_Proceeds()
+    public async Task RunAsync_GateOnAndLockTimesOutWhileTheHomeIsNotLive_StillThrowsBecauseThePeerMayBeMoving()
     {
         _env["DG_DB_MIGRATE"] = "1";
         HoldLockAsLiveOwner();
@@ -181,7 +182,40 @@ public sealed class PrestartGateTests : IDisposable
         var runner = FakeCoreRunner.Exiting(0);
         var gate = PrestartGate.RunAsync(Context(runner, time), TestContext.Current.CancellationToken).AsTask();
 
-        var result = await Drive(gate, time, at14Seconds: WriteCurrentHome);
+        await Assert.ThrowsAsync<DaemonCliException>(async () => await Drive(gate, time, at14Seconds: WriteCurrentHome));
+
+        Assert.Empty(runner.Calls);
+    }
+
+    [Fact]
+    public async Task RunAsync_GateOnAndTheHomeIsLiveButTheOldFileIsNotFenced_RunsTheOneShotAgain()
+    {
+        _env["DG_DB_MIGRATE"] = "1";
+        WriteCurrentHome();
+        DgDbFile.MakeLive(_paths.DgDbPath);
+        Directory.CreateDirectory(_paths.DaemonDir);
+        using (var raw = RawDb.Create(_paths.CredentialsDbPath))
+            RawDb.Run(raw, "PRAGMA user_version = 1");
+        var runner = FakeCoreRunner.Exiting(0);
+
+        var result = await PrestartGate.RunAsync(Context(runner), TestContext.Current.CancellationToken);
+
+        Assert.Null(result.Exit);
+        Assert.Equal([["daemon", "__prestart"]], runner.Calls);
+    }
+
+    [Fact]
+    public async Task RunAsync_GateOnAndTheHomeIsLiveAndTheOldFileIsFenced_RunsNothing()
+    {
+        _env["DG_DB_MIGRATE"] = "1";
+        WriteCurrentHome();
+        DgDbFile.MakeLive(_paths.DgDbPath);
+        Directory.CreateDirectory(_paths.DaemonDir);
+        using (var raw = RawDb.Create(_paths.CredentialsDbPath))
+            RawDb.Run(raw, "PRAGMA user_version = 1001");
+        var runner = FakeCoreRunner.Exiting(0);
+
+        var result = await PrestartGate.RunAsync(Context(runner), TestContext.Current.CancellationToken);
 
         Assert.Null(result.Exit);
         Assert.Empty(runner.Calls);

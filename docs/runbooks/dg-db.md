@@ -27,7 +27,7 @@ tags:
 
 The credential move copies every credential and every service grant from `<state>/daemon/credentials.db` into the `cred_credentials` and `cred_grants` tables of `dg.db`. The home then reads and writes `dg.db`, in the native daemon and in the Bun daemon. The old file gets a fence, so no dg build opens it by mistake. Everyone who runs the daemon with the gate on uses it. The gate is off by default.
 
-The move runs in the Bun one-shot `dg daemon __prestart`. The native daemon runs the one-shot at start when the gate is on and `dg.db` is not live yet. A host with `daemon.native = false` never runs it at start; run `dg daemon __prestart` by hand with the gate on while the daemon is stopped.
+The move runs in the Bun one-shot `dg daemon __prestart`. The native daemon runs the one-shot at start when the gate is on and either `dg.db` is not live yet or `credentials.db` of a live home has no fence. A host with `daemon.native = false` never runs it at start; run `dg daemon __prestart` by hand with the gate on while the daemon is stopped.
 
 ## Config and secrets
 

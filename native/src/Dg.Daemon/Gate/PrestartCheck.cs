@@ -20,6 +20,8 @@ public static class PrestartCheck
             reasons |= PrestartReason.LegacyLayout;
         if (facts.MigrateGate && !facts.CredLive)
             reasons |= PrestartReason.DgDbNotLive;
+        if (facts.CredentialsUnfenced)
+            reasons |= PrestartReason.CredentialsNotFenced;
         return new PrestartDecision(reasons);
     }
 }
