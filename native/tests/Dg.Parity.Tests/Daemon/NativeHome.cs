@@ -13,6 +13,8 @@ internal sealed class NativeHome : IDisposable
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
     private readonly List<RunningDaemon> _started = [];
 
+    public Dictionary<string, string?> Extra { get; } = new(StringComparer.Ordinal);
+
     public NativeHome(bool withCore = true, bool unfenced = false)
     {
         Root = Directory.CreateTempSubdirectory("dg-native-home-").FullName;
@@ -94,6 +96,8 @@ internal sealed class NativeHome : IDisposable
         };
         if (!Unfenced)
             env["DG_PATH_FENCE"] = Root;
+        foreach (var (key, value) in Extra)
+            env[key] = value;
         return env;
     }
 

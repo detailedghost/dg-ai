@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 
 namespace Dg.Core.Process;
 
@@ -79,13 +80,14 @@ public static partial class ProcessLauncher
         }
     }
 
-    private sealed class CaptureBuffer : IDisposable
+    internal sealed class CaptureBuffer : IDisposable
     {
         private const int PollSliceMs = 100;
         private const int CancelAttempts = 20;
 
         private readonly Lock _gate = new();
-        private readonly MemoryStream _bytes = new();
+        private readonly WipingBuffer _bytes = new();
+        private readonly byte[] _chunk = new byte[8192];
         private readonly Stream _source;
         private readonly int _cap;
         private readonly Action? _exceeded;
@@ -102,6 +104,10 @@ public static partial class ProcessLauncher
             _reader = new Thread(ReadAll, 256 * 1024) { IsBackground = true, Name = "dg-capture-reader" };
             _reader.Start();
         }
+
+        internal byte[] Backing => _bytes.Backing;
+
+        internal byte[] Chunk => _chunk;
 
         public byte[] Snapshot()
         {
@@ -123,6 +129,8 @@ public static partial class ProcessLauncher
             _abandoned = true;
             Interrupt();
             _source.Dispose();
+            lock (_gate)
+                _bytes.Wipe();
         }
 
         private void Interrupt()
@@ -158,6 +166,7 @@ public static partial class ProcessLauncher
             }
             finally
             {
+                CryptographicOperations.ZeroMemory(_chunk);
                 if (held)
                     handle!.DangerousRelease();
                 _finished.Set();
@@ -166,19 +175,19 @@ public static partial class ProcessLauncher
 
         private void Pump(int pollFd)
         {
-            var chunk = new byte[8192];
             long total = 0;
             while (!_abandoned)
             {
                 if (pollFd >= 0 && !Readable(pollFd))
                     continue;
-                var read = _source.Read(chunk);
+                var read = _source.Read(_chunk);
                 if (read == 0)
                     break;
                 var keep = (int)Math.Clamp(_cap - total, 0, read);
                 total += read;
                 lock (_gate)
-                    _bytes.Write(chunk, 0, keep);
+                    _bytes.Write(_chunk.AsSpan(0, keep));
+                CryptographicOperations.ZeroMemory(_chunk.AsSpan(0, read));
                 if (total > _cap && _exceeded is not null)
                 {
                     _exceeded();

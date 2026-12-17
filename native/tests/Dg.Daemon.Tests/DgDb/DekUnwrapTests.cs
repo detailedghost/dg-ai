@@ -302,7 +302,7 @@ public sealed class DekUnwrapTests : IDisposable
     }
 
     [Fact]
-    public void Unwrap_DgDbWrappedKeyStoredAsText_IsAnErrorAndAgeDoesNotRun()
+    public void Unwrap_DgDbWrappedKeyStoredAsText_FailsWithTheNoWrappedKeyTextAndAgeDoesNotRun()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(DbPath)!);
         using (var raw = RawDb.Create(DbPath))
@@ -315,7 +315,9 @@ public sealed class DekUnwrapTests : IDisposable
         using var db = Assert.IsType<DgDbOpened>(Db.Open(DbPath, [])).Db;
         var runner = new StubRunner((_, _) => throw new InvalidOperationException("age must not run"));
 
-        Assert.Throws<InvalidDataException>(() => new DekUnwrap(runner).Unwrap(db, _identity));
+        var thrown = Assert.Throws<AgeException>(() => new DekUnwrap(runner).Unwrap(db, _identity));
+
+        Assert.Equal(Age.Text("noWrappedKey"), thrown.Message);
     }
 
     [Fact]

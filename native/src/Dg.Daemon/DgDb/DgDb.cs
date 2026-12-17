@@ -23,21 +23,11 @@ public sealed class DgDb : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(domains);
-        if (!File.Exists(path) && !Directory.Exists(path))
+        if (!Exists(path))
             return new DgDbAbsent();
-        if (!RegularFile.Is(path))
-            throw new IOException($"dg.db path {path} is not a regular file");
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = path,
-                Mode = SqliteOpenMode.ReadWrite,
-                Pooling = false,
-                DefaultTimeout = Math.Max(1, (BusyTimeoutMs + 999) / 1000),
-            }.ToString()
-        );
+        var connection = Connect(path, SqliteOpenMode.ReadWrite);
         try
         {
             connection.Open();
@@ -57,6 +47,24 @@ public sealed class DgDb : IDisposable
             connection.Dispose();
             throw;
         }
+    }
+
+    /// <summary>True only when <c>core_meta</c> holds the integer 1 under the key; writes nothing.</summary>
+    public static bool IsFlagSet(string path, string key)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        if (!Exists(path))
+            return false;
+        using var connection = Connect(path, SqliteOpenMode.ReadWrite);
+        connection.Open();
+        Pragma(connection, $"PRAGMA busy_timeout = {BusyTimeoutMs.ToString(CultureInfo.InvariantCulture)}");
+        if (!HasCoreMeta(connection))
+            return false;
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM core_meta WHERE key = $key AND typeof(value) = 'integer' AND value = 1";
+        command.Parameters.AddWithValue("$key", key);
+        return command.ExecuteScalar() is not null;
     }
 
     public void Dispose() => _connection.Dispose();
@@ -88,6 +96,28 @@ public sealed class DgDb : IDisposable
         using var command = Command($"PRAGMA {name}");
         return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture) ?? "";
     }
+
+    internal SqliteConnection Connection => _connection;
+
+    private static bool Exists(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path))
+            return false;
+        if (!RegularFile.Is(path))
+            throw new IOException($"dg.db path {path} is not a regular file");
+        return true;
+    }
+
+    private static SqliteConnection Connect(string path, SqliteOpenMode mode) =>
+        new(
+            new SqliteConnectionStringBuilder
+            {
+                DataSource = path,
+                Mode = mode,
+                Pooling = false,
+                DefaultTimeout = Math.Max(1, (BusyTimeoutMs + 999) / 1000),
+            }.ToString()
+        );
 
     private void Guard(IReadOnlyList<DgDbDomain> domains)
     {

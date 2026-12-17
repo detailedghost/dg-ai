@@ -95,11 +95,34 @@ export function removeScratchDirs(): void {
 		rmSync(dir, { recursive: true, force: true });
 }
 
+const LIVE_HOME = process.env.DG_DAEMON_TEST_LIVE_HOME === "1";
+const LIVE_IDENTITY = process.env.DG_AGE_IDENTITY ?? "";
+
+/** With DG_DAEMON_TEST_LIVE_HOME=1 each home is a live dg.db wrapped to the identity in DG_AGE_IDENTITY. */
 export function freshDgHome(): string {
-	return scratchDir("dg-daemon");
+	const dir = scratchDir("dg-daemon");
+	if (LIVE_HOME) {
+		if (LIVE_IDENTITY === "") throw new Error("DG_DAEMON_TEST_LIVE_HOME=1 needs DG_AGE_IDENTITY");
+		const made = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "..", "..", "..", "scripts", "dgdb-parity-home.ts"), "--live", dir], {
+			env: { ...process.env, DG_KEY_SOURCE: "file" },
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		if (made.exitCode !== 0) throw new Error(`the live dg.db home was not made: ${made.stderr.toString()}`);
+	}
+	return dir;
 }
 
-export const FILE_ONLY_SEAMS = { env: { DG_KEY_SOURCE: "file" } };
+const liveIdentityStore = {
+	read: async () => ({ identity: readFileSync(LIVE_IDENTITY, "utf8").trim(), source: "env" as const }),
+	write: async (): Promise<never> => {
+		throw new Error("the live test identity is read only");
+	},
+};
+
+export const FILE_ONLY_SEAMS = LIVE_HOME
+	? { env: { DG_KEY_SOURCE: "file", DG_AGE_IDENTITY: LIVE_IDENTITY }, credentials: { identity: liveIdentityStore } }
+	: { env: { DG_KEY_SOURCE: "file" } };
 
 export function scanFileForBytes(path: string, needle: string): boolean {
 	if (!existsSync(path)) return false;
@@ -149,6 +172,7 @@ export function subprocessEnv(
 	env.DG_IDLE_TTL_MS = String(LEAK_IDLE_TTL_MS);
 	env.DG_PORT = String(port);
 	env.DG_KEY_SOURCE = "file";
+	if (LIVE_HOME) delete env.NODE_ENV;
 	Object.assign(env, extraEnv);
 	return env;
 }

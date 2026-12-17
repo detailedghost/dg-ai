@@ -427,6 +427,123 @@ public sealed class AgeIdentityReaderTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => new AgeIdentityReader(StateDir, null!));
     }
 
+    private AgeIdentityReader EnvReader(string path) =>
+        new(StateDir, AgeTestKit.Seams(new Dictionary<string, string?> { ["DG_AGE_IDENTITY"] = path, ["PATH"] = "/usr/bin" }, _ => throw new InvalidOperationException("no keychain")));
+
+    [Fact]
+    public void Read_EnvironmentFileThatDoesNotExist_GivesTheFixtureNotFoundText()
+    {
+        var path = Path.Combine(_root, "missing.key");
+
+        var thrown = Assert.Throws<AgeIdentityException>(() => EnvReader(path).Read());
+
+        Assert.Equal(AgeTestKit.Expand(Texts.Text("envMissing"), path), thrown.Message);
+    }
+
+    [Fact]
+    public void Read_EnvironmentPathThatIsADirectory_GivesTheFixtureNotRegularText()
+    {
+        var path = Path.Combine(_root, "a-folder");
+        Directory.CreateDirectory(path);
+
+        var thrown = Assert.Throws<AgeIdentityException>(() => EnvReader(path).Read());
+
+        Assert.Equal(AgeTestKit.Expand(Texts.Text("notRegular"), path), thrown.Message);
+    }
+
+    [Fact]
+    public void Read_EnvironmentPathBelowARegularFile_GivesTheFixtureCannotReadText()
+    {
+        Posix();
+        var plain = Write(Path.Combine(_root, "plain"), "x", OwnerOnly);
+        var path = Path.Combine(plain, "identity.key");
+
+        var thrown = Assert.Throws<AgeIdentityException>(() => EnvReader(path).Read());
+
+        Assert.Equal(AgeTestKit.Expand(Texts.Text("cannotRead"), path), thrown.Message);
+    }
+
+    [Fact]
+    public void Read_StateFolderThatIsARegularFile_GivesTheFixtureCannotReadText()
+    {
+        Posix();
+        var plain = Write(StateDir, "x", OwnerOnly);
+
+        var thrown = Assert.Throws<AgeIdentityException>(() => Reader(NoEnv(), null).Read());
+
+        Assert.Equal(AgeTestKit.Expand(Texts.Text("cannotRead"), Path.Combine(plain, "identity.agekey")), thrown.Message);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void Read_EnvironmentFileTheProcessCannotOpen_GivesTheFixtureCannotReadText()
+    {
+        Posix();
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "a privileged process opens any file");
+        var path = Write(Path.Combine(_root, "locked.key"), AgeTestKit.IdentityLine() + "\n", UnixFileMode.None);
+
+        var thrown = Assert.Throws<AgeIdentityException>(() => EnvReader(path).Read());
+
+        Assert.Equal(AgeTestKit.Expand(Texts.Text("cannotRead"), path), thrown.Message);
+    }
+
+    [Theory]
+    [InlineData("\uFEFF", "")]
+    [InlineData("", "\uFEFF")]
+    [InlineData("\u00A0", "\u2028")]
+    public void Read_SpaceThatJavaScriptTrimRemoves_IsRemovedFromTheLine(string before, string after)
+    {
+        Posix();
+        var identity = AgeTestKit.IdentityLine();
+        var path = Write(Path.Combine(_root, "spaced.key"), $"{before}{identity}{after}\n", OwnerOnly);
+
+        Assert.Equal(identity, EnvReader(path).Read()!.Value.Reveal());
+    }
+
+    [Theory]
+    [InlineData("\u0085", "")]
+    [InlineData("", "\u0085")]
+    [InlineData("", "\u001F")]
+    [InlineData("\u001C", "")]
+    [InlineData("", "\u200B")]
+    [InlineData("", "\u180E")]
+    public void Read_SpaceThatJavaScriptTrimKeeps_MakesTheLineNotPostQuantum(string before, string after)
+    {
+        Posix();
+        var path = Write(Path.Combine(_root, "kept.key"), $"{before}{AgeTestKit.IdentityLine()}{after}\n", OwnerOnly);
+
+        var thrown = Assert.Throws<AgeIdentityException>(() => EnvReader(path).Read());
+
+        Assert.Equal(AgeTestKit.Expand(Texts.Text("notPostQuantum"), path), thrown.Message);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Read_KeychainValueNodeDecodes_GivesTheIdentity(bool unpadded, bool urlSafe)
+    {
+        var identity = AgeTestKit.IdentityLine('J');
+        var value = Encoded(identity);
+        if (unpadded)
+            value = value.TrimEnd('=');
+        if (urlSafe)
+            value = value.Replace('+', '-').Replace('/', '_');
+
+        Assert.Equal(identity, Reader(NoEnv(), new FakeKeychain(value)).Read()!.Value.Reveal());
+    }
+
+    [Fact]
+    public void Read_KeychainValueWithSpacesAndLineBreaksInside_GivesTheIdentity()
+    {
+        var identity = AgeTestKit.IdentityLine();
+        var value = Encoded(identity);
+
+        var spaced = $" {value[..8]}\r\n{value[8..]}\n";
+
+        Assert.Equal(identity, Reader(NoEnv(), new FakeKeychain(spaced)).Read()!.Value.Reveal());
+    }
+
     [Fact]
     public void Fixture_HoldsNoIdentityShapedText()
     {

@@ -1,4 +1,5 @@
 using Dg.Daemon.Crypto;
+using Dg.Daemon.DgDb;
 
 namespace Dg.Daemon.Store;
 
@@ -11,6 +12,10 @@ public sealed record StoreSeams(IReadOnlyDictionary<string, string?> Env)
     public TimeProvider? Time { get; init; }
 
     public int? BusyTimeoutMs { get; init; }
+
+    public IAgeRunner? Age { get; init; }
+
+    public Func<string, IKeychainBackend>? IdentityBackendFor { get; init; }
 }
 
 public abstract record AStoreOpenOutcome;

@@ -22,70 +22,6 @@ public sealed class DgDbRealAgeTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private static string RequireAge()
-    {
-        var dir = FindAgeDirectory();
-        if (dir is not null && IsAtLeast140(dir))
-            return dir;
-        if (Environment.GetEnvironmentVariable("DG_REQUIRE_AGE") == "1")
-            Assert.Fail("DG_REQUIRE_AGE=1 but no age 1.4.0 or later was found; set DG_AGE_DIR or put age 1.4.0 on PATH");
-        Assert.Skip("age 1.4.0 or later is not installed");
-        return "";
-    }
-
-    private static string? FindAgeDirectory()
-    {
-        if (Environment.GetEnvironmentVariable("DG_AGE_DIR") is { Length: > 0 } configured)
-            return File.Exists(Path.Combine(configured, "age")) && File.Exists(Path.Combine(configured, "age-keygen"))
-                ? configured
-                : null;
-        var age = ExecutableLookup.Which("age");
-        var keygen = ExecutableLookup.Which("age-keygen");
-        return age is not null && keygen is not null ? Path.GetDirectoryName(age) : null;
-    }
-
-    private static bool IsAtLeast140(string dir)
-    {
-        var result = Run(Path.Combine(dir, "age"), ["--version"], new Dictionary<string, string?>());
-        return result.Code == 0
-            && Version.TryParse(result.Stdout.Trim().TrimStart('v'), out var version)
-            && version >= new Version(1, 4, 0);
-    }
-
-    private static (int Code, string Stdout, string Stderr) Run(
-        string program,
-        string[] args,
-        IReadOnlyDictionary<string, string?> env,
-        string? stdin = null
-    )
-    {
-        var info = new ProcessStartInfo(program)
-        {
-            UseShellExecute = false,
-            RedirectStandardInput = stdin is not null,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var arg in args)
-            info.ArgumentList.Add(arg);
-        info.Environment.Clear();
-        foreach (var (key, value) in env)
-        {
-            if (value is not null)
-                info.Environment[key] = value;
-        }
-        using var process = Process.Start(info)!;
-        if (stdin is not null)
-        {
-            process.StandardInput.Write(stdin);
-            process.StandardInput.Close();
-        }
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        Assert.True(process.WaitForExit(Limit), $"{Path.GetFileName(program)} did not finish");
-        return (process.ExitCode, stdout.Result, stderr.Result);
-    }
-
     private Dictionary<string, string?> HomeEnv(string age, string home) =>
         new(StringComparer.Ordinal)
         {
@@ -101,7 +37,7 @@ public sealed class DgDbRealAgeTests : IDisposable
         var home = Path.Combine(_root, "dg");
         Directory.CreateDirectory(UserHome);
         var env = HomeEnv(age, home);
-        var made = Run(
+        var made = RealAge.Run(
             FrontDoorHost.Shared.Bun,
             [Path.Combine(FrontDoorHost.Shared.RepoRoot, "scripts", "dgdb-parity-home.ts"), home],
             env
@@ -120,7 +56,7 @@ public sealed class DgDbRealAgeTests : IDisposable
     [Fact]
     public void Unwrap_HomeMadeByTypeScriptWithRealAge_GivesTheSameDekAsEnsureDek()
     {
-        var age = RequireAge();
+        var age = RealAge.Require();
         var (home, scriptId, env) = MakeHome(age);
         var paths = PathsFor(env, UserHome);
         var identity = ReaderFor(paths, env, UserHome).Read();
@@ -138,7 +74,7 @@ public sealed class DgDbRealAgeTests : IDisposable
     [Fact]
     public void Unwrap_IdentityFromTheEnvironmentFile_GivesTheSameDek()
     {
-        var age = RequireAge();
+        var age = RealAge.Require();
         var (_, scriptId, env) = MakeHome(age);
         var paths = PathsFor(env, UserHome);
         var copy = Path.Combine(_root, "copy.key");
@@ -157,10 +93,10 @@ public sealed class DgDbRealAgeTests : IDisposable
     [Fact]
     public void Unwrap_ADifferentIdentityMadeAtTestTime_FailsWithTheFirstStderrLineAndNoBytes()
     {
-        var age = RequireAge();
+        var age = RealAge.Require();
         var (_, _, env) = MakeHome(age);
         var paths = PathsFor(env, UserHome);
-        var made = Run(Path.Combine(age, "age-keygen"), ["-pq"], env);
+        var made = RealAge.Run(Path.Combine(age, "age-keygen"), ["-pq"], env);
         Assert.Equal(0, made.Code);
         var other = made.Stdout.Split('\n').Single(line => line.StartsWith("AGE-SECRET-KEY-", StringComparison.Ordinal)).Trim();
         using var opened = Assert.IsType<DgDbOpened>(Db.Open(paths.DgDbPath, [])).Db;
@@ -176,7 +112,7 @@ public sealed class DgDbRealAgeTests : IDisposable
     [Fact]
     public void Unwrap_WrappedKeyThatIsNotAnAgeFile_FailsWithTheFirstStderrLineEvenWhenAgeNeverReadsStdin()
     {
-        var age = RequireAge();
+        var age = RealAge.Require();
         var (_, _, env) = MakeHome(age);
         var identity = ReaderFor(PathsFor(env, UserHome), env, UserHome).Require();
 

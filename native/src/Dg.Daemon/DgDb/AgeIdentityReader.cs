@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Dg.Core.Credentials;
+using Dg.Core.Json;
 using Dg.Core.Paths;
 using Dg.Daemon.Crypto;
 using Dg.Daemon.Jobs;
@@ -27,7 +28,6 @@ public sealed class AgeIdentityReader
     private const string AccountSuffix = ":age-identity";
     private const string PluginPrefix = "AGE-PLUGIN-";
     private const string SecretPrefix = "AGE-SECRET-KEY-";
-    private const char ByteOrderMark = '\uFEFF';
     private const long MaxIdentityBytes = 1 << 16;
     private const int ModeMask = 0x1FF;
     private const int OwnerReadWrite = 0x180;
@@ -86,7 +86,7 @@ public sealed class AgeIdentityReader
         byte[] bytes;
         try
         {
-            bytes = Convert.FromBase64String(stored.Reveal());
+            bytes = NodeBase64(stored.Reveal());
         }
         catch (FormatException)
         {
@@ -94,7 +94,7 @@ public sealed class AgeIdentityReader
         }
         try
         {
-            var identity = JsTrim(Encoding.UTF8.GetString(bytes));
+            var identity = JsWhiteSpace.Trim(Encoding.UTF8.GetString(bytes));
             return PqIdentity.Is(identity) ? identity : throw new AgeIdentityException(KeychainNotPostQuantum);
         }
         finally
@@ -103,12 +103,31 @@ public sealed class AgeIdentityReader
         }
     }
 
+    private static byte[] NodeBase64(string text)
+    {
+        var kept = new StringBuilder(text.Length + 3);
+        foreach (var c in text)
+        {
+            if (c == '=')
+                break;
+            if (c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '+' or '/')
+                kept.Append(c);
+            else if (c is '-' or '_')
+                kept.Append(c == '-' ? '+' : '/');
+        }
+        if (kept.Length % 4 == 1)
+            kept.Length--;
+        while (kept.Length % 4 != 0)
+            kept.Append('=');
+        return Convert.FromBase64String(kept.ToString());
+    }
+
     private static string? ReadFile(string path)
     {
         byte[] bytes = [];
         try
         {
-            switch (RegularFileRead.TryRead(path, MaxIdentityBytes, out bytes, out var mode))
+            switch (RegularFileRead.TryRead(path, MaxIdentityBytes, out bytes, out var mode, notDirectoryIsMissing: false))
             {
                 case FileReadOutcome.Missing:
                     return null;
@@ -141,21 +160,19 @@ public sealed class AgeIdentityReader
         var lines = text.Split('\n');
         foreach (var line in lines)
         {
-            if (JsTrim(line).StartsWith(PluginPrefix, StringComparison.Ordinal))
+            if (JsWhiteSpace.Trim(line).StartsWith(PluginPrefix, StringComparison.Ordinal))
                 throw new AgeIdentityException(
                     $"age identity {path} is a plugin identity; dg supports post-quantum age identities only"
                 );
         }
         foreach (var raw in lines)
         {
-            var line = JsTrim(raw);
+            var line = JsWhiteSpace.Trim(raw);
             if (line.StartsWith(SecretPrefix, StringComparison.Ordinal))
                 return PqIdentity.Is(line) ? line : throw NotPostQuantum(path);
         }
         throw NotPostQuantum(path);
     }
-
-    private static string JsTrim(string text) => text.Trim().TrimStart(ByteOrderMark).Trim();
 
     private static AgeIdentityException NotPostQuantum(string path) =>
         new($"age identity {path} is not a post-quantum identity");

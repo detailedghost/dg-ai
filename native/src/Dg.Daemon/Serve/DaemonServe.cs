@@ -6,6 +6,7 @@ using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Core.Redact;
 using Dg.Daemon.Config;
+using Dg.Daemon.DgDb;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Gate;
 using Dg.Daemon.Host;
@@ -125,7 +126,16 @@ public static class DaemonServe
             if (opened is null)
                 return (exit, exit != ExitCodes.NotNative);
             store = opened.Interpreter;
-            credentials = CredentialsBootstrap.Open(paths, opened.Meta, new StoreSeams(options.Env)).Interpreter;
+            try
+            {
+                credentials = CredentialsBootstrap.Open(paths, opened.Meta, new StoreSeams(options.Env)).Interpreter;
+            }
+            catch (DekUnavailableException ex)
+            {
+                options.Error.WriteLine(Redaction.Text($"dg daemon: {ex.Message}"));
+                options.Error.Flush();
+                return (DaemonExitCodes.GeneralFailure, false);
+            }
             store.RecoverClaims();
             var instanceId = Guid.NewGuid().ToString("D");
             var candidates = PortCandidates.For(options.Env);

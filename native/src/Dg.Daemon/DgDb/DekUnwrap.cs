@@ -52,12 +52,7 @@ public sealed class DekUnwrap
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(identity);
-        return db.ReadMeta(WrappedKey) switch
-        {
-            DgDbBlob blob => Unwrap(blob.Value, identity),
-            null => throw new AgeException(NoWrappedKey),
-            _ => throw new InvalidDataException($"dg.db core_meta \"{WrappedKey}\" is not a blob"),
-        };
+        return StoredWrapped(db) is { } wrapped ? Unwrap(wrapped, identity) : throw new AgeException(NoWrappedKey);
     }
 
     public UnwrappedDek Unwrap(ReadOnlySpan<byte> wrapped, Secret identity)
@@ -88,6 +83,18 @@ public sealed class DekUnwrap
             if (output is not null)
                 CryptographicOperations.ZeroMemory(output);
             RemoveFolder(folder);
+        }
+    }
+
+    private static byte[]? StoredWrapped(DgDb db)
+    {
+        try
+        {
+            return db.ReadMeta(WrappedKey) is DgDbBlob blob ? blob.Value : null;
+        }
+        catch (InvalidDataException)
+        {
+            return null;
         }
     }
 

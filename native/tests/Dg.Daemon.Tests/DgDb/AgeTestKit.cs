@@ -21,6 +21,20 @@ internal static class AgeTestKit
         printf '12345678901234567890123456789012'
         """;
 
+    public const string Unwrapping = """
+        #!/bin/sh
+        cat > /dev/null
+        printf '12345678901234567890123456789012'
+        printf '%s\n' "$@" > "$DIR/argv.txt"
+        """;
+
+    public const string Failing = """
+        #!/bin/sh
+        cat > /dev/null
+        printf 'no identity matched any of the recipients\nsecond stderr line\n' >&2
+        exit 1
+        """;
+
     public const string Hanging = """
         #!/bin/sh
         printf '%s' "$4" > "$DIR/file.txt"
@@ -30,6 +44,8 @@ internal static class AgeTestKit
     public static JsValue Identity { get; } = Load("identity.json");
 
     public static JsValue Core { get; } = Load("core.json");
+
+    public static JsValue Cred { get; } = Load("cred.json");
 
     public static string IdentityLine(char filler = 'Q') => "AGE-SECRET-KEY-PQ-" + "1" + new string(filler, 40);
 

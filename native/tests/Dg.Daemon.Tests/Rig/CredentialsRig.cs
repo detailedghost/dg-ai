@@ -1,7 +1,9 @@
 using Dg.Core.Credentials;
 using Dg.Core.Json;
 using Dg.Daemon.Crypto;
+using Dg.Daemon.DgDb;
 using Dg.Daemon.Store;
+using Dg.Daemon.Tests.DgDb;
 
 namespace Dg.Daemon.Tests.Rig;
 
@@ -9,8 +11,9 @@ internal sealed class CredentialsRig : IDisposable
 {
     private readonly bool _ownsHome;
 
-    private CredentialsRig(StoreHome home, bool ownsHome, StoreRig? store, CredentialsOpened opened, ScriptedRandom random, ManualTimeProvider time)
+    private CredentialsRig(StoreHome home, bool ownsHome, StoreRig? store, CredentialsOpened opened, ScriptedRandom random, ManualTimeProvider time, bool live = false)
     {
+        Live = live;
         Home = home;
         _ownsHome = ownsHome;
         Daemon = store;
@@ -35,7 +38,17 @@ internal sealed class CredentialsRig : IDisposable
 
     public DateTimeOffset Now => Time.GetUtcNow();
 
-    public string DbPath => Home.Paths.CredentialsDbPath;
+    public bool Live { get; }
+
+    public FakeAgeRunner? Age { get; private init; }
+
+    public string DbPath => Live ? Home.Paths.DgDbPath : Home.Paths.CredentialsDbPath;
+
+    public string CredentialsTable => Live ? "cred_credentials" : "credentials";
+
+    public string GrantsTable => Live ? "cred_grants" : "credential_grants";
+
+    public static byte[] TestDek { get; } = Convert.FromHexString(AgeTestKit.Cred.Text("testOnlyDekHex"));
 
     public static CredentialsRig Open(
         StoreHome? home = null,
@@ -53,6 +66,55 @@ internal sealed class CredentialsRig : IDisposable
             seams = tweak(seams);
         var opened = CredentialsBootstrap.Open(owned.Paths, daemon.Opened.Meta, seams);
         return new CredentialsRig(owned, home is null, daemon, opened, script, clock);
+    }
+
+    /// <summary>A live home: dg.db with the cred tables and cred_live = 1, the fixture data key from an in-process age, and an identity file named by DG_AGE_IDENTITY.</summary>
+    public static CredentialsRig OpenLive(
+        StoreHome? home = null,
+        ScriptedRandom? random = null,
+        ManualTimeProvider? time = null,
+        Func<StoreSeams, StoreSeams>? tweak = null
+    )
+    {
+        var owned = home ?? new StoreHome();
+        var script = random ?? ScriptedRandom.Counting();
+        var clock = time ?? new ManualTimeProvider(TestStates.Epoch);
+        var daemon = StoreRig.Open(owned, ScriptedRandom.Counting(), clock);
+        try
+        {
+            if (!File.Exists(owned.Paths.DgDbPath))
+                DgDbFile.MakeLive(owned.Paths.DgDbPath);
+            var age = new FakeAgeRunner(TestDek);
+            var seams = LiveSeams(owned, script, clock, age);
+            if (tweak is not null)
+                seams = tweak(seams);
+            var opened = CredentialsBootstrap.Open(owned.Paths, daemon.Opened.Meta, seams);
+            return new CredentialsRig(owned, home is null, daemon, opened, script, clock, live: true) { Age = seams.Age as FakeAgeRunner };
+        }
+        catch
+        {
+            daemon.Dispose();
+            throw;
+        }
+    }
+
+    public static StoreSeams LiveSeams(StoreHome home, ScriptedRandom random, TimeProvider time, IAgeRunner age)
+    {
+        var identity = Path.Combine(home.Root, "age-identity.key");
+        if (!File.Exists(identity))
+        {
+            File.WriteAllText(identity, AgeTestKit.IdentityLine() + "\n");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(identity, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        var env = new Dictionary<string, string?>(home.Env) { [AgeIdentityReader.EnvVariable] = identity };
+        return new StoreSeams(env)
+        {
+            Random = random,
+            Time = time,
+            Age = age,
+            IdentityBackendFor = _ => throw new InvalidOperationException("the keychain must not be built when DG_AGE_IDENTITY is set"),
+        };
     }
 
     public static CredentialsOpened OpenAgainst(StoreHome home, CryptoMeta kek, StoreSeams? seams = null) =>
@@ -90,6 +152,8 @@ internal sealed class CredentialsRig : IDisposable
 
     public byte[] DataKey()
     {
+        if (Live)
+            return [.. TestDek];
         var kek = Convert.FromBase64String(KeyFile.Read(Home.Paths.KeyPath).KeyBase64.Reveal());
         using var raw = RawDb.Open(DbPath);
         var wrapped = (byte[])RawDb.Scalar(raw, "SELECT wrapped_data_key FROM crypto_meta WHERE id = 1")!;
@@ -98,6 +162,8 @@ internal sealed class CredentialsRig : IDisposable
 
     public int FormatVersion()
     {
+        if (Live)
+            return 1;
         using var raw = RawDb.Open(DbPath);
         return (int)RawDb.Count(raw, "SELECT format_version FROM crypto_meta WHERE id = 1");
     }

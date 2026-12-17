@@ -2,6 +2,7 @@ using System.Globalization;
 using Dg.Core.Files;
 using Dg.Daemon.Crypto;
 using Microsoft.Data.Sqlite;
+using Db = Dg.Daemon.DgDb.DgDb;
 
 namespace Dg.Daemon.Store;
 
@@ -11,7 +12,7 @@ public sealed record SealedCredentialRow(Envelope Value, string MetaJson, string
 
 public sealed record GrantRow(string Prefix, string CreatedAt, string? LastUsedAt);
 
-/// <summary>The credentials.db file: its own STRICT tables and crypto_meta row; the interpreter does all crypto.</summary>
+/// <summary>The credential tables, in credentials.db or in the cred_ tables of dg.db.</summary>
 public sealed class CredentialsDb : IDisposable
 {
     public const int SchemaVersion = 1;
@@ -45,8 +46,22 @@ public sealed class CredentialsDb : IDisposable
         """;
 
     private readonly SqliteConnection _connection;
+    private readonly IDisposable _owner;
+    private readonly Statements _sql;
 
-    private CredentialsDb(SqliteConnection connection) => _connection = connection;
+    private CredentialsDb(SqliteConnection connection, IDisposable owner, Statements sql)
+    {
+        _connection = connection;
+        _owner = owner;
+        _sql = sql;
+    }
+
+    /// <summary>The cred_ tables of an open dg.db; the connection stays with <paramref name="db"/>, which this instance now disposes.</summary>
+    public static CredentialsDb OpenDgDb(Db db)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return new CredentialsDb(db.Connection, db, Statements.For("cred_credentials", "cred_grants"));
+    }
 
     public static CredentialsDb Open(string daemonDir, string dbPath, int busyTimeoutMs)
     {
@@ -65,7 +80,7 @@ public sealed class CredentialsDb : IDisposable
         try
         {
             connection.Open();
-            var db = new CredentialsDb(connection);
+            var db = new CredentialsDb(connection, connection, Statements.For("credentials", "credential_grants"));
             db.ApplyPragmas(busyTimeoutMs);
             db.Migrate();
             return db;
@@ -77,7 +92,7 @@ public sealed class CredentialsDb : IDisposable
         }
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose() => _owner.Dispose();
 
     internal CryptoMeta? ReadCryptoMeta()
     {
@@ -117,7 +132,7 @@ public sealed class CredentialsDb : IDisposable
 
     internal void Upsert(string name, Envelope value, string metaJson, string at) =>
         Run(
-            "INSERT INTO credentials (name, value_ciphertext, value_iv, value_tag, meta_json, created_at, updated_at) VALUES ($name, $ciphertext, $iv, $tag, $meta, $at, $at) ON CONFLICT(name) DO UPDATE SET value_ciphertext = excluded.value_ciphertext, value_iv = excluded.value_iv, value_tag = excluded.value_tag, meta_json = excluded.meta_json, updated_at = excluded.updated_at",
+            _sql.Upsert,
             ("$name", name),
             ("$ciphertext", value.Ciphertext),
             ("$iv", value.Nonce),
@@ -128,7 +143,7 @@ public sealed class CredentialsDb : IDisposable
 
     internal SealedCredentialRow? Read(string name)
     {
-        using var command = Command("SELECT value_ciphertext, value_iv, value_tag, meta_json, updated_at FROM credentials WHERE name = $name", ("$name", name));
+        using var command = Command(_sql.Read, ("$name", name));
         using var reader = command.ExecuteReader();
         return reader.Read()
             ? new SealedCredentialRow(
@@ -141,7 +156,7 @@ public sealed class CredentialsDb : IDisposable
 
     internal List<CredentialRow> List()
     {
-        using var command = Command("SELECT name, meta_json, updated_at FROM credentials ORDER BY name");
+        using var command = Command(_sql.List);
         using var reader = command.ExecuteReader();
         var rows = new List<CredentialRow>();
         while (reader.Read())
@@ -149,11 +164,11 @@ public sealed class CredentialsDb : IDisposable
         return rows;
     }
 
-    internal bool Delete(string name) => Run("DELETE FROM credentials WHERE name = $name", ("$name", name)) > 0;
+    internal bool Delete(string name) => Run(_sql.Delete, ("$name", name)) > 0;
 
     internal void UpsertGrant(string prefix, string tokenHash, string at) =>
         Run(
-            "INSERT INTO credential_grants (prefix, token_hash, created_at, last_used_at) VALUES ($prefix, $hash, $at, NULL) ON CONFLICT(prefix) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at, last_used_at = NULL",
+            _sql.UpsertGrant,
             ("$prefix", prefix),
             ("$hash", tokenHash),
             ("$at", at)
@@ -161,13 +176,13 @@ public sealed class CredentialsDb : IDisposable
 
     internal string? GrantHash(string prefix)
     {
-        using var command = Command("SELECT token_hash FROM credential_grants WHERE prefix = $prefix", ("$prefix", prefix));
+        using var command = Command(_sql.GrantHash, ("$prefix", prefix));
         return command.ExecuteScalar() as string;
     }
 
     internal void TouchGrant(string prefix, string at, string staleBefore) =>
         Run(
-            "UPDATE credential_grants SET last_used_at = $at WHERE prefix = $prefix AND (last_used_at IS NULL OR last_used_at < $stale)",
+            _sql.TouchGrant,
             ("$at", at),
             ("$prefix", prefix),
             ("$stale", staleBefore)
@@ -175,7 +190,7 @@ public sealed class CredentialsDb : IDisposable
 
     internal List<GrantRow> ListGrants()
     {
-        using var command = Command("SELECT prefix, created_at, last_used_at FROM credential_grants ORDER BY prefix");
+        using var command = Command(_sql.ListGrants);
         using var reader = command.ExecuteReader();
         var rows = new List<GrantRow>();
         while (reader.Read())
@@ -183,7 +198,7 @@ public sealed class CredentialsDb : IDisposable
         return rows;
     }
 
-    internal bool DeleteGrant(string prefix) => Run("DELETE FROM credential_grants WHERE prefix = $prefix", ("$prefix", prefix)) > 0;
+    internal bool DeleteGrant(string prefix) => Run(_sql.DeleteGrant, ("$prefix", prefix)) > 0;
 
     private static void CreatePrivate(string dbPath)
     {
@@ -258,5 +273,31 @@ public sealed class CredentialsDb : IDisposable
     {
         using var command = Command(sql, args);
         return command.ExecuteNonQuery();
+    }
+
+    private sealed record Statements(
+        string Upsert,
+        string Read,
+        string List,
+        string Delete,
+        string UpsertGrant,
+        string GrantHash,
+        string TouchGrant,
+        string ListGrants,
+        string DeleteGrant
+    )
+    {
+        public static Statements For(string credentials, string grants) =>
+            new(
+                $"INSERT INTO {credentials} (name, value_ciphertext, value_iv, value_tag, meta_json, created_at, updated_at) VALUES ($name, $ciphertext, $iv, $tag, $meta, $at, $at) ON CONFLICT(name) DO UPDATE SET value_ciphertext = excluded.value_ciphertext, value_iv = excluded.value_iv, value_tag = excluded.value_tag, meta_json = excluded.meta_json, updated_at = excluded.updated_at",
+                $"SELECT value_ciphertext, value_iv, value_tag, meta_json, updated_at FROM {credentials} WHERE name = $name",
+                $"SELECT name, meta_json, updated_at FROM {credentials} ORDER BY name",
+                $"DELETE FROM {credentials} WHERE name = $name",
+                $"INSERT INTO {grants} (prefix, token_hash, created_at, last_used_at) VALUES ($prefix, $hash, $at, NULL) ON CONFLICT(prefix) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at, last_used_at = NULL",
+                $"SELECT token_hash FROM {grants} WHERE prefix = $prefix",
+                $"UPDATE {grants} SET last_used_at = $at WHERE prefix = $prefix AND (last_used_at IS NULL OR last_used_at < $stale)",
+                $"SELECT prefix, created_at, last_used_at FROM {grants} ORDER BY prefix",
+                $"DELETE FROM {grants} WHERE prefix = $prefix"
+            );
     }
 }
