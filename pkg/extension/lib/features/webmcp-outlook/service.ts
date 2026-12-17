@@ -81,7 +81,16 @@ export function createOwaService({
 				throw new Error(OUTLOOK_ACCOUNT_CHANGED);
 		}
 
-		function request(url: string, init: RequestInit, settings = false) {
+		function request(url: string, init: RequestInit, settings = false, write = false) {
+			function checkResponse() {
+				if (!multiStep) return;
+				try {
+					check();
+				} catch (error) {
+					if (write) throw new Error("Write outcome uncertain. Check the original mailbox before retrying.");
+					throw error;
+				}
+			}
 			return limit(async () => {
 				const held = await session(path, signal);
 				check(held);
@@ -97,14 +106,15 @@ export function createOwaService({
 						headers: { ...held, ...init.headers },
 					});
 				} catch {
+					checkResponse();
 					live(signal);
 					throw new Error("Outlook did not answer.");
 				}
-				if (multiStep) check();
+				checkResponse();
 				if (REFUSED.has(response.status)) throw new Error(`Outlook refused the request (${response.status})`);
 				if (!response.ok) throw new Error(`Outlook returned an error (${response.status})`);
 				const parsed: unknown = await response.json().catch(() => undefined);
-				if (multiStep) check();
+				checkResponse();
 				return parsed;
 			});
 		}
@@ -135,7 +145,7 @@ export function createOwaService({
 					},
 					Body: body,
 				}),
-			});
+			}, false, action !== "GetItem");
 			const items = record(record(record(parsed)?.Body)?.ResponseMessages)?.Items;
 			if (!Array.isArray(items) || items.length === 0)
 				throw new Error("Outlook sent a reply this tool does not understand.");
@@ -157,7 +167,7 @@ export function createOwaService({
 					...(patches ? { "content-type": "application/json" } : {}),
 				},
 				...(patches ? { body: JSON.stringify(patches) } : { cache: "no-store" }),
-			}, true);
+			}, true, !!patches);
 			if (patches) return [];
 			if (!Array.isArray(parsed) || parsed.some((entry) => !record(entry)))
 				throw new Error("Outlook returned unrecognized signature settings.");

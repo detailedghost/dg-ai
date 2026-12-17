@@ -121,15 +121,35 @@ describe("Outlook compose through the pw bridge", () => {
 		expect(requests).toHaveLength(1);
 	});
 
+	it("warns about an uncertain write after a mailbox change", async () => {
+		const { run, headers } = setup(get(), () => {
+			headers["x-anchormailbox"] = "other";
+			return success({});
+		});
+		await expect(run("update_draft", { id, subject: "x" })).rejects.toThrow("original mailbox");
+	});
+
+	it("withholds the send key if the preview is shortened for transport", async () => {
+		const { run } = setup(get({ Body: { BodyType: "Text", Value: "x".repeat(49_999) } }));
+		const preview = await run("inspect_draft", { id, preview: true });
+		expect(preview.truncated).toBe(true);
+		expect(preview).not.toHaveProperty("changeKey");
+	});
+
 	it("gates sending on an explicit confirmation and the inspected version", async () => {
-		const { run, requests } = setup(get(), get(), get(), success({}));
-		const { changeKey } = await run("inspect_draft", { id });
+		const { run, requests } = setup(get(), get(), get(), get(), success({}));
+		const summary = await run("inspect_draft", { id });
+		expect(summary).not.toHaveProperty("body");
+		expect(summary).not.toHaveProperty("changeKey");
+		const { changeKey, subject, body } = await run("inspect_draft", { id, preview: true });
+		expect(subject).toBe(item.Subject);
+		expect(body).toBe("existing");
 		await expect(run("send_draft", { id, changeKey })).rejects.toThrow("confirm");
 		await expect(run("send_draft", { id, changeKey: "old", confirm: true })).rejects.toThrow("changed");
-		expect(requests).toHaveLength(2);
+		expect(requests).toHaveLength(3);
 		expect(await run("send_draft", { id, changeKey, confirm: true })).toEqual({ id, sent: true });
-		expect(requests[3].data.Body.MessageDisposition).toBe("SendAndSaveCopy");
-		expect(requests[3].data.Body.ItemChanges[0].ItemId.ChangeKey).toBe(changeKey);
+		expect(requests[4].data.Body.MessageDisposition).toBe("SendAndSaveCopy");
+		expect(requests[4].data.Body.ItemChanges[0].ItemId.ChangeKey).toBe(changeKey);
 	});
 });
 
@@ -225,11 +245,11 @@ describe("Outlook roaming signatures", () => {
 	});
 
 	it("decodes HTML entities exactly once for the plain representation", async () => {
-		const body = "<b>&copy; &amp;copy; &#128;</b>";
+		const body = "<table><tr><td>&copy; &amp;copy; &#128;</td><td>x</td></tr></table>";
 		const { run, requests } = setup([], { SessionSettings: { LogonEmailAddress: "fixture" } },
 			{}, [], {}, catalog("one"), [{ name: "one", secondaryKey: "htm", value: body }]);
 		await run("add_signature", { name: "one", body, format: "html" });
-		expect(requests[2].data[1].value).toBe("© &copy; €");
+		expect(requests[2].data[1].value).toBe("© &copy; € x");
 	});
 
 	it("refuses duplicates and changed lists", async () => {

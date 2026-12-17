@@ -81,7 +81,7 @@ export function signatureTools(service: OwaService, doc?: Document): WebMcpTool[
 				return locks.request("dg-outlook-signature-catalog", { ifAvailable: true }, async (lock) => {
 					if (!lock) throw new Error("A signature save is already running.");
 					account.check();
-					return add(account, name, html, args.format === "html" ? htmlToText(html, decodeHTML) : text(args.body));
+					return add(account, name, html, args.format === "html" ? htmlToText(html.replace(/<\/t[dh]\s*>/gi, " "), decodeHTML) : text(args.body));
 				});
 			},
 		},

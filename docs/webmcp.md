@@ -135,7 +135,7 @@ only agent tabs.
 | `dg_outlook_archive` | `session` | Moves messages to Archive |
 | `dg_outlook_draft` | `session` | Creates a draft with To, optional CC and BCC, subject and text or HTML body |
 | `dg_outlook_update_draft` | `session` | Replaces only supplied fields of an existing draft |
-| `dg_outlook_inspect_draft` | `area` (mail-body) | Returns recipient and attachment counts and the current change key |
+| `dg_outlook_inspect_draft` | `area` (mail-body) | Counts recipients and attachments. With `preview`, reads the subject, plain body and change key together |
 | `dg_outlook_list_signatures` | `session` | Lists saved roaming signature names |
 | `dg_outlook_add_signature` | `each` | Adds a roaming signature without setting a default |
 | `dg_outlook_apply_signature` | `session` | Appends a saved signature by name |
@@ -182,8 +182,9 @@ to the last call to append a CID image. For an original mailbox item, skip
 upload and call `dg_outlook_attach_message` with `id` and a `messageId` from
 list or search. Check the draft before retrying any interrupted operation.
 
-Use `dg_outlook_read` for content and `dg_outlook_inspect_draft` for counts
-and the current `changeKey`. Only `dg_outlook_send_draft` sends a saved draft.
+Use `dg_outlook_inspect_draft` with `"preview":true` to review the subject,
+plain body and counts together. Only a complete preview returns a `changeKey`.
+Check the draft in Outlook if the preview is truncated. Only `dg_outlook_send_draft` sends a saved draft.
 It requires `id`, `changeKey`, `"confirm":true` and browser approval each time.
 Use `dg_outlook_delete` to discard a draft to Deleted Items.
 
@@ -210,7 +211,7 @@ Teams meeting links are not supported. A date range is at most 366 days.
   headers that the page itself sends. Those headers stay in the page and never
   reach the extension background, the agent or a log.
 - List and search never show a subject or a preview. Subject and body text
-  show only through `dg_outlook_read`, behind the mail-body approval.
+  show through `dg_outlook_read` or a requested draft preview, behind the mail-body approval.
 - Sender and recipient fields hold addresses only. The extension masks them
   unless an unmask grant holds. Write tools echo only counts and ids.
 - A write tool on several ids reports each id apart. When some ids are stale,
