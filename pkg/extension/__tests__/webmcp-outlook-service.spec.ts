@@ -278,6 +278,15 @@ describe("createOwaService", () => {
 		expect(sent).toHaveLength(4);
 	});
 
+	it("pins an initially unanchored session before a compose request can queue", async () => {
+		let held: Record<string, string> = { authorization: "initial" };
+		const { service, sent } = setup({ headers: () => held });
+		const account = service.account();
+		held = HEADERS;
+		await expect(account.signatures()).rejects.toThrow(OUTLOOK_ACCOUNT_CHANGED);
+		expect(sent).toHaveLength(0);
+	});
+
 	it("passes the signal to the page fetch", async () => {
 		const { service, sent } = setup();
 		const controller = new AbortController();

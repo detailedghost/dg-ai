@@ -15,7 +15,8 @@ permissions:
 jobs:
   ratchet:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Bound the serial waits (30 compiled, 60 native including daemon, 10 bench) plus reporting.
+    timeout-minutes: 105
     steps:
       - name: Check out the pull request with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +54,8 @@ jobs:
             || echo "The compiled-dg run uploaded no budget-measurements artifact."
 
       - name: Download the native measurements from the native run for this commit
+        id: native
+        timeout-minutes: 60
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -62,21 +65,20 @@ jobs:
             echo "No native run for this commit; the native budgets have no measurements."
             exit 0
           fi
-          deadline=$((SECONDS + 600))
-          while [ "$SECONDS" -lt "$deadline" ]; do
+          while true; do
             state=$(gh run view "$run_id" --json status --jq .status)
             [ "$state" = "completed" ] && break
             sleep 20
           done
           mkdir -p native-measurements
-          gh run download "$run_id" --pattern 'native-budget-measurements-*' --dir native-measurements \
-            || echo "The native run uploaded no budget measurements."
+          gh run download "$run_id" --pattern 'native-budget-measurements-*' --dir native-measurements
           for file in native-measurements/*/*.json; do
             [ -f "$file" ] && cp "$file" budget-measurements/
           done
           exit 0
 
       - name: Download the bench measurements from the native-bench run for this commit
+        if: success() || failure()
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -101,6 +103,7 @@ jobs:
           exit 0
 
       - name: Diff module sizes between the base and head reports
+        if: success() || failure()
         run: |
           base=budget-measurements/size-report-base.json
           head=budget-measurements/size-report.json
@@ -109,8 +112,10 @@ jobs:
           fi
 
       - name: Run the budget ratchet
+        if: success() || failure()
         id: ratchet
         env:
+          NATIVE_MEASUREMENTS_OUTCOME: ${{ steps.native.outcome }}
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bun scripts/budget-ratchet.ts --measured budget-measurements --growth growth.txt --comment comment.md

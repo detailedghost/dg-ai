@@ -57,6 +57,30 @@ function measure(name: string, dg: string, extraEnv: Record<string, string> = {}
 }
 
 describe.skipIf(process.platform !== "linux")("ram-budget native daemon measurement", () => {
+	test("--runs measures independent daemon starts and retains growth in the report", () => {
+		const run = measure("runs", compiled, {}, ["--runs", "3"]);
+		expect(run.code).toBe(0);
+		const requests = readFileSync(run.requests, "utf8")
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line));
+		const ready = requests.filter((entry) => entry.status === 200);
+		expect(ready).toHaveLength(3);
+		expect(new Set(ready.map((entry) => entry.home)).size).toBe(3);
+		const result = JSON.parse(readFileSync(run.json, "utf8")).results[CASE];
+		expect(result.peak).toBeGreaterThan(0);
+		expect(result.growth).toBeNumber();
+	}, 60_000);
+
+	test("a fixed DG_HOME cannot silently share daemon state between samples", () => {
+		const fixed = { DG_HOME: join(dir, "fixed") };
+		const repeated = measure("fixed-repeat", compiled, fixed, ["--runs", "2"]);
+		expect(repeated.code).toBe(2);
+		expect(repeated.stderr).toContain("DG_HOME");
+		expect(existsSync(repeated.requests)).toBe(false);
+		expect(measure("fixed-once", compiled, fixed, ["--runs", "1"]).code).toBe(0);
+	}, 60_000);
+
 	test("--layout copies dg-core and libe_sqlite3 beside dg and nothing else", () => {
 		const run = measure("layout", join(layout, "dg"), {}, ["--layout", layout]);
 

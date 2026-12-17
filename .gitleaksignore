@@ -42,3 +42,4 @@ dbb84ff22e2ecbaa59bcfd7bd38ed610119f33e7:native/tests/Dg.Daemon.Tests/Credential
 dbb84ff22e2ecbaa59bcfd7bd38ed610119f33e7:native/tests/Dg.Daemon.Tests/Credentials/CredentialsFrameTests.cs:generic-api-key:15
 e00d3085b2d5df0c7e1f406822053b5e23c2f539:pkg/common/fixtures/daemon/assets/stored-asset.json:generic-api-key:2
 58a2e32172d31d2aac56df4c2e845ae9063a90fb:pkg/common/fixtures/dgdb/cred.json:generic-api-key:48
+96eed6199d4234e09981009494a3f33ce29fd567:pkg/common/fixtures/dgdb/cred.json:generic-api-key:48

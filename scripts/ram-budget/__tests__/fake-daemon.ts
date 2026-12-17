@@ -24,7 +24,7 @@ Bun.serve({
 		const loopback = host === `127.0.0.1:${port}` || host === `localhost:${port}`;
 		const ready = Date.now() - bornAt >= readyDelayMs;
 		const status = !loopback ? 204 : ready ? 200 : 503;
-		if (requests) appendFileSync(requests, `${JSON.stringify({ host, status })}\n`);
+		if (requests) appendFileSync(requests, `${JSON.stringify({ host, status, home: process.env.DG_HOME })}\n`);
 		if (status === 204) return new Response(null, { status });
 		if (status === 503) return new Response("starting", { status });
 		return Response.json({ daemon: "dg-daemon", protocolVersion: 1, instanceId: "i", daemonId: "d" });

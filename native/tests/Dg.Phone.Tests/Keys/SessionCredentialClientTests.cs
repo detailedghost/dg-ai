@@ -12,7 +12,8 @@ public sealed class SessionCredentialClientTests : IAsyncLifetime
 
     private static readonly GrantStoreOptions Fast = new(
         TimeSpan.FromMilliseconds(1500),
-        TimeSpan.FromMilliseconds(600),
+        // These tests assert the reply protocol. Give the loopback peer the normal request window.
+        GrantStoreOptions.Default.Request,
         TimeSpan.FromMilliseconds(800)
     )
     {

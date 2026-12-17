@@ -51,7 +51,7 @@ function setup(replies: Record<string, unknown> = {}) {
 const ids = (count: number) => Array.from({ length: count }, (_, index) => `AAMkFixture${index}=`);
 
 describe("the Outlook tools", () => {
-	it("are the ten classified mail tools, each with a dg_ name, a description and an object schema", () => {
+	it("are the classified mail tools, each with a dg_ name, a description and an object schema", () => {
 		const { tools } = setup();
 		expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(WEBMCP_TOOL_CLASSES).filter((name) => !name.startsWith("dg_outlook_calendar_")).sort());
 		for (const tool of tools) {
@@ -70,7 +70,7 @@ describe("the Outlook tools", () => {
 		["dg_outlook_move", ["ids", "folder"], ["ids", "folder"]],
 		["dg_outlook_archive", ["ids"], ["ids"]],
 		["dg_outlook_delete", ["ids"], ["ids"]],
-		["dg_outlook_draft", ["to", "subject", "body"], ["to", "subject", "body"]],
+		["dg_outlook_draft", ["to", "subject", "body"], ["to", "cc", "bcc", "subject", "body", "format"]],
 		["dg_outlook_reply", ["id", "body"], ["id", "body", "replyAll"]],
 	])("gives %s the required fields %p and the fields %p", (name, required, fields) => {
 		const schema = setup().tools.find((tool) => tool.name === name)?.inputSchema as {

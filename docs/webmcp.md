@@ -133,9 +133,65 @@ only agent tabs.
 | `dg_outlook_flag` | `session` | Flags or unflags messages |
 | `dg_outlook_move` | `session` | Moves messages to a folder by its distinguished id or exact name |
 | `dg_outlook_archive` | `session` | Moves messages to Archive |
-| `dg_outlook_draft` | `session` | Saves a plain-text draft; nothing is sent |
+| `dg_outlook_draft` | `session` | Creates a draft with To, optional CC and BCC, subject and text or HTML body |
+| `dg_outlook_update_draft` | `session` | Replaces only supplied fields of an existing draft |
+| `dg_outlook_inspect_draft` | `area` (mail-body) | Counts recipients and attachments. With `preview`, reads the subject, plain body and change key together |
+| `dg_outlook_list_signatures` | `session` | Lists saved roaming signature names |
+| `dg_outlook_add_signature` | `each` | Adds a roaming signature without setting a default |
+| `dg_outlook_apply_signature` | `session` | Appends a saved signature by name |
+| `dg_outlook_prepare_upload` | `session` | Returns a temporary file input selector for one draft |
+| `dg_outlook_attach_file` | `session` | Attaches the staged file or appends it as an inline image |
+| `dg_outlook_attach_message` | `each` | Attaches an original Outlook message from the same mailbox |
+| `dg_outlook_send_draft` | `each` | Sends the inspected version with explicit confirmation |
 | `dg_outlook_delete` | `each` | Moves messages to Deleted Items, never a permanent delete |
 | `dg_outlook_reply` | `each` | Sends a plain-text reply or reply to all |
+
+### Working with a saved draft
+
+Use `dg pw --ext tools` on the Outlook tab for the argument schemas. Keep the
+draft closed in other editors. Create it with `dg_outlook_draft` and use the
+returned `id` for subsequent calls. Supply `to`, `subject` and `body` on
+creation. The limit across `to`, `cc` and `bcc` is 50 addresses. Use an empty
+array to clear a group on update. A body defaults to text. Use
+`"format":"html"` for a trusted HTML fragment. Replacing a body also replaces
+inline markup and signatures, so do that before appending either.
+
+For signatures, call `dg_outlook_list_signatures` with `{}`. Add a new one with
+`name`, `body` and optional `format`. Apply one with `id` and the exact `name`.
+These calls require authenticated Outlook Cloud Settings for the active
+mailbox. A managed signature inserted by the compose UI can differ from the
+saved list. Creating a draft through the service does not run that UI.
+Applying a signature keeps any existing content. Avoid concurrent changes to
+signature settings because Outlook saves the content and list separately.
+A Web Lock coordinates saves by these tools on the same origin. Outlook's own
+settings UI and other clients can still overwrite the list between requests.
+
+To attach a file, run these commands in the same tab. Substitute the draft
+id and the selector returned by the first call.
+
+```sh
+dg pw --ext call dg_outlook_prepare_upload '{"id":"DRAFT_ID"}'
+dg pw --ext upload '#RETURNED_SELECTOR' example.eml
+dg pw --ext call dg_outlook_attach_file '{"id":"DRAFT_ID","selector":"#RETURNED_SELECTOR"}'
+```
+
+Each input expires after two minutes or one use. A new preparation replaces
+it. The usual upload path checks and 25 MiB limit apply. File data stays out of
+the 16 KiB call arguments. For PNG, JPEG, GIF, BMP or WebP, add `"inline":true`
+to the last call to append a CID image. For an original mailbox item, skip
+upload and call `dg_outlook_attach_message` with `id` and a `messageId` from
+list or search. Check the draft before retrying any interrupted operation.
+
+Use `dg_outlook_inspect_draft` with `"preview":true` to review the subject,
+plain body and counts together. Only a complete preview returns a `changeKey`.
+Check the draft in Outlook if the preview is truncated. Only `dg_outlook_send_draft` sends a saved draft.
+It requires `id`, `changeKey`, `"confirm":true` and browser approval each time.
+Use `dg_outlook_delete` to discard a draft to Deleted Items.
+
+The compose contracts have been checked against the web client and synthetic
+fixtures. Live tenant behavior remains unverified.
+
+### Outlook calendar
 
 The Outlook calendar built-in adds these tools:
 
@@ -155,7 +211,7 @@ Teams meeting links are not supported. A date range is at most 366 days.
   headers that the page itself sends. Those headers stay in the page and never
   reach the extension background, the agent or a log.
 - List and search never show a subject or a preview. Subject and body text
-  show only through `dg_outlook_read`, behind the mail-body approval.
+  show through `dg_outlook_read` or a requested draft preview, behind the mail-body approval.
 - Sender and recipient fields hold addresses only. The extension masks them
   unless an unmask grant holds. Write tools echo only counts and ids.
 - A write tool on several ids reports each id apart. When some ids are stale,

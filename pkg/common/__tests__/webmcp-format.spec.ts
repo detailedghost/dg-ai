@@ -33,6 +33,15 @@ describe("approvalClassOf", () => {
 		["dg_outlook_move", "session"],
 		["dg_outlook_archive", "session"],
 		["dg_outlook_draft", "session"],
+		["dg_outlook_update_draft", "session"],
+		["dg_outlook_inspect_draft", "area"],
+		["dg_outlook_list_signatures", "session"],
+		["dg_outlook_add_signature", "each"],
+		["dg_outlook_apply_signature", "session"],
+		["dg_outlook_prepare_upload", "session"],
+		["dg_outlook_attach_file", "session"],
+		["dg_outlook_attach_message", "each"],
+		["dg_outlook_send_draft", "each"],
 		["dg_outlook_delete", "each"],
 		["dg_outlook_reply", "each"],
 		["dg_outlook_calendar_list", "area"],
@@ -51,8 +60,8 @@ describe("approvalClassOf", () => {
 		expect(approvalClassOf(name)).toBe(expected);
 	});
 
-	it("classifies exactly the seventeen Outlook tools", () => {
-		expect(Object.keys(WEBMCP_TOOL_CLASSES)).toHaveLength(17);
+	it("classifies exactly the Outlook tools", () => {
+		expect(Object.keys(WEBMCP_TOOL_CLASSES)).toHaveLength(26);
 		expect(Object.keys(WEBMCP_TOOL_CLASSES).every(isDgToolName)).toBe(true);
 	});
 });
@@ -62,6 +71,7 @@ describe("approvalAreaOf", () => {
 		["dg_outlook_list", "mail"],
 		["dg_outlook_search", "mail"],
 		["dg_outlook_read", "mail-body"],
+		["dg_outlook_inspect_draft", "mail-body"],
 		["dg_outlook_calendar_list", "calendar"],
 		["dg_outlook_calendar_search", "calendar"],
 		["dg_outlook_calendar_read", "calendar-body"],

@@ -36,8 +36,8 @@ const names = async () => (await installModelContextShim(doc).getTools()).map((t
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("registerOutlookTools", () => {
-	it("registers the ten tools when the page lists no tool", async () => {
-		expect(await registerOutlookTools(doc, tools)).toBe(10);
+	it("registers the mail tools when the page lists no tool", async () => {
+		expect(await registerOutlookTools(doc, tools)).toBe(mailNames.length);
 		expect((await names()).sort()).toEqual([...mailNames].sort());
 	});
 
@@ -49,7 +49,7 @@ describe("registerOutlookTools", () => {
 
 	it("skips a dg_ tool that is already registered", async () => {
 		installModelContextShim(doc).registerTool(fakeTool("dg_outlook_list"));
-		expect(await registerOutlookTools(doc, tools)).toBe(9);
+		expect(await registerOutlookTools(doc, tools)).toBe(mailNames.length - 1);
 	});
 });
 
@@ -88,7 +88,7 @@ describe("startOutlookPlugin", () => {
 		expect(host.fetch).toBe(tapped);
 		expect(host.XMLHttpRequest.prototype.send).toBe(xhrSend);
 		await settle();
-		expect(await names()).toHaveLength(10);
+		expect(await names()).toHaveLength(mailNames.length);
 	});
 
 	it("registers the seven calendar tools alone and calls OWA through the page headers", async () => {
@@ -111,7 +111,7 @@ describe("startOutlookPlugin", () => {
 		expect(url).toBe("https://outlook.live.com/owa/service.svc?action=DeleteItem&app=Mail");
 	});
 
-	it("registers all seventeen tools when both plugins start, tapping the page once", async () => {
+	it("registers all tools when both plugins start, tapping the page once", async () => {
 		const host = window as unknown as Parameters<typeof startOutlookPlugin>[0];
 		Object.defineProperty(host, "fetch", { configurable: true, writable: true, value: mock(async () => Response.json(OK)) });
 		startOutlookPlugin(host);
@@ -119,7 +119,7 @@ describe("startOutlookPlugin", () => {
 		startOutlookCalendarPlugin(host);
 		expect(host.fetch).toBe(tapped);
 		await settle();
-		expect(await names()).toHaveLength(17);
+		expect(await names()).toHaveLength(mailNames.length + calendarNames.length);
 	});
 
 	it("keeps the mail tools off when only the calendar plugin runs", async () => {

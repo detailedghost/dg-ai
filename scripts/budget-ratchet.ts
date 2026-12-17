@@ -294,6 +294,8 @@ if (import.meta.main && process.argv.includes("--lower")) {
 		prBody: process.env.PR_BODY ?? "",
 		readBase: baseRef ? readBaseFrom(root, baseRef) : () => null,
 	});
+	if (process.env.NATIVE_MEASUREMENTS_OUTCOME === "failure")
+		result.failures.push("Could not collect native measurements. Check the native download step.");
 	const growth =
 		growthPath && existsSync(growthPath) ? readFileSync(growthPath, "utf8") : "";
 	const comment = renderComment(result, growth);

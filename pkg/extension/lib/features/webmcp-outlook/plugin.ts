@@ -44,7 +44,7 @@ function startPlugin(host: Window & typeof globalThis, key: symbol, build: (serv
 
 /** Installs the header observer at once and registers the Outlook mail tools after the page loads. */
 export function startOutlookPlugin(host: Window & typeof globalThis): void {
-	startPlugin(host, MAIL_KEY, createOutlookTools);
+	startPlugin(host, MAIL_KEY, (service) => createOutlookTools(service, host.document));
 }
 
 /** Registers the Outlook calendar tools after the page loads, on the same observer as the mail plugin. */
