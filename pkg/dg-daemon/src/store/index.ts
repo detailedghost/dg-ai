@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { CredentialSeams } from "./credentials-store";
 import { openDaemonDatabase } from "@dg/common/daemon-db";
 import { createHmac, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -103,6 +104,7 @@ const FEED_INSERT_CHUNK = 250;
 export type StoreSeams = {
 	env?: Record<string, string | undefined>;
 	keychain?: KeychainBackend;
+	credentials?: CredentialSeams;
 };
 
 export type MessageRole = "user" | "agent";

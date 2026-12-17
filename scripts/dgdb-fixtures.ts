@@ -1,13 +1,17 @@
+import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveDgPaths } from "../pkg/common/src/node/dg-paths";
+import { liveSeams, makeLiveHome } from "../pkg/dg-daemon/__tests__/dgdb/cred-home";
+import { CredentialStore } from "../pkg/dg-daemon/src/store/credentials-store";
 import { createEmitter } from "../native/tests/fixture-support";
 import { keychainAccountFor } from "../pkg/dg-daemon/src/crypto/keychain-backends";
 import type { KeychainBackend } from "../pkg/dg-daemon/src/crypto/key-resolution";
 import { AGE_TIMEOUT_MS, decryptBytes, spawnAge, type AgeResult, type AgeRunner } from "../pkg/dg-daemon/src/dgdb/age";
 import { DgDbForwardOnlyError, getMeta, openDgDb, putMeta } from "../pkg/dg-daemon/src/dgdb/db";
-import { ensureDek, rewrapDek } from "../pkg/dg-daemon/src/dgdb/dek";
-import { createIdentityStore, IDENTITY_FILE, KEYCHAIN_MARK, readIdentityFile, type IdentityStore } from "../pkg/dg-daemon/src/dgdb/identity";
+import { ensureDek, readDek, rewrapDek } from "../pkg/dg-daemon/src/dgdb/dek";
+import { createIdentityStore, IDENTITY_ENV, IDENTITY_FILE, KEYCHAIN_MARK, readIdentityFile, type IdentityStore } from "../pkg/dg-daemon/src/dgdb/identity";
 
 export const DGDB_FIXTURE_DIR = join(import.meta.dir, "..", "pkg", "common", "fixtures", "dgdb");
 
@@ -119,7 +123,13 @@ async function dekTexts(root: string): Promise<Record<string, unknown>> {
 		const long = await messageOf(() => ensureDek(db, returning(33), paths, fixedStore("unused")));
 		if (short !== long) throw new Error("the wrong-length text differs by direction");
 		const none = await messageOf(() => ensureDek(db, returning(32), paths, fixedStore(undefined)));
-		return { wrongLength: short, noIdentity: none };
+		const empty = openDgDb(join(root, "dek-empty", "dg.db"), () => 0);
+		try {
+			const noWrappedKey = await messageOf(() => readDek(empty, returning(32), fixedStore("unused")));
+			return { wrongLength: short, noIdentity: none, noWrappedKey };
+		} finally {
+			empty.close();
+		}
 	} finally {
 		db.close();
 	}
@@ -144,13 +154,85 @@ async function identityTexts(root: string): Promise<Record<string, unknown>> {
 	const keychainNotPostQuantum = await messageOf(() => read(keychain(async () => ({ status: "found", keyBase64: garbage }))));
 	writeFileSync(join(stateDir, KEYCHAIN_MARK), "marked\n");
 	const keychainUnreachable = await messageOf(() => read(keychain(async () => ({ status: "unreachable" }))));
+	const missing = join(stateDir, "gone.agekey");
+	const envMissing = place(await messageOf(() => createIdentityStore({ stateDir }, { env: { [IDENTITY_ENV]: missing }, keychain: null }).read()), missing);
+	const folder = join(root, "folder");
+	mkdirSync(folder);
+	const notRegular = place(await messageOf(() => readIdentityFile(folder, "linux")), folder);
+	if (process.getuid?.() === 0) throw new Error("the cannot-read text needs a non-root user to make an unreadable file");
+	const cannotRead = await refusal("filler\n", 0o000);
 	return {
+		envMissing,
+		notRegular,
+		cannotRead,
 		mode: { digits: "644", text: mode },
 		plugin,
 		notPostQuantum,
 		keychainNotPostQuantum,
 		keychainUnreachable,
 	};
+}
+
+const CRED_DEK = Uint8Array.from({ length: 32 }, (_, index) => 255 - index);
+const CRED_NOW = "2026-01-02T03:04:05.000Z";
+const CRED_GRANT_TOKEN = "fixture-grant-token-0001";
+const CRED_SETS = [
+	{ name: "Consumer/Example", value: "fixture-credential-value", meta: { provider: "example", scopes: ["read"] } },
+	{ name: "second-name", value: "fixture-valüe-with-non-ascii", meta: {} },
+];
+
+type CredRow = Record<string, unknown>;
+
+function hexRow(row: CredRow): CredRow {
+	return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array ? Buffer.from(value).toString("hex") : value]));
+}
+
+export async function credFixture(): Promise<string> {
+	const root = mkdtempSync(join(tmpdir(), "dgdb-cred-fixtures-"));
+	try {
+		const paths = resolveDgPaths({ env: { DG_HOME: root } });
+		makeLiveHome(paths);
+		let counter = 0;
+		const ivs: string[] = [];
+		const randomIv = (): Buffer => {
+			counter += 1;
+			const iv = Buffer.alloc(12, counter);
+			ivs.push(iv.toString("hex"));
+			return iv;
+		};
+		const seams = liveSeams(CRED_DEK, { randomIv, now: () => new Date(CRED_NOW), mintToken: () => CRED_GRANT_TOKEN });
+		const raw = new Database(join(paths.stateDir, "dg.db"));
+		try {
+			const rows = (table: string): CredRow[] => (raw.query(`SELECT * FROM ${table} ORDER BY 1`).all() as CredRow[]).map(hexRow);
+			const sets = [];
+			for (const [index, input] of CRED_SETS.entries()) {
+				const writer = await CredentialStore.open(paths, { keyId: "unused", keySource: "file" }, seams);
+				writer.setCredential(input.name, input.value, input.meta);
+				writer.close();
+				const row = rows("cred_credentials").find((candidate) => candidate.name === input.name.toLowerCase());
+				sets.push({ ...input, ivHex: ivs[index], aad: JSON.stringify({ d: "credentials.value", s: "cred_credentials", r: input.name.toLowerCase(), v: 1 }), row });
+			}
+			const grantStore = await CredentialStore.open(paths, { keyId: "unused", keySource: "file" }, seams);
+			grantStore.createCredentialGrant("fixture-service");
+			grantStore.deleteCredential(CRED_SETS[1].name);
+			grantStore.close();
+			return `${JSON.stringify(
+				{
+					testOnlyDekHex: Buffer.from(CRED_DEK).toString("hex"),
+					now: CRED_NOW,
+					sets,
+					grant: { prefix: "fixture-service", token: CRED_GRANT_TOKEN, row: rows("cred_grants")[0] },
+					afterDelete: { deleted: CRED_SETS[1].name, remaining: rows("cred_credentials").map((row) => row.name) },
+				},
+				null,
+				"\t",
+			)}\n`;
+		} finally {
+			raw.close();
+		}
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 }
 
 const ACCOUNT_SAMPLES = [
@@ -210,6 +292,7 @@ if (import.meta.main) {
 	const emitter = createEmitter(dir, check, (name) => name.endsWith(".json"));
 	emitter.emit("core.json", coreFixture());
 	emitter.emit("identity.json", await identityFixture());
+	emitter.emit("cred.json", await credFixture());
 	emitter.finish("run bun scripts/dgdb-fixtures.ts");
 	if (check) console.log("dgdb fixtures up to date");
 }

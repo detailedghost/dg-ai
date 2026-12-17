@@ -10,10 +10,12 @@ on:
       - scripts/daemon-*.ts
       - scripts/native-daemon-*.ts
       - scripts/pin-age.ts
+      - scripts/dgdb-*.ts
       - scripts/ram-budget.ts
       - scripts/ram-budget/**
       - pkg/common/fixtures/phone/**
       - pkg/common/fixtures/daemon/**
+      - pkg/common/fixtures/dgdb/**
       - pkg/common/src/**
       - pkg/common/__tests__/**
       - pkg/common/data/**

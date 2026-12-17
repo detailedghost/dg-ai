@@ -293,30 +293,30 @@ Repair the stat path of `dg backup` (a defect of slice 3). The stat ledger is un
 Add the `cred_` domain to dg.db and a second backend to the Bun `CredentialStore`. The home state picks the backend: `core_meta.cred_live = 1` means dg.db, and every other state means `credentials.db` as today. This slice also writes the golden rows that C# replays in slice 9.
 
 #### Engineering
-- [ ] `pkg/common/data/dg-db-cred-v1.sql` creates `cred_credentials` and `cred_grants` with the columns and CHECK constraints of `credentials` and `credential_grants` in `credentials.db` v1; there is no `crypto_meta` table
-- [ ] `dgdb/domains/cred.ts`: domain `cred`, one step at version 1, its SQL constant held equal to the `.sql` file by a spec
-- [ ] `dgdb/domains/cred.ts`: `credLive(db)` is true only when `core_meta.cred_live` is the integer 1
-- [ ] `dek.ts`: `readDek(db, run, store)` unwraps a stored DEK and throws when none is stored; it never creates one
-- [ ] `CredentialStore.open` keeps its signature; it uses the dg.db backend when `credLive` is true and the `credentials.db` backend in every other case
-- [ ] The dg.db backend seals values with the DEK and the AAD `{d: "credentials.value", s: "cred_credentials", r: <canonical name>, v: 1}`
-- [ ] The dg.db backend never opens `credentials.db` and never reads `daemon/key` or the `chat-store-kek` keychain entry
-- [ ] Each write is one short `BEGIN IMMEDIATE`; no age child runs inside a transaction
-- [ ] On a live home a failed DEK read makes `CredentialStore.open` throw a `DgCliError` with exit code 1 and the text `cannot open the dg.db data key: <reason>`; the daemon prints it as `dg daemon: cannot open the dg.db data key: <reason>`
-- [ ] `scripts/dgdb-fixtures.ts` adds `cred.json`: a fixed test DEK (hex, marked test-only), injected nonces, the AAD bytes and the expected rows of `set`, `grant` and `delete`
+- [x] `pkg/common/data/dg-db-cred-v1.sql` creates `cred_credentials` and `cred_grants` with the columns and CHECK constraints of `credentials` and `credential_grants` in `credentials.db` v1; there is no `crypto_meta` table
+- [x] `dgdb/domains/cred.ts`: domain `cred`, one step at version 1, its SQL constant held equal to the `.sql` file by a spec
+- [x] `dgdb/domains/cred.ts`: `credLive(db)` is true only when `core_meta.cred_live` is the integer 1
+- [x] `dek.ts`: `readDek(db, run, store)` unwraps a stored DEK and throws when none is stored; it never creates one
+- [x] `CredentialStore.open` keeps its signature; it uses the dg.db backend when `credLive` is true and the `credentials.db` backend in every other case
+- [x] The dg.db backend seals values with the DEK and the AAD `{d: "credentials.value", s: "cred_credentials", r: <canonical name>, v: 1}`
+- [x] The dg.db backend never opens `credentials.db` and never reads `daemon/key` or the `chat-store-kek` keychain entry
+- [x] Each write is one short `BEGIN IMMEDIATE`; no age child runs inside a transaction
+- [x] On a live home a failed DEK read makes `CredentialStore.open` throw a `DgCliError` with exit code 1 and the text `cannot open the dg.db data key: <reason>`; the daemon prints it as `dg daemon: cannot open the dg.db data key: <reason>`
+- [x] `scripts/dgdb-fixtures.ts` adds `cred.json`: a fixed test DEK (hex, marked test-only), injected nonces, the AAD bytes and the expected rows of `set`, `grant` and `delete`
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Input: `set(name, value, meta)` on a live home. Output: one `cred_credentials` row whose bytes equal `cred.json` for the fixed DEK and nonce
-- [ ] `get`, `list`, `delete`, grant create, rotate, verify, list and delete give the same results on both backends (`credentials-store.spec.ts` runs each case for both)
-- [ ] A ciphertext moved to another row fails with `Unsupported state or unable to authenticate data`
-- [ ] A home with no `cred_live` never creates dg.db from the credential path
-- [ ] A live home with no reachable identity fails `open` with `cannot open the dg.db data key: <the IdentityError or AgeError text>` and reads no row of `credentials.db`
+- [x] Input: `set(name, value, meta)` on a live home. Output: one `cred_credentials` row whose bytes equal `cred.json` for the fixed DEK and nonce
+- [x] `get`, `list`, `delete`, grant create, rotate, verify, list and delete give the same results on both backends (`credentials-store.spec.ts` runs each case for both)
+- [x] A ciphertext moved to another row fails with `Unsupported state or unable to authenticate data`
+- [x] A home with no `cred_live` never creates dg.db from the credential path
+- [x] A live home with no reachable identity fails `open` with `cannot open the dg.db data key: <the IdentityError or AgeError text>` and reads no row of `credentials.db`
 ##### Edge cases
-- [ ] `cred_live` stored as the text `"1"` is not live
-- [ ] A `cred` domain at version 2 throws `DgDbForwardOnlyError`
+- [x] `cred_live` stored as the text `"1"` is not live
+- [x] A `cred` domain at version 2 throws `DgDbForwardOnlyError`
 
 #### Acceptance Criteria
-- [ ] Given a live home, when the Bun daemon serves, then `dg credentials set`, `get` and a grant read work and `credentials.db` does not change
+- [x] Given a live home, when the Bun daemon serves, then `dg credentials set`, `get` and a grant read work and `credentials.db` does not change
 
 ### Slice 9 — cred-tables-native
 
@@ -483,6 +483,8 @@ Open questions (the numbers are those of the re-plan report of 2026-12-16):
 **Slice 5 (age-ci-pin).** `scripts/pin-age.ts` pins age 1.4.0 for `linux-x64`: asset `age-v1.4.0-linux-amd64.tar.gz`, SHA-256 `63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd`. The value is the one the GitHub release reports as the asset digest, and a local download hashed to the same value. `--check` re-downloads and compares through `pinDiff`, now exported from `pin-wormhole.ts`. `--install <dir>` checks the SHA-256 before it unpacks, then places only `age` and `age-keygen` (mode 0755); a changed byte exits 1 and creates no folder. New `age-pin.yml` runs `--check` on a change to the script or the workflow. `native.yml` (linux-x64 leg) and `dg-daemon-blt.yml` install it and set `DG_AGE_DIR` and `DG_REQUIRE_AGE=1`. `real-age.spec.ts` now runs, and so fails with the `age 1.4.0 or later` line, when `DG_REQUIRE_AGE=1` and age is missing; unset, it skips as before. Only linux-x64 is pinned because no other CI leg runs age yet; PR B adds the rest. `actionlint` was not installed, so the three workflows were checked as YAML only; CI proof comes with the PR.
 
 **Slice 6 (native-age-unwrap).** `native/src/Dg.Daemon/DgDb/` now has the read side of the age key. `AgeRunner : IAgeRunner` resolves `age` from an absolute `DG_AGE_DIR` (regular file) or `ExecutableLookup.Which` on PATH, runs it through `ProcessLauncher.Capture` (30 s, or a positive finite `DG_AGE_TIMEOUT_MS`, clamped to the timer range; stdout capped at 4 KiB, stderr at 8 KiB) with the seam environment as the whole child environment, and never reads the process environment. `AgeIdentityReader(stateDir, KeychainSeams)` reads the `DG_AGE_IDENTITY` file, then the keychain (`KeychainAccounts.For` plus `:age-identity` through `GuardedBackend`; `DpapiBackend` at `<state>/identity.dpapi` on Windows), then `<state>/identity.agekey`; the backend is built only when `DG_AGE_IDENTITY` is unset, the file is read through `RegularFileRead` (non-blocking open, mode from the open handle, 64 KiB limit), so a FIFO or folder is refused and never blocks, and `Require()` gives the TypeScript no-identity text. `PqIdentity` is the hand scanner (a spec compares it with the regex over several hundred mutated lines). `DekUnwrap.Unwrap(DgDb | bytes, Secret)` writes the wrapped key to a 0600 file in a fresh 0700 folder under the temp root, runs `age -d -i - <file>` with the identity and `\n` on stdin, removes the folder in a `finally`, and returns an `UnwrappedDek` (32 bytes exactly, `KeyId` as `dekId`, `Dispose` clears it); the capture snapshot is zeroed with `CryptographicOperations.ZeroMemory`, and the identity is redacted from a stderr line that echoes it. The `MemoryStream` and the 8 KiB chunk inside `CaptureBuffer` are in `Dg.Core` and are not cleared. `scripts/dgdb-fixtures.ts` writes `identity.json` (every error text comes from making the real TypeScript function throw; account names; key ids from the real `dekId`; no identity-shaped text), and `scripts/dgdb-parity-home.ts <dir>` makes a home with real age, a 0600 identity file and `ensureDek`. Real age through `Dg.Parity.Tests/Daemon/DgDbRealAgeTests.cs` (with a module initializer for the setsid word) fails, not skips, when `DG_REQUIRE_AGE=1` and age 1.4.0 is missing. One edit outside the slice list: `ProcessLauncher.FeedStdin` rethrew `Pipe is broken` from `Close()` when a child exited without reading its stdin (real age does that for a wrapped key that is not an age file), so `Capture` threw instead of returning stderr; it now ignores that `IOException`, with a regression test in `Dg.Core.Tests`. The native publish of `Dg.Cli` (`TreatWarningsAsErrors`, trim, AOT and single-file analyzers) has zero warnings, the new code is not linked into the binary (14,887,712 bytes, budget 15,300,000), and `daemon idle` (23.9 MB) and `daemon with 15 jobs` (26.8 MB) stay under 30 MB with no budget file changed. Nothing calls the new code in serve yet.
+
+**Slice 8 (cred-tables-bun).** `dg-db-cred-v1.sql` and `dgdb/domains/cred.ts` add the `cred` domain (`cred_credentials`, `cred_grants`, no `crypto_meta`); `credLive(db)` is true only for the integer 1, and `credLiveAt(path)` reads the flag through a read-only open, so no file, an empty file or a file without `core_meta` is not live and nothing is created. `readDek(db, run, store)` unwraps and never makes a key; `ensureDek` shares its unwrap. `CredentialStore.open` keeps its signature: live home means the dg.db backend (migrate the `cred` domain, `readDek`, AAD `{d: "credentials.value", s: "cred_credentials", r: <name>, v: 1}`, never `credentials.db`, `daemon/key` or the `chat-store-kek` entry), every other state means `credentials.db` as before. A failed key read throws `DgCliError` (exit 1) `cannot open the dg.db data key: <reason>`. Every write now runs in one `BEGIN IMMEDIATE` on both backends. A new `StoreSeams.credentials` (age runner, identity store, IV, clock, token) feeds the specs and the fixture only. Parity items from the slice 6 report: `readIdentityFile` now opens without blocking, refuses a non-regular file, treats a file over 64 KiB as not post-quantum (same as C#), and says `cannot be read` for an open or read failure; a missing `DG_AGE_IDENTITY` file reads `age identity <path> was not found`; `readDek` says `dg.db holds no wrapped data key; run the install step first`. `identity.json` holds the four texts and `cred.json` holds the test-only key, nonces, AAD, and the expected rows of `set`, `grant` and `delete`; `credentials-store-backends.spec.ts` runs the shared cases on both backends and replays `cred.json`. `native.yml` now also triggers on `scripts/dgdb-*.ts` and `pkg/common/fixtures/dgdb/**`.
 
 ## Agent Notes
 - (re-plan, 2026-12-16) Slices 1 to 3 merged in PR #312 as the squash commit fd8fec8c. That commit has no `slice-N:` subject, so `dg spec ready` reports slices 4 and 7 as blocked by slices 1 to 3. Treat slices 1 to 3 as committed.

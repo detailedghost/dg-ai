@@ -128,15 +128,26 @@ async function rewrapExistingDek(run: AgeRunner, paths: Pick<DgPaths, "configDir
 	}
 }
 
+async function unwrapDek(run: AgeRunner, wrapped: Uint8Array, identity: string): Promise<Buffer> {
+	const dek = Buffer.from(await decryptBytes(run, wrapped, identity));
+	if (dek.length !== DEK_BYTES) throw new AgeError("the wrapped data key has the wrong length");
+	return dek;
+}
+
+/** Unwraps the stored data key and never makes one; the read side that the credential store uses. */
+export async function readDek(db: Database, run: AgeRunner, store: IdentityStore): Promise<Buffer> {
+	const have = await store.read();
+	if (!have) throw new AgeError("no age identity; run the install step first");
+	const stored = getMeta(db, "dek_wrapped");
+	if (!(stored instanceof Uint8Array)) throw new AgeError("dg.db holds no wrapped data key; run the install step first");
+	return unwrapDek(run, stored, have.identity);
+}
+
 /** The data key for field encryption: random 32 bytes, wrapped to every recipient, kept in core_meta, unwrapped in memory. */
 export async function ensureDek(db: Database, run: AgeRunner, paths: Pick<DgPaths, "configDir">, store: IdentityStore): Promise<Buffer> {
 	const have = await store.read();
 	if (!have) throw new AgeError("no age identity; run the install step first");
-	const open = async (wrapped: Uint8Array): Promise<Buffer> => {
-		const dek = Buffer.from(await decryptBytes(run, wrapped, have.identity));
-		if (dek.length !== DEK_BYTES) throw new AgeError("the wrapped data key has the wrong length");
-		return dek;
-	};
+	const open = (wrapped: Uint8Array): Promise<Buffer> => unwrapDek(run, wrapped, have.identity);
 	const stored = getMeta(db, "dek_wrapped");
 	if (stored instanceof Uint8Array) return open(stored);
 	const dek = randomBytes(DEK_BYTES);

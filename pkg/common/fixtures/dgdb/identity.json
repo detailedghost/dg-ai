@@ -19,9 +19,13 @@
 			"text": "age decrypt failed: first line"
 		},
 		"wrongLength": "the wrapped data key has the wrong length",
-		"noIdentity": "no age identity; run the install step first"
+		"noIdentity": "no age identity; run the install step first",
+		"noWrappedKey": "dg.db holds no wrapped data key; run the install step first"
 	},
 	"identity": {
+		"envMissing": "age identity {file} was not found",
+		"notRegular": "age identity {file} is not a regular file; refusing to read it",
+		"cannotRead": "age identity {file} cannot be read",
 		"mode": {
 			"digits": "644",
 			"text": "age identity {file} has mode 644, expected 600; refusing to read it"
