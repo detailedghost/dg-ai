@@ -121,17 +121,26 @@ the folder name, for example `claude · psych-now-core`. The agent sees and acts
 only on tabs in its own group. To give an agent one of your tabs, use the
 extension popup.
 
-The group outlives the session. `dg agent close` leaves the group and its tabs
-open. The next `dg agent start` in the same folder with the same agent name
-(`-a`) takes the group back, so `pw --ext tabs` lists the old tabs. After a
-browser restart the group is found again by its title. A second session that
-runs at the same time with the same folder and agent name gets its own group,
-titled with ` · 2`, and that group is not kept after it closes.
+The group ends with the session. When a session ends (`dg agent close`, a
+disconnect, or a daemon switch), the extension closes the tabs the agent opened
+and drops the sites kept for the group. The same holds for a second group
+(titled with ` · 2`) and for a session with no group key. The extension closes
+only the tabs the agent opened. Any other tab in the group stays open and leaves
+the group: a tab you handed over from the popup, a tab you dragged in, or a new
+tab you made in the group.
 
-Four ways remove a kept group:
+A group also closes by itself after 60 minutes with no agent activity and no
+activity from you in it. Any `pw --ext` verb counts as agent activity. You are
+active when you switch to a tab of the group or a tab of the group loads a page.
+A session that is running a verb is skipped. The session stays paired, and its
+next `pw --ext open` makes a new group.
 
-- The agent runs `pw --ext close --group` when it is done. It closes every tab
-  of the group, and the next session starts with no tab.
+The agent can also run `pw --ext close --group` when it is done. It closes the
+tabs the agent opened and gives back every other tab in the group.
+
+Groups kept by older versions of the extension still drain. Three ways remove a
+kept group:
+
 - A daily prune in the extension (Chrome and Edge) closes a kept group that no session took back
   for 7 days, with its tabs and its kept site list.
 - The extension popup lists each kept group under "Kept tab groups", with its
@@ -160,7 +169,7 @@ Four ways remove a kept group:
 | `select <tabId>` | write | Makes a tab of the group the selected tab |
 | `close [tabId]` | write | Closes a tab of the group; the selected tab by default |
 | `close --group` | write | Closes every tab of the group and keeps nothing for the next session |
-| `groups` | write | Lists the kept groups that ended sessions left behind, as JSON lines: `groupKey`, `title`, `tabs`, `parkedAt` |
+| `groups` | write | Lists the groups that older versions of the extension kept after a session ended, as JSON lines: `groupKey`, `title`, `tabs`, `parkedAt` |
 | `close --kept <groupKey>` or `close --kept --all` | write | Closes one kept group, or all of them, with their tabs and kept site lists. A group a live session holds stays. Needs no site approval |
 | `click <ref or selector>` | write | Clicks one element with the sequence a mouse sends: pointer and mouse over, enter and move, pointer and mouse down, focus unless the page cancels mousedown, up, then click, at the element's center. The events are synthetic, so a page that requires a trusted event does not react |
 | `fill <ref or selector> <text>` | write | Types into one text field key by key, so pages built on React and similar frameworks see each change. It replaces the old value and stops at `maxlength`. It sets a number, email or URL field in one step, or a date or time field (`date` as `YYYY-MM-DD`, `time` as `HH:MM`, plus `datetime-local`, `month` and `week`), or picks one `<select>` option by value, then label, then case-insensitive label. A multi-select is refused |

@@ -3013,10 +3013,11 @@ export function createPwExtHandler({
 			);
 		}
 		if (request.verb === "close" && request.group === true) {
-			const { closed, groupKey } = await agentTabs.closeGroup({ sessionId: context.sessionId });
+			const { closed, released, groupKey } = await agentTabs.closeGroup({ sessionId: context.sessionId });
 			if (groupKey !== undefined) await control.dropKeptSites(groupKey);
-			if (!closed) throw new Refusal(NO_TAB);
-			return ok(`### Result\nClosed ${closed} tab${closed === 1 ? "" : "s"} of the agent's group`);
+			if (!closed && !released) throw new Refusal(NO_TAB);
+			const gaveBack = released ? `; gave back ${released} tab${released === 1 ? "" : "s"} the agent did not open` : "";
+			return ok(`### Result\nClosed ${closed} tab${closed === 1 ? "" : "s"} of the agent's group${gaveBack}`);
 		}
 		if (!isTabVerb(request)) {
 			const rows = await agentTabs.list({ sessionId: context.sessionId });
@@ -3079,6 +3080,7 @@ export function createPwExtHandler({
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];
 		const verb = ++verbs;
+		void agentTabs.touch({ sessionId }).catch(() => undefined);
 		const activeStep: ActiveStep | undefined = step === undefined ? undefined : { id: verb, step, tabs: new Set() };
 		const controller = new AbortController();
 		const relay = () => controller.abort();

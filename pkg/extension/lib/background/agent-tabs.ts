@@ -58,6 +58,7 @@ export type AgentTabsBrowserApi = {
 			groupId?: number;
 			createProperties?: { windowId: number };
 		}): Promise<number>;
+		ungroup(tabIds: number[]): Promise<void>;
 		get(tabId: number): Promise<BrowserTab>;
 		query(query: {
 			groupId?: number;
@@ -103,6 +104,8 @@ export type AgentRecord = {
 	title: string;
 	color: GroupColor;
 	selectedTabId?: number;
+	lastActiveAt?: number;
+	openedTabIds?: number[];
 };
 
 type SavedRecord = AgentRecord & { windowId?: number; groupTitle?: string };
@@ -370,13 +373,37 @@ export function createAgentTabs({
 		for (const stale of oldest) await storage.local?.remove(parkedKey(stale.groupKey));
 	}
 
-	async function removeGroupTabs(groupId: number): Promise<number> {
+	async function removeGroupTabs(
+		groupId: number,
+		opened?: readonly number[],
+	): Promise<{ closed: number; released: number }> {
 		let closed = 0;
+		const give: number[] = [];
 		for (const tab of await api.tabs.query({ groupId })) {
 			if (tab.id === undefined) continue;
-			if (await api.tabs.remove(tab.id).then(() => true, () => false)) closed++;
+			if (opened && !opened.includes(tab.id)) give.push(tab.id);
+			else if (await api.tabs.remove(tab.id).then(() => true, () => false)) closed++;
 		}
-		return closed;
+		const released = give.length && (await api.tabs.ungroup(give).then(() => true, () => false)) ? give.length : 0;
+		return { closed, released };
+	}
+
+	async function closeSessionGroup(
+		sessionId: string,
+	): Promise<{ closed: number; released: number; groupKey?: string }> {
+		const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
+		if (binding) await storage.session.set({ [bindingKey(sessionId)]: { ...binding, closed: true } });
+		const { closed, released } = record
+			? await removeGroupTabs(record.groupId, record.openedTabIds ?? [])
+			: { closed: 0, released: 0 };
+		if (record) await drop(sessionId);
+		if (!binding || !isPrimary(binding)) return { closed, released };
+		await promoteSecondary(sessionId, binding.groupKey);
+		return { closed, released, groupKey: binding.groupKey };
+	}
+
+	async function stamp(record: AgentRecord): Promise<void> {
+		await storage.session.set({ [recordKey(record.sessionId)]: { ...record, lastActiveAt: now() } });
 	}
 
 	async function freeParkedGroupId(parked: ParkedGroup): Promise<number | "taken" | undefined> {
@@ -387,7 +414,7 @@ export function createAgentTabs({
 
 	async function closeParkedGroup(parked: ParkedGroup): Promise<{ closed: number; removed: boolean }> {
 		const groupId = await freeParkedGroupId(parked);
-		const closed = typeof groupId === "number" ? await removeGroupTabs(groupId) : 0;
+		const closed = typeof groupId === "number" ? (await removeGroupTabs(groupId)).closed : 0;
 		await storage.local?.remove(parkedKey(parked.groupKey));
 		return { closed, removed: groupId !== "taken" };
 	}
@@ -433,7 +460,8 @@ export function createAgentTabs({
 			await storage.local?.remove(key);
 			return undefined;
 		}
-		const { windowId: _window, groupTitle: _title, ...record } = saved;
+		const { windowId: _window, groupTitle: _title, ...kept } = saved;
+		const record: AgentRecord = { ...kept, lastActiveAt: now() };
 		await write(record);
 		return { record, tabIds };
 	}
@@ -575,8 +603,11 @@ export function createAgentTabs({
 						tabId,
 						windowId: tab.windowId,
 					});
-					if (joined !== record) await write(joined);
-					else await persist(joined);
+					await write({
+						...joined,
+						lastActiveAt: now(),
+						openedTabIds: [...new Set([...(joined.openedTabIds ?? []), tabId])],
+					});
 					return { tabId, recoveredTabIds: recovered?.tabIds ?? [] };
 				} catch (error) {
 					await api.tabs.remove(tabId).catch(() => undefined);
@@ -606,7 +637,7 @@ export function createAgentTabs({
 				const record = found ?? recovered?.record;
 				const recoveredTabIds = recovered?.tabIds ?? [];
 				if (record && tab.groupId === record.groupId) {
-					await write({ ...record, selectedTabId: tabId });
+					await write({ ...record, selectedTabId: tabId, lastActiveAt: now() });
 					return { recoveredTabIds };
 				}
 				const owner = records.find(
@@ -630,7 +661,11 @@ export function createAgentTabs({
 					tabId,
 					windowId: tab.windowId,
 				});
-				await write({ ...joined, selectedTabId: tabId });
+				await write({
+					...joined,
+					selectedTabId: tabId,
+					lastActiveAt: now(),
+				});
 				if (owner?.selectedTabId === tabId) {
 					const last = (await rows(owner)).at(-1);
 					await write(
@@ -809,16 +844,45 @@ export function createAgentTabs({
 			});
 		},
 
-		/** Closes every tab of the session's group and marks its key closed, so no sites are kept for it. */
-		closeGroup({ sessionId }: { sessionId: string }): Promise<{ closed: number; groupKey?: string }> {
+		/** Closes the tabs the agent opened, ungroups every other tab, and marks the key closed, so no sites are kept for it. */
+		closeGroup({
+			sessionId,
+		}: {
+			sessionId: string;
+		}): Promise<{ closed: number; released: number; groupKey?: string }> {
+			return locked(() => closeSessionGroup(sessionId));
+		},
+
+		/** Closes every group idle for idleMs or more, skipping busy sessions; returns the keys whose sites may go. */
+		closeIdle({ idleMs }: { idleMs: number }): Promise<string[]> {
 			return locked(async () => {
-				const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
-				if (binding) await storage.session.set({ [bindingKey(sessionId)]: { ...binding, closed: true } });
-				const closed = record ? await removeGroupTabs(record.groupId) : 0;
-				if (record) await drop(sessionId);
-				if (!binding || !isPrimary(binding)) return { closed };
-				await promoteSecondary(sessionId, binding.groupKey);
-				return { closed, groupKey: binding.groupKey };
+				const keys: string[] = [];
+				for (const record of await readRecords(storage)) {
+					if (busy({ sessionId: record.sessionId })) continue;
+					if (record.lastActiveAt === undefined || !Number.isFinite(record.lastActiveAt)) {
+						await stamp(record);
+						continue;
+					}
+					if (now() - record.lastActiveAt < idleMs) continue;
+					const { groupKey } = await closeSessionGroup(record.sessionId);
+					if (groupKey !== undefined) keys.push(groupKey);
+				}
+				return keys;
+			});
+		},
+
+		/** Marks the session active now; an agent verb calls this. */
+		touch({ sessionId }: { sessionId: string }): Promise<void> {
+			return locked(async () => {
+				const record = await read(sessionId);
+				if (record) await stamp(record);
+			});
+		},
+
+		/** Marks the session that owns the group active now; a person's tab activity calls this. */
+		touchGroup({ groupId }: { groupId: number }): Promise<void> {
+			return locked(async () => {
+				for (const record of await readRecords(storage)) if (record.groupId === groupId) await stamp(record);
 			});
 		},
 
@@ -1012,6 +1076,17 @@ export function registerAgentTabs({
 	browser.tabs.onRemoved.addListener(
 		(tabId) => void agentTabs.tabRemoved({ tabId }).catch(logCleanupFailure),
 	);
+
+	const userActive = (groupId: number | undefined) => {
+		if (groupId !== undefined && groupId >= 0)
+			void agentTabs.touchGroup({ groupId }).catch(logCleanupFailure);
+	};
+	browser.tabs.onActivated.addListener(
+		({ tabId }) => void browser.tabs.get(tabId).then((tab) => userActive(tab.groupId), logCleanupFailure),
+	);
+	browser.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+		if (changeInfo.url !== undefined || changeInfo.status !== undefined) userActive(tab.groupId);
+	});
 
 	browser.runtime.onStartup.addListener(
 		() => void agentTabs.clearAll().catch(logCleanupFailure),

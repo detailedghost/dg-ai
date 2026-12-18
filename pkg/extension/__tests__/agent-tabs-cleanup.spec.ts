@@ -33,7 +33,7 @@ describe("closeGroup", () => {
 		const first = await open("s1");
 		const second = await open("s1", "https://b.example.test/");
 
-		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 2, groupKey: KEY });
+		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 2, released: 0, groupKey: KEY });
 
 		expect(fake.tabs.has(first.tabId)).toBe(false);
 		expect(fake.tabs.has(second.tabId)).toBe(false);
@@ -47,7 +47,7 @@ describe("closeGroup", () => {
 		await bind("s1");
 		await open("s1");
 
-		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 1, groupKey: KEY });
+		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 1, released: 0, groupKey: KEY });
 
 		expect(await agentTabs.primaryGroupKeyOf("s1")).toBeUndefined();
 	});
@@ -56,7 +56,7 @@ describe("closeGroup", () => {
 		const { agentTabs, bind } = setup();
 		await bind("s1");
 
-		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 0, groupKey: KEY });
+		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 0, released: 0, groupKey: KEY });
 	});
 
 	it("parks a group the session opens after close --group, so the prune can still close it", async () => {
@@ -79,7 +79,7 @@ describe("closeGroup", () => {
 		await bind("s2");
 		await open("s2");
 
-		expect(await agentTabs.closeGroup({ sessionId: "s2" })).toEqual({ closed: 1 });
+		expect(await agentTabs.closeGroup({ sessionId: "s2" })).toEqual({ closed: 1, released: 0 });
 	});
 
 	it("leaves the parked group of another session with the same key", async () => {
@@ -112,7 +112,7 @@ describe("closeGroup", () => {
 
 	it("reports zero when the session has no group", async () => {
 		const { agentTabs } = setup();
-		expect(await agentTabs.closeGroup({ sessionId: "s9" })).toEqual({ closed: 0 });
+		expect(await agentTabs.closeGroup({ sessionId: "s9" })).toEqual({ closed: 0, released: 0 });
 	});
 });
 
