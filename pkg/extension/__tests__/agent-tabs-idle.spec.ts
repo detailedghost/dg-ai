@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createFakeBrowser, createLock, windowOf } from "./utils/fake-browser";
 
-const KEY = "0123456789abcdef";
+const KEY = "kept-group-1";
 const LABEL = "claude · psych-now-core";
 const MINUTE_MS = 60 * 1000;
 const IDLE_MS = 60 * MINUTE_MS;

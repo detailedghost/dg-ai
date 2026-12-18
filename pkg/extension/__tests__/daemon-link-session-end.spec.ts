@@ -14,7 +14,7 @@ mock.module("wxt/browser", () => ({ browser: {} }));
 
 const { registerDaemonLink } = await import("@/lib/background");
 
-const KEY = "0123456789abcdef";
+const KEY = "kept-group-1";
 const MINUTE_MS = 60 * 1000;
 const IDLE_ALARM = "dg-agent-group-idle";
 
