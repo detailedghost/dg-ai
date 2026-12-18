@@ -3016,7 +3016,7 @@ export function createPwExtHandler({
 			const { closed, released, groupKey } = await agentTabs.closeGroup({ sessionId: context.sessionId });
 			if (groupKey !== undefined) await control.dropKeptSites(groupKey);
 			if (!closed && !released) throw new Refusal(NO_TAB);
-			const gaveBack = released ? `; gave back ${released} tab${released === 1 ? "" : "s"} you handed over` : "";
+			const gaveBack = released ? `; gave back ${released} tab${released === 1 ? "" : "s"} the agent did not open` : "";
 			return ok(`### Result\nClosed ${closed} tab${closed === 1 ? "" : "s"} of the agent's group${gaveBack}`);
 		}
 		if (!isTabVerb(request)) {

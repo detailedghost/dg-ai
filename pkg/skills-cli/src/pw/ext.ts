@@ -300,7 +300,7 @@ Write verbs (they change the page):
   new [url]               open a new tab in the agent's group and select it
   select <tabId>          make a tab of the group the agent's selected tab
   close [tabId]           close a tab of the group (the agent's selected tab by default)
-  close --group           close the tabs the agent opened, give back handed-over tabs, keep nothing
+  close --group           close the tabs the agent opened, give back other tabs, keep nothing
   groups                  list the kept tab groups that ended sessions left behind, one JSON line each
   close --kept <groupKey> close one kept group; close --kept --all closes every kept group
   click <ref|selector>    click one element

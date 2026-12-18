@@ -105,7 +105,7 @@ export type AgentRecord = {
 	color: GroupColor;
 	selectedTabId?: number;
 	lastActiveAt?: number;
-	handedTabIds?: number[];
+	openedTabIds?: number[];
 };
 
 type SavedRecord = AgentRecord & { windowId?: number; groupTitle?: string };
@@ -375,13 +375,13 @@ export function createAgentTabs({
 
 	async function removeGroupTabs(
 		groupId: number,
-		handed: readonly number[] = [],
+		opened?: readonly number[],
 	): Promise<{ closed: number; released: number }> {
 		let closed = 0;
 		const give: number[] = [];
 		for (const tab of await api.tabs.query({ groupId })) {
 			if (tab.id === undefined) continue;
-			if (handed.includes(tab.id)) give.push(tab.id);
+			if (opened && !opened.includes(tab.id)) give.push(tab.id);
 			else if (await api.tabs.remove(tab.id).then(() => true, () => false)) closed++;
 		}
 		const released = give.length && (await api.tabs.ungroup(give).then(() => true, () => false)) ? give.length : 0;
@@ -394,7 +394,7 @@ export function createAgentTabs({
 		const [record, binding] = await Promise.all([read(sessionId), readBinding(sessionId)]);
 		if (binding) await storage.session.set({ [bindingKey(sessionId)]: { ...binding, closed: true } });
 		const { closed, released } = record
-			? await removeGroupTabs(record.groupId, record.handedTabIds)
+			? await removeGroupTabs(record.groupId, record.openedTabIds ?? [])
 			: { closed: 0, released: 0 };
 		if (record) await drop(sessionId);
 		if (!binding || !isPrimary(binding)) return { closed, released };
@@ -603,7 +603,11 @@ export function createAgentTabs({
 						tabId,
 						windowId: tab.windowId,
 					});
-					await write({ ...joined, lastActiveAt: now() });
+					await write({
+						...joined,
+						lastActiveAt: now(),
+						openedTabIds: [...new Set([...(joined.openedTabIds ?? []), tabId])],
+					});
 					return { tabId, recoveredTabIds: recovered?.tabIds ?? [] };
 				} catch (error) {
 					await api.tabs.remove(tabId).catch(() => undefined);
@@ -661,7 +665,6 @@ export function createAgentTabs({
 					...joined,
 					selectedTabId: tabId,
 					lastActiveAt: now(),
-					handedTabIds: [...new Set([...(joined.handedTabIds ?? []), tabId])],
 				});
 				if (owner?.selectedTabId === tabId) {
 					const last = (await rows(owner)).at(-1);
@@ -841,7 +844,7 @@ export function createAgentTabs({
 			});
 		},
 
-		/** Closes the tabs the agent opened, ungroups tabs the person handed over, and marks the key closed, so no sites are kept for it. */
+		/** Closes the tabs the agent opened, ungroups every other tab, and marks the key closed, so no sites are kept for it. */
 		closeGroup({
 			sessionId,
 		}: {

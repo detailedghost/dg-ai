@@ -38,6 +38,20 @@ describe("handed-over tabs", () => {
 	});
 });
 
+describe("tabs the agent did not open", () => {
+	it("ungroups a tab the person made in the group and closes the agent's tabs", async () => {
+		const { fake, agentTabs, open } = setup();
+		const opened = await open("s1");
+		const groupId = fake.tabs.get(opened.tabId)?.groupId as number;
+		const mine = fake.addTab({ id: 901, windowId: 1, groupId, url: "https://mine.example.test/" });
+
+		expect(await agentTabs.closeGroup({ sessionId: "s1" })).toEqual({ closed: 1, released: 1 });
+
+		expect(fake.tabs.has(opened.tabId)).toBe(false);
+		expect(fake.tabs.get(mine.id)?.groupId).toBe(-1);
+	});
+});
+
 describe("closeIdle", () => {
 	it("closes a group idle for the full hour and returns its key", async () => {
 		const { fake, agentTabs, open, bind, advance } = setup();

@@ -38,6 +38,7 @@ export type AgentRecord = {
 	title: string;
 	color: string;
 	selectedTabId?: number;
+	openedTabIds?: number[];
 };
 
 type Listeners = {

@@ -133,6 +133,7 @@ function harness(options: Options = {}) {
 				sessionId: SESSION,
 				agentIdentity: IDENTITY,
 				groupId: GROUP,
+				openedTabIds: tabs.filter((tab) => tab.groupId === GROUP).map((tab) => tab.id),
 				...(options.selected === null
 					? {}
 					: { selectedTabId: options.selected ?? 7 }),
@@ -947,7 +948,7 @@ describe("pw --ext new, select and close", () => {
 		await h.agentTabs.adopt({ sessionId: SESSION, agentIdentity: "claude", tabId: 40 });
 		const answer = await h.run({ verb: "close", group: true });
 
-		expect(outcome(answer)).toContain("Closed 2 tabs of the agent's group; gave back 1 tab you handed over");
+		expect(outcome(answer)).toContain("Closed 2 tabs of the agent's group; gave back 1 tab the agent did not open");
 		expect(h.fake.tabs.has(40)).toBe(true);
 		expect(h.fake.tabs.get(40)?.groupId).toBe(-1);
 	});

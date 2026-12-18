@@ -79,8 +79,8 @@ group, until the human hands you a tab from the extension popup.
   the human asked for.
 - Each dg session has its own tab group in the human's last used window; new
   tabs open in the background. The extension closes the group when the session
-  ends, and after 60 minutes with no agent or human activity in it. A tab the
-  human handed over is taken out of the group, not closed. Do not rely on the
+  ends, and after 60 minutes with no agent or human activity in it. It closes
+  only the tabs the agent opened; any other tab leaves the group and stays open. Do not rely on the
   tabs after a long pause: the next `dg pw --ext open` starts a new group. When
   the task is done, run `dg pw --ext close --group`. Groups that older versions
   kept are closed after 7 days. To clear them sooner, run

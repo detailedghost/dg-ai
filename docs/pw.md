@@ -124,9 +124,10 @@ extension popup.
 The group ends with the session. When a session ends (`dg agent close`, a
 disconnect, or a daemon switch), the extension closes the tabs the agent opened
 and drops the sites kept for the group. The same holds for a second group
-(titled with ` · 2`) and for a session with no group key. A tab you handed over
-from the popup is not closed. The extension takes it out of the group and
-leaves it open.
+(titled with ` · 2`) and for a session with no group key. The extension closes
+only the tabs the agent opened. Any other tab in the group stays open and leaves
+the group: a tab you handed over from the popup, a tab you dragged in, or a new
+tab you made in the group.
 
 A group also closes by itself after 60 minutes with no agent activity and no
 activity from you in it. Any `pw --ext` verb counts as agent activity. You are
@@ -135,7 +136,7 @@ A session that is running a verb is skipped. The session stays paired, and its
 next `pw --ext open` makes a new group.
 
 The agent can also run `pw --ext close --group` when it is done. It closes the
-tabs the agent opened and gives back the tabs you handed over.
+tabs the agent opened and gives back every other tab in the group.
 
 Groups kept by older versions of the extension still drain. Three ways remove a
 kept group:

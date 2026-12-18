@@ -26,7 +26,7 @@ afterEach(() => {
 	mock.restore();
 });
 
-type Seed = { binding?: Record<string, unknown>; handed?: number[]; lastActiveAt?: number };
+type Seed = { binding?: Record<string, unknown>; opened?: number[]; lastActiveAt?: number };
 
 function boot(seed: Seed = {}) {
 	const local = makeLocalArea({ [`pwExtGroupSites:${KEY}`]: { sites: ["https://example.com"], at: 1 } });
@@ -37,7 +37,7 @@ function boot(seed: Seed = {}) {
 			groupId: 5,
 			title: "claude · s1",
 			color: "blue",
-			...(seed.handed ? { handedTabIds: seed.handed } : {}),
+			openedTabIds: seed.opened ?? [11, 12, 13],
 			...(seed.lastActiveAt === undefined ? {} : { lastActiveAt: seed.lastActiveAt }),
 		},
 		...(seed.binding ? { "agentGroupBinding:s1": seed.binding } : {}),
@@ -156,9 +156,9 @@ describe("when the daemon sends session-closed", () => {
 			expect(booted.session["agentTabs:s1"]).toBeUndefined();
 		}));
 
-	test("gives a tab the person handed over back and closes the rest", () =>
+	test("gives back every tab the agent did not open and closes the rest", () =>
 		withLocks(async () => {
-			const booted = boot({ handed: [12] });
+			const booted = boot({ opened: [11, 13] });
 			await endSession(booted);
 
 			expect(booted.tabs.get(12)).toBe(-1);
