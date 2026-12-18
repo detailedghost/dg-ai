@@ -41,7 +41,7 @@ group, until the human hands you a tab from the extension popup.
 | `select <tabId>` | write | Makes a tab of the group the selected tab |
 | `close [tabId]` | write | Closes a tab of the group; the selected tab by default |
 | `close --group` | write | Closes every tab of the group and keeps nothing for the next session |
-| `groups` | write | Lists the kept groups that ended sessions left behind, as JSON lines: `groupKey`, `title`, `tabs`, `parkedAt` |
+| `groups` | write | Lists the groups that older versions of the extension kept after a session ended, as JSON lines: `groupKey`, `title`, `tabs`, `parkedAt` |
 | `close --kept <groupKey>` or `close --kept --all` | write | Closes one kept group, or all of them. A group a live session holds stays |
 | `click <ref or selector>` | write | Clicks one element |
 | `fill <ref or selector> <text>` | write | Sets one text field, or a date or time field (`date` as `YYYY-MM-DD`, `time` as `HH:MM`, plus `datetime-local`, `month` and `week`), or picks one `<select>` option by value, then label, then case-insensitive label. A multi-select is refused |
@@ -78,11 +78,12 @@ group, until the human hands you a tab from the extension popup.
   site touches no page. Do not retry a denied site in a loop. Act only on what
   the human asked for.
 - Each dg session has its own tab group in the human's last used window; new
-  tabs open in the background. The next session in the same folder with the
-  same agent name takes the group and its tabs back, and its allowed sites,
-  except PHI-flagged ones. When the task is done and the tabs are no longer
-  needed, run `dg pw --ext close --group`. A kept group that no session takes
-  back for 7 days is closed by the extension. To clear kept groups sooner, run
+  tabs open in the background. The extension closes the group when the session
+  ends, and after 60 minutes with no agent or human activity in it. A tab the
+  human handed over is taken out of the group, not closed. Do not rely on the
+  tabs after a long pause: the next `dg pw --ext open` starts a new group. When
+  the task is done, run `dg pw --ext close --group`. Groups that older versions
+  kept are closed after 7 days. To clear them sooner, run
   `dg pw --ext groups`, then `dg pw --ext close --kept <groupKey>` or `--all`. The first visit to each new site opens the allow popup. The
   popup offers "Allow (PHI: no page reads)": a site allowed that way refuses `snapshot`,
   `screenshot` and the other page data verbs for as long as the grant lasts. A site in `pw.phi_sites` does

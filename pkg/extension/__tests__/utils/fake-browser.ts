@@ -283,6 +283,9 @@ export function createFakeBrowser(
 					return id;
 				},
 			),
+			ungroup: mock(async (ids: number[]) => {
+				for (const id of ids) need(id).groupId = TAB_GROUP_ID_NONE;
+			}),
 			get: mock(async (id: number) => view(need(id))),
 			query: mock(
 				async (query: {

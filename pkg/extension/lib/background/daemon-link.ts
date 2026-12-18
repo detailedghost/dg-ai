@@ -95,6 +95,9 @@ const DEFAULT_KEEPALIVE_INTERVAL_MS = 20_000;
 const LINK_RETRY_ALARM = "dg-link-retry";
 const GROUP_PRUNE_ALARM = "dg-agent-group-prune";
 const GROUP_PRUNE_PERIOD_MINUTES = 24 * 60;
+const GROUP_IDLE_ALARM = "dg-agent-group-idle";
+const GROUP_IDLE_PERIOD_MINUTES = 5;
+const GROUP_IDLE_MS = 60 * 60 * 1000;
 const NOT_DRIVING = "This session drives no agent tab.";
 const LINK_RETRY_PERIOD_MINUTES = 0.5;
 const DAEMON_ID_KEY = "daemon:id";
@@ -220,6 +223,7 @@ export function registerDaemonLink(
 	const agentTabs = createAgentTabs({
 		browserApi: api as unknown as AgentTabsBrowserApi,
 		storage: api.storage as unknown as AgentTabsStorage,
+		busy: ({ sessionId }) => dispatcher.pending(sessionId).length > 0,
 	});
 	const unmaskGrants = createUnmaskGrants({
 		storage: api.storage as unknown as AgentTabsStorage,
@@ -688,10 +692,14 @@ export function registerDaemonLink(
 		await Promise.allSettled(pruned.map((groupKey) => sessionControl.dropKeptSites(groupKey)));
 	}
 
-	async function parkSessionSites(sessionId: string): Promise<void> {
-		const groupKey = await agentTabs.primaryGroupKeyOf(sessionId);
-		if (groupKey !== undefined)
-			await sessionControl.parkSites(sessionId, groupKey, await siteAllow.phiSites(sessionId));
+	async function closeIdleGroups(): Promise<void> {
+		const keys = await agentTabs.closeIdle({ idleMs: GROUP_IDLE_MS });
+		await Promise.allSettled(keys.map((groupKey) => sessionControl.dropKeptSites(groupKey)));
+	}
+
+	async function closeSessionGroup(sessionId: string): Promise<void> {
+		const { groupKey } = await agentTabs.closeGroup({ sessionId });
+		if (groupKey !== undefined) await sessionControl.dropKeptSites(groupKey);
 	}
 
 	const pendingForgets = new Set<Promise<unknown>>();
@@ -720,7 +728,7 @@ export function registerDaemonLink(
 	}
 
 	function forgetAgentTabs(sessionId: string): void {
-		const pending: Promise<unknown> = parkSessionSites(sessionId)
+		const pending: Promise<unknown> = closeSessionGroup(sessionId)
 			.catch(logCleanupError)
 			.then(() => runAgentTabCleanups(sessionId))
 			.finally(() => pendingForgets.delete(pending));
@@ -1059,7 +1067,18 @@ export function registerDaemonLink(
 				if (!existing) alarmApi.create(GROUP_PRUNE_ALARM, { periodInMinutes: GROUP_PRUNE_PERIOD_MINUTES });
 			})
 			.catch(logCleanupError);
+	if (alarmApi?.get)
+		void alarmApi
+			.get(GROUP_IDLE_ALARM)
+			.then((existing) => {
+				if (!existing) alarmApi.create(GROUP_IDLE_ALARM, { periodInMinutes: GROUP_IDLE_PERIOD_MINUTES });
+			})
+			.catch(logCleanupError);
 	api.alarms?.onAlarm.addListener((alarm) => {
+		if (alarm.name === GROUP_IDLE_ALARM) {
+			void closeIdleGroups().catch(logCleanupError);
+			return;
+		}
 		if (alarm.name === GROUP_PRUNE_ALARM) {
 			void pruneParkedGroups().catch(logCleanupError);
 			return;

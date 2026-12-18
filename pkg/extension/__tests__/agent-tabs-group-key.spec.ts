@@ -93,7 +93,7 @@ describe("agent tab group across sessions", () => {
 
 		expect(await agentTabs.primaryGroupKeyOf("s2")).toBeUndefined();
 		expect(await agentTabs.primaryGroupKeyOf("s1")).toBe(KEY);
-		expect(await agentTabs.closeGroup({ sessionId: "s2" })).toEqual({ closed: 1 });
+		expect(await agentTabs.closeGroup({ sessionId: "s2" })).toEqual({ closed: 1, released: 0 });
 	});
 
 	it("keeps a session primary when it binds again after a second session joined its key", async () => {

@@ -941,6 +941,17 @@ describe("pw --ext new, select and close", () => {
 		expect(await h.run({ verb: "tabs" })).toMatchObject({ ok: false });
 	});
 
+	it("close --group gives back a tab the person handed over instead of closing it", async () => {
+		const own = tabOf({ id: 40, windowId: WINDOW, url: "https://mine.example.test/" });
+		const h = harness({ tabs: [WEB_TAB, groupTab(8), own] });
+		await h.agentTabs.adopt({ sessionId: SESSION, agentIdentity: "claude", tabId: 40 });
+		const answer = await h.run({ verb: "close", group: true });
+
+		expect(outcome(answer)).toContain("Closed 2 tabs of the agent's group; gave back 1 tab you handed over");
+		expect(h.fake.tabs.has(40)).toBe(true);
+		expect(h.fake.tabs.get(40)?.groupId).toBe(-1);
+	});
+
 	it("close --group drops the key's kept sites, also when the group has no tab left", async () => {
 		const key = "0123456789abcdef";
 		for (const tabs of [[WEB_TAB, groupTab(8)], []]) {
