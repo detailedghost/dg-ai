@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.18.1 (2026-12-18)
+
+### Fixes
+
+- fix(extension): close agent tab groups at session end and after an hour idle ([#322](https://github.com/detailedghost/dg-ai/pull/322))
+
 ## v9.18.0 (2026-12-17)
 
 ### Features
