@@ -460,7 +460,8 @@ export function createAgentTabs({
 			await storage.local?.remove(key);
 			return undefined;
 		}
-		const { windowId: _window, groupTitle: _title, ...record } = saved;
+		const { windowId: _window, groupTitle: _title, ...kept } = saved;
+		const record: AgentRecord = { ...kept, lastActiveAt: now() };
 		await write(record);
 		return { record, tabIds };
 	}

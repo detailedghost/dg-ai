@@ -146,3 +146,19 @@ describe("closeIdle", () => {
 		expect(await agentTabs.list({ sessionId: "s1" })).toHaveLength(1);
 	});
 });
+
+describe("recovery", () => {
+	it("restarts the idle clock for a group recovered after a reload", async () => {
+		const { fake, agentTabs, open, advance } = setup();
+		const { tabId } = await open("s1");
+		advance(58 * MINUTE_MS);
+		await agentTabs.touch({ sessionId: "s1" });
+		advance(3 * MINUTE_MS);
+		await fake.api.storage.session.remove("agentTabs:s1");
+
+		await agentTabs.restore();
+
+		expect(await agentTabs.closeIdle({ idleMs: IDLE_MS })).toEqual([]);
+		expect(fake.tabs.has(tabId)).toBe(true);
+	});
+});
