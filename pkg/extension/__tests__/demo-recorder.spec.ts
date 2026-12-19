@@ -75,6 +75,7 @@ const readConfig = async () => ({
 	narration: "both" as const,
 	videoQuality: "1440p" as const,
 	theme: "dark" as const,
+	closeGroupOnStop: true,
 });
 
 /** A stored recording, with a real Blob rather than a string stand-in. */

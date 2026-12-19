@@ -77,6 +77,7 @@ async function load(): Promise<void> {
 	try {
 		const cfg = await getConfig();
 		$<HTMLSelectElement>("color").value = cfg.color;
+		$<HTMLInputElement>("closeGroupOnStop").checked = cfg.closeGroupOnStop !== false;
 		populateNarration(getNarrationMode(cfg.narration));
 		populateVoices(cfg.voice || DEFAULTS.voice);
 		populateQuality(getVideoQuality(cfg.videoQuality));
@@ -175,6 +176,13 @@ $<HTMLSelectElement>("color").addEventListener(
 	"change",
 	() => void persist("colorStatus"),
 );
+$<HTMLInputElement>("closeGroupOnStop").addEventListener("change", () => {
+	const status = $<HTMLElement>("colorStatus");
+	patchConfig({ closeGroupOnStop: $<HTMLInputElement>("closeGroupOnStop").checked }).then(
+		() => flashStatus(status, "Saved ✓"),
+		(e) => fail(status, "Save failed", e),
+	);
+});
 for (const id of ["narration", "voice", "videoQuality"]) {
 	$<HTMLSelectElement>(id).addEventListener(
 		"change",

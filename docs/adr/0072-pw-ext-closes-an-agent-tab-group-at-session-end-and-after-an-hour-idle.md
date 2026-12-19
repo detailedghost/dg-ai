@@ -25,6 +25,7 @@ The group key, the group label and the active window rule of ADR 0064 stay.
   loads a page. A session that is running a verb is skipped. An alarm checks every 5 minutes.
 - The extension closes only the tabs the agent opened. The agent record lists them. Every other tab in the group (a
   tab handed over from the popup, a tab the person dragged in, a new tab made in the group) leaves the group and stays open.
+- Stop closes the group too. The settings page has "Close the agent's tab group when I click Stop", on by default. Turned off, Stop leaves the group open and ungrouped tabs as before.
 - After a reload, a recovered group starts a new idle clock.
 - No new group is parked. Groups parked by older versions still drain through the popup, `pw --ext close --kept` and
   the 7-day prune, and those paths still close every tab of such a group.

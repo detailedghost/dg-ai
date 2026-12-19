@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock, setSystemTime } from "bun:test";
+import { afterEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { PW_EXT_MAX_TEXT_CHARS, PW_EXT_MAX_TOOLS, type PwExtRequest } from "@dg/common";
 import { PW_EXT_MAILBOX_ERROR } from "@/lib/background/tab-guards";
 import { createAgentTabs, groupTitle } from "@/lib/background/agent-tabs";
@@ -96,6 +96,7 @@ type Options = {
 	captureDeadlineMs?: number;
 	sites?: "ask";
 	onStop?: (sessionId: string) => void;
+	closeGroupOnStop?: boolean;
 	cookies?: Record<string, { value: string; expirationDate?: number }>;
 	store?: (entry: { site: string; name: string; value: string; meta: Record<string, unknown> }) => Promise<string>;
 };
@@ -205,6 +206,7 @@ function harness(options: Options = {}) {
 		lock: agentTabsLock,
 		control,
 		...(options.onStop ? { onStop: options.onStop } : {}),
+		closeGroupOnStop: async () => options.closeGroupOnStop === true,
 	});
 	const call = (
 		request: PwExtRequest,
@@ -3434,6 +3436,40 @@ describe("pw --ext Stop", () => {
 		expect(h.fake.record(SESSION)).toBeUndefined();
 		expect([...h.fake.session.keys()].filter((key) => key.endsWith(SESSION))).toEqual([`pwExtStopped:${SESSION}`]);
 		expect((await h.runAs(OTHER_SESSION, { verb: "tabs" })).ok).toBe(true);
+	});
+
+	describe("closing the group", () => {
+		it("closes the tabs the agent opened and ungroups the rest when the setting is on", async () => {
+			const h = harness({ closeGroupOnStop: true, tabs: [WEB_TAB, groupTab(8)] });
+			await h.handler.stop(SESSION);
+			expect(h.fake.record(SESSION)).toBeUndefined();
+			expect(h.fake.tabs.has(7)).toBe(false);
+			expect(h.fake.tabs.has(8)).toBe(false);
+			expect(h.fake.tabs.has(21)).toBe(true);
+			expect(h.fake.tabs.has(20)).toBe(true);
+		});
+
+		it("leaves the group open when the setting is off", async () => {
+			const h = harness({ closeGroupOnStop: false, tabs: [WEB_TAB, groupTab(8)] });
+			await h.handler.stop(SESSION);
+			expect(h.fake.raw.tabs.remove).not.toHaveBeenCalled();
+			expect(h.fake.tabs.has(7)).toBe(true);
+		});
+
+		it("still stops the session when closing the group fails", async () => {
+			const h = harness({ sites: "ask", closeGroupOnStop: true });
+			h.fake.raw.tabs.remove.mockRejectedValue(new Error("gone"));
+			await h.handler.stop(SESSION);
+			expect(h.fake.session.get(`pwExtStopped:${SESSION}`)).toBeNumber();
+		});
+
+		it("drops the sites kept for the group key", async () => {
+			const h = harness({ sites: "ask", closeGroupOnStop: true });
+			const dropped = spyOn(h.control, "dropKeptSites");
+			await h.agentTabs.bind({ sessionId: SESSION, agentIdentity: IDENTITY, groupKey: "key", groupLabel: "label" });
+			await h.handler.stop(SESSION);
+			expect(dropped).toHaveBeenCalledWith("key");
+		});
 	});
 
 	describe("expiry", () => {

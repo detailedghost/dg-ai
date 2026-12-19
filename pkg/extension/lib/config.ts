@@ -52,6 +52,7 @@ export type Config = {
 	voice: string;
 	narration: NarrationMode;
 	videoQuality: VideoQuality;
+	closeGroupOnStop: boolean;
 };
 
 export const DEFAULTS: Config = {
@@ -59,6 +60,7 @@ export const DEFAULTS: Config = {
 	voice: "af_heart",
 	narration: "both",
 	videoQuality: DEFAULT_VIDEO_QUALITY,
+	closeGroupOnStop: true,
 };
 
 /** Coerce an untrusted string (a stored value or a form input) to a NarrationMode. */
@@ -108,6 +110,16 @@ export async function readNarrationMode(): Promise<NarrationMode> {
 	} catch (e) {
 		console.warn("[dg-ai-extension] narration mode read failed", e);
 		return DEFAULTS.narration;
+	}
+}
+
+/** True unless the person turned off closing an agent's tab group on Stop; a failed read closes it. */
+export async function readCloseGroupOnStop(): Promise<boolean> {
+	try {
+		return (await getConfig()).closeGroupOnStop !== false;
+	} catch (e) {
+		console.warn("[dg-ai-extension] close-on-stop read failed", e);
+		return DEFAULTS.closeGroupOnStop;
 	}
 }
 

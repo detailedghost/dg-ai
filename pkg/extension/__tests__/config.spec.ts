@@ -24,6 +24,7 @@ const {
 	getConfig,
 	getNarrationMode,
 	narrationModeLabel,
+	readCloseGroupOnStop,
 	readNarrationMode,
 	setConfig,
 	voiceLabel,
@@ -131,5 +132,21 @@ describe("readNarrationMode", () => {
 			Promise.reject(new Error("sync unavailable")),
 		);
 		expect(await readNarrationMode()).toBe(DEFAULTS.narration);
+	});
+});
+
+describe("closeGroupOnStop", () => {
+	it("closes the group on Stop by default", async () => {
+		expect(await readCloseGroupOnStop()).toBe(true);
+	});
+
+	it("keeps the group open when the person turns it off", async () => {
+		await setConfig({ ...DEFAULTS, closeGroupOnStop: false });
+		expect(await readCloseGroupOnStop()).toBe(false);
+	});
+
+	it("closes the group when storage cannot be read", async () => {
+		syncGet.mockImplementationOnce(() => Promise.reject(new Error("blocked")));
+		expect(await readCloseGroupOnStop()).toBe(true);
 	});
 });
