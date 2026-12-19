@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.19.0 (2026-12-19)
+
+### Features
+
+- feat(extension): close the agent tab group when the person clicks Stop ([#323](https://github.com/detailedghost/dg-ai/pull/323))
+
 ## v9.18.1 (2026-12-18)
 
 ### Fixes
