@@ -1509,7 +1509,7 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 	});
 });
 
-describe("popup Web MCP grants", () => {
+describe("popup grants view", () => {
 	const alpha = session({ sessionId: ALPHA_ID, agentIdentity: "alpha" });
 	const EXPIRES = Date.UTC(2026, 11, 13);
 	const sessionGrant = { kind: "session", sessionId: ALPHA_ID, site: "https://live.com", tool: "dg_outlook_move" };
@@ -1517,32 +1517,83 @@ describe("popup Web MCP grants", () => {
 	const section = (root: HTMLElement) => root.querySelector<HTMLElement>("section.webmcp");
 	const revokeOf = (root: HTMLElement, tool: string) =>
 		section(root)?.querySelector<HTMLButtonElement>(`[aria-label^="Revoke ${tool} "]`) ?? null;
+	const openGrants = async (root: HTMLElement) => {
+		root.querySelector<HTMLButtonElement>('[aria-label="Menu"]')?.click();
+		await settle();
+		[...root.querySelectorAll<HTMLButtonElement>("[role='menuitem']")]
+			.find((item) => item.textContent?.startsWith("Grants"))
+			?.click();
+		await settle();
+	};
+	const withGrants = (grants: unknown[], extra: Partial<World> = {}): Partial<World> => ({
+		...paired(alpha),
+		...extra,
+		replies: { [MSG.webmcpGrantsRequest]: { grants }, ...extra.replies },
+	});
 
-	test("shows no Web MCP section when no grant is active", async () => {
-		const harness = await mounted(paired(alpha));
+	test("the main view has no grants section; the menu lists Grants with the count", async () => {
+		const harness = await mounted(withGrants([sessionGrant, rememberedGrant]));
 		expect(section(harness.root)).toBeNull();
+		expect(harness.root.classList.contains("grants-open")).toBe(false);
+		harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu"]')?.click();
+		await settle();
+		const labels = [...harness.root.querySelectorAll("[role='menuitem']")].map((item) => item.textContent);
+		expect(labels[0]).toBe("Grants (2)");
 		harness.handle.destroy();
 	});
 
-	test("lists session and remembered grants with session label, site, tool and class, apart from the Stop list", async () => {
-		const harness = await mounted({
-			...withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]),
-			replies: { [MSG.webmcpGrantsRequest]: { grants: [sessionGrant, rememberedGrant] } },
-		});
+	test("opens from the menu, lists grants, and Back returns to the main view", async () => {
+		const harness = await mounted(withGrants([sessionGrant, rememberedGrant]));
+		await openGrants(harness.root);
+		expect(harness.root.classList.contains("grants-open")).toBe(true);
+		expect(harness.root.ownerDocument.activeElement?.textContent).toBe("‹ Back");
+		expect(section(harness.root)?.querySelector(".cnt")?.textContent).toBe("Grants (2)");
 		const rows = [...(section(harness.root)?.querySelectorAll(".drive") ?? [])].map((row) => row.textContent);
 		expect(rows).toEqual([
 			`dg_outlook_movelive.com · this sessionalpha (${ALPHA_ID.slice(0, 8)})Revoke`,
 			"dg_outlook_flaglive.com · 30 daysRemembered until 2026-12-13Revoke",
 		]);
-		expect(harness.root.querySelector("section.driving")?.contains(section(harness.root))).toBe(false);
+
+		byText<HTMLButtonElement>(harness.root, "button", "‹ Back")?.click();
+		expect(harness.root.classList.contains("grants-open")).toBe(false);
+		expect(section(harness.root)).toBeNull();
+		expect(harness.root.ownerDocument.activeElement?.getAttribute("aria-label")).toBe("Menu");
+		harness.handle.destroy();
+	});
+
+	test("shows the empty text with no Revoke all when no grant is active", async () => {
+		const harness = await mounted(withGrants([]));
+		await openGrants(harness.root);
+		const view = section(harness.root) as HTMLElement;
+		const visible = (text: string) =>
+			[...view.querySelectorAll<HTMLElement>("p")].find((node) => node.textContent === text)?.hidden === false;
+		expect(visible("No grants. Agents ask before a tool runs.")).toBe(true);
+		const foot = byText<HTMLButtonElement>(view, "button", "Revoke all")?.closest<HTMLElement>(".row");
+		expect(foot?.hidden).toBe(true);
+		harness.handle.destroy();
+	});
+
+	test("says grants could not be read when the request fails", async () => {
+		const harness = await mounted({ ...paired(alpha), replies: { [MSG.webmcpGrantsRequest]: undefined } });
+		await openGrants(harness.root);
+		expect(section(harness.root)?.textContent).toContain("Could not read grants. Try again.");
+		expect(section(harness.root)?.textContent).not.toContain("No grants.");
+		harness.handle.destroy();
+	});
+
+	test("works with no agents paired", async () => {
+		const harness = await mounted({
+			...withGrants([sessionGrant]),
+			...paired(),
+		});
+		await openGrants(harness.root);
+		expect(section(harness.root)?.querySelectorAll(".drive").length).toBe(1);
 		harness.handle.destroy();
 	});
 
 	test("Revoke sends that grant and Revoke all sends the revoke-all message", async () => {
-		const harness = await mounted({
-			...paired(alpha),
-			replies: { [MSG.webmcpGrantsRequest]: { grants: [sessionGrant, rememberedGrant] } },
-		});
+		const harness = await mounted(withGrants([sessionGrant, rememberedGrant]));
+		await openGrants(harness.root);
 		revokeOf(harness.root, "dg_outlook_move")?.click();
 		await settle();
 		expect(harness.sent(MSG.webmcpRevoke)).toEqual([{ type: MSG.webmcpRevoke, grant: sessionGrant }]);
@@ -1553,14 +1604,11 @@ describe("popup Web MCP grants", () => {
 		harness.handle.destroy();
 	});
 
-	test("shows a failed revoke in the Web MCP section", async () => {
-		const harness = await mounted({
-			...paired(alpha),
-			replies: {
-				[MSG.webmcpGrantsRequest]: { grants: [sessionGrant] },
-				[MSG.webmcpRevoke]: { ok: false, error: "Unknown Web MCP grant." },
-			},
-		});
+	test("shows a failed revoke in the grants view", async () => {
+		const harness = await mounted(
+			withGrants([sessionGrant], { replies: { [MSG.webmcpRevoke]: { ok: false, error: "Unknown Web MCP grant." } } }),
+		);
+		await openGrants(harness.root);
 		revokeOf(harness.root, "dg_outlook_move")?.click();
 		await settle();
 		await settle();

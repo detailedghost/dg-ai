@@ -15,7 +15,7 @@ import { GROUP_SWATCH, type GroupView, parseGroups } from "./agent-groups";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
-import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
+import { NO_GRANTS, parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
 const BACKGROUND_UNREACHABLE =
@@ -182,6 +182,8 @@ export function renderAgentItems(
 	});
 }
 
+const GRANTS_UNAVAILABLE = "Could not read grants. Try again.";
+
 export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const { runtime, findPort, now } = deps;
 	const queryActiveTab =
@@ -206,6 +208,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	let keptShown = "[]";
 	const keptErrors = new Map<string, string>();
 	let webmcpShown = "[]";
+	let webmcpKnown = false;
 
 	const sub = element(doc, "div", "sub");
 	const title = element(doc, "div", "grow");
@@ -218,18 +221,24 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const drivingList = element(doc, "div", "agents");
 	driving.append(element(doc, "div", "cnt", "Agents driving tabs"), drivingList);
 	const webmcp = element(doc, "section", "webmcp");
-	webmcp.setAttribute("aria-label", "Web MCP grants");
+	webmcp.setAttribute("aria-label", "Grants");
 	const webmcpList = element(doc, "div", "agents");
+	const webmcpEmpty = element(doc, "p", "note", NO_GRANTS);
 	const webmcpError = element(doc, "p", "note err");
 	webmcpError.setAttribute("role", "status");
 	webmcpError.hidden = true;
 	const webmcpHead = element(doc, "div", "row");
-	const webmcpTitle = element(doc, "div", "cnt grow", "Web MCP grants");
-	webmcpHead.append(
-		webmcpTitle,
-		button(doc, "btn btn-sm btn-danger", "Revoke all", () => void revokeWebMcp({ type: MSG.webmcpRevokeAll })),
+	const webmcpTitle = element(doc, "div", "cnt grow", "Grants");
+	const webmcpBack = button(doc, "link", "‹ Back", () => closeGrants());
+	const webmcpRevokeAll = button(doc, "btn btn-sm btn-danger", "Revoke all", () =>
+		void revokeWebMcp({ type: MSG.webmcpRevokeAll }),
 	);
-	webmcp.append(webmcpHead, webmcpList, webmcpError);
+	const webmcpRevokeNote = element(doc, "p", "note", "Agents ask again for every site and tool.");
+	webmcpHead.append(webmcpBack, webmcpTitle);
+	const webmcpFoot = element(doc, "div", "row");
+	webmcpFoot.append(webmcpRevokeNote, webmcpRevokeAll);
+	webmcp.append(webmcpHead, webmcpList, webmcpEmpty, webmcpFoot, webmcpError);
+	let menuButton: HTMLButtonElement | undefined;
 	const kept = element(doc, "section", "kept");
 	kept.setAttribute("aria-label", "Kept tab groups");
 	const keptList = element(doc, "div", "agents");
@@ -329,14 +338,28 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		}
 	}
 
-	menuHost.append(
-		menuTrigger("Menu", menuHost, () => [
-			menuItem("Settings", () => void runtime.openOptionsPage()),
-			...(videoRecordingSupported()
-				? [menuItem("Record demo", () => void recordDemo())]
-				: []),
-		]),
-	);
+	function openGrants(): void {
+		root.classList.add("grants-open");
+		if (webmcp.parentElement !== root) root.append(webmcp);
+		showWebMcp();
+		webmcpBack.focus();
+	}
+
+	function closeGrants(): void {
+		root.classList.remove("grants-open");
+		webmcp.remove();
+		menuButton?.focus();
+	}
+
+	menuButton = menuTrigger("Menu", menuHost, () => [
+		menuItem(webmcpKnown ? `Grants (${webmcpGrants.length})` : "Grants", openGrants),
+		menuItem("Settings", () => void runtime.openOptionsPage()),
+		...(videoRecordingSupported() ? [menuItem("Record demo", () => {
+					closeGrants();
+					void recordDemo();
+				})] : []),
+	]);
+	menuHost.append(menuButton);
 	header.append(title, menuHost);
 	root.replaceChildren(header, body);
 
@@ -365,6 +388,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		groups = parseGroups(tabsReply) ?? groups;
 		keptGroups = parseKept(tabsReply);
 		webmcpGrants = parseWebMcpGrants(grantsReply);
+		webmcpKnown = Array.isArray((grantsReply as { grants?: unknown } | undefined)?.grants);
 		if ((reply as { daemonChanged?: unknown } | undefined)?.daemonChanged === true) {
 			showDriving();
 			showDaemonChanged();
@@ -519,7 +543,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			keptList.replaceChildren(...keptGroups.map(keptRow));
 		}
 		if (keptGroups.length === 0) kept.remove();
-		else if (!kept.isConnected) (webmcp.isConnected ? webmcp : driving.isConnected ? driving : header).after(kept);
+		else if (!kept.isConnected) (driving.isConnected ? driving : header).after(kept);
 	}
 
 	async function revokeWebMcp(message: { type: string; grant?: WebMcpGrantView }): Promise<void> {
@@ -546,8 +570,11 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			webmcpShown = shown;
 			webmcpList.replaceChildren(...webmcpGrants.map(webMcpRow));
 		}
-		if (webmcpGrants.length === 0) webmcp.remove();
-		else if (!webmcp.isConnected) (driving.isConnected ? driving : header).after(webmcp);
+		const none = webmcpGrants.length === 0;
+		setText(webmcpTitle, webmcpKnown ? `Grants (${webmcpGrants.length})` : "Grants");
+		setText(webmcpEmpty, webmcpKnown ? NO_GRANTS : GRANTS_UNAVAILABLE);
+		webmcpEmpty.hidden = !none;
+		webmcpFoot.hidden = none;
 	}
 
 	async function unpair(view: CardView): Promise<void> {

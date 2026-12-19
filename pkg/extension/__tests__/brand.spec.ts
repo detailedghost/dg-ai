@@ -64,3 +64,12 @@ describe("brand styles", () => {
 		expect(rules).not.toMatch(/transform|translate|position|top:|margin-top|vertical-align|padding-top/);
 	});
 });
+
+describe("popup brand layout", () => {
+	it("styles only direct children of .grow as block names so the brand stays on one line", () => {
+		const popupCss = readFileSync(new URL("../entrypoints/popup/style.css", import.meta.url), "utf8");
+
+		expect(popupCss).not.toMatch(/\.grow\s+b\s*[,{]/);
+		expect(popupCss).toMatch(/\.grow\s*>\s*b\s*\{/);
+	});
+});
