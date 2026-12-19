@@ -71,6 +71,7 @@ import {
 } from "./agent-tabs";
 import { defaultIsChromium } from "@/lib/browser-call";
 import { type ApprovalAnswer, type ApprovalChoice, type Approvals, browserApprovals } from "./approval";
+import { readCloseGroupOnStop } from "@/lib/config";
 import { forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim } from "./dialog-shim";
 import { createSessionControl, stopExpired, type SessionControl } from "./session-control";
 import { fitPreviewDataUrl } from "./proto";
@@ -796,6 +797,7 @@ export function createPwExtHandler({
 	control = createSessionControl({ storage: api.storage }),
 	onStop,
 	siteAllow,
+	closeGroupOnStop = readCloseGroupOnStop,
 }: {
 	browserApi: PwExtBrowserApi;
 	agentTabs?: AgentTabs;
@@ -815,6 +817,7 @@ export function createPwExtHandler({
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed">;
+	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
 	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs });
@@ -954,6 +957,12 @@ export function createPwExtHandler({
 		} catch {}
 		await control.stop(sessionId);
 		forget(sessionId);
+		if (await closeGroupOnStop().catch(() => true)) {
+			try {
+				const { groupKey } = await agentTabs.closeGroup({ sessionId });
+				if (groupKey !== undefined) await control.dropKeptSites(groupKey);
+			} catch {}
+		}
 		await Promise.allSettled([
 			grants.forget(sessionId),
 			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, keep: false, ...(lock ? { lock } : {}) }),

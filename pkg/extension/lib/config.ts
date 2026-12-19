@@ -52,6 +52,7 @@ export type Config = {
 	voice: string;
 	narration: NarrationMode;
 	videoQuality: VideoQuality;
+	closeGroupOnStop: boolean;
 };
 
 export const DEFAULTS: Config = {
@@ -59,6 +60,7 @@ export const DEFAULTS: Config = {
 	voice: "af_heart",
 	narration: "both",
 	videoQuality: DEFAULT_VIDEO_QUALITY,
+	closeGroupOnStop: true,
 };
 
 /** Coerce an untrusted string (a stored value or a form input) to a NarrationMode. */
@@ -84,14 +86,14 @@ export async function setConfig(cfg: Config): Promise<void> {
 }
 
 /**
- * Change some fields, re-reading the stored config first so the rest survive.
+ * Change some fields and write only those keys, so no other setting is touched.
  *
  * Use this instead of spreading a config a caller is already holding: a long-lived
  * panel's snapshot goes stale the moment the settings page saves, so writing it back
  * wholesale silently reverts whatever else the user changed.
  */
 export async function patchConfig(patch: Partial<Config>): Promise<void> {
-	await setConfig({ ...(await getConfig()), ...patch });
+	await browser.storage.sync.set(patch);
 }
 
 /**
@@ -108,6 +110,16 @@ export async function readNarrationMode(): Promise<NarrationMode> {
 	} catch (e) {
 		console.warn("[dg-ai-extension] narration mode read failed", e);
 		return DEFAULTS.narration;
+	}
+}
+
+/** True unless the person turned off closing an agent's tab group on Stop; a failed read closes it. */
+export async function readCloseGroupOnStop(): Promise<boolean> {
+	try {
+		return (await getConfig()).closeGroupOnStop !== false;
+	} catch (e) {
+		console.warn("[dg-ai-extension] close-on-stop read failed", e);
+		return DEFAULTS.closeGroupOnStop;
 	}
 }
 
