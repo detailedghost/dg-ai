@@ -184,6 +184,7 @@ export function renderAgentItems(
 
 const GRANTS_UNAVAILABLE = "Could not read grants. Try again.";
 const NO_TOOL_GRANTS = "No tool grants.";
+const GRANTS_LOADING = "Loading grants.";
 
 export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const { runtime, findPort, now } = deps;
@@ -209,7 +210,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	let keptShown = "[]";
 	const keptErrors = new Map<string, string>();
 	let webmcpShown = "[]";
-	let webmcpKnown = false;
+	let webmcpKnown: boolean | undefined;
 
 	const sub = element(doc, "div", "sub");
 	const title = element(doc, "div", "grow");
@@ -573,9 +574,9 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		}
 		const none = webmcpGrants.length === 0;
 		setText(webmcpTitle, webmcpKnown ? `Grants (${webmcpGrants.length})` : "Grants");
-		setText(webmcpEmpty, webmcpKnown ? NO_TOOL_GRANTS : GRANTS_UNAVAILABLE);
+		setText(webmcpEmpty, webmcpKnown === undefined ? GRANTS_LOADING : webmcpKnown ? NO_TOOL_GRANTS : GRANTS_UNAVAILABLE);
 		webmcpEmpty.hidden = !none;
-		webmcpFoot.hidden = !webmcpKnown;
+		webmcpFoot.hidden = webmcpKnown !== true;
 	}
 
 	async function unpair(view: CardView): Promise<void> {

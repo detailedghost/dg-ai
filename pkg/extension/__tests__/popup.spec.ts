@@ -1574,6 +1574,23 @@ describe("popup grants view", () => {
 		harness.handle.destroy();
 	});
 
+	test("says grants are loading, not failed, while the first read is in flight", async () => {
+		let release: (value: unknown) => void = () => undefined;
+		const held = new Promise((resolve) => {
+			release = resolve;
+		});
+		const harness = boot({ ...paired(alpha), replies: { [MSG.webmcpGrantsRequest]: held } });
+		await settle();
+		await openGrants(harness.root);
+		expect(section(harness.root)?.textContent).toContain("Loading grants.");
+		expect(section(harness.root)?.textContent).not.toContain("Could not read grants.");
+		release({ grants: [] });
+		await harness.handle.ready;
+		await settle();
+		expect(section(harness.root)?.textContent).toContain("No tool grants.");
+		harness.handle.destroy();
+	});
+
 	test("says grants could not be read when the request fails", async () => {
 		const harness = await mounted({ ...paired(alpha), replies: { [MSG.webmcpGrantsRequest]: undefined } });
 		await openGrants(harness.root);
