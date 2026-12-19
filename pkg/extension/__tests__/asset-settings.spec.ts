@@ -522,8 +522,23 @@ describe("patchConfig — fields the caller did not send", () => {
 
 		await patchConfig({ voice: "am_michael" });
 
-		expect(syncSet).toHaveBeenCalledWith(
-			expect.objectContaining({ narration: "captions", voice: "am_michael" }),
+		expect(syncSet).toHaveBeenCalledTimes(1);
+		expect(syncSet).toHaveBeenCalledWith({ voice: "am_michael" });
+	});
+
+	it("two saves at once cannot undo each other", async () => {
+		syncGet.mockImplementation(() =>
+			Promise.resolve({ color: "cyan", closeGroupOnStop: true }),
 		);
+		syncSet.mockClear();
+
+		await Promise.all([
+			patchConfig({ closeGroupOnStop: false }),
+			patchConfig({ color: "random" }),
+		]);
+
+		expect(syncSet).toHaveBeenCalledTimes(2);
+		expect(syncSet).toHaveBeenCalledWith({ closeGroupOnStop: false });
+		expect(syncSet).toHaveBeenCalledWith({ color: "random" });
 	});
 });

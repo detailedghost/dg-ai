@@ -86,14 +86,14 @@ export async function setConfig(cfg: Config): Promise<void> {
 }
 
 /**
- * Change some fields, re-reading the stored config first so the rest survive.
+ * Change some fields and write only those keys, so no other setting is touched.
  *
  * Use this instead of spreading a config a caller is already holding: a long-lived
  * panel's snapshot goes stale the moment the settings page saves, so writing it back
  * wholesale silently reverts whatever else the user changed.
  */
 export async function patchConfig(patch: Partial<Config>): Promise<void> {
-	await setConfig({ ...(await getConfig()), ...patch });
+	await browser.storage.sync.set(patch);
 }
 
 /**
