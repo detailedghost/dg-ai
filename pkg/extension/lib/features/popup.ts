@@ -15,7 +15,7 @@ import { GROUP_SWATCH, type GroupView, parseGroups } from "./agent-groups";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
-import { NO_GRANTS, parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
+import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
 const BACKGROUND_UNREACHABLE =
@@ -183,6 +183,7 @@ export function renderAgentItems(
 }
 
 const GRANTS_UNAVAILABLE = "Could not read grants. Try again.";
+const NO_TOOL_GRANTS = "No tool grants.";
 
 export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const { runtime, findPort, now } = deps;
@@ -223,7 +224,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const webmcp = element(doc, "section", "webmcp");
 	webmcp.setAttribute("aria-label", "Grants");
 	const webmcpList = element(doc, "div", "agents");
-	const webmcpEmpty = element(doc, "p", "note", NO_GRANTS);
+	const webmcpEmpty = element(doc, "p", "note", NO_TOOL_GRANTS);
 	const webmcpError = element(doc, "p", "note err");
 	webmcpError.setAttribute("role", "status");
 	webmcpError.hidden = true;
@@ -572,9 +573,9 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		}
 		const none = webmcpGrants.length === 0;
 		setText(webmcpTitle, webmcpKnown ? `Grants (${webmcpGrants.length})` : "Grants");
-		setText(webmcpEmpty, webmcpKnown ? NO_GRANTS : GRANTS_UNAVAILABLE);
+		setText(webmcpEmpty, webmcpKnown ? NO_TOOL_GRANTS : GRANTS_UNAVAILABLE);
 		webmcpEmpty.hidden = !none;
-		webmcpFoot.hidden = none;
+		webmcpFoot.hidden = !webmcpKnown;
 	}
 
 	async function unpair(view: CardView): Promise<void> {

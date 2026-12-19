@@ -1561,15 +1561,16 @@ describe("popup grants view", () => {
 		harness.handle.destroy();
 	});
 
-	test("shows the empty text with no Revoke all when no grant is active", async () => {
+	test("keeps Revoke all with no tool grant, since plain site allows can remain", async () => {
 		const harness = await mounted(withGrants([]));
 		await openGrants(harness.root);
 		const view = section(harness.root) as HTMLElement;
 		const visible = (text: string) =>
 			[...view.querySelectorAll<HTMLElement>("p")].find((node) => node.textContent === text)?.hidden === false;
-		expect(visible("No grants. Agents ask before a tool runs.")).toBe(true);
+		expect(visible("No tool grants.")).toBe(true);
+		expect(view.textContent).not.toContain("Agents ask before a tool runs.");
 		const foot = byText<HTMLButtonElement>(view, "button", "Revoke all")?.closest<HTMLElement>(".row");
-		expect(foot?.hidden).toBe(true);
+		expect(foot?.hidden).toBe(false);
 		harness.handle.destroy();
 	});
 
@@ -1577,7 +1578,9 @@ describe("popup grants view", () => {
 		const harness = await mounted({ ...paired(alpha), replies: { [MSG.webmcpGrantsRequest]: undefined } });
 		await openGrants(harness.root);
 		expect(section(harness.root)?.textContent).toContain("Could not read grants. Try again.");
-		expect(section(harness.root)?.textContent).not.toContain("No grants.");
+		expect(section(harness.root)?.textContent).not.toContain("No tool grants.");
+		const foot = byText<HTMLButtonElement>(section(harness.root) as HTMLElement, "button", "Revoke all")?.closest<HTMLElement>(".row");
+		expect(foot?.hidden).toBe(true);
 		harness.handle.destroy();
 	});
 
