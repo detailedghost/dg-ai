@@ -94,8 +94,8 @@ days". The default is this session, until it ends.
 - Deny can carry a reason. The agent sees it in quotes at the end of the
   refusal. See [the deny reason](pw.md#scope-and-remember).
 - An `each` tool never shows the selects and never stores a grant.
-- Revoke a remembered grant in the grants panel of the toolbar popup or of
-  Options. The next call asks again.
+- Revoke a remembered grant in Grants, under the "⋯" menu of the toolbar
+  popup, or in Options. The next call asks again.
 - Remembered grants live in the extension's `storage.local`, each one signed
   with the extension's HMAC key from IndexedDB. Each record also carries a
   random nonce that must still be in the extension's own IndexedDB. A record
@@ -236,7 +236,7 @@ Teams meeting links are not supported. A date range is at most 366 days.
 
 ## Revoke
 
-The toolbar popup has a "Web MCP grants" section. It lists each active session
+The toolbar popup menu (the "⋯" button) opens a Grants view with a Back button. It lists each active session
 grant (session, site, tool), each shared grant (all sessions, until the
 granting session ends) and each remembered grant (site, tool, expiry date), with a Revoke button per grant and a Revoke all button. Revoke all also clears the plain site allows of every session and the kept group lists, so running agents ask again. A mail area
 grant shows as "mail (list and search)", and a mail-body area grant shows as

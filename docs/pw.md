@@ -276,8 +276,8 @@ error text with the reason added in quotes. The extension removes control
 characters, cuts the reason at 300 characters and escapes it. With no reason,
 the text does not change. Every approval takes a reason.
 
-To revoke a remembered or shared site grant, open the grants panel in the toolbar popup
-or in Options. Each row shows the site, its scope (this folder and agent group,
+To revoke a remembered or shared site grant, open Grants in the toolbar popup menu (the
+"⋯" button) or in Options. Each row shows the site, its scope (this folder and agent group,
 or all sessions), PHI yes or no, and the expiry date. A shared grant shows
 "all sessions, until <session> ends". Revoke removes the grant and takes the
 site off the allowed lists of the live sessions it covers and off the kept
@@ -321,7 +321,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   count and a Stop button that runs the same Stop. Use it when a page's own
   modal dialog covers the ghost. The settings page lists the tabs of each
   agent on its Agents tab. Stop does not revoke Web MCP grants; the
-  toolbar popup revokes those in its own Web MCP section.
+  toolbar popup revokes those in Grants, under its "⋯" menu.
 - Each dg session has its own tab group. The CLI picks the session from
   `--session <id>`, then the `DG_SESSION_ID` environment variable, then the one
   session registered for the working directory. Under `--ext`, `--session` takes

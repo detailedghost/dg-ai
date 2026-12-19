@@ -3,7 +3,7 @@ import { MSG, type PairingSession, type WebMcpGrantView } from "@dg/pages/chat-m
 import { WEBMCP_MESSAGES, type WebMcpReply, type WebMcpScriptRow } from "@/lib/background/webmcp-scripts";
 import { button, element } from "@/lib/features/dom";
 import { agentLabel, parseSessions } from "@/lib/features/pairing-sessions";
-import { grantLabel, parseWebMcpGrants, SITE_SCOPE_LABELS, siteName } from "@/lib/features/webmcp-grants";
+import { grantLabel, NO_GRANTS, parseWebMcpGrants, SITE_SCOPE_LABELS, siteName } from "@/lib/features/webmcp-grants";
 import {
 	CLASS_HELP,
 	CLASS_ORDER,
@@ -22,7 +22,6 @@ export const WEBMCP_DOCS_URL = "https://github.com/detailedghost/dg-ai/blob/mast
 export const WEBMCP_UNAVAILABLE_NOTE =
 	"Third-party scripts need Chrome 120 or newer and the Allow User Scripts toggle for dg-ai-extension on chrome://extensions (Developer mode before Chrome 138).";
 
-const NO_GRANTS = "No grants. Agents ask before a tool runs.";
 const DAY_MS = 86_400_000;
 
 type Request = (message: { type: string; [key: string]: unknown }) => Promise<unknown>;

@@ -64,7 +64,7 @@ body {
 	min-width: 0;
 }
 
-.grow b {
+.grow > b {
 	display: block;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -316,4 +316,13 @@ summary:focus-visible,
 .d-body .note {
 	flex-basis: 100%;
 	margin: 0;
+}
+
+.grants-open > :not(.head):not(.webmcp) {
+	display: none;
+}
+
+.webmcp[hidden],
+.webmcp [hidden] {
+	display: none;
 }
