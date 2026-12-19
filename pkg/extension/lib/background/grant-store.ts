@@ -161,7 +161,7 @@ export function createGrantStore({
 				);
 			}),
 		);
-		return raw.filter((_, index) => checks[index]).map(normalize);
+		return raw.filter((_, index) => checks[index]);
 	}
 
 	const view = ({ kind, scope, groupKey, site, tool, phi, approvedAt, expiresAt }: StoredGrant): GrantRecord => ({
@@ -178,7 +178,7 @@ export function createGrantStore({
 	return {
 		/** The live grant covering the query: the group's own first, then one for all sessions; phi holds if any covering grant has it. */
 		async find({ site, tool, groupKey }: GrantQuery): Promise<GrantRecord | undefined> {
-			const held = (await live()).filter((entry) => entry.site === site && entry.tool === tool);
+			const held = (await live()).map(normalize).filter((entry) => entry.site === site && entry.tool === tool);
 			const covering = held.filter(
 				(entry) => entry.scope === "all" || (entry.scope === "group" && groupKey !== undefined && entry.groupKey === groupKey),
 			);
@@ -202,15 +202,15 @@ export function createGrantStore({
 				const record: StoredGrant = { ...full, approvedAt, expiresAt: approvedAt + REMEMBER_MS, nonce, mac: "" };
 				record.mac = await signer.sign(payload(record, false));
 				const held = await live();
-				const replaced = held.filter((entry) => same(entry, full));
-				for (const entry of replaced) await nonces.removeGrant(bindingOf(entry));
+				const replaced = held.filter((entry) => same(normalize(entry), full));
+				for (const entry of replaced) await nonces.removeGrant(bindingOf(normalize(entry)));
 				await nonces.add(nonce, bindingOf(full));
-				await storage.local.set({ [storageKey]: [...held.filter((entry) => !same(entry, full)), record] });
+				await storage.local.set({ [storageKey]: [...held.filter((entry) => !same(normalize(entry), full)), record] });
 			});
 		},
 
 		async list(): Promise<GrantRecord[]> {
-			return (await live()).map(view);
+			return (await live()).map(normalize).map(view);
 		},
 
 		revoke(identity: Omit<GrantSubject, "kind" | "phi">): Promise<void> {
@@ -218,7 +218,7 @@ export function createGrantStore({
 				const full: GrantSubject = { ...identity, kind };
 				await nonces.removeGrant(bindingOf(full));
 				const held = await live();
-				await storage.local.set({ [storageKey]: held.filter((entry) => !same(entry, full)) });
+				await storage.local.set({ [storageKey]: held.filter((entry) => !same(normalize(entry), full)) });
 			});
 		},
 

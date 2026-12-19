@@ -162,6 +162,26 @@ describe("grant store", () => {
 		expect(await store.find({ site: SITE, tool: "dg_y" })).toBeUndefined();
 	});
 
+	it.each([
+		["a new grant for another tool is added", "add"],
+		["another tool's grant is revoked", "revoke"],
+	] as const)("keeps a signed v1 entry valid after %s", async (_label, action) => {
+		const { storage, signer, nonces, store, clock } = setup("tool");
+		const entry = { site: SITE, tool: "dg_x", approvedAt: START, expiresAt: START + REMEMBER_MS, nonce: "03".repeat(16) };
+		const mac = await signer.sign(
+			new TextEncoder().encode(
+				`webmcp-grant:v1\n${JSON.stringify([entry.site, entry.tool, entry.approvedAt, entry.expiresAt, entry.nonce])}`,
+			),
+		);
+		await nonces.add(entry.nonce, { site: SITE, tool: "dg_x" });
+		storage.local.data.test = [{ ...entry, mac }];
+		clock.now = START + 1;
+		if (action === "add") await store.add({ scope: "all", site: SITE, tool: "dg_y" });
+		else await store.revoke({ scope: "all", site: SITE, tool: "dg_y" });
+		expect(await store.find({ site: SITE, tool: "dg_x" })).toMatchObject({ kind: "tool", scope: "all", tool: "dg_x" });
+		expect(stored(storage).find((held) => held.tool === "dg_x")).toEqual({ ...entry, mac });
+	});
+
 	it("refuses a v1 entry in a site store", async () => {
 		const { storage, signer, nonces, store } = setup("site");
 		const entry = { site: SITE, tool: "dg_x", approvedAt: START, expiresAt: START + REMEMBER_MS, nonce: "02".repeat(16) };
