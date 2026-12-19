@@ -1,5 +1,12 @@
 # Changelog
 
+## v9.19.1 (2026-12-19)
+
+### Fixes
+
+- fix(extension): keep the popup title on one line and move grants behind the menu ([#325](https://github.com/detailedghost/dg-ai/pull/325))
+- fix(extension): keep signed v1 WebMCP grants valid when the store is rewritten ([#324](https://github.com/detailedghost/dg-ai/pull/324))
+
 ## v9.19.0 (2026-12-19)
 
 ### Features
