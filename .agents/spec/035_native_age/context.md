@@ -4,7 +4,7 @@ feature_snake_case: "native_age"
 date: "2026-12-20"
 version: "1.0"
 status: "in-progress"
-current_slice: null
+current_slice: 3
 pr_strategy: "single"
 bundle: "/home/detailedghost/code/worktrees/dg-ai-native-age/.agents/spec/035_native_age"
 plan_path: "/home/detailedghost/code/worktrees/dg-ai-native-age/.agents/spec/035_native_age/plan.md"

@@ -79,6 +79,7 @@ slices:
       confidence: high
       complexity: medium
       qa: [dg:csharp, dg:security, dg:dba]
+current_slice: 3
 ---
 
 # Native age: linked libraries in place of the age program
@@ -170,36 +171,36 @@ If his branches come in as pull requests into `feature/native_age`, the batch ru
 Write the decision before the code, as 033 did for ADR 0071. Agents that work on slices 3 and 4 read `.agents/decisions/0071-*.md`, and three of its rules are wrong after this PR.
 
 #### Engineering
-- [ ] Run `/dg:adr` to write `docs/adr/0073-<kebab-title>.md` with the title `dg links age libraries and runs no age program`, Topic `Security`, status `Accepted`
-- [ ] ADR 0073 says that it replaces three parts of ADR 0071 and leaves the rest: (a) the contract "age is a child process ... no library is linked" (0071 line 103), (b) the supply of age (lines 11, 46, 143, 226: a pinned age in the installers, age 1.4.0 or later on the host), (c) key reads (lines 43, 82, 144: `age -d` with the identity on stdin, the `age` binary for backups, "each daemon start needs age")
-- [ ] ADR 0073 records the decided items: the `mlkem768x25519` format stays; C# links BouncyCastle.Cryptography 2.7.0 and only opens the data key; Bun uses `age-encryption` 0.3.1 at an exact pin; no installer ships age; CI keeps the pinned real age on linux-x64 for interop tests; key making, wrap, backup and migration stay in TypeScript
-- [ ] ADR 0073 records the measured numbers of the brief (the linux-x64 size cost, the budgets) and names the other platforms as not measured
-- [ ] ADR 0073 says that the gate default stays off in this record
-- [ ] Add one link line to ADR 0071 under its status block that names ADR 0073 and the three parts; change no other line of ADR 0071
-- [ ] Write `.agents/decisions/0073-*.md` with `covers` for `pkg/dg-daemon/src/dgdb/age*.ts`, `native/src/Dg.Daemon/DgDb/Age*.cs`, `native/src/Dg.Core/Credentials/Bech32.cs` and `scripts/pin-age.ts`
-- [ ] Decision 0073 rules: only `age-lib.ts` imports `age-encryption`, by `await import()`; no dg code starts an `age` program outside tests; C# opens a data key only; BCL crypto in the reader is `HKDF`, `HMACSHA256` and `CryptographicOperations` only; no library error text reaches a user; error texts live in `pkg/common/fixtures/dgdb/age.json`
-- [ ] In `.agents/decisions/0071-*.md` replace the three rules that name the age program ("Require age 1.4.0 or later ... stdin", "wrapped by `age`", "through `VACUUM INTO` and the `age` binary") with a link to decision 0073
-- [ ] Regenerate `.agents/decisions/README.md` and the list in `docs/adr/toc.md` with `dg-skills adr index`
-- [ ] Add one line to the Agent Notes of `.agents/spec/033_single_dg_db/plan.md`: row B is bundle `035_native_age`, and no installer ships age
+- [x] Run `/dg:adr` to write `docs/adr/0073-<kebab-title>.md` with the title `dg links age libraries and runs no age program`, Topic `Security`, status `Accepted`
+- [x] ADR 0073 says that it replaces three parts of ADR 0071 and leaves the rest: (a) the contract "age is a child process ... no library is linked" (0071 line 103), (b) the supply of age (lines 11, 46, 143, 226: a pinned age in the installers, age 1.4.0 or later on the host), (c) key reads (lines 43, 82, 144: `age -d` with the identity on stdin, the `age` binary for backups, "each daemon start needs age")
+- [x] ADR 0073 records the decided items: the `mlkem768x25519` format stays; C# links BouncyCastle.Cryptography 2.7.0 and only opens the data key; Bun uses `age-encryption` 0.3.1 at an exact pin; no installer ships age; CI keeps the pinned real age on linux-x64 for interop tests; key making, wrap, backup and migration stay in TypeScript
+- [x] ADR 0073 records the measured numbers of the brief (the linux-x64 size cost, the budgets) and names the other platforms as not measured
+- [x] ADR 0073 says that the gate default stays off in this record
+- [x] Add one link line to ADR 0071 under its status block that names ADR 0073 and the three parts; change no other line of ADR 0071
+- [x] Write `.agents/decisions/0073-*.md` with `covers` for `pkg/dg-daemon/src/dgdb/age*.ts`, `native/src/Dg.Daemon/DgDb/Age*.cs`, `native/src/Dg.Core/Credentials/Bech32.cs` and `scripts/pin-age.ts`
+- [x] Decision 0073 rules: only `age-lib.ts` imports `age-encryption`, by `await import()`; no dg code starts an `age` program outside tests; C# opens a data key only; BCL crypto in the reader is `HKDF`, `HMACSHA256` and `CryptographicOperations` only; no library error text reaches a user; error texts live in `pkg/common/fixtures/dgdb/age.json`
+- [x] In `.agents/decisions/0071-*.md` replace the three rules that name the age program ("Require age 1.4.0 or later ... stdin", "wrapped by `age`", "through `VACUUM INTO` and the `age` binary") with a link to decision 0073
+- [x] Regenerate `.agents/decisions/README.md` and the list in `docs/adr/toc.md` with `dg-skills adr index`
+- [x] Add one line to the Agent Notes of `.agents/spec/033_single_dg_db/plan.md`: row B is bundle `035_native_age`, and no installer ships age
 
 #### Testing Criteria
 ##### Contracts
-- [ ] `dg adr lint --changed --base origin/master` exits 0
-- [ ] `dg adr relevant pkg/dg-daemon/src/dgdb/age-lib.ts --json` lists 0071 and 0073
-- [ ] `git diff origin/master -- docs/adr/0071-*.md` shows added lines only
+- [x] `dg adr lint --changed --base origin/master` exits 0
+- [x] `dg adr relevant pkg/dg-daemon/src/dgdb/age-lib.ts --json` lists 0071 and 0073
+- [x] `git diff origin/master -- docs/adr/0071-*.md` shows added lines only
 
 #### Acceptance Criteria
-- [ ] Given an agent that edits `native/src/Dg.Daemon/DgDb/**`, when it reads its decisions, then no rule tells it to run `age`
+- [x] Given an agent that edits `native/src/Dg.Daemon/DgDb/**`, when it reads its decisions, then no rule tells it to run `age`
 
 ## Slice 2 — age-ops-contract
 
 Add the typage operations beside the old runner and rewire nothing. This slice fixes the contract that slices 3 and 4 build to: the operations type, the dg-owned texts and the vectors. It also proves streaming and the real-age anchor for Bun.
 
 #### Engineering
-- [ ] Write the tests of this slice first and see them fail
-- [ ] Commit the pin that is in the work tree: `"age-encryption": "0.3.1"` in `pkg/dg-daemon/package.json`, with `bun.lock`
-- [ ] Add `@scure/base` 2.0.0 to the `devDependencies` of `pkg/dg-daemon` (the version already in `bun.lock`), for the test helper only
-- [ ] `age.ts` exports the operations type:
+- [x] Write the tests of this slice first and see them fail
+- [x] Commit the pin that is in the work tree: `"age-encryption": "0.3.1"` in `pkg/dg-daemon/package.json`, with `bun.lock`
+- [x] Add `@scure/base` 2.0.0 to the `devDependencies` of `pkg/dg-daemon` (the version already in `bun.lock`), for the test helper only
+- [x] `age.ts` exports the operations type:
 
 ```ts
 export type AgeOps = {
@@ -212,22 +213,22 @@ export type AgeOps = {
 };
 ```
 
-- [ ] `age.ts` exports `AGE_TEXT`, the dg-owned texts of the table below
-- [ ] `age.ts` exports `ageOps: AgeOps`; each method loads `./age-lib` with `await import()` and calls the function of the same name
-- [ ] `age-lib.ts` is the only file that imports `age-encryption`; it implements the six operations
-- [ ] `generateIdentity` uses `generateHybridIdentity` and `identityToRecipient`; it throws `AGE_TEXT.cannotMake` unless `isPqIdentity` and `isPqRecipient` both pass
-- [ ] `wrap` and `encryptFile` refuse an empty recipient list with the existing text `no age recipient; run the install step first`
-- [ ] `wrap` and `encryptFile` refuse a recipient that fails `isPqRecipient` or the typage decode with `AGE_TEXT.badRecipient`
-- [ ] `encryptFile` and `decryptFile` pipe a file read stream through the typage stream overload into a file write stream; no call reads a whole file into memory
-- [ ] `encryptFile` and `decryptFile` create `outPath` with the flag `wx` and mode 0600
-- [ ] `encryptFile` and `decryptFile` remove `outPath` when the operation fails
-- [ ] Error mapping in `age-lib.ts`: the typage message `no identity matched any of the file's recipients` gives `AGE_TEXT.noMatch`; an identity that typage refuses gives `AGE_TEXT.badIdentity`; an error with a Node `code` (file I/O) gives `age encrypt failed: <describeError>` or `age decrypt failed: <describeError>`; every other error of a decrypt gives `AGE_TEXT.invalid`
-- [ ] `real-age-bin.ts` (test only): finds `age` and `age-keygen` in `DG_AGE_DIR`, else on PATH; runs them; with `DG_REQUIRE_AGE=1` a missing age 1.4.0 fails with a line that holds `1.4.0`
-- [ ] `pq-line.ts` (test only): builds an identity line from a seed with bech32 (`age-secret-key-pq-`, upper case)
-- [ ] `scripts/dgdb-fixtures.ts` handles `age.json`: with `--renew-age` it writes the vectors again (it needs the real age through `real-age-bin.ts`); in every other run it verifies the committed file and emits it unchanged
-- [ ] `age.json` holds `texts`, `testOnlySeeds` (hex, marked test-only), `testOnlyKeyHex` (32 bytes) and `vectors`
-- [ ] Each vector has `name`, `writer`, `seed`, `fileHex` and one of `plainHex` or `error`; a vector may add `dekError`, the text key that the data-key reader gives for a plaintext that opens
-- [ ] `age.json` holds no text that starts with `AGE-SECRET-KEY-`
+- [x] `age.ts` exports `AGE_TEXT`, the dg-owned texts of the table below
+- [x] `age.ts` exports `ageOps: AgeOps`; each method loads `./age-lib` with `await import()` and calls the function of the same name
+- [x] `age-lib.ts` is the only file that imports `age-encryption`; it implements the six operations
+- [x] `generateIdentity` uses `generateHybridIdentity` and `identityToRecipient`; it throws `AGE_TEXT.cannotMake` unless `isPqIdentity` and `isPqRecipient` both pass
+- [x] `wrap` and `encryptFile` refuse an empty recipient list with the existing text `no age recipient; run the install step first`
+- [x] `wrap` and `encryptFile` refuse a recipient that fails `isPqRecipient` or the typage decode with `AGE_TEXT.badRecipient`
+- [x] `encryptFile` and `decryptFile` pipe a file read stream through the typage stream overload into a file write stream; no call reads a whole file into memory
+- [x] `encryptFile` and `decryptFile` create `outPath` with the flag `wx` and mode 0600
+- [x] `encryptFile` and `decryptFile` remove `outPath` when the operation fails
+- [x] Error mapping in `age-lib.ts`: the typage message `no identity matched any of the file's recipients` gives `AGE_TEXT.noMatch`; an identity that typage refuses gives `AGE_TEXT.badIdentity`; an error with a Node `code` (file I/O) gives `age encrypt failed: <describeError>` or `age decrypt failed: <describeError>`; every other error of a decrypt gives `AGE_TEXT.invalid`
+- [x] `real-age-bin.ts` (test only): finds `age` and `age-keygen` in `DG_AGE_DIR`, else on PATH; runs them; with `DG_REQUIRE_AGE=1` a missing age 1.4.0 fails with a line that holds `1.4.0`
+- [x] `pq-line.ts` (test only): builds an identity line from a seed with bech32 (`age-secret-key-pq-`, upper case)
+- [x] `scripts/dgdb-fixtures.ts` handles `age.json`: with `--renew-age` it writes the vectors again (it needs the real age through `real-age-bin.ts`); in every other run it verifies the committed file and emits it unchanged
+- [x] `age.json` holds `texts`, `testOnlySeeds` (hex, marked test-only), `testOnlyKeyHex` (32 bytes) and `vectors`
+- [x] Each vector has `name`, `writer`, `seed`, `fileHex` and one of `plainHex` or `error`; a vector may add `dekError`, the text key that the data-key reader gives for a plaintext that opens
+- [x] `age.json` holds no text that starts with `AGE-SECRET-KEY-`
 
 Texts (`age.json` key `texts`; the first three are used by both runtimes):
 
@@ -272,42 +273,42 @@ The unknown and bad stanzas come from a custom typage `Recipient` whose `wrapFil
 
 #### Testing Criteria
 ##### Contracts
-- [ ] `ageOps.generateIdentity()` returns an identity that passes `isPqIdentity` and a recipient that passes `isPqRecipient`; `recipientOf(identity)` returns the same recipient
-- [ ] `unwrap(wrap(data, [r]), identity)` returns `data` for 0, 32, 65,536 and 65,537 bytes
-- [ ] `decryptFile(encryptFile(...))` gives a file with the same SHA-256 for 0, 65,536, 65,537 and 3,000,000 bytes
-- [ ] Each vector of `age.json` gives its `plainHex` or the text of its `error` key through `ageOps.unwrap`
-- [ ] `scripts/dgdb-fixtures.ts --check` exits 1 when one byte of a vector changes
-- [ ] `scripts/dgdb-fixtures.ts --check` exits 1 when a text of `AGE_TEXT` differs from `age.json`
-- [ ] A spec reads every file under `pkg/*/src`: exactly one file has `from "age-encryption"`, and no file has a static import of `./age-lib`
+- [x] `ageOps.generateIdentity()` returns an identity that passes `isPqIdentity` and a recipient that passes `isPqRecipient`; `recipientOf(identity)` returns the same recipient
+- [x] `unwrap(wrap(data, [r]), identity)` returns `data` for 0, 32, 65,536 and 65,537 bytes
+- [x] `decryptFile(encryptFile(...))` gives a file with the same SHA-256 for 0, 65,536, 65,537 and 3,000,000 bytes
+- [x] Each vector of `age.json` gives its `plainHex` or the text of its `error` key through `ageOps.unwrap`
+- [x] `scripts/dgdb-fixtures.ts --check` exits 1 when one byte of a vector changes
+- [x] `scripts/dgdb-fixtures.ts --check` exits 1 when a text of `AGE_TEXT` differs from `age.json`
+- [x] A spec reads every file under `pkg/*/src`: exactly one file has `from "age-encryption"`, and no file has a static import of `./age-lib`
 ##### Real age (linux-x64 anchor, `age-interop.spec.ts`)
-- [ ] `age-keygen -y` of a typage identity equals `recipientOf`
-- [ ] typage opens a file that real age wrote, for 0, 32, 65,536 and 65,537 bytes, by bytes and by file
-- [ ] Real age opens a file that typage wrote, for the same sizes, by bytes and by file
-- [ ] With two recipients each identity opens the file, in both directions
-- [ ] A wrong identity and a changed byte are refused in both directions
-- [ ] With `DG_REQUIRE_AGE=1` and no age, the spec fails with a line that holds `1.4.0`; unset, it skips
+- [x] `age-keygen -y` of a typage identity equals `recipientOf`
+- [x] typage opens a file that real age wrote, for 0, 32, 65,536 and 65,537 bytes, by bytes and by file
+- [x] Real age opens a file that typage wrote, for the same sizes, by bytes and by file
+- [x] With two recipients each identity opens the file, in both directions
+- [x] A wrong identity and a changed byte are refused in both directions
+- [x] With `DG_REQUIRE_AGE=1` and no age, the spec fails with a line that holds `1.4.0`; unset, it skips
 ##### Edge cases
-- [ ] `encryptFile` to an `outPath` that exists fails and leaves the file as it was
-- [ ] `decryptFile` of `payload-cut` leaves no file at `outPath`
+- [x] `encryptFile` to an `outPath` that exists fails and leaves the file as it was
+- [x] `decryptFile` of `payload-cut` leaves no file at `outPath`
 ##### Performance
-- [ ] First measure: a child process with `BUN_JSC_useJIT=0` encrypts and then decrypts a 4 MiB file; the slice summary records MiB per second with the JIT off and on (no speed is measured today; 3,000,000 bytes is the largest size proven)
-- [ ] If the 4 MiB run with the JIT off is slower than 0.5 MiB per second, stop and report it under RATIFY 3 before the next checkbox
-- [ ] A child process with `BUN_JSC_useJIT=0` encrypts and then decrypts a 32 MiB file; its peak RSS is under 16 MiB above the same run with a 4 MiB file; the test has a timeout of 180 seconds
+- [x] First measure: a child process with `BUN_JSC_useJIT=0` encrypts and then decrypts a 4 MiB file; the slice summary records MiB per second with the JIT off and on (no speed is measured today; 3,000,000 bytes is the largest size proven)
+- [x] If the 4 MiB run with the JIT off is slower than 0.5 MiB per second, stop and report it under RATIFY 3 before the next checkbox
+- [x] A child process with `BUN_JSC_useJIT=0` encrypts and then decrypts a 32 MiB file; its peak RSS is under 16 MiB above the same run with a 4 MiB file; the test has a timeout of 180 seconds
 ##### Security
-- [ ] No error of the six operations contains a typage, noble or scure message (the spec makes each mapped class throw and compares the whole text)
-- [ ] `rg -c "AGE-SECRET-KEY-" pkg/common/fixtures` gives no hit
+- [x] No error of the six operations contains a typage, noble or scure message (the spec makes each mapped class throw and compares the whole text)
+- [x] `rg -c "AGE-SECRET-KEY-" pkg/common/fixtures` gives no hit
 
 #### Acceptance Criteria
-- [ ] Given this slice only, when the daemon runs, then no behavior changes (the old runner is still the product path)
-- [ ] Given the vectors that real age 1.4.0 wrote, when typage opens them on a host with no age, then the test key comes back
+- [x] Given this slice only, when the daemon runs, then no behavior changes (the old runner is still the product path)
+- [x] Given the vectors that real age 1.4.0 wrote, when typage opens them on a host with no age, then the test key comes back
 
 ## Slice 3 — native-age-reader
 
 Give C# an in-process reader for the wrapped data key and remove `AgeRunner`. This slice can disprove the plan: it must hold the native size budget and the 30 MB daemon peak on a live home. It keeps the real-age anchor: real age writes, C# reads.
 
 #### Engineering
-- [ ] First step, before any other work and in parallel with slice 2: put the spike code behind `DekUnwrap` on a throwaway branch, publish linux-x64, and measure the binary size, `native-ram-budget.ts`, and `daemon idle` and `daemon with 15 jobs` on a live home that the real age made in a temp folder; record the numbers
-- [ ] If a live-home peak is over 30 MB or the size is over the budget, stop and report it under RATIFY 4; do not go on
+- [x] First step, before any other work and in parallel with slice 2: put the spike code behind `DekUnwrap` on a throwaway branch, publish linux-x64, and measure the binary size, `native-ram-budget.ts`, and `daemon idle` and `daemon with 15 jobs` on a live home that the real age made in a temp folder; record the numbers
+- [x] If a live-home peak is over 30 MB or the size is over the budget, stop and report it under RATIFY 4; do not go on
 - [ ] Write the tests of this slice and see them fail
 - [ ] Confirm against the net11 SDK that `HKDF` and `HMACSHA256` have no `IsSupported` member, and record it in the slice summary; if one has, use BouncyCastle for it
 - [ ] `Directory.Packages.props`: `BouncyCastle.Cryptography` 2.7.0; `Dg.Daemon.csproj` references it; no other project does
@@ -363,7 +364,7 @@ Technical notes (from the spike, which opened a real age 1.4.0 file; the vectors
 - [ ] NativeAOT publish with warnings as errors has zero IL and trim warnings on all 6 legs
 
 #### Acceptance Criteria
-- [ ] Given a home that TypeScript made with the real age, when the native daemon serves with `PATH` empty and `DG_AGE_DIR` unset, then it reads the credentials
+- [ ] Given a home that TypeScript made with the real age, and whose prestart one-shot already ran, when the native daemon serves with no age on `PATH` and `DG_AGE_DIR` unset, then it reads the credentials
 - [ ] Given this slice, when `rg -n "AgeRunner|ProcessLauncher" native/src/Dg.Daemon/DgDb` runs, then it has no hit
 
 ## Slice 4 — bun-age-ops-rewire
@@ -617,5 +618,8 @@ No slice of 1 to 7 waits for an answer before it starts, except where a line bel
 - ANSWERED (a), 2026-12-20. RATIFY 6: Must the release smoke also read a credential value in both runtimes? — (a) no: a healthy daemon on a live home in each runtime, as slice 6 has it / (b) yes: the smoke also runs `dg agent start` for a session, `dg credentials set` from stdin, and `dg credentials exec` with a bun check of the value in each runtime — Recommendation: (a). This PR changes the key open, and the field encryption is the code of PR A. The two-runtime value round trip on a live home runs on linux-x64 in `NativeLiveCredentialsTests`. I did not read how `dg agent start` behaves with no browser on a runner, so (b) needs that check first. If (b): three more checkboxes in slice 6.
 
 ## Agent Notes
+- (2026-12-20, slice 2) In `age.json`, `seed` is the hex of the opening identity. For a vector whose name starts with `bad-checksum`, the test changes the last character of the identity line: `Q` becomes `P`, any other becomes `Q`. `dekError: wrongLength` is the key in `identity.json`. Bun refuses a lower-case identity with `badIdentity`; the C# reader does the same through `PqIdentity`, although `Bech32.TryDecode32` accepts lower case.
+- (2026-12-20, slice 3 gate) The spike passes, so RATIFY 4 is not asked. linux-x64: 15,122,912 bytes raw and 5,759,006 zstd; the base is 14,929,136 and 5,673,711; the room is 177,088 and 70,994. Live home, 5 samples each, limit 30 MiB (`judge.ts` uses 1,048,576): idle median 24.71 and maximum 26.77 MiB (base 24.34 and 24.48), 15 jobs median 27.54 and maximum 27.67 MiB (base 27.07 and 27.18). These are a floor: the spike has no checksum, no zeroing and one stanza only. Two of five idle samples grew 2.2 and 2.6 MiB; the base grew 0.3 or less. One of two `native-ram-budget.ts --gate` runs of the spike failed and its listener p50 was 144 ms against 48 ms, so run that gate again. The spike diff is `~/.local/state/ai/adhoc/age-native/spike-ram.diff`.
+- (2026-12-20, slice 3 gate) A native serve on a fresh live home first runs the Bun `daemon __prestart`, which starts the age program until slice 4 lands. Until then a test without age on `PATH` needs a home whose one-shot already ran. The daemon RAM cases are in `scripts/ram-budget.ts`, not in `native-ram-budget.ts`.
 
 ## Issues Remediation
