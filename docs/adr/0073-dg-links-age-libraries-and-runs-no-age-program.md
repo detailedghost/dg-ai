@@ -73,6 +73,10 @@ size on each of the six runtime identifiers, and only linux-x64 has budget files
 - The size of the typage chunk in the Bun build and its effect on the patch size against the last release (`patchBytes` in
   `scripts/lean-budgets.json`) are not recorded here.
 
+### End goal
+
+The human decided on 2026-12-20 that all age work runs in C# in the end. This record is a step to that goal. When key making, the credential move and `dg backup` move to C# in later work, they use BouncyCastle there, and typage and `age-lib.ts` go away. A later record replaces the Bun part of this one.
+
 ## Consequences
 
 - **Good:** a host needs no `age` program. The daemon start no longer fails with `could not run age`, and no installer needs to carry one.
