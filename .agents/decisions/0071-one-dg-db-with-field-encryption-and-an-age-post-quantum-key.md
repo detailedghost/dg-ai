@@ -6,8 +6,8 @@ covers: ["pkg/dg-daemon/src/dgdb/**","pkg/common/data/dg-db-schema-v1.sql","pkg/
 
 - dg state is one SQLite file, `<state>/dg.db`: WAL, `busy_timeout = 5000`, short `BEGIN IMMEDIATE` writes, never held across network or crypto.
 - There is no database password. Open by the path from `resolveDgPaths`. Only fields are encrypted: AES-256-GCM envelopes with the ADR 0005 AAD.
-- The DEK is 32 random bytes in `core_meta.dek_wrapped`, wrapped by `age` to the `age1pq1` recipients. Unwrap it in memory only.
-- Require age 1.4.0 or later. Refuse any recipient that is not `age1pq1`. Pass the identity on stdin, never in argv or env.
+- The DEK is 32 random bytes in `core_meta.dek_wrapped`, wrapped in the age format to the `age1pq1` recipients. Unwrap it in memory only.
+- Refuse any recipient that is not `age1pq1`. How age runs (a linked library, no `age` program, no age to install) is in decision 0073: [ADR 0073](../../docs/adr/0073-dg-links-age-libraries-and-runs-no-age-program.md).
 - The recipient file is `<config>/age-recipients.txt`. The identity is in the keychain (`dg-server`, account suffix `:age-identity`),
   else `<state>/identity.agekey` at 0600 in a 0700 folder. Never put the identity in the config folder. `DG_AGE_IDENTITY` overrides.
 - Never create a new identity when a recipient exists without one: the DEK is wrapped to the old key.
@@ -22,6 +22,6 @@ covers: ["pkg/dg-daemon/src/dgdb/**","pkg/common/data/dg-db-schema-v1.sql","pkg/
   and never while a daemon holds the state folder. C# only asks for the one-shot when the gate is on and either `cred_live` is not 1 or the old `credentials.db` of a live home has no fence.
 - A migrated `credentials.db` gets `PRAGMA user_version` = its old version plus 1000, so every runtime refuses to open it. A rollback is the manual
   runbook `docs/runbooks/dg-db.md`; it loses credentials written after the cutover.
-- `dg backup` writes `.db.age` through `VACUUM INTO` and the `age` binary. `restore` goes to a new path only. `prune` keeps the last copy.
+- `dg backup` writes `.db.age` through `VACUUM INTO` and the age library of decision 0073 ([ADR 0073](../../docs/adr/0073-dg-links-age-libraries-and-runs-no-age-program.md)). `restore` goes to a new path only. `prune` keeps the last copy.
 - Leave live browser profiles and `signal-cli` data as plain folders. `age` is for cold snapshots only.
 - `dg clean --legacy` removes nothing until its `.tar.age` archive decrypts and lists.
