@@ -4,14 +4,14 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveDgPaths } from "../pkg/common/src/node/dg-paths";
-import { liveSeams, makeLiveHome } from "../pkg/dg-daemon/__tests__/dgdb/cred-home";
+import { liveSeams, makeLiveHome, unwrapOnly } from "../pkg/dg-daemon/__tests__/dgdb/cred-home";
 import { CredentialStore } from "../pkg/dg-daemon/src/store/credentials-store";
 import { createEmitter } from "../native/tests/fixture-support";
 import { keychainAccountFor } from "../pkg/dg-daemon/src/crypto/keychain-backends";
 import type { KeychainBackend } from "../pkg/dg-daemon/src/crypto/key-resolution";
 import { Encrypter, Stanza, type Recipient } from "age-encryption";
 import { base64nopad } from "@scure/base";
-import { AGE_TEXT, AGE_TIMEOUT_MS, ageOps, decryptBytes, spawnAge, type AgeResult, type AgeRunner } from "../pkg/dg-daemon/src/dgdb/age";
+import { AGE_TEXT, ageOps, type AgeOps } from "../pkg/dg-daemon/src/dgdb/age";
 import { bytesToHex, hexToBytes, pqIdentityLine, withBadChecksum } from "../pkg/dg-daemon/__tests__/dgdb/pq-line";
 import { findRealAge, type RealAge } from "../pkg/dg-daemon/__tests__/dgdb/real-age-bin";
 import { DgDbForwardOnlyError, getMeta, openDgDb, putMeta } from "../pkg/dg-daemon/src/dgdb/db";
@@ -72,47 +72,6 @@ async function messageOf(run: () => unknown): Promise<string> {
 	throw new Error("expected the call to throw");
 }
 
-async function withEnv<T>(vars: Record<string, string>, run: () => Promise<T>): Promise<T> {
-	const saved = Object.fromEntries(Object.keys(vars).map((name) => [name, process.env[name]]));
-	Object.assign(process.env, vars);
-	try {
-		return await run();
-	} finally {
-		for (const [name, value] of Object.entries(saved)) {
-			if (value === undefined) delete process.env[name];
-			else process.env[name] = value;
-		}
-	}
-}
-
-const ok = (stdout: Uint8Array): AgeResult => ({ code: 0, stdout, stderr: "" });
-
-function script(root: string, name: string, body: string, mode: number): string {
-	const dir = join(root, name);
-	mkdirSync(dir, { recursive: true });
-	writeFileSync(join(dir, "age"), body);
-	chmodSync(join(dir, "age"), mode);
-	return dir;
-}
-
-async function ageTexts(root: string): Promise<Record<string, unknown>> {
-	const argv = ["--version"];
-	const relativeDir = await withEnv({ DG_AGE_DIR: "relative/dir" }, () => messageOf(() => spawnAge("age", argv)));
-	const emptyDir = join(root, "empty");
-	mkdirSync(emptyDir);
-	const missingFile = place(await withEnv({ DG_AGE_DIR: emptyDir }, () => messageOf(() => spawnAge("age", argv))), join(emptyDir, "age"));
-	const cannotStart = await withEnv({ DG_AGE_DIR: script(root, "plain", "not a program\n", 0o644) }, () => messageOf(() => spawnAge("age", argv)));
-	const sleeper = script(root, "sleeper", "#!/bin/sh\nexec sleep 600\n", 0o755);
-	const timeouts: { ms: number; text: string }[] = [];
-	for (const ms of [200, 250]) {
-		const text = await withEnv({ DG_AGE_DIR: sleeper, DG_AGE_TIMEOUT_MS: String(ms) }, () => messageOf(() => spawnAge("age", argv)));
-		timeouts.push({ ms, text });
-	}
-	const failing: AgeRunner = async () => ({ code: 1, stdout: new Uint8Array(), stderr: "first line\nsecond line\n" });
-	const exitFailure = { stderr: "first line\nsecond line\n", text: await messageOf(() => decryptBytes(failing, new Uint8Array([1]), "unused")) };
-	return { relativeDir, missingFile, cannotStart, timeouts, defaultTimeoutSeconds: AGE_TIMEOUT_MS / 1000, exitFailure };
-}
-
 const fixedStore = (identity: string | undefined): IdentityStore => ({
 	read: async () => (identity === undefined ? undefined : { identity, source: "file" }),
 	write: async () => "file",
@@ -123,7 +82,7 @@ async function dekTexts(root: string): Promise<Record<string, unknown>> {
 	try {
 		putMeta(db, "dek_wrapped", new Uint8Array([1]));
 		const paths = { configDir: join(root, "config") };
-		const returning = (size: number): AgeRunner => async () => ok(new Uint8Array(size));
+		const returning = (size: number): AgeOps => unwrapOnly(async () => new Uint8Array(size));
 		const short = await messageOf(() => ensureDek(db, returning(31), paths, fixedStore("unused")));
 		const long = await messageOf(() => ensureDek(db, returning(33), paths, fixedStore("unused")));
 		if (short !== long) throw new Error("the wrong-length text differs by direction");
@@ -251,8 +210,8 @@ async function keyIdFor(root: string, dek: Uint8Array, name: string): Promise<st
 	const db = openDgDb(join(root, "ids", name + ".db"), () => 0);
 	try {
 		putMeta(db, "dek_wrapped", new Uint8Array([1]));
-		const run: AgeRunner = async (_bin, args) => ok(args[0] === "-d" ? dek : new Uint8Array([2]));
-		await rewrapDek(db, run, { configDir: join(root, "config") }, fixedStore("unused"));
+		const ops: AgeOps = { ...unwrapOnly(async () => dek), wrap: async () => new Uint8Array([2]) };
+		await rewrapDek(db, ops, { configDir: join(root, "config") }, fixedStore("unused"));
 		return getMeta(db, "dek_id") as string;
 	} finally {
 		db.close();
@@ -270,7 +229,7 @@ export async function identityFixture(): Promise<string> {
 		}
 		return `${JSON.stringify(
 			{
-				age: { ...(await ageTexts(root)), ...(await dekTexts(root)) },
+				age: await dekTexts(root),
 				identity: await identityTexts(root),
 				accounts: ACCOUNT_SAMPLES.map((sample) => ({ ...sample, account: keychainAccountFor(sample.stateDir, sample.home) + ":age-identity" })),
 				keyIds,
@@ -371,7 +330,7 @@ function realAgeFile(real: RealAge, plain: Uint8Array, recipients: string[]): Ui
 
 async function renewAge(): Promise<AgeFixture> {
 	const real = findRealAge();
-	if (!real) throw new Error("--renew-age needs age 1.4.0 or later (set DG_AGE_DIR or PATH)");
+	if (!real) throw new Error("--renew-age needs age 1.4.0 or later (see real-age-bin.ts)");
 	const realWriter = `age-${real.version}`;
 	const [a, b, c] = await Promise.all(Object.values(AGE_SEEDS).map((seed) => ageOps.recipientOf(pqIdentityLine(hexToBytes(seed)))));
 	const key = hexToBytes(AGE_KEY_HEX);

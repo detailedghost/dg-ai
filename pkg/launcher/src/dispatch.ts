@@ -25,6 +25,7 @@ const KEEP_JIT = "DG_JIT";
 type Execve = (file: string, args: string[], env: Record<string, string | undefined>) => void;
 
 const FFI_COMMANDS: ReadonlySet<string> = new Set(["jot", "snipe", "install", "update", "upgrade", "extension"]);
+const BULK_AGE_COMMANDS: ReadonlySet<string> = new Set(["backup"]);
 const GROUP_WORDS: ReadonlySet<string> = new Set(["dg", "skills", "dg-skills"]);
 
 function commandWords(argv: readonly string[]): string[] {
@@ -35,6 +36,12 @@ function commandWords(argv: readonly string[]): string[] {
 function needsFfi(argv: readonly string[]): boolean {
 	const command = commandWords(argv)[0];
 	return command !== undefined && FFI_COMMANDS.has(command);
+}
+
+/** True for a command that runs age over whole database files, where JIT-off JavaScript takes minutes. */
+function runsBulkAge(argv: readonly string[]): boolean {
+	const command = commandWords(argv)[0];
+	return command !== undefined && BULK_AGE_COMMANDS.has(command);
 }
 
 /** True for a command whose RSS stays in budget with the JIT on, so the re-exec would only add time. */
@@ -57,7 +64,7 @@ export async function reexecWithoutJit(
 		return;
 	}
 	const keepsJit = target.startsWith("darwin-") || typeof execve !== "function";
-	if (keepsJit || env[JIT_ENV] !== undefined || env[KEEP_JIT] === "1" || needsFfi(argv) || staysInBudgetWithJit(argv)) return;
+	if (keepsJit || env[JIT_ENV] !== undefined || env[KEEP_JIT] === "1" || needsFfi(argv) || runsBulkAge(argv) || staysInBudgetWithJit(argv)) return;
 	try {
 		const { isCompiled } = await import("@dg/common/node/program");
 		const execArgv = [process.argv0, ...(isCompiled() ? [] : [Bun.main]), ...argv];

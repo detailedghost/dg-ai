@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
-import { decryptBytes, generateIdentity, spawnAge } from "../../src/dgdb/age";
+import { ageOps } from "../../src/dgdb/age";
 import { backupDir, createBackups, listBackups, restoreBackup } from "../../src/dgdb/backup";
 import { getMeta, openDgDb } from "../../src/dgdb/db";
-import { ensureAgeKey, ensureDek, recipientsPath, rewrapDek } from "../../src/dgdb/dek";
+import { ensureAgeKey, ensureDek, readRecipients, recipientsPath, rewrapDek } from "../../src/dgdb/dek";
 import { createIdentityStore, IDENTITY_FILE } from "../../src/dgdb/identity";
 import { fakeKeychain } from "../utils/fake-keychain";
 import { fakeAge } from "./fake-age";
@@ -22,22 +22,22 @@ function host() {
 		memoryDbPath: join(root, "state", "agents", "memory.db"),
 		phoneRoot: join(root, "state", "phone"),
 	};
-	return { root, paths, store: createIdentityStore(paths, { env: {}, keychain: null }), run: fakeAge() };
+	return { root, paths, store: createIdentityStore(paths, { env: {}, keychain: null }), ops: fakeAge() };
 }
 
 describe("recovery recipient", () => {
 	it("opens the data key after it is added and init runs again", async () => {
-		const { paths, store, run } = host();
-		await ensureAgeKey(run, paths, store);
+		const { paths, store, ops } = host();
+		await ensureAgeKey(ops, paths, store);
 		const db = openDgDb(join(paths.stateDir, "dg.db"));
 		try {
-			const dek = await ensureDek(db, run, paths, store);
-			const recovery = await generateIdentity(run);
+			const dek = await ensureDek(db, ops, paths, store);
+			const recovery = await ops.generateIdentity();
 			writeFileSync(recipientsPath(paths), readFileSync(recipientsPath(paths), "utf8") + recovery.recipient + "\n");
-			await ensureAgeKey(run, paths, store);
-			const opened = Buffer.from(await decryptBytes(run, getMeta(db, "dek_wrapped") as Uint8Array, recovery.identity));
+			await ensureAgeKey(ops, paths, store);
+			const opened = Buffer.from(await ops.unwrap(getMeta(db, "dek_wrapped") as Uint8Array, recovery.identity));
 			expect(opened.equals(dek)).toBe(true);
-			expect((await ensureDek(db, run, paths, store)).equals(dek)).toBe(true);
+			expect((await ensureDek(db, ops, paths, store)).equals(dek)).toBe(true);
 		} finally {
 			db.close();
 		}
@@ -46,14 +46,14 @@ describe("recovery recipient", () => {
 
 describe("no silent new identity", () => {
 	it("refuses to make a new identity when dg.db holds a wrapped data key and the identity and recipients are gone", async () => {
-		const { paths, store, run } = host();
-		await ensureAgeKey(run, paths, store);
+		const { paths, store, ops } = host();
+		await ensureAgeKey(ops, paths, store);
 		const db = openDgDb(join(paths.stateDir, "dg.db"));
-		await ensureDek(db, run, paths, store);
+		await ensureDek(db, ops, paths, store);
 		db.close();
 		rmSync(join(paths.stateDir, IDENTITY_FILE));
 		rmSync(recipientsPath(paths));
-		await expect(ensureAgeKey(run, paths, store)).rejects.toThrow("wrapped data key");
+		await expect(ensureAgeKey(ops, paths, store)).rejects.toThrow("wrapped data key");
 		expect(existsSync(join(paths.stateDir, IDENTITY_FILE))).toBe(false);
 	});
 });
@@ -61,11 +61,11 @@ describe("no silent new identity", () => {
 describe("restore guards", () => {
 	async function made() {
 		const h = host();
-		await ensureAgeKey(h.run, paths(h), h.store);
+		await ensureAgeKey(h.ops, paths(h), h.store);
 		const db = openDgDb(join(h.paths.stateDir, "dg.db"));
 		db.run("CREATE TABLE note (t TEXT) STRICT");
 		db.close();
-		const [backup] = await createBackups(h.run, h.paths);
+		const [backup] = await createBackups(h.ops, h.paths);
 		return { ...h, backup, identity: (await h.store.read())!.identity };
 	}
 	const paths = (h: ReturnType<typeof host>) => h.paths;
@@ -74,7 +74,7 @@ describe("restore guards", () => {
 		const h = await made();
 		const link = join(h.root, "dangling.db");
 		symlinkSync(join(h.root, "missing.db"), link);
-		await expect(restoreBackup(h.run, h.paths, h.backup.file, link, h.identity)).rejects.toThrow("already exists");
+		await expect(restoreBackup(h.ops, h.paths, h.backup.file, link, h.identity)).rejects.toThrow("already exists");
 		expect(existsSync(join(h.root, "missing.db"))).toBe(false);
 	});
 
@@ -82,14 +82,14 @@ describe("restore guards", () => {
 		const h = await made();
 		for (const suffix of ["-wal", "-shm"]) {
 			const target = join(h.paths.stateDir, "daemon", "credentials.db" + suffix);
-			await expect(restoreBackup(h.run, h.paths, h.backup.file, target, h.identity)).rejects.toThrow("live store");
+			await expect(restoreBackup(h.ops, h.paths, h.backup.file, target, h.identity)).rejects.toThrow("live store");
 		}
 	});
 
 	it("leaves no scratch folder and no lock behind", async () => {
 		const h = await made();
 		const out = join(h.root, "restored.db");
-		await restoreBackup(h.run, h.paths, h.backup.file, out, h.identity);
+		await restoreBackup(h.ops, h.paths, h.backup.file, out, h.identity);
 		expect(readdirSync(join(backupDir(h.paths), ".tmp"))).toEqual([]);
 		expect(existsSync(join(backupDir(h.paths), ".create.lock"))).toBe(false);
 		expect(listBackups(h.paths)).toHaveLength(1);
@@ -98,38 +98,33 @@ describe("restore guards", () => {
 	it("refuses to restore a backup that decrypts to something that is not a database, and writes nothing", async () => {
 		const h = await made();
 		const junk = join(h.root, "junk.db.age");
-		const { encryptBytes } = await import("../../src/dgdb/age");
 		const body = Buffer.concat([Buffer.from("not a database "), Buffer.alloc(300, 1)]);
-		const recipients = readFileSync(recipientsPath(h.paths), "utf8");
-		expect(recipients.length).toBeGreaterThan(0);
-		writeFileSync(junk, await encryptBytes(h.run, body, recipientsPath(h.paths)));
+		writeFileSync(junk, await h.ops.wrap(body, readRecipients(recipientsPath(h.paths))));
 		const out = join(h.root, "junk-out.db");
-		await expect(restoreBackup(h.run, h.paths, junk, out, h.identity)).rejects.toThrow();
+		await expect(restoreBackup(h.ops, h.paths, junk, out, h.identity)).rejects.toThrow();
 		expect(existsSync(out)).toBe(false);
 	});
 
 	it("refuses to start while another create holds the lock", async () => {
 		const h = await made();
 		mkdirSync(join(backupDir(h.paths), ".create.lock"));
-		await expect(createBackups(h.run, h.paths)).rejects.toThrow("another dg backup create");
+		await expect(createBackups(h.ops, h.paths)).rejects.toThrow("another dg backup create");
 		rmSync(join(backupDir(h.paths), ".create.lock"), { recursive: true });
 	});
 });
 
-describe("real age recovery", () => {
-	const dir = process.env.DG_AGE_DIR;
-	const have = dir ? existsSync(join(dir, "age")) : Bun.which("age") !== null;
-	(have ? it : it.skip)("a recovery identity opens the rewrapped data key with the real age binary", async () => {
+describe("typage recovery", () => {
+	it("a recovery identity opens the rewrapped data key with typage", async () => {
 		const h = host();
-		await ensureAgeKey(spawnAge, h.paths, h.store);
+		await ensureAgeKey(ageOps, h.paths, h.store);
 		const db = openDgDb(join(h.paths.stateDir, "dg.db"));
 		try {
-			const dek = await ensureDek(db, spawnAge, h.paths, h.store);
-			const recovery = await generateIdentity(spawnAge);
-			await expect(decryptBytes(spawnAge, getMeta(db, "dek_wrapped") as Uint8Array, recovery.identity)).rejects.toThrow();
+			const dek = await ensureDek(db, ageOps, h.paths, h.store);
+			const recovery = await ageOps.generateIdentity();
+			await expect(ageOps.unwrap(getMeta(db, "dek_wrapped") as Uint8Array, recovery.identity)).rejects.toThrow();
 			writeFileSync(recipientsPath(h.paths), readFileSync(recipientsPath(h.paths), "utf8") + recovery.recipient + "\n");
-			await ensureAgeKey(spawnAge, h.paths, h.store);
-			expect(Buffer.from(await decryptBytes(spawnAge, getMeta(db, "dek_wrapped") as Uint8Array, recovery.identity)).equals(dek)).toBe(true);
+			await ensureAgeKey(ageOps, h.paths, h.store);
+			expect(Buffer.from(await ageOps.unwrap(getMeta(db, "dek_wrapped") as Uint8Array, recovery.identity)).equals(dek)).toBe(true);
 		} finally {
 			db.close();
 		}
@@ -157,29 +152,16 @@ describe("two processes", () => {
 });
 
 describe("more review coverage", () => {
-	it("refuses a relative DG_AGE_DIR and a DG_AGE_DIR without the program", async () => {
-		const saved = process.env.DG_AGE_DIR;
-		try {
-			process.env.DG_AGE_DIR = "relative/dir";
-			await expect(spawnAge("age", ["--version"])).rejects.toThrow("absolute path");
-			process.env.DG_AGE_DIR = makeTempDir("dg-nodir-");
-			await expect(spawnAge("age", ["--version"])).rejects.toThrow("is not a file");
-		} finally {
-			if (saved === undefined) delete process.env.DG_AGE_DIR;
-			else process.env.DG_AGE_DIR = saved;
-		}
-	});
-
 	it("takes over a stale create lock and refuses a fresh one", async () => {
 		const h = host();
-		await ensureAgeKey(h.run, h.paths, h.store);
+		await ensureAgeKey(h.ops, h.paths, h.store);
 		openDgDb(join(h.paths.stateDir, "dg.db")).close();
 		const lock = join(backupDir(h.paths), ".create.lock");
 		mkdirSync(backupDir(h.paths), { recursive: true });
 		mkdirSync(lock);
 		const old = new Date(Date.now() - 11 * 60_000);
 		utimesSync(lock, old, old);
-		expect(await createBackups(h.run, h.paths)).toHaveLength(1);
+		expect(await createBackups(h.ops, h.paths)).toHaveLength(1);
 		expect(existsSync(lock)).toBe(false);
 	});
 
@@ -194,24 +176,24 @@ describe("more review coverage", () => {
 
 	it("restores through a symlinked parent folder and still refuses the live store by its real path", async () => {
 		const h = host();
-		await ensureAgeKey(h.run, h.paths, h.store);
+		await ensureAgeKey(h.ops, h.paths, h.store);
 		openDgDb(join(h.paths.stateDir, "dg.db")).close();
-		const [backup] = await createBackups(h.run, h.paths);
+		const [backup] = await createBackups(h.ops, h.paths);
 		const identity = (await h.store.read())!.identity;
 		const linkDir = join(h.root, "linkdir");
 		symlinkSync(h.paths.stateDir, linkDir);
-		await expect(restoreBackup(h.run, h.paths, backup.file, join(linkDir, "dg.db"), identity)).rejects.toThrow();
-		await restoreBackup(h.run, h.paths, backup.file, join(linkDir, "copy.db"), identity);
+		await expect(restoreBackup(h.ops, h.paths, backup.file, join(linkDir, "dg.db"), identity)).rejects.toThrow();
+		await restoreBackup(h.ops, h.paths, backup.file, join(linkDir, "copy.db"), identity);
 		expect(existsSync(join(h.paths.stateDir, "copy.db"))).toBe(true);
 	});
 
 	it("restored files are mode 0600", async () => {
 		const h = host();
-		await ensureAgeKey(h.run, h.paths, h.store);
+		await ensureAgeKey(h.ops, h.paths, h.store);
 		openDgDb(join(h.paths.stateDir, "dg.db")).close();
-		const [backup] = await createBackups(h.run, h.paths);
+		const [backup] = await createBackups(h.ops, h.paths);
 		const out = join(h.root, "mode.db");
-		await restoreBackup(h.run, h.paths, backup.file, out, (await h.store.read())!.identity);
+		await restoreBackup(h.ops, h.paths, backup.file, out, (await h.store.read())!.identity);
 		expect(statSync(out).mode & 0o777).toBe(0o600);
 		expect(statSync(backup.file).mode & 0o777).toBe(0o600);
 	});
@@ -237,12 +219,12 @@ describe("more review coverage", () => {
 
 	it("rewrap reports false when there is no data key yet", async () => {
 		const h = host();
-		await ensureAgeKey(h.run, h.paths, h.store);
+		await ensureAgeKey(h.ops, h.paths, h.store);
 		const db = openDgDb(join(h.paths.stateDir, "dg.db"));
 		try {
-			expect(await rewrapDek(db, h.run, h.paths, h.store)).toBe(false);
-			await ensureDek(db, h.run, h.paths, h.store);
-			expect(await rewrapDek(db, h.run, h.paths, h.store)).toBe(true);
+			expect(await rewrapDek(db, h.ops, h.paths, h.store)).toBe(false);
+			await ensureDek(db, h.ops, h.paths, h.store);
+			expect(await rewrapDek(db, h.ops, h.paths, h.store)).toBe(true);
 		} finally {
 			db.close();
 		}

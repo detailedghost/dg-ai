@@ -9,14 +9,14 @@ import { createIdentityStore, type IdentityStore } from "../../src/dgdb/identity
 import { type MigrateSeams } from "../../src/dgdb/migrate/cred";
 import { ChatStore } from "../../src/store";
 import { CredentialStore } from "../../src/store/credentials-store";
-import { fakeAge } from "./fake-age";
+import { fakeAge, type FakeAge } from "./fake-age";
 
 export const FILE_ONLY = { env: { DG_KEY_SOURCE: "file" } };
 
 export type MigrateHome = {
 	paths: DgPaths;
 	kek: { keyId: string; keySource: string };
-	run: ReturnType<typeof fakeAge>;
+	ops: FakeAge;
 	identity: IdentityStore;
 	lines: string[];
 	seams(extra?: Partial<MigrateSeams>): MigrateSeams;
@@ -32,25 +32,25 @@ export async function kekOf(paths: DgPaths): Promise<{ keyId: string; keySource:
 	}
 }
 
-/** A temp home of a legacy fixture that runs the fake age; the caller sets AI_STATE_DIR before the first backup. */
+/** A temp home of a legacy fixture that runs the fake age ops; the caller sets AI_STATE_DIR before the first backup. */
 export async function legacyHome(name = "credentials-grants"): Promise<MigrateHome> {
 	const root = makeTempDir("dg-migrate-");
 	await buildLegacyHome(name, root);
 	const paths = pathsOf(root);
 	const kek = await kekOf(paths);
-	const run = fakeAge();
+	const ops = fakeAge();
 	const identity = createIdentityStore(paths, { env: {}, keychain: null });
 	const lines: string[] = [];
 	let tick = 0;
 	return {
 		paths,
 		kek,
-		run,
+		ops,
 		identity,
 		lines,
 		seams: (extra = {}) => ({
 			kek,
-			store: { ...FILE_ONLY, credentials: { age: run, identity, now: () => new Date(Date.UTC(2026, 11, 16, 10, 0, tick++)) } },
+			store: { ...FILE_ONLY, credentials: { age: ops, identity, now: () => new Date(Date.UTC(2026, 11, 16, 10, 0, tick++)) } },
 			warn: (line) => void lines.push(line),
 			...extra,
 		}),

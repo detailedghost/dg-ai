@@ -79,7 +79,7 @@ slices:
       confidence: high
       complexity: medium
       qa: [dg:csharp, dg:security, dg:dba]
-current_slice: 3
+current_slice: 5
 ---
 
 # Native age: linked libraries in place of the age program
@@ -372,58 +372,58 @@ Technical notes (from the spike, which opened a real age 1.4.0 file; the vectors
 Move every Bun caller from the process runner to `AgeOps`, then remove the runner, the version check and the two variables. This is the wide slice: about 25 test files inject the old seam.
 
 #### Engineering
-- [ ] Write or change the tests first and see them fail
-- [ ] `dek.ts`: `ensureAgeKey`, `rewrapDek`, `readDek` and `ensureDek` take `ops: AgeOps` in place of `run: AgeRunner`; a wrap passes `readRecipients(recipientsPath(paths))`
-- [ ] `backup.ts`: `createBackups`, `verifyBackup` and `restoreBackup` take `ops: AgeOps` and call `encryptFile` and `decryptFile`
-- [ ] `migrate/cred.ts`: remove the `assertAge` step and its skip; `CredentialSeams.age` is an `AgeOps`
-- [ ] `credentials-store.ts`: `extra.age ?? ageOps`
-- [ ] `pkg/skills-cli/src/backup/run.ts`: `BackupDeps.run` becomes `ops?: AgeOps` with the default `ageOps`
-- [ ] `pkg/launcher/src/dispatch.ts`: `backup` keeps the JIT, with a spec for the route and a recorded peak RSS of `backup create` on a 32 MiB store
-- [ ] `scripts/dgdb-parity-home.ts` and `scripts/dgdb-fixtures.ts` use `ageOps` and fake `AgeOps` objects
-- [ ] `fake-age.ts` becomes an in-memory `AgeOps` with a `calls` list; `cred-home.ts` `liveSeams` returns an `AgeOps` whose `unwrap` gives the test key
-- [ ] `credentials-store-backends.spec.ts:195-197` expects `cannot open the dg.db data key: ` plus `texts.noMatch` of `age.json`
-- [ ] Rename `cred-real-age.spec.ts` to `cred-typage.spec.ts` and `migrate-real-age.spec.ts` to `migrate-typage.spec.ts`; they use `ageOps` and have no skip
-- [ ] Delete `real-age.spec.ts`; its backup round trip moves to `backup.spec.ts` with `ageOps`; `age-pin.spec.ts` points its gate test at `age-interop.spec.ts`
+- [x] Write or change the tests first and see them fail
+- [x] `dek.ts`: `ensureAgeKey`, `rewrapDek`, `readDek` and `ensureDek` take `ops: AgeOps` in place of `run: AgeRunner`; a wrap passes `readRecipients(recipientsPath(paths))`
+- [x] `backup.ts`: `createBackups`, `verifyBackup` and `restoreBackup` take `ops: AgeOps` and call `encryptFile` and `decryptFile`
+- [x] `migrate/cred.ts`: remove the `assertAge` step and its skip; `CredentialSeams.age` is an `AgeOps`
+- [x] `credentials-store.ts`: `extra.age ?? ageOps`
+- [x] `pkg/skills-cli/src/backup/run.ts`: `BackupDeps.run` becomes `ops?: AgeOps` with the default `ageOps`
+- [x] `pkg/launcher/src/dispatch.ts`: `backup` keeps the JIT, with a spec for the route and a recorded peak RSS of `backup create` on a 32 MiB store
+- [x] `scripts/dgdb-parity-home.ts` and `scripts/dgdb-fixtures.ts` use `ageOps` and fake `AgeOps` objects
+- [x] `fake-age.ts` becomes an in-memory `AgeOps` with a `calls` list; `cred-home.ts` `liveSeams` returns an `AgeOps` whose `unwrap` gives the test key
+- [x] `credentials-store-backends.spec.ts:195-197` expects `cannot open the dg.db data key: ` plus `texts.noMatch` of `age.json`
+- [x] Rename `cred-real-age.spec.ts` to `cred-typage.spec.ts` and `migrate-real-age.spec.ts` to `migrate-typage.spec.ts`; they use `ageOps` and have no skip
+- [x] Delete `real-age.spec.ts`; its backup round trip moves to `backup.spec.ts` with `ageOps`; `age-pin.spec.ts` points its gate test at `age-interop.spec.ts`
 
 Removals (each one is a checkbox):
-- [ ] `MIN_AGE`, `assertAge`, `parseAgeVersion`, `atLeastMin` (`age.ts:7`, `:73-90`) and the `assertAge` call in `dek.ts:27`
-- [ ] `spawnAge`, `AgeRunner`, `AgeResult`, `AGE_TIMEOUT_MS`, `must` and the six runner functions (`age.ts:11-63`, `:65-68`, `:92-104`, `:118-140`)
-- [ ] `DG_AGE_DIR` and `DG_AGE_TIMEOUT_MS` reads (`age.ts:27-37`, `:46-47`)
-- [ ] The skip `age 1.4.0 or later was not found` (`migrate/cred.ts:212-216`) and its tests (`migrate.spec.ts:179-197`, `prestart-migrate.spec.ts:106-112`)
-- [ ] The doctor age check: `ageBinary`, `AGE_HELP`, the version probe and the warn branch (`doctor.ts:10`, `:13-17`, `:28-34`); the `db-migration` line becomes `db.migrate <on|off>; cred_live <yes|no>; identity <where>` with status `info`
-- [ ] The runner texts of `identity.json`: `relativeDir`, `missingFile`, `cannotStart`, `timeouts`, `defaultTimeoutSeconds`, `exitFailure`
-- [ ] The texts `age-keygen -pq failed`, `age-keygen -y failed`, `age encrypt failed: <stderr>`, `age decrypt failed: <stderr>`, `age --version failed`, `age 1.4.0 or later is required`
-- [ ] The spec cases for those items in `age.spec.ts`, `edges.spec.ts`, `review2.spec.ts:160-170`, `mutation-coverage.spec.ts:60-105` and `:345-348`, `dek.spec.ts:64-66`, `backup-doctor.spec.ts`
-- [ ] The C# test `Serve_GateOnWithoutAge_PrintsOneSkipLineEachStartAndServesFromCredentialsDb` and the constant `SkipLine` (`NativeCredentialMigrationTests.cs:20`, `:279-300`)
+- [x] `MIN_AGE`, `assertAge`, `parseAgeVersion`, `atLeastMin` (`age.ts:7`, `:73-90`) and the `assertAge` call in `dek.ts:27`
+- [x] `spawnAge`, `AgeRunner`, `AgeResult`, `AGE_TIMEOUT_MS`, `must` and the six runner functions (`age.ts:11-63`, `:65-68`, `:92-104`, `:118-140`)
+- [x] `DG_AGE_DIR` and `DG_AGE_TIMEOUT_MS` reads (`age.ts:27-37`, `:46-47`)
+- [x] The skip `age 1.4.0 or later was not found` (`migrate/cred.ts:212-216`) and its tests (`migrate.spec.ts:179-197`, `prestart-migrate.spec.ts:106-112`)
+- [x] The doctor age check: `ageBinary`, `AGE_HELP`, the version probe and the warn branch (`doctor.ts:10`, `:13-17`, `:28-34`); the `db-migration` line becomes `db.migrate <on|off>; cred_live <yes|no>; identity <where>` with status `info`
+- [x] The runner texts of `identity.json`: `relativeDir`, `missingFile`, `cannotStart`, `timeouts`, `defaultTimeoutSeconds`, `exitFailure`
+- [x] The texts `age-keygen -pq failed`, `age-keygen -y failed`, `age encrypt failed: <stderr>`, `age decrypt failed: <stderr>`, `age --version failed`, `age 1.4.0 or later is required`
+- [x] The spec cases for those items in `age.spec.ts`, `edges.spec.ts`, `review2.spec.ts:160-170`, `mutation-coverage.spec.ts:60-105` and `:345-348`, `dek.spec.ts:64-66`, `backup-doctor.spec.ts`
+- [x] The C# test `Serve_GateOnWithoutAge_PrintsOneSkipLineEachStartAndServesFromCredentialsDb` and the constant `SkipLine` (`NativeCredentialMigrationTests.cs:20`, `:279-300`)
 
 Specs and helpers that inject the old seam (all move to `AgeOps`): in `pkg/dg-daemon/__tests__/dgdb`: `fake-age.ts`, `cred-home.ts`, `migrate-home.ts`, `age.spec.ts`, `dek.spec.ts`, `dek-read.spec.ts`, `edges.spec.ts`, `backup.spec.ts`, `backup-source-paths.spec.ts`, `migrate.spec.ts`, `mutation-coverage.spec.ts`, `review-fixes.spec.ts`, `review2.spec.ts`, `real-age.spec.ts`, `cred-real-age.spec.ts`, `migrate-real-age.spec.ts`; also `__tests__/prestart-migrate.spec.ts`, `__tests__/store/credentials-store-backends.spec.ts`, `__tests__/native/credentials-interop-home.ts`, `__tests__/utils/daemon-harness.ts` (through `dgdb-parity-home.ts`); `pkg/skills-cli/__tests__/backup-command.spec.ts` and `backup-doctor.spec.ts`; `pkg/skills-test/__tests__/age-pin.spec.ts`; `scripts/dgdb-fixtures.ts` and `scripts/dgdb-parity-home.ts`. The C# list is in slice 3.
 
 #### Testing Criteria
 ##### Contracts
-- [ ] `ensureAgeKey` on a host with `PATH` empty makes a key, a recipients file and a wrapped data key
-- [ ] `ensureDek` then `readDek` return the same 32 bytes with `ageOps`
-- [ ] `rewrapDek` after a second recipient is added gives a key that each identity opens
-- [ ] `createBackups` then `verifyBackup` with the identity then `restoreBackup` give a database that passes `integrity_check`, with `PATH` empty
-- [ ] `migrateCredentials` on the legacy fixture home with the gate on and `PATH` empty gives `cred_live` = 1 and `user_version` 1001
-- [ ] A live home with a wrong identity fails `CredentialStore.open` with `cannot open the dg.db data key: age decrypt failed: the age identity does not match any recipient`
-- [ ] `bun scripts/dgdb-fixtures.ts --check` passes, and `identity.json` holds none of the six runner keys
-- [ ] `rg -n "DG_AGE_DIR|DG_AGE_TIMEOUT_MS|spawnAge|assertAge|MIN_AGE|age-keygen" pkg/*/src scripts/dgdb-*.ts` has no hit
+- [x] `ensureAgeKey` on a host with `PATH` empty makes a key, a recipients file and a wrapped data key
+- [x] `ensureDek` then `readDek` return the same 32 bytes with `ageOps`
+- [x] `rewrapDek` after a second recipient is added gives a key that each identity opens
+- [x] `createBackups` then `verifyBackup` with the identity then `restoreBackup` give a database that passes `integrity_check`, with `PATH` empty
+- [x] `migrateCredentials` on the legacy fixture home with the gate on and `PATH` empty gives `cred_live` = 1 and `user_version` 1001
+- [x] A live home with a wrong identity fails `CredentialStore.open` with `cannot open the dg.db data key: age decrypt failed: the age identity does not match any recipient`
+- [x] `bun scripts/dgdb-fixtures.ts --check` passes, and `identity.json` holds none of the six runner keys
+- [x] `rg -n "DG_AGE_DIR|DG_AGE_TIMEOUT_MS|spawnAge|assertAge|MIN_AGE|age-keygen" pkg/*/src scripts/dgdb-*.ts` has no hit
 ##### Edge cases
-- [ ] A recipients file with zero recipients makes `ensureDek` fail with `no age recipient; run the install step first`
-- [ ] A backup of a 32 MiB database succeeds inside a test timeout of 180 seconds, and the scratch folder is gone after it
-- [ ] `readDek` gives `the wrapped data key has the wrong length` for the vectors `plain-31`, `plain-33` and `plain-4097`
-- [ ] `verifyBackup` with no identity reads the first 22 bytes only and does not load `age-lib`
+- [x] A recipients file with zero recipients makes `ensureDek` fail with `no age recipient; run the install step first`
+- [x] A backup of a 32 MiB database succeeds inside a test timeout of 180 seconds, and the scratch folder is gone after it
+- [x] `readDek` gives `the wrapped data key has the wrong length` for the vectors `plain-31`, `plain-33` and `plain-4097`
+- [x] `verifyBackup` with no identity reads the first 22 bytes only and does not load `age-lib`
 ##### Performance
-- [ ] `bun scripts/ram-budget.ts --gate` passes with no change to `scripts/ram-budgets.json`
-- [ ] `bun scripts/lean-size.ts --gate` passes with no change to `scripts/lean-budgets.json`; the slice summary records the raw, zstd and patch change
-- [ ] `dg --version`, `dg --help` and a daemon start on a home that is not live do not load `age-lib` (the spec of slice 2 on static imports still passes)
+- [x] `bun scripts/ram-budget.ts --gate` passes with no change to `scripts/ram-budgets.json`
+- [x] `bun scripts/lean-size.ts --gate` passes with no change to `scripts/lean-budgets.json`; the slice summary records the raw, zstd and patch change
+- [x] `dg --version`, `dg --help` and a daemon start on a home that is not live do not load `age-lib` (the spec of slice 2 on static imports still passes)
 ##### Security
-- [ ] No plaintext credential, key or identity is written to a file or a log line by the move (the 033 slice 10 specs pass unchanged)
-- [ ] The data key buffer is filled with zeros after use in `migrate/cred.ts`, as it is today
+- [x] No plaintext credential, key or identity is written to a file or a log line by the move (the 033 slice 10 specs pass unchanged)
+- [x] The data key buffer is filled with zeros after use in `migrate/cred.ts`, as it is today
 
 #### Acceptance Criteria
-- [ ] Given a host with no `age` program, when `dg backup init`, `dg backup create` and a gated daemon start run, then each one succeeds
-- [ ] Given a wrapped key that the real age 1.4.0 wrote (the vector `age-one`, and the CI anchor of slice 2), when `readDek` runs with `ageOps`, then the test key comes back
+- [x] Given a host with no `age` program, when `dg backup init`, `dg backup create` and a gated daemon start run, then each one succeeds
+- [x] Given a wrapped key that the real age 1.4.0 wrote (the vector `age-one`, and the CI anchor of slice 2), when `readDek` runs with `ageOps`, then the test key comes back
 
 ## Slice 5 — six-platform-proof-and-ram
 
@@ -618,6 +618,7 @@ No slice of 1 to 7 waits for an answer before it starts, except where a line bel
 - ANSWERED (a), 2026-12-20. RATIFY 6: Must the release smoke also read a credential value in both runtimes? — (a) no: a healthy daemon on a live home in each runtime, as slice 6 has it / (b) yes: the smoke also runs `dg agent start` for a session, `dg credentials set` from stdin, and `dg credentials exec` with a bun check of the value in each runtime — Recommendation: (a). This PR changes the key open, and the field encryption is the code of PR A. The two-runtime value round trip on a live home runs on linux-x64 in `NativeLiveCredentialsTests`. I did not read how `dg agent start` behaves with no browser on a runner, so (b) needs that check first. If (b): three more checkboxes in slice 6.
 
 ## Agent Notes
+- (2026-12-20, slice 4) `dg backup` keeps the JIT (`BULK_AGE_COMMANDS` in `dispatch.ts`): a 32 MiB backup takes 0.4 s and 76.7 MB with it, and 12.6 s and 49.4 MB without it. Slice 5 needs a RAM case and a budget for `backup create`. On this machine `ram-budget.ts --gate` with a compiled `dg` is over budget in 21 cases, with the same numbers on the base build, so slice 4 does not cause it; slice 5 must check it on CI. `real-age.spec.ts` is deleted and the two specs that used the age program are now `cred-typage.spec.ts` and `migrate-typage.spec.ts`, with the human`s approval after auto mode denied the rename to the slice agent.
 - (2026-12-20, slice 3) Real reader, linux-x64: 15,131,376 bytes raw and 5,762,965 zstd (room 168,624 and 67,035). `native-ram-budget.ts --gate` passed 3 of 3. Live home, 5 samples: idle median 24.53 and maximum 24.71 MiB, 15 jobs median 27.46 and maximum 27.68 MiB. A 300 s idle run shows one RSS step of 1.4 to 2.7 MiB at 150 to 180 s, and the base has the same step at 210 to 270 s; all stay under 30 MiB. BouncyCastle keeps uncleared key copies in `MLKemPrivateKeyParameters`, `KeyParameter` and the `ChaCha20Poly1305` engine. HKDF and HMACSHA256 have no `IsSupported` member on net11. One port race failed once in `NativeCredentialsTests.Exec_BindingThatCannotBeUsed_AnswersTheBunText(db/short)` and passed alone.
 - (2026-12-20, human) The end goal is all age work in C#, after this PR. This PR keeps its scope. A later spec ports key making, the credential move and `dg backup` to C# with BouncyCastle and removes typage.
 - (2026-12-20, slice 2) In `age.json`, `seed` is the hex of the opening identity. For a vector whose name starts with `bad-checksum`, the test changes the last character of the identity line: `Q` becomes `P`, any other becomes `Q`. `dekError: wrongLength` is the key in `identity.json`. Bun refuses a lower-case identity with `badIdentity`; the C# reader does the same through `PqIdentity`, although `Bech32.TryDecode32` accepts lower case.

@@ -116,6 +116,17 @@ describe("reexecWithoutJit", () => {
 		expect(calls).toHaveLength(0);
 	});
 
+	test.each([
+		[["backup", "create"]],
+		[["skills", "backup", "create"]],
+		[["dg-skills", "backup", "verify", "--full"]],
+		[["backup", "restore", "x", "--out", "y"]],
+	])("keeps the JIT for dg %p, which runs age in pure JavaScript", async (argv) => {
+		const { calls, execve } = recorder();
+		await reexecWithoutJit(argv, {}, execve);
+		expect(calls).toHaveLength(0);
+	});
+
 	test("DG_JIT=1 keeps the JIT for a heavy one-off run", async () => {
 		const { calls, execve } = recorder();
 		await reexecWithoutJit(["adr", "lint", "--all"], { DG_JIT: "1" }, execve);

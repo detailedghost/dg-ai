@@ -1,6 +1,7 @@
 import { resolveDgPaths, type DgPaths } from "@dg/common/node";
 import {
 	AgeError,
+	ageOps,
 	createBackups,
 	createIdentityStore,
 	ensureAgeKey,
@@ -8,15 +9,14 @@ import {
 	pruneBackups,
 	recipientsPath,
 	restoreBackup,
-	spawnAge,
 	verifyBackup,
-	type AgeRunner,
+	type AgeOps,
 	type IdentityStore,
 } from "@dg/dg-daemon/dgdb";
 
 export type BackupDeps = {
 	paths?: DgPaths;
-	run?: AgeRunner;
+	ops?: AgeOps;
 	store?: IdentityStore;
 	out?: (line: string) => void;
 	err?: (line: string) => void;
@@ -29,20 +29,20 @@ const warn = (line: string): void => void process.stderr.write(line + "\n");
 /** Runs one `dg backup` verb and returns the exit code. Errors print one line and return 1. */
 export async function runBackup(verb: string, args: string[], options: Record<string, unknown>, deps: BackupDeps = {}): Promise<number> {
 	const paths = deps.paths ?? resolveDgPaths();
-	const run = deps.run ?? spawnAge;
+	const ops = deps.ops ?? ageOps;
 	const store = deps.store ?? createIdentityStore(paths);
 	const out = deps.out ?? say;
 	const err = deps.err ?? warn;
 	try {
 		switch (verb) {
 			case "init": {
-				const result = await ensureAgeKey(run, paths, store);
+				const result = await ensureAgeKey(ops, paths, store);
 				out((result.created ? "created an age post-quantum key; identity in the " : "age key already set up; identity in the ") + result.source);
 				out("recipient file: " + recipientsPath(paths));
 				return 0;
 			}
 			case "create": {
-				const made = await createBackups(run, paths, deps.now?.());
+				const made = await createBackups(ops, paths, deps.now?.());
 				for (const file of made) out(file.file);
 				if (made.length === 0) err("nothing to back up");
 				return made.length === 0 ? 1 : 0;
@@ -58,7 +58,7 @@ export async function runBackup(verb: string, args: string[], options: Record<st
 				if (!file) throw new AgeError("no backup to verify");
 				const identity = options.full === true ? (await store.read())?.identity : undefined;
 				if (options.full === true && identity === undefined) throw new AgeError("no age identity to decrypt with");
-				await verifyBackup(run, file, identity);
+				await verifyBackup(ops, file, identity);
 				out("ok " + file);
 				return 0;
 			}
@@ -70,7 +70,7 @@ export async function runBackup(verb: string, args: string[], options: Record<st
 			case "restore": {
 				const identity = (await store.read())?.identity;
 				if (identity === undefined) throw new AgeError("no age identity to decrypt with");
-				await restoreBackup(run, paths, args[0] as string, String(options.out), identity);
+				await restoreBackup(ops, paths, args[0] as string, String(options.out), identity);
 				out("restored to " + String(options.out));
 				return 0;
 			}

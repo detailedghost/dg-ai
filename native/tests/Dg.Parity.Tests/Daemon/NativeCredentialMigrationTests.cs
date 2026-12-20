@@ -17,7 +17,6 @@ public sealed class NativeCredentialMigrationTests
     private const string GrantToken = "legacy-fixture-grant-token";
     private const string Prestart = "daemon __prestart";
     private const string RecoveryLine = "dg daemon: dg.db has one age recipient; add a recovery recipient to ";
-    private const string SkipLine = "dg daemon: dg.db migration skipped: age 1.4.0 or later was not found; credentials stay in credentials.db";
     private const int Fence = 1001;
 
     private static void Linux() => Assert.SkipUnless(OperatingSystem.IsLinux(), "the harness needs /proc and a POSIX shell");
@@ -274,29 +273,6 @@ public sealed class NativeCredentialMigrationTests
         Assert.False(File.Exists(home.Paths.DgDbPath));
         Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
         Assert.Equal(0, PrestartCalls(home));
-    }
-
-    [Fact]
-    public async Task Serve_GateOnWithoutAge_PrintsOneSkipLineEachStartAndServesFromCredentialsDb()
-    {
-        Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
-        var noAge = Path.Combine(home.Root, "no-age");
-        Directory.CreateDirectory(noAge);
-        home.Extra["DG_AGE_DIR"] = noAge;
-
-        for (var start = 1; start <= 2; start++)
-        {
-            await using var native = await StartAsync(home);
-            await AssertAnswersAsAsync(native);
-            Assert.Single(native.Daemon.Stderr.Split('\n'), line => line == SkipLine);
-            await StopAsync(native);
-            Assert.Equal(start, PrestartCalls(home));
-        }
-
-        Assert.False(File.Exists(home.Paths.DgDbPath));
-        Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
     }
 
     [Fact]

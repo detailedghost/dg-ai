@@ -77,8 +77,8 @@ describe("pin-age", () => {
 	});
 });
 
-describe("real-age spec gate", () => {
-	const spec = join(REPO_ROOT, "pkg", "dg-daemon", "__tests__", "dgdb", "real-age.spec.ts");
+describe("age-interop spec gate", () => {
+	const spec = join(REPO_ROOT, "pkg", "dg-daemon", "__tests__", "dgdb", "age-interop.spec.ts");
 
 	function runSpec(extra: Record<string, string>) {
 		const empty = makeTempDir("age-pin-path-");

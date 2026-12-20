@@ -93,6 +93,7 @@ describe("dg daemon serve loads only what an idle daemon runs", () => {
 		["the completion printer", /\/common\/src\/completion\.ts$/],
 		["the daemon CLI commands", /\/dg-daemon\/src\/commands\/(jobs|origin|sessions|service|stop|start)\.ts$/],
 		["the chat, board and secret page assets", /\/pages\/dist\//],
+		["the age library", /\/dgdb\/age-lib\.ts$|\/node_modules\/age-encryption\//],
 	])("does not load %s", (_name, pattern) => {
 		expect(loaded.filter((path) => pattern.test(path))).toEqual([]);
 	});

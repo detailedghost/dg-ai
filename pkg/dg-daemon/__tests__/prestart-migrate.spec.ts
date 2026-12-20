@@ -9,7 +9,6 @@ import { credLiveAt } from "../src/dgdb/domains/cred";
 import { type PrestartSeams, prestartStampPath, runPrestart } from "../src/prestart";
 import { CredentialStore } from "../src/store/credentials-store";
 import { listBackups } from "../src/dgdb/backup";
-import { AgeError } from "../src/dgdb/age";
 import { legacyHome, readThroughStore, treeDigest, userVersionOf, type MigrateHome } from "./dgdb/migrate-home";
 
 const savedAiState = process.env["AI_STATE_DIR"];
@@ -100,21 +99,6 @@ describe("runPrestart and the credential move", () => {
 		expect(existsSync(dgDbPath(home.paths))).toBe(false);
 	});
 
-	it("skips with one line, exits 0 and writes its stamp when age is missing", async () => {
-		const home = await legacyHome();
-		const noAge = async (): Promise<never> => {
-			throw new AgeError("could not run age; install age 1.4.0 or later");
-		};
-		const seams = seamsOf(home, rootOf(home), { DG_DB_MIGRATE: "1" });
-
-		expect(await runPrestart({ ...seams, store: { ...seams.store, credentials: { age: noAge, identity: home.identity } } })).toBe(0);
-
-		expect(home.lines).toEqual([PREFIX + "skipped: age 1.4.0 or later was not found; credentials stay in credentials.db"]);
-		expect(existsSync(prestartStampPath(home.paths))).toBe(true);
-		expect(existsSync(dgDbPath(home.paths))).toBe(false);
-		expect(userVersionOf(home.paths.credentialsDbPath)).toBe(1);
-	});
-
 	it("skips with one line and exits 0 while a daemon holds the state folder", async () => {
 		const home = await legacyHome();
 		writePidFileAtomic(home.paths, { pid: process.pid, port: 1, instanceId: "i", versions: { package: "1.0.0", protocol: 1 } });
@@ -156,7 +140,7 @@ describe("runPrestart and the credential move", () => {
 		const seams = seamsOf(home, rootOf(home), { DG_DB_MIGRATE: "1" });
 		const lost = { read: async () => undefined, write: async () => "file" as const };
 
-		await expect(runPrestart({ ...seams, store: { ...seams.store, credentials: { age: home.run, identity: lost } } })).rejects.toThrow(
+		await expect(runPrestart({ ...seams, store: { ...seams.store, credentials: { age: home.ops, identity: lost } } })).rejects.toThrow(
 			"cannot open the dg.db data key: no age identity; run the install step first",
 		);
 	});

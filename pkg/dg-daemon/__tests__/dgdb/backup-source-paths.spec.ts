@@ -32,23 +32,23 @@ async function host(withStat: boolean) {
 		memoryDbPath: join(root, "state", "agents", "memory.db"),
 		phoneRoot: join(root, "state", "phone"),
 	};
-	const run = fakeAge();
+	const ops = fakeAge();
 	const store = createIdentityStore(paths, { env: {}, keychain: null });
-	await ensureAgeKey(run, paths, store);
+	await ensureAgeKey(ops, paths, store);
 	openDgDb(join(paths.stateDir, "dg.db")).close();
 	const statPath = join(aiState, "stat", "stat.db");
 	if (withStat) {
 		mkdirSync(join(aiState, "stat"), { recursive: true });
 		openDgDb(statPath).close();
 	}
-	return { paths, run, store, statPath };
+	return { paths, ops, store, statPath };
 }
 
 describe("backup source paths", () => {
 	it("backs up the stat ledger found under AI_STATE_DIR", async () => {
-		const { paths, run, statPath } = await host(true);
+		const { paths, ops, statPath } = await host(true);
 		expect(backupSources(paths)).toContainEqual({ name: "stat", path: statPath });
-		const made = await createBackups(run, paths, new Date("2026-12-16T10:00:00Z"));
+		const made = await createBackups(ops, paths, new Date("2026-12-16T10:00:00Z"));
 		expect(made.map((b) => b.name).sort()).toEqual(["dg", "stat"]);
 		expect(listBackups(paths).map((b) => b.file.split("/").pop())).toContain("stat-20261216T100000Z.db.age");
 	});
@@ -61,30 +61,30 @@ describe("backup source paths", () => {
 	});
 
 	it("gives no stat backup and no error when the host has no stat ledger", async () => {
-		const { paths, run } = await host(false);
+		const { paths, ops } = await host(false);
 		expect(backupSources(paths).map((s) => s.name)).toEqual(["dg"]);
-		const made = await createBackups(run, paths);
+		const made = await createBackups(ops, paths);
 		expect(made.map((b) => b.name)).toEqual(["dg"]);
 	});
 
 	it("backs up only the named sets and reads no other store", async () => {
-		const { paths, run, statPath } = await host(true);
+		const { paths, ops, statPath } = await host(true);
 		mkdirSync(join(paths.stateDir, "daemon"), { recursive: true });
 		openDgDb(paths.credentialsDbPath).close();
 		expect(backupSources(paths, ["credentials"])).toEqual([{ name: "credentials", path: paths.credentialsDbPath }]);
 		expect(backupSources(paths, [])).toEqual([]);
 		expect(backupSources(paths, ["stat"])).toEqual([{ name: "stat", path: statPath }]);
-		const made = await createBackups(run, paths, new Date("2026-12-16T11:00:00Z"), ["credentials"]);
+		const made = await createBackups(ops, paths, new Date("2026-12-16T11:00:00Z"), ["credentials"]);
 		expect(made.map((b) => b.name)).toEqual(["credentials"]);
 		expect(listBackups(paths).map((b) => b.name)).toEqual(["credentials"]);
 	});
 
 	it("refuses a restore over the live stat ledger", async () => {
-		const { paths, run, store, statPath } = await host(true);
-		const stat = (await createBackups(run, paths)).find((b) => b.name === "stat")!;
+		const { paths, ops, store, statPath } = await host(true);
+		const stat = (await createBackups(ops, paths)).find((b) => b.name === "stat")!;
 		const identity = (await store.read())!.identity;
 		for (const target of [statPath, statPath + "-wal", statPath + "-shm"]) {
-			await expect(restoreBackup(run, paths, stat.file, target, identity)).rejects.toThrow(
+			await expect(restoreBackup(ops, paths, stat.file, target, identity)).rejects.toThrow(
 				"is a live store file; restore to a new path",
 			);
 		}

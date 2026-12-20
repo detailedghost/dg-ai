@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
-import { generateIdentity } from "../../src/dgdb/age";
 import { backupDir, backupSources, createBackups, listBackups } from "../../src/dgdb/backup";
 import { openDgDb } from "../../src/dgdb/db";
 import { ensureAgeKey, recipientsPath } from "../../src/dgdb/dek";
@@ -28,49 +27,49 @@ function host() {
 describe("review fixes", () => {
 	it("refuses a second backup of the same store in the same second and keeps the first", async () => {
 		const { paths } = host();
-		const run = fakeAge();
+		const ops = fakeAge();
 		const store = createIdentityStore(paths, { env: {}, keychain: null });
-		await ensureAgeKey(run, paths, store);
+		await ensureAgeKey(ops, paths, store);
 		openDgDb(join(paths.stateDir, "dg.db")).close();
 		const now = new Date("2026-12-12T18:00:00Z");
-		const [first] = await createBackups(run, paths, now);
-		await expect(createBackups(run, paths, now)).rejects.toThrow("same second");
+		const [first] = await createBackups(ops, paths, now);
+		await expect(createBackups(ops, paths, now)).rejects.toThrow("same second");
 		expect(listBackups(paths).map((b) => b.file)).toEqual([first.file]);
 		expect(readdirSync(backupDir(paths)).some((name) => name.endsWith(".part"))).toBe(false);
 	});
 
 	it("refuses a recipients file that does not list the stored identity's recipient", async () => {
 		const { paths } = host();
-		const run = fakeAge();
+		const ops = fakeAge();
 		const store = createIdentityStore(paths, { env: {}, keychain: null });
-		await ensureAgeKey(run, paths, store);
-		const other = await generateIdentity(run);
+		await ensureAgeKey(ops, paths, store);
+		const other = await ops.generateIdentity();
 		writeFileSync(recipientsPath(paths), other.recipient + "\n");
-		await expect(ensureAgeKey(run, paths, store)).rejects.toThrow("does not match any recipient");
+		await expect(ensureAgeKey(ops, paths, store)).rejects.toThrow("does not match any recipient");
 	});
 
 	it("stops instead of making a new key when the keychain is unreachable and holds the identity", async () => {
 		const { paths } = host();
-		const run = fakeAge();
+		const ops = fakeAge();
 		const kc = fakeKeychain(undefined, { storeUpdates: true });
 		const store = createIdentityStore(paths, { env: {}, keychain: kc.backend });
-		expect((await ensureAgeKey(run, paths, store)).source).toBe("keychain");
+		expect((await ensureAgeKey(ops, paths, store)).source).toBe("keychain");
 		expect(existsSync(join(paths.stateDir, KEYCHAIN_MARK))).toBe(true);
 		rmSync(recipientsPath(paths));
 		const locked = fakeKeychain(kc.value, { lookupUnreachable: true, storeFails: true });
 		const lockedStore = createIdentityStore(paths, { env: {}, keychain: locked.backend });
 		await expect(lockedStore.read()).rejects.toThrow("cannot be reached");
-		await expect(ensureAgeKey(run, paths, lockedStore)).rejects.toThrow("cannot be reached");
+		await expect(ensureAgeKey(ops, paths, lockedStore)).rejects.toThrow("cannot be reached");
 		expect(existsSync(join(paths.stateDir, IDENTITY_FILE))).toBe(false);
 		expect(existsSync(recipientsPath(paths))).toBe(false);
 	});
 
 	it("still falls back to the file when no identity was ever stored in the keychain", async () => {
 		const { paths } = host();
-		const run = fakeAge();
+		const ops = fakeAge();
 		const locked = fakeKeychain(undefined, { lookupUnreachable: true, storeFails: true });
 		const store = createIdentityStore(paths, { env: {}, keychain: locked.backend });
-		expect(await ensureAgeKey(run, paths, store)).toMatchObject({ created: true, source: "file" });
+		expect(await ensureAgeKey(ops, paths, store)).toMatchObject({ created: true, source: "file" });
 		expect(await store.read()).toMatchObject({ source: "file" });
 	});
 });
