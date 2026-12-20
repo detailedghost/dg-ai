@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { findRealAge } from "../../dg-daemon/__tests__/dgdb/real-age-bin";
 import { makeTempDir, removeTempDirs } from "./utils/temp-dirs";
@@ -70,6 +70,40 @@ describe("scripts/dgdb-fixtures.ts", () => {
 
 			expect(result.code).toBe(1);
 			expect(result.stderr).toContain("age.json");
+		}, 60_000);
+
+		it("exits 1 when a negative vector changes and still gives its expected error", () => {
+			const dir = copyWith((text) => {
+				const fixture = JSON.parse(text);
+				const vector = fixture.vectors.find((candidate: { name: string }) => candidate.name === "not-age");
+				vector.fileHex = "01" + vector.fileHex.slice(2);
+				return JSON.stringify(fixture, null, "\t") + "\n";
+			});
+
+			const result = run("--check", "--dir", dir);
+
+			expect(result.code).toBe(1);
+			expect(result.stderr).toContain("age.json");
+		}, 60_000);
+
+		it("exits 1 when age.json is empty or missing", () => {
+			const dir = copyWith(() => "");
+			const empty = run("--check", "--dir", dir);
+			rmSync(join(dir, "age.json"));
+			const missing = run("--check", "--dir", dir);
+
+			for (const result of [empty, missing]) {
+				expect(result.code).toBe(1);
+				expect(result.stderr).toContain("age.json");
+			}
+		}, 60_000);
+
+		it("writes the committed vectors into an empty folder", () => {
+			const dir = makeTempDir("dgdb-fixtures-new-");
+
+			expect(run("--dir", dir).code).toBe(0);
+
+			expect(readFileSync(join(dir, "age.json"), "utf8")).toBe(readFileSync(join(FIXTURE_DIR, "age.json"), "utf8"));
 		}, 60_000);
 
 		it("exits 1 when a text of AGE_TEXT differs from age.json", () => {

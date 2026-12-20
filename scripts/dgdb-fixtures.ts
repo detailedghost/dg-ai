@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -296,8 +297,11 @@ type AgeFixture = {
 	texts: Record<string, string>;
 	testOnlySeeds: Record<string, string>;
 	testOnlyKeyHex: string;
+	vectorsSha256: string;
 	vectors: AgeVector[];
 };
+
+const vectorsDigest = (vectors: readonly AgeVector[]): string => createHash("sha256").update(JSON.stringify(vectors)).digest("hex");
 
 const AGE_SEEDS = { a: "11".repeat(32), b: "22".repeat(32), c: "33".repeat(32) };
 const AGE_KEY_HEX = bytesToHex(Uint8Array.from({ length: 32 }, (_, index) => index));
@@ -323,6 +327,7 @@ function ageVectorFailure(vector: AgeVector, fixture: AgeFixture): Promise<strin
 async function verifyAge(fixture: AgeFixture): Promise<void> {
 	const problems: string[] = [];
 	if (JSON.stringify(fixture.texts) !== JSON.stringify(AGE_TEXT)) problems.push("texts differ from AGE_TEXT");
+	if (fixture.vectorsSha256 !== vectorsDigest(fixture.vectors)) problems.push("vectors differ from vectorsSha256");
 	for (const vector of fixture.vectors) {
 		const failure = await ageVectorFailure(vector, fixture);
 		if (failure) problems.push(failure);
@@ -403,7 +408,7 @@ async function renewAge(): Promise<AgeFixture> {
 	}
 	add("bad-checksum", TYPAGE, one, { error: "badIdentity" });
 	add("bad-checksum-not-age", "none", notAge, { error: "badIdentity" });
-	const fixture: AgeFixture = { texts: { ...AGE_TEXT }, testOnlySeeds: AGE_SEEDS, testOnlyKeyHex: AGE_KEY_HEX, vectors: made };
+	const fixture: AgeFixture = { texts: { ...AGE_TEXT }, testOnlySeeds: AGE_SEEDS, testOnlyKeyHex: AGE_KEY_HEX, vectorsSha256: vectorsDigest(made), vectors: made };
 	await verifyAge(fixture);
 	return fixture;
 }
@@ -430,13 +435,17 @@ if (import.meta.main) {
 	emitter.emit("core.json", coreFixture());
 	emitter.emit("identity.json", await identityFixture());
 	emitter.emit("cred.json", await credFixture());
+	const ageDir = check || existsSync(join(dir, "age.json")) ? dir : DGDB_FIXTURE_DIR;
+	let ageFailed = false;
 	try {
-		emitter.emit("age.json", await ageFixture(dir, process.argv.includes("--renew-age")));
+		emitter.emit("age.json", await ageFixture(ageDir, process.argv.includes("--renew-age")));
 	} catch (error) {
 		console.error(`age.json: ${(error as Error).message}; run bun scripts/dgdb-fixtures.ts --renew-age`);
 		if (!check) process.exit(1);
+		ageFailed = true;
 		emitter.emit("age.json", "");
 	}
 	emitter.finish("run bun scripts/dgdb-fixtures.ts");
+	if (ageFailed) process.exit(1);
 	if (check) console.log("dgdb fixtures up to date");
 }
