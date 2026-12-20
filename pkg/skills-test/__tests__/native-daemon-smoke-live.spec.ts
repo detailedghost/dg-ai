@@ -1,0 +1,128 @@
+import { describe, expect, test } from "bun:test";
+import { AGE_TEXT, ageOps, isPqIdentity, isPqRecipient } from "../../dg-daemon/src/dgdb/age";
+import { checkLiveHome, checkNoIdentityText, checkNoKeychainFiles, checkStartOutput, encodePqIdentity, LIVE_PASSES } from "../../../scripts/native-daemon-smoke";
+
+const GOOD_HOME = { credLiveType: "integer", credLive: 1, dekWrappedType: "blob", userVersion: 1001 };
+const SEED = Uint8Array.from({ length: 32 }, (_, index) => index * 7 + 3);
+
+describe("LIVE_PASSES", () => {
+	test("runs native, then Bun, then native on one home", () => {
+		expect(LIVE_PASSES.map((pass) => [pass.number, pass.runtime])).toEqual([
+			[1, "native"],
+			[2, "bun"],
+			[3, "native"],
+		]);
+	});
+});
+
+describe("checkLiveHome", () => {
+	test("passes a home with cred_live 1, a wrapped data key and credentials.db at 1001", () => {
+		expect(checkLiveHome(GOOD_HOME)).toEqual([]);
+	});
+
+	test.each([
+		["a real 1", { credLiveType: "real", credLive: 1 }],
+		["the integer 0", { credLiveType: "integer", credLive: 0 }],
+		["a text 1", { credLiveType: "text", credLive: "1" }],
+		["no row", { credLiveType: null, credLive: null }],
+	])("names cred_live when it is %s", (_name, change) => {
+		const lines = checkLiveHome({ ...GOOD_HOME, ...change });
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("cred_live");
+	});
+
+	test.each([["text"], ["integer"], [null]])("names dek_wrapped when it is %p", (dekWrappedType) => {
+		const lines = checkLiveHome({ ...GOOD_HOME, dekWrappedType });
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("dek_wrapped");
+	});
+
+	test.each([[1], [0], [1000], [null]])("names the credentials.db version when it is %p", (userVersion) => {
+		const lines = checkLiveHome({ ...GOOD_HOME, userVersion });
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("credentials.db");
+		expect(lines[0]).toContain("1001");
+	});
+
+	test("reports every fault", () => {
+		expect(checkLiveHome({ credLiveType: null, credLive: null, dekWrappedType: null, userVersion: null })).toHaveLength(3);
+	});
+});
+
+describe("checkStartOutput", () => {
+	test("passes a start that printed nothing about the data key", () => {
+		expect(checkStartOutput("dg daemon: listening\n", 2, "bun")).toBeNull();
+	});
+
+	test("fails a data-key line on stderr in pass 2 and names the Bun pass", () => {
+		const problem = checkStartOutput("dg daemon: cannot open the dg.db data key: age decrypt failed\n", 2, "bun");
+		expect(problem).not.toBeNull();
+		expect(problem).toContain("pass 2");
+		expect(problem).toContain("Bun");
+	});
+
+	test("fails a migration line in pass 1 and names the native pass", () => {
+		const problem = checkStartOutput("noise\ndg daemon: dg.db migration stopped; credentials stay in credentials.db\n", 1, "native");
+		expect(problem).toContain("pass 1");
+		expect(problem).toContain("native");
+	});
+
+	test("matches only a line that begins with the text", () => {
+		expect(checkStartOutput("see: dg daemon: cannot open the dg.db data key\n", 3, "native")).toBeNull();
+	});
+});
+
+describe("checkNoIdentityText", () => {
+	test("fails text that starts with AGE-SECRET-KEY- without printing it", () => {
+		const identity = encodePqIdentity(SEED);
+		const problem = checkNoIdentityText(`a\n${identity}\n`);
+		expect(problem).not.toBeNull();
+		expect(problem).not.toContain(identity);
+		expect(problem).not.toContain("AGE-SECRET-KEY-PQ");
+	});
+
+	test("passes ordinary output", () => {
+		expect(checkNoIdentityText("dg daemon: listening\n")).toBeNull();
+	});
+});
+
+describe("checkNoKeychainFiles", () => {
+	test("passes a home with neither file", () => {
+		expect(checkNoKeychainFiles([])).toBeNull();
+	});
+
+	test.each([["identity.in-keychain"], ["identity.dpapi"]])("names %s", (name) => {
+		expect(checkNoKeychainFiles([`/x/state/${name}`])).toContain(name);
+	});
+});
+
+describe("encodePqIdentity", () => {
+	test("makes a line that passes isPqIdentity", () => {
+		const identity = encodePqIdentity(SEED);
+		expect(identity.startsWith("AGE-SECRET-KEY-PQ-1")).toBe(true);
+		expect(isPqIdentity(identity)).toBe(true);
+	});
+
+	test("makes a line that ageOps.recipientOf accepts and that opens what its recipient wraps", async () => {
+		const identity = encodePqIdentity(SEED);
+		const recipient = await ageOps.recipientOf(identity);
+		expect(isPqRecipient(recipient)).toBe(true);
+		const data = Uint8Array.from({ length: 32 }, (_, index) => index);
+		expect(await ageOps.unwrap(await ageOps.wrap(data, [recipient]), identity)).toEqual(data);
+	});
+
+	test("makes the same line for the same seed and a different line for another seed", () => {
+		expect(encodePqIdentity(SEED)).toBe(encodePqIdentity(Uint8Array.from(SEED)));
+		expect(encodePqIdentity(SEED)).not.toBe(encodePqIdentity(SEED.map((byte) => byte ^ 1)));
+	});
+
+	test("makes a line that a changed last character breaks", async () => {
+		const identity = encodePqIdentity(SEED);
+		const broken = `${identity.slice(0, -1)}${identity.endsWith("Q") ? "P" : "Q"}`;
+		await expect(ageOps.recipientOf(broken)).rejects.toThrow(AGE_TEXT.badIdentity);
+	});
+
+	test("refuses a seed that is not 32 bytes", () => {
+		expect(() => encodePqIdentity(new Uint8Array(31))).toThrow();
+	});
+});

@@ -55,7 +55,7 @@ slices:
   - id: 6
     name: "release-live-smoke"
     depends_on: [3, 4]
-    files: ["scripts/native-daemon-smoke.ts", "pkg/skills-test/__tests__/native-daemon-smoke*.spec.ts", ".github/workflows/release.yml"]
+    files: ["scripts/native-daemon-smoke.ts", "pkg/skills-test/__tests__/native-daemon-smoke*.spec.ts", "pkg/skills-test/__tests__/release-workflow.spec.ts", ".github/workflows/release.yml"]
     agents:
       primary: dg:devops
       confidence: high
@@ -467,28 +467,28 @@ Make `release.yml` prove the live path from the packaged pair layout, native and
 What it proves: typage makes the key and wraps the data key in the one-shot, the C# reader opens it at native start, and typage opens it at Bun start (decision 13). It writes no credential value (RATIFY 6).
 
 #### Engineering
-- [ ] Write the spec changes first and see them fail
-- [ ] `native-daemon-smoke.ts` gets `--live`: one home for the whole run; the script sets `DG_DB_MIGRATE=1` and `DG_AGE_IDENTITY` in the child environment itself, because `smokeEnv` removes every outer `DG_` variable
-- [ ] The script writes the identity file under its temp root with mode 0600: 32 random bytes as bech32 with the prefix `age-secret-key-pq-`, in upper case, and a line end. The encoder is a private function of the script, because the `smoke-bundle` checkout has no packages
-- [ ] The script never prints the identity line
-- [ ] Pass 1, native: start the daemon as the script does today, wait for `/healthz` 200, check that the image is `dg`, stop
-- [ ] Check after pass 1, read with `bun:sqlite`: `core_meta.cred_live` is the integer 1, `core_meta.dek_wrapped` is a blob, and `PRAGMA user_version` of `credentials.db` is 1001
-- [ ] Pass 2, Bun: start the same home with `DG_DAEMON_NATIVE=0`, wait for `/healthz` 200, check that the image is `dg-core`, stop
-- [ ] Pass 3, native again: start the same home, wait for `/healthz` 200, stop
-- [ ] The smoke fails when a start prints a line that begins `dg daemon: dg.db migration` or `dg daemon: cannot open the dg.db data key`
-- [ ] `release.yml` `smoke-bundle`: one new step after the two daemon smoke steps runs the script with `--live`; the two steps of today stay (decision 0070)
+- [x] Write the spec changes first and see them fail
+- [x] `native-daemon-smoke.ts` gets `--live`: one home for the whole run; the script sets `DG_DB_MIGRATE=1` and `DG_AGE_IDENTITY` in the child environment itself, because `smokeEnv` removes every outer `DG_` variable
+- [x] The script writes the identity file under its temp root with mode 0600: 32 random bytes as bech32 with the prefix `age-secret-key-pq-`, in upper case, and a line end. The encoder is a private function of the script, because the `smoke-bundle` checkout has no packages
+- [x] The script never prints the identity line
+- [x] Pass 1, native: start the daemon as the script does today, wait for `/healthz` 200, check that the image is `dg`, stop
+- [x] Check after pass 1, read with `bun:sqlite`: `core_meta.cred_live` is the integer 1, `core_meta.dek_wrapped` is a blob, and `PRAGMA user_version` of `credentials.db` is 1001
+- [x] Pass 2, Bun: start the same home with `DG_DAEMON_NATIVE=0`, wait for `/healthz` 200, check that the image is `dg-core`, stop
+- [x] Pass 3, native again: start the same home, wait for `/healthz` 200, stop
+- [x] The smoke fails when a start prints a line that begins `dg daemon: dg.db migration` or `dg daemon: cannot open the dg.db data key`
+- [x] `release.yml` `smoke-bundle`: one new step after the two daemon smoke steps runs the script with `--live`; the two steps of today stay (decision 0070)
 - [ ] Run the workflow with `dry_run: true` on the branch and link the run in the slice summary
 
 #### Testing Criteria
 ##### Contracts
 - [ ] The dry run shows the live step green on linux-x64, linux-arm64, darwin-x64, darwin-arm64, windows-x64 and windows-arm64
-- [ ] On each platform the log names both images: `dg` for passes 1 and 3 and `dg-core` for pass 2
-- [ ] A spec for the script: a home whose `cred_live` is not 1 after pass 1 gives a failure line that names `cred_live`
-- [ ] A spec for the script: a data-key line on stderr in pass 2 gives a failure line that names the Bun pass
-- [ ] A spec for the script: the identity line that the private encoder makes passes `isPqIdentity`, and `ageOps.recipientOf` accepts it
+- [x] On each platform the log names both images: `dg` for passes 1 and 3 and `dg-core` for pass 2
+- [x] A spec for the script: a home whose `cred_live` is not 1 after pass 1 gives a failure line that names `cred_live`
+- [x] A spec for the script: a data-key line on stderr in pass 2 gives a failure line that names the Bun pass
+- [x] A spec for the script: the identity line that the private encoder makes passes `isPqIdentity`, and `ageOps.recipientOf` accepts it
 ##### Security
-- [ ] The home has no `identity.in-keychain` file and no `identity.dpapi` file after the run
-- [ ] The log holds no text that starts with `AGE-SECRET-KEY-`
+- [x] The home has no `identity.in-keychain` file and no `identity.dpapi` file after the run
+- [x] The log holds no text that starts with `AGE-SECRET-KEY-`
 
 #### Acceptance Criteria
 - [ ] Given a release build with a C# reader that cannot open a typage-wrapped key on one platform, when the smoke runs, then that platform fails before anything is published
@@ -618,6 +618,7 @@ No slice of 1 to 7 waits for an answer before it starts, except where a line bel
 - ANSWERED (a), 2026-12-20. RATIFY 6: Must the release smoke also read a credential value in both runtimes? — (a) no: a healthy daemon on a live home in each runtime, as slice 6 has it / (b) yes: the smoke also runs `dg agent start` for a session, `dg credentials set` from stdin, and `dg credentials exec` with a bun check of the value in each runtime — Recommendation: (a). This PR changes the key open, and the field encryption is the code of PR A. The two-runtime value round trip on a live home runs on linux-x64 in `NativeLiveCredentialsTests`. I did not read how `dg agent start` behaves with no browser on a runner, so (b) needs that check first. If (b): three more checkboxes in slice 6.
 
 ## Agent Notes
+- (2026-12-20, slice 6) `native-daemon-smoke.ts --live` passes on linux-x64 against a local publish: native, then Bun, then native open the same live home with no age program. The six-platform proof needs a `release.yml` dry run on GitHub, which slice 5 or the main loop starts. `release-workflow.spec.ts` joined slice 6 to count the new step.
 - (2026-12-20, Codex on slice 4) Rejected: keep the JIT for `daemon __prestart`. The credential move backs up only `credentials.db` (`createBackups(..., only)`), which is a few KB, so typage with the JIT off takes well under a second; the JIT on every daemon start would raise the RSS of each prestart for no gain. Revisit if a credential store grows past a few MiB.
 - (2026-12-20, slice 4) `dg backup` keeps the JIT (`BULK_AGE_COMMANDS` in `dispatch.ts`): a 32 MiB backup takes 0.4 s and 76.7 MB with it, and 12.6 s and 49.4 MB without it. Slice 5 needs a RAM case and a budget for `backup create`. On this machine `ram-budget.ts --gate` with a compiled `dg` is over budget in 21 cases, with the same numbers on the base build, so slice 4 does not cause it; slice 5 must check it on CI. `real-age.spec.ts` is deleted and the two specs that used the age program are now `cred-typage.spec.ts` and `migrate-typage.spec.ts`, with the human`s approval after auto mode denied the rename to the slice agent.
 - (2026-12-20, slice 3) Real reader, linux-x64: 15,131,376 bytes raw and 5,762,965 zstd (room 168,624 and 67,035). `native-ram-budget.ts --gate` passed 3 of 3. Live home, 5 samples: idle median 24.53 and maximum 24.71 MiB, 15 jobs median 27.46 and maximum 27.68 MiB. A 300 s idle run shows one RSS step of 1.4 to 2.7 MiB at 150 to 180 s, and the base has the same step at 210 to 270 s; all stay under 30 MiB. BouncyCastle keeps uncleared key copies in `MLKemPrivateKeyParameters`, `KeyParameter` and the `ChaCha20Poly1305` engine. HKDF and HMACSHA256 have no `IsSupported` member on net11. One port race failed once in `NativeCredentialsTests.Exec_BindingThatCannotBeUsed_AnswersTheBunText(db/short)` and passed alone.

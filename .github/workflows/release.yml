@@ -505,6 +505,18 @@ jobs:
           fi
           "$bun" scripts/native-daemon-smoke.ts --dg "pair/dg${ext}" --version "$VERSION"
 
+      - name: Smoke a live home opened by native, Bun and native again from the pair layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun="runtime/${BUN_ZIP%.zip}/bun"
+          ext=""
+          if [ -f "${bun}.exe" ]; then
+            bun="${bun}.exe"
+            ext=".exe"
+          fi
+          "$bun" scripts/native-daemon-smoke.ts --dg "pair/dg${ext}" --version "$VERSION" --live
+
   build-ext:
     needs: [detect, blt-ext]
     if: needs.detect.outputs.mode != 'skip'
