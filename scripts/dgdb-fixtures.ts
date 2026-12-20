@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveDgPaths } from "../pkg/common/src/node/dg-paths";
@@ -8,7 +8,11 @@ import { CredentialStore } from "../pkg/dg-daemon/src/store/credentials-store";
 import { createEmitter } from "../native/tests/fixture-support";
 import { keychainAccountFor } from "../pkg/dg-daemon/src/crypto/keychain-backends";
 import type { KeychainBackend } from "../pkg/dg-daemon/src/crypto/key-resolution";
-import { AGE_TIMEOUT_MS, decryptBytes, spawnAge, type AgeResult, type AgeRunner } from "../pkg/dg-daemon/src/dgdb/age";
+import { Encrypter, Stanza, type Recipient } from "age-encryption";
+import { base64nopad } from "@scure/base";
+import { AGE_TEXT, AGE_TIMEOUT_MS, ageOps, decryptBytes, spawnAge, type AgeResult, type AgeRunner } from "../pkg/dg-daemon/src/dgdb/age";
+import { bytesToHex, hexToBytes, pqIdentityLine, withBadChecksum } from "../pkg/dg-daemon/__tests__/dgdb/pq-line";
+import { findRealAge } from "../pkg/dg-daemon/__tests__/dgdb/real-age-bin";
 import { DgDbForwardOnlyError, getMeta, openDgDb, putMeta } from "../pkg/dg-daemon/src/dgdb/db";
 import { ensureDek, readDek, rewrapDek } from "../pkg/dg-daemon/src/dgdb/dek";
 import { createIdentityStore, IDENTITY_ENV, IDENTITY_FILE, KEYCHAIN_MARK, readIdentityFile, type IdentityStore } from "../pkg/dg-daemon/src/dgdb/identity";
@@ -278,6 +282,139 @@ export async function identityFixture(): Promise<string> {
 	}
 }
 
+type AgeVector = {
+	name: string;
+	writer: string;
+	seed: string;
+	fileHex: string;
+	plainHex?: string;
+	error?: keyof typeof AGE_TEXT;
+	dekError?: string;
+};
+
+type AgeFixture = {
+	texts: Record<string, string>;
+	testOnlySeeds: Record<string, string>;
+	testOnlyKeyHex: string;
+	vectors: AgeVector[];
+};
+
+const AGE_SEEDS = { a: "11".repeat(32), b: "22".repeat(32), c: "33".repeat(32) };
+const AGE_KEY_HEX = bytesToHex(Uint8Array.from({ length: 32 }, (_, index) => index));
+const TYPAGE = "typage-0.3.1";
+const patterned = (size: number): Uint8Array => Uint8Array.from({ length: size }, (_, index) => (index * 13 + 5) & 0xff);
+const swapChar = (byte: number): number => (byte === 0x41 ? 0x42 : 0x41);
+
+function ageVectorFailure(vector: AgeVector, fixture: AgeFixture): Promise<string | undefined> {
+	const line = pqIdentityLine(hexToBytes(vector.seed));
+	const identity = vector.name.startsWith("bad-checksum") ? withBadChecksum(line) : line;
+	return ageOps.unwrap(hexToBytes(vector.fileHex), identity).then(
+		(plain) => {
+			if (vector.plainHex === undefined) return `${vector.name} opened but expects ${vector.error}`;
+			return bytesToHex(plain) === vector.plainHex ? undefined : `${vector.name} opened to other bytes`;
+		},
+		(error: Error) => {
+			if (vector.error === undefined) return `${vector.name} failed with "${error.message}" but expects a plaintext`;
+			return error.message === fixture.texts[vector.error] ? undefined : `${vector.name} failed with "${error.message}"`;
+		},
+	);
+}
+
+async function verifyAge(fixture: AgeFixture): Promise<void> {
+	const problems: string[] = [];
+	if (JSON.stringify(fixture.texts) !== JSON.stringify(AGE_TEXT)) problems.push("texts differ from AGE_TEXT");
+	for (const vector of fixture.vectors) {
+		const failure = await ageVectorFailure(vector, fixture);
+		if (failure) problems.push(failure);
+	}
+	if (problems.length) throw new Error(problems.join("; "));
+}
+
+const typageFile = async (plain: Uint8Array, recipients: (string | Recipient)[]): Promise<Uint8Array> => {
+	const encrypter = new Encrypter();
+	for (const recipient of recipients) encrypter.addRecipient(recipient);
+	return encrypter.encrypt(plain);
+};
+
+const stanzaRecipient = (args: string[], bodySize: number): Recipient => ({ wrapFileKey: () => [new Stanza(args, patterned(bodySize))] });
+
+function changeAt(file: Uint8Array, index: number, change: (byte: number) => number): Uint8Array {
+	const copy = Uint8Array.from(file);
+	copy[index] = change(copy[index]);
+	return copy;
+}
+
+function lineStart(file: Uint8Array, line: number): number {
+	let index = 0;
+	for (let seen = 0; seen < line; seen++) index = file.indexOf(0x0a, index) + 1;
+	return index;
+}
+
+function realAgeFile(plain: Uint8Array, recipients: string[]): Uint8Array {
+	const real = findRealAge();
+	if (!real) throw new Error("--renew-age needs age 1.4.0 or later (set DG_AGE_DIR or PATH)");
+	const root = mkdtempSync(join(tmpdir(), "dgdb-age-renew-"));
+	try {
+		writeFileSync(join(root, "plain"), plain);
+		writeFileSync(join(root, "recipients"), recipients.join("\n") + "\n");
+		real.run("age", ["-e", "-R", join(root, "recipients"), "-o", join(root, "sealed"), join(root, "plain")]);
+		return new Uint8Array(readFileSync(join(root, "sealed")));
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}
+
+async function renewAge(): Promise<AgeFixture> {
+	const [a, b, c] = await Promise.all(Object.values(AGE_SEEDS).map((seed) => ageOps.recipientOf(pqIdentityLine(hexToBytes(seed)))));
+	const key = hexToBytes(AGE_KEY_HEX);
+	const made: AgeVector[] = [];
+	const add = (name: string, writer: string, file: Uint8Array, outcome: { plain: Uint8Array } | { error: keyof typeof AGE_TEXT }, dekError?: string): Uint8Array => {
+		const vector: AgeVector = { name, writer, seed: AGE_SEEDS.a, fileHex: bytesToHex(file) };
+		if ("plain" in outcome) vector.plainHex = bytesToHex(outcome.plain);
+		else vector.error = outcome.error;
+		if (dekError) vector.dekError = dekError;
+		made.push(vector);
+		return file;
+	};
+	const opens = { plain: key };
+	add("age-one", "age-1.4.0", realAgeFile(key, [a]), opens);
+	add("age-second", "age-1.4.0", realAgeFile(key, [b, a]), opens);
+	const one = add("typage-one", TYPAGE, await typageFile(key, [a]), opens);
+	const second = add("typage-second", TYPAGE, await typageFile(key, [b, a]), opens);
+	add("unknown-first", TYPAGE, await typageFile(key, [stanzaRecipient(["dg-test-unknown"], 10), a]), opens);
+	add("unknown-long-body", TYPAGE, await typageFile(key, [stanzaRecipient(["dg-test-unknown"], 100), a]), opens);
+	add("unknown-48-body", TYPAGE, await typageFile(key, [stanzaRecipient(["dg-test-unknown"], 48), a]), opens);
+	add("no-match", TYPAGE, await typageFile(key, [b]), { error: "noMatch" });
+	add("no-match-two", TYPAGE, await typageFile(key, [b, c]), { error: "noMatch" });
+	const shortShare = ["mlkem768x25519", base64nopad.encode(patterned(10))];
+	add("bad-pq-stanza", TYPAGE, await typageFile(key, [stanzaRecipient(shortShare, 32), a]), { error: "invalid" });
+	add("bad-pq-after-match", TYPAGE, await typageFile(key, [a, stanzaRecipient(shortShare, 32)]), opens);
+	add("first-stanza-changed", TYPAGE, changeAt(second, lineStart(second, 2) + 5, swapChar), { error: "invalid" });
+	const macAt = Buffer.from(one).indexOf("\n--- ") + 1;
+	add("mac-changed", TYPAGE, changeAt(one, macAt + 4 + 5, swapChar), { error: "invalid" });
+	add("payload-changed", TYPAGE, changeAt(one, one.length - 1, (byte) => byte ^ 1), { error: "invalid" });
+	add("payload-cut", TYPAGE, one.subarray(0, one.length - 1), { error: "invalid" });
+	add("bad-version", TYPAGE, changeAt(one, 20, () => 0x32), { error: "invalid" });
+	const notAge = add("not-age", "none", new Uint8Array(64), { error: "invalid" });
+	add("empty", "none", new Uint8Array(), { error: "invalid" });
+	for (const size of [31, 33, 4097]) {
+		const plain = patterned(size);
+		add(`plain-${size}`, TYPAGE, await typageFile(plain, [a]), { plain }, "wrongLength");
+	}
+	add("bad-checksum", TYPAGE, one, { error: "badIdentity" });
+	add("bad-checksum-not-age", "none", notAge, { error: "badIdentity" });
+	const fixture: AgeFixture = { texts: { ...AGE_TEXT }, testOnlySeeds: AGE_SEEDS, testOnlyKeyHex: AGE_KEY_HEX, vectors: made };
+	await verifyAge(fixture);
+	return fixture;
+}
+
+export async function ageFixture(dir: string, renew: boolean): Promise<string> {
+	const fixture = renew ? await renewAge() : (JSON.parse(readFileSync(join(dir, "age.json"), "utf8")) as AgeFixture);
+	if (!renew) await verifyAge(fixture);
+	if (JSON.stringify(fixture).includes("AGE-SECRET-KEY-")) throw new Error("age.json holds an identity line");
+	return `${JSON.stringify(fixture, null, "\t")}\n`;
+}
+
 if (import.meta.main) {
 	const check = process.argv.includes("--check");
 	const at = process.argv.indexOf("--dir");
@@ -293,6 +430,13 @@ if (import.meta.main) {
 	emitter.emit("core.json", coreFixture());
 	emitter.emit("identity.json", await identityFixture());
 	emitter.emit("cred.json", await credFixture());
+	try {
+		emitter.emit("age.json", await ageFixture(dir, process.argv.includes("--renew-age")));
+	} catch (error) {
+		console.error(`age.json: ${(error as Error).message}; run bun scripts/dgdb-fixtures.ts --renew-age`);
+		if (!check) process.exit(1);
+		emitter.emit("age.json", "");
+	}
 	emitter.finish("run bun scripts/dgdb-fixtures.ts");
 	if (check) console.log("dgdb fixtures up to date");
 }

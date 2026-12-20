@@ -25,6 +25,7 @@
 		"croner": "^11"
 	},
 	"devDependencies": {
+		"@scure/base": "2.0.0",
 		"bun-types": "^1.4.5",
 		"typescript": "^7.0.2"
 	}

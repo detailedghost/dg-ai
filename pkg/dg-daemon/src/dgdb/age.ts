@@ -138,3 +138,29 @@ export async function decryptBytes(run: AgeRunner, data: Uint8Array, identity: s
 		rmSync(dir, { recursive: true, force: true });
 	}
 }
+
+export type AgeOps = {
+	generateIdentity(): Promise<{ identity: string; recipient: string }>;
+	recipientOf(identity: string): Promise<string>;
+	wrap(data: Uint8Array, recipients: readonly string[]): Promise<Uint8Array>;
+	unwrap(data: Uint8Array, identity: string): Promise<Uint8Array>;
+	encryptFile(inPath: string, outPath: string, recipients: readonly string[]): Promise<void>;
+	decryptFile(inPath: string, outPath: string, identity: string): Promise<void>;
+};
+
+export const AGE_TEXT = {
+	invalid: "age decrypt failed: the age data is not valid",
+	noMatch: "age decrypt failed: the age identity does not match any recipient",
+	badIdentity: "age decrypt failed: the age identity is not valid",
+	badRecipient: "age encrypt failed: a recipient is not valid",
+	cannotMake: "could not make a post-quantum age identity",
+} as const;
+
+export const ageOps: AgeOps = {
+	generateIdentity: async () => (await import("./age-lib")).generateIdentity(),
+	recipientOf: async (identity) => (await import("./age-lib")).recipientOf(identity),
+	wrap: async (data, recipients) => (await import("./age-lib")).wrap(data, recipients),
+	unwrap: async (data, identity) => (await import("./age-lib")).unwrap(data, identity),
+	encryptFile: async (inPath, outPath, recipients) => (await import("./age-lib")).encryptFile(inPath, outPath, recipients),
+	decryptFile: async (inPath, outPath, identity) => (await import("./age-lib")).decryptFile(inPath, outPath, identity),
+};
