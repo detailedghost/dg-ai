@@ -4,7 +4,7 @@ feature_snake_case: drop_buy
 date: "2026-12-20"
 version: "1.0"
 status: in-progress
-current_slice: 0
+current_slice: 2
 pr_strategy: single
 slices:
   - id: 1
@@ -114,53 +114,53 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ### Slice 1 — snipe-adr
 
 #### Engineering
-- [ ] Before any text, read `## Hard Limits`, `## Design`, `## Limits From The Code` and `## Open Decisions` in this plan
+- [x] Before any text, read `## Hard Limits`, `## Design`, `## Limits From The Code` and `## Open Decisions` in this plan
 - [ ] Rebase on origin/master after PR B (bundle 035) merges, so `dg adr new` picks a free number
-- [ ] Run `dg adr new` with the title `dg snipe runs a saved shop recipe in the real browser and buys once under a limit`, `--topic Skills`, `--covers "pkg/skills-cli/src/snipe/**"`, `--covers "plugins/dg/skills/snipe/**"` and `--covers "pkg/common/src/node/notice.ts"`
-- [ ] Set `Status: Proposed` in the ADR; slice 7 changes it to Accepted
-- [ ] ADR Context, at most 6 bullets: a drop sells out in seconds; the human is signed in only in the real browser; an AI call at the drop moment is slow and costs tokens; a purchase must never happen twice
-- [ ] ADR Decision: the command `dg snipe` with `recipe save`, `recipe show` and `run`, and the rule that `run` needs `--ext`
-- [ ] ADR Decision: a recipe is data with four verbs (`open`, `click`, `fill`, `check`) and CSS or `getBy` targets; it holds no code and no secret
-- [ ] ADR Decision: a run makes no AI call
-- [ ] ADR Decision: a run waits in the foreground of one `dg snipe run` process and uses the dg session of its caller; state why a daemon job is not used (30 s tick, no session, no terminal)
-- [ ] ADR Decision: one bullet for each of the six items of `## Hard Limits`
-- [ ] ADR Decision: the buy rule: `--max-total`, a proven recipe, a readable total at or under the limit, and no order record for the item
-- [ ] ADR Decision: the order record is written before the buy click, and after it no code path clicks buy again
-- [ ] ADR Decision: the two test-drive modes and the rule that proves a recipe
-- [ ] ADR Decision: where recipes and the state file live, and that both hold no secret
-- [ ] ADR Decision: the alert path: one dg phone text and one desktop notice for each alert; a failed alert or notice never changes a status; a timed run needs the phone target, and only the phone result can stop it before the wait
-- [ ] ADR Decision: the desktop notice helper in pkg/common/src/node/notice.ts: it starts a tool with an argument array and no shell, the text is never part of a script text, and it never throws
-- [ ] ADR Decision: the reload rule: one reload at the time with no jitter, then one each 5 s plus or minus up to 1 s at random, at most 25 in a run; state that the jitter spreads the load on the shop and is not a way to hide from a bot check
-- [ ] ADR Decision: the allow rule: `dg doctor snipe` proposes `Bash(dg snipe:*)` and the skill names it, so a purchase run can start with no tool question; the guards are `--max-total`, the proof and the one-buy rule
-- [ ] ADR Decision: the allow rule of the skill never covers `dg pw-code`; it does not cover `dg bg run`, which starts a timed run and has its own allow rule from `dg doctor bg`, so with both rules a timed purchase run also starts with no tool question
-- [ ] ADR Decision: `dg snipe` adds no `pw --ext` verb, no extension change and no daemon change
-- [ ] ADR Consequences: one bullet for each item L1 to L14 of `## Limits From The Code`
-- [ ] ADR Other options, one line each on why it lost: a daemon job; one `dg pw --ext` process per step; a local Playwright browser; an AI agent at the drop moment; a new `pw --ext` wait verb
-- [ ] ADR Diagram: one mermaid flowchart of the run phases: load, prepare, wait, watch, pages, review, then buy or stop
-- [ ] Write the decision file with at most 25 non-blank lines of rules that an agent can check in code
-- [ ] Write the answer of each `[RESOLVED]` item of `## Open Decisions` in the ADR
-- [ ] Run `dg adr index`, then `dg adr lint --changed`
-- [ ] Use placeholders such as `<shop>` and `shop.example.test`; name no real shop, item, price, person or phone handle
+- [x] Run `dg adr new` with the title `dg snipe runs a saved shop recipe in the real browser and buys once under a limit`, `--topic Skills`, `--covers "pkg/skills-cli/src/snipe/**"`, `--covers "plugins/dg/skills/snipe/**"` and `--covers "pkg/common/src/node/notice.ts"`
+- [x] Set `Status: Proposed` in the ADR; slice 7 changes it to Accepted
+- [x] ADR Context, at most 6 bullets: a drop sells out in seconds; the human is signed in only in the real browser; an AI call at the drop moment is slow and costs tokens; a purchase must never happen twice
+- [x] ADR Decision: the command `dg snipe` with `recipe save`, `recipe show` and `run`, and the rule that `run` needs `--ext`
+- [x] ADR Decision: a recipe is data with four verbs (`open`, `click`, `fill`, `check`) and CSS or `getBy` targets; it holds no code and no secret
+- [x] ADR Decision: a run makes no AI call
+- [x] ADR Decision: a run waits in the foreground of one `dg snipe run` process and uses the dg session of its caller; state why a daemon job is not used (30 s tick, no session, no terminal)
+- [x] ADR Decision: one bullet for each of the six items of `## Hard Limits`
+- [x] ADR Decision: the buy rule: `--max-total`, a proven recipe, a readable total at or under the limit, and no order record for the item
+- [x] ADR Decision: the order record is written before the buy click, and after it no code path clicks buy again
+- [x] ADR Decision: the two test-drive modes and the rule that proves a recipe
+- [x] ADR Decision: where recipes and the state file live, and that both hold no secret
+- [x] ADR Decision: the alert path: one dg phone text and one desktop notice for each alert; a failed alert or notice never changes a status; a timed run needs the phone target, and only the phone result can stop it before the wait
+- [x] ADR Decision: the desktop notice helper in pkg/common/src/node/notice.ts: it starts a tool with an argument array and no shell, the text is never part of a script text, and it never throws
+- [x] ADR Decision: the reload rule: one reload at the time with no jitter, then one each 5 s plus or minus up to 1 s at random, at most 25 in a run; state that the jitter spreads the load on the shop and is not a way to hide from a bot check
+- [x] ADR Decision: the allow rule: `dg doctor snipe` proposes `Bash(dg snipe:*)` and the skill names it, so a purchase run can start with no tool question; the guards are `--max-total`, the proof and the one-buy rule
+- [x] ADR Decision: the allow rule of the skill never covers `dg pw-code`; it does not cover `dg bg run`, which starts a timed run and has its own allow rule from `dg doctor bg`, so with both rules a timed purchase run also starts with no tool question
+- [x] ADR Decision: `dg snipe` adds no `pw --ext` verb, no extension change and no daemon change
+- [x] ADR Consequences: one bullet for each item L1 to L14 of `## Limits From The Code`
+- [x] ADR Other options, one line each on why it lost: a daemon job; one `dg pw --ext` process per step; a local Playwright browser; an AI agent at the drop moment; a new `pw --ext` wait verb
+- [x] ADR Diagram: one mermaid flowchart of the run phases: load, prepare, wait, watch, pages, review, then buy or stop
+- [x] Write the decision file with at most 25 non-blank lines of rules that an agent can check in code
+- [x] Write the answer of each `[RESOLVED]` item of `## Open Decisions` in the ADR
+- [x] Run `dg adr index`, then `dg adr lint --changed`
+- [x] Use placeholders such as `<shop>` and `shop.example.test`; name no real shop, item, price, person or phone handle
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Contract: `dg adr lint --changed` exits 0
-- [ ] Contract: docs/adr and .agents/decisions each hold one new file with the same file name, and the decision file has `covers` with `pkg/skills-cli/src/snipe/**`, `plugins/dg/skills/snipe/**` and `pkg/common/src/node/notice.ts`
-- [ ] Contract: a second run of `dg adr index` changes neither `docs/adr/toc.md` nor `.agents/decisions/README.md`
-- [ ] The decision file has at most 25 non-blank lines
-- [ ] The ADR holds the line `Status: Proposed`
-- [ ] The ADR Decision section holds one bullet for each of the six hard limits
-- [ ] The ADR names `--dry-run`, `--stop-at-review`, `--max-total` and `--allow-repeat`
-- [ ] The ADR holds the allow rule `Bash(dg snipe:*)`, the sentence that a purchase run can start with no tool question, and the three guards
-- [ ] The ADR holds the sentence that the reload jitter is not a way to hide from a bot check
-- [ ] The ADR names both alert channels and says that only the phone result can stop a timed run
-- [ ] The ADR has the sections Context, Decision, Consequences, Diagram and Other options
-- [ ] A search of the two new files finds no real shop, item, price, person, phone handle, email or home path
+- [x] Contract: `dg adr lint --changed` exits 0
+- [x] Contract: docs/adr and .agents/decisions each hold one new file with the same file name, and the decision file has `covers` with `pkg/skills-cli/src/snipe/**`, `plugins/dg/skills/snipe/**` and `pkg/common/src/node/notice.ts`
+- [x] Contract: a second run of `dg adr index` changes neither `docs/adr/toc.md` nor `.agents/decisions/README.md`
+- [x] The decision file has at most 25 non-blank lines
+- [x] The ADR holds the line `Status: Proposed`
+- [x] The ADR Decision section holds one bullet for each of the six hard limits
+- [x] The ADR names `--dry-run`, `--stop-at-review`, `--max-total` and `--allow-repeat`
+- [x] The ADR holds the allow rule `Bash(dg snipe:*)`, the sentence that a purchase run can start with no tool question, and the three guards
+- [x] The ADR holds the sentence that the reload jitter is not a way to hide from a bot check
+- [x] The ADR names both alert channels and says that only the phone result can stop a timed run
+- [x] The ADR has the sections Context, Decision, Consequences, Diagram and Other options
+- [x] A search of the two new files finds no real shop, item, price, person, phone handle, email or home path
 
 #### Acceptance Criteria
-- [ ] Given the new ADR, when a builder reads the Decision section, then each hard limit of this plan is there as a rule
-- [ ] Given the decision file, when `dg adr relevant pkg/skills-cli/src/snipe/run.ts --json` runs, then the new record is in the list
-- [ ] `dg adr lint --changed` passes
+- [x] Given the new ADR, when a builder reads the Decision section, then each hard limit of this plan is there as a rule
+- [x] Given the decision file, when `dg adr relevant pkg/skills-cli/src/snipe/run.ts --json` runs, then the new record is in the list
+- [x] `dg adr lint --changed` passes
 
 ### Slice 2 — recipe-store
 
