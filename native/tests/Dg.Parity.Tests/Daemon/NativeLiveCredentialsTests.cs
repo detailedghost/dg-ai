@@ -20,6 +20,12 @@ public sealed partial class NativeLiveCredentialsTests
 
     private static void Linux() => Assert.SkipUnless(OperatingSystem.IsLinux(), "the harness needs /proc and a POSIX shell");
 
+    private static string AgeText(string key)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(FrontDoorHost.Shared.RepoRoot, "pkg", "common", "fixtures", "dgdb", "age.json")));
+        return json.RootElement.GetProperty("texts").GetProperty(key).GetString()!;
+    }
+
     private static string RepoVersion() =>
         VersionPattern().Match(File.ReadAllText(Path.Combine(FrontDoorHost.Shared.RepoRoot, "pkg", "dg-daemon", "package.json"))).Groups[1].Value;
 
@@ -169,7 +175,7 @@ public sealed partial class NativeLiveCredentialsTests
         Assert.False(File.Exists(home.Paths.CredentialsDbPath));
     }
 
-    public static TheoryData<string> Causes => new("missing-identity", "loose-identity", "missing-age", "wrong-identity");
+    public static TheoryData<string> Causes => new("missing-identity", "loose-identity");
 
     [Theory]
     [MemberData(nameof(Causes))]
@@ -186,19 +192,9 @@ public sealed partial class NativeLiveCredentialsTests
             case "missing-identity":
                 home.Extra["DG_AGE_IDENTITY"] = failing;
                 break;
-            case "loose-identity":
+            default:
                 File.Copy(identity, failing);
                 File.SetUnixFileMode(failing, (UnixFileMode)0b110_100_100);
-                home.Extra["DG_AGE_IDENTITY"] = failing;
-                break;
-            case "missing-age":
-                Directory.CreateDirectory(Path.Combine(home.Root, "no-age"));
-                home.Extra["DG_AGE_DIR"] = Path.Combine(home.Root, "no-age");
-                break;
-            default:
-                var made = RealAge.Run(Path.Combine(age, "age-keygen"), ["-pq"], new Dictionary<string, string?>());
-                File.WriteAllText(failing, string.Join('\n', made.Stdout.Split('\n').Where(line => line.StartsWith("AGE-SECRET-KEY-", StringComparison.Ordinal))) + "\n");
-                File.SetUnixFileMode(failing, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 home.Extra["DG_AGE_IDENTITY"] = failing;
                 break;
         }
@@ -211,6 +207,56 @@ public sealed partial class NativeLiveCredentialsTests
         Assert.Equal(1, bun.Exit);
         Assert.Equal(DataKeyOf(bun), DataKeyOf(native));
         Assert.False(File.Exists(home.Paths.PidPath));
+    }
+
+    [Fact]
+    public async Task Serve_LiveHomeWithAWrongIdentity_PrintsTheNoMatchLineBindsNothingAndLeavesTheBreakerClosed()
+    {
+        Linux();
+        var age = RealAge.Require();
+        using var home = new NativeHome();
+        MakeLive(home, age);
+        Settle(home);
+        var failing = Path.Combine(home.Root, "wrong.key");
+        var made = RealAge.Run(Path.Combine(age, "age-keygen"), ["-pq"], new Dictionary<string, string?>());
+        File.WriteAllText(failing, made.Stdout.Split('\n').Single(line => line.StartsWith("AGE-SECRET-KEY-", StringComparison.Ordinal)) + "\n");
+        File.SetUnixFileMode(failing, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        home.Extra["DG_AGE_IDENTITY"] = failing;
+        home.Extra["DG_AGE_DIR"] = null;
+
+        var run = await ServeAsync(home, native: true);
+
+        Assert.Equal(1, run.Exit);
+        Assert.Equal(DataKeyLine + AgeText("noMatch"), DataKeyOf(run));
+        Assert.Empty(home.ShimCalls);
+        Assert.False(File.Exists(home.Paths.PidPath));
+        var breaker = Path.Combine(home.Paths.DaemonDir, "native-starts.json");
+        if (File.Exists(breaker))
+        {
+            using var json = JsonDocument.Parse(File.ReadAllText(breaker));
+            Assert.Empty(json.RootElement.GetProperty("starts").EnumerateArray());
+            Assert.False(json.RootElement.GetProperty("open").GetBoolean());
+        }
+    }
+
+    [Fact]
+    public async Task Serve_LiveHomeMadeWithRealAge_ReadsTheCredentialsWithNoAgeOnPathAndNoAgeDir()
+    {
+        Linux();
+        var age = RealAge.Require();
+        using var home = new NativeHome();
+        MakeLive(home, age);
+        Settle(home);
+        var noPrograms = Directory.CreateDirectory(Path.Combine(home.Root, "no-programs")).FullName;
+        home.Extra["DG_AGE_DIR"] = null;
+        home.Extra["PATH"] = noPrograms;
+        await using var daemon = await StartAsync(home);
+
+        var set = await daemon.SetAsync("consumer/example", Value);
+        var get = await daemon.CallAsync("get", new JsonObject { ["name"] = "consumer/example" });
+
+        Assert.True(set.GetProperty("ok").GetBoolean());
+        Assert.Equal(Value, get.GetProperty("value").GetProperty("value").GetString());
     }
 
     [Fact]

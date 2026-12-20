@@ -309,28 +309,28 @@ Give C# an in-process reader for the wrapped data key and remove `AgeRunner`. Th
 #### Engineering
 - [x] First step, before any other work and in parallel with slice 2: put the spike code behind `DekUnwrap` on a throwaway branch, publish linux-x64, and measure the binary size, `native-ram-budget.ts`, and `daemon idle` and `daemon with 15 jobs` on a live home that the real age made in a temp folder; record the numbers
 - [x] If a live-home peak is over 30 MB or the size is over the budget, stop and report it under RATIFY 4; do not go on
-- [ ] Write the tests of this slice and see them fail
-- [ ] Confirm against the net11 SDK that `HKDF` and `HMACSHA256` have no `IsSupported` member, and record it in the slice summary; if one has, use BouncyCastle for it
-- [ ] `Directory.Packages.props`: `BouncyCastle.Cryptography` 2.7.0; `Dg.Daemon.csproj` references it; no other project does
-- [ ] `Dg.Core/Credentials/Bech32.cs`: `TryDecode32(ReadOnlySpan<char> hrp, ReadOnlySpan<char> value, Span<byte> output)` and `Encode32(hrp, data)`; it checks the checksum, refuses mixed case, and makes no string copy of `value`
-- [ ] `Nip19.cs` calls `Bech32`; its public members and its exception text do not change
-- [ ] `IAgeUnwrapper` replaces `IAgeRunner`: `byte[] Unwrap(ReadOnlySpan<byte> wrapped, Secret identity)`; the caller owns and clears the result
-- [ ] `AgeFile` parses the header: the version line, each stanza (arguments, body lines of at most 64 characters, a short last line), the `---` MAC line, and the payload offset
-- [ ] `AgeUnwrapper` reads the stanzas in order: it skips a type that is not `mlkem768x25519`; it refuses a `mlkem768x25519` stanza that has not 2 arguments, a 1,120-byte share and a 32-byte body; it goes to the next stanza when the stanza does not open; it stops at the first stanza that opens
-- [ ] `AgeUnwrapper` checks the header HMAC with `CryptographicOperations.FixedTimeEquals` before it reads the payload
-- [ ] `AgeUnwrapper` reads one last STREAM chunk; a plaintext over 4,096 bytes gives the wrong-length text and is not decrypted
-- [ ] Classification equals typage: header or stanza shape, HMAC and payload failures give `invalid`; a valid header with no stanza that opens gives `noMatch`; an identity that `Bech32.TryDecode32` refuses gives `badIdentity`
-- [ ] Every failure is an `AgeException` with a text of `age.json`; a BouncyCastle exception is caught and never becomes a message
-- [ ] The reader clears with `CryptographicOperations.ZeroMemory`: the seed, the 96 expanded bytes, both shared secrets, the combined secret, the HPKE key and nonce, the file key, the HMAC key, the payload key, and the plaintext on a failure path
-- [ ] The slice summary lists each BouncyCastle object that keeps a key copy that the reader cannot clear
-- [ ] BCL crypto in the reader files is `HKDF`, `HMACSHA256` and `CryptographicOperations` only
-- [ ] `DekUnwrap` keeps its public members; it calls `IAgeUnwrapper`, makes no temp folder and writes no file
-- [ ] `StoreSeams.Age` is an `IAgeUnwrapper?`; `CredentialsDgDb.Unwrap` uses `new AgeUnwrapper()` when it is null
-- [ ] Delete `AgeRunner.cs`, `IAgeRunner.cs`, `AgeRunnerTests.cs` and the fake programs of `AgeTestKit.cs`; `FakeAgeRunner` becomes a fake `IAgeUnwrapper`
-- [ ] `DgDbServeTests.cs:35`: remove the fake `age` program and its `DG_AGE_DIR`; the serve tests use a home that opens with `AgeUnwrapper`, or a fake `IAgeUnwrapper`
-- [ ] `NativeLiveCredentialsTests`: remove the cause `missing-age`; move `wrong-identity` out of the two-runtime theory into a test that compares the native line with `dg daemon: cannot open the dg.db data key: ` plus `texts.noMatch`
-- [ ] `DgDbRealAgeTests` gets the anchor: the real `age-keygen -pq` makes two identities, the real `age -e -R` wraps 32 bytes, and `AgeUnwrapper` opens the result
-- [ ] Spec 027 and 032 rules hold: sealed records, `Secret`, no reflection, no `System.Text.RegularExpressions` in `Dg.Daemon`, zero IL and trim warnings
+- [x] Write the tests of this slice and see them fail
+- [x] Confirm against the net11 SDK that `HKDF` and `HMACSHA256` have no `IsSupported` member, and record it in the slice summary; if one has, use BouncyCastle for it
+- [x] `Directory.Packages.props`: `BouncyCastle.Cryptography` 2.7.0; `Dg.Daemon.csproj` references it; no other project does
+- [x] `Dg.Core/Credentials/Bech32.cs`: `TryDecode32(ReadOnlySpan<char> hrp, ReadOnlySpan<char> value, Span<byte> output)` and `Encode32(hrp, data)`; it checks the checksum, refuses mixed case, and makes no string copy of `value`
+- [x] `Nip19.cs` calls `Bech32`; its public members and its exception text do not change
+- [x] `IAgeUnwrapper` replaces `IAgeRunner`: `byte[] Unwrap(ReadOnlySpan<byte> wrapped, Secret identity)`; the caller owns and clears the result
+- [x] `AgeFile` parses the header: the version line, each stanza (arguments, body lines of at most 64 characters, a short last line), the `---` MAC line, and the payload offset
+- [x] `AgeUnwrapper` reads the stanzas in order: it skips a type that is not `mlkem768x25519`; it refuses a `mlkem768x25519` stanza that has not 2 arguments, a 1,120-byte share and a 32-byte body; it goes to the next stanza when the stanza does not open; it stops at the first stanza that opens
+- [x] `AgeUnwrapper` checks the header HMAC with `CryptographicOperations.FixedTimeEquals` before it reads the payload
+- [x] `AgeUnwrapper` reads one last STREAM chunk; a plaintext over 4,096 bytes gives the wrong-length text and is not decrypted
+- [x] Classification equals typage: header or stanza shape, HMAC and payload failures give `invalid`; a valid header with no stanza that opens gives `noMatch`; an identity that `Bech32.TryDecode32` refuses gives `badIdentity`
+- [x] Every failure is an `AgeException` with a text of `age.json`; a BouncyCastle exception is caught and never becomes a message
+- [x] The reader clears with `CryptographicOperations.ZeroMemory`: the seed, the 96 expanded bytes, both shared secrets, the combined secret, the HPKE key and nonce, the file key, the HMAC key, the payload key, and the plaintext on a failure path
+- [x] The slice summary lists each BouncyCastle object that keeps a key copy that the reader cannot clear
+- [x] BCL crypto in the reader files is `HKDF`, `HMACSHA256` and `CryptographicOperations` only
+- [x] `DekUnwrap` keeps its public members; it calls `IAgeUnwrapper`, makes no temp folder and writes no file
+- [x] `StoreSeams.Age` is an `IAgeUnwrapper?`; `CredentialsDgDb.Unwrap` uses `new AgeUnwrapper()` when it is null
+- [x] Delete `AgeRunner.cs`, `IAgeRunner.cs`, `AgeRunnerTests.cs` and the fake programs of `AgeTestKit.cs`; `FakeAgeRunner` becomes a fake `IAgeUnwrapper`
+- [x] `DgDbServeTests.cs:35`: remove the fake `age` program and its `DG_AGE_DIR`; the serve tests use a home that opens with `AgeUnwrapper`, or a fake `IAgeUnwrapper`
+- [x] `NativeLiveCredentialsTests`: remove the cause `missing-age`; move `wrong-identity` out of the two-runtime theory into a test that compares the native line with `dg daemon: cannot open the dg.db data key: ` plus `texts.noMatch`
+- [x] `DgDbRealAgeTests` gets the anchor: the real `age-keygen -pq` makes two identities, the real `age -e -R` wraps 32 bytes, and `AgeUnwrapper` opens the result
+- [x] Spec 027 and 032 rules hold: sealed records, `Secret`, no reflection, no `System.Text.RegularExpressions` in `Dg.Daemon`, zero IL and trim warnings
 
 Technical notes (from the spike, which opened a real age 1.4.0 file; the vectors of slice 2 are the authority):
 - Identity: bech32 with the prefix `age-secret-key-pq-` and a 32-byte seed. `SHAKE256(seed)` gives 96 bytes: 64 for the ML-KEM-768 seed, 32 for the X25519 secret.
@@ -342,30 +342,30 @@ Technical notes (from the spike, which opened a real age 1.4.0 file; the vectors
 #### Testing Criteria
 ##### Contracts
 - [ ] Each vector of `age.json` gives, through `DekUnwrap`, its `plainHex`, or the text of its `error` key, or the text of its `dekError` key when it has one (a test builds the identity line with `Bech32.Encode32`); the test runs on all 6 legs of `native.yml` and has no skip
-- [ ] `bad-pq-after-match` opens (a reader that checks every stanza first fails this)
-- [ ] `age-second` and `typage-second` open (the spike fails this)
-- [ ] `Bech32.TryDecode32` accepts a line in lower case and in upper case, and refuses mixed case, a changed character, a wrong prefix and a wrong length
-- [ ] `Nip19Tests` pass with no change to the test file
-- [ ] `DekUnwrap.KeyId` of each opened vector equals the `keyIds` rule of `identity.json`
-- [ ] Real age, linux-x64: C# opens a key that the real age wrapped to one recipient
-- [ ] Real age, linux-x64: C# opens a key that the real age wrapped to two recipients, with the matching one second
-- [ ] A native serve on a live home with a wrong identity prints `dg daemon: cannot open the dg.db data key: age decrypt failed: the age identity does not match any recipient`, exits 1 and leaves `native-starts.json` closed
+- [x] `bad-pq-after-match` opens (a reader that checks every stanza first fails this)
+- [x] `age-second` and `typage-second` open (the spike fails this)
+- [x] `Bech32.TryDecode32` accepts a line in lower case and in upper case, and refuses mixed case, a changed character, a wrong prefix and a wrong length
+- [x] `Nip19Tests` pass with no change to the test file
+- [x] `DekUnwrap.KeyId` of each opened vector equals the `keyIds` rule of `identity.json`
+- [x] Real age, linux-x64: C# opens a key that the real age wrapped to one recipient
+- [x] Real age, linux-x64: C# opens a key that the real age wrapped to two recipients, with the matching one second
+- [x] A native serve on a live home with a wrong identity prints `dg daemon: cannot open the dg.db data key: age decrypt failed: the age identity does not match any recipient`, exits 1 and leaves `native-starts.json` closed
 ##### Edge cases
-- [ ] A header with no `---` line, a body line of 65 characters and a stanza with no argument each give `invalid`
-- [ ] A 1,000,000-byte input of `-> x` lines returns `invalid` in under 1 second
+- [x] A header with no `---` line, a body line of 65 characters and a stanza with no argument each give `invalid`
+- [x] A 1,000,000-byte input of `-> x` lines returns `invalid` in under 1 second
 ##### Performance
-- [ ] The linux-x64 publish is under 15,300,000 bytes raw and 5,830,000 bytes zstd, and `native/budgets/native-linux-x64.json` does not change
-- [ ] `bun scripts/native-ram-budget.ts --gate` passes on linux-x64 with no change to `native/budgets/native-ram-linux-x64.json`
-- [ ] `daemon idle` and `daemon with 15 jobs` on a live home each peak under 30 MB; the home comes from `scripts/dgdb-parity-home.ts --live` in a temp folder with `DG_AGE_IDENTITY`; the slice summary records both numbers
+- [x] The linux-x64 publish is under 15,300,000 bytes raw and 5,830,000 bytes zstd, and `native/budgets/native-linux-x64.json` does not change
+- [x] `bun scripts/native-ram-budget.ts --gate` passes on linux-x64 with no change to `native/budgets/native-ram-linux-x64.json`
+- [x] `daemon idle` and `daemon with 15 jobs` on a live home each peak under 30 MB; the home comes from `scripts/dgdb-parity-home.ts --live` in a temp folder with `DG_AGE_IDENTITY`; the slice summary records both numbers
 - [ ] The slice summary records the raw size of the binary on each of the 6 RIDs from the `native.yml` step summary
 ##### Security
-- [ ] `ToString` of each new record shows no key byte and no identity
-- [ ] No test and no fixture holds a text that starts with `AGE-SECRET-KEY-` followed by a valid body
+- [x] `ToString` of each new record shows no key byte and no identity
+- [x] No test and no fixture holds a text that starts with `AGE-SECRET-KEY-` followed by a valid body
 - [ ] NativeAOT publish with warnings as errors has zero IL and trim warnings on all 6 legs
 
 #### Acceptance Criteria
-- [ ] Given a home that TypeScript made with the real age, and whose prestart one-shot already ran, when the native daemon serves with no age on `PATH` and `DG_AGE_DIR` unset, then it reads the credentials
-- [ ] Given this slice, when `rg -n "AgeRunner|ProcessLauncher" native/src/Dg.Daemon/DgDb` runs, then it has no hit
+- [x] Given a home that TypeScript made with the real age, and whose prestart one-shot already ran, when the native daemon serves with no age on `PATH` and `DG_AGE_DIR` unset, then it reads the credentials
+- [x] Given this slice, when `rg -n "AgeRunner|ProcessLauncher" native/src/Dg.Daemon/DgDb` runs, then it has no hit
 
 ## Slice 4 — bun-age-ops-rewire
 
@@ -618,6 +618,7 @@ No slice of 1 to 7 waits for an answer before it starts, except where a line bel
 - ANSWERED (a), 2026-12-20. RATIFY 6: Must the release smoke also read a credential value in both runtimes? — (a) no: a healthy daemon on a live home in each runtime, as slice 6 has it / (b) yes: the smoke also runs `dg agent start` for a session, `dg credentials set` from stdin, and `dg credentials exec` with a bun check of the value in each runtime — Recommendation: (a). This PR changes the key open, and the field encryption is the code of PR A. The two-runtime value round trip on a live home runs on linux-x64 in `NativeLiveCredentialsTests`. I did not read how `dg agent start` behaves with no browser on a runner, so (b) needs that check first. If (b): three more checkboxes in slice 6.
 
 ## Agent Notes
+- (2026-12-20, slice 3) Real reader, linux-x64: 15,131,376 bytes raw and 5,762,965 zstd (room 168,624 and 67,035). `native-ram-budget.ts --gate` passed 3 of 3. Live home, 5 samples: idle median 24.53 and maximum 24.71 MiB, 15 jobs median 27.46 and maximum 27.68 MiB. A 300 s idle run shows one RSS step of 1.4 to 2.7 MiB at 150 to 180 s, and the base has the same step at 210 to 270 s; all stay under 30 MiB. BouncyCastle keeps uncleared key copies in `MLKemPrivateKeyParameters`, `KeyParameter` and the `ChaCha20Poly1305` engine. HKDF and HMACSHA256 have no `IsSupported` member on net11. One port race failed once in `NativeCredentialsTests.Exec_BindingThatCannotBeUsed_AnswersTheBunText(db/short)` and passed alone.
 - (2026-12-20, human) The end goal is all age work in C#, after this PR. This PR keeps its scope. A later spec ports key making, the credential move and `dg backup` to C# with BouncyCastle and removes typage.
 - (2026-12-20, slice 2) In `age.json`, `seed` is the hex of the opening identity. For a vector whose name starts with `bad-checksum`, the test changes the last character of the identity line: `Q` becomes `P`, any other becomes `Q`. `dekError: wrongLength` is the key in `identity.json`. Bun refuses a lower-case identity with `badIdentity`; the C# reader does the same through `PqIdentity`, although `Bech32.TryDecode32` accepts lower case.
 - (2026-12-20, slice 3 gate) The spike passes, so RATIFY 4 is not asked. linux-x64: 15,122,912 bytes raw and 5,759,006 zstd; the base is 14,929,136 and 5,673,711; the room is 177,088 and 70,994. Live home, 5 samples each, limit 30 MiB (`judge.ts` uses 1,048,576): idle median 24.71 and maximum 26.77 MiB (base 24.34 and 24.48), 15 jobs median 27.54 and maximum 27.67 MiB (base 27.07 and 27.18). These are a floor: the spike has no checksum, no zeroing and one stanza only. Two of five idle samples grew 2.2 and 2.6 MiB; the base grew 0.3 or less. One of two `native-ram-budget.ts --gate` runs of the spike failed and its listener p50 was 144 ms against 48 ms, so run that gate again. The spike diff is `~/.local/state/ai/adhoc/age-native/spike-ram.diff`.

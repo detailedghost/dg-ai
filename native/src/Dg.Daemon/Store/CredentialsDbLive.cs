@@ -53,7 +53,7 @@ internal static class CredentialsDgDb
         {
             var reader = new AgeIdentityReader(paths.StateDir, KeychainSeams.Current(seams.Env) with { BackendFor = seams.IdentityBackendFor });
             var identity = reader.Require();
-            return new DekUnwrap(seams.Age ?? new AgeRunner(seams.Env)).Unwrap(db, identity.Value);
+            return new DekUnwrap(seams.Age ?? new AgeUnwrapper()).Unwrap(db, identity.Value);
         }
         catch (Exception ex) when (ex is AgeException or AgeIdentityException or InvalidDataException or IOException or UnauthorizedAccessException or SqliteException)
         {

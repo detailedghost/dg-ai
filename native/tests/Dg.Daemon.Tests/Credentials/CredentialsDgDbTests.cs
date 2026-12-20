@@ -46,7 +46,7 @@ public sealed class CredentialsDgDbTests : IDisposable
 
     private void MakeLiveFile() => DgDbFile.MakeLive(_home.Paths.DgDbPath);
 
-    private Action OpenLiveWith(IAgeRunner age, Func<StoreSeams, StoreSeams>? tweak = null) =>
+    private Action OpenLiveWith(IAgeUnwrapper age, Func<StoreSeams, StoreSeams>? tweak = null) =>
         () => CredentialsRig.OpenLive(_home, tweak: seams => tweak is null ? seams with { Age = age } : tweak(seams with { Age = age })).Dispose();
 
     [Fact]
@@ -202,12 +202,10 @@ public sealed class CredentialsDgDbTests : IDisposable
         using var rig = Live();
 
         Assert.False(File.Exists(_home.Paths.CredentialsDbPath));
-        var call = Assert.Single(rig.Age!.Calls);
-        Assert.Equal(["-d", "-i", "-"], call.Take(3));
-        Assert.Equal(AgeTestKit.IdentityLine() + "\n", Assert.Single(rig.Age.Stdin));
+        Assert.Equal(AgeTestKit.IdentityLine(), Assert.Single(rig.Age!.Identities));
         rig.Set("a/b", "fixture-value-1");
         rig.Get("a/b");
-        Assert.Single(rig.Age.Calls);
+        Assert.Single(rig.Age.Identities);
         Assert.False(File.Exists(_home.Paths.CredentialsDbPath));
     }
 
@@ -216,8 +214,8 @@ public sealed class CredentialsDgDbTests : IDisposable
     {
         using var rig = Live();
 
-        Assert.NotNull(rig.Age!.LastStdout);
-        Assert.All(rig.Age.LastStdout!, value => Assert.Equal(0, value));
+        Assert.NotNull(rig.Age!.LastOutput);
+        Assert.All(rig.Age.LastOutput!, value => Assert.Equal(0, value));
     }
 
     [Fact]
@@ -270,12 +268,12 @@ public sealed class CredentialsDgDbTests : IDisposable
         DgDbFile.Create(_home.Paths.DgDbPath, credVersion: 2);
         DgDbFile.SetMeta(_home.Paths.DgDbPath, "dek_wrapped", "x'01'");
         DgDbFile.SetMeta(_home.Paths.DgDbPath, "cred_live", "1");
-        var age = new FakeAgeRunner(CredentialsRig.TestDek);
+        var age = new FakeAgeUnwrapper(CredentialsRig.TestDek);
 
         var thrown = Assert.Throws<DgDbForwardOnlyException>(OpenLiveWith(age));
 
         Assert.Equal("dg.db domain \"cred\" is at version 2, newer than this build supports (1); upgrade dg", thrown.Message);
-        Assert.Empty(age.Calls);
+        Assert.Empty(age.Identities);
     }
 
     [Fact]
@@ -284,7 +282,7 @@ public sealed class CredentialsDgDbTests : IDisposable
         MakeLiveFile();
         DgDbFile.Sql(_home.Paths.DgDbPath, "UPDATE schema_migrations SET version = 2 WHERE domain = 'core'");
 
-        var thrown = Assert.Throws<DgDbForwardOnlyException>(OpenLiveWith(new FakeAgeRunner(CredentialsRig.TestDek)));
+        var thrown = Assert.Throws<DgDbForwardOnlyException>(OpenLiveWith(new FakeAgeUnwrapper(CredentialsRig.TestDek)));
 
         Assert.Equal("dg.db domain \"core\" is at version 2, newer than this build supports (1); upgrade dg", thrown.Message);
     }
@@ -298,20 +296,20 @@ public sealed class CredentialsDgDbTests : IDisposable
         SqliteConnection.ClearAllPools();
         var tables = DgDbFile.TableNames(_home.Paths.DgDbPath);
 
-        var thrown = Assert.Throws<InvalidOperationException>(OpenLiveWith(new FakeAgeRunner(CredentialsRig.TestDek)));
+        var thrown = Assert.Throws<InvalidOperationException>(OpenLiveWith(new FakeAgeUnwrapper(CredentialsRig.TestDek)));
 
         Assert.Equal("dg.db is marked live but its \"cred\" domain is not set up", thrown.Message);
         Assert.Equal(tables, DgDbFile.TableNames(_home.Paths.DgDbPath));
     }
 
     [Fact]
-    public void Open_AgeFailsWithANonZeroExit_ThrowsTheDataKeyTextWithTheFirstStderrLine()
+    public void Open_UnwrapperRefusesTheKey_ThrowsTheDataKeyTextWithTheUnwrapperText()
     {
-        var age = new FakeAgeRunner([], code: 1, stderr: AgeTexts.At("exitFailure").Text("stderr"));
+        var age = new FakeAgeUnwrapper(failure: Dg.Daemon.DgDb.AgeTexts.NoMatch);
 
         var thrown = Assert.Throws<DekUnavailableException>(OpenLiveWith(age));
 
-        Assert.Equal("cannot open the dg.db data key: " + AgeTexts.At("exitFailure").Text("text"), thrown.Message);
+        Assert.Equal("cannot open the dg.db data key: age decrypt failed: the age identity does not match any recipient", thrown.Message);
     }
 
     [Theory]
@@ -319,7 +317,7 @@ public sealed class CredentialsDgDbTests : IDisposable
     [InlineData(33)]
     public void Open_AgeAnswersTheWrongNumberOfBytes_ThrowsTheWrongLengthText(int length)
     {
-        var thrown = Assert.Throws<DekUnavailableException>(OpenLiveWith(new FakeAgeRunner(new byte[length])));
+        var thrown = Assert.Throws<DekUnavailableException>(OpenLiveWith(new FakeAgeUnwrapper(new byte[length])));
 
         Assert.Equal("cannot open the dg.db data key: " + AgeTexts.Text("wrongLength"), thrown.Message);
     }
@@ -329,12 +327,12 @@ public sealed class CredentialsDgDbTests : IDisposable
     {
         MakeLiveFile();
         DgDbFile.Sql(_home.Paths.DgDbPath, "DELETE FROM core_meta WHERE key = 'dek_wrapped'");
-        var age = new FakeAgeRunner(CredentialsRig.TestDek);
+        var age = new FakeAgeUnwrapper(CredentialsRig.TestDek);
 
         var thrown = Assert.Throws<DekUnavailableException>(OpenLiveWith(age));
 
         Assert.Equal("cannot open the dg.db data key: " + AgeTexts.Text("noWrappedKey"), thrown.Message);
-        Assert.Empty(age.Calls);
+        Assert.Empty(age.Identities);
     }
 
     [Fact]
@@ -343,7 +341,7 @@ public sealed class CredentialsDgDbTests : IDisposable
         MakeLiveFile();
         DgDbFile.SetMeta(_home.Paths.DgDbPath, "dek_wrapped", "'not a blob'");
 
-        var thrown = Assert.Throws<DekUnavailableException>(OpenLiveWith(new FakeAgeRunner(CredentialsRig.TestDek)));
+        var thrown = Assert.Throws<DekUnavailableException>(OpenLiveWith(new FakeAgeUnwrapper(CredentialsRig.TestDek)));
 
         Assert.Equal("cannot open the dg.db data key: " + AgeTexts.Text("noWrappedKey"), thrown.Message);
     }
@@ -356,7 +354,7 @@ public sealed class CredentialsDgDbTests : IDisposable
 
         var thrown = Assert.Throws<DekUnavailableException>(
             OpenLiveWith(
-                new FakeAgeRunner(CredentialsRig.TestDek),
+                new FakeAgeUnwrapper(CredentialsRig.TestDek),
                 seams => seams with { Env = new Dictionary<string, string?>(seams.Env) { [AgeIdentityReader.EnvVariable] = missing } }
             )
         );
@@ -373,7 +371,7 @@ public sealed class CredentialsDgDbTests : IDisposable
 
         var thrown = Assert.Throws<DekUnavailableException>(
             OpenLiveWith(
-                new FakeAgeRunner(CredentialsRig.TestDek),
+                new FakeAgeUnwrapper(CredentialsRig.TestDek),
                 seams => seams with { Env = new Dictionary<string, string?>(seams.Env) { [AgeIdentityReader.EnvVariable] = folder } }
             )
         );
@@ -393,7 +391,7 @@ public sealed class CredentialsDgDbTests : IDisposable
 
         var thrown = Assert.Throws<DekUnavailableException>(
             OpenLiveWith(
-                new FakeAgeRunner(CredentialsRig.TestDek),
+                new FakeAgeUnwrapper(CredentialsRig.TestDek),
                 seams => seams with { Env = new Dictionary<string, string?>(seams.Env) { [AgeIdentityReader.EnvVariable] = file } }
             )
         );
@@ -408,7 +406,7 @@ public sealed class CredentialsDgDbTests : IDisposable
 
         var thrown = Assert.Throws<DekUnavailableException>(
             OpenLiveWith(
-                new FakeAgeRunner(CredentialsRig.TestDek),
+                new FakeAgeUnwrapper(CredentialsRig.TestDek),
                 seams => seams with { Env = Without(seams.Env, AgeIdentityReader.EnvVariable), IdentityBackendFor = _ => new FakeKeychain(null) }
             )
         );
@@ -421,11 +419,11 @@ public sealed class CredentialsDgDbTests : IDisposable
     {
         MakeLiveFile();
         var keychain = new FakeKeychain(Convert.ToBase64String(Encoding.UTF8.GetBytes(AgeTestKit.IdentityLine())));
-        var age = new FakeAgeRunner(CredentialsRig.TestDek);
+        var age = new FakeAgeUnwrapper(CredentialsRig.TestDek);
 
         OpenLiveWith(age, seams => seams with { Env = Without(seams.Env, AgeIdentityReader.EnvVariable), IdentityBackendFor = _ => keychain })();
 
-        Assert.Equal(AgeTestKit.IdentityLine() + "\n", Assert.Single(age.Stdin));
+        Assert.Equal(AgeTestKit.IdentityLine(), Assert.Single(age.Identities));
     }
 
     [Fact]
@@ -438,7 +436,7 @@ public sealed class CredentialsDgDbTests : IDisposable
         File.WriteAllText(fileIdentity, AgeTestKit.IdentityLine() + "\n");
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(fileIdentity, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        var age = new FakeAgeRunner(CredentialsRig.TestDek);
+        var age = new FakeAgeUnwrapper(CredentialsRig.TestDek);
 
         var thrown = Assert.Throws<DekUnavailableException>(
             OpenLiveWith(age, seams => seams with { Env = Without(seams.Env, AgeIdentityReader.EnvVariable), IdentityBackendFor = _ => new FakeKeychain(null, new FakeKeychainOptions { LookupUnreachable = true }) })
@@ -446,16 +444,15 @@ public sealed class CredentialsDgDbTests : IDisposable
 
         Assert.Equal("cannot open the dg.db data key: " + IdentityTexts.Text("keychainUnreachable"), thrown.Message);
         Assert.True(thrown.KeychainUnreachable);
-        Assert.Empty(age.Calls);
+        Assert.Empty(age.Identities);
     }
 
     [Fact]
     public void Open_DataKeyFailure_MessageHoldsNeitherTheIdentityNorKeyBytes()
     {
-        var age = new FakeAgeRunner([], code: 1, stderr: "no identity matched " + AgeTestKit.IdentityLine() + "\n");
+        var thrown = Assert.Throws<DekUnavailableException>(OpenLiveWith(new AgeUnwrapper()));
 
-        var thrown = Assert.Throws<DekUnavailableException>(OpenLiveWith(age));
-
+        Assert.Equal("cannot open the dg.db data key: " + Dg.Daemon.DgDb.AgeTexts.BadIdentity, thrown.Message);
         Assert.DoesNotContain(AgeTestKit.IdentityLine(), thrown.Message, StringComparison.Ordinal);
     }
 

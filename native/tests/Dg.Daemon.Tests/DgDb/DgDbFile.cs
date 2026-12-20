@@ -49,5 +49,11 @@ internal static class DgDbFile
         SetMeta(dbPath, "cred_live", "1");
     }
 
+    public static void MakeLive(string dbPath, byte[] wrapped)
+    {
+        MakeLive(dbPath);
+        SetMeta(dbPath, "dek_wrapped", $"x'{Convert.ToHexString(wrapped)}'");
+    }
+
     public static DgPaths PathsFor(IReadOnlyDictionary<string, string?> env) => DgPaths.Resolve(DgPathSeams.Current(env)).GetOrThrow();
 }

@@ -40,7 +40,7 @@ internal sealed class CredentialsRig : IDisposable
 
     public bool Live { get; }
 
-    public FakeAgeRunner? Age { get; private init; }
+    public FakeAgeUnwrapper? Age { get; private init; }
 
     public string DbPath => Live ? Home.Paths.DgDbPath : Home.Paths.CredentialsDbPath;
 
@@ -84,12 +84,12 @@ internal sealed class CredentialsRig : IDisposable
         {
             if (!File.Exists(owned.Paths.DgDbPath))
                 DgDbFile.MakeLive(owned.Paths.DgDbPath);
-            var age = new FakeAgeRunner(TestDek);
+            var age = new FakeAgeUnwrapper(TestDek);
             var seams = LiveSeams(owned, script, clock, age);
             if (tweak is not null)
                 seams = tweak(seams);
             var opened = CredentialsBootstrap.Open(owned.Paths, daemon.Opened.Meta, seams);
-            return new CredentialsRig(owned, home is null, daemon, opened, script, clock, live: true) { Age = seams.Age as FakeAgeRunner };
+            return new CredentialsRig(owned, home is null, daemon, opened, script, clock, live: true) { Age = seams.Age as FakeAgeUnwrapper };
         }
         catch
         {
@@ -98,7 +98,7 @@ internal sealed class CredentialsRig : IDisposable
         }
     }
 
-    public static StoreSeams LiveSeams(StoreHome home, ScriptedRandom random, TimeProvider time, IAgeRunner age)
+    public static StoreSeams LiveSeams(StoreHome home, ScriptedRandom random, TimeProvider time, IAgeUnwrapper age)
     {
         var identity = Path.Combine(home.Root, "age-identity.key");
         if (!File.Exists(identity))
