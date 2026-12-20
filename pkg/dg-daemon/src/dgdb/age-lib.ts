@@ -81,10 +81,15 @@ async function writeNew(source: ReadableStream<Uint8Array>, outPath: string): Pr
 }
 
 export async function generateIdentity(): Promise<{ identity: string; recipient: string }> {
-	const identity = await generateHybridIdentity();
-	const recipient = await identityToRecipient(identity);
-	if (!isPqIdentity(identity) || !isPqRecipient(recipient)) throw new AgeError(AGE_TEXT.cannotMake);
-	return { identity, recipient };
+	let made: { identity: string; recipient: string };
+	try {
+		const identity = await generateHybridIdentity();
+		made = { identity, recipient: await identityToRecipient(identity) };
+	} catch {
+		throw new AgeError(AGE_TEXT.cannotMake);
+	}
+	if (!isPqIdentity(made.identity) || !isPqRecipient(made.recipient)) throw new AgeError(AGE_TEXT.cannotMake);
+	return made;
 }
 
 export async function recipientOf(identity: string): Promise<string> {
