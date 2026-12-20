@@ -37,7 +37,7 @@ describe("docs/config.md", () => {
 		expect(row.toLowerCase()).toContain("one-shot");
 	});
 
-	test("has one db.migrate row that names the env var, the default, the age need, the one-shot and the runbook", () => {
+	test("has one db.migrate row that names the env var, the default, the age identity need, the one-shot and the runbook", () => {
 		const rows = DOC.split("\n").filter((line) => line.startsWith("| `db."));
 
 		expect(rows).toHaveLength(1);
@@ -45,9 +45,10 @@ describe("docs/config.md", () => {
 		expect(row).toContain("`db.migrate`");
 		expect(row).toContain("boolean");
 		expect(row).toContain("`false`");
-		for (const text of ["DG_DB_MIGRATE", "age 1.4.0", "dg daemon __prestart", "runbooks/dg-db.md", "credentials.db"]) {
+		for (const text of ["DG_DB_MIGRATE", "age identity", "dg daemon __prestart", "runbooks/dg-db.md", "credentials.db"]) {
 			expect([text, row.includes(text)]).toEqual([text, true]);
 		}
+		for (const text of ["age 1.4.0", "age or later", "needs age and"]) expect([text, row.includes(text)]).toEqual([text, false]);
 	});
 
 	test("says where each old file went and where its backup is", () => {

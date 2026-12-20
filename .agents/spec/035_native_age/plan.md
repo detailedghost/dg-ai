@@ -499,33 +499,33 @@ What it proves: typage makes the key and wraps the data key in the one-shot, the
 Make the runbook, the config doc and the notices match the code. The texts here assume the gate default is off.
 
 #### Engineering
-- [ ] `docs/runbooks/dg-db.md`: remove the `DG_AGE_DIR` row (line 38)
-- [ ] Remove Deploy step 1, "Install age 1.4.0 or later" (line 49), and number the steps again
-- [ ] Verify step 1 (line 58): remove "the age version"
-- [ ] Operate (line 65): "Each start needs the identity"; remove `age -d`
-- [ ] Errors table: remove the row `skipped: age 1.4.0 or later was not found` (line 74)
-- [ ] Errors table: the data-key row (line 82) names the identity only; add one row for each of `invalid`, `noMatch` and `badIdentity` with a cause and a fix
-- [ ] FAQ (line 117): the answer names the identity and no age program
-- [ ] Set `last_verified` to the date of the change
-- [ ] `docs/config.md:38`: "It needs the age identity"; remove both mentions of age as a program
-- [ ] `config-docs.spec.ts:48`: remove `age 1.4.0` from the expected texts
-- [ ] `THIRD_PARTY_NOTICES.md`: a section `Linked libraries` with BouncyCastle.Cryptography 2.7.0 (MIT), age-encryption 0.3.1 (BSD-3-Clause) and @noble/post-quantum 0.5.4 (MIT); each entry has the source URL and the full license text copied from the package (`LICENSE.md` of the NuGet package, `LICENSE` of each npm package)
-- [ ] `dg notices` prints `THIRD_PARTY_NOTICES.md` to stdout and exits 0. The build embeds the file as a text import behind `await import()`, so there is one source and no second copy. Register it in `register-all.ts` with the lazy pattern of `commands/stash.ts`, and write `completion/tree.json` again with `scripts/completion-trees.ts`
-- [ ] The C# front door gets no new route: it passes the command to `dg-core`, as it does for each command that it does not own
+- [x] `docs/runbooks/dg-db.md`: remove the `DG_AGE_DIR` row (line 38)
+- [x] Remove Deploy step 1, "Install age 1.4.0 or later" (line 49), and number the steps again
+- [x] Verify step 1 (line 58): remove "the age version"
+- [x] Operate (line 65): "Each start needs the identity"; remove `age -d`
+- [x] Errors table: remove the row `skipped: age 1.4.0 or later was not found` (line 74)
+- [x] Errors table: the data-key row (line 82) names the identity only; add one row for each of `invalid`, `noMatch` and `badIdentity` with a cause and a fix
+- [x] FAQ (line 117): the answer names the identity and no age program
+- [x] Set `last_verified` to the date of the change
+- [x] `docs/config.md:38`: "It needs the age identity"; remove both mentions of age as a program
+- [x] `config-docs.spec.ts:48`: remove `age 1.4.0` from the expected texts
+- [x] `THIRD_PARTY_NOTICES.md`: a section `Linked libraries` with BouncyCastle.Cryptography 2.7.0 (MIT), age-encryption 0.3.1 (BSD-3-Clause) and @noble/post-quantum 0.5.4 (MIT); each entry has the source URL and the full license text copied from the package (`LICENSE.md` of the NuGet package, `LICENSE` of each npm package)
+- [x] `dg notices` prints `THIRD_PARTY_NOTICES.md` to stdout and exits 0. The build embeds the file as a text import behind `await import()`, so there is one source and no second copy. Register it in `register-all.ts` with the lazy pattern of `commands/stash.ts`, and write `completion/tree.json` again with `scripts/completion-trees.ts`
+- [x] The C# front door gets no new route: it passes the command to `dg-core`, as it does for each command that it does not own
 
 #### Testing Criteria
 ##### Contracts
-- [ ] `rg -n "DG_AGE_DIR|age 1\.4\.0|age -d|Install age" docs/runbooks docs/config.md` has no hit
-- [ ] `bun test pkg/skills-test/__tests__/config-docs.spec.ts` passes
-- [ ] `migrate-rollback.spec.ts`, which runs the SQL blocks of the runbook, passes unchanged
-- [ ] Each text of `age.json` keys `invalid`, `noMatch` and `badIdentity` is in the runbook word for word (a spec compares them)
-- [ ] The stdout of `dg notices` is equal to `THIRD_PARTY_NOTICES.md` byte for byte, also from a compiled binary that runs outside the repository
-- [ ] A spec reads the pins in `pkg/dg-daemon/package.json`, `bun.lock` and `native/Directory.Packages.props`, and fails when the version of one of the three libraries differs from its notice
-- [ ] `scripts/lean-budgets.json` does not change
+- [x] `rg -n "DG_AGE_DIR|age 1\.4\.0|age -d|Install age" docs/runbooks docs/config.md` has no hit
+- [x] `bun test pkg/skills-test/__tests__/config-docs.spec.ts` passes
+- [x] `migrate-rollback.spec.ts`, which runs the SQL blocks of the runbook, passes unchanged
+- [x] Each text of `age.json` keys `invalid`, `noMatch` and `badIdentity` is in the runbook word for word (a spec compares them)
+- [x] The stdout of `dg notices` is equal to `THIRD_PARTY_NOTICES.md` byte for byte, also from a compiled binary that runs outside the repository
+- [x] A spec reads the pins in `pkg/dg-daemon/package.json`, `bun.lock` and `native/Directory.Packages.props`, and fails when the version of one of the three libraries differs from its notice
+- [x] `scripts/lean-budgets.json` does not change
 
 #### Acceptance Criteria
-- [ ] Given a person with no age program, when they follow the Deploy steps, then no step asks for one
-- [ ] Given an installed dg and no repository, when a person runs `dg notices`, then they read the license text of each of the three libraries
+- [x] Given a person with no age program, when they follow the Deploy steps, then no step asks for one
+- [x] Given an installed dg and no repository, when a person runs `dg notices`, then they read the license text of each of the three libraries
 
 ## Slice 8 — gate-default-on (removable)
 
@@ -618,6 +618,7 @@ No slice of 1 to 7 waits for an answer before it starts, except where a line bel
 - ANSWERED (a), 2026-12-20. RATIFY 6: Must the release smoke also read a credential value in both runtimes? — (a) no: a healthy daemon on a live home in each runtime, as slice 6 has it / (b) yes: the smoke also runs `dg agent start` for a session, `dg credentials set` from stdin, and `dg credentials exec` with a bun check of the value in each runtime — Recommendation: (a). This PR changes the key open, and the field encryption is the code of PR A. The two-runtime value round trip on a live home runs on linux-x64 in `NativeLiveCredentialsTests`. I did not read how `dg agent start` behaves with no browser on a runner, so (b) needs that check first. If (b): three more checkboxes in slice 6.
 
 ## Agent Notes
+- (2026-12-20, slice 7) `dg notices` prints `THIRD_PARTY_NOTICES.md` byte for byte, also from a compiled binary outside the repo; a spec ties each notice to the pinned version. `notices` has a one-check doctor entry and the allow-rule exemption of `clean` and `completion` (`doctor/registry.ts`, `doctor-coverage.spec.ts`). The runbook keeps `age-keygen -pq` for the optional recovery identity, which is made on another machine, because `dg backup init` only uses the key of this host. The BouncyCastle license is stored with LF endings.
 - (2026-12-20, slice 6) `native-daemon-smoke.ts --live` passes on linux-x64 against a local publish: native, then Bun, then native open the same live home with no age program. The six-platform proof needs a `release.yml` dry run on GitHub, which slice 5 or the main loop starts. `release-workflow.spec.ts` joined slice 6 to count the new step.
 - (2026-12-20, Codex on slice 4) Rejected: keep the JIT for `daemon __prestart`. The credential move backs up only `credentials.db` (`createBackups(..., only)`), which is a few KB, so typage with the JIT off takes well under a second; the JIT on every daemon start would raise the RSS of each prestart for no gain. Revisit if a credential store grows past a few MiB.
 - (2026-12-20, slice 4) `dg backup` keeps the JIT (`BULK_AGE_COMMANDS` in `dispatch.ts`): a 32 MiB backup takes 0.4 s and 76.7 MB with it, and 12.6 s and 49.4 MB without it. Slice 5 needs a RAM case and a budget for `backup create`. On this machine `ram-budget.ts --gate` with a compiled `dg` is over budget in 21 cases, with the same numbers on the base build, so slice 4 does not cause it; slice 5 must check it on CI. `real-age.spec.ts` is deleted and the two specs that used the age program are now `cred-typage.spec.ts` and `migrate-typage.spec.ts`, with the human`s approval after auto mode denied the rename to the slice agent.

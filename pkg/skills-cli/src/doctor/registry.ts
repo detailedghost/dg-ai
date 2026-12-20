@@ -41,6 +41,7 @@ import { sniffChecks } from "../sniff/doctor";
 import { snipeChecks } from "../snipe/doctor";
 import { ssmsChecks } from "../ssms/doctor";
 import { specChecks } from "../spec/doctor";
+import { noticesChecks } from "../notices-doctor";
 import { stashChecks } from "../stash/doctor";
 import { statChecks } from "../stat/doctor";
 import { testLiveChecks } from "../test-live/doctor";
@@ -62,6 +63,7 @@ export const DOCTOR_REGISTRY: DoctorRegistry = {
 	install: installChecks,
 	clean: cleanChecks,
 	completion: completionChecks,
+	notices: noticesChecks,
 	config: configChecks,
 	"batch-open": batchOpenChecks,
 	launch: launchChecks,

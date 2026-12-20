@@ -137,6 +137,7 @@ slices:
     files:
       - "scripts/native-daemon-smoke.ts"
       - "pkg/skills-test/__tests__/native-daemon-smoke*.spec.ts"
+      - "pkg/skills-test/__tests__/release-workflow.spec.ts"
       - ".github/workflows/release.yml"
     agents:
       primary: "dg:devops"

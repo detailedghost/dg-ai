@@ -40,6 +40,7 @@ import { registerSsms } from "./commands/ssms";
 import { registerSpec } from "./commands/spec";
 import { registerStandup } from "./commands/standup";
 import { registerClockout } from "./commands/clockout";
+import { registerNotices } from "./commands/notices";
 import { registerStash } from "./commands/stash";
 import { registerStat } from "./commands/stat";
 import { registerTestLive } from "./commands/test-live";
@@ -98,6 +99,7 @@ export function registerAll(program: Command): void {
 	registerDoctor(program);
 	registerClean(program);
 	registerBackup(program);
+	registerNotices(program);
 	registerCompletion(program);
 	registerRequireExtension(program);
 }

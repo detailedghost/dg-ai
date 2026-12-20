@@ -141,7 +141,7 @@ function smokeEnv(root: string, port: number, live?: Live): Record<string, strin
 	}
 	const home = join(root, "home");
 	mkdirSync(home, { recursive: true });
-	const runtimeChoice = live
+	const runtimeChoice: Record<string, string> = live
 		? live.pass.runtime === "bun"
 			? { DG_DAEMON_NATIVE: "0" }
 			: {}
