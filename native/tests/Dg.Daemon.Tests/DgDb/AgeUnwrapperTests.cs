@@ -192,6 +192,31 @@ public sealed class AgeUnwrapperTests
         Assert.True(watch.ElapsedMilliseconds < 1000, $"took {watch.ElapsedMilliseconds} ms");
     }
 
+    [Theory]
+    [InlineData(512, true)]
+    [InlineData(513, false)]
+    public void Parse_PostQuantumStanzaCount_AllowsAtMost512(int count, bool allowed)
+    {
+        var parts = Parts.Of(AgeVectors.Get("typage-one").File);
+        var stanzas = string.Concat(Enumerable.Repeat(parts.Stanza + "\n" + parts.Body + "\n", count));
+        var header = Encoding.ASCII.GetBytes(parts.Version + "\n" + stanzas + parts.Mac + "\n");
+
+        if (allowed)
+            Assert.Equal(count, AgeFile.Parse(header).Stanzas.Count);
+        else
+            Assert.Equal(Invalid, Assert.Throws<AgeException>(() => AgeFile.Parse(header)).Message);
+    }
+
+    [Fact]
+    public void Parse_HeaderLongerThanOneMebibyte_GivesTheInvalidText()
+    {
+        var parts = Parts.Of(AgeVectors.Get("typage-one").File);
+        var padding = string.Concat(Enumerable.Repeat("-> x y\nAAAA\n", (1024 * 1024 / 12) + 1));
+        var header = Encoding.ASCII.GetBytes(parts.Version + "\n" + padding + parts.Mac + "\n");
+
+        Assert.Equal(Invalid, Assert.Throws<AgeException>(() => AgeFile.Parse(header)).Message);
+    }
+
     public static TheoryData<string, string> Mutations() =>
         new()
         {

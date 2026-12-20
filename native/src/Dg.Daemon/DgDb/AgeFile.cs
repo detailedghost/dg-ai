@@ -27,6 +27,8 @@ internal static class AgeFile
 {
     public const string PostQuantumType = "mlkem768x25519";
 
+    private const int MaxHeaderBytes = 1024 * 1024;
+    private const int MaxPostQuantumStanzas = 512;
     private const int MaxBodyLineChars = 64;
     private const int BodyLineBytes = 48;
     private static ReadOnlySpan<byte> Version => "age-encryption.org/v1"u8;
@@ -95,6 +97,8 @@ internal static class AgeFile
             if (written.Length < BodyLineBytes)
                 break;
         }
+        if (body is not null && stanzas.Count == MaxPostQuantumStanzas)
+            throw Invalid();
         if (body is not null)
             stanzas.Add(new AgeStanza(count, count > 1 ? Encoding.ASCII.GetString(second) : string.Empty, body.WrittenSpan.ToArray()));
     }
@@ -109,6 +113,8 @@ internal static class AgeFile
         if (line.IndexOfAnyExceptInRange((byte)32, (byte)126) >= 0)
             throw Invalid();
         position += end + 1;
+        if (position > MaxHeaderBytes)
+            throw Invalid();
         return line;
     }
 
