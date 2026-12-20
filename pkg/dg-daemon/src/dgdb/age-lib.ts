@@ -55,15 +55,35 @@ function encrypterFor(recipients: readonly string[]): Encrypter {
 
 const toWeb = (input: Readable): ReadableStream<Uint8Array> => Readable.toWeb(input) as unknown as ReadableStream<Uint8Array>;
 
+const POST_QUANTUM_STANZA = Buffer.from("\n-> mlkem768x25519 ");
+
+/** The length of the age header up to and with the MAC line; -1 while it has not ended. */
+function headerLength(head: Buffer): number {
+	const mac = head.indexOf("\n--- ");
+	const end = mac < 0 ? -1 : head.indexOf("\n", mac + 1);
+	return end < 0 ? -1 : end + 1;
+}
+
+/** The limits of the native reader: a header of at most 1 MiB with at most 512 post-quantum stanzas. */
+function checkHeader(header: Buffer): void {
+	if (header.length > MAX_HEADER_BYTES) throw new AgeError(AGE_TEXT.invalid);
+	let count = 0;
+	for (let at = header.indexOf(POST_QUANTUM_STANZA); at >= 0; at = header.indexOf(POST_QUANTUM_STANZA, at + 1)) {
+		if (++count > MAX_RECIPIENTS) throw new AgeError(AGE_TEXT.invalid);
+	}
+}
+
 /** typage buffers a header line without a limit, so the stream fails when the header does not end in time. */
 async function* boundedHeader(input: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
 	let head: Buffer | undefined = Buffer.alloc(0);
 	for await (const chunk of input) {
 		if (head) {
 			head = Buffer.concat([head, chunk]);
-			const mac = head.indexOf("\n--- ");
-			if (mac >= 0 && head.indexOf("\n", mac + 1) >= 0) head = undefined;
-			else if (head.length >= MAX_HEADER_BYTES) throw new AgeError(AGE_TEXT.invalid);
+			const length = headerLength(head);
+			if (length >= 0) {
+				checkHeader(head.subarray(0, length));
+				head = undefined;
+			} else if (head.length >= MAX_HEADER_BYTES) throw new AgeError(AGE_TEXT.invalid);
 		}
 		yield chunk;
 	}
@@ -113,6 +133,10 @@ export async function wrap(data: Uint8Array, recipients: readonly string[]): Pro
 export async function unwrap(data: Uint8Array, identity: string): Promise<Uint8Array> {
 	const decrypter = decrypterFor(identity);
 	try {
+		const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+		const length = headerLength(bytes.subarray(0, MAX_HEADER_BYTES + 1));
+		if (length < 0) throw new AgeError(AGE_TEXT.invalid);
+		checkHeader(bytes.subarray(0, length));
 		return await decrypter.decrypt(data);
 	} catch (error) {
 		throw decryptFailure(error);
