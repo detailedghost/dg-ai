@@ -47,7 +47,7 @@ describe("ageOps contracts", () => {
 		});
 	}
 
-	it("makes each file with mode 0600", async () => {
+	it.skipIf(process.platform === "win32")("makes each file with mode 0600", async () => {
 		const dir = makeTempDir("age-lib-");
 		const { identity, recipient } = await pair();
 		writeFileSync(join(dir, "plain"), pattern(10));
