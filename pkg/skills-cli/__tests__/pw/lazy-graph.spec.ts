@@ -65,6 +65,15 @@ describe("pw lazy loading", () => {
 		expect(files.has(path.join(SRC, "pw", "daemon.ts"))).toBe(false);
 	});
 
+	test("the snipe registration statically reaches neither playwright-core nor the pw driver", () => {
+		const { files, packages } = staticClosure(
+			path.join(SRC, "commands", "snipe.ts"),
+		);
+		expect(packages.has("playwright-core")).toBe(false);
+		expect(files.has(path.join(SRC, "snipe", "driver.ts"))).toBe(false);
+		expect(files.has(path.join(SRC, "pw", "ext.ts"))).toBe(false);
+	});
+
 	test("the demo and rerun registrations statically reach neither playwright-core nor the player", () => {
 		for (const entry of ["demo.ts", "rerun.ts"]) {
 			const { files, packages } = staticClosure(
@@ -121,6 +130,7 @@ describe("pw lazy loading", () => {
 			path.join("prototype", "args.ts"),
 			path.join("prototype", "signin.ts"),
 			path.join("rerun", "doctor.ts"),
+			path.join("snipe", "driver.ts"),
 			path.join("verify", "capture.ts"),
 			path.join("verify", "manifest.ts"),
 			path.join("verify", "playwright-capturer.ts"),

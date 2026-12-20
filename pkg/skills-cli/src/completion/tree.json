@@ -2134,6 +2134,51 @@
 							"description": "Print the saved recipes, or one recipe with its proof"
 						}
 					]
+				},
+				{
+					"name": "run",
+					"description": "Run a saved recipe in your real browser: --dry-run checks it and changes nothing",
+					"options": [
+						{
+							"flags": [
+								"--ext"
+							],
+							"description": "use the dg-ai-extension instead of the local default"
+						},
+						{
+							"flags": [
+								"--item"
+							],
+							"description": "item page URL on a site of the recipe",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--at"
+							],
+							"description": "start time with an offset, such as 2027-01-15T18:00:00-05:00",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--max-total"
+							],
+							"description": "highest order total, such as 250 or 249.99",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--dry-run"
+							],
+							"description": "open the item page and check each step target; change nothing"
+						},
+						{
+							"flags": [
+								"--stop-at-review"
+							],
+							"description": "run the whole flow and stop before the buy click"
+						}
+					]
 				}
 			]
 		},

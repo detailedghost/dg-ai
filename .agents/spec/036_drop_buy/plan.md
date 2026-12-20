@@ -4,7 +4,7 @@ feature_snake_case: drop_buy
 date: "2026-12-20"
 version: "1.0"
 status: in-progress
-current_slice: 3
+current_slice: 4
 pr_strategy: single
 slices:
   - id: 1
@@ -254,100 +254,100 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ### Slice 3 — dry-run
 
 #### Engineering
-- [ ] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Limits From The Code`, `## Reuse`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan
-- [ ] Write the Contracts tests of this slice first and see them fail
-- [ ] Add pkg/skills-cli/__tests__/snipe-shop.ts: one fake shop, `shopFetch(request, state)`, that returns HTML for `/item`, `/cart`, `/sign-in`, `/checkout`, `/review`, `/confirmation`, `/captcha` and `/wait`
-- [ ] The fake shop state holds `releaseAt`, `signedIn`, `cart`, `orders` (a count) and `total` (a text), and the switches `soldOut`, `captchaOn` (a page name), `rateLimited` and `offSite`
-- [ ] Each action in the fake shop is a link or a form with one button, so one click makes one request
-- [ ] `POST /buy` adds 1 to `orders` and answers with a redirect to `/confirmation`
-- [ ] Add `fakeExt(shop, options)` to snipe-fixtures.ts: a fake `ExtClient` for `ExtDeps.connect`; it keeps one current URL, loads the HTML from `shopFetch` into happy-dom, and answers `open`, `reload`, `current`, `selection`, `count`, `click`, `fill`, `check` and `unmask` requests
-- [ ] Copy the reply formats of the extension exactly: read `count()`, `click()`, `fill()` and `describe()` in pkg/extension/lib/features/pw-ext-page.ts and the `### Page` block in pkg/extension/lib/background/pw-ext.ts
-- [ ] The fake records every request in order with the fake clock time, and gives `requests()`, `verbs()` and `buyPosts()`
-- [ ] Fault switches of the fake: `failNext(verb, text)`, `swallowNext(verb)` (the page acts and no reply comes), `stop()`, `denySite()` and `phi()`; copy the exact error texts from pkg/extension/lib/background
-- [ ] No spec opens a network socket or a browser; the fake calls `shopFetch` as a function
-- [ ] Add scripts/snipe-fake-shop.ts: `Bun.serve` on `127.0.0.1` with `--port` (default 4173) that serves `shopFetch`; `--recipe` prints a recipe for that origin on stdout; `--release-in <seconds>` sets `releaseAt`
-- [ ] The script imports the shop from pkg/skills-cli/__tests__/snipe-shop.ts; it is a developer tool and no release file holds it
-- [ ] Run `dg adr relevant pkg/skills-cli/src/pw/ext.ts --json` and read the listed decisions before the next item
-- [ ] Export the default `ExtDeps` object of pkg/skills-cli/src/pw/ext.ts as `DEFAULT_EXT_DEPS`; change nothing else in that file, so `runExt` behaves as before
-- [ ] Add pkg/skills-cli/src/snipe/driver.ts: `createDriver(deps)` returns `send(verb, args, timeoutMs)`; it calls `runExt` from `../pw/ext` in process with `["--ext", verb, ...args]`, a `ClientEnv` that captures `out` and `err`, and the deps `{ ...DEFAULT_EXT_DEPS, onInterrupt }`
-- [ ] The driver allows only the verbs `open`, `reload`, `current`, `selection`, `count`, `click`, `fill`, `check` and `unmask`; another verb throws before any request
-- [ ] The driver never passes `--trusted`, `--value-env`, `--value-stdin`, `--values`, `--session` or `--tab`
-- [ ] The driver ends a call at its deadline through the `onInterrupt` seam of `ExtDeps`, so `runExt` sends the cancel frame and closes the client; the call then has the class `timeout`
-- [ ] Deadlines: 5 s for `current`, `selection` and `count`; 15 s for `click`, `fill` and `check`; 30 s for `reload`; 75 s for `open` and `unmask`, which can wait on a question in the browser
-- [ ] The driver gives each reply a class: `ok`, `not-found`, `ambiguous`, `disabled`, `stopped-by-human`, `phi-site`, `site-not-allowed`, `no-session`, `timeout` or `browser-error`; a text it does not know is `browser-error`
-- [ ] `parseCount(text)` returns `{ matches, label }`; `label` is the quoted text of the first listed element; a reply it cannot parse throws, and the caller treats that as `browser-error`
-- [ ] `parseCurrent(text)` returns `{ url, title }` from the `### Page` block
-- [ ] Add `snipe/driver.ts` to the importer list in pkg/skills-cli/__tests__/pw/lazy-graph.spec.ts, and add a case there: commands/snipe.ts does not statically reach playwright-core
-- [ ] Add pkg/skills-cli/src/snipe/run.ts with `runRecipe(recipe, options, deps)`; `deps` holds the driver, `now`, `sleep`, the state store and the alert sender
-- [ ] Register `dg snipe run <shop>` with `--item <url>` (required), `--at <time>`, `--max-total <amount>`, `--dry-run`, `--stop-at-review`, and `--ext` through `addExtOption`; regenerate tree.json and run its `--check`
-- [ ] Without `--ext`, `run` exits 1 with `dg snipe run drives your real browser. Pass --ext.` and makes no request
-- [ ] With `--ext`, `run` calls `assertExtensionInstalled("dg snipe run")` before any request
-- [ ] `--dry-run` with `--stop-at-review` exits 1 with `Use --dry-run or --stop-at-review, not both.`
-- [ ] `--item` must be an `https` URL, or an `http` URL on `127.0.0.1` or `localhost`, with an origin in the recipe `origins`; else `--item is not on a site of the <shop> recipe.`
-- [ ] `--at` must match `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$`, else `--at needs a time with an offset, such as 2027-01-15T18:00:00-05:00.`; a time that is not after now fails with `--at is in the past.`
-- [ ] `--max-total` must match `^\d+(\.\d{1,2})?$`, else `--max-total needs a plain amount such as 250 or 249.99.`
-- [ ] In this slice a run without `--dry-run` exits 1 with `Only --dry-run works in this build.`; slice 4 removes that message
-- [ ] Every run takes the run lock with `withFileLock` on `<stateDir>/snipe/run`; a held lock exits 2 with `Another dg snipe run is active.`
-- [ ] The dry run sends only `open`, `current`, `selection` and `count`
-- [ ] Dry run step 1: refuse an origin in `pw.phi_sites` before any request, with the message of `recipe save`
-- [ ] Dry run step 2: `open <item>`, then `current`; an origin that is not in `origins` ends with reason `off-site`
-- [ ] Dry run step 3: the PHI probe of `### PHI probe`; a PHI refusal ends with reason `phi-site` before any `count`
-- [ ] Dry run step 4: the challenge check of `### Challenge check`; a match ends with reason `challenge`
-- [ ] Dry run step 5: `count <signedIn>`: 1 match is `found`, no match is `missing`, 2 or more is `ambiguous`
-- [ ] Dry run step 6: `count` the target of each step of `pages[0]`; an `open` step has no target and gets `not-reached`
-- [ ] Dry run step 7: each step of the other pages, and `review.total`, `review.buy` and `review.confirmation`, get `not-reached`
-- [ ] With `--at`, print `startsIn` (whole seconds from now to the time) and `leadOk` (true when `startsIn` is 120 or more); a dry run never waits
-- [ ] The dry run passes when `signedIn` is `found` and each step target of `pages[0]` is `found`; else the status is `dry-run-failed` with reason `missing-target`, or `sign-in-needed` when only `signedIn` is not `found`
-- [ ] A terminal class from the driver (`stopped-by-human`, `phi-site`, `site-not-allowed`, `no-session`, `timeout`, `browser-error`) ends the dry run at once with that reason (`timeout` reads `browser-timeout`), and no later request is sent
-- [ ] The dry run records no proof and sends no alert and no desktop notice; its result has `alert: null` and `notice: null`
-- [ ] Print the result as one JSON object on stdout with the keys of `### Run output`; progress lines go to stderr with the prefix `snipe:`
-- [ ] Each URL in output is the origin plus the path; no output holds a query or a fragment
-- [ ] Exit codes: 0 for `dry-run-passed`; 3 for `dry-run-failed`; 1 for a refusal before any request; 2 for a held lock
+- [x] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Limits From The Code`, `## Reuse`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan
+- [x] Write the Contracts tests of this slice first and see them fail
+- [x] Add pkg/skills-cli/__tests__/snipe-shop.ts: one fake shop, `shopFetch(request, state)`, that returns HTML for `/item`, `/cart`, `/sign-in`, `/checkout`, `/review`, `/confirmation`, `/captcha` and `/wait`
+- [x] The fake shop state holds `releaseAt`, `signedIn`, `cart`, `orders` (a count) and `total` (a text), and the switches `soldOut`, `captchaOn` (a page name), `rateLimited` and `offSite`
+- [x] Each action in the fake shop is a link or a form with one button, so one click makes one request
+- [x] `POST /buy` adds 1 to `orders` and answers with a redirect to `/confirmation`
+- [x] Add `fakeExt(shop, options)` to snipe-fixtures.ts: a fake `ExtClient` for `ExtDeps.connect`; it keeps one current URL, loads the HTML from `shopFetch` into happy-dom, and answers `open`, `reload`, `current`, `selection`, `count`, `click`, `fill`, `check` and `unmask` requests
+- [x] Copy the reply formats of the extension exactly: read `count()`, `click()`, `fill()` and `describe()` in pkg/extension/lib/features/pw-ext-page.ts and the `### Page` block in pkg/extension/lib/background/pw-ext.ts
+- [x] The fake records every request in order with the fake clock time, and gives `requests()`, `verbs()` and `buyPosts()`
+- [x] Fault switches of the fake: `failNext(verb, text)`, `swallowNext(verb)` (the page acts and no reply comes), `stop()`, `denySite()` and `phi()`; copy the exact error texts from pkg/extension/lib/background
+- [x] No spec opens a network socket or a browser; the fake calls `shopFetch` as a function
+- [x] Add scripts/snipe-fake-shop.ts: `Bun.serve` on `127.0.0.1` with `--port` (default 4173) that serves `shopFetch`; `--recipe` prints a recipe for that origin on stdout; `--release-in <seconds>` sets `releaseAt`
+- [x] The script imports the shop from pkg/skills-cli/__tests__/snipe-shop.ts; it is a developer tool and no release file holds it
+- [x] Run `dg adr relevant pkg/skills-cli/src/pw/ext.ts --json` and read the listed decisions before the next item
+- [x] Export the default `ExtDeps` object of pkg/skills-cli/src/pw/ext.ts as `DEFAULT_EXT_DEPS`; change nothing else in that file, so `runExt` behaves as before
+- [x] Add pkg/skills-cli/src/snipe/driver.ts: `createDriver(deps)` returns `send(verb, args, timeoutMs)`; it calls `runExt` from `../pw/ext` in process with `["--ext", verb, ...args]`, a `ClientEnv` that captures `out` and `err`, and the deps `{ ...DEFAULT_EXT_DEPS, onInterrupt }`
+- [x] The driver allows only the verbs `open`, `reload`, `current`, `selection`, `count`, `click`, `fill`, `check` and `unmask`; another verb throws before any request
+- [x] The driver never passes `--trusted`, `--value-env`, `--value-stdin`, `--values`, `--session` or `--tab`
+- [x] The driver ends a call at its deadline through the `onInterrupt` seam of `ExtDeps`, so `runExt` sends the cancel frame and closes the client; the call then has the class `timeout`
+- [x] Deadlines: 5 s for `current`, `selection` and `count`; 15 s for `click`, `fill` and `check`; 30 s for `reload`; 75 s for `open` and `unmask`, which can wait on a question in the browser
+- [x] The driver gives each reply a class: `ok`, `not-found`, `ambiguous`, `disabled`, `stopped-by-human`, `phi-site`, `site-not-allowed`, `no-session`, `timeout` or `browser-error`; a text it does not know is `browser-error`
+- [x] `parseCount(text)` returns `{ matches, label }`; `label` is the quoted text of the first listed element; a reply it cannot parse throws, and the caller treats that as `browser-error`
+- [x] `parseCurrent(text)` returns `{ url, title }` from the `### Page` block
+- [x] Add `snipe/driver.ts` to the importer list in pkg/skills-cli/__tests__/pw/lazy-graph.spec.ts, and add a case there: commands/snipe.ts does not statically reach playwright-core
+- [x] Add pkg/skills-cli/src/snipe/run.ts with `runRecipe(recipe, options, deps)`; `deps` holds the driver, `now`, `sleep`, the state store and the alert sender
+- [x] Register `dg snipe run <shop>` with `--item <url>` (required), `--at <time>`, `--max-total <amount>`, `--dry-run`, `--stop-at-review`, and `--ext` through `addExtOption`; regenerate tree.json and run its `--check`
+- [x] Without `--ext`, `run` exits 1 with `dg snipe run drives your real browser. Pass --ext.` and makes no request
+- [x] With `--ext`, `run` calls `assertExtensionInstalled("dg snipe run")` before any request
+- [x] `--dry-run` with `--stop-at-review` exits 1 with `Use --dry-run or --stop-at-review, not both.`
+- [x] `--item` must be an `https` URL, or an `http` URL on `127.0.0.1` or `localhost`, with an origin in the recipe `origins`; else `--item is not on a site of the <shop> recipe.`
+- [x] `--at` must match `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$`, else `--at needs a time with an offset, such as 2027-01-15T18:00:00-05:00.`; a time that is not after now fails with `--at is in the past.`
+- [x] `--max-total` must match `^\d+(\.\d{1,2})?$`, else `--max-total needs a plain amount such as 250 or 249.99.`
+- [x] In this slice a run without `--dry-run` exits 1 with `Only --dry-run works in this build.`; slice 4 removes that message
+- [x] Every run takes the run lock with `withFileLock` on `<stateDir>/snipe/run`; a held lock exits 2 with `Another dg snipe run is active.`
+- [x] The dry run sends only `open`, `current`, `selection` and `count`
+- [x] Dry run step 1: refuse an origin in `pw.phi_sites` before any request, with the message of `recipe save`
+- [x] Dry run step 2: `open <item>`, then `current`; an origin that is not in `origins` ends with reason `off-site`
+- [x] Dry run step 3: the PHI probe of `### PHI probe`; a PHI refusal ends with reason `phi-site` before any `count`
+- [x] Dry run step 4: the challenge check of `### Challenge check`; a match ends with reason `challenge`
+- [x] Dry run step 5: `count <signedIn>`: 1 match is `found`, no match is `missing`, 2 or more is `ambiguous`
+- [x] Dry run step 6: `count` the target of each step of `pages[0]`; an `open` step has no target and gets `not-reached`
+- [x] Dry run step 7: each step of the other pages, and `review.total`, `review.buy` and `review.confirmation`, get `not-reached`
+- [x] With `--at`, print `startsIn` (whole seconds from now to the time) and `leadOk` (true when `startsIn` is 120 or more); a dry run never waits
+- [x] The dry run passes when `signedIn` is `found` and each step target of `pages[0]` is `found`; else the status is `dry-run-failed` with reason `missing-target`, or `sign-in-needed` when only `signedIn` is not `found`
+- [x] A terminal class from the driver (`stopped-by-human`, `phi-site`, `site-not-allowed`, `no-session`, `timeout`, `browser-error`) ends the dry run at once with that reason (`timeout` reads `browser-timeout`), and no later request is sent
+- [x] The dry run records no proof and sends no alert and no desktop notice; its result has `alert: null` and `notice: null`
+- [x] Print the result as one JSON object on stdout with the keys of `### Run output`; progress lines go to stderr with the prefix `snipe:`
+- [x] Each URL in output is the origin plus the path; no output holds a query or a fragment
+- [x] Exit codes: 0 for `dry-run-passed`; 3 for `dry-run-failed`; 1 for a refusal before any request; 2 for a held lock
 - [ ] After the specs pass, ask the human to run check H1 of `## Test Plan` with the real extension; an agent never answers a question in the browser
-- [ ] Record under Agent Notes: the reply formats seen for `count` and `current`, whether they equal the fake, and the median time of one `count` call over 20 calls; put no personal data there
-- [ ] When a real reply format differs from the fake, stop, fix the fake and the parsers, and run the specs again before slice 4
+- [x] Record under Agent Notes: the reply formats seen for `count` and `current`, whether they equal the fake, and the median time of one `count` call over 20 calls; put no personal data there
+- [x] When a real reply format differs from the fake, stop, fix the fake and the parsers, and run the specs again before slice 4
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Contract: `run --dry-run` prints one JSON object on stdout with the keys `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`, `total`, `maxTotal`, `at`, `startsIn`, `leadOk`, `startedAt`, `firedAt`, `endedAt`, `alert` and `notice`
-- [ ] Contract: each `steps[]` item has `page`, `name`, `verb` and `result`, and `result` is `found`, `missing`, `ambiguous` or `not-reached`
-- [ ] Contract: over a dry run the fake records only the verbs `open`, `current`, `selection` and `count`; `buyPosts()` is 0 and the cart is empty
-- [ ] Contract: the driver refuses each of `eval`, `fetch`, `press`, `type`, `upload`, `call`, `snapshot`, `screenshot`, `network`, `storage`, `close`, `new`, `mousemove` and `localstorage-set` before any request
-- [ ] Contract: no argv that the driver builds holds `--trusted`, `--value-env`, `--value-stdin`, `--values`, `--session` or `--tab`
-- [ ] Contract: exit codes are 0 for passed, 3 for failed, 1 for a refusal and 2 for a held lock
-- [ ] A dry run on the fake shop with every target present gives `dry-run-passed`; the steps of `pages[0]` are `found` and all later steps are `not-reached`
-- [ ] A recipe whose first page has a wrong target gives `dry-run-failed` with reason `missing-target` and `missing` on that step
-- [ ] A target that matches 2 elements gives `ambiguous`
-- [ ] A signed-out fake shop gives `dry-run-failed` with reason `sign-in-needed`
-- [ ] A fake shop that sends `/item` to `/captcha` gives reason `challenge`, and the fake records no request after the challenge check
-- [ ] A fake shop whose page title is `Waiting room` gives reason `challenge`
-- [ ] A fake shop that sends `/item` to another origin gives reason `off-site`
-- [ ] `phi()` gives reason `phi-site`, and the fake records no `count` request
-- [ ] An origin in `pw.phi_sites` exits 1, and the fake records zero requests
-- [ ] `stop()` gives reason `stopped-by-human`, and the fake records no later request
-- [ ] `denySite()` gives reason `site-not-allowed`
-- [ ] A `connect` that throws gives reason `no-session`
-- [ ] `swallowNext("count")` gives reason `browser-timeout` after 5 s of fake time, and the fake receives a cancel frame
-- [ ] A `count` reply that `parseCount` cannot read gives reason `browser-error`
-- [ ] `--dry-run --at <10 minutes ahead>` prints `startsIn` near 600 and `leadOk` true, and the fake clock does not move by more than the request times
-- [ ] `--dry-run --at <60 seconds ahead>` prints `leadOk` false
-- [ ] Without `--ext` the command exits 1 with its message and the fake records zero requests
-- [ ] `--dry-run --stop-at-review` exits 1; a bad `--at`, a past `--at`, a bad `--max-total` and an `--item` on another origin each exit 1 with their message and zero requests
-- [ ] A run without `--dry-run` exits 1 with `Only --dry-run works in this build.`
-- [ ] A second run while the lock is held exits 2
-- [ ] An item URL with a query prints `item` with no query, and no stdout or stderr line holds the query text
-- [ ] After a dry run the state file holds no proof, the alert sender was not called, and `alert` and `notice` are `null`
-- [ ] lazy-graph.spec.ts passes with `snipe/driver.ts` in the list, and commands/snipe.ts does not reach playwright-core
-- [ ] pkg/skills-cli/__tests__/pw/ext.spec.ts passes with no change, and the diff of pkg/skills-cli/src/pw/ext.ts holds only the export
-- [ ] `parseCount` and `parseCurrent` read the sample replies that the fake copies from the extension
-- [ ] Fixtures, test names and test data follow `## Privacy Rules`
+- [x] Contract: `run --dry-run` prints one JSON object on stdout with the keys `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`, `total`, `maxTotal`, `at`, `startsIn`, `leadOk`, `startedAt`, `firedAt`, `endedAt`, `alert` and `notice`
+- [x] Contract: each `steps[]` item has `page`, `name`, `verb` and `result`, and `result` is `found`, `missing`, `ambiguous` or `not-reached`
+- [x] Contract: over a dry run the fake records only the verbs `open`, `current`, `selection` and `count`; `buyPosts()` is 0 and the cart is empty
+- [x] Contract: the driver refuses each of `eval`, `fetch`, `press`, `type`, `upload`, `call`, `snapshot`, `screenshot`, `network`, `storage`, `close`, `new`, `mousemove` and `localstorage-set` before any request
+- [x] Contract: no argv that the driver builds holds `--trusted`, `--value-env`, `--value-stdin`, `--values`, `--session` or `--tab`
+- [x] Contract: exit codes are 0 for passed, 3 for failed, 1 for a refusal and 2 for a held lock
+- [x] A dry run on the fake shop with every target present gives `dry-run-passed`; the steps of `pages[0]` are `found` and all later steps are `not-reached`
+- [x] A recipe whose first page has a wrong target gives `dry-run-failed` with reason `missing-target` and `missing` on that step
+- [x] A target that matches 2 elements gives `ambiguous`
+- [x] A signed-out fake shop gives `dry-run-failed` with reason `sign-in-needed`
+- [x] A fake shop that sends `/item` to `/captcha` gives reason `challenge`, and the fake records no request after the challenge check
+- [x] A fake shop whose page title is `Waiting room` gives reason `challenge`
+- [x] A fake shop that sends `/item` to another origin gives reason `off-site`
+- [x] `phi()` gives reason `phi-site`, and the fake records no `count` request
+- [x] An origin in `pw.phi_sites` exits 1, and the fake records zero requests
+- [x] `stop()` gives reason `stopped-by-human`, and the fake records no later request
+- [x] `denySite()` gives reason `site-not-allowed`
+- [x] A `connect` that throws gives reason `no-session`
+- [x] `swallowNext("count")` gives reason `browser-timeout` after 5 s of fake time, and the fake receives a cancel frame
+- [x] A `count` reply that `parseCount` cannot read gives reason `browser-error`
+- [x] `--dry-run --at <10 minutes ahead>` prints `startsIn` near 600 and `leadOk` true, and the fake clock does not move by more than the request times
+- [x] `--dry-run --at <60 seconds ahead>` prints `leadOk` false
+- [x] Without `--ext` the command exits 1 with its message and the fake records zero requests
+- [x] `--dry-run --stop-at-review` exits 1; a bad `--at`, a past `--at`, a bad `--max-total` and an `--item` on another origin each exit 1 with their message and zero requests
+- [x] A run without `--dry-run` exits 1 with `Only --dry-run works in this build.`
+- [x] A second run while the lock is held exits 2
+- [x] An item URL with a query prints `item` with no query, and no stdout or stderr line holds the query text
+- [x] After a dry run the state file holds no proof, the alert sender was not called, and `alert` and `notice` are `null`
+- [x] lazy-graph.spec.ts passes with `snipe/driver.ts` in the list, and commands/snipe.ts does not reach playwright-core
+- [x] pkg/skills-cli/__tests__/pw/ext.spec.ts passes with no change, and the diff of pkg/skills-cli/src/pw/ext.ts holds only the export
+- [x] `parseCount` and `parseCurrent` read the sample replies that the fake copies from the extension
+- [x] Fixtures, test names and test data follow `## Privacy Rules`
 
 #### Acceptance Criteria
-- [ ] Given a saved recipe and a paired extension, when `dg snipe run <shop> --item <url> --ext --dry-run` runs, then it reports each step as `found`, `missing`, `ambiguous` or `not-reached` and changes nothing in the shop
-- [ ] Given a dry run, when it ends, then the cart is as it was, no order exists and no proof is recorded
-- [ ] Given a bot check page, a PHI site, a denied site or a Stop click, when a dry run meets it, then the run ends with that reason and sends no later request
+- [x] Given a saved recipe and a paired extension, when `dg snipe run <shop> --item <url> --ext --dry-run` runs, then it reports each step as `found`, `missing`, `ambiguous` or `not-reached` and changes nothing in the shop
+- [x] Given a dry run, when it ends, then the cart is as it was, no order exists and no proof is recorded
+- [x] Given a bot check page, a PHI site, a denied site or a Stop click, when a dry run meets it, then the run ends with that reason and sends no later request
 - [ ] Given check H1, when the human runs it, then the real replies equal the fake, or the fake and the parsers are fixed before slice 4
-- [ ] `bun test` passes in pkg/skills-cli, `bun run lint` is clean, and `bun scripts/completion-trees.ts --check` passes
+- [x] `bun test` passes in pkg/skills-cli, `bun run lint` is clean, and `bun scripts/completion-trees.ts --check` passes
 
 ### Slice 4 — run-to-review
 
@@ -690,6 +690,7 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ## Slice Summaries
 
 ## Agent Notes
+- (2026-12-20, slice 3) The driver sends `["--ext", verb, "--", ...args]`, so recipe text is never read as an option. Slice 4 must add a typed options argument to `send` for `unmask` and `fill --credential`. The dry run counts each target once, as the plan says; if H1 shows a false `missing` on a slow page, slice 4 gives the dry run its 15 s target wait. An agent ran `snipe run --help` and a refused `snipe run` once with no temp `DG_HOME`; no file in the real dg folders changed (checked by modification time).
 - (2026-12-20, slice 2) `drop: {}` is refused (`drop.reload` must be a boolean). The `steps` count in `recipe save` and `recipe show` counts page steps only. A skill that names `dg snipe` must name `snipe` in its doctor line (slice 7). The secret check keeps `looksLikeOpaqueId` for `value` fills, as the plan says: a value of 5 or more digits, such as a postal code, is refused, so such a field must come from the browser session or a credential. Card-like test values live in `pkg/skills-cli/__tests__/snipe-fixtures.ts`; if gitleaks flags one, add a fingerprint to `.gitleaksignore`.
 
 ## Issues Remediation

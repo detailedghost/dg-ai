@@ -76,3 +76,18 @@ export async function updateState(paths: DgPaths, change: (state: SnipeState) =>
 		writeFileAtomic(file, `${JSON.stringify(state, null, 2)}\n`, PRIVATE_FILE);
 	});
 }
+
+/** Runs `fn` under the one-run lock; a lock that another run holds is a refusal with exit code 2, and an error of `fn` is not. */
+export async function withRunLock<T>(paths: DgPaths, fn: () => Promise<T>): Promise<T> {
+	ensurePrivateDir(stateDir(paths));
+	let started = false;
+	try {
+		return await withFileLock(join(stateDir(paths), "run"), () => {
+			started = true;
+			return fn();
+		});
+	} catch (error) {
+		if (!started && error instanceof Error && error.message.includes(" is held; remove it")) throw new DgCliError("Another dg snipe run is active.", 2);
+		throw error;
+	}
+}

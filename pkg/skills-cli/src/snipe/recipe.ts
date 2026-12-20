@@ -31,7 +31,7 @@ const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, val
 const SNAPSHOT_REF = /^(f\d+)?e\d+$/;
 const SECRET_FIELD = /pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i;
 const BOT_CHECK = /captcha|turnstile|arkose|px-captcha|challenge-form|cf-chl|queue-it|verify.?human|not.?a.?robot/i;
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
+export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
 
 type Obj = Record<string, unknown>;
 

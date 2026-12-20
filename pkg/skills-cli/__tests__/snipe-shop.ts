@@ -1,0 +1,140 @@
+export const SHOP_ORIGIN = "http://127.0.0.1:4173";
+export const OTHER_ORIGIN = "https://other.example.test";
+
+export type ShopState = {
+	releaseAt: number;
+	signedIn: boolean;
+	cart: number;
+	orders: number;
+	total: string;
+	soldOut: boolean;
+	captchaOn: string | undefined;
+	rateLimited: boolean;
+	offSite: boolean;
+};
+
+export type ShopRequest = {
+	method: "GET" | "POST";
+	path: string;
+	form?: Record<string, string>;
+	now: number;
+};
+
+export type ShopResponse = { status: number; location?: string; html?: string };
+
+export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
+	return {
+		releaseAt: 0,
+		signedIn: true,
+		cart: 0,
+		orders: 0,
+		total: "$123.45",
+		soldOut: false,
+		captchaOn: undefined,
+		rateLimited: false,
+		offSite: false,
+		...overrides,
+	};
+}
+
+const page = (title: string, body: string): ShopResponse => ({
+	status: 200,
+	html: `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`,
+});
+const redirect = (location: string): ShopResponse => ({ status: 302, location });
+const form = (action: string, fields: string, button: string): string =>
+	`<form method="post" action="${action}">${fields}${button}</form>`;
+
+function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
+	if (state.offSite) return redirect(`${OTHER_ORIGIN}/item`);
+	if (state.captchaOn === "item") return redirect("/captcha");
+	if (state.rateLimited) return { ...page("Too many requests", "<p>Slow down.</p>"), status: 429 };
+	const account = state.signedIn
+		? '<a id="account-menu" href="/account">Account</a>'
+		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';
+	const live = request.now >= state.releaseAt;
+	const buyable = live && !state.soldOut;
+	const controls = buyable
+		? form(
+				"/add",
+				'<input id="quantity" name="quantity" type="number" value="1">',
+				'<button id="add-to-cart" type="submit">Add to cart</button>',
+			)
+		: `<p>${live ? "Sold out" : "Not released"}</p>`;
+	return page("Item A", `<h1>Item A</h1>${account}${controls}`);
+}
+
+function guarded(name: string, state: ShopState, render: () => ShopResponse): ShopResponse {
+	if (state.captchaOn === name) return redirect("/captcha");
+	if (!state.signedIn) return redirect("/sign-in");
+	return render();
+}
+
+/** One fake shop: the specs call it in process and scripts/snipe-fake-shop.ts serves the same function over HTTP. */
+export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse {
+	const { method, path } = request;
+	if (method === "GET") {
+		switch (path) {
+			case "/item":
+				return itemPage(request, state);
+			case "/cart":
+				return guarded("cart", state, () =>
+					page("Cart", form("/to-checkout", "", '<button id="checkout" type="submit">Checkout</button>')),
+				);
+			case "/sign-in":
+				return page(
+					"Sign in",
+					form(
+						"/sign-in",
+						'<input id="email" name="email" type="email"><input id="sign-in-field" name="sign-in-field" type="password">',
+						'<button id="sign-in" type="submit">Sign in</button>',
+					),
+				);
+			case "/checkout":
+				return guarded("checkout", state, () =>
+					page(
+						"Checkout",
+						form(
+							"/continue",
+							'<label><input id="terms" name="terms" type="checkbox"> Terms</label>',
+							'<button id="continue" type="submit">Continue</button>',
+						),
+					),
+				);
+			case "/review":
+				return guarded("review", state, () =>
+					page(
+						"Review",
+						`<p id="order-total">${state.total}</p>${form("/buy", "", '<button id="buy" type="submit">Buy</button>')}`,
+					),
+				);
+			case "/confirmation":
+				return page("Order placed", '<p id="confirmation">Order placed</p>');
+			case "/captcha":
+				return page("Are you human?", '<form id="challenge-form"><p>Verify you are human.</p></form>');
+			case "/embedded-check":
+				return page("Item A", '<div id="challenge-form"></div>');
+			case "/wait":
+				return page("Waiting room", "<p>You are in the waiting room.</p>");
+			default:
+				return { ...page("Not found", "<p>Not found.</p>"), status: 404 };
+		}
+	}
+	switch (path) {
+		case "/add":
+			state.cart += 1;
+			return redirect("/cart");
+		case "/to-checkout":
+			return redirect("/checkout");
+		case "/sign-in":
+			state.signedIn = true;
+			return redirect("/item");
+		case "/continue":
+			return redirect("/review");
+		case "/buy":
+			state.orders += 1;
+			return redirect("/confirmation");
+		default:
+			return { ...page("Not found", "<p>Not found.</p>"), status: 404 };
+	}
+}
