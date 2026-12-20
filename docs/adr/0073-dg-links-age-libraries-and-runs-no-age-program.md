@@ -129,7 +129,7 @@ flowchart TD
 ## References
 
 - [pkg/dg-daemon/src/dgdb/age.ts](../../pkg/dg-daemon/src/dgdb/age.ts)
-- [native/src/Dg.Daemon/DgDb/AgeRunner.cs](../../native/src/Dg.Daemon/DgDb/AgeRunner.cs)
+- `native/src/Dg.Daemon/DgDb/AgeRunner.cs` (slice 3 removes it)
 - `pkg/common/fixtures/dgdb/age.json` (slice 2 adds it)
 - `.agents/spec/035_native_age/plan.md`
 - `.agents/spec/033_single_dg_db/plan.md`
