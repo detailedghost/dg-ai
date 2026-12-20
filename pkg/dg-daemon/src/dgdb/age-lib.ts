@@ -2,12 +2,13 @@ import { describeError } from "@dg/common/errors";
 import { Decrypter, Encrypter, generateHybridIdentity, identityToRecipient } from "age-encryption";
 import { once } from "node:events";
 import { createReadStream, createWriteStream } from "node:fs";
-import { rm } from "node:fs/promises";
+import { open, rm } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { AGE_TEXT, AgeError, isPqIdentity, isPqRecipient, type AgeOps } from "./age";
 
 const NO_RECIPIENT = "no age recipient; run the install step first";
+const MAX_HEADER_BYTES = 1024 * 1024;
 const NO_MATCH = "no identity matched any of the file's recipients";
 
 const hasCode = (error: unknown): boolean => typeof error === "object" && error !== null && typeof (error as { code?: unknown }).code === "string";
@@ -54,6 +55,20 @@ const readSource = (path: string) => {
 	const input = createReadStream(path);
 	return { input, web: Readable.toWeb(input) as unknown as ReadableStream<Uint8Array> };
 };
+
+/** typage buffers a header line without a limit, so a damaged file must fail before it gets the stream. */
+async function requireBoundedHeader(path: string): Promise<void> {
+	const file = await open(path);
+	try {
+		const head = Buffer.alloc(Math.min((await file.stat()).size, MAX_HEADER_BYTES));
+		const { bytesRead } = await file.read(head, 0, head.length, 0);
+		const found = head.subarray(0, bytesRead);
+		const mac = found.indexOf("\n--- ");
+		if (mac < 0 || found.indexOf("\n", mac + 1) < 0) throw new AgeError(AGE_TEXT.invalid);
+	} finally {
+		await file.close();
+	}
+}
 
 async function writeNew(source: ReadableStream<Uint8Array>, outPath: string): Promise<void> {
 	const out = createWriteStream(outPath, { flags: "wx", mode: 0o600 });
@@ -114,6 +129,11 @@ export const encryptFile: AgeOps["encryptFile"] = async (inPath, outPath, recipi
 
 export const decryptFile: AgeOps["decryptFile"] = async (inPath, outPath, identity) => {
 	const decrypter = decrypterFor(identity);
+	try {
+		await requireBoundedHeader(inPath);
+	} catch (error) {
+		throw decryptFailure(error);
+	}
 	const { input, web } = readSource(inPath);
 	try {
 		await writeNew(await decrypter.decrypt(web), outPath);

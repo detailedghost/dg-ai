@@ -86,6 +86,18 @@ describe("scripts/dgdb-fixtures.ts", () => {
 			expect(result.stderr).toContain("age.json");
 		}, 60_000);
 
+		it("exits 1 when a test seed or the test key changes", () => {
+			const { testOnlySeeds, testOnlyKeyHex } = JSON.parse(readFileSync(join(FIXTURE_DIR, "age.json"), "utf8"));
+			for (const value of [testOnlySeeds.b, testOnlyKeyHex]) {
+				const dir = copyWith((text) => text.replace(`"${value}"`, `"${"44".repeat(32)}"`));
+
+				const result = run("--check", "--dir", dir);
+
+				expect(result.code).toBe(1);
+				expect(result.stderr).toContain("age.json");
+			}
+		}, 60_000);
+
 		it("exits 1 when age.json is empty or missing", () => {
 			const dir = copyWith(() => "");
 			const empty = run("--check", "--dir", dir);
@@ -127,7 +139,9 @@ describe("scripts/dgdb-fixtures.ts", () => {
 
 			expect(run("--renew-age", "--dir", dir).code).toBe(0);
 
-			expect(readFileSync(join(dir, "age.json"), "utf8")).not.toBe(before);
+			const renewed = readFileSync(join(dir, "age.json"), "utf8");
+			expect(renewed).not.toBe(before);
+			expect(JSON.parse(renewed).vectors[0].writer).toBe(`age-${real?.version}`);
 			expect(run("--check", "--dir", dir).code).toBe(0);
 		}, 120_000);
 	});

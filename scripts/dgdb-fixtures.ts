@@ -13,7 +13,7 @@ import { Encrypter, Stanza, type Recipient } from "age-encryption";
 import { base64nopad } from "@scure/base";
 import { AGE_TEXT, AGE_TIMEOUT_MS, ageOps, decryptBytes, spawnAge, type AgeResult, type AgeRunner } from "../pkg/dg-daemon/src/dgdb/age";
 import { bytesToHex, hexToBytes, pqIdentityLine, withBadChecksum } from "../pkg/dg-daemon/__tests__/dgdb/pq-line";
-import { findRealAge } from "../pkg/dg-daemon/__tests__/dgdb/real-age-bin";
+import { findRealAge, type RealAge } from "../pkg/dg-daemon/__tests__/dgdb/real-age-bin";
 import { DgDbForwardOnlyError, getMeta, openDgDb, putMeta } from "../pkg/dg-daemon/src/dgdb/db";
 import { ensureDek, readDek, rewrapDek } from "../pkg/dg-daemon/src/dgdb/dek";
 import { createIdentityStore, IDENTITY_ENV, IDENTITY_FILE, KEYCHAIN_MARK, readIdentityFile, type IdentityStore } from "../pkg/dg-daemon/src/dgdb/identity";
@@ -327,6 +327,8 @@ function ageVectorFailure(vector: AgeVector, fixture: AgeFixture): Promise<strin
 async function verifyAge(fixture: AgeFixture): Promise<void> {
 	const problems: string[] = [];
 	if (JSON.stringify(fixture.texts) !== JSON.stringify(AGE_TEXT)) problems.push("texts differ from AGE_TEXT");
+	if (JSON.stringify(fixture.testOnlySeeds) !== JSON.stringify(AGE_SEEDS)) problems.push("testOnlySeeds differ from AGE_SEEDS");
+	if (fixture.testOnlyKeyHex !== AGE_KEY_HEX) problems.push("testOnlyKeyHex differs from AGE_KEY_HEX");
 	if (fixture.vectorsSha256 !== vectorsDigest(fixture.vectors)) problems.push("vectors differ from vectorsSha256");
 	for (const vector of fixture.vectors) {
 		const failure = await ageVectorFailure(vector, fixture);
@@ -355,9 +357,7 @@ function lineStart(file: Uint8Array, line: number): number {
 	return index;
 }
 
-function realAgeFile(plain: Uint8Array, recipients: string[]): Uint8Array {
-	const real = findRealAge();
-	if (!real) throw new Error("--renew-age needs age 1.4.0 or later (set DG_AGE_DIR or PATH)");
+function realAgeFile(real: RealAge, plain: Uint8Array, recipients: string[]): Uint8Array {
 	const root = mkdtempSync(join(tmpdir(), "dgdb-age-renew-"));
 	try {
 		writeFileSync(join(root, "plain"), plain);
@@ -370,6 +370,9 @@ function realAgeFile(plain: Uint8Array, recipients: string[]): Uint8Array {
 }
 
 async function renewAge(): Promise<AgeFixture> {
+	const real = findRealAge();
+	if (!real) throw new Error("--renew-age needs age 1.4.0 or later (set DG_AGE_DIR or PATH)");
+	const realWriter = `age-${real.version}`;
 	const [a, b, c] = await Promise.all(Object.values(AGE_SEEDS).map((seed) => ageOps.recipientOf(pqIdentityLine(hexToBytes(seed)))));
 	const key = hexToBytes(AGE_KEY_HEX);
 	const made: AgeVector[] = [];
@@ -382,8 +385,8 @@ async function renewAge(): Promise<AgeFixture> {
 		return file;
 	};
 	const opens = { plain: key };
-	add("age-one", "age-1.4.0", realAgeFile(key, [a]), opens);
-	add("age-second", "age-1.4.0", realAgeFile(key, [b, a]), opens);
+	add("age-one", realWriter, realAgeFile(real, key, [a]), opens);
+	add("age-second", realWriter, realAgeFile(real, key, [b, a]), opens);
 	const one = add("typage-one", TYPAGE, await typageFile(key, [a]), opens);
 	const second = add("typage-second", TYPAGE, await typageFile(key, [b, a]), opens);
 	add("unknown-first", TYPAGE, await typageFile(key, [stanzaRecipient(["dg-test-unknown"], 10), a]), opens);

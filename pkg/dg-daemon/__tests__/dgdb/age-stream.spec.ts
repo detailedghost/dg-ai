@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { createWriteStream } from "node:fs";
+import { createWriteStream, truncateSync, writeFileSync } from "node:fs";
+import { AGE_TEXT } from "../../src/dgdb/age";
 import { join } from "node:path";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
 
@@ -41,6 +42,16 @@ console.log(JSON.stringify({
 }));
 `;
 
+const DAMAGED_CHILD = `
+const { ageOps } = await import(process.env.AGE_MODULE);
+const { existsSync } = await import("node:fs");
+const dir = process.env.AGE_DIR;
+const { identity } = await ageOps.generateIdentity();
+const before = process.resourceUsage().maxRSS;
+const message = await ageOps.decryptFile(dir + "/damaged", dir + "/opened", identity).then(() => "opened", (error) => error.message);
+console.log(JSON.stringify({ message, grownBytes: (process.resourceUsage().maxRSS - before) * 1024, left: existsSync(dir + "/opened") }));
+`;
+
 async function writePlain(path: string, mib: number): Promise<void> {
 	const chunk = Buffer.alloc(MIB, "age-stream-test-data");
 	const out = createWriteStream(path, { mode: 0o600 });
@@ -76,6 +87,24 @@ describe("file streaming", () => {
 		expect(on.same).toBe(true);
 		expect(Math.min(off.mibPerSecondEncrypt, off.mibPerSecondDecrypt)).toBeGreaterThan(0.5);
 	}, 120_000);
+
+	for (const [name, head] of [
+		["no line break", ""],
+		["an endless MAC line", "age-encryption.org/v1\n--- "],
+	] as const) {
+		it(`refuses a 256 MiB file with ${name} and does not read it into memory`, async () => {
+			const dir = makeTempDir("age-damaged-");
+			writeFileSync(join(dir, "damaged"), head);
+			truncateSync(join(dir, "damaged"), 256 * MIB);
+			const child = Bun.spawn([process.execPath, "-e", DAMAGED_CHILD], { env: { ...process.env, AGE_MODULE, AGE_DIR: dir }, stdout: "pipe", stderr: "pipe" });
+			const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+			if (code !== 0) throw new Error(`child exit ${code}: ${err}`);
+			const result = JSON.parse(out.trim());
+			expect(result.message).toBe(AGE_TEXT.invalid);
+			expect(result.left).toBe(false);
+			expect(result.grownBytes).toBeLessThan(64 * MIB);
+		}, 120_000);
+	}
 
 	it("keeps the peak RSS of a 32 MiB file with the JIT off under 16 MiB above a 4 MiB file", async () => {
 		const small = await measure(4, "off");
