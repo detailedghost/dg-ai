@@ -2117,6 +2117,27 @@
 			"description": "Inventory the secrets, config and tooling a repo needs to run"
 		},
 		{
+			"name": "snipe",
+			"description": "Save and run a shop recipe that buys one item in your real browser",
+			"commands": [
+				{
+					"name": "recipe",
+					"description": "Save and show per-shop recipes",
+					"commands": [
+						{
+							"name": "save",
+							"description": "Check a recipe file and store it for its shop",
+							"path": true
+						},
+						{
+							"name": "show",
+							"description": "Print the saved recipes, or one recipe with its proof"
+						}
+					]
+				}
+			]
+		},
+		{
 			"name": "format",
 			"description": "Format Markdown for the clipboard as Markdown, Teams rich text or Slack text",
 			"options": [

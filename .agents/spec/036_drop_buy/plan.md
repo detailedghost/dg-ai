@@ -4,7 +4,7 @@ feature_snake_case: drop_buy
 date: "2026-12-20"
 version: "1.0"
 status: in-progress
-current_slice: 2
+current_slice: 3
 pr_strategy: single
 slices:
   - id: 1
@@ -165,91 +165,91 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ### Slice 2 — recipe-store
 
 #### Engineering
-- [ ] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Reuse`, `## Open Decisions`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan
-- [ ] Write the Contracts tests of this slice first and see them fail
-- [ ] Add pkg/skills-cli/src/snipe/recipe.ts for pure logic: the `Recipe` type, `parseRecipe(value)`, `recipeHash(recipe)` and the limits
-- [ ] `parseRecipe` accepts exactly the keys of `### Recipe format`; an unknown key at any level fails with `recipe.<path> is not a recipe key`
-- [ ] `version` must be 1; another value fails with `recipe.version must be 1`
-- [ ] `shop` must match `^[a-z0-9][a-z0-9-]{0,39}$`
-- [ ] `origins` holds 1 to 4 values; each must pass `isSiteKey` from @dg/common; the scheme is `https`, or `http` only on `127.0.0.1` or `localhost`
-- [ ] A target is a CSS selector or a `getBy` locator of at most `PW_EXT_MAX_TARGET_BYTES` bytes
-- [ ] A target that is a snapshot ref (`^(f\d+)?e\d+$`) fails with `recipe.<path> is a snapshot ref. Use a CSS selector or a getBy locator.`
-- [ ] A page step has `name`, `verb` and the fields of its verb: `click` and `check` take `target`; `fill` takes `target` and `value`; `open` takes `url`
-- [ ] The url of an `open` step must have an origin that is in `origins`
-- [ ] A `signIn` step is a page step whose `fill` takes exactly one of `value` and `credential`
-- [ ] `credential` must pass `parsePwExtCredentialRef` from @dg/common; a `credential` in `pages` fails
-- [ ] `value` has at most 200 characters
-- [ ] Refuse a `fill` with `value` when its `name` or `target` matches `/pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i`, with `recipe.<path> looks like a secret field. A recipe holds no secret. Use credential in signIn, or let the browser session hold it.`
-- [ ] Refuse a `value` that holds 13 to 19 digits after spaces and dashes are removed
-- [ ] Refuse a `value` for which `looksLikeOpaqueId` from @dg/common is true
-- [ ] Refuse an acting target or step name (page steps, signIn steps and `review.buy`) that matches `/captcha|turnstile|arkose|px-captcha|challenge-form|cf-chl|queue-it|verify.?human|not.?a.?robot/i`, with `recipe.<path> acts on a bot check. dg snipe never answers one.`
-- [ ] The bot check rule does not apply to `stopIf`, `signedIn`, `review.total` and `review.confirmation`, because the runner only counts them
-- [ ] Limits: at most 12 pages, 40 page steps in total, 8 signIn steps and 4 stopIf entries; a page has at least one step
-- [ ] `review.total` has `target`, `currency` (1 to 5 characters) and `decimal` (`.` or `,`); `review.buy`, `review.confirmation` and `signedIn` are targets
-- [ ] `drop.reload` is a boolean; a missing `drop` reads as `{ reload: true }`
-- [ ] `recipeHash` is the SHA-256, as 64 hex characters, of the checked recipe written as JSON with sorted keys
-- [ ] Add pkg/skills-cli/src/snipe/store.ts for the recipe files and the state file
-- [ ] Recipe files: `<dataDir>/snipe/recipes/<shop>.json` from `resolveDgPaths()`; make the folder with `ensurePrivateDir`; write with `writeFileAtomic` and mode 0600 (see OPEN-2)
-- [ ] State file: `<stateDir>/snipe/state.json` with `{ version: 1, proofs: {}, orders: [] }`; each read-change-write runs inside `withFileLock`; write with `writeFileAtomic` and mode 0600
-- [ ] A state file with another `version` fails with `The snipe state file has version <n>. This dg reads version 1.`; a state file that is not JSON fails; neither is ever replaced
-- [ ] Build no path by hand outside `resolveDgPaths()`; dg-home-paths.spec.ts checks this
-- [ ] Add pkg/skills-cli/src/snipe/index.ts with `runSnipe(sub, args, options, deps)`; it prints JSON through one `write` seam; `SnipeDeps` holds `write`, `now`, `sleep`, `paths` and `env`
-- [ ] `dg snipe recipe save <file>`: read the file, check it, refuse a PHI origin, store it, and print `{ shop, hash, pages, steps, proven }`
-- [ ] `recipe save` refuses a recipe when `isPhiSite(origin, readDgToml(env).pw.phi_sites)` is true for an origin, with `<origin> is in pw.phi_sites. dg snipe does not run on a PHI site.`
-- [ ] `recipe save` of a shop that exists replaces its file; a proof holds a hash, so a changed recipe is not proven
-- [ ] `dg snipe recipe show`: print `{ recipes: [{ shop, origins, pages, steps, hash, proven, provenAt }] }` sorted by shop
-- [ ] `dg snipe recipe show <shop>`: print `{ recipe, hash, proven, provenAt }`; an unknown shop fails with `No recipe is saved for <shop>.`
-- [ ] `proven` is true only when `state.proofs[shop].hash` equals the hash of the stored recipe
-- [ ] No output of a recipe verb holds a file path or a home folder
-- [ ] Add pkg/skills-cli/src/commands/snipe.ts with `registerSnipe(program)`: the group `recipe` with `save <file>` and `show [shop]`; each action lazy-imports `../snipe`; keep to the static imports that lazy-commands.spec.ts allows
-- [ ] Call `registerSnipe` in pkg/skills-cli/src/register-all.ts right after `registerSniff`, and add `snipe` at the same place in `GOLDEN_COMMANDS` of lazy-commands.spec.ts
-- [ ] Regenerate pkg/skills-cli/src/completion/tree.json with `bun scripts/completion-trees.ts` and run its `--check`
-- [ ] Add pkg/skills-cli/src/snipe/doctor.ts with `snipeChecks = [...extensionChecks, allowRuleCheck("snipe")]`, and register the key `snipe` in pkg/skills-cli/src/doctor/registry.ts (see OPEN-10)
-- [ ] Refuse a page step or a signIn step whose `target` equals `review.buy`, with `recipe.<path> is the buy target. Only review.buy holds it.`
-- [ ] Add `snipe` to the command list of pkg/skills-test/__tests__/cli-smoke.spec.ts
-- [ ] Add pkg/skills-cli/__tests__/snipe-fixtures.ts: `validRecipe()` returns a recipe for `http://127.0.0.1:4173` with the pages `item`, `cart` and `checkout`; `tempHome()` gives a temp `DG_HOME`
-- [ ] When gitleaks flags the card-like test value, add an allowlist entry for pkg/skills-cli/__tests__/snipe-fixtures.ts only, as the clockout change did
+- [x] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Reuse`, `## Open Decisions`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan
+- [x] Write the Contracts tests of this slice first and see them fail
+- [x] Add pkg/skills-cli/src/snipe/recipe.ts for pure logic: the `Recipe` type, `parseRecipe(value)`, `recipeHash(recipe)` and the limits
+- [x] `parseRecipe` accepts exactly the keys of `### Recipe format`; an unknown key at any level fails with `recipe.<path> is not a recipe key`
+- [x] `version` must be 1; another value fails with `recipe.version must be 1`
+- [x] `shop` must match `^[a-z0-9][a-z0-9-]{0,39}$`
+- [x] `origins` holds 1 to 4 values; each must pass `isSiteKey` from @dg/common; the scheme is `https`, or `http` only on `127.0.0.1` or `localhost`
+- [x] A target is a CSS selector or a `getBy` locator of at most `PW_EXT_MAX_TARGET_BYTES` bytes
+- [x] A target that is a snapshot ref (`^(f\d+)?e\d+$`) fails with `recipe.<path> is a snapshot ref. Use a CSS selector or a getBy locator.`
+- [x] A page step has `name`, `verb` and the fields of its verb: `click` and `check` take `target`; `fill` takes `target` and `value`; `open` takes `url`
+- [x] The url of an `open` step must have an origin that is in `origins`
+- [x] A `signIn` step is a page step whose `fill` takes exactly one of `value` and `credential`
+- [x] `credential` must pass `parsePwExtCredentialRef` from @dg/common; a `credential` in `pages` fails
+- [x] `value` has at most 200 characters
+- [x] Refuse a `fill` with `value` when its `name` or `target` matches `/pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i`, with `recipe.<path> looks like a secret field. A recipe holds no secret. Use credential in signIn, or let the browser session hold it.`
+- [x] Refuse a `value` that holds 13 to 19 digits after spaces and dashes are removed
+- [x] Refuse a `value` for which `looksLikeOpaqueId` from @dg/common is true
+- [x] Refuse an acting target or step name (page steps, signIn steps and `review.buy`) that matches `/captcha|turnstile|arkose|px-captcha|challenge-form|cf-chl|queue-it|verify.?human|not.?a.?robot/i`, with `recipe.<path> acts on a bot check. dg snipe never answers one.`
+- [x] The bot check rule does not apply to `stopIf`, `signedIn`, `review.total` and `review.confirmation`, because the runner only counts them
+- [x] Limits: at most 12 pages, 40 page steps in total, 8 signIn steps and 4 stopIf entries; a page has at least one step
+- [x] `review.total` has `target`, `currency` (1 to 5 characters) and `decimal` (`.` or `,`); `review.buy`, `review.confirmation` and `signedIn` are targets
+- [x] `drop.reload` is a boolean; a missing `drop` reads as `{ reload: true }`
+- [x] `recipeHash` is the SHA-256, as 64 hex characters, of the checked recipe written as JSON with sorted keys
+- [x] Add pkg/skills-cli/src/snipe/store.ts for the recipe files and the state file
+- [x] Recipe files: `<dataDir>/snipe/recipes/<shop>.json` from `resolveDgPaths()`; make the folder with `ensurePrivateDir`; write with `writeFileAtomic` and mode 0600 (see OPEN-2)
+- [x] State file: `<stateDir>/snipe/state.json` with `{ version: 1, proofs: {}, orders: [] }`; each read-change-write runs inside `withFileLock`; write with `writeFileAtomic` and mode 0600
+- [x] A state file with another `version` fails with `The snipe state file has version <n>. This dg reads version 1.`; a state file that is not JSON fails; neither is ever replaced
+- [x] Build no path by hand outside `resolveDgPaths()`; dg-home-paths.spec.ts checks this
+- [x] Add pkg/skills-cli/src/snipe/index.ts with `runSnipe(sub, args, options, deps)`; it prints JSON through one `write` seam; `SnipeDeps` holds `write`, `now`, `sleep`, `paths` and `env`
+- [x] `dg snipe recipe save <file>`: read the file, check it, refuse a PHI origin, store it, and print `{ shop, hash, pages, steps, proven }`
+- [x] `recipe save` refuses a recipe when `isPhiSite(origin, readDgToml(env).pw.phi_sites)` is true for an origin, with `<origin> is in pw.phi_sites. dg snipe does not run on a PHI site.`
+- [x] `recipe save` of a shop that exists replaces its file; a proof holds a hash, so a changed recipe is not proven
+- [x] `dg snipe recipe show`: print `{ recipes: [{ shop, origins, pages, steps, hash, proven, provenAt }] }` sorted by shop
+- [x] `dg snipe recipe show <shop>`: print `{ recipe, hash, proven, provenAt }`; an unknown shop fails with `No recipe is saved for <shop>.`
+- [x] `proven` is true only when `state.proofs[shop].hash` equals the hash of the stored recipe
+- [x] No output of a recipe verb holds a file path or a home folder
+- [x] Add pkg/skills-cli/src/commands/snipe.ts with `registerSnipe(program)`: the group `recipe` with `save <file>` and `show [shop]`; each action lazy-imports `../snipe`; keep to the static imports that lazy-commands.spec.ts allows
+- [x] Call `registerSnipe` in pkg/skills-cli/src/register-all.ts right after `registerSniff`, and add `snipe` at the same place in `GOLDEN_COMMANDS` of lazy-commands.spec.ts
+- [x] Regenerate pkg/skills-cli/src/completion/tree.json with `bun scripts/completion-trees.ts` and run its `--check`
+- [x] Add pkg/skills-cli/src/snipe/doctor.ts with `snipeChecks = [...extensionChecks, allowRuleCheck("snipe")]`, and register the key `snipe` in pkg/skills-cli/src/doctor/registry.ts (see OPEN-10)
+- [x] Refuse a page step or a signIn step whose `target` equals `review.buy`, with `recipe.<path> is the buy target. Only review.buy holds it.`
+- [x] Add `snipe` to the command list of pkg/skills-test/__tests__/cli-smoke.spec.ts
+- [x] Add pkg/skills-cli/__tests__/snipe-fixtures.ts: `validRecipe()` returns a recipe for `http://127.0.0.1:4173` with the pages `item`, `cart` and `checkout`; `tempHome()` gives a temp `DG_HOME`
+- [x] When gitleaks flags the card-like test value, add an allowlist entry for pkg/skills-cli/__tests__/snipe-fixtures.ts only, as the clockout change did
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Contract: `parseRecipe(validRecipe())` returns the recipe, and `recipeHash` gives 64 hex characters that stay the same when the key order of the input changes
-- [ ] Contract: `recipe save` prints exactly the keys `shop`, `hash`, `pages`, `steps` and `proven`; the stored file has mode 0600 in a folder with mode 0700
-- [ ] Contract: `recipe show` prints `{ recipes }` with the keys `shop`, `origins`, `pages`, `steps`, `hash`, `proven` and `provenAt` for each recipe; `recipe show <shop>` prints `{ recipe, hash, proven, provenAt }`
-- [ ] Contract: each check error names the failing path as `recipe.<path>`, exits 1 and writes no file
-- [ ] An unknown key fails at the top level, in a page, in a step and in `review`
-- [ ] `version` 2 fails
-- [ ] Shop `Shop_A` fails; shop `shop-a` passes
-- [ ] No origin and 5 origins each fail; `http://shop.example.test` fails; `http://127.0.0.1:4173` and `https://shop.example.test` pass
-- [ ] The targets `e12` and `f1e3` fail with the snapshot ref message; `#buy` and a `getByRole` locator pass
-- [ ] An `open` step with a url on another origin fails
-- [ ] A `fill` with both `value` and `credential` fails; a `fill` with neither fails
-- [ ] A `credential` in `pages` fails; one in `signIn` passes; a name that `parsePwExtCredentialRef` refuses fails
-- [ ] A `fill` named `Password` with a `value` fails with the secret message; so do the targets `#card-number` and `input[name=cvv]`
-- [ ] The value `4111 1111 1111 1111` fails; the values `2` and `Large` pass
-- [ ] A value for which `looksLikeOpaqueId` is true fails
-- [ ] A click step with the target `iframe[src*=recaptcha]` fails with the bot check message; the same target in `stopIf` passes
-- [ ] A `review.buy` target that holds `captcha` fails
-- [ ] 13 pages fail; 41 page steps fail; 9 signIn steps fail; 5 stopIf entries fail; a page with no step fails
-- [ ] The decimal `;` fails; a currency of 6 characters fails
-- [ ] A recipe with no `drop` reads as `drop.reload` true
-- [ ] `recipe save` with an origin that is in `pw.phi_sites` fails with the PHI message and writes no file
-- [ ] `recipe save` of a changed recipe gives a new hash, and `recipe show <shop>` prints `proven: false` while the state file holds a proof for the old hash
-- [ ] A state file with `version: 2` fails with the version message, and the bytes of the file do not change
-- [ ] `recipe show` with no recipe prints `{ recipes: [] }`; `recipe show` of an unknown shop fails with its message
-- [ ] No output and no error of a recipe verb holds the temp home path
-- [ ] `GOLDEN_COMMANDS` holds `snipe`, and `bun scripts/completion-trees.ts --check` passes
-- [ ] doctor-coverage.spec.ts passes with no change to that file: `snipe` has doctor checks and an `allow-rule` check, and the proposed rule is `Bash(dg snipe:*)`
-- [ ] A page step whose target equals `review.buy` fails with the buy target message
-- [ ] The static imports of commands/snipe.ts are only those that lazy-commands.spec.ts allows
-- [ ] No spec reads or writes outside its temp home
-- [ ] Fixtures, test names and test data follow `## Privacy Rules`
+- [x] Contract: `parseRecipe(validRecipe())` returns the recipe, and `recipeHash` gives 64 hex characters that stay the same when the key order of the input changes
+- [x] Contract: `recipe save` prints exactly the keys `shop`, `hash`, `pages`, `steps` and `proven`; the stored file has mode 0600 in a folder with mode 0700
+- [x] Contract: `recipe show` prints `{ recipes }` with the keys `shop`, `origins`, `pages`, `steps`, `hash`, `proven` and `provenAt` for each recipe; `recipe show <shop>` prints `{ recipe, hash, proven, provenAt }`
+- [x] Contract: each check error names the failing path as `recipe.<path>`, exits 1 and writes no file
+- [x] An unknown key fails at the top level, in a page, in a step and in `review`
+- [x] `version` 2 fails
+- [x] Shop `Shop_A` fails; shop `shop-a` passes
+- [x] No origin and 5 origins each fail; `http://shop.example.test` fails; `http://127.0.0.1:4173` and `https://shop.example.test` pass
+- [x] The targets `e12` and `f1e3` fail with the snapshot ref message; `#buy` and a `getByRole` locator pass
+- [x] An `open` step with a url on another origin fails
+- [x] A `fill` with both `value` and `credential` fails; a `fill` with neither fails
+- [x] A `credential` in `pages` fails; one in `signIn` passes; a name that `parsePwExtCredentialRef` refuses fails
+- [x] A `fill` named `Password` with a `value` fails with the secret message; so do the targets `#card-number` and `input[name=cvv]`
+- [x] The value `4111 1111 1111 1111` fails; the values `2` and `Large` pass
+- [x] A value for which `looksLikeOpaqueId` is true fails
+- [x] A click step with the target `iframe[src*=recaptcha]` fails with the bot check message; the same target in `stopIf` passes
+- [x] A `review.buy` target that holds `captcha` fails
+- [x] 13 pages fail; 41 page steps fail; 9 signIn steps fail; 5 stopIf entries fail; a page with no step fails
+- [x] The decimal `;` fails; a currency of 6 characters fails
+- [x] A recipe with no `drop` reads as `drop.reload` true
+- [x] `recipe save` with an origin that is in `pw.phi_sites` fails with the PHI message and writes no file
+- [x] `recipe save` of a changed recipe gives a new hash, and `recipe show <shop>` prints `proven: false` while the state file holds a proof for the old hash
+- [x] A state file with `version: 2` fails with the version message, and the bytes of the file do not change
+- [x] `recipe show` with no recipe prints `{ recipes: [] }`; `recipe show` of an unknown shop fails with its message
+- [x] No output and no error of a recipe verb holds the temp home path
+- [x] `GOLDEN_COMMANDS` holds `snipe`, and `bun scripts/completion-trees.ts --check` passes
+- [x] doctor-coverage.spec.ts passes with no change to that file: `snipe` has doctor checks and an `allow-rule` check, and the proposed rule is `Bash(dg snipe:*)`
+- [x] A page step whose target equals `review.buy` fails with the buy target message
+- [x] The static imports of commands/snipe.ts are only those that lazy-commands.spec.ts allows
+- [x] No spec reads or writes outside its temp home
+- [x] Fixtures, test names and test data follow `## Privacy Rules`
 
 #### Acceptance Criteria
-- [ ] Given a recipe file that passes every rule, when `dg snipe recipe save <file>` runs, then the recipe is stored and `dg snipe recipe show` lists the shop with `proven: false`
-- [ ] Given a recipe with a password value, a card number or an unknown key, when `recipe save` runs, then it exits 1, names the path and stores nothing
-- [ ] Given a recipe step that acts on a bot check, when `recipe save` runs, then it is refused
-- [ ] Given a shop in `pw.phi_sites`, when `recipe save` runs, then it is refused
-- [ ] `bun test` passes in pkg/skills-cli and pkg/skills-test, `bun run lint` is clean, and `bun scripts/completion-trees.ts --check` passes
+- [x] Given a recipe file that passes every rule, when `dg snipe recipe save <file>` runs, then the recipe is stored and `dg snipe recipe show` lists the shop with `proven: false`
+- [x] Given a recipe with a password value, a card number or an unknown key, when `recipe save` runs, then it exits 1, names the path and stores nothing
+- [x] Given a recipe step that acts on a bot check, when `recipe save` runs, then it is refused
+- [x] Given a shop in `pw.phi_sites`, when `recipe save` runs, then it is refused
+- [x] `bun test` passes in pkg/skills-cli and pkg/skills-test, `bun run lint` is clean, and `bun scripts/completion-trees.ts --check` passes
 
 ### Slice 3 — dry-run
 
@@ -690,6 +690,7 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ## Slice Summaries
 
 ## Agent Notes
+- (2026-12-20, slice 2) `drop: {}` is refused (`drop.reload` must be a boolean). The `steps` count in `recipe save` and `recipe show` counts page steps only. A skill that names `dg snipe` must name `snipe` in its doctor line (slice 7). The secret check keeps `looksLikeOpaqueId` for `value` fills, as the plan says: a value of 5 or more digits, such as a postal code, is refused, so such a field must come from the browser session or a credential. Card-like test values live in `pkg/skills-cli/__tests__/snipe-fixtures.ts`; if gitleaks flags one, add a fingerprint to `.gitleaksignore`.
 
 ## Issues Remediation
 
