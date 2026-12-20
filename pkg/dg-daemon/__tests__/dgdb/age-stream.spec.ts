@@ -106,6 +106,12 @@ describe("file streaming", () => {
 		}, 120_000);
 	}
 
+	it("opens the input file once, so the checked bytes are the bytes that it decrypts", async () => {
+		const source = await Bun.file(join(import.meta.dir, "..", "..", "src", "dgdb", "age-lib.ts")).text();
+		const body = source.slice(source.indexOf("export const decryptFile"));
+		expect(body.match(/inPath/g)).toHaveLength(2);
+	});
+
 	it("keeps the peak RSS of a 32 MiB file with the JIT off under 16 MiB above a 4 MiB file", async () => {
 		const small = await measure(4, "off");
 		const large = await measure(32, "off");

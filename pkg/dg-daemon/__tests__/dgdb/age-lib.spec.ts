@@ -79,6 +79,22 @@ describe("ageOps recipient checks", () => {
 		expect(existsSync(join(dir, "sealed"))).toBe(false);
 	});
 
+	it("restores a file with 512 recipients and refuses to write one with 513", async () => {
+		const dir = makeTempDir("age-lib-");
+		writeFileSync(join(dir, "plain"), pattern(8));
+		const first = await pair();
+		const last = await pair();
+		const most = [...Array.from({ length: 511 }, () => first.recipient), last.recipient];
+		await ageOps.encryptFile(join(dir, "plain"), join(dir, "sealed"), most);
+		await ageOps.decryptFile(join(dir, "sealed"), join(dir, "opened"), first.identity);
+		expect(sha(readFileSync(join(dir, "opened")))).toBe(sha(pattern(8)));
+
+		const tooMany = "age encrypt failed: more than 512 recipients";
+		expect(await messageOf(ageOps.encryptFile(join(dir, "plain"), join(dir, "refused"), [...most, last.recipient]))).toBe(tooMany);
+		expect(await messageOf(ageOps.wrap(pattern(8), [...most, last.recipient]))).toBe(tooMany);
+		expect(existsSync(join(dir, "refused"))).toBe(false);
+	}, 60_000);
+
 	it("refuses a legacy x25519 identity", async () => {
 		const legacy = "AGE-SECRET-KEY-1" + "Q".repeat(58);
 		expect(await messageOf(ageOps.unwrap(new Uint8Array(), legacy))).toBe(AGE_TEXT.badIdentity);
