@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGE_TEXT, ageOps, isPqIdentity, isPqRecipient } from "../../dg-daemon/src/dgdb/age";
-import { checkLiveHome, checkNoIdentityText, checkNoKeychainFiles, checkStartOutput, encodePqIdentity, LIVE_PASSES } from "../../../scripts/native-daemon-smoke";
+import { checkLiveHome, checkNoIdentityText, redactIdentities, checkNoKeychainFiles, checkStartOutput, encodePqIdentity, LIVE_PASSES } from "../../../scripts/native-daemon-smoke";
 
 const GOOD_HOME = { credLiveType: "integer", credLive: 1, dekWrappedType: "blob", userVersion: 1001 };
 const SEED = Uint8Array.from({ length: 32 }, (_, index) => index * 7 + 3);
@@ -69,6 +69,21 @@ describe("checkStartOutput", () => {
 
 	test("matches only a line that begins with the text", () => {
 		expect(checkStartOutput("see: dg daemon: cannot open the dg.db data key\n", 3, "native")).toBeNull();
+	});
+});
+
+describe("redactIdentities", () => {
+	test("hides each identity in a failure line, also inside a joined report and in lower case", () => {
+		const identity = encodePqIdentity(new Uint8Array(32).fill(7));
+		const report = `dg daemon serve exit 1, output: starting | ${identity} | cannot open | ${identity.toLowerCase()}`;
+		const redacted = redactIdentities(report);
+		expect(redacted).not.toContain(identity);
+		expect(redacted.toLowerCase()).not.toContain(identity.toLowerCase());
+		expect(redacted).toContain("dg daemon serve exit 1, output: starting | AGE-SECRET-KEY-[redacted] | cannot open");
+	});
+
+	test("leaves a line with no identity as it is", () => {
+		expect(redactIdentities("GET /healthz answered 503, expected 200")).toBe("GET /healthz answered 503, expected 200");
 	});
 });
 

@@ -69,6 +69,9 @@ export function checkStartOutput(output: string, pass: number, runtime: Runtime)
 export const checkNoIdentityText = (output: string): string | null =>
 	output.split("\n").some((text) => text.startsWith("AGE-SECRET-KEY-")) ? "the output holds a line that starts with AGE-SECRET-KEY-" : null;
 
+/** Hides every age identity in a diagnostic line, so a failed start never prints one to a CI log. */
+export const redactIdentities = (text: string): string => text.replace(/AGE-SECRET-KEY-[0-9A-Z-]+/gi, "AGE-SECRET-KEY-[redacted]");
+
 export function checkNoKeychainFiles(found: string[]): string | null {
 	const names = found.map((path) => basename(path)).filter((name) => KEYCHAIN_FILES.includes(name));
 	return names.length === 0 ? null : `the home holds ${names.join(" and ")}, so a key reached the OS keychain path`;
@@ -401,7 +404,7 @@ async function main(): Promise<number> {
 			rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 		} catch {}
 	}
-	for (const failure of failures) console.error(`::error::${failure}`);
+	for (const failure of failures) console.error(`::error::${redactIdentities(failure)}`);
 	if (failures.length === 0 && values.live) console.log(`the live home opened with native, Bun and native again from the pair layout`);
 	else if (failures.length === 0) console.log(`the ${runtime} daemon (${IMAGES[runtime]}) served version ${values.version} from the pair layout`);
 	return failures.length === 0 ? 0 : 1;
