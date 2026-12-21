@@ -1,0 +1,111 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using Dg.Core.Daemon;
+using Dg.Core.Output;
+using Dg.Daemon.Commands;
+using Dg.Daemon.Store;
+using Dg.Daemon.Tests.Commands;
+using Dg.Daemon.Track;
+
+namespace Dg.Daemon.Tests.Track;
+
+public sealed class DaemonTrackSchedulerTests
+{
+    [Fact]
+    public async Task Add_WritesADisabledFeedJobAndRemoveDeletesIt()
+    {
+        using var rig = new LifecycleRig();
+        Directory.CreateDirectory(rig.Paths.DaemonDir);
+        await File.WriteAllTextAsync(
+            rig.Paths.DaemonConfigPath,
+            """{"jobsVersion":2,"jobs":{}}""",
+            TestContext.Current.CancellationToken
+        );
+        var cwd = rig.Paths.StateDir;
+        Directory.CreateDirectory(cwd);
+        var scheduler = new DaemonTrackScheduler(() => Host(rig));
+        var spec = new TrackJobSpec(
+            "track-t1",
+            "5m",
+            "sentinel",
+            cwd,
+            [Environment.ProcessPath!, "track", "check", "t1", "--items", "--state", cwd]
+        );
+
+        var added = await scheduler.AddAsync(spec, TestContext.Current.CancellationToken);
+
+        Assert.True(added.Ok, added.Detail);
+        using var document = JsonDocument.Parse(
+            await File.ReadAllTextAsync(
+                rig.Paths.DaemonConfigPath,
+                TestContext.Current.CancellationToken
+            )
+        );
+        var job = document.RootElement.GetProperty("jobs").GetProperty("track-t1");
+        Assert.True(job.GetProperty("feed").GetBoolean());
+        Assert.Equal("sentinel", job.GetProperty("notify").GetString());
+        Assert.Equal("5m", job.GetProperty("every").GetString());
+        Assert.False(job.TryGetProperty("enabled", out _));
+        Assert.Equal(cwd, job.GetProperty("cwd").GetString());
+
+        var removed = await scheduler.RemoveAsync(
+            "track-t1",
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(removed.Ok, removed.Detail);
+        using var after = JsonDocument.Parse(
+            await File.ReadAllTextAsync(
+                rig.Paths.DaemonConfigPath,
+                TestContext.Current.CancellationToken
+            )
+        );
+        Assert.False(after.RootElement.GetProperty("jobs").TryGetProperty("track-t1", out _));
+    }
+
+    [Fact]
+    public async Task Add_UnmigratedConfig_DoesNotStartADaemon()
+    {
+        using var rig = new LifecycleRig();
+        Directory.CreateDirectory(rig.Paths.DaemonDir);
+        var scheduler = new DaemonTrackScheduler(() => Host(rig));
+        var spec = new TrackJobSpec(
+            "track-t1",
+            "5m",
+            "sentinel",
+            rig.Paths.StateDir,
+            [Environment.ProcessPath!, "track", "check", "t1"]
+        );
+
+        var added = await scheduler.AddAsync(spec, TestContext.Current.CancellationToken);
+
+        Assert.False(added.Ok);
+        Assert.Contains("not migrated", added.Detail, StringComparison.Ordinal);
+        Assert.False(File.Exists(rig.Paths.PidPath));
+    }
+
+    private static JobHost Host(LifecycleRig rig) =>
+        new()
+        {
+            Lifecycle = rig.Host,
+            Loopback = new LoopbackHttp(),
+            OpenStore = () => new EmptyStore(),
+            StoreAvailable = () => true,
+            IsTerminal = () => false,
+            ReadLine = (_, _) => ValueTask.FromResult<string?>(null),
+            OnInterrupt = _ => new MemoryStream(),
+            Delay = (_, _) => Task.CompletedTask,
+            Zone = TimeZoneInfo.Utc,
+        };
+
+    private sealed class EmptyStore : IJobStore
+    {
+        public StoredJob? JobByLabel(string label) => null;
+
+        public ImmutableArray<StoredJob> UnmovedJobs() => [];
+
+        public bool DeleteJob(string id) => false;
+
+        public void Dispose() { }
+    }
+}
