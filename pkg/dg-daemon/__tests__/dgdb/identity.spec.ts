@@ -112,6 +112,18 @@ describe("identity store with DG_KEY_SOURCE=file", () => {
 		expect(kc.count("lookup")).toBe(1);
 	});
 
+	it("writes a new identity to the file and not the keychain when the mark is stale", async () => {
+		const stateDir = stateOf();
+		ensureMarked(stateDir);
+		const kc = fakeKeychain(undefined, { storeUpdates: true });
+		const store = createIdentityStore({ stateDir }, { env: fileEnv, keychain: kc.backend });
+		expect(await store.read()).toBeUndefined();
+		expect(await store.write(ID)).toBe("file");
+		expect(kc.count("store")).toBe(0);
+		expect(statSync(join(stateDir, IDENTITY_FILE)).mode & 0o777).toBe(0o600);
+		expect(await store.read()).toEqual({ identity: ID, source: "file" });
+	});
+
 	it("still reads an existing identity.dpapi on Windows, and writes a new identity to the file", async () => {
 		const stateDir = stateOf();
 		mkdirSync(stateDir, { recursive: true });

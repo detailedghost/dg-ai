@@ -98,7 +98,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 	const dpapi = join(paths.stateDir, IDENTITY_DPAPI);
 	let built: { backend: KeychainBackend | undefined } | undefined;
 	const keychainBackend = (forRead: boolean): KeychainBackend | undefined => {
-		if (env.DG_KEY_SOURCE === "file" && !existsSync(mark) && !(forRead && platform === "win32" && existsSync(dpapi))) return undefined;
+		if (env.DG_KEY_SOURCE === "file" && (!forRead || (!existsSync(mark) && !(platform === "win32" && existsSync(dpapi))))) return undefined;
 		built ??= { backend: seams.keychain === undefined ? defaultKeychain(paths, platform) : (seams.keychain ?? undefined) };
 		return built.backend;
 	};
