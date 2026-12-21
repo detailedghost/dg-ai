@@ -492,7 +492,7 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 - [ ] After the 25th reload send no more `reload`; go on with `count <target>` every 250 ms until the window ends
 - [ ] Add `random: () => number` to the deps of `runRecipe`, with `Math.random` as the default; run.ts calls `Math.random` in no other place
 - [ ] The jitter only spreads the load on the shop; it changes no stop rule, and no code or text uses it to pass or hide from a bot check (see HL-1)
-- [ ] After each `reload`, send `current`; run the title part of the challenge check and the origin check; a match stops with `challenge` or `off-site`
+- [ ] After each `reload`, send `current`; run the full challenge check and the origin check; a match stops with `challenge` or `off-site`
 - [ ] The watch ends with reason `not-released` 120 s after the time
 - [ ] With `drop.reload` false the watch sends no `reload`
 - [ ] `firedAt` in the result is the time of the first watch request
@@ -590,6 +590,8 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 - [ ] With `--allow-repeat` the second run goes on and makes its own single buy click
 - [ ] A confirmation target that is already on the page before the click stops with `already-ordered` and no buy `click`
 - [ ] A captcha on the review page stops with `challenge` and no buy `click`
+- [ ] A captcha after the buy click ends `unknown` with reason `challenge-after-buy`, one alert, and exactly 1 buy `click`
+- [ ] A `/checkpoint` path, a `[data-sitekey]` element and a `.cf-turnstile` element each stop with `challenge` on the cart page, with no later act request
 - [ ] A `stopIf` match on the review page stops with `blocked` and no buy `click`
 - [ ] An unreadable total ends `at-review` with `total-unreadable` and no buy `click`
 - [ ] A disabled buy button stops with `buy-not-ready`; the entry is `not-sent`; one `click` request was sent; a later buy run is not refused by the order check
@@ -835,8 +837,10 @@ A refusal before any request (a bad flag, a bad recipe, a missing `--ext`, a rec
 The check has two parts. It only finds the reason text. Each page that the recipe does not expect stops the run with or without it, as `stuck` or `off-site`.
 
 - Title part: `current`, then test the title with `/captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i`.
-- Selector part: one `count` of the selector list `iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], #challenge-form, [id^="px-captcha"]`. One or more matches is a challenge.
-- The check runs in the prepare phase, after a target wait that timed out, on the review page before the total is read, and (title part only) after each reload.
+- Selector part: one `count` of the selector list `iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile`. One or more matches is a challenge.
+- Path part (human, 2026-12-20: "check for CAPTCHAs as well to be extra safe"): the `current` URL path matches `/\/(checkpoint|challenge|captcha)(\/|$)/i`.
+- The check runs in full (title, path and selector parts) in the prepare phase, after every page change of the page loop (each `open`, each acting `click` that changes the URL, and each reload), after a target wait that timed out, on the review page before the total is read, and after the buy click while the run waits for the confirmation.
+- A challenge after the buy click ends `unknown` with reason `challenge-after-buy`, sends the alert at once, and never clicks buy again; the human finishes in the open tab.
 - After a match the run sends no act request. It stops with the reason `challenge` and alerts the human.
 
 ### PHI probe
