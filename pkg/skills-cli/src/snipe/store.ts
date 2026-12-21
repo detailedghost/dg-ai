@@ -85,12 +85,14 @@ export const orderKey = (shop: string, item: URL): string => `${shop}|${item.ori
 export const standingOrder = (state: SnipeState, key: string): OrderRecord | undefined =>
 	state.orders.findLast((order) => order.key === key && order.state !== "not-sent");
 
-/** Adds the record, or replaces the record of the same run and item, and keeps the last 200. */
-export function saveOrder(paths: DgPaths, record: OrderRecord): Promise<void> {
+/** Adds the records in one write, or replaces the record of the same run and item, and keeps the last 200. */
+export function saveOrder(paths: DgPaths, ...records: OrderRecord[]): Promise<void> {
 	return updateState(paths, (state) => {
-		const index = state.orders.findIndex((order) => order.run === record.run && order.key === record.key);
-		if (index >= 0) state.orders[index] = record;
-		else state.orders.push(record);
+		for (const record of records) {
+			const index = state.orders.findIndex((order) => order.run === record.run && order.key === record.key);
+			if (index >= 0) state.orders[index] = record;
+			else state.orders.push(record);
+		}
 		state.orders = state.orders.slice(-MAX_ORDERS);
 	});
 }

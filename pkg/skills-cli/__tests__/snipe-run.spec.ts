@@ -256,9 +256,9 @@ describe("--find on an immediate run", () => {
 		expect(requestsOf("click")).toHaveLength(0);
 	});
 
-	test("a buy selector with :has() on the same page as a click step stops with buy-target", async () => {
+	test.each(["a:has(b), #terms", "a:HAS(b), #terms"])("the buy selector %s on the same page as a click step stops with buy-target", async (buy) => {
 		recipeWith((recipe) => {
-			recipe.review.buy = "a:has(b), #terms";
+			recipe.review.buy = buy;
 		});
 		const { result: printed } = await run();
 

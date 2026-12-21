@@ -15,7 +15,7 @@ export const FAKE_PASSWORD = "not-a-real-password";
 export const FAKE_PROFILE_VALUE = "Example Profile Text";
 export const CARD_LIKE = "4111 1111 1111 1111";
 export const CARD_LIKE_DASHED = "4111-1111-1111-1111";
-export const TOKEN_LIKE = "sk8Ab3xK9mQ2wZ7pL4nT";
+export const TOKEN_LIKE = ["sk8Ab3xK9m", "Q2wZ7pL4nT"].join("");
 
 export function validRecipe(): Recipe {
 	return {

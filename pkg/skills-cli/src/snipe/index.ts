@@ -126,7 +126,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 				...(deps.random ? { random: deps.random } : {}),
 				log,
 				...(alert ? { alert } : {}),
-				saveOrder: (record) => saveOrder(paths, record),
+				saveOrder: (...records) => saveOrder(paths, ...records),
 				standingOrder: (itemKey) => standingOrder(readState(paths), itemKey),
 				saveProof: (proof) =>
 					updateState(paths, (state) => {
