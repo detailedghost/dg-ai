@@ -19,7 +19,7 @@ import {
 	tempHome,
 	validRecipe,
 } from "./snipe-fixtures";
-import { type ShopState, newShopState } from "./snipe-shop";
+import { OTHER_ORIGIN, type ShopState, newShopState } from "./snipe-shop";
 
 const ITEM = `${FAKE_ORIGIN}/item`;
 const LIST = `${FAKE_ORIGIN}/new`;
@@ -248,13 +248,13 @@ describe("reloads", () => {
 });
 
 describe("release", () => {
-	test("an item released 1.2 s after the time is added to the cart 1.2 s to 1.5 s after the time", async () => {
+	test("an item released 1.2 s after the time is added to the cart 1.2 s to 1.7 s after the time", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) + 1200, selfUpdating: true });
 		const { result } = await run();
 
 		const click = requestsOf("click").find((entry) => (entry.request as { target?: string }).target === "#add-to-cart");
 		expect(click?.at).toBeGreaterThanOrEqual(TEN_MINUTES + 1200);
-		expect(click?.at).toBeLessThanOrEqual(TEN_MINUTES + 1500);
+		expect(click?.at).toBeLessThanOrEqual(TEN_MINUTES + 1700);
 		expect(result.status).toBe("at-review");
 	});
 
@@ -491,5 +491,87 @@ describe("--find", () => {
 		const missing = await run({ item: LIST, find: "Item A", stopAtReview: undefined, dryRun: true, at: undefined });
 		expect(missing.result.steps.find((step: { page: string }) => step.page === "find")).toMatchObject({ result: "missing" });
 		expect(requestsOf("click")).toHaveLength(0);
+	});
+});
+
+describe("the checks before the watched step and the watch window", () => {
+	const credentialStep = { name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" } as const;
+
+	test("a stopIf prompt on the item page stops with blocked before the watched step is sent", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 500, promptOn: "item" });
+		recipeWith(addToCartFirst);
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "blocked", step: "Security code prompt" });
+		expect(requestsOf("click")).toHaveLength(0);
+		expect(fake.state.cart).toBe(0);
+	});
+
+	test("a first page that starts with open sends the open before the time and counts it", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		recipeWith((recipe) => {
+			recipe.pages[0] = {
+				name: "item",
+				steps: [
+					{ name: "Open item", verb: "open", url: ITEM },
+					{ name: "Add to cart", verb: "click", target: "#add-to-cart" },
+				],
+			};
+		});
+		const { result } = await run();
+
+		expect(result.status).toBe("at-review");
+		expect(result.steps.slice(0, 2).map((step: { result: string }) => step.result)).toEqual(["done", "done"]);
+		const opens = requestsOf("open").filter((entry) => (entry.request as { url?: string }).url === ITEM);
+		expect(opens).toHaveLength(3);
+		expect(opens.at(-1)?.at).toBeLessThan(TEN_MINUTES);
+		expect(fake.state.cart).toBe(1);
+	});
+
+	test("grants every origin of the recipe before the time and returns to the item page", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) - 60_000 });
+		recipeWith((recipe) => {
+			recipe.pages[0]?.steps.unshift(credentialStep);
+			recipe.origins = [FAKE_ORIGIN, OTHER_ORIGIN];
+		});
+		const { result } = await run();
+
+		expect(result.status).toBe("at-review");
+		const grants = requestsOf("unmask").filter((entry) => (entry.request as { minutes?: number }).minutes === 5);
+		expect(grants).toHaveLength(2);
+		for (const grant of grants) expect(grant.at).toBeLessThan(TEN_MINUTES);
+		const opens = requestsOf("open").filter((entry) => entry.at < TEN_MINUTES);
+		expect((opens.at(-1)?.request as { url?: string }).url).toBe(ITEM);
+		expect(requestsOf("unmask").at(-1)?.request).toMatchObject({ off: true });
+	});
+
+	test("an item that shows at the end of the watch window and is checked past it stops with not-released", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 119_700, selfUpdating: true });
+		recipeWith((recipe) => {
+			addToCartFirst(recipe);
+			recipe.drop = { reload: false };
+			recipe.stopIf = ["a", "b", "c", "d"].map((name) => ({ name: `Prompt ${name}`, target: `#no-prompt-${name}` }));
+		});
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
+	test("an unexpected error ends the unmask, sends the final alert and is thrown", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 10 * 60_000 });
+		recipeWith((recipe) => {
+			recipe.pages[0]?.steps.unshift(credentialStep);
+		});
+		await expect(
+			run({}, () => {
+				throw new Error("boom");
+			}),
+		).rejects.toThrow("boom");
+
+		expect(requestsOf("unmask").at(-1)?.request).toMatchObject({ off: true });
+		expect(phoneCalls).toHaveLength(2);
+		expect(phoneCalls.at(-1)?.input).toContain("stopped");
+		expect(notices).toHaveLength(2);
 	});
 });

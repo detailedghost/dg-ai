@@ -65,6 +65,8 @@ const redirect = (location: string): ShopResponse => ({ status: 302, location })
 const form = (action: string, fields: string, button: string): string =>
 	`<form method="post" action="${action}">${fields}${button}</form>`;
 
+const PROMPT = '<div id="security-code">Enter the security code</div>';
+
 function listPage(request: ShopRequest, state: ShopState): ShopResponse {
 	const account = state.signedIn
 		? '<a id="account-menu" href="/account">Account</a>'
@@ -92,10 +94,8 @@ function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
 				'<button id="add-to-cart" type="submit">Add to cart</button>',
 			)
 		: `<p>${live ? "Sold out" : "Not released"}</p>`;
-	return page("Item A", `<h1>Item A</h1>${account}${controls}`);
+	return page("Item A", `<h1>Item A</h1>${account}${controls}${state.promptOn === "item" ? PROMPT : ""}`);
 }
-
-const PROMPT = '<div id="security-code">Enter the security code</div>';
 
 function guarded(name: string, state: ShopState, render: () => ShopResponse): ShopResponse {
 	if (state.captchaOn === name) return redirect("/captcha");

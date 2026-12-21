@@ -226,6 +226,38 @@ describe("dg snipe run --stop-at-review", () => {
 	});
 });
 
+describe("--find on an immediate run", () => {
+	const LIST = `${FAKE_ORIGIN}/new`;
+
+	test("clicks the link once before the item steps and reaches the review page", async () => {
+		const { result: printed } = await run({ item: LIST, find: "Item A" });
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		const targets = requestsOf("click").map((entry) => entry.target);
+		expect(targets[0]).toBe("getByRole('link', { name: 'Item A' }).first()");
+		expect(targets.filter((target) => String(target).includes("getByRole"))).toHaveLength(1);
+		expect(targets).toContain("#add-to-cart");
+		expect(printed.steps.find((step: { page: string }) => step.page === "find")).toMatchObject({ name: "Item A", result: "done" });
+	});
+
+	test("a link that never shows stops with stuck after 15 s and sends no click", async () => {
+		arm({ releaseAt: Date.parse("2027-01-15T12:00:00Z") + 3_600_000 });
+		const startedAt = clock.elapsed();
+		const { result: printed } = await run({ item: LIST, find: "Item A" });
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "stuck" });
+		expect(clock.elapsed() - startedAt).toBeGreaterThanOrEqual(15_000);
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
+	test("a link to another origin stops with origin-changed", async () => {
+		arm({ listOffSite: true });
+		const { result: printed } = await run({ item: LIST, find: "Item A" });
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "origin-changed" });
+	});
+});
+
 describe("review checks", () => {
 	test("an unreadable total ends at-review with total-unreadable and no proof", async () => {
 		arm({ total: "Total" });
