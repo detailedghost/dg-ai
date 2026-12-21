@@ -234,6 +234,7 @@ export const INSTALLED_SKILL_FILES = [
 	"thrash/references/stacked.md",
 	"thrash/references/verdict.md",
 	"ticket/SKILL.md",
+	"track/SKILL.md",
 	"update/SKILL.md",
 	"verify/SKILL.md",
 	"verify/assets/board.css",
