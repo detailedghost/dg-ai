@@ -306,8 +306,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		await guard();
 	};
 
-	const tryFind = async (target: string): Promise<boolean> => {
+	const tryFind = async (target: string, until?: number): Promise<boolean> => {
 		const before = read(parseCurrent, await send("current", []));
+		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 		const reply = await deps.driver.send("click", [`${target}.first()`]);
 		if (reply.class === "ok") {
 			const deadline = deps.now().getTime() + TARGET_WAIT_MS;
@@ -518,7 +519,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				await preAct();
 				if (deps.now().getTime() >= end) throw new Stop("not-released");
 				if (options.find !== undefined) {
-					if (await tryFind(target)) return 0;
+					if (await tryFind(target, end)) return 0;
 				} else if (watched) {
 					const slot = steps[watchedIndex];
 					if (await act(first.name, watched, slot, false, true)) return watchedIndex + 1;

@@ -497,6 +497,14 @@ describe("--find", () => {
 		expect(missing.result.steps.find((step: { page: string }) => step.page === "find")).toMatchObject({ result: "missing" });
 		expect(requestsOf("click")).toHaveLength(0);
 	});
+
+	test("a --find link that shows at the end of the watch window is not clicked after the window ends", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 119_700, selfUpdating: true });
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
 });
 
 describe("the checks before the watched step and the watch window", () => {
