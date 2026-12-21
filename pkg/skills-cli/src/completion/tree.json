@@ -2161,6 +2161,13 @@
 						},
 						{
 							"flags": [
+								"--find"
+							],
+							"description": "treat --item as a list page and click the link with this name when it shows",
+							"value": "any"
+						},
+						{
+							"flags": [
 								"--max-total"
 							],
 							"description": "highest order total, such as 250 or 249.99",

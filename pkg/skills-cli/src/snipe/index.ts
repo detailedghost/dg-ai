@@ -22,9 +22,12 @@ export type SnipeDeps = {
 	ext?: Partial<ExtDeps>;
 	phone?: (command: string[], input: string, timeoutMs: number) => Promise<number>;
 	notice?: (notice: DesktopNotice) => Promise<NoticeResult>;
+	random?: () => number;
 };
 
 const AT_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/;
+const MAX_AHEAD_MS = 23 * 60 * 60 * 1000;
+const FIND_FORMAT = /^[A-Za-z0-9 .'-]{2,80}$/;
 const AMOUNT_FORMAT = /^\d+(\.\d{1,2})?$/;
 const EXIT = { "dry-run-passed": 0, "dry-run-failed": 3, "at-review": 0, stopped: 3 } as const;
 
@@ -69,6 +72,7 @@ function startTime(text: unknown, now: Date): Date | undefined {
 	const at = typeof text === "string" && AT_FORMAT.test(text) ? new Date(text) : undefined;
 	if (!at || Number.isNaN(at.getTime())) throw new DgCliError("--at needs a time with an offset, such as 2027-01-15T18:00:00-05:00.");
 	if (at.getTime() <= now.getTime()) throw new DgCliError("--at is in the past.");
+	if (at.getTime() - now.getTime() > MAX_AHEAD_MS) throw new DgCliError("--at is more than 23 hours away. Start the run later.");
 	return at;
 }
 
@@ -80,6 +84,8 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	const at = options.at === undefined ? undefined : startTime(options.at, now());
 	if (options.maxTotal !== undefined && !(typeof options.maxTotal === "string" && AMOUNT_FORMAT.test(options.maxTotal)))
 		throw new DgCliError("--max-total needs a plain amount such as 250 or 249.99.");
+	if (options.find !== undefined && !(typeof options.find === "string" && FIND_FORMAT.test(options.find)))
+		throw new DgCliError("--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.");
 	const recipe = readRecipe(paths, shop ?? "");
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
 	const item = itemUrl(options.item, recipe);
@@ -87,10 +93,10 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	refusePhiOrigins(recipe, phiSites);
 	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
 	if (mode === "buy" && options.maxTotal !== undefined) throw new DgCliError("Buying is not built yet. Use --stop-at-review.");
-	if (mode !== "dry-run" && at) throw new DgCliError("Timed runs are not built yet. Start the run with no --at.");
 
 	const [{ createDriver, sleepFor }, { runRecipe }, alerts] = await Promise.all([import("./driver"), import("./run"), mode === "dry-run" ? undefined : import("./alert")]);
 	const alertTo = alerts?.parseAlertTo(readDgToml(env).plugins.snipe?.settings.alert_to);
+	if (at && alerts && alertTo === undefined) throw new DgCliError("Set plugins.snipe.settings.alert_to before a timed run.");
 	const log = deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
 	const sleep = deps.sleep ?? sleepFor;
 	const driver = createDriver({
@@ -103,11 +109,12 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	return withRunLock(paths, async () => {
 		const result = await runRecipe(
 			recipe,
-			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, ...(at ? { at } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
+			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.find === "string" ? { find: options.find } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
 			{
 				driver,
 				now,
 				sleep,
+				...(deps.random ? { random: deps.random } : {}),
 				log,
 				...(alert ? { alert } : {}),
 				saveProof: (proof) =>

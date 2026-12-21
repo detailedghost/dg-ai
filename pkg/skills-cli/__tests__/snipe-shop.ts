@@ -16,6 +16,11 @@ export type ShopState = {
 	promptOn: string | undefined;
 	payment: boolean;
 	qty: number;
+	disabledUntil: number;
+	rateLimitAt: number;
+	offSiteAt: number;
+	listOffSite: boolean;
+	selfUpdating: boolean;
 };
 
 export type ShopRequest = {
@@ -43,6 +48,11 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		promptOn: undefined,
 		payment: true,
 		qty: 1,
+		disabledUntil: 0,
+		rateLimitAt: 0,
+		offSiteAt: 0,
+		listOffSite: false,
+		selfUpdating: false,
 		...overrides,
 	};
 }
@@ -55,16 +65,27 @@ const redirect = (location: string): ShopResponse => ({ status: 302, location })
 const form = (action: string, fields: string, button: string): string =>
 	`<form method="post" action="${action}">${fields}${button}</form>`;
 
+function listPage(request: ShopRequest, state: ShopState): ShopResponse {
+	const account = state.signedIn
+		? '<a id="account-menu" href="/account">Account</a>'
+		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';
+	const link = request.now >= state.releaseAt ? `<a href="${state.listOffSite ? `${OTHER_ORIGIN}/item` : "/item"}">Item A</a>` : "";
+	return page("New arrivals", `<h1>New arrivals</h1>${account}${link}`);
+}
+
 function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
-	if (state.offSite) return redirect(`${OTHER_ORIGIN}/item`);
+	if (state.offSite || (state.offSiteAt > 0 && request.now >= state.offSiteAt)) return redirect(`${OTHER_ORIGIN}/item`);
 	if (state.captchaOn === "item") return redirect("/captcha");
-	if (state.rateLimited) return { ...page("Too many requests", "<p>Slow down.</p>"), status: 429 };
+	if (state.rateLimited || (state.rateLimitAt > 0 && request.now >= state.rateLimitAt)) return { ...page("Too many requests", "<p>Slow down.</p>"), status: 429 };
 	const account = state.signedIn
 		? '<a id="account-menu" href="/account">Account</a>'
 		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';
 	const live = request.now >= state.releaseAt;
 	const buyable = live && !state.soldOut;
-	const controls = buyable
+	const locked = live && request.now < state.disabledUntil;
+	const controls = locked
+		? '<button id="add-to-cart" type="button" disabled>Add to cart</button>'
+		: buyable
 		? form(
 				"/add",
 				'<input id="quantity" name="quantity" type="number" value="1">',
@@ -98,6 +119,8 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 		switch (path) {
 			case "/item":
 				return itemPage(request, state);
+			case "/new":
+				return listPage(request, state);
 			case "/cart":
 				return guarded("cart", state, () =>
 					page("Cart", form("/to-checkout", "", '<button id="checkout" type="submit">Checkout</button>')),

@@ -1,11 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { AlertResult } from "./alert";
+import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
 import { type Recipe, type Step, recipeHash } from "./recipe";
 import type { Proof } from "./store";
 import { formatAmount, parseTotal } from "./total";
 
-export const LEAD_SECONDS = 120;
+export const LEAD_MS = 120_000;
+export const WATCH_POLL_MS = 250;
+export const RELOAD_GAP_MS = 5_000;
+export const RELOAD_JITTER_MS = 1_000;
+export const MAX_RELOADS = 25;
+export const WATCH_WINDOW_MS = 120_000;
 
 const POLL_MS = 100;
 const TARGET_WAIT_MS = 15_000;
@@ -18,11 +24,12 @@ const CHALLENGE_SELECTORS =
 	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile';
 
 export type RunMode = "dry-run" | "stop-at-review" | "buy";
-export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; maxTotal?: string };
+export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string };
 export type RunDeps = {
 	driver: Driver;
 	now: () => Date;
 	sleep: Sleep;
+	random?: () => number;
 	log: (line: string) => void;
 	alert?: (text: string) => Promise<AlertResult>;
 	saveProof?: (proof: Proof) => Promise<void>;
@@ -111,6 +118,8 @@ const originOf = (url: string): string => {
 	}
 };
 
+const linkTarget = (name: string): string => `getByRole('link', { name: '${name.replaceAll("'", "\\'")}' })`;
+
 const pathOf = (url: string): string => {
 	try {
 		return new URL(url).pathname;
@@ -137,11 +146,16 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 	for (const entry of recipe.review.ready ?? []) reviewStep(entry.name);
 	if (recipe.review.quantity) reviewStep("quantity");
+	const findStep: StepResult | undefined = options.find === undefined ? undefined : { page: "find", name: options.find, verb: "click", result: "not-reached" };
+	if (findStep) steps.push(findStep);
 
 	const first = recipe.pages[0] as Recipe["pages"][number];
 	const lastCredentialPage = recipe.pages.findLastIndex((page) => page.steps.some(isCredential));
 	let where: Where = { page: null, step: null };
 	let total: string | null = null;
+	let firedAt: Date | null = null;
+	const random = deps.random ?? Math.random;
+	const firedAtText = (): string | null => (firedAt as Date | null)?.toISOString() ?? null;
 	const granted = new Set<string>();
 
 	const send = async (verb: DriverVerb, args: string[]): Promise<DriverReply> => {
@@ -228,7 +242,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		throw new Stop("unmask-not-ended");
 	};
 
-	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean): Promise<void> => {
+	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, once = false): Promise<boolean> => {
 		where = { page, step: step.name };
 		const [verb, args, extra] = sendArgs(step);
 		if (isCredential(step)) await ensureGrant();
@@ -236,6 +250,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		for (;;) {
 			const reply = await deps.driver.send(verb, args, undefined, extra);
 			if (reply.class === "ok") break;
+			if (once && WAITS.has(reply.class)) return false;
 			if (slot) slot.result = "failed";
 			if (!WAITS.has(reply.class)) throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
 			if (deps.now().getTime() >= deadline) return stuck();
@@ -244,6 +259,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (slot) slot.result = "done";
 		if (lastCredential && granted.size > 0) await endUnmask();
 		if (ACTS_ON_PAGE.has(step.verb)) await guard();
+		return true;
 	};
 
 	const signIn = async (): Promise<void> => {
@@ -259,6 +275,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const prepare = async (): Promise<void> => {
+		deps.log("snipe: preparing");
 		await openItem();
 		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
 		for (const origin of others) await send("open", [`${origin}/`]);
@@ -275,13 +292,17 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if ((await count(recipe.signedIn)).matches !== 1) throw new Stop("sign-in-needed");
 	};
 
-	const pages = async (): Promise<void> => {
+	const grantForPages = async (): Promise<void> => {
+		if (lastCredentialPage >= 0) await ensureGrant();
+	};
+
+	const pages = async (skipFirst = 0): Promise<void> => {
 		for (const [pageIndex, page] of recipe.pages.entries()) {
 			deps.log(`snipe: page ${page.name}`);
 			const lastInPage = page.steps.findLastIndex(isCredential);
 			const run = (index: number) =>
 				act(page.name, page.steps[index] as Step, steps[(offsets[pageIndex] as number) + index], pageIndex === lastCredentialPage && index === lastInPage);
-			let from = 0;
+			let from = pageIndex === 0 ? skipFirst : 0;
 			while (page.steps[from]?.verb === "open") await run(from++);
 			const lead = page.steps[from];
 			where = { page: page.name, step: lead?.name ?? null };
@@ -341,6 +362,14 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		deps.log("snipe: checking the sign-in and the steps of the first page");
 		where = { page: first.name, step: "signedIn" };
 		const signedIn = await probe(recipe.signedIn);
+		if (findStep && options.find !== undefined) {
+			where = { page: "find", step: options.find };
+			findStep.result = (await count(linkTarget(options.find))).matches >= 1 ? "found" : "missing";
+			where = { page: first.name, step: "signedIn" };
+			if (signedIn !== "found") return { status: "dry-run-failed", reason: "sign-in-needed" };
+			where = { page: null, step: null };
+			return { status: "dry-run-passed", reason: null };
+		}
 		for (const [index, step] of first.steps.entries()) {
 			if (!hasTarget(step)) continue;
 			where = { page: first.name, step: step.name };
@@ -357,7 +386,75 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		return { status: "dry-run-passed", reason: null };
 	};
 
+	const watch = async (at: Date): Promise<number> => {
+		const watchedIndex = options.find === undefined ? first.steps.findIndex(hasTarget) : -1;
+		const watched = watchedIndex >= 0 ? (first.steps[watchedIndex] as Exclude<Step, { verb: "open" }>) : undefined;
+		if (options.find === undefined && !watched) {
+			firedAt = deps.now();
+			return 0;
+		}
+		const name = options.find ?? (watched as Step).name;
+		const target = options.find === undefined ? (watched as Exclude<Step, { verb: "open" }>).target : linkTarget(options.find);
+		const lastInFirst = first.steps.findLastIndex(isCredential);
+		const end = at.getTime() + WATCH_WINDOW_MS;
+		let reloads = 0;
+		let nextReload = at.getTime();
+		deps.log("snipe: watching");
+		where = { page: first.name, step: name };
+		for (;;) {
+			const started = deps.now().getTime();
+			if (started >= end) throw new Stop("not-released");
+			firedAt ??= new Date(started);
+			if (recipe.drop.reload && reloads < MAX_RELOADS && started >= nextReload) {
+				await send("reload", []);
+				reloads += 1;
+				if (reloads < MAX_RELOADS) nextReload = started + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
+				await guard();
+			}
+			const { matches } = await count(target);
+			if (options.find !== undefined && matches >= 1) {
+				const reply = await deps.driver.send("click", [`${target}.first()`]);
+				if (reply.class === "ok") {
+					const here = read(parseCurrent, await send("current", []));
+					if (originOf(here.url) !== originOf(options.item)) throw new Stop("origin-changed");
+					await guard();
+					if (findStep) findStep.result = "done";
+					return 0;
+				}
+				if (!WAITS.has(reply.class)) throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
+			} else if (watched && matches === 1) {
+				const slot = steps[watchedIndex];
+				if (await act(first.name, watched, slot, lastCredentialPage === 0 && watchedIndex === lastInFirst, true)) return watchedIndex + 1;
+			}
+			const rest = started + WATCH_POLL_MS - deps.now().getTime();
+			if (rest > 0) await deps.sleep(rest);
+		}
+	};
+
+	const timed = async (at: Date): Promise<Outcome> => {
+		const clockDeps = { now: deps.now, sleep: deps.sleep };
+		await prepare();
+		const second = at.getTime() - deps.now().getTime() > LEAD_MS;
+		if (!second) await grantForPages();
+		const armed = (await deps.alert?.(`snipe ${recipe.shop}: armed for ${options.atText ?? at.toISOString()}`)) ?? { alert: "off", notice: "off" };
+		if (armed.alert !== "sent") throw new Stop("alert-failed");
+		deps.log("snipe: armed");
+		if (second) {
+			deps.log(`snipe: waiting until ${new Date(at.getTime() - LEAD_MS).toISOString()}`);
+			await sleepUntil(new Date(at.getTime() - LEAD_MS), clockDeps);
+			await prepare();
+			await grantForPages();
+		}
+		deps.log(`snipe: waiting until ${at.toISOString()}`);
+		await sleepUntil(at, clockDeps);
+		if (deps.now().getTime() - at.getTime() > WATCH_WINDOW_MS) throw new Stop("not-released");
+		const skip = await watch(at);
+		await pages(skip);
+		return review();
+	};
+
 	const live = async (): Promise<Outcome> => {
+		if (options.at) return timed(options.at);
 		await prepare();
 		await pages();
 		return review();
@@ -402,9 +499,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		maxTotal: options.maxTotal ?? null,
 		at: options.at?.toISOString() ?? null,
 		startsIn,
-		leadOk: startsIn === null ? null : startsIn >= LEAD_SECONDS,
+		leadOk: startsIn === null ? null : startsIn >= LEAD_MS / 1000,
 		startedAt: startedAt.toISOString(),
-		firedAt: null,
+		firedAt: firedAtText(),
 		endedAt: deps.now().toISOString(),
 		alert: sent?.alert ?? null,
 		notice: sent?.notice ?? null,

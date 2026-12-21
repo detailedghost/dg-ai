@@ -40,6 +40,22 @@ describe("scripts/snipe-fake-shop.ts", () => {
 		expect(await (await get("/item")).text()).not.toContain("add-to-cart");
 	});
 
+	test("the list page shows the item link only from the release time", async () => {
+		state.releaseAt = Date.now() + 60_000;
+		expect(await (await get("/new")).text()).not.toContain('href="/item"');
+
+		state.releaseAt = 0;
+		expect(await (await get("/new")).text()).toContain('href="/item"');
+	});
+
+	test("an item before disabledUntil shows a disabled add-to-cart button", async () => {
+		state.disabledUntil = Date.now() + 60_000;
+		const html = await (await get("/item")).text();
+
+		expect(html).toContain("add-to-cart");
+		expect(html).toContain("disabled");
+	});
+
 	test("the recipe it prints passes the recipe check for the origin of the port", () => {
 		expect(parseRecipe(recipeFor(4999)).origins).toEqual(["http://127.0.0.1:4999"]);
 	});

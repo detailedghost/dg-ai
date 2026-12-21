@@ -44,6 +44,7 @@ if (import.meta.main) {
 			port: { type: "string", default: String(DEFAULT_PORT) },
 			recipe: { type: "boolean" },
 			"release-in": { type: "string" },
+			list: { type: "boolean" },
 			"no-payment": { type: "boolean" },
 			qty: { type: "string" },
 		},
@@ -58,7 +59,9 @@ if (import.meta.main) {
 		if (!Number.isFinite(seconds) || seconds < 0) throw new Error("--release-in needs a number of seconds, 0 or more.");
 		const qty = values.qty === undefined ? 1 : Number(values.qty);
 		if (!Number.isInteger(qty) || qty < 1) throw new Error("--qty needs a whole number, 1 or more.");
-		const server = serveShop(port, newShopState({ releaseAt: Date.now() + seconds * 1000, payment: values["no-payment"] !== true, qty }));
+		const release = Date.now() + seconds * 1000;
+		const timing = values.list ? { releaseAt: release } : { releaseAt: 0, disabledUntil: release };
+		const server = serveShop(port, newShopState({ ...timing, payment: values["no-payment"] !== true, qty }));
 		process.stderr.write(`fake shop on http://${HOST}:${server.port}\n`);
 	}
 }

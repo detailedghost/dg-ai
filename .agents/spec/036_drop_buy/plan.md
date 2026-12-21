@@ -4,7 +4,7 @@ feature_snake_case: drop_buy
 date: "2026-12-20"
 version: "1.0"
 status: in-progress
-current_slice: 5
+current_slice: 6
 pr_strategy: single
 slices:
   - id: 1
@@ -378,7 +378,7 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 - [x] Probe the buy target with `count <review.buy>`; never click it in this slice
 - [x] Checkout fills from the credential store (human, 2026-12-20: "Profile, not card"): a page step `fill` may take `credential` when its step name is one of `name`, `address`, `address2`, `city`, `region`, `postal`, `country`, `phone` or `email`; the run sends `unmask` before the first credential fill of the run and `unmask --off` after the last one, as for `signIn`; a `credential` on any other page step still fails with the slice 2 message
 - [x] A card number, expiry or CVV never comes from the store: a `fill` with `credential` whose name or target matches the card part of the secret pattern (`card|cvv|cvc|security.?code|expir`) fails with `recipe.<path> fills a card field. dg snipe never fills a card; keep the card saved in the shop.`
-- [ ] A timed run sends the `unmask` of a recipe with credential steps in the second prepare phase, 120 s before the time, with `--minutes 5`, so the human answers the browser question before the drop and not at it; a denied or unanswered `unmask` stops with `sign-in-needed` before the time and alerts the human
+- [x] A timed run sends the `unmask` of a recipe with credential steps in the second prepare phase, 120 s before the time, with `--minutes 5`, so the human answers the browser question before the drop and not at it; a denied or unanswered `unmask` stops with `sign-in-needed` before the time and alerts the human
 - [x] Contracts: a profile credential fill sends `fill <target> --credential <name>` and no value; a card credential fill fails at `recipe save`; no argv, stdout, stderr, alert or state file holds a stored profile value
 - [x] Recipe key `review.ready` (human, 2026-12-20: "make sure we fully login and the payment info and everything passes"): 1 to 6 named check targets that each must count 1 or more on the review page, for example the saved payment method ("ending in"), the name and shipping address, and the shipping method; the recipe holds a target only, never the name or the address text; a target fails the recipe secret and bot-check rules as other targets do
 - [x] Recipe key `review.quantity`: a check target that counts exactly 1 when the cart holds one unit of one item; 0 or 2 or more ends `at-review` with reason `quantity-not-one`
@@ -471,72 +471,72 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ### Slice 5 — timed-drop
 
 #### Engineering
-- [ ] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Limits From The Code`, `## Open Decisions`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan, and the final code of slice 4
-- [ ] Write the Contracts tests of this slice first and see them fail
-- [ ] `--at` now makes a run that is not a dry run wait; without `--at` a run acts at once, as in slice 4
-- [ ] Refuse `--at` more than 23 hours after now with `--at is more than 23 hours away. Start the run later.` (see L6)
-- [ ] A timed run that is not a dry run needs an alert target: with no `alert_to`, exit 1 with `Set plugins.snipe.settings.alert_to before a timed run.` and make no request (see OPEN-3)
-- [ ] Phase order of a timed run: prepare now; send the armed alert; wait until 120 s before the time; prepare again when the first prepare ended more than 120 s before the time; wait until the time; watch; then the page loop of slice 4
-- [ ] `--find <name>` (human, 2026-12-20, answer "Both"): `--item` may be a list page of the same origin (new arrivals, a collection or a search page). The watch reloads that page on the same schedule and jitter until `count getByRole('link', { name: '<name>' })` is 1 or more, clicks the first match, checks that the new page is on the same origin, and then runs the item steps. Without `--find`, `--item` is the item page, as before
-- [ ] `--find` must match `^[A-Za-z0-9 .'-]{2,80}$`, else `--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.`; an apostrophe is escaped in the target string, so no name can leave the quotes
-- [ ] With `--find`, the prepare phase opens the list page and checks the sign-in there; a dry run with `--find` counts the link target one time and reports `found` or `not-found`, and sends no click
-- [ ] Contracts: the fake shop gets `--list` (a list page whose item link shows at the release time); a timed run with `--find` reloads the list, clicks the link one time and reaches the review page; a name that never shows ends `not-released` after the last reload, with no click; a link to another origin stops with `origin-changed`
-- [ ] Armed alert text: `snipe <shop>: armed for <the --at text>`, sent with one `sendAlert` call on both channels; when the phone result `alert` is not `sent`, stop with reason `alert-failed` before the wait; the `notice` result never stops a run
-- [ ] Add pkg/skills-cli/src/snipe/clock.ts with `sleepUntil(instant, deps)`: sleep in chunks of at most 1000 ms while more than 2 s remain, then in chunks of 5 ms; read `deps.now()` after each chunk; return at the first read that is at or after the instant
-- [ ] Send no request between the end of a prepare phase and the time
-- [ ] The second prepare phase does not depend on the tab of the first one: after a wait of more than 60 minutes the extension has closed the tab group, and `open <item>` then makes a new tab (see L13)
-- [ ] When the wait ends more than 120 s after the time, for example after the computer slept, stop with reason `not-released` and send no watch request
-- [ ] Watch, on the first step of `pages[0]` that has a target: at the time, send `reload` when `drop.reload` is true, with no jitter; then send `count <target>` every 250 ms; on 1 match send the step under the send-once rule
-- [ ] In the watch the classes `not-found`, `disabled` and `ambiguous` return to the loop until the window ends
-- [ ] While the target is not ready and `drop.reload` is true, send `reload` again when the gap since the last reload has passed; draw the gap one time after each reload as `RELOAD_GAP_MS + (2 * deps.random() - 1) * RELOAD_JITTER_MS`, which is 4 s to 6 s; send at most 25 reloads in a run
-- [ ] After the 25th reload send no more `reload`; go on with `count <target>` every 250 ms until the window ends
-- [ ] Add `random: () => number` to the deps of `runRecipe`, with `Math.random` as the default; run.ts calls `Math.random` in no other place
-- [ ] The jitter only spreads the load on the shop; it changes no stop rule, and no code or text uses it to pass or hide from a bot check (see HL-1)
-- [ ] After each `reload`, send `current`; run the full challenge check and the origin check; a match stops with `challenge` or `off-site`
-- [ ] The watch ends with reason `not-released` 120 s after the time
-- [ ] With `drop.reload` false the watch sends no `reload`
-- [ ] `firedAt` in the result is the time of the first watch request
-- [ ] Keep the values in one place in run.ts: `LEAD_MS = 120_000`, `WATCH_POLL_MS = 250`, `RELOAD_GAP_MS = 5_000`, `RELOAD_JITTER_MS = 1_000`, `MAX_RELOADS = 25` and `WATCH_WINDOW_MS = 120_000` (see OPEN-7)
-- [ ] Progress lines on stderr: `snipe: armed`, `snipe: waiting until <time>`, `snipe: preparing`, `snipe: watching` and `snipe: page <name>`
-- [ ] A dry run with `--at` still never waits and sends no alert and no notice
-- [ ] Add `--release-in` handling to the fake shop state so the item page shows a disabled button, then the live button at `releaseAt`
+- [x] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Limits From The Code`, `## Open Decisions`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan, and the final code of slice 4
+- [x] Write the Contracts tests of this slice first and see them fail
+- [x] `--at` now makes a run that is not a dry run wait; without `--at` a run acts at once, as in slice 4
+- [x] Refuse `--at` more than 23 hours after now with `--at is more than 23 hours away. Start the run later.` (see L6)
+- [x] A timed run that is not a dry run needs an alert target: with no `alert_to`, exit 1 with `Set plugins.snipe.settings.alert_to before a timed run.` and make no request (see OPEN-3)
+- [x] Phase order of a timed run: prepare now; send the armed alert; wait until 120 s before the time; prepare again when the first prepare ended more than 120 s before the time; wait until the time; watch; then the page loop of slice 4
+- [x] `--find <name>` (human, 2026-12-20, answer "Both"): `--item` may be a list page of the same origin (new arrivals, a collection or a search page). The watch reloads that page on the same schedule and jitter until `count getByRole('link', { name: '<name>' })` is 1 or more, clicks the first match, checks that the new page is on the same origin, and then runs the item steps. Without `--find`, `--item` is the item page, as before
+- [x] `--find` must match `^[A-Za-z0-9 .'-]{2,80}$`, else `--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.`; an apostrophe is escaped in the target string, so no name can leave the quotes
+- [x] With `--find`, the prepare phase opens the list page and checks the sign-in there; a dry run with `--find` counts the link target one time and reports `found` or `not-found`, and sends no click
+- [x] Contracts: the fake shop gets `--list` (a list page whose item link shows at the release time); a timed run with `--find` reloads the list, clicks the link one time and reaches the review page; a name that never shows ends `not-released` after the last reload, with no click; a link to another origin stops with `origin-changed`
+- [x] Armed alert text: `snipe <shop>: armed for <the --at text>`, sent with one `sendAlert` call on both channels; when the phone result `alert` is not `sent`, stop with reason `alert-failed` before the wait; the `notice` result never stops a run
+- [x] Add pkg/skills-cli/src/snipe/clock.ts with `sleepUntil(instant, deps)`: sleep in chunks of at most 1000 ms while more than 2 s remain, then in chunks of 5 ms; read `deps.now()` after each chunk; return at the first read that is at or after the instant
+- [x] Send no request between the end of a prepare phase and the time
+- [x] The second prepare phase does not depend on the tab of the first one: after a wait of more than 60 minutes the extension has closed the tab group, and `open <item>` then makes a new tab (see L13)
+- [x] When the wait ends more than 120 s after the time, for example after the computer slept, stop with reason `not-released` and send no watch request
+- [x] Watch, on the first step of `pages[0]` that has a target: at the time, send `reload` when `drop.reload` is true, with no jitter; then send `count <target>` every 250 ms; on 1 match send the step under the send-once rule
+- [x] In the watch the classes `not-found`, `disabled` and `ambiguous` return to the loop until the window ends
+- [x] While the target is not ready and `drop.reload` is true, send `reload` again when the gap since the last reload has passed; draw the gap one time after each reload as `RELOAD_GAP_MS + (2 * deps.random() - 1) * RELOAD_JITTER_MS`, which is 4 s to 6 s; send at most 25 reloads in a run
+- [x] After the 25th reload send no more `reload`; go on with `count <target>` every 250 ms until the window ends
+- [x] Add `random: () => number` to the deps of `runRecipe`, with `Math.random` as the default; run.ts calls `Math.random` in no other place
+- [x] The jitter only spreads the load on the shop; it changes no stop rule, and no code or text uses it to pass or hide from a bot check (see HL-1)
+- [x] After each `reload`, send `current`; run the full challenge check and the origin check; a match stops with `challenge` or `off-site`
+- [x] The watch ends with reason `not-released` 120 s after the time
+- [x] With `drop.reload` false the watch sends no `reload`
+- [x] `firedAt` in the result is the time of the first watch request
+- [x] Keep the values in one place in run.ts: `LEAD_MS = 120_000`, `WATCH_POLL_MS = 250`, `RELOAD_GAP_MS = 5_000`, `RELOAD_JITTER_MS = 1_000`, `MAX_RELOADS = 25` and `WATCH_WINDOW_MS = 120_000` (see OPEN-7)
+- [x] Progress lines on stderr: `snipe: armed`, `snipe: waiting until <time>`, `snipe: preparing`, `snipe: watching` and `snipe: page <name>`
+- [x] A dry run with `--at` still never waits and sends no alert and no notice
+- [x] Add `--release-in` handling to the fake shop state so the item page shows a disabled button, then the live button at `releaseAt`
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Contract: with `--at` 10 minutes ahead on the fake clock, the first watch request has a recorded time at or after the time and less than 5 ms after it, for `random` fixed at 0, at 0.5 and at 0.999
-- [ ] Contract: the fake records zero requests between the end of the last prepare phase and the time
-- [ ] Contract: no gap between two `reload` requests is under 4000 ms for `random` fixed at 0, at 0.5 and at 0.999, and a run sends at most 25 `reload` requests
-- [ ] Contract: the first `reload` has the recorded time of the first watch request for each of these `random` values, so it has no jitter
-- [ ] Contract: with `random` fixed at 0 the second `reload` comes 4000 ms to 4500 ms after the first; with 0.5 it comes 5000 ms to 5500 ms after; with 0.999 it comes 5998 ms to 6500 ms after
-- [ ] Contract: the result of a timed run has `at`, `firedAt` and `endedAt`, and `firedAt` is at or after `at`
-- [ ] An item that is released 1.2 s after the time: the Add to cart `click` has a recorded time from 1.2 s to 1.5 s after the time, and the run ends `at-review`
-- [ ] A button that is disabled until 2 s after the time gives `disabled` replies and then exactly 1 item in the cart
-- [ ] An item that is never released stops with `not-released` 120 s after the time; an alert is sent
-- [ ] With `random` fixed at 0 and an item that is never released, the run sends exactly 25 `reload` requests, sends `count` requests after the last one, and stops with `not-released` 120 s after the time
-- [ ] Each timed spec gives its own `random`; a spec with a `random` that throws passes when `drop.reload` is false
-- [ ] A sold out item stops with `not-released`
-- [ ] With `drop.reload` false the run sends zero `reload` requests
-- [ ] A page with the title `429 Too Many Requests` after a reload stops with `challenge`, and no later `reload` is sent
-- [ ] A redirect to another origin after a reload stops with `off-site`
-- [ ] A start 10 minutes ahead runs the prepare phase twice; a start 60 s ahead runs it once
-- [ ] An armed alert whose phone result is `failed` stops with `alert-failed`; the fake clock did not reach the time and no watch request was sent
-- [ ] An armed alert with the phone result `sent` and the notice result `failed` or `off` does not stop the run
-- [ ] With no `alert_to` and a notice sender that would return `sent`, `--at` still exits 1 with its message, zero requests and zero notice calls
-- [ ] `--at` with no `alert_to` exits 1 with its message and zero requests
-- [ ] `--at` 24 hours ahead exits 1 with its message
-- [ ] A fake clock that jumps to 121 s after the time during the wait stops with `not-released` and zero watch requests
-- [ ] `stop()` during the watch stops with `stopped-by-human` and no later request
-- [ ] `--dry-run --at <10 minutes ahead>` returns with no wait, no alert and no notice
-- [ ] A sign-in that the second prepare phase finds lost, with no `signIn` in the recipe, stops with `sign-in-needed` before the time
-- [ ] `sleepUntil` returns at the first `now()` that is at or after the instant, for an instant 3 hours ahead and for one 1 ms ahead
-- [ ] Fixtures, test names and test data follow `## Privacy Rules`
+- [x] Contract: with `--at` 10 minutes ahead on the fake clock, the first watch request has a recorded time at or after the time and less than 5 ms after it, for `random` fixed at 0, at 0.5 and at 0.999
+- [x] Contract: the fake records zero requests between the end of the last prepare phase and the time
+- [x] Contract: no gap between two `reload` requests is under 4000 ms for `random` fixed at 0, at 0.5 and at 0.999, and a run sends at most 25 `reload` requests
+- [x] Contract: the first `reload` has the recorded time of the first watch request for each of these `random` values, so it has no jitter
+- [x] Contract: with `random` fixed at 0 the second `reload` comes 4000 ms to 4500 ms after the first; with 0.5 it comes 5000 ms to 5500 ms after; with 0.999 it comes 5998 ms to 6500 ms after
+- [x] Contract: the result of a timed run has `at`, `firedAt` and `endedAt`, and `firedAt` is at or after `at`
+- [x] An item that is released 1.2 s after the time: the Add to cart `click` has a recorded time from 1.2 s to 1.5 s after the time, and the run ends `at-review`
+- [x] A button that is disabled until 2 s after the time gives `disabled` replies and then exactly 1 item in the cart
+- [x] An item that is never released stops with `not-released` 120 s after the time; an alert is sent
+- [x] With `random` fixed at 0 and an item that is never released, the run sends exactly 25 `reload` requests, sends `count` requests after the last one, and stops with `not-released` 120 s after the time
+- [x] Each timed spec gives its own `random`; a spec with a `random` that throws passes when `drop.reload` is false
+- [x] A sold out item stops with `not-released`
+- [x] With `drop.reload` false the run sends zero `reload` requests
+- [x] A page with the title `429 Too Many Requests` after a reload stops with `challenge`, and no later `reload` is sent
+- [x] A redirect to another origin after a reload stops with `off-site`
+- [x] A start 10 minutes ahead runs the prepare phase twice; a start 60 s ahead runs it once
+- [x] An armed alert whose phone result is `failed` stops with `alert-failed`; the fake clock did not reach the time and no watch request was sent
+- [x] An armed alert with the phone result `sent` and the notice result `failed` or `off` does not stop the run
+- [x] With no `alert_to` and a notice sender that would return `sent`, `--at` still exits 1 with its message, zero requests and zero notice calls
+- [x] `--at` with no `alert_to` exits 1 with its message and zero requests
+- [x] `--at` 24 hours ahead exits 1 with its message
+- [x] A fake clock that jumps to 121 s after the time during the wait stops with `not-released` and zero watch requests
+- [x] `stop()` during the watch stops with `stopped-by-human` and no later request
+- [x] `--dry-run --at <10 minutes ahead>` returns with no wait, no alert and no notice
+- [x] A sign-in that the second prepare phase finds lost, with no `signIn` in the recipe, stops with `sign-in-needed` before the time
+- [x] `sleepUntil` returns at the first `now()` that is at or after the instant, for an instant 3 hours ahead and for one 1 ms ahead
+- [x] Fixtures, test names and test data follow `## Privacy Rules`
 
 #### Acceptance Criteria
-- [ ] Given `--at <time>` and an item that goes on sale at that time, when `dg snipe run` runs with `--stop-at-review`, then no watch request is sent before the time and the run ends on the review page
-- [ ] Given an item that does not go on sale, when 120 s pass after the time, then the run stops with `not-released`, sends one alert and sent at most 25 reloads
-- [ ] Given a rate limit page or a queue after a reload, when the run sees it, then it stops and sends no later reload
-- [ ] Given no alert target, when a timed run starts, then it is refused before any request
-- [ ] `bun test` passes in pkg/skills-cli and `bun run lint` is clean
+- [x] Given `--at <time>` and an item that goes on sale at that time, when `dg snipe run` runs with `--stop-at-review`, then no watch request is sent before the time and the run ends on the review page
+- [x] Given an item that does not go on sale, when 120 s pass after the time, then the run stops with `not-released`, sends one alert and sent at most 25 reloads
+- [x] Given a rate limit page or a queue after a reload, when the run sees it, then it stops and sends no later reload
+- [x] Given no alert target, when a timed run starts, then it is refused before any request
+- [x] `bun test` passes in pkg/skills-cli and `bun run lint` is clean
 
 ### Slice 6 — buy-under-limit
 
@@ -705,6 +705,7 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ## Slice Summaries
 
 ## Agent Notes
+- (2026-12-21, slice 5) Facts only. `clock.ts` holds `sleepUntil(instant, { now, sleep })`: chunks of `min(1000, remaining - 2000)` ms above 2 s, then `min(5, remaining)`. `runRecipe` takes `random?` (default `Math.random`, read only after a reload) and `RunOptions` takes `atText` and `find`. The timed unmask is sent at the end of the last prepare phase, only when a page step has `credential`; a sign-in credential keeps its own grant. A page that has no reload shows a new state only when the shop page updates itself; the fake has `selfUpdating` for that. The first step of `pages[0]` with a target is the watch target and the page loop starts after it; an `open` step before it in `pages[0]` is not sent in a timed run. `--find` uses `getByRole('link', { name: '<name>' })` and clicks `<target>.first()`; a dry run lists it as `steps[]` with `page: "find"` and result `found` or `missing`, and it never fails the dry run. `--find` ends `origin-changed` before the challenge check. New reasons: `origin-changed`, `unmask-not-ended`. The fake shop has `disabledUntil`, `rateLimitAt`, `offSiteAt`, `listOffSite`, `selfUpdating`, `offSiteOn`, a `/new` list page, and the served fake takes `--list` (link at `--release-in`) and shows a disabled button until `--release-in` otherwise. The slice 5 tests were written beside the code, not before it. The five Codex findings of slice 4 are fixed in commit 79a012e3.
 - (2026-12-21, slice 4) Formats and facts only. The driver is `send(verb, args, timeoutMs?, { credential?, minutes?, off? })`; the options go before `--`. A denied `unmask` arrives as `browser-error` and no answer as `timeout`; both map to `sign-in-needed` for `unmask` only. A step that gets `not-found`, `disabled` or `ambiguous` waits and is sent again for up to 15 s. The fake shop gets `queueOn`, `promptOn`, `payment` and `qty` state, and the served fake takes `--no-payment` and `--qty <n>`; its printed recipe holds `review.ready` (payment, shipping) and `review.quantity`. `review.ready` and `review.quantity` results go in `steps[]` as `page: "review"`, `verb: "check"` with `done`, `failed` or `not-reached`; a dry run lists them `not-reached` (L14). The reasons `checkout-not-ready`, `quantity-not-one`, `no-max-total` and `total-unreadable` end `at-review` with exit 0. `--at` on a run that is not a dry run is refused until slice 5, so the second-prepare `unmask` box stays open. The CLI redaction in `runExt` keeps a total label such as `$1,234.50` and order labels of digits or letters with digits. A-14 (PowerShell and macOS scripts) and A-15 stay unproven; only fake `run` specs cover them. The page loop skips the target wait when a page starts with an `open` step, because the target is on the page that `open` loads. The sign-in count must be exactly 1 match. No Codex review round ran in this slice.
 - (2026-12-21) The human moved H1 to H3 to one final sitting after slice 7 (see `## Test Plan`). Slices 4 to 6 build on the fake specs only. `snipe-final-check.md` is the handoff for a new session on the drop machine; it holds placeholders only.
 - (2026-12-20, slice 3) The driver sends `["--ext", verb, "--", ...args]`, so recipe text is never read as an option. Slice 4 must add a typed options argument to `send` for `unmask` and `fill --credential`. The dry run counts each target once, as the plan says; if H1 shows a false `missing` on a slow page, slice 4 gives the dry run its 15 s target wait. An agent ran `snipe run --help` and a refused `snipe run` once with no temp `DG_HOME`; no file in the real dg folders changed (checked by modification time).

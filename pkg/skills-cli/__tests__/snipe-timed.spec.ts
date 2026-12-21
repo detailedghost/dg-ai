@@ -1,0 +1,495 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { DgCliError } from "@dg/common";
+import type { DesktopNotice, NoticeResult } from "@dg/common/node";
+import { runSnipe } from "../src/snipe";
+import { DRIVER_VERBS } from "../src/snipe/driver";
+import type { Recipe } from "../src/snipe/recipe";
+import { saveRecipe } from "../src/snipe/store";
+import {
+	DENIED_TEXT,
+	FAKE_ORIGIN,
+	type FakeClock,
+	type FakeExt,
+	type TempHome,
+	checkFlow,
+	fakeClock,
+	fakeExt,
+	tempHome,
+	validRecipe,
+} from "./snipe-fixtures";
+import { type ShopState, newShopState } from "./snipe-shop";
+
+const ITEM = `${FAKE_ORIGIN}/item`;
+const LIST = `${FAKE_ORIGIN}/new`;
+const ALERT_TO = "+example-handle";
+const START = Date.parse("2027-01-15T12:00:00Z");
+const TEN_MINUTES = 600_000;
+const DENY_UNMASK = "The user clicked Deny in the browser; nothing was unmasked.";
+
+let home: TempHome;
+let clock: FakeClock;
+let fake: FakeExt;
+let out: string[];
+let err: string[];
+let phoneCalls: Array<{ command: string[]; input: string }>;
+let phoneStatus: number;
+let notices: DesktopNotice[];
+let noticeResult: NoticeResult;
+let hooks: Array<(elapsed: number) => void>;
+
+beforeEach(() => {
+	home = tempHome();
+	clock = fakeClock();
+	out = [];
+	err = [];
+	phoneCalls = [];
+	phoneStatus = 0;
+	notices = [];
+	noticeResult = "sent";
+	hooks = [];
+	arm();
+	saveRecipe(home.paths, validRecipe());
+	setAlertTo(ALERT_TO);
+});
+
+afterEach(() => {
+	try {
+		checkFlow(fake);
+		const outside = fake.verbs().filter((verb) => !(DRIVER_VERBS as readonly string[]).includes(verb));
+		expect(outside).toEqual([]);
+		expect(fake.buyPosts()).toBe(0);
+	} finally {
+		fake.dispose();
+		home.cleanup();
+	}
+});
+
+function arm(state: Partial<ShopState> = {}): void {
+	fake?.dispose();
+	fake = fakeExt(newShopState(state), { clock });
+}
+
+function setAlertTo(value: string | undefined): void {
+	mkdirSync(dirname(home.paths.configTomlPath), { recursive: true });
+	writeFileSync(home.paths.configTomlPath, value === undefined ? "" : `[plugins.snipe.settings]\nalert_to = "${value}"\n`);
+}
+
+const iso = (offsetMs: number): string => new Date(START + offsetMs).toISOString().replace(".000Z", "Z");
+const abs = (offsetMs: number): number => START + offsetMs;
+
+function deps(random: () => number = () => 0.5, skew: () => number = () => 0) {
+	return {
+		env: home.env,
+		paths: home.paths,
+		write: (text: string) => void out.push(text),
+		log: (line: string) => void err.push(line),
+		now: () => new Date(clock.now().getTime() + skew()),
+		sleep: (ms: number, signal?: AbortSignal) => {
+			for (const hook of hooks) hook(clock.elapsed());
+			return clock.sleep(ms, signal);
+		},
+		random,
+		assertExtension: () => {},
+		ext: { ...fake.deps },
+		phone: async (command: string[], input: string) => {
+			phoneCalls.push({ command, input });
+			return phoneStatus;
+		},
+		notice: async (notice: DesktopNotice) => {
+			notices.push(notice);
+			return noticeResult;
+		},
+	};
+}
+
+const flags = (extra: Record<string, unknown> = {}) => ({ ext: true, item: ITEM, stopAtReview: true, at: iso(TEN_MINUTES), ...extra });
+
+async function run(extra: Record<string, unknown> = {}, random: () => number = () => 0.5, skew: () => number = () => 0) {
+	out = [];
+	const code = await runSnipe("run", ["fake-shop"], flags(extra), deps(random, skew));
+	return { code, result: JSON.parse(out.join("")) as Record<string, any> };
+}
+
+async function refused(task: () => Promise<unknown>): Promise<string> {
+	try {
+		await task();
+	} catch (error) {
+		expect(error).toBeInstanceOf(DgCliError);
+		expect((error as DgCliError).exitCode).toBe(1);
+		return (error as Error).message;
+	}
+	throw new Error("the command did not fail");
+}
+
+const recipeWith = (change: (recipe: Recipe) => void) => {
+	const recipe = validRecipe();
+	change(recipe);
+	saveRecipe(home.paths, recipe);
+};
+
+const addToCartFirst = (recipe: Recipe) => {
+	recipe.pages[0] = { name: "item", steps: [{ name: "Add to cart", verb: "click", target: "#add-to-cart" }] };
+};
+
+const requestsOf = (verb: string) => fake.requests().filter((entry) => entry.verb === verb);
+const reloadTimes = () => requestsOf("reload").map((entry) => entry.at);
+const atOrAfter = (offsetMs: number) => fake.requests().filter((entry) => entry.at >= offsetMs);
+
+describe("timing of the first watch request", () => {
+	test.each([0, 0.5, 0.999])("is at the time and less than 5 ms after it for random %p", async (value) => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		const { result } = await run({}, () => value);
+
+		const first = atOrAfter(TEN_MINUTES)[0];
+		expect(first?.at).toBeGreaterThanOrEqual(TEN_MINUTES);
+		expect(first?.at).toBeLessThan(TEN_MINUTES + 5);
+		expect(result.status).toBe("at-review");
+	});
+
+	test("the fake records no request between the end of the last prepare phase and the time", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		await run();
+
+		expect(fake.requests().filter((entry) => entry.at > TEN_MINUTES - 119_000 && entry.at < TEN_MINUTES)).toEqual([]);
+	});
+
+	test("the result has at, firedAt and endedAt, and firedAt is at or after at", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		const { result } = await run();
+
+		expect(Date.parse(result.at)).toBe(abs(TEN_MINUTES));
+		expect(Date.parse(result.firedAt)).toBeGreaterThanOrEqual(abs(TEN_MINUTES));
+		expect(Date.parse(result.endedAt)).toBeGreaterThanOrEqual(Date.parse(result.firedAt));
+	});
+});
+
+describe("reloads", () => {
+	beforeEach(() => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 10 * 60_000 });
+	});
+
+	test.each([0, 0.5, 0.999])("no gap is under 4000 ms and at most 25 reloads are sent for random %p", async (value) => {
+		await run({}, () => value);
+
+		const times = reloadTimes();
+		expect(times.length).toBeLessThanOrEqual(25);
+		for (let index = 1; index < times.length; index++) expect((times[index] as number) - (times[index - 1] as number)).toBeGreaterThanOrEqual(4000);
+	});
+
+	test.each([0, 0.5, 0.999])("the first reload has the time of the first watch request for random %p", async (value) => {
+		await run({}, () => value);
+
+		expect(reloadTimes()[0]).toBe(atOrAfter(TEN_MINUTES)[0]?.at as number);
+	});
+
+	test.each([
+		[0, 4000, 4500],
+		[0.5, 5000, 5500],
+		[0.999, 5998, 6500],
+	])("with random %p the second reload comes %p to %p ms after the first", async (value, low, high) => {
+		await run({}, () => value);
+
+		const [first, second] = reloadTimes() as [number, number];
+		expect(second - first).toBeGreaterThanOrEqual(low);
+		expect(second - first).toBeLessThanOrEqual(high);
+	});
+
+	test("an item that never shows ends not-released 120 s after the time with 25 reloads and counts after the last one", async () => {
+		const { code, result } = await run({}, () => 0);
+
+		expect(code).toBe(3);
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(requestsOf("reload")).toHaveLength(25);
+		const last = reloadTimes().at(-1) as number;
+		expect(requestsOf("count").some((entry) => entry.at > last + 5000)).toBe(true);
+		expect(Date.parse(result.endedAt) - abs(TEN_MINUTES)).toBeGreaterThanOrEqual(120_000);
+		expect(Date.parse(result.endedAt) - abs(TEN_MINUTES)).toBeLessThan(121_000);
+		expect(phoneCalls.at(-1)?.input).toContain("not-released");
+	});
+
+	test("a spec whose random throws passes when drop.reload is false", async () => {
+		arm({});
+		recipeWith((recipe) => {
+			recipe.drop = { reload: false };
+		});
+		const { result } = await run({}, () => {
+			throw new Error("random must not be read");
+		});
+
+		expect(result.status).toBe("at-review");
+		expect(requestsOf("reload")).toHaveLength(0);
+	});
+
+	test("a sold out item stops with not-released", async () => {
+		arm({ soldOut: true });
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+	});
+
+	test("a rate limit page after a reload stops with challenge and no later reload is sent", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 10 * 60_000, rateLimitAt: abs(TEN_MINUTES) + 6000 });
+		const { result } = await run({}, () => 0);
+
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		const last = reloadTimes().at(-1) as number;
+		expect(fake.requests().filter((entry) => entry.at > last + 1000 && entry.verb === "reload")).toEqual([]);
+		expect(requestsOf("reload").length).toBeLessThan(5);
+	});
+
+	test("a redirect to another origin after a reload stops with off-site", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 10 * 60_000, offSiteAt: abs(TEN_MINUTES) + 6000 });
+		const { result } = await run({}, () => 0);
+
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site" });
+	});
+});
+
+describe("release", () => {
+	test("an item released 1.2 s after the time is added to the cart 1.2 s to 1.5 s after the time", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 1200, selfUpdating: true });
+		const { result } = await run();
+
+		const click = requestsOf("click").find((entry) => (entry.request as { target?: string }).target === "#add-to-cart");
+		expect(click?.at).toBeGreaterThanOrEqual(TEN_MINUTES + 1200);
+		expect(click?.at).toBeLessThanOrEqual(TEN_MINUTES + 1500);
+		expect(result.status).toBe("at-review");
+	});
+
+	test("a button that is disabled until 2 s after the time gives disabled replies, then exactly 1 item in the cart", async () => {
+		arm({ disabledUntil: abs(TEN_MINUTES) + 2000, selfUpdating: true });
+		recipeWith(addToCartFirst);
+		const { result } = await run();
+
+		expect(result.status).toBe("at-review");
+		expect(fake.state.cart).toBe(1);
+		const clicks = requestsOf("click").filter((entry) => (entry.request as { target?: string }).target === "#add-to-cart");
+		expect(clicks.length).toBeGreaterThan(1);
+		expect(clicks[0]?.at).toBeGreaterThanOrEqual(TEN_MINUTES);
+		expect(clicks.at(-1)?.at).toBeGreaterThanOrEqual(TEN_MINUTES + 2000);
+		expect(clicks.at(-1)?.at).toBeLessThanOrEqual(TEN_MINUTES + 2500);
+	});
+
+	test("with drop.reload false the run sends zero reload requests", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 1200, selfUpdating: true });
+		recipeWith((recipe) => {
+			recipe.drop = { reload: false };
+		});
+		await run();
+
+		expect(requestsOf("reload")).toHaveLength(0);
+	});
+});
+
+describe("phases", () => {
+	test("a start 10 minutes ahead prepares twice and a start 60 s ahead prepares once", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		await run();
+		expect(requestsOf("selection")).toHaveLength(2);
+
+		const soon = Math.ceil(clock.elapsed() / 1000) * 1000 + 60_000;
+		arm({ releaseAt: abs(soon) + 500 });
+		await run({ at: iso(soon) });
+		const after = requestsOf("selection");
+		expect(after).toHaveLength(1);
+	});
+
+	test("the armed alert goes out on both channels before the wait", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		await run();
+
+		expect(phoneCalls[0]?.input).toBe(`snipe fake-shop: armed for ${iso(TEN_MINUTES)}`);
+		expect(notices[0]?.body).toBe(`snipe fake-shop: armed for ${iso(TEN_MINUTES)}`);
+		expect(err).toContain("snipe: armed");
+		expect(err).toContain("snipe: preparing");
+		expect(err).toContain("snipe: watching");
+		expect(err.some((line) => line.startsWith("snipe: waiting until "))).toBe(true);
+		expect(err).toContain("snipe: page item");
+	});
+
+	test("an armed alert whose phone result is failed stops with alert-failed before the time and sends no watch request", async () => {
+		phoneStatus = 1;
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "alert-failed" });
+		expect(clock.elapsed()).toBeLessThan(TEN_MINUTES);
+		expect(atOrAfter(TEN_MINUTES)).toEqual([]);
+	});
+
+	test.each(["failed", "off"] as const)("an armed alert with the phone result sent and the notice result %s does not stop the run", async (value) => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		noticeResult = value;
+		const { result } = await run();
+
+		expect(result.status).toBe("at-review");
+	});
+
+	test("a clock that jumps to 121 s after the time during the wait stops with not-released and no watch request", async () => {
+		let skew = 0;
+		hooks.push((elapsed) => {
+			if (elapsed >= TEN_MINUTES - 3000) skew = 125_000;
+		});
+		const { result } = await run({}, () => 0.5, () => skew);
+
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(atOrAfter(TEN_MINUTES)).toEqual([]);
+	});
+
+	test("stop during the watch stops with stopped-by-human and no later request", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 600_000 });
+		hooks.push((elapsed) => {
+			if (elapsed >= TEN_MINUTES + 1000) fake.stop();
+		});
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
+		const stopped = fake.requests().at(-1)?.at as number;
+		expect(stopped).toBeLessThan(TEN_MINUTES + 2000);
+	});
+
+	test("a sign-in that the second prepare phase finds lost, with no signIn in the recipe, stops with sign-in-needed before the time", async () => {
+		recipeWith((recipe) => {
+			recipe.signIn = undefined;
+		});
+		hooks.push((elapsed) => {
+			if (elapsed >= 60_000) fake.state.signedIn = false;
+		});
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "sign-in-needed" });
+		expect(clock.elapsed()).toBeLessThan(TEN_MINUTES);
+		expect(atOrAfter(TEN_MINUTES)).toEqual([]);
+	});
+
+	test("a dry run with --at returns with no wait, no alert and no notice", async () => {
+		const { code, result } = await run({ stopAtReview: undefined, dryRun: true });
+
+		expect(code).toBe(0);
+		expect(result.status).toBe("dry-run-passed");
+		expect(clock.elapsed()).toBeLessThan(5000);
+		expect(phoneCalls).toHaveLength(0);
+		expect(notices).toHaveLength(0);
+	});
+});
+
+describe("timed unmask", () => {
+	beforeEach(() => {
+		recipeWith((recipe) => {
+			recipe.pages[0]?.steps.unshift({ name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" });
+		});
+	});
+
+	test("the unmask of a recipe with credential steps is sent 120 s before the time with --minutes 5", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) - 60_000 });
+		const { result } = await run();
+
+		const grant = requestsOf("unmask")[0];
+		expect(grant?.at).toBeGreaterThanOrEqual(TEN_MINUTES - 120_000);
+		expect(grant?.at).toBeLessThan(TEN_MINUTES - 110_000);
+		expect((grant?.request as { minutes?: number }).minutes).toBe(5);
+		expect(result.status).toBe("at-review");
+		expect(requestsOf("unmask").at(-1)?.request).toMatchObject({ off: true });
+	});
+
+	test("a denied unmask stops with sign-in-needed before the time and alerts the human", async () => {
+		fake.failNext("unmask", DENY_UNMASK);
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "sign-in-needed" });
+		expect(clock.elapsed()).toBeLessThan(TEN_MINUTES);
+		expect(phoneCalls.at(-1)?.input).toContain("sign-in-needed");
+	});
+
+	test("a site that denies the agent ends the run before the time", async () => {
+		fake.denySite();
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "site-not-allowed" });
+		expect(DENIED_TEXT).toContain("Deny");
+	});
+});
+
+describe("refusals", () => {
+	test("--at with no alert_to exits 1 with its message and zero requests", async () => {
+		setAlertTo(undefined);
+		const message = await refused(() => runSnipe("run", ["fake-shop"], flags(), deps()));
+
+		expect(message).toBe("Set plugins.snipe.settings.alert_to before a timed run.");
+		expect(fake.requests()).toHaveLength(0);
+	});
+
+	test("with no alert_to and a notice sender that would return sent, zero notice calls are made", async () => {
+		setAlertTo(undefined);
+		await refused(() => runSnipe("run", ["fake-shop"], flags(), deps()));
+
+		expect(notices).toHaveLength(0);
+		expect(phoneCalls).toHaveLength(0);
+	});
+
+	test("--at 24 hours ahead exits 1 with its message", async () => {
+		const message = await refused(() => runSnipe("run", ["fake-shop"], flags({ at: iso(24 * 60 * 60 * 1000) }), deps()));
+
+		expect(message).toBe("--at is more than 23 hours away. Start the run later.");
+		expect(fake.requests()).toHaveLength(0);
+	});
+
+	test.each(["a", "x".repeat(81), "bad;name", "back\\slash", 'quote"s', "new\nline"])("--find %p is refused", async (find) => {
+		const message = await refused(() => runSnipe("run", ["fake-shop"], flags({ find, at: undefined }), deps()));
+
+		expect(message).toBe("--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.");
+		expect(fake.requests()).toHaveLength(0);
+	});
+});
+
+describe("--find", () => {
+	const findTarget = (name: string) => `getByRole('link', { name: '${name}' })`;
+
+	test("a timed run reloads the list, clicks the link one time and reaches the review page", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 1500 });
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		expect(requestsOf("reload").length).toBeGreaterThan(0);
+		const clicks = requestsOf("click").filter((entry) => (entry.request as { target?: string }).target === `${findTarget("Item A")}.first()`);
+		expect(clicks).toHaveLength(1);
+		expect(result.steps.find((step: { page: string }) => step.page === "find")).toMatchObject({ name: "Item A", result: "done" });
+	});
+
+	test("a name that never shows ends not-released after the last reload with no click", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 10 * 60_000 });
+		const { result } = await run({ item: LIST, find: "Item A" }, () => 0);
+
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(requestsOf("click")).toHaveLength(0);
+		expect(requestsOf("reload")).toHaveLength(25);
+	});
+
+	test("a link to another origin stops with origin-changed", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 1500, listOffSite: true });
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result).toMatchObject({ status: "stopped", reason: "origin-changed" });
+	});
+
+	test("an apostrophe in the name is escaped inside the quotes", async () => {
+		const { result } = await run({ item: LIST, find: "Item A's", stopAtReview: undefined, dryRun: true });
+
+		expect(result.status).toBe("dry-run-passed");
+		const targets = requestsOf("count").map((entry) => (entry.request as { target?: string }).target);
+		expect(targets).toContain("getByRole('link', { name: 'Item A\\'s' })");
+	});
+
+	test("a dry run counts the link one time, reports found or missing and sends no click", async () => {
+		const found = await run({ item: LIST, find: "Item A", stopAtReview: undefined, dryRun: true, at: undefined });
+		expect(found.result.steps.find((step: { page: string }) => step.page === "find")).toMatchObject({ result: "found" });
+		expect(requestsOf("count").filter((entry) => (entry.request as { target?: string }).target === findTarget("Item A"))).toHaveLength(1);
+		expect(requestsOf("click")).toHaveLength(0);
+
+		arm({ releaseAt: abs(10 * 60_000) });
+		const missing = await run({ item: LIST, find: "Item A", stopAtReview: undefined, dryRun: true, at: undefined });
+		expect(missing.result.steps.find((step: { page: string }) => step.page === "find")).toMatchObject({ result: "missing" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+});

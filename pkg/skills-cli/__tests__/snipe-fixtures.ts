@@ -269,7 +269,15 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	const good = (text: string): Reply => ({ ok: true, text });
 	const bad = (error: string): Reply => ({ ok: false, error });
 
+	const LINK_LOCATOR = /^getByRole\('link', \{ name: '((?:\\.|[^'\\])*)' \}\)(\.first\(\))?$/;
+
 	function candidates(target: string): Element[] | string {
+		const link = LINK_LOCATOR.exec(target);
+		if (link) {
+			const wanted = (link[1] as string).replace(/\\(.)/g, "$1").toLowerCase();
+			const found = Array.from(doc.querySelectorAll("a[href]")).filter((el) => nameOf(el, "link", doc).toLowerCase().includes(wanted));
+			return link[2] ? found.slice(0, 1) : found;
+		}
 		if (target.startsWith("getBy")) return `${target} is not a supported getBy locator in the fake shop. Use a CSS selector.`;
 		try {
 			return Array.from(doc.querySelectorAll(target));
@@ -361,6 +369,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 				if (phiFlagged) return bad(PHI_TEXT);
 				return good([...pageLines(), "### Selection", ""].join("\n"));
 			case "count":
+				if (state.selfUpdating && url !== "about:blank") navigate(url);
 				return count(request.target as string);
 			case "click":
 				return click(request.target as string);

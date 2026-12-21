@@ -224,13 +224,6 @@ describe("dg snipe run --stop-at-review", () => {
 
 		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review", maxTotal: "10" });
 	});
-
-	test("a run with --at is refused with no request until timed runs are built", async () => {
-		const message = await refused(() => runSnipe("run", ["fake-shop"], flags({ at: "2027-01-15T13:00:00Z" }), deps()));
-
-		expect(message).toBe("Timed runs are not built yet. Start the run with no --at.");
-		expect(fake.requests()).toHaveLength(0);
-	});
 });
 
 describe("review checks", () => {
