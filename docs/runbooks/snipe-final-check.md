@@ -18,7 +18,7 @@ You are a new agent session (Codex or Claude) on the machine where a human will 
 > - The agent never runs `dg snipe run` against a real shop. The human types those commands (H4 and the drop). You may run `dg snipe run` only against the fake shop on `127.0.0.1` (H1 to H3), and only while the human sits at the browser and knows it.
 > - The agent never answers a browser question and never clicks Allow. The human does.
 > - The agent never solves a CAPTCHA, a queue or a rate limit page, and never tries to hide from one. On any of them, stop and tell the human.
-> - Use a temp `DG_HOME` only for commands that need no browser, such as `recipe save`, `recipe show` and `--help`. Do not use one for an `--ext` run. The daemon, the session, the pairing, the phone contacts and `alert_to` all live under `DG_HOME`, so a run in a temp home ends `no-session`. H1 to H3 write only records for the shop name `fake-shop` in the real dg folders.
+> - For H1 to H3 you run the commands yourself in the human's real dg home, while the human watches and clicks Allow. After H3 you remove the `fake-shop` records (see below). Use a temp `DG_HOME` only for commands that need no browser, such as `recipe save`, `recipe show` and `--help`. Do not use one for an `--ext` run. The daemon, the session, the pairing, the phone contacts and `alert_to` all live under `DG_HOME`, so a run in a temp home ends `no-session`. H1 to H3 write only records for the shop name `fake-shop` in the real dg folders.
 > - Put no secret in any file, command, alert or report: no password, card number or code. No real shop, item, price, time, person, handle or email in anything you write.
 > - Do not edit code, the recipe store or the state file. If a check fails, stop and report.
 
@@ -214,6 +214,18 @@ Stop rule: any fail stops the sitting. Report back.
 6. Note `at` and `firedAt` of step 2, in milliseconds apart.
 
 Stop rule: any fail stops the sitting. Report back. Do not run H3 step 5 a second time.
+
+### After H3: remove the fake-shop records
+
+H1 to H3 ran in the real dg home, so they left the `fake-shop` recipe, its proof and its order records there. Remove them now. Stop the fake shop first. The command finds the folders through `resolveDgPaths`, as `dg snipe` does, and touches only the `fake-shop` records:
+
+```sh
+cd <repo>
+bun -e 'import { rmSync } from "node:fs"; import { join } from "node:path"; import { resolveDgPaths } from "@dg/common/node/dg-paths"; import { updateState } from "./pkg/skills-cli/src/snipe/store"; const paths = resolveDgPaths({ env: process.env }); await updateState(paths, (state) => { delete state.proofs["fake-shop"]; state.orders = state.orders.filter((order) => !order.key.startsWith("fake-shop|")); }); rmSync(join(paths.dataDir, "snipe", "recipes", "fake-shop.json"), { force: true });'
+bun pkg/skills-cli/src/index.ts snipe recipe show
+```
+
+Pass: `recipe show` prints `{"recipes":[]}` or no `fake-shop` entry. Records of another shop stay. If the sitting stops before H3 ends, run the same command before you report.
 
 ## H4: the real shop, the human only
 

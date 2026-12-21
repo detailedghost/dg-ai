@@ -53,6 +53,7 @@ Read `references/recipe.md`. The human does each action in the page. The agent o
 1. Run `dg snipe run <shop> --item <url> --ext --dry-run`. It proves nothing alone.
 2. Run `dg snipe run <shop> --item <url> --ext --stop-at-review` on a normal item. Only `--stop-at-review` proves a recipe. A changed recipe needs it again.
 3. Show the printed `total`. Ask the human to confirm that it equals the order total on the review page. If it differs, repair the total target before any buy run.
+4. Tell the human to empty the cart. A `--stop-at-review` run leaves the item in the cart, and a live run adds one more, so quantity 2 stops it. Wait for the human to confirm that the cart is empty before any live purchase run.
 
 ## Run
 
@@ -64,6 +65,7 @@ Read `references/run.md`.
 
 ## Gates
 
+- Start no live purchase run after a test drive until the human has confirmed in this conversation that the cart is empty.
 - Pass `--max-total` only with an amount that the human gave in this conversation for this run. Never choose, round up or raise it.
 - Pass `--allow-repeat` only when the human asked in this conversation for one more order of that item.
 - After `bought` or `unknown`, never start a run for that item again. Tell the human to check the orders in the shop.

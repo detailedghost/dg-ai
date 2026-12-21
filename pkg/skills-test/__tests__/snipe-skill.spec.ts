@@ -177,6 +177,13 @@ describe("snipe skill", () => {
 		expect(skill).toContain("Ask the human to confirm that it equals the order total on the review page");
 	});
 
+	test("the human empties the cart and confirms it before any live purchase run", () => {
+		expect(skill).toContain("Tell the human to empty the cart");
+		expect(skill).toContain("Wait for the human to confirm that the cart is empty before any live purchase run");
+		expect(skill).toContain("Start no live purchase run after a test drive until the human has confirmed in this conversation that the cart is empty");
+		expect(runbook).toContain("Empty the cart.");
+	});
+
 	test("the tab and the long wait facts", () => {
 		expect(skill).toContain("60 minutes");
 		expect(skill).toContain("opens a new tab 120 s before the time");

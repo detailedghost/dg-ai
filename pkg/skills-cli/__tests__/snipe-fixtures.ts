@@ -136,6 +136,7 @@ export type FakeExt = {
 	url(): string;
 	failNext(verb: string, text: string, skip?: number): void;
 	swallowNext(verb: string): void;
+	lagNext(replies: number): void;
 	stop(): void;
 	denySite(): void;
 	phi(): void;
@@ -229,6 +230,8 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let stopped = false;
 	let denied = false;
 	let phiFlagged = false;
+	let lagReplies = 0;
+	let stale: { url: string; title: string; left: number } | undefined;
 	const grants = new Set<string>();
 
 	const parse = (html: string): Document => new window.DOMParser().parseFromString(html, "text/html") as unknown as Document;
@@ -261,8 +264,8 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 
 	const pageLines = (): string[] => [
 		"### Page",
-		`- Page URL: ${url}`,
-		...(doc.title ? [`- Page Title: ${doc.title}`] : []),
+		`- Page URL: ${stale && stale.left > 0 ? stale.url : url}`,
+		...((stale && stale.left > 0 ? stale.title : doc.title) ? [`- Page Title: ${stale && stale.left > 0 ? stale.title : doc.title}`] : []),
 	];
 
 	type Reply = { ok: true; text: string } | { ok: false; error: string };
@@ -321,7 +324,12 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		const link = el.closest("a[href]");
 		const form = el.closest("form");
 		const submits = el.tagName === "BUTTON" || (el.tagName === "INPUT" && ["submit", "image"].includes((el.getAttribute("type") ?? "").toLowerCase()));
-		if (link) navigate(link.getAttribute("href") as string);
+		if (link) {
+			const before = { url, title: doc.title };
+			navigate(link.getAttribute("href") as string);
+			if (lagReplies > 0) stale = { ...before, left: lagReplies };
+			lagReplies = 0;
+		}
 		else if (form && submits) {
 			const fields: Record<string, string> = {};
 			for (const field of Array.from(form.querySelectorAll("input[name],select[name],textarea[name]")) as HTMLInputElement[]) {
@@ -363,8 +371,11 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			case "reload":
 				navigate(url);
 				return good("### Result\nReloaded tab 1");
-			case "current":
-				return good(pageLines().join("\n"));
+			case "current": {
+				const text = pageLines().join("\n");
+				if (stale && stale.left > 0) stale.left -= 1;
+				return good(text);
+			}
 			case "selection":
 				if (phiFlagged) return bad(PHI_TEXT);
 				return good([...pageLines(), "### Selection", ""].join("\n"));
@@ -445,6 +456,9 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		url: () => url,
 		failNext(verb, text, skip = 0) {
 			failures.set(verb, [...(failures.get(verb) ?? []), { text, skip }]);
+		},
+		lagNext(replies) {
+			lagReplies = replies;
 		},
 		swallowNext(verb) {
 			swallowed.add(verb);

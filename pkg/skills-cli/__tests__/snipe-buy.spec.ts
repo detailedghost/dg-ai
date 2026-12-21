@@ -575,6 +575,36 @@ describe("a buy run with --find", () => {
 		expect(orders().map((entry) => entry.key)).toEqual([KEY]);
 	});
 
+	test("a slow shop that still reports the list page after the click is waited for, and the record is keyed on the product", async () => {
+		fake.lagNext(3);
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result.status).toBe("bought");
+		expect(orders().map((entry) => entry.key)).toEqual([KEY]);
+	});
+
+	test("a standing order is still found when the shop is slow to leave the list page", async () => {
+		await updateState(home.paths, (state) => {
+			state.orders.push({ key: KEY, run: "earlier", state: "bought", at: "2027-01-15T11:00:00.000Z" });
+		});
+		fake.lagNext(3);
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+		expect(fake.state.cart).toBe(0);
+	});
+
+	test("a shop that never leaves the list page stops with stuck after 15 s and sends no cart action", async () => {
+		fake.lagNext(100_000);
+		const startedAt = clock.elapsed();
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result).toMatchObject({ status: "stopped", reason: "stuck" });
+		expect(clock.elapsed() - startedAt).toBeGreaterThanOrEqual(15_000);
+		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#add-to-cart")).toHaveLength(0);
+		expect(fake.buyPosts()).toBe(0);
+	});
+
 	test("--allow-repeat skips the standing order of the found product", async () => {
 		await updateState(home.paths, (state) => {
 			state.orders.push({ key: KEY, run: "earlier", state: "bought", at: "2027-01-15T11:00:00.000Z" });
