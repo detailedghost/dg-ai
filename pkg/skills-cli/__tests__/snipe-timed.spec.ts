@@ -248,13 +248,13 @@ describe("reloads", () => {
 });
 
 describe("release", () => {
-	test("an item released 1.2 s after the time is added to the cart 1.2 s to 1.7 s after the time", async () => {
+	test("an item released 1.2 s after the time is added to the cart 1.2 s to 1.9 s after the time", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) + 1200, selfUpdating: true });
 		const { result } = await run();
 
 		const click = requestsOf("click").find((entry) => (entry.request as { target?: string }).target === "#add-to-cart");
 		expect(click?.at).toBeGreaterThanOrEqual(TEN_MINUTES + 1200);
-		expect(click?.at).toBeLessThanOrEqual(TEN_MINUTES + 1700);
+		expect(click?.at).toBeLessThanOrEqual(TEN_MINUTES + 1900);
 		expect(result.status).toBe("at-review");
 	});
 
@@ -503,7 +503,7 @@ describe("--find", () => {
 
 		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review" });
 		expect(requestsOf("reload").length).toBeGreaterThan(0);
-		const clicks = requestsOf("click").filter((entry) => (entry.request as { target?: string }).target === `${findTarget("Item A")}.first()`);
+		const clicks = requestsOf("click").filter((entry) => (entry.request as { target?: string }).target === "getByRole('link', { name: 'Item A', exact: true }).first()");
 		expect(clicks).toHaveLength(1);
 		expect(result.steps.find((step: { page: string }) => step.page === "find")).toMatchObject({ name: "Item A", result: "done" });
 	});

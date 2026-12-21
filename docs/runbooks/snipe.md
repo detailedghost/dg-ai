@@ -132,7 +132,11 @@ The `--find` link led to another origin. Use the item URL.
 
 ### `stuck`
 
-A target did not match 1 element within 15 s. Read `page` and `step`, then repair the target as in `references/recipe.md`.
+A target did not match 1 element within 15 s, or the browser did not open the item page. Read `page` and `step`, then repair the target as in `references/recipe.md`.
+
+### `buy-target`
+
+A click step points at the buy control through another selector. The run did not click it. Remove the step from the recipe, because only `review.buy` holds that control.
 
 ### `not-released`
 

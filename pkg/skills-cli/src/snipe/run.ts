@@ -127,7 +127,7 @@ const originOf = (url: string): string => {
 	}
 };
 
-const linkTarget = (name: string): string => `getByRole('link', { name: '${name.replaceAll("'", "\\'")}' })`;
+const linkTarget = (name: string, exact = false): string => `getByRole('link', { name: '${name.replaceAll("'", "\\'")}'${exact ? ", exact: true" : ""} })`;
 
 const pathOf = (url: string): string => {
 	try {
@@ -194,26 +194,32 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		return matches === 1 ? "found" : matches === 0 ? "missing" : "ambiguous";
 	};
 
-	/** Waits after an open until the tab shows the new page; the extension answers open before the page changes. */
-	const settle = async (url: string, before: string | undefined): Promise<string> => {
+	let itemLanded: string | undefined;
+	/** Waits after an open until the tab shows the new page, since the extension answers open before the page changes. Gives `undefined` when the page never changed. */
+	const settle = async (url: string, before: string | undefined): Promise<string | undefined> => {
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		let from = before;
 		for (;;) {
 			const here = await current();
 			from ??= here.url;
 			if (here.url !== from || pageOf(here.url) === pageOf(url)) return here.url;
+			if (url === options.item && here.url === itemLanded) return here.url;
 			if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) return here.url;
-			if (deps.now().getTime() >= deadline) return here.url;
+			if (deps.now().getTime() >= deadline) return undefined;
 			await deps.sleep(POLL_MS);
 		}
 	};
-	const visit = async (url: string): Promise<string> => {
+	const visit = async (url: string): Promise<string | undefined> => {
 		const before = lastUrl;
 		await send("open", [url]);
 		return settle(url, before);
 	};
+	/** Opens the item. A tab that already shows the page of a redirected item gives no change, so the run then goes through the start page of the shop. */
 	const visitItem = async (): Promise<void> => {
-		if (!recipe.origins.includes(originOf(await visit(options.item)))) throw new Stop("off-site");
+		const landed = (await visit(options.item)) ?? ((await visit(`${originOf(options.item)}/`)) === undefined ? undefined : await visit(options.item));
+		if (!recipe.origins.includes(originOf(landed ?? lastUrl ?? ""))) throw new Stop("off-site");
+		if (landed === undefined) throw new Stop("stuck");
+		itemLanded = landed;
 	};
 
 	const challenged = async (known?: { url: string; title: string }): Promise<boolean> => {
@@ -281,6 +287,16 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		throw new Stop("unmask-not-ended");
 	};
 
+	/** Stops a run that must not buy when a click step would hit the buy control through another selector. A run that buys has a proof, so it passed this check. */
+	const refuseBuyControl = async (target: string): Promise<void> => {
+		const { buy } = recipe.review;
+		const css = !target.startsWith("getBy") && !buy.startsWith("getBy");
+		const both = css ? await deps.driver.send("count", [`:is(${target}):is(${buy}, :is(${buy}) *)`]) : undefined;
+		if (both?.class === "ok" && read(parseCount, both).matches > 0) throw new Stop("buy-target");
+		const [step, control] = [await count(target), await count(buy)];
+		if (step.matches === 1 && control.matches === 1 && step.label !== undefined && step.label === control.label) throw new Stop("buy-target");
+	};
+
 	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, once = false): Promise<boolean> => {
 		where = { page, step: step.name };
 		const [verb, args, extra] = sendArgs(step);
@@ -288,6 +304,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		const before = lastUrl;
 		for (;;) {
+			if (step.verb === "click" && !buying) await refuseBuyControl(step.target);
 			const reply = await deps.driver.send(verb, args, undefined, extra);
 			if (reply.class === "ok") break;
 			if (once && WAITS.has(reply.class)) return false;
@@ -297,7 +314,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await deps.sleep(POLL_MS);
 			await guard();
 		}
-		if (step.verb === "open") await settle(step.url, before);
+		if (step.verb === "open" && (await settle(step.url, before)) === undefined) return stuck();
 		if (slot) slot.result = "done";
 		if (lastCredential && granted.size > 0) await endUnmask();
 		if (ACTS_ON_PAGE.has(step.verb)) await guard();
@@ -319,7 +336,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		deps.log("snipe: preparing");
 		await openItem();
 		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
-		for (const origin of others) await visit(`${origin}/`);
+		for (const origin of others) {
+			const landed = await visit(`${origin}/`);
+			if (landed !== undefined && recipe.origins.includes(originOf(landed))) await noChallenge();
+		}
 		if (others.length > 0) {
 			await visitItem();
 			await noChallenge();
@@ -338,9 +358,11 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const tryFind = async (target: string, until?: number): Promise<boolean> => {
+		const exact = linkTarget(options.find as string, true);
+		const link = (await count(exact)).matches >= 1 ? exact : target;
 		const before = await current();
 		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
-		const reply = await deps.driver.send("click", [`${target}.first()`]);
+		const reply = await deps.driver.send("click", [`${link}.first()`]);
 		if (reply.class === "ok") {
 			const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 			const listed = pageOf(before.url);
@@ -390,8 +412,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			const lead = page.steps[from];
 			where = { page: page.name, step: lead?.name ?? null };
 			if (lead && hasTarget(lead)) await targetWait(lead.target);
-			await stopIfCheck();
-			await originCheck();
+			await preAct();
 			for (let index = from; index < page.steps.length; index++) await run(index);
 		}
 	};

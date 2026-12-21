@@ -22,6 +22,7 @@ export type ShopState = {
 	listOffSite: boolean;
 	selfUpdating: boolean;
 	listSlash: boolean;
+	listDecoy: boolean;
 	buyDisabled: boolean;
 	noConfirmation: boolean;
 	confirmationOnReview: boolean;
@@ -59,6 +60,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		listOffSite: false,
 		selfUpdating: false,
 		listSlash: false,
+		listDecoy: false,
 		buyDisabled: false,
 		noConfirmation: false,
 		confirmationOnReview: false,
@@ -82,7 +84,7 @@ function listPage(request: ShopRequest, state: ShopState): ShopResponse {
 		? '<a id="account-menu" href="/account">Account</a>'
 		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';
 	const link = request.now >= state.releaseAt ? `<a href="${state.listOffSite ? `${OTHER_ORIGIN}/item` : "/item"}">Item A</a>` : "";
-	return page("New arrivals", `<h1>New arrivals</h1>${account}${link}`);
+	return page("New arrivals", `<h1>New arrivals</h1>${account}${state.listDecoy && link ? '<a href="/wait">Item A Accessories</a>' : ""}${link}`);
 }
 
 function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
@@ -131,6 +133,8 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 				return itemPage(request, state);
 			case "/new":
 				return state.listSlash ? redirect("/new/") : listPage(request, state);
+			case "/moved":
+				return redirect("/new/");
 			case "/new/":
 				return listPage(request, state);
 			case "/cart":

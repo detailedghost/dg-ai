@@ -275,14 +275,17 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	const good = (text: string): Reply => ({ ok: true, text });
 	const bad = (error: string): Reply => ({ ok: false, error });
 
-	const LINK_LOCATOR = /^getByRole\('link', \{ name: '((?:\\.|[^'\\])*)' \}\)(\.first\(\))?$/;
+	const LINK_LOCATOR = /^getByRole\('link', \{ name: '((?:\\.|[^'\\])*)'(, exact: true)? \}\)(\.first\(\))?$/;
 
 	function candidates(target: string): Element[] | string {
 		const link = LINK_LOCATOR.exec(target);
 		if (link) {
 			const wanted = (link[1] as string).replace(/\\(.)/g, "$1").toLowerCase();
-			const found = Array.from(doc.querySelectorAll("a[href]")).filter((el) => nameOf(el, "link", doc).toLowerCase().includes(wanted));
-			return link[2] ? found.slice(0, 1) : found;
+			const found = Array.from(doc.querySelectorAll("a[href]")).filter((el) => {
+				const name = nameOf(el, "link", doc).toLowerCase();
+				return link[2] ? name === wanted : name.includes(wanted);
+			});
+			return link[3] ? found.slice(0, 1) : found;
 		}
 		if (target.startsWith("getBy")) return `${target} is not a supported getBy locator in the fake shop. Use a CSS selector.`;
 		try {
@@ -369,7 +372,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	function answer(request: PwExtRequest): Reply {
 		switch (request.verb) {
 			case "open": {
-				const before = { url, title: doc.title };
+				const before = stale && stale.left > 0 ? stale : { url, title: doc.title };
 				navigate(request.url as string);
 				if (lagOpens > 0) stale = { ...before, left: lagOpens };
 				return good(`### Result\nOpened ${request.url} in tab 1`);

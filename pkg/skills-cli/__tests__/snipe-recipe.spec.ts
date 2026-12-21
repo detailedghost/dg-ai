@@ -103,6 +103,10 @@ describe("parseRecipe", () => {
 		expect(failure((r) => (r.signedIn = ""))).toContain("recipe.signedIn");
 	});
 
+	test("fails a step on the buy target that is written with other spaces", () => {
+		expect(failure((r) => ((r.review.buy = "form  #buy"), (r.pages[1].steps[0].target = " form #buy ")))).toContain("is the buy target");
+	});
+
 	test("fails an open step on another origin and accepts one on a listed origin", () => {
 		const open = (url: string) => (r: Loose) => r.pages[1].steps.unshift({ name: "Open", verb: "open", url });
 		expect(failure(open("https://other.example.test/cart"))).toBe("recipe.pages[1].steps[0].url is not on an origin of this recipe");

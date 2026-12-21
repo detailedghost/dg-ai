@@ -39,7 +39,7 @@ If a step fails, run dg doctor snipe pw.
 | `--dry-run` | none | Count the targets of the first page. Changes nothing. | off |
 | `--stop-at-review` | none | Run the whole flow and stop before the buy click. | off |
 | `--allow-repeat` | none | Skip the order record check for one more order. | off |
-| `--find` | none | Treat `--item` as a list page and click the link with this name. | off |
+| `--find` | none | Treat `--item` as a list page and click the link with this name. An exact name wins; else the first link that contains it. | off |
 | `--ext` | none | Drive the real browser. Required on `run`. | off |
 
 The allow rule of this skill covers only `dg snipe`. `dg bg run`, `dg pw` and `dg credentials` are under their own allow rules, which this skill does not name. `dg pw-code` is never used.

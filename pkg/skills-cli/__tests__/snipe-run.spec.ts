@@ -233,10 +233,23 @@ describe("--find on an immediate run", () => {
 
 		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
 		const targets = requestsOf("click").map((entry) => entry.target);
-		expect(targets[0]).toBe("getByRole('link', { name: 'Item A' }).first()");
+		expect(targets[0]).toBe("getByRole('link', { name: 'Item A', exact: true }).first()");
 		expect(targets.filter((target) => String(target).includes("getByRole"))).toHaveLength(1);
 		expect(targets).toContain("#add-to-cart");
 		expect(printed.steps.find((step: { page: string }) => step.page === "find")).toMatchObject({ name: "Item A", result: "done" });
+	});
+
+	test("a link with the exact name wins over an earlier link that only contains it", async () => {
+		arm({ listDecoy: true });
+		const { result: printed } = await run({ item: LIST, find: "Item A" });
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+	});
+
+	test("a link that only contains the name is still found", async () => {
+		const { result: printed } = await run({ item: LIST, find: "Item" });
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
 	});
 
 	test("a link that never shows stops with stuck after 15 s and sends no click", async () => {
@@ -254,6 +267,37 @@ describe("--find on an immediate run", () => {
 		const { result: printed } = await run({ item: LIST, find: "Item A" });
 
 		expect(printed).toMatchObject({ status: "stopped", reason: "origin-changed" });
+	});
+});
+
+describe("a click step that hits the buy control through another selector", () => {
+	test.each(["button#buy", "form[action='/buy'] button"])("%s stops with buy-target and sends no buy", async (target) => {
+		recipeWith((recipe) => {
+			recipe.pages.push({ name: "last", steps: [{ name: "Finish", verb: "click", target }] });
+		});
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "buy-target", step: "Finish" });
+		expect(requestsOf("click").map((entry) => entry.target)).not.toContain(target);
+	});
+});
+
+describe("an open that does not change the tab", () => {
+	test("a tab that stays on another page of the shop stops with stuck and sends no click", async () => {
+		fake.leave(`${FAKE_ORIGIN}/cart`);
+		fake.lagOpen(10_000);
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "stuck" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
+	test("a tab that already shows the page of a redirected item goes through the start page and continues", async () => {
+		arm({ listSlash: true });
+		fake.leave(`${FAKE_ORIGIN}/new/`);
+		const { result: printed } = await run({ item: `${FAKE_ORIGIN}/moved`, find: "Item A" });
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
 	});
 });
 
@@ -279,7 +323,7 @@ describe("review checks", () => {
 
 	test("a review.buy target with 2 matches records no proof", async () => {
 		recipeWith((recipe) => {
-			recipe.review.buy = "button, form";
+			recipe.review.buy = "#buy, #order-total";
 		});
 		const { result: printed } = await run();
 

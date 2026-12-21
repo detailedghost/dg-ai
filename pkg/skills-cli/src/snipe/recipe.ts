@@ -183,8 +183,9 @@ function drop(value: unknown): { reload: boolean } {
 }
 
 function refuseBuyTarget(items: Step[], path: string, buy: string): void {
+	const plain = (selector: string): string => selector.trim().replace(/\s+/g, " ");
 	items.forEach((item, index) => {
-		if (item.verb !== "open" && item.target === buy) fail(at(at(path, index), "target"), "is the buy target. Only review.buy holds it.");
+		if (item.verb !== "open" && plain(item.target) === plain(buy)) fail(at(at(path, index), "target"), "is the buy target. Only review.buy holds it.");
 	});
 }
 

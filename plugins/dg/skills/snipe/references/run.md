@@ -27,7 +27,7 @@ Keys: `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`
 | `at-review` | `stop-at-review`, `no-max-total`, `over-max-total`, `total-unreadable`, `checkout-not-ready`, `quantity-not-one` | 0 |
 | `bought` | none | 0 |
 | `unknown` | `buy-reply-lost`, `no-confirmation`, `challenge-after-buy` | 4 |
-| `stopped` | `challenge`, `blocked`, `off-site`, `origin-changed`, `stuck`, `not-released`, `sign-in-needed`, `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`, `already-ordered`, `buy-not-ready`, `alert-failed`, `state-error`, `unmask-not-ended` | 3 |
+| `stopped` | `challenge`, `blocked`, `off-site`, `origin-changed`, `stuck`, `buy-target`, `not-released`, `sign-in-needed`, `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`, `already-ordered`, `buy-not-ready`, `alert-failed`, `state-error`, `unmask-not-ended` | 3 |
 
 A refusal before any request prints one error line and exits 1. A held run lock exits 2.
 
@@ -36,7 +36,8 @@ A refusal before any request prints one error line and exits 1. A held run lock 
 - `challenge`: a bot check page. Never answer it.
 - `blocked`: a `stopIf` element showed.
 - `off-site`, `origin-changed`: the page left the `origins` of the recipe.
-- `stuck`: a target did not match 1 element within 15 s.
+- `stuck`: a target did not match 1 element within 15 s, or the item page did not open.
+- `buy-target`: a click step hits the buy control. Remove the step.
 - `not-released`: the first target did not show within 120 s after the time.
 - `sign-in-needed`: signed out, and the sign-in did not work.
 - `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`: the browser side ended the run.
