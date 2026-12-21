@@ -281,12 +281,12 @@ jobs:
           --dg native/publish/linux-x64/dg
           --layout native/layout/linux-x64
 
-      - name: Gate the native daemon idle and 15 jobs cases
+      - name: Gate the native daemon idle, live-home idle and 15 jobs cases
         run: |
           bun scripts/ram-budget.ts \
             --dg native/layout/linux-x64/dg \
             --layout native/layout/linux-x64 \
-            --only "daemon idle,daemon with 15 jobs" \
+            --only "daemon idle,daemon idle on a live home,daemon with 15 jobs" \
             --idle 120 \
             --runs 3 \
             --gate \

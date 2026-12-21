@@ -5,6 +5,9 @@
 			"peakMB": 30,
 			"growthMB": 4.31
 		},
+		"daemon idle on a live home": {
+			"peakMB": 30
+		},
 		"daemon with 15 jobs": {
 			"peakMB": 30,
 			"growthMB": 1

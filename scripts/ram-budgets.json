@@ -116,6 +116,12 @@
 		"agent phone status": {
 			"peakMB": 34.8,
 			"msBudget": 35
+		},
+		"daemon idle on a live home": {
+			"peakMB": 45.4
+		},
+		"backup create": {
+			"peakMB": 83.2
 		}
 	}
 }

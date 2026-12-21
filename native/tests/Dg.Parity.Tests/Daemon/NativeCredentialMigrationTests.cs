@@ -21,11 +21,10 @@ public sealed class NativeCredentialMigrationTests
 
     private static void Linux() => Assert.SkipUnless(OperatingSystem.IsLinux(), "the harness needs /proc and a POSIX shell");
 
-    private static async Task<NativeHome> LegacyAsync(string age, bool gate = true)
+    private static async Task<NativeHome> LegacyAsync(bool gate = true)
     {
         var home = new NativeHome();
         await home.BuildAsync("credentials-grants");
-        home.Extra["DG_AGE_DIR"] = age;
         if (gate)
             home.Extra["DG_DB_MIGRATE"] = "1";
         return home;
@@ -120,8 +119,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_GateOnAndALegacyCredentialsHome_MovesEverythingFencesTheOldFileAndAnswersAsBefore()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
         Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
         Assert.False(File.Exists(home.Paths.DgDbPath));
 
@@ -149,8 +147,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_MovedHomeWithTheGateOffOrOn_StaysLiveReadsDgDbAndNeverTouchesTheFencedFileOrRunsTheOneShotAgain()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
         await using (var moving = await StartAsync(home))
             await StopAsync(moving);
         var fenced = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(home.Paths.CredentialsDbPath));
@@ -181,8 +178,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_MovedHomeWhoseOldFileLostItsFence_RunsTheOneShotAgainAndFencesItWithoutCopyingAgain()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
         await using (var moving = await StartAsync(home))
             await StopAsync(moving);
         Run(home.Paths.CredentialsDbPath, "PRAGMA user_version = 1");
@@ -204,9 +200,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_GateOnAndAFreshHome_StartsLiveBehindAFencedStubAndSetWorksInBothRuntimes()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        home.Extra["DG_AGE_DIR"] = age;
         home.Extra["DG_DB_MIGRATE"] = "1";
 
         await using (var native = await StartAsync(home))
@@ -238,8 +232,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_GateOff_ChangesNothingOnALegacyHome()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age, gate: false);
+        using var home = await LegacyAsync(gate: false);
 
         string stderr;
         await using (var native = await StartAsync(home))
@@ -261,8 +254,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_GateOnWithTheBunDaemon_NeverMovesAndKeepsReadingCredentialsDb()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
 
         await using (var bun = await StartAsync(home, native: false))
         {
@@ -279,8 +271,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Rollback_RunbookStepsOnAMovedHome_GiveTheCredentialsBackToBothRuntimesAndAGatedStartMovesThemAgain()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
         await using (var moving = await StartAsync(home))
             await StopAsync(moving);
         Assert.True(IsLive(home));

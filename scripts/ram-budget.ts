@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 /** Peak RSS of a compiled dg per command and per long-running process, checked against budgets. */
+import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -387,7 +389,7 @@ function healthzReady(ctx: Ctx): Promise<void> {
 	});
 }
 
-async function measureIdleDaemon(ctx: Ctx): Promise<Sample> {
+async function measureIdleDaemon(ctx: Ctx, label = "daemon idle", extraEnv: Record<string, string> = {}): Promise<Sample> {
 	const samples = [];
 	for (let i = 1; i <= RUNS; i++) {
 		// Start each daemon with the same seed. Leave the original home for the last
@@ -396,13 +398,75 @@ async function measureIdleDaemon(ctx: Ctx): Promise<Sample> {
 		if (i < RUNS) {
 			const root = join(ctx.home, `idle-${i}`);
 			cpSync(join(ctx.home, "main"), root, { recursive: true });
-			run = { ...ctx, env: fencedEnv(root, 47_401) };
+			run = { ...ctx, env: { ...fencedEnv(root, 47_401), ...extraEnv } };
 		}
 		const sample = await serve(onDaemonPort(run), ["daemon", "serve"], { ready: healthzReady, exe: true, readyMs: true });
-		console.error(`  daemon idle ${i}/${RUNS} peak ${fmt(sample.peak)} growth ${fmt(sample.growth)}`);
+		console.error(`  ${label} ${i}/${RUNS} peak ${fmt(sample.peak)} growth ${fmt(sample.growth)}`);
 		samples.push(sample);
 	}
 	return summarizeIdle(samples);
+}
+
+async function ageIdentityFile(root: string): Promise<{ file: string; recipient: string }> {
+	const { generateIdentity } = await import("../pkg/dg-daemon/src/dgdb/age-lib");
+	const made = await generateIdentity();
+	const file = join(root, "age-identity.key");
+	writeFileSync(file, `${made.identity}\n`, { mode: 0o600 });
+	chmodSync(file, 0o600);
+	return { file, recipient: made.recipient };
+}
+
+function assertLiveHome(dgHome: string): void {
+	const file = join(dgHome, "state", "dg.db");
+	let live = "missing";
+	if (existsSync(file)) {
+		const db = new Database(file, { readonly: true });
+		try {
+			const row = db.query("SELECT typeof(value) AS kind, value FROM core_meta WHERE key = 'cred_live'").get() as { kind: string; value: unknown } | null;
+			if (row) live = row.kind === "integer" ? String(row.value) : `${row.kind} ${String(row.value)}`;
+		} finally {
+			db.close();
+		}
+	}
+	if (live !== "1") throw new Error(`the home is not live: cred_live is ${live}`);
+}
+
+async function measureLiveDaemon(ctx: Ctx): Promise<Sample> {
+	const root = join(ctx.home, "live");
+	mkdirSync(root, { recursive: true });
+	const { file } = await ageIdentityFile(root);
+	const env: Record<string, string> = { ...fencedEnv(join(root, "main"), 47_401), DG_AGE_IDENTITY: file };
+	const oneShot = spawnSync(ctx.dg, ["daemon", "__prestart"], { cwd: ctx.work, env: { ...env, DG_DB_MIGRATE: "1" }, encoding: "utf8", timeout: 120_000 });
+	if (oneShot.status !== 0) throw new Error(`the one-shot exited ${oneShot.status}: ${(oneShot.stderr ?? "").trim().slice(0, 300)}`);
+	assertLiveHome(env.DG_HOME);
+	return measureIdleDaemon({ ...ctx, home: root, env }, "daemon idle on a live home", { DG_AGE_IDENTITY: file });
+}
+
+const BACKUP_STORE_BYTES = 32 * 1024 * 1024;
+
+async function measureBackupCreate(ctx: Ctx): Promise<Sample> {
+	const root = join(ctx.home, "backup");
+	mkdirSync(root, { recursive: true });
+	const { file, recipient } = await ageIdentityFile(root);
+	const env: Record<string, string> = { ...fencedEnv(join(root, "main"), 47_401), DG_AGE_IDENTITY: file };
+	const state = join(env.DG_HOME, "state");
+	mkdirSync(state, { recursive: true });
+	mkdirSync(join(env.DG_HOME, "config"), { recursive: true });
+	writeFileSync(join(env.DG_HOME, "config", "age-recipients.txt"), `${recipient}\n`);
+	const db = new Database(join(state, "dg.db"));
+	db.run("CREATE TABLE ballast (data BLOB)");
+	for (let written = 0; written < BACKUP_STORE_BYTES; written += 1024 * 1024) db.query("INSERT INTO ballast (data) VALUES (?)").run(randomBytes(1024 * 1024));
+	db.close();
+	const folder = join(state, "backup");
+	let taken = 0;
+	return median(async () => {
+		rmSync(folder, { recursive: true, force: true });
+		const sample = await once(ctx.dg, ["backup", "create"], { ...ctx, env });
+		const made = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".db.age")) : [];
+		if (made.length !== 1 || statSync(join(folder, made[0] as string)).size < BACKUP_STORE_BYTES) throw new Error(`dg backup create did not write one backup of the ${BACKUP_STORE_BYTES / 1024 / 1024} MiB store`);
+		console.error(`  backup create ${++taken}/${RUNS} peak ${fmt(sample.peak)}`);
+		return sample;
+	}, RUNS);
 }
 
 const JOBS = 15;
@@ -455,10 +519,16 @@ const CASES: Case[] = [
 	command("spec validate", ["spec", "validate", "spec.md"]),
 	{ ...command("update --check", ["update", "--check"]), ungated: true },
 	command("doctor", ["doctor"]),
+	{ name: "backup create", measure: measureBackupCreate },
 	{
 		name: "daemon idle",
 		long: true,
 		measure: measureIdleDaemon,
+	},
+	{
+		name: "daemon idle on a live home",
+		long: true,
+		measure: measureLiveDaemon,
 	},
 	{
 		name: "daemon with 15 jobs",
@@ -524,8 +594,8 @@ const fmt = (bytes: number) => (bytes / MB).toFixed(1);
 
 async function main(): Promise<number> {
 	const only = values.only?.split(",");
-	const cases = CASES.filter((c) => !only || only.some((name) => c.name.startsWith(name)));
-	if (process.platform === "linux" && RUNS > 1 && "DG_HOME" in EXTRA_ENV && cases.some((c) => c.name === "daemon idle"))
+	const cases = CASES.filter((c) => !only || only.includes(c.name));
+	if (process.platform === "linux" && RUNS > 1 && "DG_HOME" in EXTRA_ENV && cases.some((c) => c.name.startsWith("daemon idle")))
 		usageError("daemon idle needs independent homes. Remove --env DG_HOME or use --runs 1.");
 	const mismatch = budgetMismatch(CASES.map((c) => c.name), BUDGETS, cases.map((c) => c.name));
 	if (mismatch.length > 0) usageError(mismatch.join("\n"));

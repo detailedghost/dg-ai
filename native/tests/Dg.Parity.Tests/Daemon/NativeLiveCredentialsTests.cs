@@ -2,13 +2,15 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Dg.Core.Credentials;
 using Dg.Parity.Tests.Harness;
 using Dg.Phone.Keys;
 
 namespace Dg.Parity.Tests.Daemon;
 
-/// <summary>The credential store of a live home (<c>cred_live</c> = 1) on the native binary, with a real age and a home that TypeScript made.</summary>
+/// <summary>The credential store of a live home (<c>cred_live</c> = 1) on the native binary, with a home that TypeScript made with typage.</summary>
 [SupportedOSPlatform("linux")]
 [SupportedOSPlatform("macos")]
 public sealed partial class NativeLiveCredentialsTests
@@ -32,17 +34,15 @@ public sealed partial class NativeLiveCredentialsTests
     [GeneratedRegex("\"version\":\\s*\"([^\"]+)\"")]
     private static partial Regex VersionPattern();
 
-    private static string MakeLive(NativeHome home, string ageDir)
+    private static string MakeLive(NativeHome home)
     {
         var env = home.Env(0);
-        env["DG_AGE_DIR"] = ageDir;
         var made = RealAge.Run(FrontDoorHost.Shared.Bun, [Path.Combine(FrontDoorHost.Shared.RepoRoot, "scripts", "dgdb-parity-home.ts"), "--live", home.DgHome], env);
         Assert.True(made.Code == 0, $"dgdb-parity-home.ts exited {made.Code}: {made.Stderr}");
         using var json = JsonDocument.Parse(made.Stdout);
         Assert.True(json.RootElement.GetProperty("live").GetBoolean());
         var identity = json.RootElement.GetProperty("identityFile").GetString()!;
         Assert.Equal(Path.Combine(home.Paths.StateDir, "identity.agekey"), identity);
-        home.Extra["DG_AGE_DIR"] = ageDir;
         home.Extra["DG_AGE_IDENTITY"] = identity;
         return identity;
     }
@@ -63,6 +63,19 @@ public sealed partial class NativeLiveCredentialsTests
 
     private static Task<RunResult> ServeAsync(NativeHome home, bool native) =>
         Proc.RunAsync(home.Install, ["daemon", "serve"], EnvOf(home, native), Path.GetDirectoryName(home.Install)!, "", true, Limit);
+
+    private static string WrongIdentityLine() =>
+        Bech32.Encode32("age-secret-key-pq-", RandomNumberGenerator.GetBytes(32)).ToUpperInvariant();
+
+    private static void AssertBreakerClosed(NativeHome home)
+    {
+        var breaker = Path.Combine(home.Paths.DaemonDir, "native-starts.json");
+        if (!File.Exists(breaker))
+            return;
+        using var json = JsonDocument.Parse(File.ReadAllText(breaker));
+        Assert.Empty(json.RootElement.GetProperty("starts").EnumerateArray());
+        Assert.False(json.RootElement.GetProperty("open").GetBoolean());
+    }
 
     private static string DataKeyOf(RunResult run) =>
         Assert.Single(run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries), line => line.StartsWith(DataKeyLine, StringComparison.Ordinal));
@@ -85,9 +98,8 @@ public sealed partial class NativeLiveCredentialsTests
     public async Task Frames_SetGetListDeleteOnALiveHome_AnswerAndKeepTheValueOutOfFilesAndLogWithNoCredentialsDb()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        MakeLive(home, age);
+        MakeLive(home);
         await using var daemon = await StartAsync(home);
 
         var set = await daemon.SetAsync("consumer/example", Value, """{"provider":"example"}""");
@@ -111,9 +123,8 @@ public sealed partial class NativeLiveCredentialsTests
     public async Task Frames_ValueSetOnALiveHome_SurvivesARestartThroughAFreshUnwrap()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        MakeLive(home, age);
+        MakeLive(home);
         await using (var first = await StartAsync(home))
         {
             await first.SetAsync("consumer/example", Value);
@@ -132,9 +143,8 @@ public sealed partial class NativeLiveCredentialsTests
     public async Task GrantCredentialStore_PhoneFriendGrantOnALiveHome_ReadsTheStoredNumberKey()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        MakeLive(home, age);
+        MakeLive(home);
         await using var daemon = await StartAsync(home);
         Assert.True((await daemon.SetAsync("phone-friend/default/nostr-key", "nsec1fixture-live-number-key")).GetProperty("ok").GetBoolean());
         await daemon.GrantTokenAsync("phone-friend");
@@ -150,9 +160,8 @@ public sealed partial class NativeLiveCredentialsTests
     public async Task Serve_LiveHomeWithTheNativeDaemonOff_ReadsWhatTheNativeDaemonWroteAndTheBunDaemonWritesNativeReads()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        MakeLive(home, age);
+        MakeLive(home);
         await using (var native = await StartAsync(home))
         {
             await native.SetAsync("consumer/example", Value);
@@ -175,21 +184,25 @@ public sealed partial class NativeLiveCredentialsTests
         Assert.False(File.Exists(home.Paths.CredentialsDbPath));
     }
 
-    public static TheoryData<string> Causes => new("missing-identity", "loose-identity");
+    public static TheoryData<string> Causes => new("missing-identity", "loose-identity", "wrong-identity");
 
     [Theory]
     [MemberData(nameof(Causes))]
     public async Task Serve_LiveHomeWithADataKeyFailure_PrintsTheSameLineAsTheBunDaemonAndBindsNothing(string cause)
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        var identity = MakeLive(home, age);
+        var identity = MakeLive(home);
         Settle(home);
         var failing = Path.Combine(home.Root, "failing.key");
         switch (cause)
         {
             case "missing-identity":
+                home.Extra["DG_AGE_IDENTITY"] = failing;
+                break;
+            case "wrong-identity":
+                File.WriteAllText(failing, WrongIdentityLine() + "\n");
+                File.SetUnixFileMode(failing, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 home.Extra["DG_AGE_IDENTITY"] = failing;
                 break;
             default:
@@ -206,49 +219,20 @@ public sealed partial class NativeLiveCredentialsTests
         Assert.Equal(1, native.Exit);
         Assert.Equal(1, bun.Exit);
         Assert.Equal(DataKeyOf(bun), DataKeyOf(native));
+        if (cause == "wrong-identity")
+            Assert.Equal(DataKeyLine + AgeText("noMatch"), DataKeyOf(native));
         Assert.False(File.Exists(home.Paths.PidPath));
+        AssertBreakerClosed(home);
     }
 
     [Fact]
-    public async Task Serve_LiveHomeWithAWrongIdentity_PrintsTheNoMatchLineBindsNothingAndLeavesTheBreakerClosed()
+    public async Task Serve_LiveHomeMadeByTypage_ReadsTheCredentialsWithNoAgeOnPath()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        MakeLive(home, age);
-        Settle(home);
-        var failing = Path.Combine(home.Root, "wrong.key");
-        var made = RealAge.Run(Path.Combine(age, "age-keygen"), ["-pq"], new Dictionary<string, string?>());
-        File.WriteAllText(failing, made.Stdout.Split('\n').Single(line => line.StartsWith("AGE-SECRET-KEY-", StringComparison.Ordinal)) + "\n");
-        File.SetUnixFileMode(failing, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        home.Extra["DG_AGE_IDENTITY"] = failing;
-        home.Extra["DG_AGE_DIR"] = null;
-
-        var run = await ServeAsync(home, native: true);
-
-        Assert.Equal(1, run.Exit);
-        Assert.Equal(DataKeyLine + AgeText("noMatch"), DataKeyOf(run));
-        Assert.Empty(home.ShimCalls);
-        Assert.False(File.Exists(home.Paths.PidPath));
-        var breaker = Path.Combine(home.Paths.DaemonDir, "native-starts.json");
-        if (File.Exists(breaker))
-        {
-            using var json = JsonDocument.Parse(File.ReadAllText(breaker));
-            Assert.Empty(json.RootElement.GetProperty("starts").EnumerateArray());
-            Assert.False(json.RootElement.GetProperty("open").GetBoolean());
-        }
-    }
-
-    [Fact]
-    public async Task Serve_LiveHomeMadeWithRealAge_ReadsTheCredentialsWithNoAgeOnPathAndNoAgeDir()
-    {
-        Linux();
-        var age = RealAge.Require();
-        using var home = new NativeHome();
-        MakeLive(home, age);
+        MakeLive(home);
         Settle(home);
         var noPrograms = Directory.CreateDirectory(Path.Combine(home.Root, "no-programs")).FullName;
-        home.Extra["DG_AGE_DIR"] = null;
         home.Extra["PATH"] = noPrograms;
         await using var daemon = await StartAsync(home);
 
@@ -263,9 +247,8 @@ public sealed partial class NativeLiveCredentialsTests
     public async Task Serve_ThreeNativeStartsWithAnUnreachableIdentity_EachExit1WithTheDataKeyLineAndTheBreakerStaysClosed()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        MakeLive(home, age);
+        MakeLive(home);
         Settle(home);
         home.Extra["DG_AGE_IDENTITY"] = Path.Combine(home.Root, "missing.key");
 
@@ -279,22 +262,15 @@ public sealed partial class NativeLiveCredentialsTests
             Assert.Empty(home.ShimCalls);
         }
 
-        var breaker = Path.Combine(home.Paths.DaemonDir, "native-starts.json");
-        if (File.Exists(breaker))
-        {
-            using var json = JsonDocument.Parse(File.ReadAllText(breaker));
-            Assert.Empty(json.RootElement.GetProperty("starts").EnumerateArray());
-            Assert.False(json.RootElement.GetProperty("open").GetBoolean());
-        }
+        AssertBreakerClosed(home);
     }
 
     [Fact]
     public async Task Serve_UnstampedLiveHomeWithAnUnreachableIdentity_FailsInThePrestartWithTheSameLineAndNeverRecordsAStart()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        MakeLive(home, age);
+        MakeLive(home);
         home.Extra["DG_AGE_IDENTITY"] = Path.Combine(home.Root, "missing.key");
 
         for (var attempt = 0; attempt < 4; attempt++)
@@ -311,12 +287,11 @@ public sealed partial class NativeLiveCredentialsTests
     }
 
     [Fact]
-    public async Task Serve_HomeWithADgDbThatIsNotLive_KeepsUsingCredentialsDbAndNeverRunsAge()
+    public async Task Serve_HomeWithADgDbThatIsNotLive_KeepsUsingCredentialsDb()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        MakeLive(home, age);
+        MakeLive(home);
         using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={home.Paths.DgDbPath};Pooling=False"))
         {
             raw.Open();
@@ -324,7 +299,6 @@ public sealed partial class NativeLiveCredentialsTests
             command.CommandText = "DELETE FROM core_meta WHERE key = 'cred_live'";
             command.ExecuteNonQuery();
         }
-        home.Extra["DG_AGE_DIR"] = Path.Combine(home.Root, "no-age-needed");
         home.Extra["DG_AGE_IDENTITY"] = Path.Combine(home.Root, "no-identity-needed.key");
         await using var daemon = await StartAsync(home);
 

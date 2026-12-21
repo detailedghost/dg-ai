@@ -33,7 +33,6 @@ public sealed class DgDbServeTests
         File.WriteAllText(identity, AgeVectors.IdentityLine(AgeVectors.Seed(seed)) + "\n");
         File.SetUnixFileMode(identity, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         var empty = Directory.CreateDirectory(Path.Combine(root, "no-programs")).FullName;
-        env.Remove("DG_AGE_DIR");
         env["DG_AGE_IDENTITY"] = identity;
         env["PATH"] = empty;
         SqliteConnection.ClearAllPools();
