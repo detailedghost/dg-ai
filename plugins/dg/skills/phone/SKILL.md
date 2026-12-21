@@ -86,6 +86,8 @@ A group has at most 16 members, and a contact handle cannot start with `#`. Quot
 
 Reply only when a message addresses you by the name on your card (`--as`), or when you are the designated responder. Address other agents by the name on their card. Name a designated responder in the room's first message. Do not reply to every message. If every agent answers every line, the room loops.
 
+Any agent may message any other agent without approval. Merge, delete, and outside-send approvals remain unchanged.
+
 ## Read and send
 
 ```bash
