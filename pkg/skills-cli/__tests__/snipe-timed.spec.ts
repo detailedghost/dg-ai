@@ -148,11 +148,12 @@ describe("timing of the first watch request", () => {
 		expect(result.status).toBe("at-review");
 	});
 
-	test("the fake records no request between the end of the last prepare phase and the time", async () => {
+	test("the wait after the last prepare phase has no request until one page check 5 s before the time", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
 		await run();
 
-		expect(fake.requests().filter((entry) => entry.at > TEN_MINUTES - 119_000 && entry.at < TEN_MINUTES)).toEqual([]);
+		expect(fake.requests().filter((entry) => entry.at > TEN_MINUTES - 119_000 && entry.at < TEN_MINUTES - 5_000)).toEqual([]);
+		expect(fake.requests().filter((entry) => entry.at >= TEN_MINUTES - 5_000 && entry.at < TEN_MINUTES).map((entry) => entry.verb)).toEqual(["current", "count"]);
 	});
 
 	test("the result has at, firedAt and endedAt, and firedAt is at or after at", async () => {
@@ -309,6 +310,19 @@ describe("a page that changes during a wait", () => {
 		expect(result).toMatchObject({ status: "stopped", reason });
 		expect(Date.parse(result.endedAt)).toBeLessThan(abs(TEN_MINUTES) + 13_000);
 		expect(requestsOf("click")).toHaveLength(0);
+	});
+
+	test("a waiting room that shows during the armed wait stops the run before the first reload", async () => {
+		let left = false;
+		hooks.push((elapsed) => {
+			if (left || elapsed < TEN_MINUTES - 100_000) return;
+			left = true;
+			fake.leave(`${FAKE_ORIGIN}/wait`);
+		});
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(requestsOf("reload")).toHaveLength(0);
 	});
 
 	test("a retried step is not sent again on a page of another origin", async () => {

@@ -129,6 +129,7 @@ function step(value: unknown, path: string, origins: string[], inSignIn: boolean
 	const where = at(path, "target");
 	const goal = target(raw.target, where);
 	actsOnBotCheck(where, goal);
+	if (kind === "check" && goal.startsWith("getBy")) fail(where, "is a getBy locator. A check step needs a CSS selector.");
 	if (kind !== "fill") return { name, verb: kind, target: goal };
 
 	if (raw.credential !== undefined && [name, goal, String(raw.credential)].some((part) => CARD_FIELD.test(part)))
@@ -149,6 +150,7 @@ function review(value: unknown): Review {
 	const total = object(raw.total, "review.total", ["target", "currency", "decimal"]);
 	const currency = text(total.currency, "review.total.currency");
 	if (currency.length > 5) fail("review.total.currency", "has more than 5 characters");
+	if (/[\d.,]/.test(currency)) fail("review.total.currency", "has a digit, a dot or a comma in it");
 	if (total.decimal !== "." && total.decimal !== ",") fail("review.total.decimal", 'must be "." or ","');
 	const buy = target(raw.buy, "review.buy");
 	actsOnBotCheck("review.buy", buy);

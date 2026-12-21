@@ -103,6 +103,14 @@ describe("parseRecipe", () => {
 		expect(failure((r) => (r.signedIn = ""))).toContain("recipe.signedIn");
 	});
 
+	test.each(["$1", "$.", ",€"])("fails the currency %p", (currency) => {
+		expect(failure((r) => (r.review.total.currency = currency))).toBe("recipe.review.total.currency has a digit, a dot or a comma in it");
+	});
+
+	test("fails a check step with a getBy locator", () => {
+		expect(failure((r) => (r.pages[2].steps[0].target = "getByLabel('Terms')"))).toContain("A check step needs a CSS selector.");
+	});
+
 	test("fails a step on the buy target that is written with other spaces", () => {
 		expect(failure((r) => ((r.review.buy = "form  #buy"), (r.pages[1].steps[0].target = " form #buy ")))).toContain("is the buy target");
 	});

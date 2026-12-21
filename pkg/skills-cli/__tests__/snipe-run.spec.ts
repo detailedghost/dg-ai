@@ -682,6 +682,7 @@ describe("origins", () => {
 		const opens = requestsOf("open").map((entry) => entry.url);
 		expect(opens.filter((url) => url === "https://other.example.test/")).toHaveLength(1);
 		expect(opens.slice(0, 3)).toEqual([ITEM, "https://other.example.test/", ITEM]);
+		expect(requestsOf("selection")).toHaveLength(2);
 	});
 
 	test("a recipe with one origin visits no other origin", async () => {

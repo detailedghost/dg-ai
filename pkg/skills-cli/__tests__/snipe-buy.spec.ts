@@ -191,7 +191,7 @@ describe("a buy run under the limit", () => {
 
 	test("a buy target with two matches stops with stuck and no buy click", async () => {
 		const recipe = validRecipe();
-		recipe.review.buy = "button, form";
+		recipe.review.buy = "#buy, #order-total";
 		saveRecipe(home.paths, recipe);
 		await prove(recipe);
 		const { result } = await run();
@@ -435,6 +435,33 @@ describe("the order record and the single click", () => {
 		expect(code).toBe(4);
 		expect(result).toMatchObject({ status: "unknown", reason: "no-confirmation" });
 		expect(buyClicks()).toHaveLength(1);
+	});
+
+	test("a confirmation element on another origin is not a purchase", async () => {
+		await prove();
+		const clicked = hooked({
+			after: (frame) => {
+				if (frame.request.verb === "click" && frame.request.target === "#buy") fake.leave("https://other.example.test/done");
+			},
+		});
+		const recipe = validRecipe();
+		recipe.review.confirmation = "#other-field";
+		saveRecipe(home.paths, recipe);
+		await prove(recipe);
+		const { result } = await run({}, clicked);
+
+		expect(result).toMatchObject({ status: "unknown", reason: "no-confirmation" });
+	});
+
+	test("a buy run never sends a page click that hits the buy control through another selector", async () => {
+		const recipe = validRecipe();
+		recipe.pages.push({ name: "last", steps: [{ name: "Finish", verb: "click", target: "button#buy" }] });
+		saveRecipe(home.paths, recipe);
+		await prove(recipe);
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "buy-target" });
+		expect(fake.state.orders).toBe(0);
 	});
 
 	test("a captcha after the buy click ends unknown with challenge-after-buy, one alert and one buy click", async () => {

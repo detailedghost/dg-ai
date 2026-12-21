@@ -9,6 +9,7 @@ import { amountToMinor, formatAmount, parseTotal } from "./total";
 
 export const LEAD_MS = 120_000;
 export const WATCH_POLL_MS = 250;
+export const LAST_GUARD_MS = 5_000;
 export const WATCH_GUARD_MS = 2_000;
 export const RELOAD_GAP_MS = 5_000;
 export const RELOAD_JITTER_MS = 1_000;
@@ -235,17 +236,23 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const here = await current();
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 	};
+	const phiProbed = new Set<string>();
+	const probePhi = async (url: string): Promise<void> => {
+		await send("selection", []);
+		phiProbed.add(originOf(url));
+	};
 	const guard = async (): Promise<void> => {
 		deps.log("snipe: checking the page for a bot check");
 		const here = await current();
 		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) throw new Stop("challenge");
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 		if ((await count(CHALLENGE_SELECTORS)).matches > 0) throw new Stop("challenge");
+		if (!phiProbed.has(originOf(here.url))) await probePhi(here.url);
 	};
 	const openItem = async (): Promise<void> => {
 		deps.log("snipe: opening the item page");
 		await visitItem();
-		await send("selection", []);
+		await probePhi(lastUrl ?? options.item);
 		await noChallenge();
 	};
 	const stuck = async (): Promise<never> => {
@@ -287,12 +294,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		throw new Stop("unmask-not-ended");
 	};
 
-	/** Stops a run that must not buy when a click step would hit the buy control through another selector. A run that buys has a proof, so it passed this check. */
+	/** Stops the run when a click step would hit the buy control through another selector. Only `sendBuyClick` may click it. */
 	const refuseBuyControl = async (target: string): Promise<void> => {
 		const { buy } = recipe.review;
 		const css = !target.startsWith("getBy") && !buy.startsWith("getBy");
 		const both = css ? await deps.driver.send("count", [`:is(${target}):is(${buy}, :is(${buy}) *)`]) : undefined;
 		if (both?.class === "ok" && read(parseCount, both).matches > 0) throw new Stop("buy-target");
+		if (buying && both?.class === "ok") return;
 		const [step, control] = [await count(target), await count(buy)];
 		if (step.matches === 1 && control.matches === 1 && step.label !== undefined && step.label === control.label) throw new Stop("buy-target");
 	};
@@ -304,7 +312,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		const before = lastUrl;
 		for (;;) {
-			if (step.verb === "click" && !buying) await refuseBuyControl(step.target);
+			if (step.verb === "click") await refuseBuyControl(step.target);
 			const reply = await deps.driver.send(verb, args, undefined, extra);
 			if (reply.class === "ok") break;
 			if (once && WAITS.has(reply.class)) return false;
@@ -338,7 +346,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
 		for (const origin of others) {
 			const landed = await visit(`${origin}/`);
-			if (landed !== undefined && recipe.origins.includes(originOf(landed))) await noChallenge();
+			if (landed !== undefined && recipe.origins.includes(originOf(landed))) await guard();
 		}
 		if (others.length > 0) {
 			await visitItem();
@@ -470,8 +478,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		try {
 			for (;;) {
 				const started = deps.now().getTime();
-				if ((await count(recipe.review.confirmation)).matches >= 1) return { status: "bought", reason: null };
-				if (await challenged()) return { status: "unknown", reason: "challenge-after-buy" };
+				const here = await current();
+				const plain = !CHALLENGE_TITLE.test(here.title) && !CHALLENGE_PATH.test(pathOf(here.url)) && recipe.origins.includes(originOf(here.url));
+				if (plain && (await count(recipe.review.confirmation)).matches >= 1) return { status: "bought", reason: null };
+				if (await challenged(here)) return { status: "unknown", reason: "challenge-after-buy" };
 				if (deps.now().getTime() >= deadline) return { status: "unknown", reason: "no-confirmation" };
 				const rest = started + CONFIRM_POLL_MS - deps.now().getTime();
 				if (rest > 0) await deps.sleep(rest);
@@ -601,6 +611,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		await leadingOpens();
 		deps.log(`snipe: waiting until ${at.toISOString()}`);
+		if (at.getTime() - deps.now().getTime() > LAST_GUARD_MS) {
+			await sleepUntil(new Date(at.getTime() - LAST_GUARD_MS), clockDeps);
+			await guard();
+		}
 		await sleepUntil(at, clockDeps);
 		if (deps.now().getTime() - at.getTime() > WATCH_WINDOW_MS) throw new Stop("not-released");
 		const skip = await watch(at);
