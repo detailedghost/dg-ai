@@ -7,7 +7,7 @@ import { runSnipe } from "../src/snipe";
 import { resetBuyGuard, sendBuyClick } from "../src/snipe/buy";
 import { DRIVER_VERBS } from "../src/snipe/driver";
 import { type Recipe, parseRecipe, recipeHash } from "../src/snipe/recipe";
-import { type OrderRecord, orderKey, readState, saveRecipe, updateState } from "../src/snipe/store";
+import { type OrderRecord, orderKey, readState, saveRecipe, updateState, withRunLock } from "../src/snipe/store";
 import { FAKE_ORIGIN, type FakeClock, type FakeExt, type TempHome, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
 import { type ShopState, newShopState } from "./snipe-shop";
 
@@ -293,6 +293,37 @@ describe("refusals before any request", () => {
 		expect(fake.requests()).toHaveLength(0);
 	});
 
+	test("the order record and the proof are checked inside the run lock, so a held lock exits 2 first", async () => {
+		await prove();
+		await updateState(home.paths, (state) => {
+			state.orders.push({ key: KEY, run: "earlier", state: "bought", at: "2027-01-15T11:00:00.000Z" });
+		});
+		const holder = Bun.spawn(
+			[
+				process.execPath,
+				"-e",
+				`import { resolveDgPaths } from "@dg/common/node/dg-paths"; import { withRunLock } from ${JSON.stringify(join(import.meta.dir, "../src/snipe/store.ts"))}; await withRunLock(resolveDgPaths({ env: process.env }), async () => { console.log("held"); await new Promise((resolve) => setTimeout(resolve, 15000)); });`,
+			],
+			{ env: { ...process.env, ...home.env }, stdout: "pipe", stderr: "ignore", cwd: join(import.meta.dir, "..") },
+		);
+		try {
+			const reader = holder.stdout.getReader();
+			await reader.read();
+			const message = await runSnipe("run", ["fake-shop"], flags(), deps()).then(
+				() => "",
+				(error: unknown) => {
+					expect(error).toBeInstanceOf(DgCliError);
+					expect((error as DgCliError).exitCode).toBe(2);
+					return (error as Error).message;
+				},
+			);
+			expect(message).toBe("Another dg snipe run is active.");
+		} finally {
+			holder.kill();
+		}
+		expect(fake.requests()).toHaveLength(0);
+	}, 20_000);
+
 	test("an entry of another item does not refuse the run", async () => {
 		await prove();
 		await updateState(home.paths, (state) => {
@@ -515,6 +546,42 @@ describe("checks on the way to the buy click", () => {
 		const acts = requests().filter((entry) => ["click", "fill", "check"].includes(entry.verb));
 		expect(acts.at(-1)?.target).toBe("#add-to-cart");
 		expect(fake.buyPosts()).toBe(0);
+	});
+});
+
+describe("a buy run with --find", () => {
+	const LIST = `${FAKE_ORIGIN}/new`;
+
+	beforeEach(async () => {
+		await prove();
+	});
+
+	test("an order record of the found product stops the run with already-ordered before any cart action", async () => {
+		await updateState(home.paths, (state) => {
+			state.orders.push({ key: KEY, run: "earlier", state: "bought", at: "2027-01-15T11:00:00.000Z" });
+		});
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#add-to-cart")).toHaveLength(0);
+		expect(fake.state.cart).toBe(0);
+		expect(fake.buyPosts()).toBe(0);
+	});
+
+	test("the order record of a bought item is keyed on the product page, not the list page", async () => {
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result.status).toBe("bought");
+		expect(orders().map((entry) => entry.key)).toEqual([KEY]);
+	});
+
+	test("--allow-repeat skips the standing order of the found product", async () => {
+		await updateState(home.paths, (state) => {
+			state.orders.push({ key: KEY, run: "earlier", state: "bought", at: "2027-01-15T11:00:00.000Z" });
+		});
+		const { result } = await run({ item: LIST, find: "Item A", allowRepeat: true });
+
+		expect(result.status).toBe("bought");
 	});
 });
 

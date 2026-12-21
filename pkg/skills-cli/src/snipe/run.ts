@@ -4,7 +4,7 @@ import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
 import { type Recipe, type Step, recipeHash } from "./recipe";
-import type { OrderRecord, Proof } from "./store";
+import { type OrderRecord, type Proof, orderKey } from "./store";
 import { amountToMinor, formatAmount, parseTotal } from "./total";
 
 export const LEAD_MS = 120_000;
@@ -27,7 +27,7 @@ const CHALLENGE_SELECTORS =
 	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile';
 
 export type RunMode = "dry-run" | "stop-at-review" | "buy";
-export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string; orderKey?: string };
+export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string; orderKey?: string; allowRepeat?: boolean };
 export type RunDeps = {
 	driver: Driver;
 	now: () => Date;
@@ -37,6 +37,7 @@ export type RunDeps = {
 	alert?: (text: string) => Promise<AlertResult>;
 	saveProof?: (proof: Proof) => Promise<void>;
 	saveOrder?: (record: OrderRecord) => Promise<void>;
+	standingOrder?: (key: string) => OrderRecord | undefined;
 };
 export type StepResult = {
 	page: string;
@@ -164,6 +165,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const random = deps.random ?? Math.random;
 	const firedAtText = (): string | null => (firedAt as Date | null)?.toISOString() ?? null;
 	const granted = new Set<string>();
+	const buying = options.mode === "buy" && options.maxTotal !== undefined;
+	let itemKey = options.orderKey;
 
 	const send = async (verb: DriverVerb, args: string[]): Promise<DriverReply> => {
 		const reply = await deps.driver.send(verb, args);
@@ -328,6 +331,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (originOf(here.url) !== originOf(options.item)) throw new Stop("origin-changed");
 			await guard();
 			if (findStep) findStep.result = "done";
+			itemKey = orderKey(recipe.shop, new URL(here.url));
+			if (buying && options.allowRepeat !== true && deps.standingOrder?.(itemKey)) throw new Stop("already-ordered");
 			return true;
 		}
 		if (!WAITS.has(reply.class)) throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
@@ -376,7 +381,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		await noChallenge();
 		await stopIfCheck();
 		await originCheck();
-		const buying = options.mode === "buy" && options.maxTotal !== undefined;
 		if (buying && (await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
 
 		const missing: string[] = [];
@@ -435,8 +439,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const placeOrder = async (): Promise<Outcome> => {
-		if (!deps.saveOrder || options.orderKey === undefined) throw new Stop("state-error");
-		const entry: OrderRecord = { key: options.orderKey, run, state: "buy-sent", at: deps.now().toISOString() };
+		if (!deps.saveOrder || itemKey === undefined) throw new Stop("state-error");
+		const entry: OrderRecord = { key: itemKey, run, state: "buy-sent", at: deps.now().toISOString() };
 		try {
 			await deps.saveOrder(entry);
 		} catch {
@@ -499,7 +503,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const watched = watchedIndex >= 0 ? (first.steps[watchedIndex] as Exclude<Step, { verb: "open" }>) : undefined;
 		if (options.find === undefined && !watched) {
 			firedAt = deps.now();
-			return 0;
+			return first.steps.length;
 		}
 		const name = options.find ?? (watched as Step).name;
 		const target = options.find === undefined ? (watched as Exclude<Step, { verb: "open" }>).target : linkTarget(options.find);

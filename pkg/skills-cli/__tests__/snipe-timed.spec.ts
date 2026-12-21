@@ -528,6 +528,20 @@ describe("the checks before the watched step and the watch window", () => {
 		expect(fake.state.cart).toBe(1);
 	});
 
+	test("a first page of only open steps sends the open before the time and not again in the page loop", async () => {
+		arm({ releaseAt: 0 });
+		recipeWith((recipe) => {
+			recipe.pages[0] = { name: "item", steps: [{ name: "Open item", verb: "open", url: ITEM }] };
+			recipe.pages.splice(1, 0, { name: "add", steps: [{ name: "Add to cart", verb: "click", target: "#add-to-cart" }] });
+		});
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "at-review" });
+		const opens = requestsOf("open").filter((entry) => (entry.request as { url?: string }).url === ITEM);
+		expect(opens).toHaveLength(3);
+		expect(result.steps[0]).toMatchObject({ name: "Open item", result: "done" });
+	});
+
 	test("grants every origin of the recipe before the time and returns to the item page", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) - 60_000 });
 		recipeWith((recipe) => {

@@ -84,7 +84,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	const at = options.at === undefined ? undefined : startTime(options.at, now());
 	if (options.maxTotal !== undefined && !(typeof options.maxTotal === "string" && amountToMinor(options.maxTotal) !== undefined))
 		throw new DgCliError("--max-total needs a plain amount such as 250 or 249.99.");
-	if (options.find !== undefined && !(typeof options.find === "string" && FIND_FORMAT.test(options.find)))
+	if (options.find !== undefined && !(typeof options.find === "string" && FIND_FORMAT.test(options.find) && options.find.replace(/\s/g, "").length >= 2))
 		throw new DgCliError("--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.");
 	const recipe = readRecipe(paths, shop ?? "");
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
@@ -93,14 +93,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	refusePhiOrigins(recipe, phiSites);
 	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
 	const key = orderKey(recipe.shop, item);
-	if (mode === "buy" && options.maxTotal !== undefined) {
-		const state = readState(paths);
-		if (state.proofs[recipe.shop]?.hash !== recipeHash(recipe))
-			throw new DgCliError(`The ${recipe.shop} recipe is not proven. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on a normal item first.`);
-		const standing = options.allowRepeat === true ? undefined : standingOrder(state, key);
-		if (standing)
-			throw new DgCliError(`An order record exists for this item (${standing.state}, ${standing.at.slice(0, 10)}). Check your orders in the shop. Pass --allow-repeat only when you want one more.`);
-	}
+	const allowRepeat = options.allowRepeat === true;
 
 	const [{ createDriver, sleepFor }, { runRecipe }, alerts] = await Promise.all([import("./driver"), import("./run"), mode === "dry-run" ? undefined : import("./alert")]);
 	const alertTo = alerts?.parseAlertTo(readDgToml(env).plugins.snipe?.settings.alert_to);
@@ -115,9 +108,17 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 		? (text: string) => alerts.sendAlert(text, { alertTo, runPhone: deps.phone ?? alerts.defaultAlertDeps.runPhone, notice: deps.notice ?? alerts.defaultAlertDeps.notice })
 		: undefined;
 	return withRunLock(paths, async () => {
+		if (mode === "buy" && options.maxTotal !== undefined) {
+			const state = readState(paths);
+			if (state.proofs[recipe.shop]?.hash !== recipeHash(recipe))
+				throw new DgCliError(`The ${recipe.shop} recipe is not proven. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on a normal item first.`);
+			const standing = options.find !== undefined || allowRepeat ? undefined : standingOrder(state, key);
+			if (standing)
+				throw new DgCliError(`An order record exists for this item (${standing.state}, ${standing.at.slice(0, 10)}). Check your orders in the shop. Pass --allow-repeat only when you want one more.`);
+		}
 		const result = await runRecipe(
 			recipe,
-			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.find === "string" ? { find: options.find } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
+			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, allowRepeat, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.find === "string" ? { find: options.find.trim() } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
 			{
 				driver,
 				now,
@@ -126,6 +127,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 				log,
 				...(alert ? { alert } : {}),
 				saveOrder: (record) => saveOrder(paths, record),
+				standingOrder: (itemKey) => standingOrder(readState(paths), itemKey),
 				saveProof: (proof) =>
 					updateState(paths, (state) => {
 						state.proofs[recipe.shop] = proof;

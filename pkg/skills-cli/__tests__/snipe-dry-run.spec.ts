@@ -466,6 +466,8 @@ describe("dg snipe run refusals", () => {
 		["a past --at", { at: "2027-01-15T11:59:59Z" }, "--at is in the past."],
 		["a bad --max-total", { maxTotal: "$250" }, "--max-total needs a plain amount such as 250 or 249.99."],
 		["a --max-total with 3 decimals", { maxTotal: "1.234" }, "--max-total needs a plain amount such as 250 or 249.99."],
+		["a --find of spaces", { find: "    " }, "--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens."],
+		["a --find with one letter and spaces", { find: "  a  " }, "--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens."],
 		["an --item on another origin", { item: "https://other.example.test/item" }, "--item is not on a site of the fake-shop recipe."],
 		["an --item that is not a URL", { item: "item" }, "--item is not on a site of the fake-shop recipe."],
 		["an http --item on a public host", { item: "http://shop.example.test/item" }, "--item is not on a site of the fake-shop recipe."],
