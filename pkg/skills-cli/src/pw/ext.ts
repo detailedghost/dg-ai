@@ -241,6 +241,7 @@ const OPTIONS = {
 	limit: { type: "string" },
 	since: { type: "string" },
 	values: { type: "boolean" },
+	raw: { type: "boolean" },
 	method: { type: "string" },
 	json: { type: "string" },
 	"body-stdin": { type: "boolean" },
@@ -260,7 +261,7 @@ const OPTIONS = {
 } as const;
 const STAGED_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 
-export const EXT_HELP = `Usage: dg pw --ext [--session <id>] [--tab <id>] <verb> [args]
+export const EXT_HELP = `Usage: dg pw --ext [--session <id>] [--tab <id>] [--raw] <verb> [args]
 
 Drive your real browser through the paired dg-ai-extension.
 Passing --ext gives the CLI control of the tabs in the agent's own tab group.
@@ -272,6 +273,7 @@ Every verb acts on the agent's selected tab. --tab <id> targets one tab of the g
 Session: each dg session has its own tab group. The CLI picks the session from --session <id>,
 then the DG_SESSION_ID environment variable, then the one session registered for the working directory.
 Under --ext, --session takes a dg session id, not a pw browser session name.
+--raw prints only the result value: the lines under ### Result, with that heading and any later page status left off. A reply with no ### Result heading is printed whole. The extension receives the same request either way.
 
 Read verbs (they never change the page):
   current                 the agent's selected tab URL and title
@@ -384,6 +386,8 @@ type Parsed = {
 	staged?: StagedFile;
 	session?: string;
 	secret?: string;
+	/** Print only the ### Result body. Stays on the CLI; the extension request is unchanged. */
+	raw?: boolean;
 };
 
 type SecretSource = Pick<ExtDeps, "env" | "readStdin">;
@@ -461,6 +465,7 @@ function parseRequest(
 		);
 	}
 	if (parsed.values.help) return "help";
+	const raw = parsed.values.raw === true;
 	const [verb, ...rest] = parsed.positionals;
 	if (!verb || (!Object.hasOwn(POSITIONALS, verb) && !isPwExtModuleVerb(verb)))
 		throw new ExtUsageError(
@@ -503,6 +508,7 @@ function parseRequest(
 			return {
 				request: validatePwExtRequest(aimed),
 				...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
+				...(raw ? { raw: true } : {}),
 			};
 		} catch (error) {
 			throw new ExtUsageError(error instanceof Error ? error.message : String(error));
@@ -550,6 +556,7 @@ function parseRequest(
 				...(parsed.values.on === undefined ? {} : { target: parsed.values.on }),
 			}),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
+			...(raw ? { raw: true } : {}),
 		};
 	const names =
 		secretFill || credential !== undefined
@@ -668,6 +675,7 @@ function parseRequest(
 			...(staged ? { staged } : {}),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
 			...(secret === undefined ? {} : { secret }),
+			...(raw ? { raw: true } : {}),
 		};
 	} catch (error) {
 		throw new ExtUsageError(
@@ -745,6 +753,15 @@ async function saveImage(dataUrl: string): Promise<string> {
 	const bytes = Buffer.from(match[2] as string, "base64");
 	await publishPrivate(file, (staging) => Bun.write(staging, bytes));
 	return file;
+}
+
+/** Lines under the first `### Result` heading, through the line before the next heading. The whole reply when that heading is absent. */
+function rawResult(text: string): string {
+	const lines = text.split("\n");
+	const start = lines.indexOf("### Result");
+	if (start < 0) return text;
+	const end = lines.findIndex((line, index) => index > start && line.startsWith("### "));
+	return lines.slice(start + 1, end < 0 ? undefined : end).join("\n");
 }
 
 /** Runs `dg pw --ext <verb>` through the dg daemon relay to the paired extension. */
@@ -829,7 +846,8 @@ export async function runExt(
 				"### Result",
 				`- [Screenshot of visible tab](${await saveImage(data.image)})`,
 			);
-		env.out(lines.join("\n"));
+		const printed = lines.join("\n");
+		env.out(parsed.raw ? rawResult(printed) : printed);
 		return 0;
 	} catch (error) {
 		if (interrupted) {

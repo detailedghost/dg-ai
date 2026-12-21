@@ -196,7 +196,7 @@ kept group:
 | `keydown <key>`, `keyup <key>` | write | Sends one key down or up event, for chords and held keys |
 | `tab-select <tabId>` | write | Makes a tab of the group the selected tab, like `select` |
 | `resize <width> <height>` | write | Resizes the window of the agent's tab. Each side is 200 to 10000. Refuses when that window also holds your own tabs |
-| `eval <expression>` | write | Runs one JavaScript expression in the page and prints its value. It refuses a site you have not allowed, with no popup |
+| `eval <expression>` | write | Runs one JavaScript expression in the page and prints its value. `--raw` prints only that value, with the `### Result` heading left off. It refuses a site you have not allowed, with no popup |
 | `localstorage-set <key> <value>`, `localstorage-delete <key>`, `localstorage-clear` | write | Writes the page's localStorage. It refuses a site you have not allowed, with no popup |
 | `sessionstorage-set <key> <value>`, `sessionstorage-delete <key>`, `sessionstorage-clear` | write | The same for sessionStorage |
 

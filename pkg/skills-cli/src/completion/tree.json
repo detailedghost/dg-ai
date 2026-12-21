@@ -1521,6 +1521,12 @@
 								],
 								"description": "the tab id to act on",
 								"value": "any"
+							},
+							{
+								"flags": [
+									"--raw"
+								],
+								"description": "print only the result value"
 							}
 						]
 					}

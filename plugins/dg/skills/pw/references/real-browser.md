@@ -17,7 +17,9 @@ group, until the human hands you a tab from the extension popup.
 3. To test a selector, run `pw --ext count <selector>`. It changes nothing.
    Never test a selector with `click`, `fill` or `upload`: one match acts at once.
 4. Use `pw --ext current` and `pw --ext selection` for small reads. Use
-   `pw --ext tabs` to list your tabs.
+   `pw --ext --raw eval "<expression>"` to read one JavaScript value. It prints
+   only that value: the lines under `### Result`, with the heading and any
+   later page status left off. Use `pw --ext tabs` to list your tabs.
 5. Take a screenshot only for a visual check. Images cost far more than text.
 
 ## Verbs
@@ -64,7 +66,7 @@ group, until the human hands you a tab from the extension popup.
 | `keydown <key>`, `keyup <key>` | write | One key down or up event |
 | `tab-select <tabId>` | write | Makes a tab of the group the selected tab |
 | `resize <width> <height>` | write | Resizes the window of the agent's tab, 200 to 10000 per side; refuses when that window also holds the human's tabs |
-| `eval <expression>` | write | Runs one JavaScript expression in the page. Refuses a site that is not allowed, with no popup |
+| `eval <expression>` | write | Runs one JavaScript expression in the page. `dg pw --ext --raw eval "<expression>"` prints only the value. Refuses a site that is not allowed, with no popup |
 | `localstorage-set\|delete\|clear`, `sessionstorage-set\|delete\|clear` | write | Writes the page's storage: `set <key> <value>`, `delete <key>`, `clear`. Refuses a site that is not allowed, with no popup |
 
 ## Rules

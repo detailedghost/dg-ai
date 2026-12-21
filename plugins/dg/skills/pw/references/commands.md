@@ -139,7 +139,7 @@ dg pw video-stop
 
 ## Raw output
 
-The global `--raw` option strips page status, generated code, and snapshot sections. It returns only the result value. Commands without output return nothing. Run each command alone. Do not pipe or redirect.
+The global `--raw` option strips page status, generated code, and snapshot sections. It returns only the result value. Commands without output return nothing. Run each command alone. Do not pipe or redirect. `dg pw --ext --raw` does the same in the real browser: it prints the lines under `### Result` and leaves the heading off. A reply with no `### Result` heading is printed whole.
 
 ```bash
 dg pw --raw eval "JSON.stringify([...document.querySelectorAll('a')].map(a => a.href))"

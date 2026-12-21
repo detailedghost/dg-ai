@@ -42,7 +42,7 @@ If a step fails, run dg doctor pw pw-code batch-open launch install stash creden
 - Read large snapshot files with Read `offset` and `limit`, never whole.
 - Scope with `pw snapshot <ref>` or `pw snapshot "#main"`. Use `--depth=N` or `--full` for one call.
 - Set depth for a session with `pw open --depth=N`, or for all sessions with env `PW_SNAPSHOT_DEPTH`. `0` means unlimited.
-- Use `pw --raw eval "..."` for one value without a snapshot.
+- Use `pw --raw eval "..."` or `pw --ext --raw eval "..."` for one value, no snapshot.
 - Take screenshots only for visual checks. Images cost far more than text.
 
 ## Browser
