@@ -8,8 +8,9 @@ Each step lists `IN:` and `OUT:`. A gate is a hard stop: print
 ## Step 0 — Parse the arguments
 
 - One positional argument is the PR number or URL. With none, use the PR of the current branch.
-- `rounds = 3`, `ciRetries = 5` (`0` means no ceiling), `backend = codex`, `waitTimeout = 1800`, `earlyStop = true`, `merge = true`.
-- `-p copilot` → stop with `land: copilot-refused: this repo never uses Copilot; pick codex, pi, opencode or grok.`
+- `rounds = 3`, `ciRetries = 5` (`0` means no ceiling), `waitTimeout = 1800`, `earlyStop = true`, `merge = true`.
+- `backend` = `-p`, else `REVIEW_LOOP_DEFAULT_PROXY_BACKEND` when it is set, else `codex`.
+- `backend` is `copilot`, from `-p` or the variable → stop with `land: copilot-refused: this repo never uses Copilot; pick codex, pi, opencode or grok.`
 - Check any other backend against `dg proxy --list-backends`. An unknown name stops and lists the valid ones.
 - Two merge-method flags → stop and name both.
 - `--auto` → `auto = true`. Only the person's command line sets it; never config, env, or a caller's default. `--auto` with `--no-merge` → stop and name both.
