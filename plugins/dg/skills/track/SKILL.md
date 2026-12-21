@@ -20,18 +20,22 @@ dg track --help >/dev/null 2>&1 ||
 
 Call `dg` in every later step. If `dg` alone does not answer, also after the bootstrap, call `${DG_HOME:-$HOME/.local}/bin/dg` instead. If the block prints "run dg upgrade", run `dg upgrade`, then run the step again.
 
+## Usage
+
+**Usage:** `/dg:track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m] [--json]`
+
 ## Flags
 
-| Flag | Effect | Default |
-|---|---|---|
-| `--name NAME` | Label stored for the feed. | the host name, then the feed title after the first fetch |
-| `--to IDENTITY` | Daemon identity to notify, such as `sentinel`. Writes a disabled job `track-<id>`. | none |
-| `--every DURATION` | Minimum time between checks. At least `300s`. | `5m` |
-| `--json` | One JSON document on stdout. | off |
-| `--items` | One JSON object per new entry, for a feed job. Not with `--json`. | off |
-| `--dry-run` | Fetch and print the diff. Write nothing. | off |
-| `--force` | Fetch every feed now. | off |
-| `--state DIR` | Directory that holds `track.json`. | the dg state directory |
+| Flag | Short | Effect | Default |
+|---|---|---|---|
+| `--name` | none | Label stored for the feed. | the host name, then the feed title after the first fetch |
+| `--to` | none | Daemon identity to notify, such as `sentinel`. Writes a disabled job `track-<id>`. | none |
+| `--every` | none | Minimum time between checks. At least `300s`. | `5m` |
+| `--json` | none | One JSON document on stdout. | off |
+| `--items` | none | One JSON object per new entry, for a feed job. Not with `--json`. | off |
+| `--dry-run` | none | Fetch and print the diff. Write nothing. | off |
+| `--force` | none | Fetch every feed now. | off |
+| `--state` | none | Directory that holds `track.json`. | the dg state directory |
 
 ## Commands
 

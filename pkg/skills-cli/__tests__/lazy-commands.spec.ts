@@ -56,6 +56,7 @@ const GOLDEN_COMMANDS = [
 	"plugin",
 	"skill",
 	"ssms",
+	"track",
 	"config",
 	"doctor",
 	"clean",
