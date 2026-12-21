@@ -137,6 +137,8 @@ export type FakeExt = {
 	failNext(verb: string, text: string, skip?: number): void;
 	swallowNext(verb: string): void;
 	lagNext(replies: number): void;
+	lagOpen(replies: number): void;
+	leave(target: string): void;
 	stop(): void;
 	denySite(): void;
 	phi(): void;
@@ -231,6 +233,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let denied = false;
 	let phiFlagged = false;
 	let lagReplies = 0;
+	let lagOpens = 0;
 	let stale: { url: string; title: string; left: number } | undefined;
 	const grants = new Set<string>();
 
@@ -365,9 +368,12 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 
 	function answer(request: PwExtRequest): Reply {
 		switch (request.verb) {
-			case "open":
+			case "open": {
+				const before = { url, title: doc.title };
 				navigate(request.url as string);
+				if (lagOpens > 0) stale = { ...before, left: lagOpens };
 				return good(`### Result\nOpened ${request.url} in tab 1`);
+			}
 			case "reload":
 				navigate(url);
 				return good("### Result\nReloaded tab 1");
@@ -459,6 +465,12 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		},
 		lagNext(replies) {
 			lagReplies = replies;
+		},
+		lagOpen(replies) {
+			lagOpens = replies;
+		},
+		leave(target) {
+			navigate(target);
 		},
 		swallowNext(verb) {
 			swallowed.add(verb);

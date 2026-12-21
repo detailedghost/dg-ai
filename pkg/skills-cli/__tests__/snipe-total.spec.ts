@@ -11,6 +11,10 @@ describe("parseTotal", () => {
 		["¥12,000", { currency: "¥", decimal: "." } as const, 1200000],
 		["Total: $9", dot, 900],
 		["$0.5", dot, 50],
+		["$1,234,567.89", dot, 123456789],
+		["USD $123.45", dot, 12345],
+		["Total $123.45 USD", dot, 12345],
+		["US$90", { currency: "US$", decimal: "." } as const, 9000],
 	])("reads %s as %d minor units", (label, format, minor) => {
 		expect(parseTotal(label, format)).toBe(minor);
 	});
@@ -24,6 +28,17 @@ describe("parseTotal", () => {
 		["$123.4…", dot],
 		["123.45", dot],
 		["$", dot],
+		["Total: $1.5K", dot],
+		["$1.5 K", dot],
+		["$2M", dot],
+		["$1.5 MLN", dot],
+		["$1 thousand", dot],
+		["$1,5", dot],
+		["$12,34.00", dot],
+		["$1.234,50", dot],
+		["-$5.00", dot],
+		["($5.00)", dot],
+		["from $90", { currency: "€", decimal: "." } as const],
 		["", dot],
 	])("gives undefined for %p", (label, format) => {
 		expect(parseTotal(label, format)).toBeUndefined();

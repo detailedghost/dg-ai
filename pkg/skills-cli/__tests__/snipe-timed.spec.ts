@@ -283,6 +283,52 @@ describe("release", () => {
 	});
 });
 
+describe("a page that changes during a wait", () => {
+	const quiet = (recipe: Recipe) => {
+		recipe.drop = { reload: false };
+	};
+	const leaveAt = (target: string, at: number) => {
+		let left = false;
+		hooks.push((elapsed) => {
+			if (left || elapsed < at) return;
+			left = true;
+			fake.leave(target);
+		});
+	};
+
+	test.each([
+		["a waiting room", `${FAKE_ORIGIN}/wait`, "challenge"],
+		["a bot check", `${FAKE_ORIGIN}/captcha`, "challenge"],
+		["another origin", "https://other.example.test/item", "off-site"],
+	])("%s that replaces the unreleased item page stops the watch within 3 s", async (_, target, reason) => {
+		arm({ releaseAt: abs(TEN_MINUTES) + 10 * 60_000 });
+		recipeWith(quiet);
+		leaveAt(target, TEN_MINUTES + 10_000);
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason });
+		expect(Date.parse(result.endedAt)).toBeLessThan(abs(TEN_MINUTES) + 13_000);
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
+	test("a retried step is not sent again on a page of another origin", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES) });
+		recipeWith((recipe) => {
+			recipe.pages[2]?.steps.splice(1, 0, { name: "Note", verb: "fill", target: "#other-field", value: "none" });
+		});
+		let left = false;
+		hooks.push(() => {
+			if (left || requestsOf("fill").length < 2) return;
+			left = true;
+			fake.leave("https://other.example.test/item");
+		});
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site", step: "Note" });
+		expect(requestsOf("fill").filter((entry) => (entry.request as { target?: string }).target === "#other-field")).toHaveLength(1);
+	});
+});
+
 describe("phases", () => {
 	test("a start 10 minutes ahead prepares twice and a start 60 s ahead prepares once", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) + 500 });

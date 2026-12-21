@@ -121,6 +121,7 @@ function step(value: unknown, path: string, origins: string[], inSignIn: boolean
 		} catch {
 			return fail(at(path, "url"), "is not a URL");
 		}
+		if (parsed.username !== "" || parsed.password !== "") fail(at(path, "url"), "has a user name or a password in it");
 		if (!origins.includes(parsed.origin)) fail(at(path, "url"), "is not on an origin of this recipe");
 		return { name, verb: "open", url };
 	}

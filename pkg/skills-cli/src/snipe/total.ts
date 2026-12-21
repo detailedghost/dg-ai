@@ -1,12 +1,19 @@
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
+const CODES: ReadonlySet<string> = new Set(Intl.supportedValuesOf("currency"));
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** Reads an order total label as an integer count of minor units, or `undefined` when the label is not one clear amount. */
 export function parseTotal(label: string, format: { currency: string; decimal: "." | "," }): number | undefined {
-	if (!label.includes(format.currency) || label.endsWith("…")) return undefined;
-	if ((label.match(/\d[\d.,]*/g) ?? []).length !== 1) return undefined;
-	const kept = label.replace(/[^\d.,]/g, "");
-	const plain = format.decimal === "." ? kept.replaceAll(",", "") : kept.replaceAll(".", "").replace(",", ".");
-	return amountToMinor(plain);
+	const group = format.decimal === "." ? "," : ".";
+	const amount = `(\\d{1,3}(?:[${group}]\\d{3})+|\\d+)(?:[${format.decimal}](\\d{1,2}))?`;
+	const currency = escaped(format.currency);
+	const words = "[^\\d.,()\\-\u2212]*?";
+	const match =
+		new RegExp(`^${words}${currency}\\s*${amount}(?:\\s*([A-Z]{3}))?$`).exec(label.trim()) ??
+		new RegExp(`^(?:${words}\\s)?${amount}\\s*${currency}(?:\\s*([A-Z]{3}))?$`).exec(label.trim());
+	if (!match || (match[3] !== undefined && !CODES.has(match[3]))) return undefined;
+	return amountToMinor(`${(match[1] as string).replaceAll(group, "")}${match[2] === undefined ? "" : `.${match[2]}`}`);
 }
 
 /** Reads a plain amount such as `250` or `249.99` as an integer count of minor units. */

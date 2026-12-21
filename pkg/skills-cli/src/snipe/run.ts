@@ -9,6 +9,7 @@ import { amountToMinor, formatAmount, parseTotal } from "./total";
 
 export const LEAD_MS = 120_000;
 export const WATCH_POLL_MS = 250;
+export const WATCH_GUARD_MS = 2_000;
 export const RELOAD_GAP_MS = 5_000;
 export const RELOAD_JITTER_MS = 1_000;
 export const MAX_RELOADS = 25;
@@ -136,6 +137,8 @@ const pathOf = (url: string): string => {
 	}
 };
 
+const pageOf = (url: string): string => `${originOf(url)}${pathOf(url)}`;
+
 /** Runs a recipe in the browser: a dry run counts the first page; any other run goes through the pages to the review page and stops there. */
 export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDeps): Promise<RunResult> {
 	const startedAt = deps.now();
@@ -179,14 +182,42 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			throw new Stop("browser-error");
 		}
 	};
+	let lastUrl: string | undefined;
+	const current = async (): Promise<{ url: string; title: string }> => {
+		const here = read(parseCurrent, await send("current", []));
+		lastUrl = here.url;
+		return here;
+	};
 	const count = async (target: string): Promise<{ matches: number; label: string | undefined }> => read(parseCount, await send("count", [target]));
 	const probe = async (target: string): Promise<"found" | "missing" | "ambiguous"> => {
 		const { matches } = await count(target);
 		return matches === 1 ? "found" : matches === 0 ? "missing" : "ambiguous";
 	};
 
+	/** Waits after an open until the tab shows the new page; the extension answers open before the page changes. */
+	const settle = async (url: string, before: string | undefined): Promise<string> => {
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		let from = before;
+		for (;;) {
+			const here = await current();
+			from ??= here.url;
+			if (here.url !== from || pageOf(here.url) === pageOf(url)) return here.url;
+			if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) return here.url;
+			if (deps.now().getTime() >= deadline) return here.url;
+			await deps.sleep(POLL_MS);
+		}
+	};
+	const visit = async (url: string): Promise<string> => {
+		const before = lastUrl;
+		await send("open", [url]);
+		return settle(url, before);
+	};
+	const visitItem = async (): Promise<void> => {
+		if (!recipe.origins.includes(originOf(await visit(options.item)))) throw new Stop("off-site");
+	};
+
 	const challenged = async (known?: { url: string; title: string }): Promise<boolean> => {
-		const here = known ?? read(parseCurrent, await send("current", []));
+		const here = known ?? await current();
 		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) return true;
 		return (await count(CHALLENGE_SELECTORS)).matches > 0;
 	};
@@ -195,20 +226,19 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (await challenged()) throw new Stop("challenge");
 	};
 	const originCheck = async (): Promise<void> => {
-		const here = read(parseCurrent, await send("current", []));
+		const here = await current();
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 	};
 	const guard = async (): Promise<void> => {
 		deps.log("snipe: checking the page for a bot check");
-		const here = read(parseCurrent, await send("current", []));
+		const here = await current();
 		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) throw new Stop("challenge");
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 		if ((await count(CHALLENGE_SELECTORS)).matches > 0) throw new Stop("challenge");
 	};
 	const openItem = async (): Promise<void> => {
 		deps.log("snipe: opening the item page");
-		await send("open", [options.item]);
-		await originCheck();
+		await visitItem();
 		await send("selection", []);
 		await noChallenge();
 	};
@@ -235,7 +265,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const ensureGrant = async (): Promise<void> => {
-		const origin = originOf(read(parseCurrent, await send("current", [])).url);
+		const origin = originOf((await current()).url);
 		if (granted.has(origin)) return;
 		const reply = await deps.driver.send("unmask", [], undefined, { minutes: UNMASK_MINUTES });
 		if (reply.class !== "ok") throw new Stop(GRANT_REASON[reply.class] ?? STOP_REASON[reply.class]);
@@ -256,6 +286,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const [verb, args, extra] = sendArgs(step);
 		if (isCredential(step)) await ensureGrant();
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		const before = lastUrl;
 		for (;;) {
 			const reply = await deps.driver.send(verb, args, undefined, extra);
 			if (reply.class === "ok") break;
@@ -264,7 +295,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (!WAITS.has(reply.class)) throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
 			if (deps.now().getTime() >= deadline) return stuck();
 			await deps.sleep(POLL_MS);
+			await guard();
 		}
+		if (step.verb === "open") await settle(step.url, before);
 		if (slot) slot.result = "done";
 		if (lastCredential && granted.size > 0) await endUnmask();
 		if (ACTS_ON_PAGE.has(step.verb)) await guard();
@@ -278,8 +311,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const lastCredential = list.findLastIndex(isCredential);
 		if (lastCredential >= 0) await ensureGrant();
 		for (const [index, step] of list.entries()) await act("signIn", step, undefined, index === lastCredential);
-		await send("open", [options.item]);
-		await originCheck();
+		await visitItem();
 		await noChallenge();
 	};
 
@@ -287,10 +319,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		deps.log("snipe: preparing");
 		await openItem();
 		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
-		for (const origin of others) await send("open", [`${origin}/`]);
+		for (const origin of others) await visit(`${origin}/`);
 		if (others.length > 0) {
-			await send("open", [options.item]);
-			await originCheck();
+			await visitItem();
 			await noChallenge();
 		}
 		where = { page: first.name, step: "signedIn" };
@@ -307,20 +338,20 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const tryFind = async (target: string, until?: number): Promise<boolean> => {
-		const before = read(parseCurrent, await send("current", []));
+		const before = await current();
 		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 		const reply = await deps.driver.send("click", [`${target}.first()`]);
 		if (reply.class === "ok") {
 			const deadline = deps.now().getTime() + TARGET_WAIT_MS;
-			const listed = `${originOf(before.url)}${pathOf(before.url)}`;
-			let here = read(parseCurrent, await send("current", []));
+			const listed = pageOf(before.url);
+			let here = await current();
 			for (;;) {
 				if (originOf(here.url) !== originOf(options.item)) throw new Stop("origin-changed");
-				if (`${originOf(here.url)}${pathOf(here.url)}` !== listed) break;
+				if (pageOf(here.url) !== listed) break;
 				if (await challenged(here)) throw new Stop("challenge");
 				if (deps.now().getTime() >= deadline) return stuck();
 				await deps.sleep(POLL_MS);
-				here = read(parseCurrent, await send("current", []));
+				here = await current();
 			}
 			await guard();
 			if (findStep) findStep.result = "done";
@@ -501,6 +532,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const end = at.getTime() + WATCH_WINDOW_MS;
 		let reloads = 0;
 		let nextReload = at.getTime();
+		let nextGuard = at.getTime() + WATCH_GUARD_MS;
 		deps.log("snipe: watching");
 		where = { page: first.name, step: name };
 		for (;;) {
@@ -512,6 +544,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				reloads += 1;
 				if (reloads < MAX_RELOADS) nextReload = started + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
 				await guard();
+				nextGuard = deps.now().getTime() + WATCH_GUARD_MS;
 			}
 			const { matches } = await count(target);
 			const ready = options.find !== undefined ? matches >= 1 : watched !== undefined && matches === 1;
@@ -524,6 +557,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 					const slot = steps[watchedIndex];
 					if (await act(first.name, watched, slot, false, true)) return watchedIndex + 1;
 				}
+			} else if (deps.now().getTime() >= nextGuard) {
+				await guard();
+				nextGuard = deps.now().getTime() + WATCH_GUARD_MS;
 			}
 			const rest = started + WATCH_POLL_MS - deps.now().getTime();
 			if (rest > 0) await deps.sleep(rest);

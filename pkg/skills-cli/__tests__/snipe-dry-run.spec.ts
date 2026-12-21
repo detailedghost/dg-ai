@@ -286,7 +286,16 @@ describe("dg snipe run --dry-run results", () => {
 
 		expect(code).toBe(3);
 		expect(printed.reason).toBe("off-site");
-		expect(fake.verbs()).toEqual(["open", "current"]);
+		expect(new Set(fake.verbs())).toEqual(new Set(["open", "current"]));
+	});
+
+	test("an open that the tab shows late waits for the item page and passes", async () => {
+		fake.leave("https://other.example.test/before");
+		fake.lagOpen(8);
+		const { code, result: printed } = await dryRun();
+
+		expect(code).toBe(0);
+		expect(printed.status).toBe("dry-run-passed");
 	});
 
 	test("a tab that is not on a web page is off-site", async () => {
@@ -305,7 +314,7 @@ describe("dg snipe run --dry-run results", () => {
 		});
 
 		expect(printed.reason).toBe("off-site");
-		expect(fake.verbs()).toEqual(["open", "current"]);
+		expect(new Set(fake.verbs())).toEqual(new Set(["open", "current"]));
 	});
 
 	test("a PHI site is phi-site and no count request goes out", async () => {

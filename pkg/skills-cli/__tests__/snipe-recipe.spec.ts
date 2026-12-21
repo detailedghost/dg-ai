@@ -106,6 +106,8 @@ describe("parseRecipe", () => {
 	test("fails an open step on another origin and accepts one on a listed origin", () => {
 		const open = (url: string) => (r: Loose) => r.pages[1].steps.unshift({ name: "Open", verb: "open", url });
 		expect(failure(open("https://other.example.test/cart"))).toBe("recipe.pages[1].steps[0].url is not on an origin of this recipe");
+		expect(failure(open("http://buyer:example@127.0.0.1:4173/cart"))).toBe("recipe.pages[1].steps[0].url has a user name or a password in it");
+		expect(failure(open("http://buyer@127.0.0.1:4173/cart"))).toContain("has a user name or a password in it");
 		expect(failure(open("not a url"))).toContain("recipe.pages[1].steps[0].url");
 		expect(accepted(open("http://127.0.0.1:4173/cart")).pages[1]?.steps[0]).toMatchObject({ verb: "open" });
 	});
