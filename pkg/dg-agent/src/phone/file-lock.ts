@@ -22,7 +22,7 @@ function readStartTime(pid: number): string | undefined {
 			const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
 			return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] || undefined;
 		}
-		if (process.platform === "win32") return undefined;
+		if (process.platform === "win32") return readWindowsStartTime(pid);
 		const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 2_000 });
 		return (ps.status === 0 && ps.stdout.trim()) || undefined;
 	} catch {
@@ -30,7 +30,27 @@ function readStartTime(pid: number): string | undefined {
 	}
 }
 
-/** Default `StartTimeReader`; on Windows it reads nothing, so a live pid keeps its lock there. */
+/** PowerShell command that prints the same UTC ticks native `FileLock.WindowsStartTicks` records. */
+export function windowsStartCommand(pid: number): string | undefined {
+	if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
+	return `[Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().Ticks.ToString([System.Globalization.CultureInfo]::InvariantCulture)`;
+}
+
+/** Parses that PowerShell output. Anything other than invariant ticks is unreadable. */
+export function windowsStartTicks(status: number | null, stdout: string | null | undefined): string | undefined {
+	if (status !== 0 || typeof stdout !== "string") return undefined;
+	const text = stdout.replace(/^\uFEFF/, "").trim();
+	return /^\d+$/.test(text) ? text : undefined;
+}
+
+function readWindowsStartTime(pid: number): string | undefined {
+	const command = windowsStartCommand(pid);
+	if (command === undefined) return undefined;
+	const ps = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", command], { encoding: "utf8", timeout: 2_000 });
+	return windowsStartTicks(ps.status, ps.stdout);
+}
+
+/** Default `StartTimeReader`. Caches this process's own start time; Windows records UTC ticks of `Process.StartTime`. */
 export function processStartTime(pid: number): string | undefined {
 	if (pid !== process.pid) return readStartTime(pid);
 	ownStart ??= { value: readStartTime(pid) };
