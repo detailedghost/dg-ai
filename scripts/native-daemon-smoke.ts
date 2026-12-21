@@ -349,12 +349,12 @@ async function liveStop(bin: string, runtime: Runtime, root: string, live: Live,
 	return run.failures;
 }
 
-function readLiveHome(root: string): LiveHome {
+export function readLiveHome(root: string): LiveHome {
 	const dgDb = findFiles(root, ["dg.db"])[0];
 	const credentialsDb = findFiles(root, ["credentials.db"])[0];
 	const home: LiveHome = { credLiveType: null, credLive: null, dekWrappedType: null, userVersion: null };
 	if (dgDb) {
-		const db = new Database(dgDb, { readonly: true });
+		const db = new Database(dgDb, { readwrite: true });
 		try {
 			const typed = (key: string) => db.query("SELECT typeof(value) AS type, value FROM core_meta WHERE key = ?").get(key) as { type: string; value: unknown } | null;
 			const credLive = typed("cred_live");
@@ -366,7 +366,7 @@ function readLiveHome(root: string): LiveHome {
 		}
 	}
 	if (credentialsDb) {
-		const db = new Database(credentialsDb, { readonly: true });
+		const db = new Database(credentialsDb, { readwrite: true });
 		try {
 			home.userVersion = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
 		} finally {

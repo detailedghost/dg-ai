@@ -1,6 +1,10 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { AGE_TEXT, ageOps, isPqIdentity, isPqRecipient } from "../../dg-daemon/src/dgdb/age";
-import { checkLiveHome, checkNoIdentityText, diagnosticTail, redactIdentities, checkNoKeychainFiles, checkStartOutput, encodePqIdentity, LIVE_PASSES } from "../../../scripts/native-daemon-smoke";
+import { checkLiveHome, checkNoIdentityText, diagnosticTail, redactIdentities, checkNoKeychainFiles, checkStartOutput, encodePqIdentity, LIVE_PASSES, readLiveHome } from "../../../scripts/native-daemon-smoke";
 
 const GOOD_HOME = { credLiveType: "integer", credLive: 1, dekWrappedType: "blob", userVersion: 1001 };
 const SEED = Uint8Array.from({ length: 32 }, (_, index) => index * 7 + 3);
@@ -153,5 +157,26 @@ describe("diagnosticTail", () => {
 		expect(tail.length).toBeLessThanOrEqual(2000);
 		expect(tail).not.toContain(secretPart.slice(-40));
 		expect(redactIdentities(text).slice(-2000)).toBe(tail);
+	});
+});
+
+describe("readLiveHome", () => {
+	test("reads a home whose databases are in WAL mode and are not held open", () => {
+		const root = mkdtempSync(join(tmpdir(), "live-home-"));
+		try {
+			const core = new Database(join(root, "dg.db"));
+			core.run("PRAGMA journal_mode = WAL");
+			core.run("CREATE TABLE core_meta (key TEXT PRIMARY KEY, value)");
+			core.run("INSERT INTO core_meta VALUES ('cred_live', 1), ('dek_wrapped', x'01')");
+			core.close();
+			const cred = new Database(join(root, "credentials.db"));
+			cred.run("PRAGMA journal_mode = WAL");
+			cred.run("PRAGMA user_version = 1001");
+			cred.close();
+
+			expect(readLiveHome(root)).toEqual(GOOD_HOME);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });
