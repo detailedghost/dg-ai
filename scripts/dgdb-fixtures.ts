@@ -115,6 +115,7 @@ async function identityTexts(root: string): Promise<Record<string, unknown>> {
 	const mode = await refusal("filler\n", 0o644);
 	const plugin = await refusal("AGE-PLUGIN-" + "FILLER-1\n", 0o600);
 	const notPostQuantum = await refusal("AGE-SECRET-KEY-" + "1" + "Q".repeat(40) + "\n", 0o600);
+	rmSync(file, { force: true });
 	const keychainNotPostQuantum = await messageOf(() => read(keychain(async () => ({ status: "found", keyBase64: garbage }))));
 	writeFileSync(join(stateDir, KEYCHAIN_MARK), "marked\n");
 	const keychainUnreachable = await messageOf(() => read(keychain(async () => ({ status: "unreachable" }))));
