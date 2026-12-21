@@ -256,6 +256,15 @@ describe("--find on an immediate run", () => {
 		expect(requestsOf("click")).toHaveLength(0);
 	});
 
+	test("a buy selector with :has() on the same page as a click step stops with buy-target", async () => {
+		recipeWith((recipe) => {
+			recipe.review.buy = "a:has(b), #terms";
+		});
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "buy-target", step: "Continue" });
+	});
+
 	test("a list page whose links are the buy control stops with buy-target and sends no click", async () => {
 		recipeWith((recipe) => {
 			recipe.review.buy = "a";

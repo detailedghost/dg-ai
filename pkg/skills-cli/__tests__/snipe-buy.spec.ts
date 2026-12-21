@@ -485,6 +485,14 @@ describe("the order record and the single click", () => {
 		expect(fake.state.orders).toBe(1);
 	});
 
+	test("an order is recorded for the given address and for the address it opens", async () => {
+		await prove();
+		expect((await run({ item: `${FAKE_ORIGIN}/old-item` })).result.status).toBe("bought");
+
+		expect(orders().map((order) => [order.key.split("|")[1], order.state])).toEqual([["/item", "bought"], ["/old-item", "bought"]].map(([path, state]) => [expect.stringContaining(path as string), state]));
+		expect(await refused(() => runSnipe("run", ["fake-shop"], flags({ item: `${FAKE_ORIGIN}/old-item` }), deps()))).toContain("An order record exists for this item");
+	});
+
 	test("a Stop click during the check of a page click sends no later request", async () => {
 		await prove();
 		const { result } = await run({}, hooked({

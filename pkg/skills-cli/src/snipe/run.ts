@@ -311,7 +311,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	/** Stops the run when a click step could hit the buy control, which only `sendBuyClick` may click. Two CSS selectors are compared in the page; any other pair cannot be, so the buy control must not be there. */
 	const refuseBuyControl = async (target: string): Promise<void> => {
 		const { buy } = recipe.review;
-		const css = !target.startsWith("getBy") && !buy.startsWith("getBy");
+		const css = !target.startsWith("getBy") && !buy.startsWith("getBy") && !buy.includes(":has(");
 		if ((await count(css ? `:is(${target}):is(${buy}, :is(${buy}) *, :has(${buy}))` : buy)).matches > 0) throw new Stop("buy-target");
 	};
 
@@ -507,14 +507,15 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const placeOrder = async (minor: number): Promise<Outcome> => {
 		if (!deps.saveOrder || itemKey === undefined) throw new Stop("state-error");
 		const entry: OrderRecord = { key: itemKey, run, state: "buy-sent", at: deps.now().toISOString() };
+		const keys = new Set([itemKey, ...(options.find === undefined && options.orderKey !== undefined ? [options.orderKey] : [])]);
 		try {
-			await deps.saveOrder(entry);
+			for (const key of keys) await deps.saveOrder({ ...entry, key });
 		} catch {
 			throw new Stop("state-error");
 		}
 		const settle = async (state: OrderRecord["state"]): Promise<void> => {
 			try {
-				await deps.saveOrder?.({ ...entry, state });
+				for (const key of keys) await deps.saveOrder?.({ ...entry, key, state });
 			} catch {
 				deps.log("snipe: the order record was not updated");
 			}
