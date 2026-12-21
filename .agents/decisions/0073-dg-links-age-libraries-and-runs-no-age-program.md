@@ -16,4 +16,4 @@ covers: ["pkg/dg-daemon/src/dgdb/age*.ts","native/src/Dg.Daemon/DgDb/Age*.cs","n
 - Never put the identity itself in argv, an env value, a log or a temp file. `DG_AGE_IDENTITY` holds a path, not the key.
 - `DG_KEY_SOURCE=file` also keeps a new age identity out of the OS keychain (decided 2026-12-20, built in spec 035 slice 8).
 - The license notices for typage and BouncyCastle are in `THIRD_PARTY_NOTICES.md` and `dg notices` prints them (decided 2026-12-20, built in spec 035 slice 7).
-- The gate `DG_DB_MIGRATE` stays default off in this record.
+- The gate `DG_DB_MIGRATE` is on by default (decided 2026-12-20, built in spec 035 slice 8). A harness that starts a daemon sets `DG_DB_MIGRATE=0`, unless it tests the move.

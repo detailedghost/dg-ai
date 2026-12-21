@@ -87,6 +87,7 @@ function daemonEnv(dgHome: string): Record<string, string> {
 	}
 	env.DG_HOME = dgHome;
 	env.DG_KEY_SOURCE = "file";
+	env.DG_DB_MIGRATE = "0";
 	env.DG_JOB_TICK_MS = String(FAST_TICK_MS);
 	delete env.DG_PORT;
 	return env;

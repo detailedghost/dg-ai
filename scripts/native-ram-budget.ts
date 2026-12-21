@@ -79,7 +79,7 @@ export function overBudget(measured: Record<string, Measurement>, budget: Budget
 	return failures;
 }
 
-function fencedEnv(root: string): Record<string, string> {
+export function fencedEnv(root: string): Record<string, string> {
 	const home = join(root, "home");
 	mkdirSync(home, { recursive: true });
 	const keep = ["PATH", "LANG", "TERM", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"];
@@ -99,6 +99,7 @@ function fencedEnv(root: string): Record<string, string> {
 		AI_STATE_DIR: join(root, "state"),
 		DG_PATH_FENCE: root,
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 		DG_FRONT: "1",
 		NO_COLOR: "1",
 	};

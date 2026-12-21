@@ -25,7 +25,7 @@ tags:
 
 `<state>/dg.db` is one SQLite file with field encryption. A random data key (the DEK) is wrapped to an age post-quantum recipient. The age identity is in the OS keychain or in a 0600 file. See [ADR 0071](../adr/0071-one-dg-db-with-field-encryption-and-an-age-post-quantum-key.md).
 
-The credential move copies every credential and every service grant from `<state>/daemon/credentials.db` into the `cred_credentials` and `cred_grants` tables of `dg.db`. The home then reads and writes `dg.db`, in the native daemon and in the Bun daemon. The old file gets a fence, so no dg build opens it by mistake. Everyone who runs the daemon with the gate on uses it. The gate is off by default.
+The credential move copies every credential and every service grant from `<state>/daemon/credentials.db` into the `cred_credentials` and `cred_grants` tables of `dg.db`. The home then reads and writes `dg.db`, in the native daemon and in the Bun daemon. The old file gets a fence, so no dg build opens it by mistake. Everyone who runs the daemon with the gate on uses it. The gate is on by default.
 
 The move runs in the Bun one-shot `dg daemon __prestart`. The native daemon runs the one-shot at start when the gate is on and either `dg.db` is not live yet or `credentials.db` of a live home has no fence. A host with `daemon.native = false` never runs it at start; run `dg daemon __prestart` by hand with the gate on while the daemon is stopped.
 
@@ -34,7 +34,7 @@ The move runs in the Bun one-shot `dg daemon __prestart`. The native daemon runs
 | Name | Kind | Lives in | Controls |
 |---|---|---|---|
 | `DG_DB_MIGRATE` | Env var | The shell | `1` or `true` runs the move, `0` or `false` stops it. It wins over `db.migrate`. |
-| `db.migrate` | Setting | `config.toml` | `true` runs the move at start. The default is `false`. |
+| `db.migrate` | Setting | `config.toml` | `true` runs the move at start; `false` turns it off. The default is `true`. |
 | `DG_AGE_IDENTITY` | Env var | The shell | The path of an age identity file (mode 0600). It wins over the keychain and `<state>/identity.agekey`. |
 | `DG_KEY_SOURCE` | Env var | The shell | `file` keeps a new age identity out of the OS keychain: it goes to `<state>/identity.agekey`. A home that has `<state>/identity.in-keychain` still reads the keychain. An existing Windows `identity.dpapi` is still read. |
 | `<config>/age-recipients.txt` | File | The config folder | The public recipients, one `age1pq1` line each. No secret. |
@@ -47,7 +47,7 @@ The move runs in the Bun one-shot `dg daemon __prestart`. The native daemon runs
 ## Deploy
 
 1. [ ] Run `dg backup init`. It makes the age key and the recipients file. The move does the same when it finds none.
-2. [ ] Set the gate: `dg config set db.migrate true`, or `DG_DB_MIGRATE=1` for one shell.
+2. [ ] The gate is on by default. To keep the credentials in `credentials.db` for now, turn it off before the first start: `dg config set db.migrate false`, or `DG_DB_MIGRATE=0` for one shell.
 3. [ ] Start the daemon: `dg daemon restart`.
 
 The one-shot takes the install lock of the state folder and runs only when no daemon holds the state folder. It never prints a credential, a key or an identity.

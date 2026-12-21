@@ -82,7 +82,7 @@ internal static partial class DgTomlValidator
             OptionalBoolean(where, "front.enabled", Get(front, "enabled"), true),
             OptionalBoolean(where, "phone.native", Get(phone, "native"), true),
             OptionalBoolean(where, "daemon.native", Get(daemon, "native"), true),
-            OptionalBoolean(where, "db.migrate", Get(db, "migrate"), false),
+            OptionalBoolean(where, "db.migrate", Get(db, "migrate"), true),
             hooks,
             OptionalBoolean(where, "install.cli_only", Get(install, "cli_only"), false),
             defaultRepo,

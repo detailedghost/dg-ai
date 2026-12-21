@@ -46,7 +46,7 @@ const homeDir = (name: string): string => join(root, name);
 function isolatedSeams(dgHome: string, extra: Partial<PrestartSeams> = {}): PrestartSeams {
 	return {
 		paths: pathsOf(dgHome),
-		env: { DG_HOME: dgHome, DG_KEY_SOURCE: "file", DG_PATH_FENCE: root },
+		env: { DG_HOME: dgHome, DG_KEY_SOURCE: "file", DG_DB_MIGRATE: "0", DG_PATH_FENCE: root },
 		platform: "linux",
 		store: FILE_ONLY,
 		single: { env: { DG_PATH_FENCE: root }, recordPath: join(root, "active-daemon.json") },

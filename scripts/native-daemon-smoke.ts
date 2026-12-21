@@ -137,7 +137,7 @@ function freePort(): Promise<number> {
 	});
 }
 
-function smokeEnv(root: string, port: number, live?: Live): Record<string, string> {
+export function smokeEnv(root: string, port: number, live?: Live): Record<string, string> {
 	const env: Record<string, string> = {};
 	for (const [key, value] of Object.entries(process.env)) {
 		if (value !== undefined && !SCRUBBED.some((prefix) => key.startsWith(prefix))) env[key] = value;
@@ -154,7 +154,7 @@ function smokeEnv(root: string, port: number, live?: Live): Record<string, strin
 	return {
 		...env,
 		...runtimeChoice,
-		...(live ? { DG_DB_MIGRATE: "1", DG_AGE_IDENTITY: live.identity } : {}),
+		...(live ? { DG_DB_MIGRATE: "1", DG_AGE_IDENTITY: live.identity } : { DG_DB_MIGRATE: "0" }),
 		HOME: home,
 		USERPROFILE: home,
 		LOCALAPPDATA: join(home, "AppData", "Local"),

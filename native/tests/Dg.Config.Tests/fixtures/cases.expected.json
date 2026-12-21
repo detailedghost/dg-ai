@@ -57,7 +57,7 @@
 	},
 	{
 		"name": "get-db-migrate-default",
-		"stdout": "false\n",
+		"stdout": "true\n",
 		"stderr": "",
 		"exit": 0,
 		"file": null

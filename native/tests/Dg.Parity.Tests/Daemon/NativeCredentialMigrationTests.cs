@@ -230,6 +230,83 @@ public sealed class NativeCredentialMigrationTests
     }
 
     [Fact]
+    public async Task Serve_NoGateSettingAndAFreshHome_StartsLiveBehindAFencedStub()
+    {
+        Linux();
+        using var home = new NativeHome { GateUnpinned = true };
+
+        await using (var native = await StartAsync(home))
+        {
+            Assert.True((await native.SetAsync("fresh/default", "fresh-default-value")).GetProperty("ok").GetBoolean());
+            await StopAsync(native);
+        }
+
+        Assert.True(IsLive(home));
+        Assert.Equal(Fence, UserVersion(home.Paths.CredentialsDbPath));
+    }
+
+    [Fact]
+    public async Task Serve_NoGateSettingAndALegacyHome_MovesEverythingAndFencesTheOldFile()
+    {
+        Linux();
+        using var home = await LegacyAsync(gate: false);
+        home.GateUnpinned = true;
+
+        await using (var native = await StartAsync(home))
+        {
+            await AssertAnswersAsAsync(native);
+            await StopAsync(native);
+        }
+
+        Assert.True(IsLive(home));
+        Assert.Equal(Fence, UserVersion(home.Paths.CredentialsDbPath));
+        Assert.Equal(2L, Scalar(home.Paths.DgDbPath, "SELECT count(*) FROM cred_credentials"));
+        Assert.Equal([Prestart], home.ShimCalls);
+    }
+
+    [Fact]
+    public async Task Serve_ConfigSaysMigrateFalseOnALegacyHome_NeverMovesAndPrintsNoMigrationLine()
+    {
+        Linux();
+        using var home = await LegacyAsync(gate: false);
+        home.GateUnpinned = true;
+        Directory.CreateDirectory(Path.GetDirectoryName(home.Paths.ConfigTomlPath)!);
+        File.WriteAllText(home.Paths.ConfigTomlPath, "[db]\nmigrate = false\n");
+
+        string stderr;
+        await using (var native = await StartAsync(home))
+        {
+            await AssertAnswersAsAsync(native);
+            stderr = native.Daemon.Stderr;
+            await StopAsync(native);
+        }
+
+        Assert.False(File.Exists(home.Paths.DgDbPath));
+        Assert.DoesNotContain("dg.db", stderr, StringComparison.Ordinal);
+        Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
+    }
+
+    [Fact]
+    public async Task Serve_NoGateSettingAndTheBunDaemon_ServesFromCredentialsDbAndPrintsNoLine()
+    {
+        Linux();
+        using var home = await LegacyAsync(gate: false);
+        home.GateUnpinned = true;
+
+        string stderr;
+        await using (var bun = await StartAsync(home, native: false))
+        {
+            await AssertAnswersAsAsync(bun);
+            stderr = bun.Daemon.Stderr;
+            await StopAsync(bun);
+        }
+
+        Assert.False(File.Exists(home.Paths.DgDbPath));
+        Assert.DoesNotContain("dg.db", stderr, StringComparison.Ordinal);
+        Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
+    }
+
+    [Fact]
     public async Task Serve_GateOff_ChangesNothingOnALegacyHome()
     {
         Linux();

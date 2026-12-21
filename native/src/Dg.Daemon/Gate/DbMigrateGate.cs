@@ -3,7 +3,7 @@ using Dg.Core.Paths;
 
 namespace Dg.Daemon.Gate;
 
-/// <summary>Decides whether the credential move into dg.db may run: DG_DB_MIGRATE, then [db] migrate, then off. A value or file that does not parse is off.</summary>
+/// <summary>Decides whether the credential move into dg.db may run: DG_DB_MIGRATE, then [db] migrate, then on. A value or file that does not parse is off.</summary>
 public static class DbMigrateGate
 {
     public const string Variable = "DG_DB_MIGRATE";
@@ -23,7 +23,7 @@ public static class DbMigrateGate
         try
         {
             if (!File.Exists(file))
-                return false;
+                return true;
             var loaded = DgConfig.Parse(File.ReadAllText(file), file);
             return loaded.IsOk && loaded.Value!.DbMigrate;
         }

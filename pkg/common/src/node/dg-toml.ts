@@ -42,7 +42,7 @@ export const DG_TOML_DEFAULTS: Readonly<Record<string, unknown>> = {
 	"front.enabled": true,
 	"phone.native": true,
 	"daemon.native": true,
-	"db.migrate": false,
+	"db.migrate": true,
 	"install.cli_only": false,
 	"ssms.allow_send": false,
 	"ssms.google.send_enabled": false,
@@ -289,7 +289,7 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 		front: { enabled: optionalBoolean(where, "front.enabled", front.enabled, true) },
 		phone: { native: optionalBoolean(where, "phone.native", phone.native, true) },
 		daemon: { native: optionalBoolean(where, "daemon.native", daemon.native, true) },
-		db: { migrate: optionalBoolean(where, "db.migrate", db.migrate, false) },
+		db: { migrate: optionalBoolean(where, "db.migrate", db.migrate, true) },
 		hooks,
 		install: { cli_only: optionalBoolean(where, "install.cli_only", install.cli_only, false) },
 		refs: { ...(defaultRepo === undefined ? {} : { default_repo: defaultRepo }), aliases: stringTable(where, "refs.aliases", refs.aliases) },
@@ -490,10 +490,10 @@ export function setting<T>(key: string, { flag, envVar, env = process.env }: Set
 
 export const DB_MIGRATE_ENV = "DG_DB_MIGRATE";
 
-/** The gate of the credential move into dg.db: DG_DB_MIGRATE, then `[db] migrate` of the config.toml of `paths`, then false. */
+/** The gate of the credential move into dg.db: DG_DB_MIGRATE, then `[db] migrate` of the config.toml of `paths`, then true. */
 export function dbMigrateEnabled(paths: DgPaths, env: Env = process.env): boolean {
 	const raw = env[DB_MIGRATE_ENV];
-	return raw === undefined ? readDgTomlFor(paths, { env }).db.migrate : (envValue(DB_MIGRATE_ENV, raw, false) as boolean);
+	return raw === undefined ? readDgTomlFor(paths, { env }).db.migrate : (envValue(DB_MIGRATE_ENV, raw, true) as boolean);
 }
 
 /** The TOML text of `doc`. */

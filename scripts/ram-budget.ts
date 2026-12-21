@@ -105,6 +105,7 @@ function fencedEnv(root: string, port: number): Record<string, string> {
 		AI_STATE_DIR: join(root, "state"),
 		DG_PATH_FENCE: root,
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 		DG_PORT: String(port),
 		DG_SKILLS_DIR: join(ROOT, "plugins", "dg", "skills"),
 		NO_COLOR: "1",

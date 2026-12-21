@@ -49,6 +49,7 @@ async function envAfterStart(args: string[], jit?: string): Promise<string[]> {
 		DG_HOME: join(home, "dg"),
 		DG_PATH_FENCE: home,
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 		DG_PORT: String(await freePort()),
 	};
 	delete env[JIT_ENV];

@@ -72,7 +72,7 @@ async function cmdStartFromSource(
 	const capture = captureLogs();
 	try {
 		await withDgEnv(
-			{ DG_HOME: dgHome, DG_PORT: String(port), DG_KEY_SOURCE: "file" },
+			{ DG_HOME: dgHome, DG_PORT: String(port), DG_KEY_SOURCE: "file", DG_DB_MIGRATE: "0" },
 			() => cmdStart({ json: true }, startFromSource),
 		);
 	} finally {
@@ -304,7 +304,7 @@ describe("a daemon of another protocol", () => {
 	): Promise<DgCliError> {
 		try {
 			await withDgEnv(
-				{ DG_HOME: dgHome, DG_PORT: String(port), DG_KEY_SOURCE: "file" },
+				{ DG_HOME: dgHome, DG_PORT: String(port), DG_KEY_SOURCE: "file", DG_DB_MIGRATE: "0" },
 				() =>
 					cmdStart(
 						{},

@@ -44,7 +44,7 @@ describe("docs/config.md", () => {
 		const [row = ""] = rows;
 		expect(row).toContain("`db.migrate`");
 		expect(row).toContain("boolean");
-		expect(row).toContain("`false`");
+		expect(row.split("|").map((cell) => cell.trim())[3]).toBe("`true`");
 		for (const text of ["DG_DB_MIGRATE", "age identity", "dg daemon __prestart", "runbooks/dg-db.md", "credentials.db"]) {
 			expect([text, row.includes(text)]).toEqual([text, true]);
 		}

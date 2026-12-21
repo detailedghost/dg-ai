@@ -20,6 +20,7 @@ async function withDgEnv<T>(fn: () => Promise<T>): Promise<T> {
 		DG_HOME: dgHome,
 		DG_PORT: String(port),
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 	};
 	const saved: Record<string, string | undefined> = {};
 	for (const key of Object.keys(vars)) saved[key] = process.env[key];

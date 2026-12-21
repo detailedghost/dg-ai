@@ -45,21 +45,22 @@ function withWrappedKey(): void {
 }
 
 describe("backup doctor db-migration check", () => {
-	test("reports the gate off, the home not live and no identity on a bare home", async () => {
+	test("reports the gate on, the home not live and no identity on a bare home", async () => {
 		const result = await check("db-migration").run(context());
 
 		expect(result.status).toBe("info");
-		expect(result.detail).toBe("db.migrate off; cred_live no; identity none");
+		expect(result.detail).toBe("db.migrate on; cred_live no; identity none");
 	});
 
 	test("reports the gate from the env var and from config.toml", async () => {
-		const first = await check("db-migration").run(context({ DG_DB_MIGRATE: "1" }));
-		expect(first.detail).toContain("db.migrate on");
+		const first = await check("db-migration").run(context({ DG_DB_MIGRATE: "0" }));
+		expect(first.detail).toContain("db.migrate off");
 
 		const ctx = context();
 		mkdirSync(ctx.paths.configDir, { recursive: true });
-		writeFileSync(ctx.paths.configTomlPath, "[db]\nmigrate = true\n");
-		expect((await check("db-migration").run(context())).detail).toContain("db.migrate on");
+		writeFileSync(ctx.paths.configTomlPath, "[db]\nmigrate = false\n");
+		expect((await check("db-migration").run(context())).detail).toContain("db.migrate off");
+		expect((await check("db-migration").run(context({ DG_DB_MIGRATE: "1" }))).detail).toContain("db.migrate on");
 		expect((await check("db-migration").run(context({ DG_DB_MIGRATE: "0" }))).detail).toContain("db.migrate off");
 	});
 

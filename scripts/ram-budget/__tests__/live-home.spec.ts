@@ -58,7 +58,7 @@ function measure(name: string, only: string, extraEnv: Record<string, string> = 
 }
 
 describe.skipIf(process.platform !== "linux")("ram-budget daemon idle on a live home", () => {
-	test("the one-shot runs with the gate on and the measured starts run with no gate", () => {
+	test("the one-shot runs with the gate on and the measured starts pin the gate off", () => {
 		const run = measure("gate", LIVE, {}, ["--runs", "2"]);
 
 		expect(run.stdout).not.toContain("FAILED");
@@ -69,7 +69,7 @@ describe.skipIf(process.platform !== "linux")("ram-budget daemon idle on a live 
 		expect(serves).toHaveLength(2);
 		for (const serve of serves) {
 			expect(serve.args).toEqual(["daemon", "serve"]);
-			expect(serve.migrate).toBeNull();
+			expect(serve.migrate).toBe("0");
 		}
 	}, 60_000);
 

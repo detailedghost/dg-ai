@@ -430,19 +430,19 @@ describe("daemon.native key", () => {
 });
 
 describe("db.migrate key", () => {
-	test("defaults to false and reads true from config.toml", () => {
-		expect(setting<boolean>("db.migrate", { env })).toBe(false);
-		expect(readDgToml(env).db.migrate).toBe(false);
-
-		writeFileSync(file, ["[db]", "migrate = true", ""].join("\n"));
-
-		expect(readDgToml(env).db.migrate).toBe(true);
+	test("defaults to true and reads false from config.toml", () => {
 		expect(setting<boolean>("db.migrate", { env })).toBe(true);
+		expect(readDgToml(env).db.migrate).toBe(true);
+
+		writeFileSync(file, ["[db]", "migrate = false", ""].join("\n"));
+
+		expect(readDgToml(env).db.migrate).toBe(false);
+		expect(setting<boolean>("db.migrate", { env })).toBe(false);
 	});
 
 	test("lists db among the sections and db.migrate among the defaults", () => {
 		expect(DG_TOML_SECTIONS).toContain("db");
-		expect(DG_TOML_DEFAULTS["db.migrate"]).toBe(false);
+		expect(DG_TOML_DEFAULTS["db.migrate"]).toBe(true);
 	});
 
 	test("lets DG_DB_MIGRATE beat config.toml in both directions", () => {
@@ -461,11 +461,12 @@ describe("db.migrate key", () => {
 
 	test("dbMigrateEnabled reads the config.toml of the given paths, with DG_DB_MIGRATE first", () => {
 		const paths = resolveDgPaths({ env });
-		expect(dbMigrateEnabled(paths, env)).toBe(false);
-
-		writeFileSync(file, ["[db]", "migrate = true", ""].join("\n"));
 		expect(dbMigrateEnabled(paths, env)).toBe(true);
 		expect(dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "0" })).toBe(false);
+
+		writeFileSync(file, ["[db]", "migrate = false", ""].join("\n"));
+		expect(dbMigrateEnabled(paths, env)).toBe(false);
+		expect(dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "1" })).toBe(true);
 		expect(caught(() => dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "" })).message).toContain("DG_DB_MIGRATE must be true or false");
 	});
 

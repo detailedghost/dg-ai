@@ -88,7 +88,7 @@ async function runSpec(spec: string, dg: string, work: string, logs: string | un
 	const started = performance.now();
 	const run = Bun.spawn([process.execPath, "test", relative(DAEMON_PACKAGE, spec)], {
 		cwd: DAEMON_PACKAGE,
-		env: { ...process.env, DG_DAEMON_TEST_BIN: dg, DG_DAEMON_TEST_BIN_LOG: processLog },
+		env: { ...process.env, DG_DB_MIGRATE: process.env.DG_DB_MIGRATE === "1" ? "1" : "0", DG_DAEMON_TEST_BIN: dg, DG_DAEMON_TEST_BIN_LOG: processLog },
 		stdout: "pipe",
 		stderr: "pipe",
 		timeout: SPEC_TIMEOUT_MS,

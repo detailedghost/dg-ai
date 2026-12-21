@@ -18,7 +18,7 @@ covers: ["pkg/dg-daemon/src/dgdb/**","pkg/common/data/dg-db-schema-v1.sql","pkg/
   and writes only `cred_` rows, through `CredentialsDb`. Key making, wrap, backup and data migration stay in TypeScript.
 - `core_meta.cred_live = 1` (the integer) means the credentials are in the `cred_` tables; every other state means `credentials.db`.
   Never write both stores.
-- The credential move runs only in the Bun one-shot `daemon __prestart`, behind `DG_DB_MIGRATE` or `[db] migrate` (default off), under the install lock,
+- The credential move runs only in the Bun one-shot `daemon __prestart`, behind `DG_DB_MIGRATE` or `[db] migrate` (default on; see [ADR 0073, Gate default](../../docs/adr/0073-dg-links-age-libraries-and-runs-no-age-program.md#gate-default)), under the install lock,
   and never while a daemon holds the state folder. C# only asks for the one-shot when the gate is on and either `cred_live` is not 1 or the old `credentials.db` of a live home has no fence.
 - A migrated `credentials.db` gets `PRAGMA user_version` = its old version plus 1000, so every runtime refuses to open it. A rollback is the manual
   runbook `docs/runbooks/dg-db.md`; it loses credentials written after the cutover.

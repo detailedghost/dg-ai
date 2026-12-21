@@ -77,6 +77,16 @@ size on each of the six runtime identifiers, and only linux-x64 has budget files
 
 The human decided on 2026-12-20 that all age work runs in C# in the end. This record is a step to that goal. When key making, the credential move and `dg backup` move to C# in later work, they use BouncyCastle there, and typage and `age-lib.ts` go away. A later record replaces the Bun part of this one.
 
+### Gate default
+
+The gate `DG_DB_MIGRATE` and `[db] migrate` are on by default, from spec 035 slice 8. ADR 0071 said "default off"; this section replaces that one word.
+
+- No setting means the credential move runs at the first native start, when the Bun one-shot finds a home that is not live.
+- `DG_DB_MIGRATE=0` or `db.migrate = false` turns it off. A value or a `config.toml` that does not parse keeps its old meaning: one skip line in Bun, off in C#.
+- A host with `daemon.native = false` still never runs the one-shot at start.
+- Every test harness that starts a daemon sets `DG_DB_MIGRATE=0`, unless the run tests the move.
+- The change is its own slice, so it can be removed or moved to a later PR with no change to slices 1 to 7.
+
 ## Consequences
 
 - **Good:** a host needs no `age` program. The daemon start no longer fails with `could not run age`, and no installer needs to carry one.

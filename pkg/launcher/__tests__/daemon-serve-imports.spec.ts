@@ -50,6 +50,7 @@ beforeAll(async () => {
 		DG_HOME: join(home, "dg"),
 		DG_PATH_FENCE: home,
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 		DG_PORT: String(port),
 		DG_JIT: "1",
 		DG_LOAD_LOG: log,
