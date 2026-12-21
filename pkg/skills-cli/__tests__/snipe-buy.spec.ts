@@ -437,6 +437,37 @@ describe("the order record and the single click", () => {
 		expect(buyClicks()).toHaveLength(1);
 	});
 
+	test("a total that changes while the order record is saved ends total-changed with no buy click", async () => {
+		await prove();
+		let reads = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "count" || frame.request.target !== "#order-total") return;
+				reads += 1;
+				if (reads === 3) {
+					fake.state.total = "$133.45";
+					fake.leave(`${FAKE_ORIGIN}/review`);
+				}
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "at-review", reason: "total-changed" });
+		expect(buyClicks()).toHaveLength(0);
+		expect(orders()[0]).toMatchObject({ state: "not-sent" });
+	});
+
+	test("a Stop click during the check of a page click sends no later request", async () => {
+		await prove();
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb === "count" && frame.request.target?.startsWith(":is(")) fake.stop();
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
+		expect(requests().at(-1)?.target).toStartWith(":is(");
+	});
+
 	test("a confirmation element on another origin is not a purchase", async () => {
 		await prove();
 		const clicked = hooked({

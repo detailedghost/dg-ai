@@ -140,6 +140,14 @@ const pathOf = (url: string): string => {
 
 const pageOf = (url: string): string => `${originOf(url)}${pathOf(url)}`;
 
+const addressOf = (url: string): string => {
+	try {
+		return `${pageOf(url)}${new URL(url).search}`;
+	} catch {
+		return url;
+	}
+};
+
 /** Runs a recipe in the browser: a dry run counts the first page; any other run goes through the pages to the review page and stops there. */
 export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDeps): Promise<RunResult> {
 	const startedAt = deps.now();
@@ -203,7 +211,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		for (;;) {
 			const here = await current();
 			from ??= here.url;
-			if (here.url !== from || pageOf(here.url) === pageOf(url)) return here.url;
+			if (here.url !== from || addressOf(here.url) === addressOf(url)) return here.url;
 			if (url === options.item && here.url === itemLanded) return here.url;
 			if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) return here.url;
 			if (deps.now().getTime() >= deadline) return undefined;
@@ -294,15 +302,11 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		throw new Stop("unmask-not-ended");
 	};
 
-	/** Stops the run when a click step would hit the buy control through another selector. Only `sendBuyClick` may click it. */
+	/** Stops the run when a click step could hit the buy control, which only `sendBuyClick` may click. Two CSS selectors are compared in the page; any other pair cannot be, so the buy control must not be there. */
 	const refuseBuyControl = async (target: string): Promise<void> => {
 		const { buy } = recipe.review;
 		const css = !target.startsWith("getBy") && !buy.startsWith("getBy");
-		const both = css ? await deps.driver.send("count", [`:is(${target}):is(${buy}, :is(${buy}) *)`]) : undefined;
-		if (both?.class === "ok" && read(parseCount, both).matches > 0) throw new Stop("buy-target");
-		if (buying && both?.class === "ok") return;
-		const [step, control] = [await count(target), await count(buy)];
-		if (step.matches === 1 && control.matches === 1 && step.label !== undefined && step.label === control.label) throw new Stop("buy-target");
+		if ((await count(css ? `:is(${target}):is(${buy}, :is(${buy}) *)` : buy)).matches > 0) throw new Stop("buy-target");
 	};
 
 	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, once = false): Promise<boolean> => {
@@ -470,7 +474,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (!buying) return { status: "at-review", reason: options.mode === "stop-at-review" ? "stop-at-review" : "no-max-total" };
 		if (minor > (amountToMinor(options.maxTotal as string) as number)) return { status: "at-review", reason: "over-max-total" };
 		if (buy.matches !== 1) return stuck();
-		return placeOrder();
+		return placeOrder(minor);
 	};
 
 	const awaitConfirmation = async (): Promise<Outcome> => {
@@ -491,7 +495,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
-	const placeOrder = async (): Promise<Outcome> => {
+	const placeOrder = async (minor: number): Promise<Outcome> => {
 		if (!deps.saveOrder || itemKey === undefined) throw new Stop("state-error");
 		const entry: OrderRecord = { key: itemKey, run, state: "buy-sent", at: deps.now().toISOString() };
 		try {
@@ -506,6 +510,17 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				deps.log("snipe: the order record was not updated");
 			}
 		};
+		let last: number | undefined;
+		try {
+			last = parseTotal((await count(recipe.review.total.target)).label ?? "", recipe.review.total);
+		} catch (error) {
+			await settle("not-sent");
+			throw error;
+		}
+		if (last !== minor) {
+			await settle("not-sent");
+			return { status: "at-review", reason: "total-changed" };
+		}
 		deps.log("snipe: sending the buy click");
 		const reply = await sendBuyClick(deps.driver, recipe.review.buy);
 		if (reply.class !== "ok") {

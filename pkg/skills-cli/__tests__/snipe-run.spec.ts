@@ -271,9 +271,9 @@ describe("--find on an immediate run", () => {
 });
 
 describe("a click step that hits the buy control through another selector", () => {
-	test.each(["button#buy", "form[action='/buy'] button"])("%s stops with buy-target and sends no buy", async (target) => {
+	test.each(["button#buy", "button[type=submit]", "getByRole('button', { name: 'Buy' })"])("%s stops with buy-target and sends no buy", async (target) => {
 		recipeWith((recipe) => {
-			recipe.pages.push({ name: "last", steps: [{ name: "Finish", verb: "click", target }] });
+			recipe.pages.push({ name: "last", steps: [{ name: "Address", verb: "click", target: "#ship-to" }, { name: "Finish", verb: "click", target }] });
 		});
 		const { result: printed } = await run();
 
@@ -283,6 +283,15 @@ describe("a click step that hits the buy control through another selector", () =
 });
 
 describe("an open that does not change the tab", () => {
+	test("a tab on the same path with another query is not taken for the item", async () => {
+		fake.leave(`${ITEM}?id=1`);
+		fake.lagOpen(10_000);
+		const { result: printed } = await run({ item: `${ITEM}?id=2` });
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "stuck" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
 	test("a tab that stays on another page of the shop stops with stuck and sends no click", async () => {
 		fake.leave(`${FAKE_ORIGIN}/cart`);
 		fake.lagOpen(10_000);

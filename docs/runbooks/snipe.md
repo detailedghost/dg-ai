@@ -136,7 +136,11 @@ A target did not match 1 element within 15 s, or the browser did not open the it
 
 ### `buy-target`
 
-A click step points at the buy control through another selector. The run did not click it. Remove the step from the recipe, because only `review.buy` holds that control.
+A click step points at the buy control through another selector. The run did not click it. Remove the step from the recipe, because only `review.buy` holds that control. With a `getBy` locator dg cannot compare the two on one page, so use CSS selectors for the step and for `review.buy`.
+
+### `total-changed`
+
+The total changed just before the buy click, so dg did not click. The page is open. Check the total, then buy by hand or run again.
 
 ### `not-released`
 
