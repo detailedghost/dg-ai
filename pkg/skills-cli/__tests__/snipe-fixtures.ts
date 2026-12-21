@@ -12,6 +12,7 @@ import { SHOP_ORIGIN, type ShopState, shopFetch } from "./snipe-shop";
 
 export const FAKE_ORIGIN = "http://127.0.0.1:4173";
 export const FAKE_PASSWORD = "not-a-real-password";
+export const FAKE_PROFILE_VALUE = "Example Profile Text";
 export const CARD_LIKE = "4111 1111 1111 1111";
 export const CARD_LIKE_DASHED = "4111-1111-1111-1111";
 export const TOKEN_LIKE = "sk8Ab3xK9mQ2wZ7pL4nT";
@@ -330,9 +331,9 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		const el = resolve(request.target as string);
 		if (typeof el === "string") return bad(el);
 		const input = el as HTMLInputElement;
-		if (isSecret(el) && !unmasked) return bad(SECRET_FIRST);
+		if ((isSecret(el) || request.credential !== undefined) && !unmasked) return bad(SECRET_FIRST);
 		if (input.disabled || input.readOnly || !["INPUT", "TEXTAREA"].includes(el.tagName)) return bad(`${describe(el, doc)} cannot be filled.`);
-		input.value = request.credential === undefined ? (request.value as string) : FAKE_PASSWORD;
+		input.value = request.credential === undefined ? (request.value as string) : isSecret(el) ? FAKE_PASSWORD : FAKE_PROFILE_VALUE;
 		return good(["### Result", `filled ${describe(el, doc)}`, ...pageLines()].join("\n"));
 	}
 

@@ -32,7 +32,8 @@ export type ReplyClass =
 export type DriverReply = { class: ReplyClass; text: string };
 export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 export type DriverDeps = { ext?: Partial<ExtDeps>; sleep: Sleep };
-export type Driver = { send(verb: DriverVerb, args: readonly string[], timeoutMs?: number): Promise<DriverReply> };
+export type SendOptions = { credential?: string; minutes?: number; off?: boolean };
+export type Driver = { send(verb: DriverVerb, args: readonly string[], timeoutMs?: number, options?: SendOptions): Promise<DriverReply> };
 
 export const sleepFor: Sleep = (ms, signal) =>
 	new Promise((resolve) => {
@@ -59,6 +60,17 @@ const ERROR_CLASSES: readonly [RegExp, ReplyClass][] = [
 	[/ is disabled\.$/m, "disabled"],
 ];
 
+function optionFlags(verb: DriverVerb, options: SendOptions): string[] {
+	if (options.credential !== undefined && verb !== "fill") throw new Error("The snipe driver sends credential only with fill.");
+	if ((options.minutes !== undefined || options.off !== undefined) && verb !== "unmask") throw new Error("The snipe driver sends minutes and off only with unmask.");
+	if (options.minutes !== undefined && options.off) throw new Error("The snipe driver sends unmask with minutes or off, not both.");
+	return [
+		...(options.credential === undefined ? [] : ["--credential", options.credential]),
+		...(options.minutes === undefined ? [] : ["--minutes", String(options.minutes)]),
+		...(options.off ? ["--off"] : []),
+	];
+}
+
 function classify(code: number, err: string, timedOut: boolean): ReplyClass {
 	if (timedOut) return "timeout";
 	if (code === 0) return "ok";
@@ -68,11 +80,12 @@ function classify(code: number, err: string, timedOut: boolean): ReplyClass {
 /** Sends one verb at a time through `runExt` in this process. Recipe text goes after `--`, so it is never read as an option. */
 export function createDriver(deps: DriverDeps): Driver {
 	return {
-		async send(verb, args, timeoutMs = DEADLINE_MS[verb]) {
+		async send(verb, args, timeoutMs = DEADLINE_MS[verb], options = {}) {
 			if (!(DRIVER_VERBS as readonly string[]).includes(verb)) throw new Error(`The snipe driver does not send ${verb}.`);
 			const flag = args.map((arg) => FORBIDDEN_FLAG.exec(arg)?.[1]).find((name) => name !== undefined);
 			if (flag) throw new Error(`The snipe driver does not pass the ${flag} flag.`);
 
+			const flags = optionFlags(verb, options);
 			const out: string[] = [];
 			const err: string[] = [];
 			const controller = new AbortController();
@@ -96,7 +109,7 @@ export function createDriver(deps: DriverDeps): Driver {
 			});
 			let code: number;
 			try {
-				code = await runExt(["--ext", verb, "--", ...args], { cwd: process.cwd(), out: (text) => void out.push(text), err: (text) => void err.push(text) }, ext);
+				code = await runExt(["--ext", verb, ...flags, "--", ...args], { cwd: process.cwd(), out: (text) => void out.push(text), err: (text) => void err.push(text) }, ext);
 			} finally {
 				controller.abort();
 			}

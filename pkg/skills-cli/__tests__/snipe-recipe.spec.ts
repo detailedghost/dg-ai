@@ -222,3 +222,86 @@ describe("recipeHash", () => {
 		expect(recipeHash(other)).not.toBe(recipeHash(validRecipe()));
 	});
 });
+
+describe("parseRecipe review checks", () => {
+	test("accepts review.ready with 1 to 6 named targets and a review.quantity target", () => {
+		const recipe = accepted((r) => {
+			r.review.ready = [
+				{ name: "payment", target: "#payment-method" },
+				{ name: "shipping", target: "#ship-to" },
+			];
+			r.review.quantity = ".qty-one";
+		});
+
+		expect(recipe.review.ready).toEqual([
+			{ name: "payment", target: "#payment-method" },
+			{ name: "shipping", target: "#ship-to" },
+		]);
+		expect(recipe.review.quantity).toBe(".qty-one");
+	});
+
+	test("a recipe with neither key keeps the review block of the plan", () => {
+		const recipe = accepted(() => {});
+
+		expect(Object.keys(recipe.review)).toEqual(["total", "buy", "confirmation"]);
+	});
+
+	test("fails an empty list, more than 6 entries and an unknown key", () => {
+		expect(failure((r) => (r.review.ready = []))).toBe("recipe.review.ready needs 1 to 6 entries");
+		expect(failure((r) => (r.review.ready = Array.from({ length: 7 }, (_, i) => ({ name: `n${i}`, target: `#t${i}` }))))).toBe(
+			"recipe.review.ready needs 1 to 6 entries",
+		);
+		expect(failure((r) => (r.review.ready = [{ name: "payment", target: "#p", text: "x" }]))).toBe(
+			"recipe.review.ready[0].text is not a recipe key",
+		);
+	});
+
+	test("fails a snapshot ref and a bot check in a ready or quantity target", () => {
+		expect(failure((r) => (r.review.ready = [{ name: "payment", target: "e4" }]))).toBe(`recipe.review.ready[0].target ${SNAPSHOT_REF}`);
+		expect(failure((r) => (r.review.ready = [{ name: "payment", target: "#captcha-box" }]))).toBe(
+			"recipe.review.ready[0].target acts on a bot check. dg snipe never answers one.",
+		);
+		expect(failure((r) => (r.review.quantity = "e9"))).toBe(`recipe.review.quantity ${SNAPSHOT_REF}`);
+		expect(failure((r) => (r.review.quantity = "#captcha-qty"))).toBe("recipe.review.quantity acts on a bot check. dg snipe never answers one.");
+	});
+
+	test("a ready target changes the recipe hash", () => {
+		const other = accepted((r) => (r.review.ready = [{ name: "payment", target: "#payment-method" }]));
+
+		expect(recipeHash(other)).not.toBe(recipeHash(validRecipe()));
+	});
+});
+
+describe("parseRecipe profile credential fills", () => {
+	const profile = (name: string, change: (step: Loose) => void = () => {}) =>
+		accepted((r) => {
+			r.pages[0].steps.unshift({ name, verb: "fill", target: "#profile-field", credential: "pw/shop.example.test/profile" });
+			change(r.pages[0].steps[0]);
+		});
+
+	test.each(["name", "address", "address2", "city", "region", "postal", "country", "phone", "email"])("a page fill named %s may take a credential", (name) => {
+		expect(profile(name).pages[0]?.steps[0]).toMatchObject({ name, credential: "pw/shop.example.test/profile" });
+	});
+
+	test("any other page step name still fails with the signIn message", () => {
+		expect(
+			failure((r) => r.pages[0].steps.unshift({ name: "Coupon", verb: "fill", target: "#coupon", credential: "pw/shop.example.test/profile" }))
+		).toBe("recipe.pages[0].steps[0].credential is allowed only in signIn");
+	});
+
+	test("a card credential fails in a page and in signIn, by credential name, step name and target", () => {
+		const message = "fills a card field. dg snipe never fills a card; keep the card saved in the shop.";
+		expect(
+			failure((r) => r.pages[0].steps.unshift({ name: "name", verb: "fill", target: "#cc-number", credential: "pw/shop.example.test/card" }))
+		).toBe(`recipe.pages[0].steps[0] ${message}`);
+		expect(
+			failure((r) => r.pages[0].steps.unshift({ name: "name", verb: "fill", target: "#card-number", credential: "pw/shop.example.test/profile" }))
+		).toBe(`recipe.pages[0].steps[0] ${message}`);
+		expect(
+			failure((r) => r.signIn.push({ name: "CVV", verb: "fill", target: "#f", credential: "pw/shop.example.test/profile" }))
+		).toBe(`recipe.signIn[3] ${message}`);
+		expect(
+			failure((r) => r.pages[0].steps.unshift({ name: "phone", verb: "fill", target: "#expiry-date", credential: "pw/shop.example.test/profile" }))
+		).toBe(`recipe.pages[0].steps[0] ${message}`);
+	});
+});

@@ -489,12 +489,6 @@ describe("dg snipe run refusals", () => {
 		zeroRequests();
 	});
 
-	test("a run without --dry-run exits 1 with the build message", async () => {
-		for (const extra of [{ dryRun: undefined }, { dryRun: undefined, stopAtReview: true }, { dryRun: undefined, maxTotal: "250" }])
-			expect(await refused(() => runSnipe("run", ["fake-shop"], flags(extra), deps()))).toBe("Only --dry-run works in this build.");
-		zeroRequests();
-	});
-
 	test("a second run while the run lock is held exits 2", async () => {
 		await withRunLock(home.paths, async () => {
 			expect(await refused(() => runSnipe("run", ["fake-shop"], flags(), deps()), 2)).toBe("Another dg snipe run is active.");

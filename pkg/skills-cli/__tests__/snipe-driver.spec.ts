@@ -275,3 +275,36 @@ describe("snipe reply parsers", () => {
 		expect(parseCount((await d.send("count", ["#account-menu"], 5000)).text)).toEqual({ matches: 1, label: "Account" });
 	});
 });
+
+describe("snipe driver typed options", () => {
+	test("a credential fill sends the stored name and no value", async () => {
+		const d = driver();
+		await d.send("open", ["http://127.0.0.1:4173/sign-in"], 75_000);
+		await d.send("unmask", [], 75_000, { minutes: 5 });
+		const reply = await d.send("fill", ["#sign-in-field"], 15_000, { credential: "pw/shop.example.test/login" });
+
+		expect(reply.class).toBe("ok");
+		const sent = fake.requests().at(-1)?.request as Record<string, unknown>;
+		expect(sent).toMatchObject({ verb: "fill", target: "#sign-in-field", credential: "pw/shop.example.test/login" });
+		expect(sent.value).toBeUndefined();
+	});
+
+	test("an unmask takes minutes or off", async () => {
+		const d = driver();
+		await d.send("open", [ITEM], 75_000);
+		await d.send("unmask", [], 75_000, { minutes: 5 });
+		await d.send("unmask", [], 75_000, { off: true });
+
+		const [grant, end] = fake.requests().slice(-2).map((entry) => entry.request as Record<string, unknown>);
+		expect(grant?.minutes).toBe(5);
+		expect(grant?.off).toBeUndefined();
+		expect(end?.off).toBe(true);
+	});
+
+	test("an option on the wrong verb is refused before any request", async () => {
+		await expect(driver().send("click", ["#x"], 15_000, { credential: "pw/shop.example.test/login" })).rejects.toThrow("credential");
+		await expect(driver().send("fill", ["#x"], 15_000, { minutes: 5 })).rejects.toThrow("unmask");
+		await expect(driver().send("unmask", [], 75_000, { minutes: 5, off: true })).rejects.toThrow("unmask");
+		expect(fake.requests()).toHaveLength(0);
+	});
+});

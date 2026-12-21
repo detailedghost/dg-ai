@@ -4,7 +4,7 @@ feature_snake_case: drop_buy
 date: "2026-12-20"
 version: "1.0"
 status: in-progress
-current_slice: 4
+current_slice: 5
 pr_strategy: single
 slices:
   - id: 1
@@ -352,121 +352,121 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ### Slice 4 — run-to-review
 
 #### Engineering
-- [ ] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Limits From The Code`, `## Reuse`, `## Open Decisions`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan, and the final code of slice 3
-- [ ] Write the Contracts tests of this slice first and see them fail
-- [ ] Remove the `Only --dry-run works in this build.` refusal; a run with `--stop-at-review`, or with no test flag and no `--max-total`, now acts
-- [ ] In this slice no code clicks `review.buy`; a run with `--max-total` and no test flag exits 1 with `Buying is not built yet. Use --stop-at-review.`; slice 6 removes that message
-- [ ] Prepare phase, in this order: the `pw.phi_sites` refusal, `open <item>`, the origin check, the PHI probe, the challenge check, the other-origin visits, the sign-in check
-- [ ] Other-origin visits: for each origin in `origins` other than the item origin, `open <origin>/` once, so the browser asks its site question now; then `open <item>` again
-- [ ] Sign-in check: `count <signedIn>`; 1 match means signed in
-- [ ] Not signed in and no `signIn` in the recipe: stop with reason `sign-in-needed`
-- [ ] Not signed in and a `signIn` in the recipe: when a step has `credential`, send `unmask --minutes 5` first; run the `signIn` steps; send `unmask --off`; `open <item>`; `count <signedIn>` again; no match stops with `sign-in-needed`
-- [ ] Send a `credential` step as `fill <target> --credential <name>`; the argv and the request hold the name only
-- [ ] Send `unmask --off` also when a `signIn` step fails after `unmask` was granted
-- [ ] An `unmask` that is denied or gets no answer stops with reason `sign-in-needed`
-- [ ] Page loop, for each page in order: wait for the target of its first step that has a target; then the `stopIf` check; then the origin check; then its steps
-- [ ] Target wait: `count <target>` every 100 ms until it gives 1 match, for at most 15 s
-- [ ] A target wait that ends with no match or with 2 or more: run the challenge check; a match stops with `challenge`; no match stops with `stuck`
-- [ ] `stopIf` check: one `count` for each entry, once on each page and once on the review page; 1 or more matches stops with reason `blocked` and the entry name in `step`
-- [ ] Origin check: `current`; an origin that is not in `origins` stops with `off-site`
-- [ ] Send-once rule: after the act call of a step (`click`, `fill`, `check` or `open`) is sent, only the classes `not-found`, `disabled` and `ambiguous` let the runner wait and send again, because the page function returned before it acted; they share the 15 s of the step
-- [ ] Any other failure class after a send stops the run with that reason, and that step is never sent again
-- [ ] Review: wait for `review.total.target` with the target wait rule; then the challenge check, the `stopIf` check and the origin check
-- [ ] Read the total: `count <review.total.target>` and take the label
-- [ ] Add pkg/skills-cli/src/snipe/total.ts with `parseTotal(label, { currency, decimal })`; it returns minor units as an integer, or `undefined`
-- [ ] `parseTotal`: the label must hold `currency`; a label that ends with the cut mark of the extension is unreadable; keep digits, `.` and `,`; with decimal `.` drop each `,`; with decimal `,` drop each `.` and change `,` to `.`; the rest must match `^\d+(\.\d{1,2})?$`; use no float math
-- [ ] Probe the buy target with `count <review.buy>`; never click it in this slice
-- [ ] Checkout fills from the credential store (human, 2026-12-20: "Profile, not card"): a page step `fill` may take `credential` when its step name is one of `name`, `address`, `address2`, `city`, `region`, `postal`, `country`, `phone` or `email`; the run sends `unmask` before the first credential fill of the run and `unmask --off` after the last one, as for `signIn`; a `credential` on any other page step still fails with the slice 2 message
-- [ ] A card number, expiry or CVV never comes from the store: a `fill` with `credential` whose name or target matches the card part of the secret pattern (`card|cvv|cvc|security.?code|expir`) fails with `recipe.<path> fills a card field. dg snipe never fills a card; keep the card saved in the shop.`
+- [x] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Limits From The Code`, `## Reuse`, `## Open Decisions`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan, and the final code of slice 3
+- [x] Write the Contracts tests of this slice first and see them fail
+- [x] Remove the `Only --dry-run works in this build.` refusal; a run with `--stop-at-review`, or with no test flag and no `--max-total`, now acts
+- [x] In this slice no code clicks `review.buy`; a run with `--max-total` and no test flag exits 1 with `Buying is not built yet. Use --stop-at-review.`; slice 6 removes that message
+- [x] Prepare phase, in this order: the `pw.phi_sites` refusal, `open <item>`, the origin check, the PHI probe, the challenge check, the other-origin visits, the sign-in check
+- [x] Other-origin visits: for each origin in `origins` other than the item origin, `open <origin>/` once, so the browser asks its site question now; then `open <item>` again
+- [x] Sign-in check: `count <signedIn>`; 1 match means signed in
+- [x] Not signed in and no `signIn` in the recipe: stop with reason `sign-in-needed`
+- [x] Not signed in and a `signIn` in the recipe: when a step has `credential`, send `unmask --minutes 5` first; run the `signIn` steps; send `unmask --off`; `open <item>`; `count <signedIn>` again; no match stops with `sign-in-needed`
+- [x] Send a `credential` step as `fill <target> --credential <name>`; the argv and the request hold the name only
+- [x] Send `unmask --off` also when a `signIn` step fails after `unmask` was granted
+- [x] An `unmask` that is denied or gets no answer stops with reason `sign-in-needed`
+- [x] Page loop, for each page in order: wait for the target of its first step that has a target; then the `stopIf` check; then the origin check; then its steps
+- [x] Target wait: `count <target>` every 100 ms until it gives 1 match, for at most 15 s
+- [x] A target wait that ends with no match or with 2 or more: run the challenge check; a match stops with `challenge`; no match stops with `stuck`
+- [x] `stopIf` check: one `count` for each entry, once on each page and once on the review page; 1 or more matches stops with reason `blocked` and the entry name in `step`
+- [x] Origin check: `current`; an origin that is not in `origins` stops with `off-site`
+- [x] Send-once rule: after the act call of a step (`click`, `fill`, `check` or `open`) is sent, only the classes `not-found`, `disabled` and `ambiguous` let the runner wait and send again, because the page function returned before it acted; they share the 15 s of the step
+- [x] Any other failure class after a send stops the run with that reason, and that step is never sent again
+- [x] Review: wait for `review.total.target` with the target wait rule; then the challenge check, the `stopIf` check and the origin check
+- [x] Read the total: `count <review.total.target>` and take the label
+- [x] Add pkg/skills-cli/src/snipe/total.ts with `parseTotal(label, { currency, decimal })`; it returns minor units as an integer, or `undefined`
+- [x] `parseTotal`: the label must hold `currency`; a label that ends with the cut mark of the extension is unreadable; keep digits, `.` and `,`; with decimal `.` drop each `,`; with decimal `,` drop each `.` and change `,` to `.`; the rest must match `^\d+(\.\d{1,2})?$`; use no float math
+- [x] Probe the buy target with `count <review.buy>`; never click it in this slice
+- [x] Checkout fills from the credential store (human, 2026-12-20: "Profile, not card"): a page step `fill` may take `credential` when its step name is one of `name`, `address`, `address2`, `city`, `region`, `postal`, `country`, `phone` or `email`; the run sends `unmask` before the first credential fill of the run and `unmask --off` after the last one, as for `signIn`; a `credential` on any other page step still fails with the slice 2 message
+- [x] A card number, expiry or CVV never comes from the store: a `fill` with `credential` whose name or target matches the card part of the secret pattern (`card|cvv|cvc|security.?code|expir`) fails with `recipe.<path> fills a card field. dg snipe never fills a card; keep the card saved in the shop.`
 - [ ] A timed run sends the `unmask` of a recipe with credential steps in the second prepare phase, 120 s before the time, with `--minutes 5`, so the human answers the browser question before the drop and not at it; a denied or unanswered `unmask` stops with `sign-in-needed` before the time and alerts the human
-- [ ] Contracts: a profile credential fill sends `fill <target> --credential <name>` and no value; a card credential fill fails at `recipe save`; no argv, stdout, stderr, alert or state file holds a stored profile value
-- [ ] Recipe key `review.ready` (human, 2026-12-20: "make sure we fully login and the payment info and everything passes"): 1 to 6 named check targets that each must count 1 or more on the review page, for example the saved payment method ("ending in"), the name and shipping address, and the shipping method; the recipe holds a target only, never the name or the address text; a target fails the recipe secret and bot-check rules as other targets do
-- [ ] Recipe key `review.quantity`: a check target that counts exactly 1 when the cart holds one unit of one item; 0 or 2 or more ends `at-review` with reason `quantity-not-one`
-- [ ] On the review page, before the total is read: a `review.ready` target that counts 0 ends `at-review` with reason `checkout-not-ready` and names the target (`payment`, `shipping` or the name in the recipe); the alert says which one, so the human can fix it in the open tab
+- [x] Contracts: a profile credential fill sends `fill <target> --credential <name>` and no value; a card credential fill fails at `recipe save`; no argv, stdout, stderr, alert or state file holds a stored profile value
+- [x] Recipe key `review.ready` (human, 2026-12-20: "make sure we fully login and the payment info and everything passes"): 1 to 6 named check targets that each must count 1 or more on the review page, for example the saved payment method ("ending in"), the name and shipping address, and the shipping method; the recipe holds a target only, never the name or the address text; a target fails the recipe secret and bot-check rules as other targets do
+- [x] Recipe key `review.quantity`: a check target that counts exactly 1 when the cart holds one unit of one item; 0 or 2 or more ends `at-review` with reason `quantity-not-one`
+- [x] On the review page, before the total is read: a `review.ready` target that counts 0 ends `at-review` with reason `checkout-not-ready` and names the target (`payment`, `shipping` or the name in the recipe); the alert says which one, so the human can fix it in the open tab
 - [ ] `--stop-at-review` and `--dry-run` on the review page also report each `review.ready` and `review.quantity` result, so a practice run proves them
-- [ ] Contracts: the fake shop gets `--no-payment` and `--qty 2`; each ends `at-review` with its reason and sends no buy click; a recipe with no `review.ready` still saves, and `dg snipe recipe save` prints `no review.ready: payment and shipping are not checked`
-- [ ] End states on the review page: an unreadable total gives `at-review` with reason `total-unreadable`; else `--stop-at-review` gives `at-review` with reason `stop-at-review`; else a run with no `--max-total` gives `at-review` with reason `no-max-total`
-- [ ] Proof: when a run ends `at-review` with a readable total and exactly 1 match for `review.buy`, write `state.proofs[shop] = { hash, provenAt, run }`; any other end writes no proof (see OPEN-5)
-- [ ] The run never sends `close`, and it leaves the tab on the page where it ended
-- [ ] Add pkg/common/src/node/notice.ts with `sendDesktopNotice({ title, body }, seams)`, which returns `sent`, `failed` or `off`; model the seams `platform`, `wsl`, `which` and `run` on `ClipboardSeams` in pkg/common/src/node/clipboard.ts; export it from pkg/common/src/node/index.ts (see `### Alerts`)
-- [ ] Tool pick: `darwin` uses `osascript`; `win32`, and `linux` under WSL (`isWSL`), use `powershell.exe`; other `linux` uses `notify-send`; another platform, or a tool that `which` does not find, gives `off` and starts no process
-- [ ] `notify-send` gets the argv `["--app-name=dg", "--", <title>, <body>]`
-- [ ] `osascript` gets one fixed script constant, then the title and the body as two run arguments; the text is never part of the script text
-- [ ] `powershell.exe` gets `-NoProfile`, `-NonInteractive`, `-Command` and one fixed script constant as the last argument; the title and the body go in on stdin as one line, the base64 of the UTF-8 JSON with the keys `title` and `body`; the text is never in the argv or in the script text (see A-14)
-- [ ] Start each tool with an argument array through `runCapture` with `timeoutMs: 10_000`; use no shell and build no command string
-- [ ] `sendDesktopNotice` never throws: exit 0 gives `sent`; another exit, a timeout or a start error gives `failed`
-- [ ] Add pkg/common/__tests__/notice.spec.ts in the form of pkg/common/__tests__/clipboard.spec.ts, with a fake `run` and a fake `which`; no spec starts a real tool
-- [ ] Add pkg/skills-cli/src/snipe/alert.ts with `sendAlert(text, deps)`; one call sends the same text on the phone channel and the desktop channel at the same time and returns `{ alert, notice }` (see OPEN-3)
-- [ ] Phone channel: the target is `plugins.snipe.settings.alert_to` from `readDgToml`; start `programCommand("dg-agent", ["phone", "text", <target>, "-"])` with the text on stdin and a 20 s limit
-- [ ] `alert_to` must be a phone target: `+<handle>`, `+<handle>/<ext>` or `#<group>`, where each name matches `^[a-z0-9][a-z0-9-]{0,31}$`; another value fails at load with `plugins.snipe.settings.alert_to must be a phone target such as +<handle>.`
-- [ ] Phone result `alert`: exit 0 gives `sent`; another exit, a timeout or a start error gives `failed`; no `alert_to` gives `off`
-- [ ] Desktop channel: call `sendDesktopNotice` with the title `dg snipe` and the alert text as the body; its result is `notice`
-- [ ] Make one `sendAlert` call when a run that is not a dry run ends with status `stopped` or `at-review`: at most one phone text and one desktop notice
-- [ ] Alert text: `snipe <shop>: <status> (<reason>)`, plus ` total <amount>` when a total was read, plus ` The page is open in your browser.` for `at-review`; at most 300 characters; no URL
-- [ ] A failed alert or notice never changes the status or the exit code; the JSON shows `alert: "failed"` or `notice: "failed"`; stderr says `snipe: the alert was not sent` for the phone and `snipe: the desktop notice was not sent` for the notice; `off` prints no line
-- [ ] Add `anyToolCheck("tool-notice", ...)` for `notify-send`, `osascript` and `powershell.exe` to `snipeChecks`, with `required: false` and the reason `no desktop notice tool is available, so a run sends only the phone alert`, as pkg/skills-cli/src/format/doctor.ts does for the clipboard
-- [ ] Result JSON in this slice: `steps[].result` is `done`, `failed` or `not-reached`; `page` and `step` name where the run ended; `total` is the amount as text such as `123.45`; `run` is a new UUID
-- [ ] Exit codes: 0 for `at-review`; 3 for `stopped`
-- [ ] Add to the fake shop a sign-in page with a password field, and a fixture constant for the fake stored password that only the fake holds
+- [x] Contracts: the fake shop gets `--no-payment` and `--qty 2`; each ends `at-review` with its reason and sends no buy click; a recipe with no `review.ready` still saves, and `dg snipe recipe save` prints `no review.ready: payment and shipping are not checked`
+- [x] End states on the review page: an unreadable total gives `at-review` with reason `total-unreadable`; else `--stop-at-review` gives `at-review` with reason `stop-at-review`; else a run with no `--max-total` gives `at-review` with reason `no-max-total`
+- [x] Proof: when a run ends `at-review` with a readable total and exactly 1 match for `review.buy`, write `state.proofs[shop] = { hash, provenAt, run }`; any other end writes no proof (see OPEN-5)
+- [x] The run never sends `close`, and it leaves the tab on the page where it ended
+- [x] Add pkg/common/src/node/notice.ts with `sendDesktopNotice({ title, body }, seams)`, which returns `sent`, `failed` or `off`; model the seams `platform`, `wsl`, `which` and `run` on `ClipboardSeams` in pkg/common/src/node/clipboard.ts; export it from pkg/common/src/node/index.ts (see `### Alerts`)
+- [x] Tool pick: `darwin` uses `osascript`; `win32`, and `linux` under WSL (`isWSL`), use `powershell.exe`; other `linux` uses `notify-send`; another platform, or a tool that `which` does not find, gives `off` and starts no process
+- [x] `notify-send` gets the argv `["--app-name=dg", "--", <title>, <body>]`
+- [x] `osascript` gets one fixed script constant, then the title and the body as two run arguments; the text is never part of the script text
+- [x] `powershell.exe` gets `-NoProfile`, `-NonInteractive`, `-Command` and one fixed script constant as the last argument; the title and the body go in on stdin as one line, the base64 of the UTF-8 JSON with the keys `title` and `body`; the text is never in the argv or in the script text (see A-14)
+- [x] Start each tool with an argument array through `runCapture` with `timeoutMs: 10_000`; use no shell and build no command string
+- [x] `sendDesktopNotice` never throws: exit 0 gives `sent`; another exit, a timeout or a start error gives `failed`
+- [x] Add pkg/common/__tests__/notice.spec.ts in the form of pkg/common/__tests__/clipboard.spec.ts, with a fake `run` and a fake `which`; no spec starts a real tool
+- [x] Add pkg/skills-cli/src/snipe/alert.ts with `sendAlert(text, deps)`; one call sends the same text on the phone channel and the desktop channel at the same time and returns `{ alert, notice }` (see OPEN-3)
+- [x] Phone channel: the target is `plugins.snipe.settings.alert_to` from `readDgToml`; start `programCommand("dg-agent", ["phone", "text", <target>, "-"])` with the text on stdin and a 20 s limit
+- [x] `alert_to` must be a phone target: `+<handle>`, `+<handle>/<ext>` or `#<group>`, where each name matches `^[a-z0-9][a-z0-9-]{0,31}$`; another value fails at load with `plugins.snipe.settings.alert_to must be a phone target such as +<handle>.`
+- [x] Phone result `alert`: exit 0 gives `sent`; another exit, a timeout or a start error gives `failed`; no `alert_to` gives `off`
+- [x] Desktop channel: call `sendDesktopNotice` with the title `dg snipe` and the alert text as the body; its result is `notice`
+- [x] Make one `sendAlert` call when a run that is not a dry run ends with status `stopped` or `at-review`: at most one phone text and one desktop notice
+- [x] Alert text: `snipe <shop>: <status> (<reason>)`, plus ` total <amount>` when a total was read, plus ` The page is open in your browser.` for `at-review`; at most 300 characters; no URL
+- [x] A failed alert or notice never changes the status or the exit code; the JSON shows `alert: "failed"` or `notice: "failed"`; stderr says `snipe: the alert was not sent` for the phone and `snipe: the desktop notice was not sent` for the notice; `off` prints no line
+- [x] Add `anyToolCheck("tool-notice", ...)` for `notify-send`, `osascript` and `powershell.exe` to `snipeChecks`, with `required: false` and the reason `no desktop notice tool is available, so a run sends only the phone alert`, as pkg/skills-cli/src/format/doctor.ts does for the clipboard
+- [x] Result JSON in this slice: `steps[].result` is `done`, `failed` or `not-reached`; `page` and `step` name where the run ended; `total` is the amount as text such as `123.45`; `run` is a new UUID
+- [x] Exit codes: 0 for `at-review`; 3 for `stopped`
+- [x] Add to the fake shop a sign-in page with a password field, and a fixture constant for the fake stored password that only the fake holds
 - [ ] After the specs pass, ask the human to run check H2 of `## Test Plan` with the real extension
 - [ ] Record under Agent Notes the times of H2 from the first step to the review page, and whether the real total label was read; put no personal data there
-- [ ] Prove with a spec that the CLI redaction in `runExt` keeps a total label such as `$1,234.50` and an order number label unchanged; when it masks one, stop and report it before slice 6
+- [x] Prove with a spec that the CLI redaction in `runExt` keeps a total label such as `$1,234.50` and an order number label unchanged; when it masks one, stop and report it before slice 6
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Contract: a `--stop-at-review` run on the fake shop ends `at-review` with reason `stop-at-review` and `total` `123.45`; the cart holds 1 item, the fake URL is `/review` and `buyPosts()` is 0
-- [ ] Contract: over every scenario of this slice, no `click` request holds the `review.buy` target
-- [ ] Contract: over every scenario of this slice, the recorded verbs are in the set `open`, `reload`, `current`, `selection`, `count`, `click`, `fill`, `check` and `unmask`
-- [ ] Contract: a credential sign-in sends a `fill` request with `credential` and no `value`; no argv, stdout, stderr, alert text or state file holds the fake stored password
-- [ ] Contract: the alert text for `at-review` is `snipe <shop>: at-review (stop-at-review) total 123.45 The page is open in your browser.`, and no alert text holds a URL
-- [ ] Contract: on `linux` with no WSL the fake `run` gets `notify-send` with the argv `["--app-name=dg", "--", "dg snipe", <body>]`, and a body that starts with `-` is still the last argument after `--`
-- [ ] Contract: on `darwin` the `osascript` argv ends with the title and the body, and the script argument is the same constant for two different bodies
-- [ ] Contract: on WSL and on `win32` the `powershell.exe` argv is the same for two different bodies, no argv element holds the title or the body, and the stdin line decodes to the title and the body
-- [ ] Contract: a body that holds `'`, `"`, `$(`, a backtick, `;` and a line break reaches each tool unchanged, as one argument or inside the stdin JSON
-- [ ] Contract: `sendDesktopNotice` never throws: a tool that exits 1 and a `run` that rejects each give `failed`
-- [ ] Contract: the result of a run that is not a dry run has the keys `alert` and `notice`, each with `sent`, `failed` or `off`
-- [ ] Contract: exit codes are 0 for `at-review` and 3 for `stopped`
-- [ ] After a `--stop-at-review` pass, `recipe show <shop>` prints `proven: true`
-- [ ] A run with no test flag and no `--max-total` ends `at-review` with reason `no-max-total` and also records the proof
-- [ ] A run with `--max-total` and no test flag exits 1 with `Buying is not built yet. Use --stop-at-review.` and zero requests
-- [ ] A captcha on the cart page stops with `challenge`; an alert is sent; the last recorded request is a `count` or a `current`
-- [ ] A page title `Waiting room` on the way to checkout stops with `challenge`
-- [ ] A redirect to another origin stops with `off-site`
-- [ ] A `stopIf` match stops with `blocked` and the entry name in `step`
-- [ ] A missing target stops with `stuck` after 15 s of fake time
-- [ ] `swallowNext("click")` on Add to cart stops with `browser-timeout`, and the fake recorded exactly one `click` for that target
-- [ ] Two `disabled` replies and then `ok` on Add to cart give 1 item in the cart and 3 `click` requests
-- [ ] `stop()` in the middle of the page loop stops with `stopped-by-human`, and the fake records no later request
-- [ ] `denySite()` stops with `site-not-allowed`; `phi()` stops with `phi-site` before any `count`; a `connect` that throws stops with `no-session`
-- [ ] Signed out with no `signIn` stops with `sign-in-needed`
-- [ ] A denied `unmask` stops with `sign-in-needed` and sends no `fill`
-- [ ] A `signIn` step that fails after the grant is followed by one `unmask --off` request
-- [ ] A recipe with two origins makes one `open` of the second origin in the prepare phase
-- [ ] `parseTotal`: `$123.45` gives 12345; `$1,234.50` gives 123450; `1.234,50 €` with decimal `,` gives 123450; `¥12,000` gives 1200000
-- [ ] `parseTotal` gives `undefined` for `Total`, for `$12.00 $10.00`, for `$123.456`, for a label with the cut mark and for a label without the currency
-- [ ] An unreadable total ends `at-review` with reason `total-unreadable` and records no proof
-- [ ] A `review.buy` target with no match ends `at-review` and records no proof
-- [ ] With no `alert_to` the result has `alert: "off"`; with a phone command that exits 1 it has `alert: "failed"` and the status does not change
-- [ ] An `alert_to` of `bad value` exits 1 at load with its message
-- [ ] With no tool found, `sendDesktopNotice` returns `off` and the fake `run` has zero calls; the platform `freebsd` also gives `off`
-- [ ] A run that ends `at-review` calls the notice sender one time with the title `dg snipe` and the same text as the phone alert
-- [ ] With a notice sender that returns `failed` or `off`, the result has that value in `notice`, and the status and the exit code do not change
-- [ ] `dg doctor snipe --json` lists the check `tool-notice`, and a machine with no notice tool gets a warning, not a failure
-- [ ] The run sends no `close` request in any scenario
-- [ ] The redaction spec keeps `$1,234.50` and an order number label unchanged through `runExt`
-- [ ] Each scenario with a status `stopped` has a matching alert call, and each dry run has none
-- [ ] Fixtures, test names and test data follow `## Privacy Rules`
+- [x] Contract: a `--stop-at-review` run on the fake shop ends `at-review` with reason `stop-at-review` and `total` `123.45`; the cart holds 1 item, the fake URL is `/review` and `buyPosts()` is 0
+- [x] Contract: over every scenario of this slice, no `click` request holds the `review.buy` target
+- [x] Contract: over every scenario of this slice, the recorded verbs are in the set `open`, `reload`, `current`, `selection`, `count`, `click`, `fill`, `check` and `unmask`
+- [x] Contract: a credential sign-in sends a `fill` request with `credential` and no `value`; no argv, stdout, stderr, alert text or state file holds the fake stored password
+- [x] Contract: the alert text for `at-review` is `snipe <shop>: at-review (stop-at-review) total 123.45 The page is open in your browser.`, and no alert text holds a URL
+- [x] Contract: on `linux` with no WSL the fake `run` gets `notify-send` with the argv `["--app-name=dg", "--", "dg snipe", <body>]`, and a body that starts with `-` is still the last argument after `--`
+- [x] Contract: on `darwin` the `osascript` argv ends with the title and the body, and the script argument is the same constant for two different bodies
+- [x] Contract: on WSL and on `win32` the `powershell.exe` argv is the same for two different bodies, no argv element holds the title or the body, and the stdin line decodes to the title and the body
+- [x] Contract: a body that holds `'`, `"`, `$(`, a backtick, `;` and a line break reaches each tool unchanged, as one argument or inside the stdin JSON
+- [x] Contract: `sendDesktopNotice` never throws: a tool that exits 1 and a `run` that rejects each give `failed`
+- [x] Contract: the result of a run that is not a dry run has the keys `alert` and `notice`, each with `sent`, `failed` or `off`
+- [x] Contract: exit codes are 0 for `at-review` and 3 for `stopped`
+- [x] After a `--stop-at-review` pass, `recipe show <shop>` prints `proven: true`
+- [x] A run with no test flag and no `--max-total` ends `at-review` with reason `no-max-total` and also records the proof
+- [x] A run with `--max-total` and no test flag exits 1 with `Buying is not built yet. Use --stop-at-review.` and zero requests
+- [x] A captcha on the cart page stops with `challenge`; an alert is sent; the last recorded request is a `count` or a `current`
+- [x] A page title `Waiting room` on the way to checkout stops with `challenge`
+- [x] A redirect to another origin stops with `off-site`
+- [x] A `stopIf` match stops with `blocked` and the entry name in `step`
+- [x] A missing target stops with `stuck` after 15 s of fake time
+- [x] `swallowNext("click")` on Add to cart stops with `browser-timeout`, and the fake recorded exactly one `click` for that target
+- [x] Two `disabled` replies and then `ok` on Add to cart give 1 item in the cart and 3 `click` requests
+- [x] `stop()` in the middle of the page loop stops with `stopped-by-human`, and the fake records no later request
+- [x] `denySite()` stops with `site-not-allowed`; `phi()` stops with `phi-site` before any `count`; a `connect` that throws stops with `no-session`
+- [x] Signed out with no `signIn` stops with `sign-in-needed`
+- [x] A denied `unmask` stops with `sign-in-needed` and sends no `fill`
+- [x] A `signIn` step that fails after the grant is followed by one `unmask --off` request
+- [x] A recipe with two origins makes one `open` of the second origin in the prepare phase
+- [x] `parseTotal`: `$123.45` gives 12345; `$1,234.50` gives 123450; `1.234,50 €` with decimal `,` gives 123450; `¥12,000` gives 1200000
+- [x] `parseTotal` gives `undefined` for `Total`, for `$12.00 $10.00`, for `$123.456`, for a label with the cut mark and for a label without the currency
+- [x] An unreadable total ends `at-review` with reason `total-unreadable` and records no proof
+- [x] A `review.buy` target with no match ends `at-review` and records no proof
+- [x] With no `alert_to` the result has `alert: "off"`; with a phone command that exits 1 it has `alert: "failed"` and the status does not change
+- [x] An `alert_to` of `bad value` exits 1 at load with its message
+- [x] With no tool found, `sendDesktopNotice` returns `off` and the fake `run` has zero calls; the platform `freebsd` also gives `off`
+- [x] A run that ends `at-review` calls the notice sender one time with the title `dg snipe` and the same text as the phone alert
+- [x] With a notice sender that returns `failed` or `off`, the result has that value in `notice`, and the status and the exit code do not change
+- [x] `dg doctor snipe --json` lists the check `tool-notice`, and a machine with no notice tool gets a warning, not a failure
+- [x] The run sends no `close` request in any scenario
+- [x] The redaction spec keeps `$1,234.50` and an order number label unchanged through `runExt`
+- [x] Each scenario with a status `stopped` has a matching alert call, and each dry run has none
+- [x] Fixtures, test names and test data follow `## Privacy Rules`
 
 #### Acceptance Criteria
-- [ ] Given a saved recipe and a normal item, when `dg snipe run <shop> --item <url> --ext --stop-at-review` runs, then the item is in the cart, the review page is open, the total is printed and no buy click was sent
-- [ ] Given that run passed, when `dg snipe recipe show <shop>` runs, then it prints `proven: true`
-- [ ] Given a bot check, a queue, an off-site page or a missing step, when a run meets it, then the run stops, sends one alert and sends no later act request
-- [ ] Given a run that stops or reaches the review page, when a notice tool exists on the machine, then the human gets one desktop notice with the same text as the phone alert
-- [ ] Given a machine with no notice tool, when a run ends, then the result has `notice: "off"` and the run does not fail
-- [ ] `bun test` passes in pkg/common
-- [ ] Given a recipe with a credential sign-in, when the human approves the browser question, then the password is filled and no output, argv, alert or file holds it
+- [x] Given a saved recipe and a normal item, when `dg snipe run <shop> --item <url> --ext --stop-at-review` runs, then the item is in the cart, the review page is open, the total is printed and no buy click was sent
+- [x] Given that run passed, when `dg snipe recipe show <shop>` runs, then it prints `proven: true`
+- [x] Given a bot check, a queue, an off-site page or a missing step, when a run meets it, then the run stops, sends one alert and sends no later act request
+- [x] Given a run that stops or reaches the review page, when a notice tool exists on the machine, then the human gets one desktop notice with the same text as the phone alert
+- [x] Given a machine with no notice tool, when a run ends, then the result has `notice: "off"` and the run does not fail
+- [x] `bun test` passes in pkg/common
+- [x] Given a recipe with a credential sign-in, when the human approves the browser question, then the password is filled and no output, argv, alert or file holds it
 - [ ] Given check H2, when the human runs it, then the run ends `at-review` in the real browser with the right total
-- [ ] `bun test` passes in pkg/skills-cli and `bun run lint` is clean
+- [x] `bun test` passes in pkg/skills-cli and `bun run lint` is clean
 
 ### Slice 5 — timed-drop
 
@@ -705,6 +705,7 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ## Slice Summaries
 
 ## Agent Notes
+- (2026-12-21, slice 4) Formats and facts only. The driver is `send(verb, args, timeoutMs?, { credential?, minutes?, off? })`; the options go before `--`. A denied `unmask` arrives as `browser-error` and no answer as `timeout`; both map to `sign-in-needed` for `unmask` only. A step that gets `not-found`, `disabled` or `ambiguous` waits and is sent again for up to 15 s. The fake shop gets `queueOn`, `promptOn`, `payment` and `qty` state, and the served fake takes `--no-payment` and `--qty <n>`; its printed recipe holds `review.ready` (payment, shipping) and `review.quantity`. `review.ready` and `review.quantity` results go in `steps[]` as `page: "review"`, `verb: "check"` with `done`, `failed` or `not-reached`; a dry run lists them `not-reached` (L14). The reasons `checkout-not-ready`, `quantity-not-one`, `no-max-total` and `total-unreadable` end `at-review` with exit 0. `--at` on a run that is not a dry run is refused until slice 5, so the second-prepare `unmask` box stays open. The CLI redaction in `runExt` keeps a total label such as `$1,234.50` and order labels of digits or letters with digits. A-14 (PowerShell and macOS scripts) and A-15 stay unproven; only fake `run` specs cover them. The page loop skips the target wait when a page starts with an `open` step, because the target is on the page that `open` loads. The sign-in count must be exactly 1 match. No Codex review round ran in this slice.
 - (2026-12-21) The human moved H1 to H3 to one final sitting after slice 7 (see `## Test Plan`). Slices 4 to 6 build on the fake specs only. `snipe-final-check.md` is the handoff for a new session on the drop machine; it holds placeholders only.
 - (2026-12-20, slice 3) The driver sends `["--ext", verb, "--", ...args]`, so recipe text is never read as an option. Slice 4 must add a typed options argument to `send` for `unmask` and `fill --credential`. The dry run counts each target once, as the plan says; if H1 shows a false `missing` on a slow page, slice 4 gives the dry run its 15 s target wait. An agent ran `snipe run --help` and a refused `snipe run` once with no temp `DG_HOME`; no file in the real dg folders changed (checked by modification time).
 - (2026-12-20, slice 2) `drop: {}` is refused (`drop.reload` must be a boolean). The `steps` count in `recipe save` and `recipe show` counts page steps only. A skill that names `dg snipe` must name `snipe` in its doctor line (slice 7). The secret check keeps `looksLikeOpaqueId` for `value` fills, as the plan says: a value of 5 or more digits, such as a postal code, is refused, so such a field must come from the browser session or a credential. Card-like test values live in `pkg/skills-cli/__tests__/snipe-fixtures.ts`; if gitleaks flags one, add a fingerprint to `.gitleaksignore`.

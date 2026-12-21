@@ -1,22 +1,45 @@
 import { randomUUID } from "node:crypto";
-import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, parseCount, parseCurrent } from "./driver";
-import type { Recipe, Step } from "./recipe";
+import type { AlertResult } from "./alert";
+import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
+import { type Recipe, type Step, recipeHash } from "./recipe";
+import type { Proof } from "./store";
+import { formatAmount, parseTotal } from "./total";
 
 export const LEAD_SECONDS = 120;
 
-const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
-const CHALLENGE_SELECTORS =
-	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], #challenge-form, [id^="px-captcha"]';
+const POLL_MS = 100;
+const TARGET_WAIT_MS = 15_000;
+const UNMASK_MINUTES = 5;
+const MAX_ALERT_CHARS = 300;
 
-export type RunOptions = { item: string; shown: string; mode: "dry-run"; at?: Date; maxTotal?: string };
-export type RunDeps = { driver: Driver; now: () => Date; log: (line: string) => void };
-export type StepResult = { page: string; name: string; verb: Step["verb"]; result: "found" | "missing" | "ambiguous" | "not-reached" };
+const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
+const CHALLENGE_PATH = /\/(checkpoint|challenge|captcha)(\/|$)/i;
+const CHALLENGE_SELECTORS =
+	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile';
+
+export type RunMode = "dry-run" | "stop-at-review" | "buy";
+export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; maxTotal?: string };
+export type RunDeps = {
+	driver: Driver;
+	now: () => Date;
+	sleep: Sleep;
+	log: (line: string) => void;
+	alert?: (text: string) => Promise<AlertResult>;
+	saveProof?: (proof: Proof) => Promise<void>;
+};
+export type StepResult = {
+	page: string;
+	name: string;
+	verb: Step["verb"];
+	result: "found" | "missing" | "ambiguous" | "done" | "failed" | "not-reached";
+};
+export type RunStatus = "dry-run-passed" | "dry-run-failed" | "at-review" | "stopped";
 export type RunResult = {
 	run: string;
 	shop: string;
 	item: string;
-	mode: RunOptions["mode"];
-	status: "dry-run-passed" | "dry-run-failed";
+	mode: RunMode;
+	status: RunStatus;
 	reason: string | null;
 	page: string | null;
 	step: string | null;
@@ -29,9 +52,12 @@ export type RunResult = {
 	startedAt: string;
 	firedAt: string | null;
 	endedAt: string;
-	alert: null;
-	notice: null;
+	alert: AlertResult["alert"] | null;
+	notice: AlertResult["notice"] | null;
 };
+
+type Outcome = { status: RunStatus; reason: string | null };
+type Where = { page: string | null; step: string | null };
 
 class Stop extends Error {
 	constructor(readonly reason: string) {
@@ -51,15 +77,72 @@ const STOP_REASON: Record<Exclude<ReplyClass, "ok">, string> = {
 	disabled: "browser-error",
 };
 
-/** A dry run: open the item, check the page, then count the sign-in marker and each step target of the first page. It changes nothing. */
+const GRANT_REASON: Partial<Record<ReplyClass, string>> = { "browser-error": "sign-in-needed", timeout: "sign-in-needed" };
+const WAITS: ReadonlySet<ReplyClass> = new Set(["not-found", "disabled", "ambiguous"]);
+const SESSION_ENDED: ReadonlySet<string> = new Set(["stopped-by-human", "no-session"]);
+const ACTS_ON_PAGE: ReadonlySet<Step["verb"]> = new Set(["click", "open"]);
+
+const hasTarget = (step: Step): step is Exclude<Step, { verb: "open" }> => step.verb !== "open";
+const isCredential = (step: Step): boolean => step.verb === "fill" && "credential" in step;
+
+function sendArgs(step: Step): [DriverVerb, string[], SendOptions?] {
+	if (step.verb === "open") return ["open", [step.url]];
+	if (step.verb === "fill") return "credential" in step ? ["fill", [step.target], { credential: step.credential }] : ["fill", [step.target, step.value]];
+	return [step.verb, [step.target]];
+}
+
+function alertText(shop: string, outcome: Outcome, total: string | null, step: string | null): string {
+	const checked = outcome.reason === "checkout-not-ready" || outcome.reason === "quantity-not-one";
+	return [
+		`snipe ${shop}: ${outcome.status} (${outcome.reason})`,
+		total === null ? "" : ` total ${total}`,
+		checked && step !== null ? ` Check: ${step}.` : "",
+		outcome.status === "at-review" ? " The page is open in your browser." : "",
+	]
+		.join("")
+		.slice(0, MAX_ALERT_CHARS);
+}
+
+const originOf = (url: string): string => {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return "";
+	}
+};
+
+const pathOf = (url: string): string => {
+	try {
+		return new URL(url).pathname;
+	} catch {
+		return "";
+	}
+};
+
+/** Runs a recipe in the browser: a dry run counts the first page; any other run goes through the pages to the review page and stops there. */
 export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDeps): Promise<RunResult> {
 	const startedAt = deps.now();
+	const run = randomUUID();
 	const startsIn = options.at ? Math.floor((options.at.getTime() - startedAt.getTime()) / 1000) : null;
 	const steps: StepResult[] = recipe.pages.flatMap((page) =>
 		page.steps.map((step) => ({ page: page.name, name: step.name, verb: step.verb, result: "not-reached" as const })),
 	);
+	const offsets = recipe.pages.map((_, index) => recipe.pages.slice(0, index).reduce((sum, page) => sum + page.steps.length, 0));
+	const reviewStep = (name: string): StepResult => {
+		const found = steps.find((step) => step.page === "review" && step.name === name);
+		if (found) return found;
+		const added: StepResult = { page: "review", name, verb: "check", result: "not-reached" };
+		steps.push(added);
+		return added;
+	};
+	for (const entry of recipe.review.ready ?? []) reviewStep(entry.name);
+	if (recipe.review.quantity) reviewStep("quantity");
+
 	const first = recipe.pages[0] as Recipe["pages"][number];
-	let where: { page: string | null; step: string | null } = { page: null, step: null };
+	const lastCredentialPage = recipe.pages.findLastIndex((page) => page.steps.some(isCredential));
+	let where: Where = { page: null, step: null };
+	let total: string | null = null;
+	let unmasked = false;
 
 	const send = async (verb: DriverVerb, args: string[]): Promise<DriverReply> => {
 		const reply = await deps.driver.send(verb, args);
@@ -73,59 +156,226 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			throw new Stop("browser-error");
 		}
 	};
+	const count = async (target: string): Promise<{ matches: number; label: string | undefined }> => read(parseCount, await send("count", [target]));
 	const probe = async (target: string): Promise<"found" | "missing" | "ambiguous"> => {
-		const { matches } = read(parseCount, await send("count", [target]));
+		const { matches } = await count(target);
 		return matches === 1 ? "found" : matches === 0 ? "missing" : "ambiguous";
 	};
 
-	const check = async (): Promise<string | null> => {
-		deps.log("snipe: opening the item page");
-		await send("open", [options.item]);
+	const challenged = async (): Promise<boolean> => {
+		const here = read(parseCurrent, await send("current", []));
+		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) return true;
+		return (await count(CHALLENGE_SELECTORS)).matches > 0;
+	};
+	const noChallenge = async (): Promise<void> => {
+		deps.log("snipe: checking the page for a bot check");
+		if (await challenged()) throw new Stop("challenge");
+	};
+	const originCheck = async (): Promise<void> => {
 		const here = read(parseCurrent, await send("current", []));
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
+	};
+	const openItem = async (): Promise<void> => {
+		deps.log("snipe: opening the item page");
+		await send("open", [options.item]);
+		await originCheck();
 		await send("selection", []);
-		deps.log("snipe: checking the page for a bot check");
-		const title = read(parseCurrent, await send("current", [])).title;
-		if (CHALLENGE_TITLE.test(title) || read(parseCount, await send("count", [CHALLENGE_SELECTORS])).matches > 0) throw new Stop("challenge");
+		await noChallenge();
+	};
+	const stuck = async (): Promise<never> => {
+		if (await challenged()) throw new Stop("challenge");
+		await originCheck();
+		throw new Stop("stuck");
+	};
 
+	const targetWait = async (target: string): Promise<void> => {
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			if ((await count(target)).matches === 1) return;
+			if (deps.now().getTime() >= deadline) return stuck();
+			await deps.sleep(POLL_MS);
+		}
+	};
+	const stopIfCheck = async (): Promise<void> => {
+		for (const entry of recipe.stopIf ?? []) {
+			if ((await count(entry.target)).matches < 1) continue;
+			where = { page: where.page, step: entry.name };
+			throw new Stop("blocked");
+		}
+	};
+
+	const grantUnmask = async (): Promise<void> => {
+		const reply = await deps.driver.send("unmask", [], undefined, { minutes: UNMASK_MINUTES });
+		if (reply.class !== "ok") throw new Stop(GRANT_REASON[reply.class] ?? STOP_REASON[reply.class]);
+		unmasked = true;
+	};
+	const endUnmask = async (): Promise<void> => {
+		unmasked = false;
+		await deps.driver.send("unmask", [], undefined, { off: true });
+	};
+
+	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean): Promise<void> => {
+		where = { page, step: step.name };
+		const [verb, args, extra] = sendArgs(step);
+		if (isCredential(step) && !unmasked) await grantUnmask();
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			const reply = await deps.driver.send(verb, args, undefined, extra);
+			if (reply.class === "ok") break;
+			if (slot) slot.result = "failed";
+			if (!WAITS.has(reply.class)) throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
+			if (deps.now().getTime() >= deadline) return stuck();
+			await deps.sleep(POLL_MS);
+		}
+		if (slot) slot.result = "done";
+		if (lastCredential && unmasked) await endUnmask();
+		if (ACTS_ON_PAGE.has(step.verb)) await noChallenge();
+	};
+
+	const signIn = async (): Promise<void> => {
+		const list = recipe.signIn;
+		if (!list) throw new Stop("sign-in-needed");
+		deps.log("snipe: signing in");
+		const lastCredential = list.findLastIndex(isCredential);
+		if (lastCredential >= 0) await grantUnmask();
+		for (const [index, step] of list.entries()) await act("signIn", step, undefined, index === lastCredential);
+		await send("open", [options.item]);
+		await originCheck();
+		await noChallenge();
+	};
+
+	const prepare = async (): Promise<void> => {
+		await openItem();
+		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
+		for (const origin of others) await send("open", [`${origin}/`]);
+		if (others.length > 0) {
+			await send("open", [options.item]);
+			await originCheck();
+			await noChallenge();
+		}
+		where = { page: first.name, step: "signedIn" };
+		deps.log("snipe: checking the sign-in");
+		if ((await count(recipe.signedIn)).matches === 1) return;
+		await signIn();
+		where = { page: first.name, step: "signedIn" };
+		if ((await count(recipe.signedIn)).matches !== 1) throw new Stop("sign-in-needed");
+	};
+
+	const pages = async (): Promise<void> => {
+		for (const [pageIndex, page] of recipe.pages.entries()) {
+			deps.log(`snipe: page ${page.name}`);
+			const lead = page.steps[0];
+			where = { page: page.name, step: lead?.name ?? null };
+			if (lead && hasTarget(lead)) await targetWait(lead.target);
+			await stopIfCheck();
+			await originCheck();
+			const lastInPage = page.steps.findLastIndex(isCredential);
+			for (const [index, step] of page.steps.entries()) {
+				const last = pageIndex === lastCredentialPage && index === lastInPage;
+				await act(page.name, step, steps[(offsets[pageIndex] as number) + index], last);
+			}
+		}
+	};
+
+	const review = async (): Promise<Outcome> => {
+		deps.log("snipe: reading the review page");
+		where = { page: "review", step: null };
+		await targetWait(recipe.review.total.target);
+		await noChallenge();
+		await stopIfCheck();
+		await originCheck();
+
+		const missing: string[] = [];
+		for (const entry of recipe.review.ready ?? []) {
+			const found = (await count(entry.target)).matches >= 1;
+			reviewStep(entry.name).result = found ? "done" : "failed";
+			if (!found) missing.push(entry.name);
+		}
+		let quantityOk = true;
+		if (recipe.review.quantity) {
+			quantityOk = (await count(recipe.review.quantity)).matches === 1;
+			reviewStep("quantity").result = quantityOk ? "done" : "failed";
+		}
+		const notReady = missing[0];
+		if (notReady !== undefined) {
+			where = { page: "review", step: notReady };
+			return { status: "at-review", reason: "checkout-not-ready" };
+		}
+		if (!quantityOk) {
+			where = { page: "review", step: "quantity" };
+			return { status: "at-review", reason: "quantity-not-one" };
+		}
+
+		const shown = await count(recipe.review.total.target);
+		const minor = shown.matches === 1 && shown.label !== undefined ? parseTotal(shown.label, recipe.review.total) : undefined;
+		const buy = await count(recipe.review.buy);
+		if (minor === undefined) return { status: "at-review", reason: "total-unreadable" };
+		total = formatAmount(minor);
+		if (buy.matches === 1) {
+			try {
+				await deps.saveProof?.({ hash: recipeHash(recipe), provenAt: deps.now().toISOString(), run });
+			} catch {
+				throw new Stop("state-error");
+			}
+		}
+		return { status: "at-review", reason: options.mode === "stop-at-review" ? "stop-at-review" : "no-max-total" };
+	};
+
+	const dryRun = async (): Promise<Outcome> => {
+		await openItem();
 		deps.log("snipe: checking the sign-in and the steps of the first page");
 		where = { page: first.name, step: "signedIn" };
 		const signedIn = await probe(recipe.signedIn);
 		for (const [index, step] of first.steps.entries()) {
-			if (step.verb === "open") continue;
+			if (!hasTarget(step)) continue;
 			where = { page: first.name, step: step.name };
 			(steps[index] as StepResult).result = await probe(step.target);
 		}
-		const missing = first.steps.findIndex((step, index) => step.verb !== "open" && steps[index]?.result !== "found");
+		const missing = first.steps.findIndex((step, index) => hasTarget(step) && steps[index]?.result !== "found");
 		if (missing >= 0) {
 			where = { page: first.name, step: (first.steps[missing] as Step).name };
-			return "missing-target";
+			return { status: "dry-run-failed", reason: "missing-target" };
 		}
 		where = { page: first.name, step: "signedIn" };
-		return signedIn === "found" ? null : "sign-in-needed";
+		if (signedIn !== "found") return { status: "dry-run-failed", reason: "sign-in-needed" };
+		where = { page: null, step: null };
+		return { status: "dry-run-passed", reason: null };
 	};
 
-	let reason: string | null;
+	const live = async (): Promise<Outcome> => {
+		await prepare();
+		await pages();
+		return review();
+	};
+
+	let outcome: Outcome;
 	try {
-		reason = await check();
+		outcome = await (options.mode === "dry-run" ? dryRun() : live());
 	} catch (error) {
 		if (!(error instanceof Stop)) throw error;
-		reason = error.reason;
+		if (unmasked && !SESSION_ENDED.has(error.reason)) await endUnmask();
+		outcome = options.mode === "dry-run" ? { status: "dry-run-failed", reason: error.reason } : { status: "stopped", reason: error.reason };
 	}
-	if (reason === null) where = { page: null, step: null };
-	deps.log(`snipe: dry run ${reason === null ? "passed" : `failed (${reason})`}`);
+	deps.log(options.mode === "dry-run" ? `snipe: dry run ${outcome.reason === null ? "passed" : `failed (${outcome.reason})`}` : `snipe: ${outcome.status} (${outcome.reason})`);
+
+	let sent: AlertResult | null = null;
+	if (options.mode !== "dry-run") {
+		sent = (await deps.alert?.(alertText(recipe.shop, outcome, total, where.step))) ?? { alert: "off", notice: "off" };
+		if (sent.alert === "failed") deps.log("snipe: the alert was not sent");
+		if (sent.notice === "failed") deps.log("snipe: the desktop notice was not sent");
+	}
 
 	return {
-		run: randomUUID(),
+		run,
 		shop: recipe.shop,
 		item: options.shown,
 		mode: options.mode,
-		status: reason === null ? "dry-run-passed" : "dry-run-failed",
-		reason,
+		status: outcome.status,
+		reason: outcome.reason,
 		page: where.page,
 		step: where.step,
 		steps,
-		total: null,
+		total,
 		maxTotal: options.maxTotal ?? null,
 		at: options.at?.toISOString() ?? null,
 		startsIn,
@@ -133,15 +383,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		startedAt: startedAt.toISOString(),
 		firedAt: null,
 		endedAt: deps.now().toISOString(),
-		alert: null,
-		notice: null,
+		alert: sent?.alert ?? null,
+		notice: sent?.notice ?? null,
 	};
-}
-
-function originOf(url: string): string {
-	try {
-		return new URL(url).origin;
-	} catch {
-		return "";
-	}
 }

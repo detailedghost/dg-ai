@@ -13,11 +13,13 @@ let written: string[];
 beforeEach(() => {
 	home = tempHome();
 	written = [];
+	logged = [];
 });
 
 afterEach(() => home.cleanup());
 
-const deps = () => ({ env: home.env, paths: home.paths, write: (text: string) => void written.push(text) });
+let logged: string[];
+const deps = () => ({ env: home.env, paths: home.paths, write: (text: string) => void written.push(text), log: (line: string) => void logged.push(line) });
 const printed = () => JSON.parse(written.join("")) as Record<string, any>;
 const recipesDir = () => join(home.paths.dataDir, "snipe", "recipes");
 const statePath = () => join(home.paths.stateDir, "snipe", "state.json");
@@ -262,5 +264,22 @@ describe("dg snipe on the command line", () => {
 		const shown = await run("recipe", "show");
 		expect(shown.code).toBe(0);
 		expect(JSON.parse(shown.out).recipes[0]).toMatchObject({ shop: "fake-shop", proven: false });
+	});
+});
+
+describe("dg snipe recipe save review.ready notice", () => {
+	test("a recipe with no review.ready prints the notice on stderr and still saves", async () => {
+		await save();
+
+		expect(logged).toEqual(["no review.ready: payment and shipping are not checked"]);
+		expect(printed().shop).toBe("fake-shop");
+	});
+
+	test("a recipe with review.ready prints no notice", async () => {
+		const recipe = validRecipe();
+		recipe.review.ready = [{ name: "payment", target: "#payment-method" }];
+		await save(recipe);
+
+		expect(logged).toEqual([]);
 	});
 });

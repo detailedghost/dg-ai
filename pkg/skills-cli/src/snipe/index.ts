@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { DgCliError, isPhiSite } from "@dg/common";
 import { type DgPaths, resolveDgPaths } from "@dg/common/node/dg-paths";
+import type { DesktopNotice, NoticeResult } from "@dg/common/node";
 import { readDgToml } from "@dg/common/node/dg-toml";
 import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
 import { LOOPBACK_HOSTS, type Recipe, parseRecipe, recipeHash } from "./recipe";
-import { listRecipes, readRecipe, readState, saveRecipe, withRunLock } from "./store";
+import { listRecipes, readRecipe, readState, saveRecipe, updateState, withRunLock } from "./store";
 
 export type SnipeSubcommand = "recipe-save" | "recipe-show" | "run";
 export type SnipeOptions = Record<string, unknown>;
@@ -19,11 +20,13 @@ export type SnipeDeps = {
 	env?: Record<string, string | undefined>;
 	assertExtension?: (subject: string) => void;
 	ext?: Partial<ExtDeps>;
+	phone?: (command: string[], input: string, timeoutMs: number) => Promise<number>;
+	notice?: (notice: DesktopNotice) => Promise<NoticeResult>;
 };
 
 const AT_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/;
 const AMOUNT_FORMAT = /^\d+(\.\d{1,2})?$/;
-const EXIT = { "dry-run-passed": 0, "dry-run-failed": 3 } as const;
+const EXIT = { "dry-run-passed": 0, "dry-run-failed": 3, "at-review": 0, stopped: 3 } as const;
 
 const stepCount = (recipe: Recipe) => recipe.pages.reduce((sum, page) => sum + page.steps.length, 0);
 
@@ -82,19 +85,36 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	const item = itemUrl(options.item, recipe);
 	const phiSites = readDgToml(env).pw.phi_sites;
 	refusePhiOrigins(recipe, phiSites);
-	if (options.dryRun !== true) throw new DgCliError("Only --dry-run works in this build.");
+	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
+	if (mode === "buy" && options.maxTotal !== undefined) throw new DgCliError("Buying is not built yet. Use --stop-at-review.");
+	if (mode !== "dry-run" && at) throw new DgCliError("Timed runs are not built yet. Start the run with no --at.");
 
-	const [{ createDriver, sleepFor }, { runRecipe }] = await Promise.all([import("./driver"), import("./run")]);
+	const [{ createDriver, sleepFor }, { runRecipe }, alerts] = await Promise.all([import("./driver"), import("./run"), mode === "dry-run" ? undefined : import("./alert")]);
+	const alertTo = alerts?.parseAlertTo(readDgToml(env).plugins.snipe?.settings.alert_to);
 	const log = deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
+	const sleep = deps.sleep ?? sleepFor;
 	const driver = createDriver({
 		ext: { phiSites: () => phiSites, ...deps.ext },
-		sleep: deps.sleep ?? sleepFor,
+		sleep,
 	});
+	const alert = alerts
+		? (text: string) => alerts.sendAlert(text, { alertTo, runPhone: deps.phone ?? alerts.defaultAlertDeps.runPhone, notice: deps.notice ?? alerts.defaultAlertDeps.notice })
+		: undefined;
 	return withRunLock(paths, async () => {
 		const result = await runRecipe(
 			recipe,
-			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode: "dry-run", ...(at ? { at } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
-			{ driver, now, log },
+			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, ...(at ? { at } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
+			{
+				driver,
+				now,
+				sleep,
+				log,
+				...(alert ? { alert } : {}),
+				saveProof: (proof) =>
+					updateState(paths, (state) => {
+						state.proofs[recipe.shop] = proof;
+					}),
+			},
 		);
 		write(`${JSON.stringify(result)}\n`);
 		return EXIT[result.status];
@@ -119,6 +139,7 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 		const hash = recipeHash(recipe);
 		const proven = readState(paths).proofs[recipe.shop]?.hash === hash;
 		saveRecipe(paths, recipe);
+		if (!recipe.review.ready) (deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`)))("no review.ready: payment and shipping are not checked");
 		return print({ shop: recipe.shop, hash, pages: recipe.pages.length, steps: stepCount(recipe), proven });
 	}
 

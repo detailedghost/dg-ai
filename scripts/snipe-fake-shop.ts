@@ -7,7 +7,19 @@ export const HOST = "127.0.0.1";
 const DEFAULT_PORT = 4173;
 
 export function recipeFor(port: number): Recipe {
-	return { ...validRecipe(), origins: [`http://${HOST}:${port}`] };
+	const recipe = validRecipe();
+	return {
+		...recipe,
+		origins: [`http://${HOST}:${port}`],
+		review: {
+			...recipe.review,
+			ready: [
+				{ name: "payment", target: "#payment-method" },
+				{ name: "shipping", target: "#ship-to" },
+			],
+			quantity: ".qty-one",
+		},
+	};
 }
 
 /** Answers one request of the fake shop; GET /__state prints the counts for a human check. */
@@ -28,7 +40,13 @@ export function serveShop(port: number, state: ShopState): ReturnType<typeof Bun
 
 if (import.meta.main) {
 	const { values } = parseArgs({
-		options: { port: { type: "string", default: String(DEFAULT_PORT) }, recipe: { type: "boolean" }, "release-in": { type: "string" } },
+		options: {
+			port: { type: "string", default: String(DEFAULT_PORT) },
+			recipe: { type: "boolean" },
+			"release-in": { type: "string" },
+			"no-payment": { type: "boolean" },
+			qty: { type: "string" },
+		},
 		strict: true,
 	});
 	const port = Number(values.port);
@@ -38,7 +56,9 @@ if (import.meta.main) {
 	} else {
 		const seconds = values["release-in"] === undefined ? 0 : Number(values["release-in"]);
 		if (!Number.isFinite(seconds) || seconds < 0) throw new Error("--release-in needs a number of seconds, 0 or more.");
-		const server = serveShop(port, newShopState({ releaseAt: Date.now() + seconds * 1000 }));
+		const qty = values.qty === undefined ? 1 : Number(values.qty);
+		if (!Number.isInteger(qty) || qty < 1) throw new Error("--qty needs a whole number, 1 or more.");
+		const server = serveShop(port, newShopState({ releaseAt: Date.now() + seconds * 1000, payment: values["no-payment"] !== true, qty }));
 		process.stderr.write(`fake shop on http://${HOST}:${server.port}\n`);
 	}
 }

@@ -8,10 +8,13 @@ export type OpenStep = { name: string; verb: "open"; url: string };
 export type Step = ClickStep | ValueFill | CredentialFill | OpenStep;
 export type Page = { name: string; steps: Step[] };
 export type StopIf = { name: string; target: string };
+export type ReadyCheck = { name: string; target: string };
 export type Review = {
 	total: { target: string; currency: string; decimal: "." | "," };
 	buy: string;
 	confirmation: string;
+	ready?: ReadyCheck[];
+	quantity?: string;
 };
 export type Recipe = {
 	version: 1;
@@ -27,7 +30,9 @@ export type Recipe = {
 
 export const SHOP_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, value: 200 };
+const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, ready: 6, value: 200 };
+const PROFILE_STEPS = new Set(["name", "address", "address2", "city", "region", "postal", "country", "phone", "email"]);
+const CARD_FIELD = /card|cvv|cvc|security.?code|expir/i;
 const SNAPSHOT_REF = /^(f\d+)?e\d+$/;
 const SECRET_FIELD = /pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i;
 const BOT_CHECK = /captcha|turnstile|arkose|px-captcha|challenge-form|cf-chl|queue-it|verify.?human|not.?a.?robot/i;
@@ -126,7 +131,10 @@ function step(value: unknown, path: string, origins: string[], inSignIn: boolean
 	actsOnBotCheck(where, goal);
 	if (kind !== "fill") return { name, verb: kind, target: goal };
 
-	if (raw.credential !== undefined && !inSignIn) fail(at(path, "credential"), "is allowed only in signIn");
+	if (raw.credential !== undefined && [name, goal, String(raw.credential)].some((part) => CARD_FIELD.test(part)))
+		fail(path, "fills a card field. dg snipe never fills a card; keep the card saved in the shop.");
+	if (raw.credential !== undefined && !inSignIn && !PROFILE_STEPS.has(name.trim().toLowerCase()))
+		fail(at(path, "credential"), "is allowed only in signIn");
 	if ((raw.value === undefined) === (raw.credential === undefined)) fail(path, "needs exactly one of value and credential");
 	if (raw.credential !== undefined) return { name, verb: "fill", target: goal, credential: credential(raw.credential, at(path, "credential")) };
 	return { name, verb: "fill", target: goal, value: fillValue(raw, path) };
@@ -137,17 +145,33 @@ function steps(value: unknown, path: string, origins: string[], inSignIn: boolea
 }
 
 function review(value: unknown): Review {
-	const raw = object(value, "review", ["total", "buy", "confirmation"]);
+	const raw = object(value, "review", ["total", "buy", "confirmation", "ready", "quantity"]);
 	const total = object(raw.total, "review.total", ["target", "currency", "decimal"]);
 	const currency = text(total.currency, "review.total.currency");
 	if (currency.length > 5) fail("review.total.currency", "has more than 5 characters");
 	if (total.decimal !== "." && total.decimal !== ",") fail("review.total.decimal", 'must be "." or ","');
 	const buy = target(raw.buy, "review.buy");
 	actsOnBotCheck("review.buy", buy);
+	const ready =
+		raw.ready === undefined
+			? undefined
+			: array(raw.ready, "review.ready", 1, LIMITS.ready).map((item, index): ReadyCheck => {
+					const path = at("review.ready", index);
+					const entry = object(item, path, ["name", "target"]);
+					const name = text(entry.name, at(path, "name"));
+					const goal = target(entry.target, at(path, "target"));
+					actsOnBotCheck(at(path, "name"), name);
+					actsOnBotCheck(at(path, "target"), goal);
+					return { name, target: goal };
+				});
+	const quantity = raw.quantity === undefined ? undefined : target(raw.quantity, "review.quantity");
+	if (quantity !== undefined) actsOnBotCheck("review.quantity", quantity);
 	return {
 		total: { target: target(total.target, "review.total.target"), currency, decimal: total.decimal },
 		buy,
 		confirmation: target(raw.confirmation, "review.confirmation"),
+		...(ready ? { ready } : {}),
+		...(quantity === undefined ? {} : { quantity }),
 	};
 }
 

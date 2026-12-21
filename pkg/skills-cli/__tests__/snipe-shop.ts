@@ -11,6 +11,10 @@ export type ShopState = {
 	captchaOn: string | undefined;
 	rateLimited: boolean;
 	offSite: boolean;
+	queueOn: string | undefined;
+	promptOn: string | undefined;
+	payment: boolean;
+	qty: number;
 };
 
 export type ShopRequest = {
@@ -33,6 +37,10 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		captchaOn: undefined,
 		rateLimited: false,
 		offSite: false,
+		queueOn: undefined,
+		promptOn: undefined,
+		payment: true,
+		qty: 1,
 		...overrides,
 	};
 }
@@ -64,10 +72,20 @@ function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
 	return page("Item A", `<h1>Item A</h1>${account}${controls}`);
 }
 
+const PROMPT = '<div id="security-code">Enter the security code</div>';
+
 function guarded(name: string, state: ShopState, render: () => ShopResponse): ShopResponse {
 	if (state.captchaOn === name) return redirect("/captcha");
+	if (state.queueOn === name) return redirect("/wait");
 	if (!state.signedIn) return redirect("/sign-in");
-	return render();
+	const response = render();
+	return state.promptOn === name && response.html ? { ...response, html: response.html.replace("</body>", `${PROMPT}</body>`) } : response;
+}
+
+function reviewBody(state: ShopState): string {
+	const payment = state.payment ? '<p id="payment-method">Saved payment method</p>' : "";
+	const quantity = state.qty === 1 ? '<span class="qty-one">1 item</span>' : `<span class="qty-many">${state.qty} items</span>`;
+	return `<p id="order-total">${state.total}</p>${payment}<p id="ship-to">Saved shipping address</p><p id="ship-method">Standard shipping</p>${quantity}${form("/buy", "", '<button id="buy" type="submit">Buy</button>')}`;
 }
 
 /** One fake shop: the specs call it in process and scripts/snipe-fake-shop.ts serves the same function over HTTP. */
@@ -103,13 +121,10 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 				);
 			case "/review":
 				return guarded("review", state, () =>
-					page(
-						"Review",
-						`<p id="order-total">${state.total}</p>${form("/buy", "", '<button id="buy" type="submit">Buy</button>')}`,
-					),
+					page("Review", reviewBody(state)),
 				);
 			case "/confirmation":
-				return page("Order placed", '<p id="confirmation">Order placed</p>');
+				return page("Order placed", '<p id="confirmation">Order placed</p><p id="order-number">Order number 1004522</p><p id="order-ref">Order A1B2C3D4E5</p>');
 			case "/captcha":
 				return page("Are you human?", '<form id="challenge-form"><p>Verify you are human.</p></form>');
 			case "/embedded-check":
@@ -127,6 +142,7 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 		case "/to-checkout":
 			return redirect("/checkout");
 		case "/sign-in":
+			if (!request.form?.["sign-in-field"]) return redirect("/sign-in");
 			state.signedIn = true;
 			return redirect("/item");
 		case "/continue":

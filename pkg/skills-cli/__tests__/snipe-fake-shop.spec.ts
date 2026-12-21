@@ -43,4 +43,23 @@ describe("scripts/snipe-fake-shop.ts", () => {
 	test("the recipe it prints passes the recipe check for the origin of the port", () => {
 		expect(parseRecipe(recipeFor(4999)).origins).toEqual(["http://127.0.0.1:4999"]);
 	});
+
+	test("the recipe it prints checks payment, shipping and quantity on the review page", async () => {
+		const recipe = parseRecipe(recipeFor(4173));
+		const html = await (await get("/review")).text();
+
+		expect(recipe.review.ready?.map((entry) => entry.name)).toEqual(["payment", "shipping"]);
+		expect(html).toContain('id="payment-method"');
+		expect(html).toContain('id="ship-to"');
+		expect(html).toContain('class="qty-one"');
+	});
+
+	test("--no-payment and --qty change the review page", async () => {
+		state.payment = false;
+		state.qty = 2;
+		const html = await (await get("/review")).text();
+
+		expect(html).not.toContain("payment-method");
+		expect(html).not.toContain("qty-one");
+	});
 });
