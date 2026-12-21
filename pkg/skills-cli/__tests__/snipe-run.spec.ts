@@ -246,6 +246,23 @@ describe("--find on an immediate run", () => {
 		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
 	});
 
+	test("a list page whose links are the buy control stops with buy-target and sends no click", async () => {
+		recipeWith((recipe) => {
+			recipe.review.buy = "a";
+			recipe.pages = [{ name: "item", steps: [{ name: "Add to cart", verb: "click", target: "#add-to-cart" }] }];
+		});
+		const { result: printed } = await run({ item: LIST, find: "Item A" });
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "buy-target" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
+	test("a link that changes only the query of the address is followed", async () => {
+		const { result: printed } = await run({ item: `${ITEM}?category=drops`, find: "Item B" });
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+	});
+
 	test("a link that only contains the name is still found", async () => {
 		const { result: printed } = await run({ item: LIST, find: "Item" });
 

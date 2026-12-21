@@ -456,6 +456,26 @@ describe("the order record and the single click", () => {
 		expect(orders()[0]).toMatchObject({ state: "not-sent" });
 	});
 
+	test.each([
+		["a second total", "/review-two", "at-review", "total-changed"],
+		["another origin", "https://other.example.test/review", "stopped", "off-site"],
+		["a bot check", "/captcha", "stopped", "challenge"],
+	])("%s that shows while the order record is saved sends no buy click", async (_, target, status, reason) => {
+		await prove();
+		let reviewed = false;
+		const { result } = await run({}, hooked({
+			after: (frame) => {
+				if (reviewed || frame.request.verb !== "count" || frame.request.target !== "#buy" || !fake.url().endsWith("/review")) return;
+				reviewed = true;
+				fake.leave(target.startsWith("/") ? `${FAKE_ORIGIN}${target}` : target);
+			},
+		}));
+
+		expect(result).toMatchObject({ status, reason });
+		expect(buyClicks()).toHaveLength(0);
+		expect(orders()[0]).toMatchObject({ state: "not-sent" });
+	});
+
 	test("a Stop click during the check of a page click sends no later request", async () => {
 		await prove();
 		const { result } = await run({}, hooked({

@@ -106,7 +106,7 @@ function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
 				'<button id="add-to-cart" type="submit">Add to cart</button>',
 			)
 		: `<p>${live ? "Sold out" : "Not released"}</p>`;
-	return page("Item A", `<h1>Item A</h1>${account}${controls}${state.promptOn === "item" ? PROMPT : ""}`);
+	return page("Item A", `<h1>Item A</h1>${account}<a href="/item?product=2">Item B</a>${controls}${state.promptOn === "item" ? PROMPT : ""}`);
 }
 
 function guarded(name: string, state: ShopState, render: () => ShopResponse): ShopResponse {
@@ -165,6 +165,8 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 				return guarded("review", state, () =>
 					page("Review", reviewBody(state)),
 				);
+			case "/review-two":
+				return page("Review", `${reviewBody(state)}<p id="order-total">$999.00</p>`);
 			case "/confirmation":
 				return page("Order placed", '<p id="confirmation">Order placed</p><p id="order-number">Order number 1004522</p><p id="order-ref">Order A1B2C3D4E5</p>');
 			case "/processing":

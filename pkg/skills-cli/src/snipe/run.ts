@@ -128,6 +128,7 @@ const originOf = (url: string): string => {
 	}
 };
 
+const LINKS = "a, [role=link]";
 const linkTarget = (name: string, exact = false): string => `getByRole('link', { name: '${name.replaceAll("'", "\\'")}'${exact ? ", exact: true" : ""} })`;
 
 const pathOf = (url: string): string => {
@@ -374,14 +375,15 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const link = (await count(exact)).matches >= 1 ? exact : target;
 		const before = await current();
 		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
+		await refuseBuyControl(LINKS);
 		const reply = await deps.driver.send("click", [`${link}.first()`]);
 		if (reply.class === "ok") {
 			const deadline = deps.now().getTime() + TARGET_WAIT_MS;
-			const listed = pageOf(before.url);
+			const listed = addressOf(before.url);
 			let here = await current();
 			for (;;) {
 				if (originOf(here.url) !== originOf(options.item)) throw new Stop("origin-changed");
-				if (pageOf(here.url) !== listed) break;
+				if (addressOf(here.url) !== listed) break;
 				if (await challenged(here)) throw new Stop("challenge");
 				if (deps.now().getTime() >= deadline) return stuck();
 				await deps.sleep(POLL_MS);
@@ -512,7 +514,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		};
 		let last: number | undefined;
 		try {
-			last = parseTotal((await count(recipe.review.total.target)).label ?? "", recipe.review.total);
+			await guard();
+			const shown = await count(recipe.review.total.target);
+			last = shown.matches === 1 ? parseTotal(shown.label ?? "", recipe.review.total) : undefined;
 		} catch (error) {
 			await settle("not-sent");
 			throw error;
