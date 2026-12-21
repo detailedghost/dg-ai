@@ -10,7 +10,6 @@ import { readState, saveRecipe } from "../src/snipe/store";
 import {
 	FAKE_ORIGIN,
 	FAKE_PASSWORD,
-	FAKE_PROFILE_VALUE,
 	type FakeClock,
 	type FakeExt,
 	type TempHome,
@@ -576,35 +575,6 @@ describe("sign-in", () => {
 	});
 });
 
-describe("profile credential fills", () => {
-	beforeEach(() => {
-		recipeWith((recipe) => {
-			itemSteps(recipe).unshift({ name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" });
-		});
-	});
-
-	test("sends fill with the stored name and no value, between one unmask and one unmask --off", async () => {
-		const { result: printed } = await run();
-
-		expect(printed.status).toBe("at-review");
-		const fill = requestsOf("fill").find((entry) => entry.credential !== undefined);
-		expect(fill).toMatchObject({ target: "#quantity", credential: "pw/shop.example.test/profile" });
-		expect(fill?.value).toBeUndefined();
-		const order = fake.verbs().filter((verb) => verb === "unmask" || verb === "fill");
-		expect(order.slice(0, 3)).toEqual(["unmask", "fill", "unmask"]);
-		expect(requestsOf("unmask").map((entry) => entry.minutes ?? entry.off)).toEqual([5, true]);
-		expect(everythingPrinted()).not.toContain(FAKE_PROFILE_VALUE);
-	});
-
-	test("a denied unmask stops with sign-in-needed and sends no fill", async () => {
-		fake.failNext("unmask", DENY_UNMASK);
-		const { result: printed } = await run();
-
-		expect(printed.reason).toBe("sign-in-needed");
-		expect(requestsOf("fill").filter((entry) => entry.credential !== undefined)).toHaveLength(0);
-	});
-});
-
 describe("navigation guards", () => {
 	test("a click that lands on another origin stops with off-site before any later step", async () => {
 		arm({ offSiteOn: "cart" });
@@ -631,34 +601,12 @@ describe("navigation guards", () => {
 		expect(printed).toMatchObject({ status: "stopped", reason: "blocked", step: "Security code prompt" });
 		expect(requestsOf("check")).toHaveLength(0);
 	});
-
-	test("a credential fill on a second origin gets its own unmask grant", async () => {
-		recipeWith((recipe) => {
-			recipe.origins.push("https://other.example.test");
-			recipe.pages[0] = {
-				name: "item",
-				steps: [
-					{ name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" },
-					{ name: "Elsewhere", verb: "open", url: "https://other.example.test/x" },
-					{ name: "email", verb: "fill", target: "#other-field", credential: "pw/shop.example.test/profile" },
-				],
-			};
-			recipe.pages.splice(1);
-		});
-		const { result: printed } = await run();
-
-		expect(printed.reason).not.toBe("browser-error");
-		const order = fake.verbs().filter((verb) => verb === "unmask" || verb === "fill");
-		expect(order.slice(0, 5)).toEqual(["unmask", "fill", "unmask", "fill", "unmask"]);
-		expect(requestsOf("unmask").map((entry) => entry.minutes ?? entry.off)).toEqual([5, 5, true]);
-	});
 });
 
 describe("ending the unmask", () => {
 	beforeEach(() => {
-		recipeWith((recipe) => {
-			itemSteps(recipe).unshift({ name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" });
-		});
+		arm({ signedIn: false });
+		recipeWith(signInRecipe);
 	});
 
 	test("an unmask --off that fails ends the run with unmask-not-ended and an alert", async () => {

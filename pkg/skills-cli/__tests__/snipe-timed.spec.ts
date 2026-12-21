@@ -19,7 +19,7 @@ import {
 	tempHome,
 	validRecipe,
 } from "./snipe-fixtures";
-import { OTHER_ORIGIN, type ShopState, newShopState } from "./snipe-shop";
+import { type ShopState, newShopState } from "./snipe-shop";
 
 const ITEM = `${FAKE_ORIGIN}/item`;
 const LIST = `${FAKE_ORIGIN}/new`;
@@ -377,20 +377,25 @@ describe("phases", () => {
 describe("timed unmask", () => {
 	beforeEach(() => {
 		recipeWith((recipe) => {
-			recipe.pages[0]?.steps.unshift({ name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" });
+			recipe.signIn = [
+				{ name: "Sign in page", verb: "open", url: `${FAKE_ORIGIN}/sign-in` },
+				{ name: "Email", verb: "fill", target: "#email", value: "buyer@example.test" },
+				{ name: "Password", verb: "fill", target: "#sign-in-field", credential: "pw/shop.example.test/login" },
+				{ name: "Sign in", verb: "click", target: "#sign-in" },
+			];
 		});
+		arm({ signedIn: false, releaseAt: abs(TEN_MINUTES) - 60_000 });
 	});
 
-	test("the unmask of a recipe with credential steps is sent 120 s before the time with --minutes 5", async () => {
-		arm({ releaseAt: abs(TEN_MINUTES) - 60_000 });
+	test("the unmask of a sign-in credential is sent in the first prepare phase with --minutes 5 and ended after the fill", async () => {
 		const { result } = await run();
 
-		const grant = requestsOf("unmask")[0];
-		expect(grant?.at).toBeGreaterThanOrEqual(TEN_MINUTES - 120_000);
-		expect(grant?.at).toBeLessThan(TEN_MINUTES - 110_000);
-		expect((grant?.request as { minutes?: number }).minutes).toBe(5);
+		const grants = requestsOf("unmask");
+		expect((grants[0]?.request as { minutes?: number }).minutes).toBe(5);
+		expect(grants[0]?.at).toBeLessThan(TEN_MINUTES - 120_000);
 		expect(result.status).toBe("at-review");
-		expect(requestsOf("unmask").at(-1)?.request).toMatchObject({ off: true });
+		expect(grants).toHaveLength(2);
+		expect(grants.at(-1)?.request).toMatchObject({ off: true });
 	});
 
 	test("a denied unmask stops with sign-in-needed before the time and alerts the human", async () => {
@@ -495,8 +500,6 @@ describe("--find", () => {
 });
 
 describe("the checks before the watched step and the watch window", () => {
-	const credentialStep = { name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" } as const;
-
 	test("a stopIf prompt on the item page stops with blocked before the watched step is sent", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) + 500, promptOn: "item" });
 		recipeWith(addToCartFirst);
@@ -542,23 +545,6 @@ describe("the checks before the watched step and the watch window", () => {
 		expect(result.steps[0]).toMatchObject({ name: "Open item", result: "done" });
 	});
 
-	test("grants every origin of the recipe before the time and returns to the item page", async () => {
-		arm({ releaseAt: abs(TEN_MINUTES) - 60_000 });
-		recipeWith((recipe) => {
-			recipe.pages[0]?.steps.unshift(credentialStep);
-			recipe.origins = [FAKE_ORIGIN, OTHER_ORIGIN];
-		});
-		const { result } = await run();
-
-		expect(result.status).toBe("at-review");
-		const grants = requestsOf("unmask").filter((entry) => (entry.request as { minutes?: number }).minutes === 5);
-		expect(grants).toHaveLength(2);
-		for (const grant of grants) expect(grant.at).toBeLessThan(TEN_MINUTES);
-		const opens = requestsOf("open").filter((entry) => entry.at < TEN_MINUTES);
-		expect((opens.at(-1)?.request as { url?: string }).url).toBe(ITEM);
-		expect(requestsOf("unmask").at(-1)?.request).toMatchObject({ off: true });
-	});
-
 	test("an item that shows at the end of the watch window and is checked past it stops with not-released", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) + 119_700, selfUpdating: true });
 		recipeWith((recipe) => {
@@ -570,22 +556,5 @@ describe("the checks before the watched step and the watch window", () => {
 
 		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
 		expect(requestsOf("click")).toHaveLength(0);
-	});
-
-	test("an unexpected error ends the unmask, sends the final alert and is thrown", async () => {
-		arm({ releaseAt: abs(TEN_MINUTES) + 10 * 60_000 });
-		recipeWith((recipe) => {
-			recipe.pages[0]?.steps.unshift(credentialStep);
-		});
-		await expect(
-			run({}, () => {
-				throw new Error("boom");
-			}),
-		).rejects.toThrow("boom");
-
-		expect(requestsOf("unmask").at(-1)?.request).toMatchObject({ off: true });
-		expect(phoneCalls).toHaveLength(2);
-		expect(phoneCalls.at(-1)?.input).toContain("stopped");
-		expect(notices).toHaveLength(2);
 	});
 });

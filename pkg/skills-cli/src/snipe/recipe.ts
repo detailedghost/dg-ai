@@ -31,7 +31,6 @@ export type Recipe = {
 export const SHOP_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, ready: 6, value: 200 };
-const PROFILE_STEPS = new Set(["name", "address", "address2", "city", "region", "postal", "country", "phone", "email"]);
 const CARD_FIELD = /card|cvv|cvc|security.?code|expir/i;
 const SNAPSHOT_REF = /^(f\d+)?e\d+$/;
 const SECRET_FIELD = /pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i;
@@ -133,8 +132,8 @@ function step(value: unknown, path: string, origins: string[], inSignIn: boolean
 
 	if (raw.credential !== undefined && [name, goal, String(raw.credential)].some((part) => CARD_FIELD.test(part)))
 		fail(path, "fills a card field. dg snipe never fills a card; keep the card saved in the shop.");
-	if (raw.credential !== undefined && !inSignIn && !PROFILE_STEPS.has(name.trim().toLowerCase()))
-		fail(at(path, "credential"), "is allowed only in signIn");
+	if (raw.credential !== undefined && !inSignIn)
+		fail(path, "fills a normal field from the credential store. The extension fills a stored value only into a password field. Save this value in the shop account.");
 	if ((raw.value === undefined) === (raw.credential === undefined)) fail(path, "needs exactly one of value and credential");
 	if (raw.credential !== undefined) return { name, verb: "fill", target: goal, credential: credential(raw.credential, at(path, "credential")) };
 	return { name, verb: "fill", target: goal, value: fillValue(raw, path) };

@@ -128,7 +128,7 @@ describe("parseRecipe", () => {
 		expect(failure((r) => {
 			delete r.pages[0].steps[0].value;
 			r.pages[0].steps[0].credential = "pw/shop.example.test/login";
-		})).toBe("recipe.pages[0].steps[0].credential is allowed only in signIn");
+		})).toBe("recipe.pages[0].steps[0] fills a normal field from the credential store. The extension fills a stored value only into a password field. Save this value in the shop account.");
 		expect(failure((r) => (r.signIn[1].credential = "login"))).toContain("recipe.signIn[1].credential");
 		expect(failure((r) => (r.signIn[1].credential = "pw/Bad Site/x"))).toContain("recipe.signIn[1].credential");
 	});
@@ -272,21 +272,16 @@ describe("parseRecipe review checks", () => {
 	});
 });
 
-describe("parseRecipe profile credential fills", () => {
-	const profile = (name: string, change: (step: Loose) => void = () => {}) =>
-		accepted((r) => {
-			r.pages[0].steps.unshift({ name, verb: "fill", target: "#profile-field", credential: "pw/shop.example.test/profile" });
-			change(r.pages[0].steps[0]);
-		});
+describe("parseRecipe credential fills in pages", () => {
+	const message = (path: string) =>
+		`recipe.${path} fills a normal field from the credential store. The extension fills a stored value only into a password field. Save this value in the shop account.`;
 
-	test.each(["name", "address", "address2", "city", "region", "postal", "country", "phone", "email"])("a page fill named %s may take a credential", (name) => {
-		expect(profile(name).pages[0]?.steps[0]).toMatchObject({ name, credential: "pw/shop.example.test/profile" });
+	test.each(["name", "address", "address2", "city", "region", "postal", "country", "phone", "email", "Coupon"])("a page fill named %s with a credential fails", (name) => {
+		expect(failure((r) => r.pages[0].steps.unshift({ name, verb: "fill", target: "#profile-field", credential: "pw/shop.example.test/profile" }))).toBe(message("pages[0].steps[0]"));
 	});
 
-	test("any other page step name still fails with the signIn message", () => {
-		expect(
-			failure((r) => r.pages[0].steps.unshift({ name: "Coupon", verb: "fill", target: "#coupon", credential: "pw/shop.example.test/profile" }))
-		).toBe("recipe.pages[0].steps[0].credential is allowed only in signIn");
+	test("a credential fill in signIn still passes", () => {
+		expect(accepted(() => {}).signIn?.some((step) => "credential" in step)).toBe(true);
 	});
 
 	test("a card credential fails in a page and in signIn, by credential name, step name and target", () => {

@@ -158,7 +158,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	if (findStep) steps.push(findStep);
 
 	const first = recipe.pages[0] as Recipe["pages"][number];
-	const lastCredentialPage = recipe.pages.findLastIndex((page) => page.steps.some(isCredential));
 	let where: Where = { page: null, step: null };
 	let total: string | null = null;
 	let firedAt: Date | null = null;
@@ -302,23 +301,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if ((await count(recipe.signedIn)).matches !== 1) throw new Stop("sign-in-needed");
 	};
 
-	const grantForPages = async (): Promise<void> => {
-		if (lastCredentialPage < 0) return;
-		await ensureGrant();
-		const here = originOf(options.item);
-		const others = recipe.origins.filter((origin) => origin !== here);
-		for (const origin of others) {
-			await send("open", [`${origin}/`]);
-			await originCheck();
-			await ensureGrant();
-		}
-		if (others.length > 0) {
-			await send("open", [options.item]);
-			await originCheck();
-			await noChallenge();
-		}
-	};
-
 	const preAct = async (): Promise<void> => {
 		await stopIfCheck();
 		await guard();
@@ -360,9 +342,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const pages = async (skipFirst = 0): Promise<void> => {
 		for (const [pageIndex, page] of recipe.pages.entries()) {
 			deps.log(`snipe: page ${page.name}`);
-			const lastInPage = page.steps.findLastIndex(isCredential);
-			const run = (index: number) =>
-				act(page.name, page.steps[index] as Step, steps[(offsets[pageIndex] as number) + index], pageIndex === lastCredentialPage && index === lastInPage);
+			const run = (index: number) => act(page.name, page.steps[index] as Step, steps[(offsets[pageIndex] as number) + index], false);
 			let from = pageIndex === 0 ? skipFirst : 0;
 			while (page.steps[from]?.verb === "open") await run(from++);
 			const lead = page.steps[from];
@@ -507,7 +487,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		const name = options.find ?? (watched as Step).name;
 		const target = options.find === undefined ? (watched as Exclude<Step, { verb: "open" }>).target : linkTarget(options.find);
-		const lastInFirst = first.steps.findLastIndex(isCredential);
 		const end = at.getTime() + WATCH_WINDOW_MS;
 		let reloads = 0;
 		let nextReload = at.getTime();
@@ -532,7 +511,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 					if (await tryFind(target)) return 0;
 				} else if (watched) {
 					const slot = steps[watchedIndex];
-					if (await act(first.name, watched, slot, lastCredentialPage === 0 && watchedIndex === lastInFirst, true)) return watchedIndex + 1;
+					if (await act(first.name, watched, slot, false, true)) return watchedIndex + 1;
 				}
 			}
 			const rest = started + WATCH_POLL_MS - deps.now().getTime();
@@ -544,7 +523,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const clockDeps = { now: deps.now, sleep: deps.sleep };
 		await prepare();
 		const second = at.getTime() - deps.now().getTime() > LEAD_MS;
-		if (!second) await grantForPages();
 		const armed = (await deps.alert?.(`snipe ${recipe.shop}: armed for ${options.atText ?? at.toISOString()}`)) ?? { alert: "off", notice: "off" };
 		if (armed.alert !== "sent") throw new Stop("alert-failed");
 		deps.log("snipe: armed");
@@ -552,7 +530,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			deps.log(`snipe: waiting until ${new Date(at.getTime() - LEAD_MS).toISOString()}`);
 			await sleepUntil(new Date(at.getTime() - LEAD_MS), clockDeps);
 			await prepare();
-			await grantForPages();
 		}
 		await leadingOpens();
 		deps.log(`snipe: waiting until ${at.toISOString()}`);
