@@ -64,7 +64,7 @@ slices:
   - id: 7
     name: "snipe-skill-docs"
     depends_on: [6]
-    files: ["plugins/dg/skills/snipe/**", "plugins/dg/skills/README.md", "README.md", "docs/install.md", "docs/DEVELOPER.md", "docs/config.md", "docs/runbooks/snipe.md", "docs/runbooks/INDEX.md", "docs/adr/**", ".agents/decisions/**", "pkg/common/__tests__/installed-skill-files.ts", "pkg/skills-test/__tests__/snipe-skill.spec.ts", "pkg/skills-test/__tests__/skill-index-docs.spec.ts", "pkg/skills-cli/src/snipe/doctor.ts", "scripts/skill-token-budgets.json"]
+    files: ["plugins/dg/skills/snipe/**", "plugins/dg/skills/README.md", "README.md", "docs/install.md", "docs/DEVELOPER.md", "docs/config.md", "docs/runbooks/snipe.md", "docs/runbooks/snipe-final-check.md", "docs/runbooks/INDEX.md", "docs/adr/**", ".agents/decisions/**", "pkg/common/__tests__/installed-skill-files.ts", "pkg/skills-test/__tests__/snipe-skill.spec.ts", "pkg/skills-test/__tests__/skill-index-docs.spec.ts", "pkg/skills-cli/src/snipe/doctor.ts", "scripts/skill-token-budgets.json"]
     agents:
       primary: dg:lore
       confidence: high
@@ -705,6 +705,7 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ## Slice Summaries
 
 ## Agent Notes
+- (2026-12-21) The human moved H1 to H3 to one final sitting after slice 7 (see `## Test Plan`). Slices 4 to 6 build on the fake specs only. `snipe-final-check.md` is the handoff for a new session on the drop machine; it holds placeholders only.
 - (2026-12-20, slice 3) The driver sends `["--ext", verb, "--", ...args]`, so recipe text is never read as an option. Slice 4 must add a typed options argument to `send` for `unmask` and `fill --credential`. The dry run counts each target once, as the plan says; if H1 shows a false `missing` on a slow page, slice 4 gives the dry run its 15 s target wait. An agent ran `snipe run --help` and a refused `snipe run` once with no temp `DG_HOME`; no file in the real dg folders changed (checked by modification time).
 - (2026-12-20, slice 2) `drop: {}` is refused (`drop.reload` must be a boolean). The `steps` count in `recipe save` and `recipe show` counts page steps only. A skill that names `dg snipe` must name `snipe` in its doctor line (slice 7). The secret check keeps `looksLikeOpaqueId` for `value` fills, as the plan says: a value of 5 or more digits, such as a postal code, is refused, so such a field must come from the browser session or a credential. Card-like test values live in `pkg/skills-cli/__tests__/snipe-fixtures.ts`; if gitleaks flags one, add a fingerprint to `.gitleaksignore`.
 
@@ -1030,6 +1031,8 @@ The Testing Criteria of each slice are the test list. This section fixes how the
 
 Human-run checks. CI cannot drive the paired extension, so these are outside the test suite. The human runs them, or an agent starts the commands while the human is at the browser and says so. An agent never answers a question in the browser.
 
+Order change (2026-12-21, human decision): the human is away from the browser during the build. H1, H2 and H3 no longer gate slices 4, 5 and 6. The build runs slices 4 to 7 with the fake specs only. Then the human runs H1, H2, H3 and H4 in one sitting, in that order, on the machine that runs the real drop, from `docs/runbooks/snipe-final-check.md`. A-1 and A-4 stay unproven until H1. Every reply parser stays in `driver.ts`, so a failed H1 has a small fix. A failed H1, or an H1 median above 300 ms, stops the sitting until the fix lands.
+
 - **H1, after slice 3.** Start `bun scripts/snipe-fake-shop.ts`. Save its recipe with `dg snipe recipe save`. Run `dg snipe run <fake shop> --item http://127.0.0.1:4173/item --ext --dry-run`. Pass: `dry-run-passed`, the real replies equal the fake, and the median `count` time is written under Agent Notes.
 - **H2, after slice 4.** Run the same with `--stop-at-review`. Pass: the browser is on the review page of the fake shop, the printed total equals the page, the fake shop counted 0 orders, the tab is still open, and the human saw one desktop notice with the alert text (the result has `notice: "sent"`). Repeat one time with a tab that the human handed over from the popup.
 - **H3, after slice 6.** Start the fake shop with `--release-in 180`. Run with `--at` 3 minutes ahead and a `--max-total` above the fake total. Pass: `bought`, one phone text and one desktop notice, and the fake shop counted exactly 1 order. Run the same command again. Pass: it is refused by the order record. Then start the fake shop with `--no-confirmation` and run with `--allow-repeat`. Pass: `unknown`, an alert, and exactly 1 more order. H3 needs an alert target: the human sets `plugins.snipe.settings.alert_to` to a phone target of their own first.
@@ -1039,8 +1042,8 @@ Human-run checks. CI cannot drive the paired extension, so these are outside the
 
 | Risk | Early signal | Answer |
 |---|---|---|
-| The real reply formats differ from the fake | H1 fails | Fix the fake and the parsers before slice 4 |
-| The relay is too slow for a drop | H1 median above 300 ms | Stop and report before slice 5; one kept client connection is a later option |
+| The real reply formats differ from the fake | H1 fails | Fix the fake and the parsers in `driver.ts` before H2 |
+| The relay is too slow for a drop | H1 median above 300 ms | Stop the final check and report; one kept client connection is a later option |
 | A shop ignores synthetic clicks | H4 stops with `stuck` on the first click | OPEN-8; the human finishes by hand |
 | The cart or the buy button is inside an iframe | The recorder finds no CSS target with 1 match | L12; that shop is not supported in this version |
 | A double buy | Any spec where `buyPosts()` rises by 2 | HL-3: the order record before the click, one buy function, no retry, `unknown` |
