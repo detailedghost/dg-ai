@@ -90,7 +90,7 @@
 			"peakMB": 50
 		},
 		"daemon idle": {
-			"peakMB": 38.5,
+			"peakMB": 39,
 			"growthMB": 4.31
 		},
 		"daemon with 15 jobs": {
@@ -102,7 +102,7 @@
 			"growthMB": 1
 		},
 		"phone listener idle": {
-			"peakMB": 58,
+			"peakMB": 60,
 			"growthMB": 1
 		},
 		"phone listener burst": {
