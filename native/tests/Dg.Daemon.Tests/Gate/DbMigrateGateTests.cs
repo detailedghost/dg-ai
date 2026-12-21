@@ -47,6 +47,14 @@ public sealed class DbMigrateGateTests : IDisposable
     public void IsOn_NoEnvAndNoConfigFile_IsOn() => Assert.True(DbMigrateGate.IsOn(Paths, With(null)));
 
     [Fact]
+    public void IsOn_ConfigPathIsAFolder_IsOffAsInBun()
+    {
+        Directory.CreateDirectory(Paths.ConfigTomlPath);
+
+        Assert.False(DbMigrateGate.IsOn(Paths, With(null)));
+    }
+
+    [Fact]
     public void IsOn_ConfigWithNoDbSection_IsOn()
     {
         Config("[daemon]\nnative = true\n");

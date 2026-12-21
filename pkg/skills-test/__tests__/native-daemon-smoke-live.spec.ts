@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGE_TEXT, ageOps, isPqIdentity, isPqRecipient } from "../../dg-daemon/src/dgdb/age";
-import { checkLiveHome, checkNoIdentityText, redactIdentities, checkNoKeychainFiles, checkStartOutput, encodePqIdentity, LIVE_PASSES } from "../../../scripts/native-daemon-smoke";
+import { checkLiveHome, checkNoIdentityText, diagnosticTail, redactIdentities, checkNoKeychainFiles, checkStartOutput, encodePqIdentity, LIVE_PASSES } from "../../../scripts/native-daemon-smoke";
 
 const GOOD_HOME = { credLiveType: "integer", credLive: 1, dekWrappedType: "blob", userVersion: 1001 };
 const SEED = Uint8Array.from({ length: 32 }, (_, index) => index * 7 + 3);
@@ -139,5 +139,19 @@ describe("encodePqIdentity", () => {
 
 	test("refuses a seed that is not 32 bytes", () => {
 		expect(() => encodePqIdentity(new Uint8Array(31))).toThrow();
+	});
+});
+
+describe("diagnosticTail", () => {
+	test("leaves no part of an identity that spans the 2000 character cut", () => {
+		const identity = encodePqIdentity(new Uint8Array(32).fill(7));
+		const secretPart = identity.slice("AGE-SECRET-KEY-".length);
+		const text = "x".repeat(4000) + identity + "y".repeat(2000 - Math.floor(identity.length / 2));
+
+		const tail = diagnosticTail(text);
+
+		expect(tail.length).toBeLessThanOrEqual(2000);
+		expect(tail).not.toContain(secretPart.slice(-40));
+		expect(redactIdentities(text).slice(-2000)).toBe(tail);
 	});
 });

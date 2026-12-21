@@ -20,16 +20,20 @@ public static class DbMigrateGate
 
     private static bool FromFile(string file)
     {
+        string text;
         try
         {
-            if (!File.Exists(file))
-                return true;
-            var loaded = DgConfig.Parse(File.ReadAllText(file), file);
-            return loaded.IsOk && loaded.Value!.DbMigrate;
+            text = File.ReadAllText(file);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
+        var loaded = DgConfig.Parse(text, file);
+        return loaded.IsOk && loaded.Value!.DbMigrate;
     }
 }

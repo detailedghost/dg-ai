@@ -72,6 +72,9 @@ export const checkNoIdentityText = (output: string): string | null =>
 /** Hides every age identity in a diagnostic line, so a failed start never prints one to a CI log. */
 export const redactIdentities = (text: string): string => text.replace(/AGE-SECRET-KEY-[0-9A-Z-]+/gi, "AGE-SECRET-KEY-[redacted]");
 
+/** The last 2000 characters of a diagnostic, redacted before the cut so no part of an identity is left. */
+export const diagnosticTail = (text: string): string => redactIdentities(text).slice(-2000).replaceAll("\n", " | ");
+
 export function checkNoKeychainFiles(found: string[]): string | null {
 	const names = found.map((path) => basename(path)).filter((name) => KEYCHAIN_FILES.includes(name));
 	return names.length === 0 ? null : `the home holds ${names.join(" and ")}, so a key reached the OS keychain path`;
@@ -217,7 +220,7 @@ function logFiles(dir: string): string[] {
 
 /** What the daemon left behind when it never became healthy: its exit, its output and the tail of each log file. */
 function startReport(root: string, child: ChildProcess | undefined, output: Buffer[]): string[] {
-	const tail = (text: string) => text.slice(-2000).replaceAll("\n", " | ");
+	const tail = diagnosticTail;
 	const report: string[] = [];
 	if (child) report.push(`dg daemon serve exit ${child.exitCode} signal ${child.signalCode}, output: ${tail(Buffer.concat(output).toString("utf8"))}`);
 	for (const file of logFiles(root)) report.push(`${file.slice(root.length)}: ${tail(readFileSync(file, "utf8"))}`);
@@ -235,7 +238,7 @@ async function foregroundReport(bin: string, env: Record<string, string>, cwd: s
 		child.kill();
 		await exited(child);
 	}
-	const text = Buffer.concat(output).toString("utf8").slice(-2000).replaceAll("\n", " | ");
+	const text = diagnosticTail(Buffer.concat(output).toString("utf8"));
 	return `dg daemon serve in the foreground: ${code === "running" ? `still running after ${FOREGROUND_MS / 1000} s` : `exit ${code}`}, output: ${text}`;
 }
 
