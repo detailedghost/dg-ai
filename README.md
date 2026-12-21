@@ -24,7 +24,23 @@ the fast commands itself and hands the rest to `dg-core`, a compiled Bun program
 so you need no Bun of your own. Downloads are compressed, and updates fetch a
 delta. Set `DG_FRONT=0` to run the Bun program alone. The program, the extension, and both
 plugin manifests share one release version.
-Follow the printed **Load unpacked** steps to load the extension.
+
+**Load the extension once.** A browser does not let an installer do this step. Install
+puts the files on disk and ends with these steps and the exact folder:
+
+1. Open `chrome://extensions` (`brave://extensions` in Brave, `edge://extensions` in Edge).
+1. Turn on **Developer mode**.
+1. Click **Load unpacked** and select the `dg-ai-extension-chrome` folder:
+
+| OS | Default folder |
+| --- | --- |
+| Linux | `~/.local/share/dg/dg-ai-extension-chrome` |
+| macOS | `~/Library/Application Support/dg/dg-ai-extension-chrome` |
+| Windows and WSL | `%LOCALAPPDATA%\dg\dg-ai-extension-chrome` |
+
+Run `dg install` again to see the folder again. For Firefox, run `dg install firefox`
+and follow its steps.
+
 See [install and update](docs/install.md) for Claude Code and Codex plugins,
 standalone skills, updates, **[CLI-only installation](docs/install.md#cli-only-install)**,
 and **[pinning a version](docs/install.md#pin-a-version)**.
@@ -107,7 +123,7 @@ Claude Code also accepts the bare `/<name>`.
 | `hunt` | Find the root cause of a bug with parallel evidence gathering |
 | `jobs` | List and control the dg daemon and its jobs |
 | `jot` | Save a short note or a session handoff; `dg jot` |
-| `land` | Take a ready PR through Codex review rounds and green CI to "ready for your review"; it merges only on your answer, or right away with `--auto` |
+| `land` | Take a ready PR through local review rounds and green CI to "ready for your review"; it merges only on your answer, or right away with `--auto` |
 | `kick`, `pickup`, `prd` | Park a planned spec, resume it, or hand it off |
 | `monolith` | Consolidate a codebase's domain vocabulary into `.agents/monolith.md` |
 | `nope` | Reset to the correct file-search defaults and record a feedback note |

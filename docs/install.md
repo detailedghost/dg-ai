@@ -34,7 +34,7 @@ irm https://github.com/detailedghost/dg-ai/releases/latest/download/bootstrap.ps
 Both download `dg` for your platform into the dg data folder (compressed, then unpacked), check
 it against the release's `SHA256SUMS`, and link it into the launcher folder (see
 [Where dg keeps its files](#where-dg-keeps-its-files)). Then they run `dg install`.
-That stages the extension and prints the **Load unpacked** steps. Re-run
+That stages the extension and ends with the **Load unpacked** steps and the folder to select. Re-run
 `dg install` anytime to update. A part that is already current is
 skipped. (Building the extension from source with `--local` needs
 [Bun](https://bun.sh).)
