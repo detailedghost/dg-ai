@@ -710,7 +710,7 @@ Runbook: new docs/runbooks/snipe.md — a new command, a new setting (`plugins.s
 
 The human gave these answers on 2026-12-20. They are final. Do not ask them again.
 
-- The first item that the human wants to buy is the Midtech Guppy on that shop. The build stops at a usable `--stop-at-review` as early as it can, so the human can test drive it before the drop.
+- The first item that the human wants to buy is the Midtech Guppy on that shop. The build stops at a usable `--stop-at-review` as early as it can, so the human can test drive it before the drop. The drop is 2026-12-22 at 18:00 PST (20:00 CST, 02:00 UTC on 2026-12-23), told by the human on 2026-12-20.
 - The first real shop is https://www.sergeknives.com. It is the target of check H4 only. No test, fixture, CI job or agent run opens it, and no recipe for it is committed.
 
 1. Any shop. The human walks a shop once and the skill saves the steps of that shop as a recipe. The next drop on that shop runs with no AI. AI is for recording a recipe and for repair, never at the drop moment.
