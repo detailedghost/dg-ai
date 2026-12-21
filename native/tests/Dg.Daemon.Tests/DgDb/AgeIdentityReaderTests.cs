@@ -296,6 +296,21 @@ public sealed class AgeIdentityReaderTests : IDisposable
     }
 
     [Fact]
+    public void Read_FileWithoutTheMark_WinsOverAnOldKeychainIdentityAndAsksNoKeychain()
+    {
+        Posix();
+        var identity = AgeTestKit.IdentityLine();
+        Write(IdentityFile, identity + "\n", OwnerOnly);
+        var keychain = new FakeKeychain(Encoded(AgeTestKit.IdentityLine('Z')));
+
+        var read = Reader(NoEnv(), keychain).Read();
+
+        Assert.Equal(AgeIdentitySource.File, read!.Source);
+        Assert.Equal(identity, read.Value.Reveal());
+        Assert.Empty(keychain.Calls);
+    }
+
+    [Fact]
     public void Read_KeychainUnreachableWithoutTheMark_ReadsTheFile()
     {
         Posix();

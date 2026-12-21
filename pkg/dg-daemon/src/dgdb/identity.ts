@@ -1,4 +1,4 @@
-import { chmodSync, closeSync, constants, existsSync, fstatSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, fstatSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { ensurePrivateDir, type DgPaths } from "@dg/common/node";
 import { dpapiBackend, guardedBackend, keychainAccountFor, macKeychainBackend, secretToolBackend } from "../crypto/keychain-backends";
@@ -113,6 +113,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 					throw error;
 				}
 			}
+			if (!existsSync(mark) && existsSync(file)) return { identity: readIdentityFile(file, platform), source: "file" };
 			const found = await keychainBackend(true)?.lookup();
 			if (found?.status === "found") {
 				const identity = Buffer.from(found.keyBase64, "base64").toString("utf8").trim();
@@ -148,6 +149,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 			}
 			// The open mode is masked by the umask, so set 0600 explicitly.
 			chmodSync(file, 0o600);
+			rmSync(mark, { force: true });
 			return "file";
 		},
 	};

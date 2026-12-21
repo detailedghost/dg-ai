@@ -122,6 +122,18 @@ describe("identity store with DG_KEY_SOURCE=file", () => {
 		expect(kc.count("store")).toBe(0);
 		expect(statSync(join(stateDir, IDENTITY_FILE)).mode & 0o777).toBe(0o600);
 		expect(await store.read()).toEqual({ identity: ID, source: "file" });
+		expect(existsSync(join(stateDir, KEYCHAIN_MARK))).toBe(false);
+		const later = createIdentityStore({ stateDir }, { env: {}, keychain: fakeKeychain(undefined, { lookupUnreachable: true }).backend });
+		expect(await later.read()).toEqual({ identity: ID, source: "file" });
+	});
+
+	it("keeps the file identity after the key source changes back, even when the keychain holds an old identity", async () => {
+		const stateDir = stateOf();
+		const old = fakeKeychain(Buffer.from(OTHER).toString("base64"));
+		expect(await createIdentityStore({ stateDir }, { env: fileEnv, keychain: old.backend }).write(ID)).toBe("file");
+		const later = createIdentityStore({ stateDir }, { env: {}, keychain: old.backend });
+		expect(await later.read()).toEqual({ identity: ID, source: "file" });
+		expect(old.calls).toEqual([]);
 	});
 
 	it("still reads an existing identity.dpapi on Windows, and writes a new identity to the file", async () => {
