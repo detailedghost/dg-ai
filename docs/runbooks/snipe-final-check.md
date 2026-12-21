@@ -38,15 +38,23 @@ The fake shop is `bun scripts/snipe-fake-shop.ts`. It serves a loopback shop wit
 
 Do this on the drop machine, macOS or Arch Linux. Placeholders: `<repo>` is the checkout folder, `<shop>` is a real shop name (not used until H4), `<item-url>`, `<drop-time>`, `<alert-target>`.
 
-1. Get the branch.
+1. Update dg to a release that has snipe, then check it:
 
    ```sh
-   git clone --branch feature/drop_buy https://github.com/detailedghost/dg-ai.git <repo>
+   dg update
+   dg --version
+   dg snipe --help
    ```
 
-   An existing clone: run `git fetch origin feature/drop_buy`, then `git checkout feature/drop_buy` and `git pull`.
+   If `dg snipe` is an unknown command, stop and report the version.
 
-2. Install Bun 1.4.1. The repo pins it in `pkg/launcher/runtime.json`. Bun 1.4.0 or later runs the branch. Check with `bun --version`.
+   Get the source of the same release for the fake shop. The fake shop is a test tool, so the release does not ship it. `<version>` is the output of `dg --version`:
+
+   ```sh
+   git clone --depth 1 --branch v<version> https://github.com/detailedghost/dg-ai.git <repo>
+   ```
+
+2. Install Bun 1.4.1. The repo pins it in `pkg/launcher/runtime.json`. Bun 1.4.0 or later runs the fake shop. Check with `bun --version`.
    - macOS: `brew install oven-sh/bun/bun`, or the Bun install script.
    - Arch Linux: install the `bun` or `bun-bin` package, or use the Bun install script.
 3. Install the dependencies:
@@ -56,15 +64,9 @@ Do this on the drop machine, macOS or Arch Linux. Placeholders: `<repo>` is the 
    bun install
    ```
 
-4. Know the branch entry command. The installed `dg` is a release and has no `snipe`. Run the branch from `<repo>`:
-
-   ```sh
-   bun pkg/skills-cli/src/index.ts snipe --help
-   ```
-
-   Every `dg snipe` command below uses this entry. The installed `dg` stays for `dg agent`, `dg config`, `dg credentials` and `dg stash`. An agent allow rule of the form `Bash(dg snipe:*)` does not match this entry, so a tool question can show. The human answers it.
+4. Run every `dg snipe` and `dg pw` command with the installed `dg`. Use `<repo>` only for the fake shop, the timing command and the cleanup command. An agent tool question can show, and the human answers it.
 5. Browser: Chrome or Edge with the dg extension loaded and paired to the local dg. Run `dg install` to stage the extension. The human loads it with Load unpacked. Pairing needs no code.
-6. Start a dg session in `<repo>`. The CLI picks the one session of the working folder, so run every branch command from `<repo>`:
+6. Start a dg session in `<repo>`. The CLI picks the one session of the working folder, so run every command from `<repo>`:
 
    ```sh
    cd <repo>
@@ -79,10 +81,10 @@ Do this on the drop machine, macOS or Arch Linux. Placeholders: `<repo>` is the 
 
    ```sh
    cd <repo>
-   bun pkg/skills-cli/src/index.ts doctor snipe
+   dg doctor snipe
    ```
 
-   Expect `daemon`, `extension-installed` and `extension-paired` to pass, and `tool-notice` to name your tool. `skill-files` fails until `bun pkg/skills-cli/src/index.ts install --skills-only` runs; that is not a blocker for H1 to H3. `allow-rule` may warn; that is not a blocker either. Stop on a failed `daemon` or `extension-paired`, and ask the human.
+   Expect `daemon`, `extension-installed` and `extension-paired` to pass, and `tool-notice` to name your tool. `skill-files` fails until `dg install --skills-only` runs; that is not a blocker for H1 to H3. `allow-rule` may warn; that is not a blocker either. Stop on a failed `daemon` or `extension-paired`, and ask the human.
 9. Set the alert target, a phone target that belongs to the human:
 
    ```sh
@@ -109,23 +111,23 @@ Do this on the drop machine, macOS or Arch Linux. Placeholders: `<repo>` is the 
    cd <repo>
    F=$(dg stash -u fake-shop .json)
    bun scripts/snipe-fake-shop.ts --recipe > "$F"
-   bun pkg/skills-cli/src/index.ts snipe recipe save "$F"
+   dg snipe recipe save "$F"
    ```
 
    Expect one JSON line with `"shop":"fake-shop"` and `"proven":false`.
 3. Run the dry run. The browser asks the human about `127.0.0.1`. The human clicks Allow within 60 seconds. If you see `site-not-allowed`, ask again.
 
    ```sh
-   bun pkg/skills-cli/src/index.ts snipe run fake-shop --item http://127.0.0.1:4173/item --ext --dry-run
+   dg snipe run fake-shop --item http://127.0.0.1:4173/item --ext --dry-run
    ```
 
    Pass: `"status":"dry-run-passed"`, and each step of the `item` page has `"result":"found"`.
 4. Read the real replies. The tab of the dry run stays open. Run these three and keep the output:
 
    ```sh
-   bun pkg/skills-cli/src/index.ts pw --ext count '#add-to-cart'
-   bun pkg/skills-cli/src/index.ts pw --ext current
-   bun pkg/skills-cli/src/index.ts pw --ext selection
+   dg pw --ext count '#add-to-cart'
+   dg pw --ext current
+   dg pw --ext selection
    ```
 
    Pass: `count` prints a `### Result` line, then a line that ends `matches 1 element`, then a line that starts `1. <button`. `current` prints a `### Page` line, then `- Page URL: http://127.0.0.1:4173/item`, then a `- Page Title:` line. `selection` exits 0.
@@ -133,7 +135,7 @@ Do this on the drop machine, macOS or Arch Linux. Placeholders: `<repo>` is the 
 
    ```sh
    cd <repo>
-   bun -e 'const run=(env)=>{const t=[];for(let i=0;i<20;i++){const s=performance.now();Bun.spawnSync(["bun","pkg/skills-cli/src/index.ts","pw","--ext","count","#add-to-cart"],{stdout:"ignore",stderr:"ignore",env});t.push(performance.now()-s)}t.sort((x,y)=>x-y);return Math.round((t[9]+t[10])/2)};const empty={...process.env,DG_HOME:require("node:os").tmpdir()+"/dg-empty-home"};console.log("count median ms",run(process.env),"process start median ms",run(empty))'
+   bun -e 'const run=(env)=>{const t=[];for(let i=0;i<20;i++){const s=performance.now();Bun.spawnSync(["dg","pw","--ext","count","#add-to-cart"],{stdout:"ignore",stderr:"ignore",env});t.push(performance.now()-s)}t.sort((x,y)=>x-y);return Math.round((t[9]+t[10])/2)};const empty={...process.env,DG_HOME:require("node:os").tmpdir()+"/dg-empty-home"};console.log("count median ms",run(process.env),"process start median ms",run(empty))'
    ```
 
    Pass: the first number is 300 or less.
@@ -148,7 +150,7 @@ Keep the fake shop from H1 running.
 
    ```sh
    cd <repo>
-   bun pkg/skills-cli/src/index.ts snipe run fake-shop --item http://127.0.0.1:4173/item --ext --stop-at-review
+   dg snipe run fake-shop --item http://127.0.0.1:4173/item --ext --stop-at-review
    ```
 
 2. Pass, all of these:
@@ -188,7 +190,7 @@ Stop rule: any fail stops the sitting. Report back.
 
    ```sh
    cd <repo>
-   bun pkg/skills-cli/src/index.ts snipe run fake-shop --item http://127.0.0.1:4173/item --ext --at <drop-time> --max-total 200
+   dg snipe run fake-shop --item http://127.0.0.1:4173/item --ext --at <drop-time> --max-total 200
    ```
 
    The run prints `snipe: armed` and waits. The human may need to answer a browser question about 120 seconds before the time. Pass:
@@ -207,7 +209,7 @@ Stop rule: any fail stops the sitting. Report back.
 
    ```sh
    cd <repo>
-   bun pkg/skills-cli/src/index.ts snipe run fake-shop --item http://127.0.0.1:4173/item --ext --max-total 200 --allow-repeat
+   dg snipe run fake-shop --item http://127.0.0.1:4173/item --ext --max-total 200 --allow-repeat
    ```
 
    Pass: `"status":"unknown"`, `"reason":"no-confirmation"`, exit code 4, one alert, and `curl -s http://127.0.0.1:4173/__state` shows `"orders":1`.
@@ -222,7 +224,7 @@ H1 to H3 ran in the real dg home, so they left the `fake-shop` recipe, its proof
 ```sh
 cd <repo>
 bun -e 'import { rmSync } from "node:fs"; import { join } from "node:path"; import { resolveDgPaths } from "@dg/common/node/dg-paths"; import { updateState } from "./pkg/skills-cli/src/snipe/store"; const paths = resolveDgPaths({ env: process.env }); await updateState(paths, (state) => { delete state.proofs["fake-shop"]; state.orders = state.orders.filter((order) => !order.key.startsWith("fake-shop|")); }); rmSync(join(paths.dataDir, "snipe", "recipes", "fake-shop.json"), { force: true });'
-bun pkg/skills-cli/src/index.ts snipe recipe show
+dg snipe recipe show
 ```
 
 Pass: `recipe show` prints `{"recipes":[]}` or no `fake-shop` entry. Records of another shop stay. If the sitting stops before H3 ends, run the same command before you report.
@@ -231,13 +233,13 @@ Pass: `recipe show` prints `{"recipes":[]}` or no `fake-shop` entry. Records of 
 
 You do not run these. The human types them. Tell the human the steps, then wait.
 
-1. The human records the recipe for the real shop and saves it with `bun pkg/skills-cli/src/index.ts snipe recipe save <file>`. The recipe holds no secret and never goes into a repo. See `plugins/dg/skills/snipe/references/recipe.md`.
+1. The human records the recipe for the real shop and saves it with `dg snipe recipe save <file>`. The recipe holds no secret and never goes into a repo. See `plugins/dg/skills/snipe/references/recipe.md`.
 2. On an item that is in stock, the human runs `--dry-run`, then `--stop-at-review`:
 
    ```sh
    cd <repo>
-   bun pkg/skills-cli/src/index.ts snipe run <shop> --item <item-url> --ext --dry-run
-   bun pkg/skills-cli/src/index.ts snipe run <shop> --item <item-url> --ext --stop-at-review
+   dg snipe run <shop> --item <item-url> --ext --dry-run
+   dg snipe run <shop> --item <item-url> --ext --stop-at-review
    ```
 
 3. The human compares the printed `total` with the order total on the page. The `review.ready` and quantity checks must pass. A `checkout-not-ready` or `quantity-not-one` reason means the account or the recipe needs a fix.
@@ -250,7 +252,7 @@ The human types the run in a terminal in `<repo>` and keeps the terminal open. A
 
 ```sh
 cd <repo>
-bun pkg/skills-cli/src/index.ts snipe run <shop> --item <item-url> --ext --at <drop-time> --max-total <amount>
+dg snipe run <shop> --item <item-url> --ext --at <drop-time> --max-total <amount>
 ```
 
 - The `--at` time has an offset or `Z` and is at most 23 hours ahead. `<amount>` is the highest total, tax and shipping included. Without `--max-total` the run stops on the review page.
