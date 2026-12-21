@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -166,5 +166,29 @@ describe("the budget files and the native workflow name the new cases", () => {
 		const job = read(".github", "workflows", "native.yml").split("\n  native-daemon:")[1] as string;
 
 		expect(job).toContain(`--only "daemon idle,${LIVE},daemon with 15 jobs"`);
+	});
+});
+
+describe.skipIf(process.platform !== "linux")("ram-budget usage guards", () => {
+	function usage(only: string, extra: string[] = []) {
+		const run = Bun.spawnSync([process.execPath, SCRIPT, "--dg", join(layout, "dg"), "--budgets", budgets, "--only", only, "--gate", ...extra], { stdout: "pipe", stderr: "pipe" });
+		return { code: run.exitCode, out: run.stdout.toString() + run.stderr.toString() };
+	}
+
+	test.each([LIVE, BACKUP])("refuses --env DG_HOME for %s, so a real home is never written", (name) => {
+		const home = join(dir, `untouched-${name.replace(/ /g, "-")}`);
+		mkdirSync(home);
+		const run = usage(name, ["--env", `DG_HOME=${home}`]);
+
+		expect(run.code).not.toBe(0);
+		expect(run.out).toContain("writes into DG_HOME");
+		expect(readdirSync(home)).toEqual([]);
+	});
+
+	test("refuses an --only name that matches no case, so the gate never passes with no measurement", () => {
+		const run = usage("daemon");
+
+		expect(run.code).not.toBe(0);
+		expect(run.out).toContain("--only names no case: daemon");
 	});
 });

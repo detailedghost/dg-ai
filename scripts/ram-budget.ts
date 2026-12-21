@@ -73,6 +73,7 @@ const RUNS = wholeNumber(values.runs, "--runs", 1);
 const LATENCY_RUNS = wholeNumber(values["latency-runs"], "--latency-runs", 1);
 const BACKLOG = wholeNumber(values.backlog, "--backlog", 1);
 const EXTRA_ENV = Object.fromEntries((values.env ?? []).map(envPair));
+const SEEDS_HOME = new Set(["daemon idle on a live home", "backup create"]);
 const BUDGETS: Budgets = loadBudgets(resolve(values.budgets as string));
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -594,7 +595,11 @@ const fmt = (bytes: number) => (bytes / MB).toFixed(1);
 
 async function main(): Promise<number> {
 	const only = values.only?.split(",");
+	const unknown = only?.filter((name) => !CASES.some((c) => c.name === name)) ?? [];
+	if (unknown.length > 0) usageError(`--only names no case: ${unknown.join(", ")}`);
 	const cases = CASES.filter((c) => !only || only.includes(c.name));
+	const seeded = cases.filter((c) => SEEDS_HOME.has(c.name)).map((c) => c.name);
+	if ("DG_HOME" in EXTRA_ENV && seeded.length > 0) usageError(`${seeded.join(", ")} writes into DG_HOME. Remove --env DG_HOME.`);
 	if (process.platform === "linux" && RUNS > 1 && "DG_HOME" in EXTRA_ENV && cases.some((c) => c.name.startsWith("daemon idle")))
 		usageError("daemon idle needs independent homes. Remove --env DG_HOME or use --runs 1.");
 	const mismatch = budgetMismatch(CASES.map((c) => c.name), BUDGETS, cases.map((c) => c.name));
