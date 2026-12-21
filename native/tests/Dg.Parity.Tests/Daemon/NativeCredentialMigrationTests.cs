@@ -137,8 +137,9 @@ public sealed class NativeCredentialMigrationTests
         Assert.Equal(2L, Scalar(home.Paths.DgDbPath, "SELECT count(*) FROM cred_credentials"));
         Assert.Equal(1L, Scalar(home.Paths.DgDbPath, "SELECT count(*) FROM cred_grants"));
         Assert.Equal("svc", Scalar(home.Paths.DgDbPath, "SELECT prefix FROM cred_grants"));
-        Assert.True(File.Exists(Path.Combine(home.Paths.StateDir, "identity.in-keychain")));
-        Assert.NotEmpty(Directory.GetFiles(home.KeychainDir));
+        Assert.False(File.Exists(Path.Combine(home.Paths.StateDir, "identity.in-keychain")));
+        Assert.True(File.Exists(Path.Combine(home.Paths.StateDir, "identity.agekey")));
+        Assert.Empty(Directory.GetFiles(home.KeychainDir));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(home.Paths.StateDir, "backup"), "credentials-*.db.age"));
         Assert.Empty(FilesHolding(home, First, Second, GrantToken));
     }

@@ -95,8 +95,10 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 	const mark = join(paths.stateDir, KEYCHAIN_MARK);
 	const unreachable = (): IdentityError =>
 		new IdentityError("the OS keychain holds the age identity but cannot be reached now; unlock it and retry (dg will not make a new key)");
+	const dpapi = join(paths.stateDir, IDENTITY_DPAPI);
 	let built: { backend: KeychainBackend | undefined } | undefined;
-	const keychainBackend = (): KeychainBackend | undefined => {
+	const keychainBackend = (forRead: boolean): KeychainBackend | undefined => {
+		if (env.DG_KEY_SOURCE === "file" && !existsSync(mark) && !(forRead && platform === "win32" && existsSync(dpapi))) return undefined;
 		built ??= { backend: seams.keychain === undefined ? defaultKeychain(paths, platform) : (seams.keychain ?? undefined) };
 		return built.backend;
 	};
@@ -111,7 +113,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 					throw error;
 				}
 			}
-			const found = await keychainBackend()?.lookup();
+			const found = await keychainBackend(true)?.lookup();
 			if (found?.status === "found") {
 				const identity = Buffer.from(found.keyBase64, "base64").toString("utf8").trim();
 				if (!isPqIdentity(identity)) throw new IdentityError("the age identity in the OS keychain is not a post-quantum identity");
@@ -127,7 +129,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 		},
 		async write(identity) {
 			if (!isPqIdentity(identity)) throw new IdentityError("refusing to store a key that is not a post-quantum age identity");
-			const keychain = keychainBackend();
+			const keychain = keychainBackend(false);
 			if (keychain) {
 				const stored = await keychain.store(Buffer.from(identity, "utf8").toString("base64"));
 				if (stored === "stored") {

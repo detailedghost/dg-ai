@@ -21,6 +21,7 @@ public sealed record AgeIdentity(Secret Value, AgeIdentitySource Source);
 public sealed class AgeIdentityReader
 {
     public const string EnvVariable = "DG_AGE_IDENTITY";
+    public const string KeySourceVariable = "DG_KEY_SOURCE";
     public const string FileName = "identity.agekey";
     public const string DpapiFileName = "identity.dpapi";
     public const string KeychainMarkName = "identity.in-keychain";
@@ -69,6 +70,8 @@ public sealed class AgeIdentityReader
 
     private IKeychainBackend? Keychain()
     {
+        if (FileKeySource() && !File.Exists(Path.Combine(_stateDir, KeychainMarkName)) && !WindowsDpapiFile())
+            return null;
         var account = KeychainAccounts.For(_stateDir, _seams.HomeDir) + AccountSuffix;
         if (_seams.BackendFor is { } factory)
             return GuardedBackend.Wrap(factory(account));
@@ -80,6 +83,11 @@ public sealed class AgeIdentityReader
             _ => null,
         };
     }
+
+    private bool FileKeySource() => ProcessEnvironment.Get(_seams.Env, KeySourceVariable) == "file";
+
+    private bool WindowsDpapiFile() =>
+        _seams.Platform == DgPlatform.Windows && File.Exists(Path.Combine(_stateDir, DpapiFileName));
 
     private static string DecodeKeychain(Secret stored)
     {

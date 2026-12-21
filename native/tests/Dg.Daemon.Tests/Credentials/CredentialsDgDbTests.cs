@@ -418,6 +418,8 @@ public sealed class CredentialsDgDbTests : IDisposable
     public void Open_IdentityInTheKeychain_UnwrapsTheKey()
     {
         MakeLiveFile();
+        Directory.CreateDirectory(_home.Paths.StateDir);
+        File.WriteAllText(Path.Combine(_home.Paths.StateDir, AgeIdentityReader.KeychainMarkName), "in keychain\n");
         var keychain = new FakeKeychain(Convert.ToBase64String(Encoding.UTF8.GetBytes(AgeTestKit.IdentityLine())));
         var age = new FakeAgeUnwrapper(CredentialsRig.TestDek);
 

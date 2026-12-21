@@ -36,6 +36,7 @@ The move runs in the Bun one-shot `dg daemon __prestart`. The native daemon runs
 | `DG_DB_MIGRATE` | Env var | The shell | `1` or `true` runs the move, `0` or `false` stops it. It wins over `db.migrate`. |
 | `db.migrate` | Setting | `config.toml` | `true` runs the move at start. The default is `false`. |
 | `DG_AGE_IDENTITY` | Env var | The shell | The path of an age identity file (mode 0600). It wins over the keychain and `<state>/identity.agekey`. |
+| `DG_KEY_SOURCE` | Env var | The shell | `file` keeps a new age identity out of the OS keychain: it goes to `<state>/identity.agekey`. A home that has `<state>/identity.in-keychain` still reads the keychain. An existing Windows `identity.dpapi` is still read. |
 | `<config>/age-recipients.txt` | File | The config folder | The public recipients, one `age1pq1` line each. No secret. |
 | `<state>/identity.agekey` | File | The state folder | The age identity, mode 0600, when there is no keychain. This is a secret. |
 | `core_meta.cred_live` | Row | `<state>/dg.db` | The integer `1` means the credentials are in `dg.db`. Any other state means `credentials.db`. |
