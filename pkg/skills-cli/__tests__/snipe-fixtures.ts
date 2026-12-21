@@ -229,7 +229,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let stopped = false;
 	let denied = false;
 	let phiFlagged = false;
-	let unmasked = false;
+	const grants = new Set<string>();
 
 	const parse = (html: string): Document => new window.DOMParser().parseFromString(html, "text/html") as unknown as Document;
 
@@ -241,7 +241,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			const next = new URL(location);
 			if (next.origin !== SHOP_ORIGIN) {
 				url = location;
-				doc = parse("<!doctype html><title>Elsewhere</title>");
+				doc = parse('<!doctype html><title>Elsewhere</title><input id="other-field" type="text">');
 				return;
 			}
 			if (verb === "POST" && next.pathname === "/buy") buys += 1;
@@ -331,7 +331,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		const el = resolve(request.target as string);
 		if (typeof el === "string") return bad(el);
 		const input = el as HTMLInputElement;
-		if ((isSecret(el) || request.credential !== undefined) && !unmasked) return bad(SECRET_FIRST);
+		if ((isSecret(el) || request.credential !== undefined) && !grants.has(new URL(url).origin)) return bad(SECRET_FIRST);
 		if (input.disabled || input.readOnly || !["INPUT", "TEXTAREA"].includes(el.tagName)) return bad(`${describe(el, doc)} cannot be filled.`);
 		input.value = request.credential === undefined ? (request.value as string) : isSecret(el) ? FAKE_PASSWORD : FAKE_PROFILE_VALUE;
 		return good(["### Result", `filled ${describe(el, doc)}`, ...pageLines()].join("\n"));
@@ -369,7 +369,8 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			case "check":
 				return check(request.target as string);
 			case "unmask":
-				unmasked = request.off !== true;
+				if (request.off === true) grants.clear();
+				else grants.add(new URL(url).origin);
 				return good(
 					request.off
 						? `### Result\nEnded the unmask on ${new URL(url).origin}, including any iframe grants of this tab group.`

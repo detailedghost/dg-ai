@@ -19,6 +19,8 @@ describe("parseTotal", () => {
 		["Total", dot],
 		["$12.00 $10.00", dot],
 		["$123.456", dot],
+		["Was $120, now $90", dot],
+		["Total $90.00 (2 items)", dot],
 		["$123.4…", dot],
 		["123.45", dot],
 		["$", dot],

@@ -16,6 +16,7 @@ import {
 	type TempHome,
 	checkFlow,
 	fakeClock,
+	STOPPED_TEXT,
 	fakeExt,
 	tempHome,
 	validRecipe,
@@ -576,6 +577,81 @@ describe("profile credential fills", () => {
 
 		expect(printed.reason).toBe("sign-in-needed");
 		expect(requestsOf("fill").filter((entry) => entry.credential !== undefined)).toHaveLength(0);
+	});
+});
+
+describe("navigation guards", () => {
+	test("a click that lands on another origin stops with off-site before any later step", async () => {
+		arm({ offSiteOn: "cart" });
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "off-site" });
+		expect(requestsOf("count").map((entry) => entry.target)).not.toContain("#checkout");
+		expect(requestsOf("click").map((entry) => entry.target)).not.toContain("#checkout");
+	});
+
+	test("a page that starts with an open step runs it first, then checks stopIf on the new page", async () => {
+		arm({ promptOn: "checkout" });
+		recipeWith((recipe) => {
+			recipe.pages.splice(1, 1, {
+				name: "cart",
+				steps: [
+					{ name: "Checkout page", verb: "open", url: `${FAKE_ORIGIN}/checkout` },
+					{ name: "Terms", verb: "check", target: "#terms" },
+				],
+			});
+		});
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "blocked", step: "Security code prompt" });
+		expect(requestsOf("check")).toHaveLength(0);
+	});
+
+	test("a credential fill on a second origin gets its own unmask grant", async () => {
+		recipeWith((recipe) => {
+			recipe.origins.push("https://other.example.test");
+			recipe.pages[0] = {
+				name: "item",
+				steps: [
+					{ name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" },
+					{ name: "Elsewhere", verb: "open", url: "https://other.example.test/x" },
+					{ name: "email", verb: "fill", target: "#other-field", credential: "pw/shop.example.test/profile" },
+				],
+			};
+			recipe.pages.splice(1);
+		});
+		const { result: printed } = await run();
+
+		expect(printed.reason).not.toBe("browser-error");
+		const order = fake.verbs().filter((verb) => verb === "unmask" || verb === "fill");
+		expect(order.slice(0, 5)).toEqual(["unmask", "fill", "unmask", "fill", "unmask"]);
+		expect(requestsOf("unmask").map((entry) => entry.minutes ?? entry.off)).toEqual([5, 5, true]);
+	});
+});
+
+describe("ending the unmask", () => {
+	beforeEach(() => {
+		recipeWith((recipe) => {
+			itemSteps(recipe).unshift({ name: "phone", verb: "fill", target: "#quantity", credential: "pw/shop.example.test/profile" });
+		});
+	});
+
+	test("an unmask --off that fails ends the run with unmask-not-ended and an alert", async () => {
+		fake.failNext("unmask", "Boom.", 1);
+		const { code, result: printed } = await run();
+
+		expect(code).toBe(3);
+		expect(printed).toMatchObject({ status: "stopped", reason: "unmask-not-ended" });
+		expect(phoneCalls).toHaveLength(1);
+		expect(phoneCalls[0]?.input).toContain("unmask-not-ended");
+	});
+
+	test("an unmask --off that meets Stop ends the run with stopped-by-human and sends nothing after it", async () => {
+		fake.failNext("unmask", STOPPED_TEXT, 1);
+		const { printed } = await run().then((done) => ({ printed: done.result }));
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
+		expect(fake.verbs().at(-1)).toBe("unmask");
 	});
 });
 

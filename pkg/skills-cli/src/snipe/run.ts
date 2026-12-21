@@ -142,7 +142,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const lastCredentialPage = recipe.pages.findLastIndex((page) => page.steps.some(isCredential));
 	let where: Where = { page: null, step: null };
 	let total: string | null = null;
-	let unmasked = false;
+	const granted = new Set<string>();
 
 	const send = async (verb: DriverVerb, args: string[]): Promise<DriverReply> => {
 		const reply = await deps.driver.send(verb, args);
@@ -162,8 +162,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		return matches === 1 ? "found" : matches === 0 ? "missing" : "ambiguous";
 	};
 
-	const challenged = async (): Promise<boolean> => {
-		const here = read(parseCurrent, await send("current", []));
+	const challenged = async (known?: { url: string; title: string }): Promise<boolean> => {
+		const here = known ?? read(parseCurrent, await send("current", []));
 		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) return true;
 		return (await count(CHALLENGE_SELECTORS)).matches > 0;
 	};
@@ -174,6 +174,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const originCheck = async (): Promise<void> => {
 		const here = read(parseCurrent, await send("current", []));
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
+	};
+	const guard = async (): Promise<void> => {
+		deps.log("snipe: checking the page for a bot check");
+		const here = read(parseCurrent, await send("current", []));
+		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) throw new Stop("challenge");
+		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
+		if ((await count(CHALLENGE_SELECTORS)).matches > 0) throw new Stop("challenge");
 	};
 	const openItem = async (): Promise<void> => {
 		deps.log("snipe: opening the item page");
@@ -204,20 +211,27 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
-	const grantUnmask = async (): Promise<void> => {
+	const ensureGrant = async (): Promise<void> => {
+		const origin = originOf(read(parseCurrent, await send("current", [])).url);
+		if (granted.has(origin)) return;
 		const reply = await deps.driver.send("unmask", [], undefined, { minutes: UNMASK_MINUTES });
 		if (reply.class !== "ok") throw new Stop(GRANT_REASON[reply.class] ?? STOP_REASON[reply.class]);
-		unmasked = true;
+		granted.add(origin);
 	};
 	const endUnmask = async (): Promise<void> => {
-		unmasked = false;
-		await deps.driver.send("unmask", [], undefined, { off: true });
+		const reply = await deps.driver.send("unmask", [], undefined, { off: true });
+		if (reply.class === "ok") return void granted.clear();
+		if (SESSION_ENDED.has(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">])) {
+			granted.clear();
+			throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
+		}
+		throw new Stop("unmask-not-ended");
 	};
 
 	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean): Promise<void> => {
 		where = { page, step: step.name };
 		const [verb, args, extra] = sendArgs(step);
-		if (isCredential(step) && !unmasked) await grantUnmask();
+		if (isCredential(step)) await ensureGrant();
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		for (;;) {
 			const reply = await deps.driver.send(verb, args, undefined, extra);
@@ -228,8 +242,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await deps.sleep(POLL_MS);
 		}
 		if (slot) slot.result = "done";
-		if (lastCredential && unmasked) await endUnmask();
-		if (ACTS_ON_PAGE.has(step.verb)) await noChallenge();
+		if (lastCredential && granted.size > 0) await endUnmask();
+		if (ACTS_ON_PAGE.has(step.verb)) await guard();
 	};
 
 	const signIn = async (): Promise<void> => {
@@ -237,7 +251,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (!list) throw new Stop("sign-in-needed");
 		deps.log("snipe: signing in");
 		const lastCredential = list.findLastIndex(isCredential);
-		if (lastCredential >= 0) await grantUnmask();
+		if (lastCredential >= 0) await ensureGrant();
 		for (const [index, step] of list.entries()) await act("signIn", step, undefined, index === lastCredential);
 		await send("open", [options.item]);
 		await originCheck();
@@ -264,16 +278,17 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const pages = async (): Promise<void> => {
 		for (const [pageIndex, page] of recipe.pages.entries()) {
 			deps.log(`snipe: page ${page.name}`);
-			const lead = page.steps[0];
+			const lastInPage = page.steps.findLastIndex(isCredential);
+			const run = (index: number) =>
+				act(page.name, page.steps[index] as Step, steps[(offsets[pageIndex] as number) + index], pageIndex === lastCredentialPage && index === lastInPage);
+			let from = 0;
+			while (page.steps[from]?.verb === "open") await run(from++);
+			const lead = page.steps[from];
 			where = { page: page.name, step: lead?.name ?? null };
 			if (lead && hasTarget(lead)) await targetWait(lead.target);
 			await stopIfCheck();
 			await originCheck();
-			const lastInPage = page.steps.findLastIndex(isCredential);
-			for (const [index, step] of page.steps.entries()) {
-				const last = pageIndex === lastCredentialPage && index === lastInPage;
-				await act(page.name, step, steps[(offsets[pageIndex] as number) + index], last);
-			}
+			for (let index = from; index < page.steps.length; index++) await run(index);
 		}
 	};
 
@@ -353,8 +368,16 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		outcome = await (options.mode === "dry-run" ? dryRun() : live());
 	} catch (error) {
 		if (!(error instanceof Stop)) throw error;
-		if (unmasked && !SESSION_ENDED.has(error.reason)) await endUnmask();
-		outcome = options.mode === "dry-run" ? { status: "dry-run-failed", reason: error.reason } : { status: "stopped", reason: error.reason };
+		let reason = error.reason;
+		if (granted.size > 0 && !SESSION_ENDED.has(reason)) {
+			try {
+				await endUnmask();
+			} catch (cleanup) {
+				if (!(cleanup instanceof Stop)) throw cleanup;
+				reason = cleanup.reason;
+			}
+		}
+		outcome = options.mode === "dry-run" ? { status: "dry-run-failed", reason } : { status: "stopped", reason };
 	}
 	deps.log(options.mode === "dry-run" ? `snipe: dry run ${outcome.reason === null ? "passed" : `failed (${outcome.reason})`}` : `snipe: ${outcome.status} (${outcome.reason})`);
 

@@ -3,6 +3,7 @@ const AMOUNT = /^\d+(\.\d{1,2})?$/;
 /** Reads an order total label as an integer count of minor units, or `undefined` when the label is not one clear amount. */
 export function parseTotal(label: string, format: { currency: string; decimal: "." | "," }): number | undefined {
 	if (!label.includes(format.currency) || label.endsWith("…")) return undefined;
+	if ((label.match(/\d[\d.,]*/g) ?? []).length !== 1) return undefined;
 	const kept = label.replace(/[^\d.,]/g, "");
 	const plain = format.decimal === "." ? kept.replaceAll(",", "") : kept.replaceAll(".", "").replace(",", ".");
 	if (!AMOUNT.test(plain)) return undefined;

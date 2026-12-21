@@ -12,6 +12,7 @@ export type ShopState = {
 	rateLimited: boolean;
 	offSite: boolean;
 	queueOn: string | undefined;
+	offSiteOn: string | undefined;
 	promptOn: string | undefined;
 	payment: boolean;
 	qty: number;
@@ -38,6 +39,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		rateLimited: false,
 		offSite: false,
 		queueOn: undefined,
+		offSiteOn: undefined,
 		promptOn: undefined,
 		payment: true,
 		qty: 1,
@@ -77,6 +79,7 @@ const PROMPT = '<div id="security-code">Enter the security code</div>';
 function guarded(name: string, state: ShopState, render: () => ShopResponse): ShopResponse {
 	if (state.captchaOn === name) return redirect("/captcha");
 	if (state.queueOn === name) return redirect("/wait");
+	if (state.offSiteOn === name) return redirect(`${OTHER_ORIGIN}/${name}`);
 	if (!state.signedIn) return redirect("/sign-in");
 	const response = render();
 	return state.promptOn === name && response.html ? { ...response, html: response.html.replace("</body>", `${PROMPT}</body>`) } : response;
