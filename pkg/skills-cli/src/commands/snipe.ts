@@ -30,6 +30,7 @@ export function registerSnipe(program: Command): void {
 		.option("--at <time>", "start time with an offset, such as 2027-01-15T18:00:00-05:00")
 		.option("--find <name>", "treat --item as a list page and click the link with this name when it shows")
 		.option("--max-total <amount>", "highest order total, such as 250 or 249.99")
+		.option("--allow-repeat", "skip the order record check and buy this item one more time")
 		.option("--dry-run", "open the item page and check each step target; change nothing")
 		.option("--stop-at-review", "run the whole flow and stop before the buy click")
 		.action(async (shop: string, options: Record<string, unknown>) => {

@@ -47,6 +47,7 @@ if (import.meta.main) {
 			list: { type: "boolean" },
 			"no-payment": { type: "boolean" },
 			qty: { type: "string" },
+			"no-confirmation": { type: "boolean" },
 		},
 		strict: true,
 	});
@@ -61,7 +62,7 @@ if (import.meta.main) {
 		if (!Number.isInteger(qty) || qty < 1) throw new Error("--qty needs a whole number, 1 or more.");
 		const release = Date.now() + seconds * 1000;
 		const timing = values.list ? { releaseAt: release } : { releaseAt: 0, disabledUntil: release };
-		const server = serveShop(port, newShopState({ ...timing, payment: values["no-payment"] !== true, qty }));
+		const server = serveShop(port, newShopState({ ...timing, payment: values["no-payment"] !== true, qty, noConfirmation: values["no-confirmation"] === true }));
 		process.stderr.write(`fake shop on http://${HOST}:${server.port}\n`);
 	}
 }

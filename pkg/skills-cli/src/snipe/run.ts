@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
+import { sendBuyClick } from "./buy";
 import { type Recipe, type Step, recipeHash } from "./recipe";
-import type { Proof } from "./store";
-import { formatAmount, parseTotal } from "./total";
+import type { OrderRecord, Proof } from "./store";
+import { amountToMinor, formatAmount, parseTotal } from "./total";
 
 export const LEAD_MS = 120_000;
 export const WATCH_POLL_MS = 250;
@@ -17,6 +18,8 @@ const POLL_MS = 100;
 const TARGET_WAIT_MS = 15_000;
 const UNMASK_MINUTES = 5;
 const MAX_ALERT_CHARS = 300;
+const CONFIRM_WAIT_MS = 30_000;
+const CONFIRM_POLL_MS = 500;
 
 const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
 const CHALLENGE_PATH = /\/(checkpoint|challenge|captcha)(\/|$)/i;
@@ -24,7 +27,7 @@ const CHALLENGE_SELECTORS =
 	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile';
 
 export type RunMode = "dry-run" | "stop-at-review" | "buy";
-export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string };
+export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string; orderKey?: string };
 export type RunDeps = {
 	driver: Driver;
 	now: () => Date;
@@ -33,6 +36,7 @@ export type RunDeps = {
 	log: (line: string) => void;
 	alert?: (text: string) => Promise<AlertResult>;
 	saveProof?: (proof: Proof) => Promise<void>;
+	saveOrder?: (record: OrderRecord) => Promise<void>;
 };
 export type StepResult = {
 	page: string;
@@ -40,7 +44,7 @@ export type StepResult = {
 	verb: Step["verb"];
 	result: "found" | "missing" | "ambiguous" | "done" | "failed" | "not-reached";
 };
-export type RunStatus = "dry-run-passed" | "dry-run-failed" | "at-review" | "stopped";
+export type RunStatus = "dry-run-passed" | "dry-run-failed" | "at-review" | "bought" | "unknown" | "stopped";
 export type RunResult = {
 	run: string;
 	shop: string;
@@ -99,6 +103,9 @@ function sendArgs(step: Step): [DriverVerb, string[], SendOptions?] {
 }
 
 function alertText(shop: string, outcome: Outcome, total: string | null, step: string | null): string {
+	if (outcome.status === "bought") return `snipe ${shop}: bought, total ${total}`;
+	if (outcome.status === "unknown")
+		return `snipe ${shop}: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.`;
 	const checked = outcome.reason === "checkout-not-ready" || outcome.reason === "quantity-not-one";
 	return [
 		`snipe ${shop}: ${outcome.status} (${outcome.reason})`,
@@ -369,6 +376,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		await noChallenge();
 		await stopIfCheck();
 		await originCheck();
+		const buying = options.mode === "buy" && options.maxTotal !== undefined;
+		if (buying && (await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
 
 		const missing: string[] = [];
 		for (const entry of recipe.review.ready ?? []) {
@@ -396,14 +405,64 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const buy = await count(recipe.review.buy);
 		if (minor === undefined) return { status: "at-review", reason: "total-unreadable" };
 		total = formatAmount(minor);
-		if (buy.matches === 1) {
+		if (buy.matches === 1 && !buying) {
 			try {
 				await deps.saveProof?.({ hash: recipeHash(recipe), provenAt: deps.now().toISOString(), run });
 			} catch {
 				throw new Stop("state-error");
 			}
 		}
-		return { status: "at-review", reason: options.mode === "stop-at-review" ? "stop-at-review" : "no-max-total" };
+		if (!buying) return { status: "at-review", reason: options.mode === "stop-at-review" ? "stop-at-review" : "no-max-total" };
+		if (minor > (amountToMinor(options.maxTotal as string) as number)) return { status: "at-review", reason: "over-max-total" };
+		if (buy.matches !== 1) return stuck();
+		return placeOrder();
+	};
+
+	const awaitConfirmation = async (): Promise<Outcome> => {
+		const deadline = deps.now().getTime() + CONFIRM_WAIT_MS;
+		try {
+			for (;;) {
+				const started = deps.now().getTime();
+				if ((await count(recipe.review.confirmation)).matches >= 1) return { status: "bought", reason: null };
+				if (await challenged()) return { status: "unknown", reason: "challenge-after-buy" };
+				if (deps.now().getTime() >= deadline) return { status: "unknown", reason: "no-confirmation" };
+				const rest = started + CONFIRM_POLL_MS - deps.now().getTime();
+				if (rest > 0) await deps.sleep(rest);
+			}
+		} catch {
+			return { status: "unknown", reason: "no-confirmation" };
+		}
+	};
+
+	const placeOrder = async (): Promise<Outcome> => {
+		if (!deps.saveOrder || options.orderKey === undefined) throw new Stop("state-error");
+		const entry: OrderRecord = { key: options.orderKey, run, state: "buy-sent", at: deps.now().toISOString() };
+		try {
+			await deps.saveOrder(entry);
+		} catch {
+			throw new Stop("state-error");
+		}
+		const settle = async (state: OrderRecord["state"]): Promise<void> => {
+			try {
+				await deps.saveOrder?.({ ...entry, state });
+			} catch {
+				deps.log("snipe: the order record was not updated");
+			}
+		};
+		deps.log("snipe: sending the buy click");
+		const reply = await sendBuyClick(deps.driver, recipe.review.buy);
+		if (reply.class !== "ok") {
+			if (WAITS.has(reply.class)) {
+				await settle("not-sent");
+				throw new Stop("buy-not-ready");
+			}
+			await settle("unknown");
+			return { status: "unknown", reason: "buy-reply-lost" };
+		}
+		deps.log("snipe: waiting for the confirmation");
+		const outcome = await awaitConfirmation();
+		await settle(outcome.status === "bought" ? "bought" : "unknown");
+		return outcome;
 	};
 
 	const dryRun = async (): Promise<Outcome> => {

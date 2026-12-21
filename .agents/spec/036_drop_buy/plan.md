@@ -4,7 +4,7 @@ feature_snake_case: drop_buy
 date: "2026-12-20"
 version: "1.0"
 status: in-progress
-current_slice: 6
+current_slice: 7
 pr_strategy: single
 slices:
   - id: 1
@@ -541,79 +541,79 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ### Slice 6 — buy-under-limit
 
 #### Engineering
-- [ ] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Limits From The Code`, `## Open Decisions`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan, and the final code of slices 4 and 5
-- [ ] Write the Contracts tests of this slice first and see them fail
-- [ ] Remove the `Buying is not built yet. Use --stop-at-review.` refusal
-- [ ] Buy mode is a run with `--max-total` and with neither `--dry-run` nor `--stop-at-review`
-- [ ] Before any request, buy mode needs a proven recipe: `state.proofs[shop].hash` equals the recipe hash; else exit 1 with `The <shop> recipe is not proven. Run dg snipe run <shop> --item <url> --ext --stop-at-review on a normal item first.`
-- [ ] Order key: the shop, plus the origin and the path of the item URL
-- [ ] Before any request, buy mode reads `state.orders`: an entry with this key and the state `buy-sent`, `bought` or `unknown` refuses the run with exit 1 and `An order record exists for this item (<state>, <date>). Check your orders in the shop. Pass --allow-repeat only when you want one more.`
-- [ ] Register `--allow-repeat` on `run`; it skips that one check and no other check; regenerate tree.json and run its `--check` (see OPEN-6)
-- [ ] Decision order on the review page in buy mode: the challenge check; the `stopIf` check; the origin check; `count <review.confirmation>`, where 1 or more matches stops with `already-ordered`; an unreadable total gives `at-review` with `total-unreadable`; a total above the limit gives `at-review` with `over-max-total`; a `count <review.buy>` that is not exactly 1 stops with `stuck`; else buy
-- [ ] Compare the total and `--max-total` as integers in minor units; an equal total passes
-- [ ] Buy step 1: inside `withFileLock`, add `{ key, run, state: "buy-sent", at }` to `state.orders` and write the file; when the write fails, stop with reason `state-error` and send no click
-- [ ] Buy step 2: send `click <review.buy>` exactly once; one function holds the call, and a module-level flag makes a second call in one process throw
-- [ ] Buy step 3: the class `not-found`, `disabled` or `ambiguous` on that click means the page did not act: set the entry to `not-sent`, stop with reason `buy-not-ready`, and never send the click again in this run
-- [ ] Buy step 4: any other failure class on that click sets the entry to `unknown` and ends the run with the status `unknown` and the reason `buy-reply-lost`
-- [ ] Buy step 5: after an `ok` reply, send `count <review.confirmation>` every 500 ms for at most 30 s; 1 or more matches sets the entry to `bought` and ends with the status `bought`
-- [ ] Buy step 6: with no confirmation in 30 s, or with any failure during that wait, set the entry to `unknown` and end with the status `unknown` and the reason `no-confirmation`
-- [ ] After the buy click is sent, the run sends only `count` and `current` requests
-- [ ] Keep the last 200 entries of `state.orders`
-- [ ] Alert for `bought`: `snipe <shop>: bought, total <amount>`
-- [ ] Alert for `unknown`: `snipe <shop>: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.`
-- [ ] Exit codes: 0 for `bought`; 4 for `unknown`
-- [ ] Only the flags set `--max-total` and `--allow-repeat`: no setting, no environment variable and no recipe key turns on a buy, raises a limit or allows a repeat
-- [ ] With `--stop-at-review` or `--dry-run`, a given `--max-total` is printed and never leads to a buy
-- [ ] Add `--no-confirmation` to scripts/snipe-fake-shop.ts: the shop takes the order and shows no confirmation page, for check H3
+- [x] Before any code, read `## Hard Limits`, `## Design`, `## Code Structure`, `## Limits From The Code`, `## Open Decisions`, `## Assumptions`, `## Test Plan` and `## Privacy Rules` in this plan, and the final code of slices 4 and 5
+- [x] Write the Contracts tests of this slice first and see them fail
+- [x] Remove the `Buying is not built yet. Use --stop-at-review.` refusal
+- [x] Buy mode is a run with `--max-total` and with neither `--dry-run` nor `--stop-at-review`
+- [x] Before any request, buy mode needs a proven recipe: `state.proofs[shop].hash` equals the recipe hash; else exit 1 with `The <shop> recipe is not proven. Run dg snipe run <shop> --item <url> --ext --stop-at-review on a normal item first.`
+- [x] Order key: the shop, plus the origin and the path of the item URL
+- [x] Before any request, buy mode reads `state.orders`: an entry with this key and the state `buy-sent`, `bought` or `unknown` refuses the run with exit 1 and `An order record exists for this item (<state>, <date>). Check your orders in the shop. Pass --allow-repeat only when you want one more.`
+- [x] Register `--allow-repeat` on `run`; it skips that one check and no other check; regenerate tree.json and run its `--check` (see OPEN-6)
+- [x] Decision order on the review page in buy mode: the challenge check; the `stopIf` check; the origin check; `count <review.confirmation>`, where 1 or more matches stops with `already-ordered`; an unreadable total gives `at-review` with `total-unreadable`; a total above the limit gives `at-review` with `over-max-total`; a `count <review.buy>` that is not exactly 1 stops with `stuck`; else buy
+- [x] Compare the total and `--max-total` as integers in minor units; an equal total passes
+- [x] Buy step 1: inside `withFileLock`, add `{ key, run, state: "buy-sent", at }` to `state.orders` and write the file; when the write fails, stop with reason `state-error` and send no click
+- [x] Buy step 2: send `click <review.buy>` exactly once; one function holds the call, and a module-level flag makes a second call in one process throw
+- [x] Buy step 3: the class `not-found`, `disabled` or `ambiguous` on that click means the page did not act: set the entry to `not-sent`, stop with reason `buy-not-ready`, and never send the click again in this run
+- [x] Buy step 4: any other failure class on that click sets the entry to `unknown` and ends the run with the status `unknown` and the reason `buy-reply-lost`
+- [x] Buy step 5: after an `ok` reply, send `count <review.confirmation>` every 500 ms for at most 30 s; 1 or more matches sets the entry to `bought` and ends with the status `bought`
+- [x] Buy step 6: with no confirmation in 30 s, or with any failure during that wait, set the entry to `unknown` and end with the status `unknown` and the reason `no-confirmation`
+- [x] After the buy click is sent, the run sends only `count` and `current` requests
+- [x] Keep the last 200 entries of `state.orders`
+- [x] Alert for `bought`: `snipe <shop>: bought, total <amount>`
+- [x] Alert for `unknown`: `snipe <shop>: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.`
+- [x] Exit codes: 0 for `bought`; 4 for `unknown`
+- [x] Only the flags set `--max-total` and `--allow-repeat`: no setting, no environment variable and no recipe key turns on a buy, raises a limit or allows a repeat
+- [x] With `--stop-at-review` or `--dry-run`, a given `--max-total` is printed and never leads to a buy
+- [x] Add `--no-confirmation` to scripts/snipe-fake-shop.ts: the shop takes the order and shows no confirmation page, for check H3
 - [ ] After the specs pass, ask the human to run check H3 of `## Test Plan` with the real extension against the served fake shop
 - [ ] Record under Agent Notes the result of H3: the status, the number of orders that the fake shop counted, and the time from the review page to the buy click; put no personal data there
-- [ ] No agent runs a `dg snipe run` against a real shop during the build; check H4 belongs to the human
+- [x] No agent runs a `dg snipe run` against a real shop during the build; check H4 belongs to the human
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Contract: in every scenario of every snipe spec, one run makes `buyPosts()` rise by 0 or by 1, never by 2
-- [ ] Contract: `buyPosts()` rises only in a scenario with `--max-total`, a proven recipe, a readable total at or under the limit, and no order record or `--allow-repeat`
-- [ ] Contract: when the fake receives the buy `click`, the state file already holds the `buy-sent` entry for the item
-- [ ] Contract: `swallowNext("click")` on the buy target ends with the status `unknown`, exit 4, one `click` request on the buy target and an entry in the state `unknown`
-- [ ] Contract: after the buy click request, the fake records only `count` and `current` requests
-- [ ] Contract: exit codes are 0 for `bought` and 4 for `unknown`
-- [ ] A total of `123.45` with `--max-total 123.45` ends `bought` with `buyPosts()` 1
-- [ ] A total of `123.45` with `--max-total 123.44` ends `at-review` with reason `over-max-total` and no buy `click`
-- [ ] A run with no `--max-total` ends `at-review` with reason `no-max-total` and no buy `click`
-- [ ] A recipe that is not proven exits 1 with its message and zero requests
-- [ ] A recipe that changed after its proof exits 1 with the not proven message
-- [ ] `--stop-at-review --max-total 999` ends `at-review` with reason `stop-at-review` and no buy `click`
-- [ ] `--dry-run --max-total 999` is a dry run and sends no act request
-- [ ] A second buy run for the same item after `bought` exits 1 with the order record message and zero requests
-- [ ] A second buy run after `unknown` exits 1 with the order record message and zero requests
-- [ ] A state file with a `buy-sent` entry and no later state (a crash after the write) refuses the next buy run
-- [ ] With `--allow-repeat` the second run goes on and makes its own single buy click
-- [ ] A confirmation target that is already on the page before the click stops with `already-ordered` and no buy `click`
-- [ ] A captcha on the review page stops with `challenge` and no buy `click`
-- [ ] A captcha after the buy click ends `unknown` with reason `challenge-after-buy`, one alert, and exactly 1 buy `click`
-- [ ] A `/checkpoint` path, a `[data-sitekey]` element and a `.cf-turnstile` element each stop with `challenge` on the cart page, with no later act request
-- [ ] A `stopIf` match on the review page stops with `blocked` and no buy `click`
-- [ ] An unreadable total ends `at-review` with `total-unreadable` and no buy `click`
-- [ ] A disabled buy button stops with `buy-not-ready`; the entry is `not-sent`; one `click` request was sent; a later buy run is not refused by the order check
-- [ ] A confirmation that never shows ends `unknown` with `no-confirmation` after 30 s of fake time
-- [ ] `stop()` right after the buy click ends `unknown`, and no second buy `click` is sent
-- [ ] A state file that cannot be written stops with `state-error` and no buy `click`
-- [ ] A timed buy run with a release at the time ends `bought` with `buyPosts()` 1
-- [ ] The alert texts for `bought` and `unknown` equal the texts in Engineering
-- [ ] Each of the `bought` and `unknown` alerts reaches the phone sender and the notice sender one time
-- [ ] With 201 entries the state file keeps 200
-- [ ] An environment variable named `DG_SNIPE_MAX_TOTAL` and a recipe key `maxTotal` change nothing: the first is ignored and the second fails the recipe check
-- [ ] The buy function throws on a second call in one process
-- [ ] Fixtures, test names and test data follow `## Privacy Rules`
+- [x] Contract: in every scenario of every snipe spec, one run makes `buyPosts()` rise by 0 or by 1, never by 2
+- [x] Contract: `buyPosts()` rises only in a scenario with `--max-total`, a proven recipe, a readable total at or under the limit, and no order record or `--allow-repeat`
+- [x] Contract: when the fake receives the buy `click`, the state file already holds the `buy-sent` entry for the item
+- [x] Contract: `swallowNext("click")` on the buy target ends with the status `unknown`, exit 4, one `click` request on the buy target and an entry in the state `unknown`
+- [x] Contract: after the buy click request, the fake records only `count` and `current` requests
+- [x] Contract: exit codes are 0 for `bought` and 4 for `unknown`
+- [x] A total of `123.45` with `--max-total 123.45` ends `bought` with `buyPosts()` 1
+- [x] A total of `123.45` with `--max-total 123.44` ends `at-review` with reason `over-max-total` and no buy `click`
+- [x] A run with no `--max-total` ends `at-review` with reason `no-max-total` and no buy `click`
+- [x] A recipe that is not proven exits 1 with its message and zero requests
+- [x] A recipe that changed after its proof exits 1 with the not proven message
+- [x] `--stop-at-review --max-total 999` ends `at-review` with reason `stop-at-review` and no buy `click`
+- [x] `--dry-run --max-total 999` is a dry run and sends no act request
+- [x] A second buy run for the same item after `bought` exits 1 with the order record message and zero requests
+- [x] A second buy run after `unknown` exits 1 with the order record message and zero requests
+- [x] A state file with a `buy-sent` entry and no later state (a crash after the write) refuses the next buy run
+- [x] With `--allow-repeat` the second run goes on and makes its own single buy click
+- [x] A confirmation target that is already on the page before the click stops with `already-ordered` and no buy `click`
+- [x] A captcha on the review page stops with `challenge` and no buy `click`
+- [x] A captcha after the buy click ends `unknown` with reason `challenge-after-buy`, one alert, and exactly 1 buy `click`
+- [x] A `/checkpoint` path, a `[data-sitekey]` element and a `.cf-turnstile` element each stop with `challenge` on the cart page, with no later act request
+- [x] A `stopIf` match on the review page stops with `blocked` and no buy `click`
+- [x] An unreadable total ends `at-review` with `total-unreadable` and no buy `click`
+- [x] A disabled buy button stops with `buy-not-ready`; the entry is `not-sent`; one `click` request was sent; a later buy run is not refused by the order check
+- [x] A confirmation that never shows ends `unknown` with `no-confirmation` after 30 s of fake time
+- [x] `stop()` right after the buy click ends `unknown`, and no second buy `click` is sent
+- [x] A state file that cannot be written stops with `state-error` and no buy `click`
+- [x] A timed buy run with a release at the time ends `bought` with `buyPosts()` 1
+- [x] The alert texts for `bought` and `unknown` equal the texts in Engineering
+- [x] Each of the `bought` and `unknown` alerts reaches the phone sender and the notice sender one time
+- [x] With 201 entries the state file keeps 200
+- [x] An environment variable named `DG_SNIPE_MAX_TOTAL` and a recipe key `maxTotal` change nothing: the first is ignored and the second fails the recipe check
+- [x] The buy function throws on a second call in one process
+- [x] Fixtures, test names and test data follow `## Privacy Rules`
 
 #### Acceptance Criteria
-- [ ] Given a proven recipe, `--max-total` and a total at or under it, when `dg snipe run` reaches the review page, then it clicks buy one time and reports `bought` after the confirmation shows
-- [ ] Given no `--max-total`, or a total above it, when the run reaches the review page, then it stops there, sends no buy click and alerts the human
-- [ ] Given a recipe with no proof for its current version, when a buy run starts, then it is refused before any request
-- [ ] Given a buy click whose reply is lost or whose confirmation does not show, when the run ends, then the status is `unknown`, the human is alerted, and no run clicks buy again for that item without `--allow-repeat`
-- [ ] Given `--stop-at-review` with any `--max-total`, when the run ends, then no buy click was sent
+- [x] Given a proven recipe, `--max-total` and a total at or under it, when `dg snipe run` reaches the review page, then it clicks buy one time and reports `bought` after the confirmation shows
+- [x] Given no `--max-total`, or a total above it, when the run reaches the review page, then it stops there, sends no buy click and alerts the human
+- [x] Given a recipe with no proof for its current version, when a buy run starts, then it is refused before any request
+- [x] Given a buy click whose reply is lost or whose confirmation does not show, when the run ends, then the status is `unknown`, the human is alerted, and no run clicks buy again for that item without `--allow-repeat`
+- [x] Given `--stop-at-review` with any `--max-total`, when the run ends, then no buy click was sent
 - [ ] Given check H3, when the human runs it, then the fake shop counted exactly 1 order
-- [ ] `bun test` passes in pkg/skills-cli and `bun run lint` is clean
+- [x] `bun test` passes in pkg/skills-cli and `bun run lint` is clean
 
 ### Slice 7 — snipe-skill-docs
 
@@ -705,6 +705,7 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ## Slice Summaries
 
 ## Agent Notes
+- (2026-12-21, slice 6) Facts only. `buy.ts` holds `sendBuyClick(driver, target)` and `resetBuyGuard()`; the flag is per process, so specs that run a buy twice call the reset. The order key is `<shop>|<origin><path>` (`orderKey` in store.ts); `saveOrder` adds or replaces the record of the same run and keeps 200. Order states are `buy-sent`, `bought`, `unknown`, `not-sent`; a post-click update that fails to write is logged and leaves `buy-sent`, which refuses the next run too. Only a buy run with `--max-total` records no proof. The confirmation poll runs `count`, then the challenge check, every 500 ms. The fake shop has `buyDisabled`, `noConfirmation`, `confirmationOnReview`, `challengePath` and `captchaOn: "buy"`; the served fake takes `--no-confirmation` and sends the order to `/processing`. The review checks of the watch step now run before the watched action (6 Codex round 2 fixes in 68178ade). H3 was not run and no human check gated this slice.
 - (2026-12-21, slice 5) Facts only. `clock.ts` holds `sleepUntil(instant, { now, sleep })`: chunks of `min(1000, remaining - 2000)` ms above 2 s, then `min(5, remaining)`. `runRecipe` takes `random?` (default `Math.random`, read only after a reload) and `RunOptions` takes `atText` and `find`. The timed unmask is sent at the end of the last prepare phase, only when a page step has `credential`; a sign-in credential keeps its own grant. A page that has no reload shows a new state only when the shop page updates itself; the fake has `selfUpdating` for that. The first step of `pages[0]` with a target is the watch target and the page loop starts after it; an `open` step before it in `pages[0]` is not sent in a timed run. `--find` uses `getByRole('link', { name: '<name>' })` and clicks `<target>.first()`; a dry run lists it as `steps[]` with `page: "find"` and result `found` or `missing`, and it never fails the dry run. `--find` ends `origin-changed` before the challenge check. New reasons: `origin-changed`, `unmask-not-ended`. The fake shop has `disabledUntil`, `rateLimitAt`, `offSiteAt`, `listOffSite`, `selfUpdating`, `offSiteOn`, a `/new` list page, and the served fake takes `--list` (link at `--release-in`) and shows a disabled button until `--release-in` otherwise. The slice 5 tests were written beside the code, not before it. The five Codex findings of slice 4 are fixed in commit 79a012e3.
 - (2026-12-21, slice 4) Formats and facts only. The driver is `send(verb, args, timeoutMs?, { credential?, minutes?, off? })`; the options go before `--`. A denied `unmask` arrives as `browser-error` and no answer as `timeout`; both map to `sign-in-needed` for `unmask` only. A step that gets `not-found`, `disabled` or `ambiguous` waits and is sent again for up to 15 s. The fake shop gets `queueOn`, `promptOn`, `payment` and `qty` state, and the served fake takes `--no-payment` and `--qty <n>`; its printed recipe holds `review.ready` (payment, shipping) and `review.quantity`. `review.ready` and `review.quantity` results go in `steps[]` as `page: "review"`, `verb: "check"` with `done`, `failed` or `not-reached`; a dry run lists them `not-reached` (L14). The reasons `checkout-not-ready`, `quantity-not-one`, `no-max-total` and `total-unreadable` end `at-review` with exit 0. `--at` on a run that is not a dry run is refused until slice 5, so the second-prepare `unmask` box stays open. The CLI redaction in `runExt` keeps a total label such as `$1,234.50` and order labels of digits or letters with digits. A-14 (PowerShell and macOS scripts) and A-15 stay unproven; only fake `run` specs cover them. The page loop skips the target wait when a page starts with an `open` step, because the target is on the page that `open` loads. The sign-in count must be exactly 1 match. No Codex review round ran in this slice.
 - (2026-12-21) The human moved H1 to H3 to one final sitting after slice 7 (see `## Test Plan`). Slices 4 to 6 build on the fake specs only. `snipe-final-check.md` is the handoff for a new session on the drop machine; it holds placeholders only.

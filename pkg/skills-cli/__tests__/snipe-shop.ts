@@ -21,6 +21,10 @@ export type ShopState = {
 	offSiteAt: number;
 	listOffSite: boolean;
 	selfUpdating: boolean;
+	buyDisabled: boolean;
+	noConfirmation: boolean;
+	confirmationOnReview: boolean;
+	challengePath: string | undefined;
 };
 
 export type ShopRequest = {
@@ -53,6 +57,10 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		offSiteAt: 0,
 		listOffSite: false,
 		selfUpdating: false,
+		buyDisabled: false,
+		noConfirmation: false,
+		confirmationOnReview: false,
+		challengePath: undefined,
 		...overrides,
 	};
 }
@@ -98,7 +106,7 @@ function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
 }
 
 function guarded(name: string, state: ShopState, render: () => ShopResponse): ShopResponse {
-	if (state.captchaOn === name) return redirect("/captcha");
+	if (state.captchaOn === name) return redirect(state.challengePath ?? "/captcha");
 	if (state.queueOn === name) return redirect("/wait");
 	if (state.offSiteOn === name) return redirect(`${OTHER_ORIGIN}/${name}`);
 	if (!state.signedIn) return redirect("/sign-in");
@@ -109,7 +117,7 @@ function guarded(name: string, state: ShopState, render: () => ShopResponse): Sh
 function reviewBody(state: ShopState): string {
 	const payment = state.payment ? '<p id="payment-method">Saved payment method</p>' : "";
 	const quantity = state.qty === 1 ? '<span class="qty-one">1 item</span>' : `<span class="qty-many">${state.qty} items</span>`;
-	return `<p id="order-total">${state.total}</p>${payment}<p id="ship-to">Saved shipping address</p><p id="ship-method">Standard shipping</p>${quantity}${form("/buy", "", '<button id="buy" type="submit">Buy</button>')}`;
+	return `<p id="order-total">${state.total}</p>${payment}<p id="ship-to">Saved shipping address</p><p id="ship-method">Standard shipping</p>${quantity}${state.confirmationOnReview ? '<p id="confirmation">Order placed</p>' : ""}${form("/buy", "", `<button id="buy" type="submit"${state.buyDisabled ? " disabled" : ""}>Buy</button>`)}`;
 }
 
 /** One fake shop: the specs call it in process and scripts/snipe-fake-shop.ts serves the same function over HTTP. */
@@ -151,6 +159,14 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 				);
 			case "/confirmation":
 				return page("Order placed", '<p id="confirmation">Order placed</p><p id="order-number">Order number 1004522</p><p id="order-ref">Order A1B2C3D4E5</p>');
+			case "/processing":
+				return page("Processing", "<p>Your order is being processed.</p>");
+			case "/checkpoint":
+				return page("Continue", "<p>One moment.</p>");
+			case "/sitekey":
+				return page("Continue", '<div data-sitekey="not-a-key"></div>');
+			case "/turnstile":
+				return page("Continue", '<div class="cf-turnstile"></div>');
 			case "/captcha":
 				return page("Are you human?", '<form id="challenge-form"><p>Verify you are human.</p></form>');
 			case "/embedded-check":
@@ -175,7 +191,7 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 			return redirect("/review");
 		case "/buy":
 			state.orders += 1;
-			return redirect("/confirmation");
+			return redirect(state.captchaOn === "buy" ? "/captcha" : state.noConfirmation ? "/processing" : "/confirmation");
 		default:
 			return { ...page("Not found", "<p>Not found.</p>"), status: 404 };
 	}

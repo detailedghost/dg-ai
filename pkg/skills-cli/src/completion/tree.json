@@ -2175,6 +2175,12 @@
 						},
 						{
 							"flags": [
+								"--allow-repeat"
+							],
+							"description": "skip the order record check and buy this item one more time"
+						},
+						{
+							"flags": [
 								"--dry-run"
 							],
 							"description": "open the item page and check each step target; change nothing"

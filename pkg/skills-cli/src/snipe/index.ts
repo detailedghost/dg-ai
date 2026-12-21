@@ -6,7 +6,8 @@ import { readDgToml } from "@dg/common/node/dg-toml";
 import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
 import { LOOPBACK_HOSTS, type Recipe, parseRecipe, recipeHash } from "./recipe";
-import { listRecipes, readRecipe, readState, saveRecipe, updateState, withRunLock } from "./store";
+import { listRecipes, orderKey, readRecipe, readState, saveOrder, saveRecipe, standingOrder, updateState, withRunLock } from "./store";
+import { amountToMinor } from "./total";
 
 export type SnipeSubcommand = "recipe-save" | "recipe-show" | "run";
 export type SnipeOptions = Record<string, unknown>;
@@ -28,8 +29,7 @@ export type SnipeDeps = {
 const AT_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/;
 const MAX_AHEAD_MS = 23 * 60 * 60 * 1000;
 const FIND_FORMAT = /^[A-Za-z0-9 .'-]{2,80}$/;
-const AMOUNT_FORMAT = /^\d+(\.\d{1,2})?$/;
-const EXIT = { "dry-run-passed": 0, "dry-run-failed": 3, "at-review": 0, stopped: 3 } as const;
+const EXIT = { "dry-run-passed": 0, "dry-run-failed": 3, "at-review": 0, bought: 0, unknown: 4, stopped: 3 } as const;
 
 const stepCount = (recipe: Recipe) => recipe.pages.reduce((sum, page) => sum + page.steps.length, 0);
 
@@ -82,7 +82,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	(deps.assertExtension ?? assertExtensionInstalled)("dg snipe run");
 	if (options.dryRun === true && options.stopAtReview === true) throw new DgCliError("Use --dry-run or --stop-at-review, not both.");
 	const at = options.at === undefined ? undefined : startTime(options.at, now());
-	if (options.maxTotal !== undefined && !(typeof options.maxTotal === "string" && AMOUNT_FORMAT.test(options.maxTotal)))
+	if (options.maxTotal !== undefined && !(typeof options.maxTotal === "string" && amountToMinor(options.maxTotal) !== undefined))
 		throw new DgCliError("--max-total needs a plain amount such as 250 or 249.99.");
 	if (options.find !== undefined && !(typeof options.find === "string" && FIND_FORMAT.test(options.find)))
 		throw new DgCliError("--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.");
@@ -92,7 +92,15 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	const phiSites = readDgToml(env).pw.phi_sites;
 	refusePhiOrigins(recipe, phiSites);
 	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
-	if (mode === "buy" && options.maxTotal !== undefined) throw new DgCliError("Buying is not built yet. Use --stop-at-review.");
+	const key = orderKey(recipe.shop, item);
+	if (mode === "buy" && options.maxTotal !== undefined) {
+		const state = readState(paths);
+		if (state.proofs[recipe.shop]?.hash !== recipeHash(recipe))
+			throw new DgCliError(`The ${recipe.shop} recipe is not proven. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on a normal item first.`);
+		const standing = options.allowRepeat === true ? undefined : standingOrder(state, key);
+		if (standing)
+			throw new DgCliError(`An order record exists for this item (${standing.state}, ${standing.at.slice(0, 10)}). Check your orders in the shop. Pass --allow-repeat only when you want one more.`);
+	}
 
 	const [{ createDriver, sleepFor }, { runRecipe }, alerts] = await Promise.all([import("./driver"), import("./run"), mode === "dry-run" ? undefined : import("./alert")]);
 	const alertTo = alerts?.parseAlertTo(readDgToml(env).plugins.snipe?.settings.alert_to);
@@ -109,7 +117,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	return withRunLock(paths, async () => {
 		const result = await runRecipe(
 			recipe,
-			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.find === "string" ? { find: options.find } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
+			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.find === "string" ? { find: options.find } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
 			{
 				driver,
 				now,
@@ -117,6 +125,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 				...(deps.random ? { random: deps.random } : {}),
 				log,
 				...(alert ? { alert } : {}),
+				saveOrder: (record) => saveOrder(paths, record),
 				saveProof: (proof) =>
 					updateState(paths, (state) => {
 						state.proofs[recipe.shop] = proof;

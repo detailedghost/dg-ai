@@ -6,10 +6,12 @@ import type { DgPaths } from "@dg/common/node/dg-paths";
 import { type Recipe, SHOP_NAME, parseRecipe } from "./recipe";
 
 export type Proof = { hash: string; provenAt: string; run: string };
-export type OrderRecord = { key: string; run: string; state: "buy-sent" | "bought" | "unknown"; at: string };
+export type OrderState = "buy-sent" | "bought" | "unknown" | "not-sent";
+export type OrderRecord = { key: string; run: string; state: OrderState; at: string };
 export type SnipeState = { version: 1; proofs: Record<string, Proof>; orders: OrderRecord[] };
 
 const PRIVATE_FILE = 0o600;
+const MAX_ORDERS = 200;
 
 const snipeDir = (paths: DgPaths) => join(paths.dataDir, "snipe");
 const recipesDir = (paths: DgPaths) => join(snipeDir(paths), "recipes");
@@ -74,6 +76,22 @@ export async function updateState(paths: DgPaths, change: (state: SnipeState) =>
 		const state = readState(paths);
 		change(state);
 		writeFileAtomic(file, `${JSON.stringify(state, null, 2)}\n`, PRIVATE_FILE);
+	});
+}
+
+export const orderKey = (shop: string, item: URL): string => `${shop}|${item.origin}${item.pathname}`;
+
+/** The newest order record of the item that blocks a new buy: `buy-sent`, `bought` or `unknown`. */
+export const standingOrder = (state: SnipeState, key: string): OrderRecord | undefined =>
+	state.orders.findLast((order) => order.key === key && order.state !== "not-sent");
+
+/** Adds the record, or replaces the record of the same run and item, and keeps the last 200. */
+export function saveOrder(paths: DgPaths, record: OrderRecord): Promise<void> {
+	return updateState(paths, (state) => {
+		const index = state.orders.findIndex((order) => order.run === record.run && order.key === record.key);
+		if (index >= 0) state.orders[index] = record;
+		else state.orders.push(record);
+		state.orders = state.orders.slice(-MAX_ORDERS);
 	});
 }
 

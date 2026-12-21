@@ -6,6 +6,11 @@ export function parseTotal(label: string, format: { currency: string; decimal: "
 	if ((label.match(/\d[\d.,]*/g) ?? []).length !== 1) return undefined;
 	const kept = label.replace(/[^\d.,]/g, "");
 	const plain = format.decimal === "." ? kept.replaceAll(",", "") : kept.replaceAll(".", "").replace(",", ".");
+	return amountToMinor(plain);
+}
+
+/** Reads a plain amount such as `250` or `249.99` as an integer count of minor units. */
+export function amountToMinor(plain: string): number | undefined {
 	if (!AMOUNT.test(plain)) return undefined;
 	const [whole = "", cents = ""] = plain.split(".");
 	const minor = Number(whole) * 100 + Number(cents.padEnd(2, "0"));
