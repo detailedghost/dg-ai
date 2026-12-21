@@ -21,6 +21,7 @@ export type ShopState = {
 	offSiteAt: number;
 	listOffSite: boolean;
 	selfUpdating: boolean;
+	listSlash: boolean;
 	buyDisabled: boolean;
 	noConfirmation: boolean;
 	confirmationOnReview: boolean;
@@ -57,6 +58,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		offSiteAt: 0,
 		listOffSite: false,
 		selfUpdating: false,
+		listSlash: false,
 		buyDisabled: false,
 		noConfirmation: false,
 		confirmationOnReview: false,
@@ -128,6 +130,8 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 			case "/item":
 				return itemPage(request, state);
 			case "/new":
+				return state.listSlash ? redirect("/new/") : listPage(request, state);
+			case "/new/":
 				return listPage(request, state);
 			case "/cart":
 				return guarded("cart", state, () =>

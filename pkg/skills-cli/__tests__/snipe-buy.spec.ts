@@ -594,6 +594,25 @@ describe("a buy run with --find", () => {
 		expect(fake.state.cart).toBe(0);
 	});
 
+	test("a list page that the shop redirects to a slash form is compared by its real URL", async () => {
+		arm({ listSlash: true });
+		fake.lagNext(3);
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result.status).toBe("bought");
+		expect(orders().map((entry) => entry.key)).toEqual([KEY]);
+	});
+
+	test("a challenge that shows while the shop is slow to leave the list page stops with challenge at once", async () => {
+		arm({ captchaOn: "item" });
+		fake.lagNext(100_000);
+		const startedAt = clock.elapsed();
+		const { result } = await run({ item: LIST, find: "Item A" });
+
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(clock.elapsed() - startedAt).toBeLessThan(5000);
+	});
+
 	test("a shop that never leaves the list page stops with stuck after 15 s and sends no cart action", async () => {
 		fake.lagNext(100_000);
 		const startedAt = clock.elapsed();

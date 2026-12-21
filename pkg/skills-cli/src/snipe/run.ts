@@ -307,14 +307,16 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const tryFind = async (target: string): Promise<boolean> => {
+		const before = read(parseCurrent, await send("current", []));
 		const reply = await deps.driver.send("click", [`${target}.first()`]);
 		if (reply.class === "ok") {
 			const deadline = deps.now().getTime() + TARGET_WAIT_MS;
-			const listed = `${originOf(options.item)}${pathOf(options.item)}`;
+			const listed = `${originOf(before.url)}${pathOf(before.url)}`;
 			let here = read(parseCurrent, await send("current", []));
 			for (;;) {
 				if (originOf(here.url) !== originOf(options.item)) throw new Stop("origin-changed");
 				if (`${originOf(here.url)}${pathOf(here.url)}` !== listed) break;
+				if (await challenged(here)) throw new Stop("challenge");
 				if (deps.now().getTime() >= deadline) return stuck();
 				await deps.sleep(POLL_MS);
 				here = read(parseCurrent, await send("current", []));
