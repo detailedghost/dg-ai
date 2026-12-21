@@ -476,6 +476,15 @@ describe("the order record and the single click", () => {
 		expect(orders()[0]).toMatchObject({ state: "not-sent" });
 	});
 
+	test("a second run through an address that redirects to the bought item stops with already-ordered", async () => {
+		await prove();
+		expect((await run()).result.status).toBe("bought");
+		const { result } = await run({ item: `${FAKE_ORIGIN}/old-item` });
+
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+		expect(fake.state.orders).toBe(1);
+	});
+
 	test("a Stop click during the check of a page click sends no later request", async () => {
 		await prove();
 		const { result } = await run({}, hooked({

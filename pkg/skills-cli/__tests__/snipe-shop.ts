@@ -133,6 +133,8 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 				return itemPage(request, state);
 			case "/new":
 				return state.listSlash ? redirect("/new/") : listPage(request, state);
+			case "/old-item":
+				return redirect("/item");
 			case "/moved":
 				return redirect("/new/");
 			case "/new/":

@@ -224,12 +224,17 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		await send("open", [url]);
 		return settle(url, before);
 	};
+	const useItemKey = (url: string): void => {
+		itemKey = orderKey(recipe.shop, new URL(url));
+		if (buying && options.allowRepeat !== true && deps.standingOrder?.(itemKey)) throw new Stop("already-ordered");
+	};
 	/** Opens the item. A tab that already shows the page of a redirected item gives no change, so the run then goes through the start page of the shop. */
 	const visitItem = async (): Promise<void> => {
 		const landed = (await visit(options.item)) ?? ((await visit(`${originOf(options.item)}/`)) === undefined ? undefined : await visit(options.item));
 		if (!recipe.origins.includes(originOf(landed ?? lastUrl ?? ""))) throw new Stop("off-site");
 		if (landed === undefined) throw new Stop("stuck");
 		itemLanded = landed;
+		if (options.find === undefined) useItemKey(landed);
 	};
 
 	const challenged = async (known?: { url: string; title: string }): Promise<boolean> => {
@@ -307,7 +312,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const refuseBuyControl = async (target: string): Promise<void> => {
 		const { buy } = recipe.review;
 		const css = !target.startsWith("getBy") && !buy.startsWith("getBy");
-		if ((await count(css ? `:is(${target}):is(${buy}, :is(${buy}) *)` : buy)).matches > 0) throw new Stop("buy-target");
+		if ((await count(css ? `:is(${target}):is(${buy}, :is(${buy}) *, :has(${buy}))` : buy)).matches > 0) throw new Stop("buy-target");
 	};
 
 	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, once = false): Promise<boolean> => {
@@ -350,8 +355,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		await openItem();
 		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
 		for (const origin of others) {
-			const landed = await visit(`${origin}/`);
-			if (landed !== undefined && recipe.origins.includes(originOf(landed))) await guard();
+			if ((await visit(`${origin}/`)) === undefined) return stuck();
+			await guard();
 		}
 		if (others.length > 0) {
 			await visitItem();
@@ -391,8 +396,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			}
 			await guard();
 			if (findStep) findStep.result = "done";
-			itemKey = orderKey(recipe.shop, new URL(here.url));
-			if (buying && options.allowRepeat !== true && deps.standingOrder?.(itemKey)) throw new Stop("already-ordered");
+			useItemKey(here.url);
 			return true;
 		}
 		if (!WAITS.has(reply.class)) throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
@@ -405,7 +409,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		where = { page: "find", step: find };
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		for (;;) {
-			if ((await count(target)).matches >= 1 && (await tryFind(target))) return;
+			if ((await count(target)).matches >= 1) {
+				await preAct();
+				if (await tryFind(target)) return;
+			}
 			if (deps.now().getTime() >= deadline) return stuck();
 			await deps.sleep(POLL_MS);
 		}

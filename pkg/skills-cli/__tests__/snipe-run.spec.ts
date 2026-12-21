@@ -246,6 +246,16 @@ describe("--find on an immediate run", () => {
 		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
 	});
 
+	test("a stopIf prompt on the list page stops with blocked before the link is clicked", async () => {
+		recipeWith((recipe) => {
+			recipe.stopIf = [{ name: "Prompt", target: "h1" }];
+		});
+		const { result: printed } = await run({ item: LIST, find: "Item A" });
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "blocked" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
 	test("a list page whose links are the buy control stops with buy-target and sends no click", async () => {
 		recipeWith((recipe) => {
 			recipe.review.buy = "a";
@@ -288,7 +298,7 @@ describe("--find on an immediate run", () => {
 });
 
 describe("a click step that hits the buy control through another selector", () => {
-	test.each(["button#buy", "button[type=submit]", "getByRole('button', { name: 'Buy' })"])("%s stops with buy-target and sends no buy", async (target) => {
+	test.each(["button#buy", "button[type=submit]", "form[action='/buy']", "getByRole('button', { name: 'Buy' })"])("%s stops with buy-target and sends no buy", async (target) => {
 		recipeWith((recipe) => {
 			recipe.pages.push({ name: "last", steps: [{ name: "Address", verb: "click", target: "#ship-to" }, { name: "Finish", verb: "click", target }] });
 		});
