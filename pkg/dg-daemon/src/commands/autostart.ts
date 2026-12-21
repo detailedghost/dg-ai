@@ -1,4 +1,10 @@
-import { DgCliError, EXIT_GENERAL_FAILURE, EXIT_LAYOUT_BLOCKED, EXIT_WSL_NAT_NETWORKING } from "@dg/common";
+import {
+	DgCliError,
+	EXIT_GENERAL_FAILURE,
+	EXIT_KEYCHAIN_UNREACHABLE,
+	EXIT_LAYOUT_BLOCKED,
+	EXIT_WSL_NAT_NETWORKING,
+} from "@dg/common";
 import {
 	type AutostartDeps,
 	type AutostartKind,
@@ -84,7 +90,7 @@ function daemonSpec(deps: AutostartDeps, paths: DgPaths): AutostartSpec {
 		argv: launcherCommand(paths.dataDir, NAME, ["serve"]),
 		dgHome: deps.env.DG_HOME || undefined,
 		logPath: join(paths.logDir, "dg-daemon-autostart.log"),
-		restartPreventExitStatus: [EXIT_WSL_NAT_NETWORKING, EXIT_LAYOUT_BLOCKED],
+		restartPreventExitStatus: [EXIT_WSL_NAT_NETWORKING, EXIT_KEYCHAIN_UNREACHABLE, EXIT_LAYOUT_BLOCKED],
 	};
 }
 

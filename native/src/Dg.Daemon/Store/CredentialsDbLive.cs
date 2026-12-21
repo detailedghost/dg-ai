@@ -57,7 +57,7 @@ internal static class CredentialsDgDb
         }
         catch (Exception ex) when (ex is AgeException or AgeIdentityException or InvalidDataException or IOException or UnauthorizedAccessException or SqliteException)
         {
-            throw new DekUnavailableException(ex.Message);
+            throw new DekUnavailableException(ex.Message, ex is AgeIdentityException { KeychainUnreachable: true });
         }
     }
 }

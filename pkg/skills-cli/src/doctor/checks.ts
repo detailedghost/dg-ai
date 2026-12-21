@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { legacyExtensionDirs } from "../utils/extension-files";
 import {
 	createCredentialClient,
+	EXIT_KEYCHAIN_UNREACHABLE,
 	isDaemonLive,
+	readDaemonStartFailure,
 	readDgTomlFor,
 	readPidFile,
 	readSessionFiles,
@@ -70,6 +72,8 @@ const INSTALL_TOOL: Record<string, ToolInstall> = {
 export const PLUGIN_INSTALL = "claude plugin install dg@detailedghost";
 export const PLUGIN_UPDATE = `${CLI_PATH} update`;
 const DAEMON_START = "dg agent start";
+const KEYCHAIN_FIX =
+	"start ksecretd or another org.freedesktop.secrets provider, then run dg daemon autostart install";
 const LOAD_EXTENSION = "open the browser with the DeeGee extension loaded; it links to the daemon on its own";
 
 export interface ToolSpec {
@@ -319,10 +323,24 @@ function credentialListFailure(error: unknown): { error: string; fix?: string } 
 	return { error: message };
 }
 
+function stoppedDaemon(ctx: DoctorContext): { detail: string; fix: string } | undefined {
+	const recorded = readDaemonStartFailure(ctx.paths);
+	if (recorded?.exitCode !== EXIT_KEYCHAIN_UNREACHABLE) return undefined;
+	return {
+		detail: `dg daemon is not running: ${recorded.message}`,
+		fix: KEYCHAIN_FIX,
+	};
+}
+
 function storedCredentialNames(ctx: DoctorContext): Promise<CredentialNames> {
 	return ctx.memo("credential-names", async () => {
 		const handle = readPidFile(ctx.paths);
-		if (!handle) return { error: "dg daemon is not running", fix: DAEMON_START };
+		if (!handle) {
+			const stopped = stoppedDaemon(ctx);
+			return stopped
+				? { error: stopped.detail, fix: stopped.fix }
+				: { error: "dg daemon is not running", fix: DAEMON_START };
+		}
 		if (!(await ctx.memo("daemon-live", () => isDaemonLive(handle))))
 			return { error: "dg daemon is not answering", fix: DAEMON_START };
 		const client = createCredentialClient({ paths: ctx.paths, env: ctx.env });
@@ -370,11 +388,13 @@ export const daemonCheck: DoctorCheck = {
 	id: "daemon",
 	async run(ctx): Promise<CheckResult> {
 		const handle = readPidFile(ctx.paths);
-		if (!handle) return fail("dg daemon is not running", DAEMON_START);
+		const stopped = stoppedDaemon(ctx);
+		if (!handle)
+			return fail(stopped?.detail ?? "dg daemon is not running", stopped?.fix ?? DAEMON_START);
 		const live = await ctx.memo("daemon-live", () => isDaemonLive(handle));
-		return live
-			? ok(`dg daemon answers on port ${handle.port}`)
-			: fail(`dg daemon is not answering on port ${handle.port}`, DAEMON_START);
+		if (live) return ok(`dg daemon answers on port ${handle.port}`);
+		if (stopped) return fail(stopped.detail, stopped.fix);
+		return fail(`dg daemon is not answering on port ${handle.port}`, DAEMON_START);
 	},
 };
 
@@ -461,6 +481,7 @@ export function extOnly(check: DoctorCheck): DoctorCheck {
 		async run(ctx) {
 			const result = await check.run(ctx);
 			if (result.status !== "fail" && result.status !== "warn") return result;
+			if (result.fix?.includes("org.freedesktop.secrets")) return result;
 			return { status: "info", detail: `--ext only: ${result.detail}` };
 		},
 	};

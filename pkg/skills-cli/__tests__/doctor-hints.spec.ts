@@ -4,9 +4,11 @@ import { join } from "node:path";
 import {
 	bootstrapCommand,
 	credentialStoreCheck,
+	daemonCheck,
 	installCommand,
 	upgradeCommand,
 } from "../src/doctor/checks";
+import { pwChecks } from "../src/pw/doctor";
 import { createContext } from "../src/doctor/runner";
 import { sharedChecks } from "../src/doctor/shared";
 import { compareVersions, versionGte } from "../src/utils/lib";
@@ -160,5 +162,68 @@ describe("credential-store check without a usable session", () => {
 		expect(result.status).toBe("warn");
 		expect(result.detail).toContain("no usable session");
 		expect(result.fix ?? "").not.toContain("install");
+	});
+});
+
+const KEYCHAIN_REASON =
+	"key resolution refused: the keychain service is unreachable or locked, so recorded key_id abc cannot be read (recorded source: keychain); dg will not mint a replacement key";
+
+describe("doctor when the daemon exited because the keychain is unreachable", () => {
+	function record(ctx: ReturnType<typeof context>) {
+		mkdirSync(ctx.paths.daemonDir, { recursive: true });
+		writeFileSync(join(ctx.paths.daemonDir, "start-failure"), `69\n${KEYCHAIN_REASON}\n`);
+	}
+
+	test("names the keychain and tells the user to start a secret service", async () => {
+		const ctx = context();
+		record(ctx);
+
+		const result = await daemonCheck.run(ctx);
+
+		expect(result.status).toBe("fail");
+		expect(result.detail).toContain("the keychain service is unreachable or locked");
+		expect(result.detail).toContain("dg will not mint a replacement key");
+		expect(result.detail).not.toBe("dg daemon is not running");
+		expect(result.fix).toContain("ksecretd");
+		expect(result.fix).toContain("org.freedesktop.secrets");
+	});
+
+	test("dg doctor pw keeps that failure and its fix", async () => {
+		const ctx = context();
+		record(ctx);
+		const daemon = pwChecks.find((check) => check.id === "daemon");
+
+		const result = await daemon!.run(ctx);
+
+		expect(result.status).toBe("fail");
+		expect(result.detail).toContain("keychain service is unreachable or locked");
+		expect(result.fix).toContain("ksecretd");
+		expect(result.detail.startsWith("--ext only:")).toBe(false);
+	});
+
+	test("dg doctor pw keeps an age-identity keychain failure and its fix", async () => {
+		const ctx = context();
+		mkdirSync(ctx.paths.daemonDir, { recursive: true });
+		writeFileSync(
+			join(ctx.paths.daemonDir, "start-failure"),
+			"69\ncannot open the dg.db data key: the OS keychain holds the age identity but cannot be reached now; unlock it and retry (dg will not make a new key)\n",
+		);
+		const daemon = pwChecks.find((check) => check.id === "daemon");
+
+		const result = await daemon!.run(ctx);
+
+		expect(result.status).toBe("fail");
+		expect(result.detail).toContain("cannot be reached");
+		expect(result.fix).toContain("org.freedesktop.secrets");
+	});
+
+	test("a daemon that is simply down still says to start it", async () => {
+		const result = await daemonCheck.run(context());
+
+		expect(result).toEqual({
+			status: "fail",
+			detail: "dg daemon is not running",
+			fix: "dg agent start",
+		});
 	});
 });

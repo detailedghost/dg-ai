@@ -146,17 +146,54 @@ public sealed class KeyResolutionTests : IDisposable
         );
     }
 
-    [Fact]
-    public void Resolve_UnreachableKeychain_IsNamedUnreachableInTheRefusalAndNotAbsent()
+    [Theory]
+    [InlineData(KeyMode.Auto)]
+    [InlineData(KeyMode.Keychain)]
+    public void Resolve_UnreachableKeychainForARecordedKeychainKey_NamesTheServiceAndDoesNotMint(KeyMode mode)
     {
         var recorded = Random32();
         var keychain = new FakeKeychain(null, new FakeKeychainOptions { LookupUnreachable = true });
 
+        var thrown = Assert.Throws<KeychainUnreachableException>(() =>
+            Resolve(MetaFor(recorded, "keychain", Random32()), mode, keychain));
+
+        Assert.Equal(KeychainUnreachableException.Text("keychain", KeyFingerprint.Of(recorded)), thrown.Message);
+        Assert.Contains(KeychainUnreachableException.Lead, thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("no resolvable candidate matches", thrown.Message, StringComparison.Ordinal);
+        var candidate = Assert.Single(thrown.Candidates, entry => entry.Source == "keychain");
+        Assert.Equal(KeychainStatus.Unreachable, candidate.Status);
+        Assert.Empty(keychain.Stored);
+        Assert.Equal(0, keychain.Count("store"));
+        Assert.False(File.Exists(KeyPath));
+    }
+
+    [Fact]
+    public void Resolve_KeychainThatHoldsADifferentKey_StaysAKeyIdMismatchAndDoesNotMint()
+    {
+        var recorded = Random32();
+        var keychain = new FakeKeychain(Convert.ToBase64String(Random32()));
+
         var thrown = Assert.Throws<KeyResolutionRefusedException>(() =>
             Resolve(MetaFor(recorded, "keychain", Random32()), KeyMode.Auto, keychain));
 
-        var candidate = Assert.Single(thrown.Candidates, entry => entry.Source == "keychain");
-        Assert.Equal(KeychainStatus.Unreachable, candidate.Status);
+        Assert.Contains("no resolvable candidate matches", thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(KeychainUnreachableException.Lead, thrown.Message, StringComparison.Ordinal);
+        Assert.Empty(keychain.Stored);
+        Assert.False(File.Exists(KeyPath));
+    }
+
+    [Fact]
+    public void Resolve_AbsentKeychainForARecordedKeychainKey_StaysAKeyIdMismatch()
+    {
+        var recorded = Random32();
+        var keychain = new FakeKeychain(null);
+
+        var thrown = Assert.Throws<KeyResolutionRefusedException>(() =>
+            Resolve(MetaFor(recorded, "keychain", Random32()), KeyMode.Keychain, keychain));
+
+        Assert.Contains("no resolvable candidate matches", thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(KeychainUnreachableException.Lead, thrown.Message, StringComparison.Ordinal);
+        Assert.Empty(keychain.Stored);
     }
 
     [Fact]

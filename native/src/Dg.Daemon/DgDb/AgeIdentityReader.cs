@@ -59,7 +59,7 @@ public sealed class AgeIdentityReader
         if (found is { Status: KeychainStatus.Found, Key: { } stored })
             return new AgeIdentity(new Secret(DecodeKeychain(stored)), AgeIdentitySource.Keychain);
         if (found is { Status: KeychainStatus.Unreachable } && File.Exists(Path.Combine(_stateDir, KeychainMarkName)))
-            throw new AgeIdentityException(KeychainUnreachable);
+            throw new AgeIdentityException(KeychainUnreachable, keychainUnreachable: true);
         return ReadFile(Path.Combine(_stateDir, FileName)) is { } fileLine
             ? new AgeIdentity(new Secret(fileLine), AgeIdentitySource.File)
             : null;

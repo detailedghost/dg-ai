@@ -32,6 +32,32 @@ public sealed class KeyResolutionRefusedException(string recordedSource, string 
     public IReadOnlyList<KeyCandidate> Candidates { get; } = candidates;
 }
 
+/// <summary>
+/// The recorded key lives in the keychain and the keychain service cannot be read.
+/// The store keeps that recorded key.
+/// </summary>
+public sealed class KeychainUnreachableException : Exception
+{
+    public const string Lead = "the keychain service is unreachable or locked";
+
+    public KeychainUnreachableException(string recordedSource, string recordedKeyId, IReadOnlyList<KeyCandidate> candidates)
+        : base(Text(recordedSource, recordedKeyId))
+    {
+        RecordedSource = recordedSource;
+        RecordedKeyId = recordedKeyId;
+        Candidates = candidates;
+    }
+
+    public string RecordedSource { get; }
+
+    public string RecordedKeyId { get; }
+
+    public IReadOnlyList<KeyCandidate> Candidates { get; }
+
+    public static string Text(string recordedSource, string recordedKeyId) =>
+        $"key resolution refused: {Lead}, so recorded key_id {recordedKeyId} cannot be read (recorded source: {recordedSource}); dg will not mint a replacement key";
+}
+
 public sealed class KeychainEntryExistsException(string backend)
     : Exception(
         $"keychain mint refused: a {backend} key-encryption key already exists and this store has no record of it; remove it by hand only if it protects no data"
@@ -116,7 +142,7 @@ public static class KeyResolution
                 candidates.Add(candidate);
                 matched = Keep(matched, candidate, kek, existing);
             }
-            return matched ?? throw new KeyResolutionRefusedException(existing.KeySource, existing.KeyId, candidates);
+            return matched ?? throw Refuse(existing, candidates);
         }
         catch
         {
@@ -124,6 +150,19 @@ public static class KeyResolution
                 CryptographicOperations.ZeroMemory(matched);
             throw;
         }
+    }
+
+    private static Exception Refuse(CryptoMeta existing, List<KeyCandidate> candidates)
+    {
+        if (existing.KeySource != "file")
+        {
+            foreach (var candidate in candidates)
+            {
+                if (candidate.Source == existing.KeySource && candidate.Status == KeychainStatus.Unreachable)
+                    return new KeychainUnreachableException(existing.KeySource, existing.KeyId, candidates);
+            }
+        }
+        return new KeyResolutionRefusedException(existing.KeySource, existing.KeyId, candidates);
     }
 
     private static byte[]? Keep(byte[]? matched, KeyCandidate candidate, byte[]? kek, CryptoMeta existing)

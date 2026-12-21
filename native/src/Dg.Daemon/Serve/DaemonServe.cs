@@ -6,6 +6,7 @@ using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Core.Redact;
 using Dg.Daemon.Config;
+using Dg.Daemon.Crypto;
 using Dg.Daemon.DgDb;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Gate;
@@ -38,10 +39,26 @@ public static class DaemonServe
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            options.Error.WriteLine(Redaction.Text($"dg daemon: {ex.Message}"));
-            options.Error.Flush();
-            return ex is DaemonCliException cli ? cli.ExitCode : DaemonExitCodes.GeneralFailure;
+            return Report(options, ExitCodeOf(ex), ex.Message);
         }
+    }
+
+    public static int ExitCodeOf(Exception failure) =>
+        failure switch
+        {
+            DaemonCliException cli => cli.ExitCode,
+            KeychainUnreachableException => DaemonExitCodes.KeychainUnreachable,
+            DekUnavailableException { KeychainUnreachable: true } => DaemonExitCodes.KeychainUnreachable,
+            _ => DaemonExitCodes.GeneralFailure,
+        };
+
+    private static int Report(ServeOptions options, int code, string message)
+    {
+        var text = Redaction.Text(message);
+        options.Error.WriteLine($"dg daemon: {text}");
+        options.Error.Flush();
+        DaemonStartFailure.TryWrite(options.Env, code, text);
+        return code;
     }
 
     private static async Task<int> StartAsync(ServeOptions options, CancellationToken ct)
@@ -128,13 +145,11 @@ public static class DaemonServe
             store = opened.Interpreter;
             try
             {
-                credentials = CredentialsBootstrap.Open(paths, opened.Meta, new StoreSeams(options.Env)).Interpreter;
+                credentials = CredentialsBootstrap.Open(paths, opened.Meta, options.Store ?? new StoreSeams(options.Env)).Interpreter;
             }
             catch (DekUnavailableException ex)
             {
-                options.Error.WriteLine(Redaction.Text($"dg daemon: {ex.Message}"));
-                options.Error.Flush();
-                return (DaemonExitCodes.GeneralFailure, false);
+                return (Report(options, ExitCodeOf(ex), ex.Message), false);
             }
             store.RecoverClaims();
             var instanceId = Guid.NewGuid().ToString("D");
@@ -169,7 +184,7 @@ public static class DaemonServe
         AStoreOpenOutcome outcome;
         try
         {
-            outcome = StoreBootstrap.Open(paths, new StoreSeams(options.Env));
+            outcome = StoreBootstrap.Open(paths, options.Store ?? new StoreSeams(options.Env));
         }
         catch (Exception ex) when (ex is DllNotFoundException or TypeInitializationException)
         {
@@ -311,6 +326,7 @@ public static class DaemonServe
             new DaemonVersions(DaemonBuild.PackageVersion, ChatFormat.ProtocolVersion)
         );
         PidFile.Write(paths.PidPath, handle);
+        DaemonStartFailure.Clear(paths);
         await ClearBreakerAsync(paths, logger).ConfigureAwait(false);
         try
         {
