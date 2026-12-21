@@ -1,6 +1,6 @@
 # dg snipe runs a saved shop recipe in the real browser and buys once under a limit
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-20
 Topic: Skills
 
@@ -38,6 +38,9 @@ Related: [ADR 0028](0028-local-default-extension-opt-in.md), [ADR 0035](0035-pw-
 - The buy rule: `--max-total`, a proven recipe, a readable total (tax and shipping included) at or under the limit, and no order record for the item. `--allow-repeat` on one run allows one more order of an item. No file, setting or recipe key does.
 - The order record is written before the buy click. After the click no code path clicks buy again, in this run or in a later run without `--allow-repeat`.
 - Two test-drive modes. `--dry-run` loads the recipe, opens the shop and counts the targets of the item page. It changes nothing and proves nothing. `--stop-at-review` runs the whole flow and stops on the review page before the buy click, whatever `--max-total` is. Only a `--stop-at-review` run, or a run with no `--max-total`, that reached the review page proves a recipe. The proof holds the recipe hash, so a repair needs a new test drive.
+- The review page has two more checks. `review.ready` lists targets that must show, such as the payment and the shipping address. `review.quantity` must match 1 element. A miss ends `at-review` with `checkout-not-ready` or `quantity-not-one` and no buy click.
+- A recipe fills a stored credential only in `signIn`, because the extension fills a stored value only into a password field. The human saves the name, the shipping address and the card in the shop account, and the review checks confirm them. A recipe never holds a card.
+- `--find <name>` treats `--item` as a list page and clicks the link with that name when it shows.
 - No test drive can prove the confirmation target without a purchase. A wrong target ends the first buy as `unknown`, never as a second click.
 
 **Alerts**

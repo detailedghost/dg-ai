@@ -17,3 +17,4 @@ covers: ["pkg/skills-cli/src/snipe/**","plugins/dg/skills/snipe/**","pkg/common/
 - `sendDesktopNotice` starts the tool with an argument array and no shell, keeps text out of script text and never throws.
 - Reload once at the time, then each 5 s plus or minus up to 1 s at random, at most 25 times. Jitter never changes a stop rule.
 - The allow rule is `Bash(dg snipe:*)`. Never cover `dg pw-code`.
+- A recipe fills a stored credential only in `signIn`. Never fill a name, an address or a card from the credential store. The shop account holds them, and `review.ready` checks that the review page shows them.

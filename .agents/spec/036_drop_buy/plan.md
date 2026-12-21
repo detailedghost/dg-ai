@@ -618,93 +618,94 @@ Add the command `dg snipe` and the skill /dg:snipe. A human walks a shop once an
 ### Slice 7 — snipe-skill-docs
 
 #### Engineering
-- [ ] Before any text, read `## Hard Limits`, `## Design`, `## Limits From The Code`, `## Open Decisions`, `## Token Budget Impact` and `## Privacy Rules` in this plan, and the final code of slices 2 to 6
-- [ ] Write plugins/dg/skills/snipe/SKILL.md with the frontmatter keys `name: snipe`, `description` and `allowed-tools: Bash(dg snipe:*)`; never write `Bash(dg:*)` there, because it also covers `dg pw-code` (see OPEN-10)
-- [ ] Description: `Buy an item at a timed drop in your real browser from a saved shop recipe, under a price limit: /dg:snipe <shop> --item <url> [--at <time>] [--max-total <amount>].`
-- [ ] Generate the First run block with `bun scripts/skill-bootstrap-block.ts --write`; its probe is `dg snipe --help`
-- [ ] Doctor line: `If a step fails, run dg doctor snipe pw.`; add another item only when it is a key of the doctor registry
-- [ ] Usage lines: `/dg:snipe <shop> --item <url> [--at <time>] [--max-total <amount>] [--dry-run|--stop-at-review] [--allow-repeat]` and `/dg:snipe record <shop>`
-- [ ] Flags table with the header `| Flag | Short | Effect | Default |` and one row for each of `--item`, `--at`, `--max-total`, `--dry-run`, `--stop-at-review` and `--allow-repeat`
-- [ ] SKILL.md says that this skill always drives the real browser and that every `dg snipe run` call carries `--ext`
-- [ ] SKILL.md states that the allow rule of this skill covers only `dg snipe`; `dg bg run`, `dg pw` and `dg credentials` are under their own allow rules, which this skill does not name, and `dg pw-code` is never used
-- [ ] SKILL.md section Record: point to references/recipe.md; the human does each action in the page, and the agent only reads with `dg pw --ext snapshot`, `count` and `current`
-- [ ] SKILL.md section Test drive: run `--dry-run`, then `--stop-at-review` on a normal item; only the second proves the recipe; a changed recipe needs it again
-- [ ] SKILL.md section Test drive: after the `--stop-at-review` run, show the printed `total` and ask the human to confirm that it equals the order total on the review page; when it differs, repair the total target before any buy run
-- [ ] SKILL.md section Run: start an untimed run in the foreground; start a timed run with `dg bg run` so the wait does not hold the agent turn; read the result JSON and relay `status` and `reason` word for word
-- [ ] SKILL.md gate: pass `--max-total` only with an amount that the human gave in this conversation for this run; never choose, round up or raise it
-- [ ] SKILL.md gate: pass `--allow-repeat` only when the human asked in this conversation for one more order of that item
-- [ ] SKILL.md gate: after `bought` or `unknown`, never start a run for that item again; tell the human to check the orders in the shop
-- [ ] SKILL.md gate: after a stop, relay the reason; start one new run only when the human says so; never retry in a loop
-- [ ] SKILL.md gate: never answer a bot check, a queue or a rate limit page, and never use `--trusted`, `eval`, `fetch` or `dg pw-code` to get past a stop
-- [ ] SKILL.md gate: never type, read or store a password, a card number or a code, and never put one in a recipe, a file or a command
-- [ ] SKILL.md gate: change a recipe only with `dg snipe recipe save`; never edit the recipe store or the state file
-- [ ] SKILL.md states the tab facts: the page stays open while the dg session lives and for 60 minutes after the last activity in the tab group; a tab that the human handed over from the extension popup stays open after that (see OPEN-9)
-- [ ] SKILL.md states the long wait fact: in a timed run that starts more than 60 minutes before the time, the tab group closes during the wait and the run opens a new tab 120 s before the time; a handed-over tab is then no longer the tab of the run (see L13)
-- [ ] Write references/recipe.md: the recipe format with one example for `shop.example.test`, the record steps, the rule to use a CSS selector or a `getBy` locator and never a snapshot ref, and the repair steps
-- [ ] references/recipe.md: test each target with `dg pw --ext count <target>` and keep it only when it matches 1 element
-- [ ] references/recipe.md: the total target must be the final total with tax and shipping, and its text must be the amount, because the runner reads the element label
-- [ ] references/recipe.md: the control that places the order goes only in `review.buy`, never in `pages`; a step in `pages` that places an order would buy in a `--stop-at-review` run and with no limit
-- [ ] references/recipe.md: the first target of `pages[0]` must match only the live control, not the control before the release; `click` refuses only a real `disabled` property, so a button that only looks off takes the one send and the run ends `stuck`
-- [ ] references/recipe.md: to check that, run `--dry-run` on the drop item before the release; the first step of `pages[0]` must be `missing` there, not `found`
-- [ ] references/recipe.md: store a sign-in password only by the human, with `dg credentials set pw/<site>/<name>` at a terminal; the recipe holds the name
-- [ ] references/recipe.md: save the draft at the path that `dg stash -u snipe .json` prints, then run `dg snipe recipe save <file>`
-- [ ] references/recipe.md: repair: on `stuck`, `missing` or `ambiguous`, read the page with `snapshot`, propose one new target, test it with `count`, save, then run `--stop-at-review` again
-- [ ] Write references/run.md: the flag to CLI mapping, the status and reason table of `### Run output`, the exit codes, the alert texts, the two alert channels with the result keys `alert` and `notice`, the setting `plugins.snipe.settings.alert_to`, and the questions the browser can ask in the prepare phase
-- [ ] Keep these byte ceilings: SKILL.md at most 7000 bytes, references/recipe.md at most 5000 bytes, references/run.md at most 5000 bytes
-- [ ] Add the three skill files to pkg/common/__tests__/installed-skill-files.ts in sort order, after the `sniff` files and before the `spec` files
-- [ ] Add pkg/skills-test/__tests__/snipe-skill.spec.ts in the form of clockout-skill.spec.ts
-- [ ] Add a `snipe` group to pkg/skills-test/__tests__/skill-index-docs.spec.ts, and add the rows to README.md, docs/install.md and plugins/dg/skills/README.md
-- [ ] Add `skillFilesCheck(["snipe"])` as the first check of `snipeChecks` in pkg/skills-cli/src/snipe/doctor.ts
-- [ ] docs/DEVELOPER.md: a `dg snipe` section with the verbs, the flags, the recipe format, the status table, the state file, the fake shop script and the notice helper with its three tools
-- [ ] docs/config.md: a row for `plugins.snipe.settings.alert_to`
-- [ ] docs/install.md: in the row for `snipe`, say that it needs the extension and that a desktop notice needs `notify-send` on Linux, `osascript` on macOS or `powershell.exe` on WSL and Windows; with none of them a run sends only the phone alert
-- [ ] Write docs/runbooks/snipe.md with /dg:runbook: purpose, setup (extension, phone target, desktop notice tool, allow rule, credential), record, test drive, run, each stop reason with its fix, what to do after `unknown`, roll back, and FAQ; update docs/runbooks/INDEX.md
-- [ ] Runbook: quote each error message exactly as the code prints it
+- [x] Before any text, read `## Hard Limits`, `## Design`, `## Limits From The Code`, `## Open Decisions`, `## Token Budget Impact` and `## Privacy Rules` in this plan, and the final code of slices 2 to 6
+- [x] Write plugins/dg/skills/snipe/SKILL.md with the frontmatter keys `name: snipe`, `description` and `allowed-tools: Bash(dg snipe:*)`; never write `Bash(dg:*)` there, because it also covers `dg pw-code` (see OPEN-10)
+- [x] Description: `Buy an item at a timed drop in your real browser from a saved shop recipe, under a price limit: /dg:snipe <shop> --item <url> [--at <time>] [--max-total <amount>].`
+- [x] Generate the First run block with `bun scripts/skill-bootstrap-block.ts --write`; its probe is `dg snipe --help`
+- [x] Doctor line: `If a step fails, run dg doctor snipe pw.`; add another item only when it is a key of the doctor registry
+- [x] Usage lines: `/dg:snipe <shop> --item <url> [--at <time>] [--max-total <amount>] [--dry-run|--stop-at-review] [--allow-repeat]` and `/dg:snipe record <shop>`
+- [x] Flags table with the header `| Flag | Short | Effect | Default |` and one row for each of `--item`, `--at`, `--max-total`, `--dry-run`, `--stop-at-review` and `--allow-repeat`
+- [x] SKILL.md says that this skill always drives the real browser and that every `dg snipe run` call carries `--ext`
+- [x] SKILL.md states that the allow rule of this skill covers only `dg snipe`; `dg bg run`, `dg pw` and `dg credentials` are under their own allow rules, which this skill does not name, and `dg pw-code` is never used
+- [x] SKILL.md section Record: point to references/recipe.md; the human does each action in the page, and the agent only reads with `dg pw --ext snapshot`, `count` and `current`
+- [x] SKILL.md section Test drive: run `--dry-run`, then `--stop-at-review` on a normal item; only the second proves the recipe; a changed recipe needs it again
+- [x] SKILL.md section Test drive: after the `--stop-at-review` run, show the printed `total` and ask the human to confirm that it equals the order total on the review page; when it differs, repair the total target before any buy run
+- [x] SKILL.md section Run: start an untimed run in the foreground; start a timed run with `dg bg run` so the wait does not hold the agent turn; read the result JSON and relay `status` and `reason` word for word
+- [x] SKILL.md gate: pass `--max-total` only with an amount that the human gave in this conversation for this run; never choose, round up or raise it
+- [x] SKILL.md gate: pass `--allow-repeat` only when the human asked in this conversation for one more order of that item
+- [x] SKILL.md gate: after `bought` or `unknown`, never start a run for that item again; tell the human to check the orders in the shop
+- [x] SKILL.md gate: after a stop, relay the reason; start one new run only when the human says so; never retry in a loop
+- [x] SKILL.md gate: never answer a bot check, a queue or a rate limit page, and never use `--trusted`, `eval`, `fetch` or `dg pw-code` to get past a stop
+- [x] SKILL.md gate: never type, read or store a password, a card number or a code, and never put one in a recipe, a file or a command
+- [x] SKILL.md gate: change a recipe only with `dg snipe recipe save`; never edit the recipe store or the state file
+- [x] SKILL.md states the tab facts: the page stays open while the dg session lives and for 60 minutes after the last activity in the tab group; a tab that the human handed over from the extension popup stays open after that (see OPEN-9)
+- [x] SKILL.md states the long wait fact: in a timed run that starts more than 60 minutes before the time, the tab group closes during the wait and the run opens a new tab 120 s before the time; a handed-over tab is then no longer the tab of the run (see L13)
+- [x] Write references/recipe.md: the recipe format with one example for `shop.example.test`, the record steps, the rule to use a CSS selector or a `getBy` locator and never a snapshot ref, and the repair steps
+- [x] references/recipe.md: test each target with `dg pw --ext count <target>` and keep it only when it matches 1 element
+- [x] references/recipe.md: the total target must be the final total with tax and shipping, and its text must be the amount, because the runner reads the element label
+- [x] references/recipe.md: the control that places the order goes only in `review.buy`, never in `pages`; a step in `pages` that places an order would buy in a `--stop-at-review` run and with no limit
+- [x] references/recipe.md: the first target of `pages[0]` must match only the live control, not the control before the release; `click` refuses only a real `disabled` property, so a button that only looks off takes the one send and the run ends `stuck`
+- [x] references/recipe.md: to check that, run `--dry-run` on the drop item before the release; the first step of `pages[0]` must be `missing` there, not `found`
+- [x] references/recipe.md: store a sign-in password only by the human, with `dg credentials set pw/<site>/<name>` at a terminal; the recipe holds the name
+- [x] references/recipe.md: save the draft at the path that `dg stash -u snipe .json` prints, then run `dg snipe recipe save <file>`
+- [x] references/recipe.md: repair: on `stuck`, `missing` or `ambiguous`, read the page with `snapshot`, propose one new target, test it with `count`, save, then run `--stop-at-review` again
+- [x] Write references/run.md: the flag to CLI mapping, the status and reason table of `### Run output`, the exit codes, the alert texts, the two alert channels with the result keys `alert` and `notice`, the setting `plugins.snipe.settings.alert_to`, and the questions the browser can ask in the prepare phase
+- [x] Keep these byte ceilings: SKILL.md at most 7000 bytes, references/recipe.md at most 5000 bytes, references/run.md at most 5000 bytes
+- [x] Add the three skill files to pkg/common/__tests__/installed-skill-files.ts in sort order, after the `sniff` files and before the `spec` files
+- [x] Add pkg/skills-test/__tests__/snipe-skill.spec.ts in the form of clockout-skill.spec.ts
+- [x] Add a `snipe` group to pkg/skills-test/__tests__/skill-index-docs.spec.ts, and add the rows to README.md, docs/install.md and plugins/dg/skills/README.md
+- [x] Add `skillFilesCheck(["snipe"])` as the first check of `snipeChecks` in pkg/skills-cli/src/snipe/doctor.ts
+- [x] docs/DEVELOPER.md: a `dg snipe` section with the verbs, the flags, the recipe format, the status table, the state file, the fake shop script and the notice helper with its three tools
+- [x] docs/config.md: a row for `plugins.snipe.settings.alert_to`
+- [x] docs/install.md: in the row for `snipe`, say that it needs the extension and that a desktop notice needs `notify-send` on Linux, `osascript` on macOS or `powershell.exe` on WSL and Windows; with none of them a run sends only the phone alert
+- [x] Write docs/runbooks/snipe.md with /dg:runbook: purpose, setup (extension, phone target, desktop notice tool, allow rule, credential), record, test drive, run, each stop reason with its fix, what to do after `unknown`, roll back, and FAQ; update docs/runbooks/INDEX.md
+- [x] Runbook: quote each error message exactly as the code prints it
 - [ ] Run `bun run scripts/skill-tokens.ts`, set `descriptions` in scripts/skill-token-budgets.json to the measured value, and put `Budget-Increase: skill-token-budgets:descriptions <old> -> <measured> because the snipe skill is new` in the build PR body
-- [ ] Set the ADR of slice 1 to `Status: Accepted`, bring its text in line with the code and with each answered Open Decision, then run `dg adr index` and `dg adr lint --changed`
-- [ ] Every skill file and doc uses placeholders such as `<shop>`, `<url>`, `<amount>`, `+<handle>` and `shop.example.test`
+- [x] Set the ADR of slice 1 to `Status: Accepted`, bring its text in line with the code and with each answered Open Decision, then run `dg adr index` and `dg adr lint --changed`
+- [x] Every skill file and doc uses placeholders such as `<shop>`, `<url>`, `<amount>`, `+<handle>` and `shop.example.test`
 
 #### Testing Criteria
 ##### Contracts
-- [ ] Contract: SKILL.md names every `dg snipe` subcommand and every `run` flag that pkg/skills-cli/src/completion/tree.json holds, and no other
-- [ ] Contract: references/run.md holds every status and every reason that the code can print, each in backticks, and no other
-- [ ] Contract: each message that docs/runbooks/snipe.md quotes equals a string in pkg/skills-cli/src/snipe
-- [ ] The frontmatter test passes: the description has 20 to 200 characters, and the `allowed-tools` line is exactly `allowed-tools: Bash(dg snipe:*)`
-- [ ] No skill file holds `Bash(dg:*)` or an allow rule for `dg pw-code`
-- [ ] SKILL.md holds the sentence that the allow rule covers only `dg snipe`
-- [ ] skill-flags.spec.ts passes: each flag of the Usage line is in the Flags table
-- [ ] skill-bootstrap-block.spec.ts and skill-cli-invocation.spec.ts pass
-- [ ] skill-flat-names.spec.ts passes: each `dg <word>` in the skill files resolves
-- [ ] SKILL.md holds the sentence that `--max-total` comes only from an amount that the human gave for this run
-- [ ] SKILL.md holds the sentence that `--allow-repeat` is used only when the human asked for one more order
-- [ ] SKILL.md holds the sentence that no run starts again for an item after `bought` or `unknown`
-- [ ] SKILL.md holds the rule against `--trusted`, `eval`, `fetch` and `dg pw-code` after a stop
-- [ ] SKILL.md holds the rule that only `--stop-at-review` proves a recipe
-- [ ] SKILL.md holds the step that asks the human to compare the printed total with the review page
-- [ ] SKILL.md holds `--ext` on every `dg snipe run` line
-- [ ] references/recipe.md holds the rule against snapshot refs and the `dg credentials set pw/<site>/<name>` line
-- [ ] No skill file holds a `dg pw --ext fill` line with `--value-env` or `--value-stdin`
-- [ ] snipe-skill.spec.ts asserts the three byte ceilings
-- [ ] installed-skill-files, skill-index-docs, no-local-zone, agent-namespacing and skill-size-cap specs pass
-- [ ] `bun run scripts/skill-tokens.ts --gate` passes with the new `descriptions` value
-- [ ] `dg doctor snipe --json` lists the skill files check, the extension checks, the `tool-notice` check and the `allow-rule` check
-- [ ] references/recipe.md holds the rule that the control that places the order is only in `review.buy`
-- [ ] references/recipe.md holds the rule that the first target of `pages[0]` must not match before the release
-- [ ] The ADR holds `Status: Accepted`, and `dg adr lint --changed` passes
-- [ ] A search of the changed files finds no real shop, item, price, person, phone handle, email or home path
+- [x] Contract: SKILL.md names every `dg snipe` subcommand and every `run` flag that pkg/skills-cli/src/completion/tree.json holds, and no other
+- [x] Contract: references/run.md holds every status and every reason that the code can print, each in backticks, and no other
+- [x] Contract: each message that docs/runbooks/snipe.md quotes equals a string in pkg/skills-cli/src/snipe
+- [x] The frontmatter test passes: the description has 20 to 200 characters, and the `allowed-tools` line is exactly `allowed-tools: Bash(dg snipe:*)`
+- [x] No skill file holds `Bash(dg:*)` or an allow rule for `dg pw-code`
+- [x] SKILL.md holds the sentence that the allow rule covers only `dg snipe`
+- [x] skill-flags.spec.ts passes: each flag of the Usage line is in the Flags table
+- [x] skill-bootstrap-block.spec.ts and skill-cli-invocation.spec.ts pass
+- [x] skill-flat-names.spec.ts passes: each `dg <word>` in the skill files resolves
+- [x] SKILL.md holds the sentence that `--max-total` comes only from an amount that the human gave for this run
+- [x] SKILL.md holds the sentence that `--allow-repeat` is used only when the human asked for one more order
+- [x] SKILL.md holds the sentence that no run starts again for an item after `bought` or `unknown`
+- [x] SKILL.md holds the rule against `--trusted`, `eval`, `fetch` and `dg pw-code` after a stop
+- [x] SKILL.md holds the rule that only `--stop-at-review` proves a recipe
+- [x] SKILL.md holds the step that asks the human to compare the printed total with the review page
+- [x] SKILL.md holds `--ext` on every `dg snipe run` line
+- [x] references/recipe.md holds the rule against snapshot refs and the `dg credentials set pw/<site>/<name>` line
+- [x] No skill file holds a `dg pw --ext fill` line with `--value-env` or `--value-stdin`
+- [x] snipe-skill.spec.ts asserts the three byte ceilings
+- [x] installed-skill-files, skill-index-docs, no-local-zone, agent-namespacing and skill-size-cap specs pass
+- [x] `bun run scripts/skill-tokens.ts --gate` passes with the new `descriptions` value
+- [x] `dg doctor snipe --json` lists the skill files check, the extension checks, the `tool-notice` check and the `allow-rule` check
+- [x] references/recipe.md holds the rule that the control that places the order is only in `review.buy`
+- [x] references/recipe.md holds the rule that the first target of `pages[0]` must not match before the release
+- [x] The ADR holds `Status: Accepted`, and `dg adr lint --changed` passes
+- [x] A search of the changed files finds no real shop, item, price, person, phone handle, email or home path
 
 #### Acceptance Criteria
-- [ ] Given the plugin is installed, when the human asks to record a shop, then the skill reads the pages while the human acts, saves a recipe with `dg snipe recipe save` and runs the two test drives
-- [ ] Given a proven recipe, a time and an amount from the human, when the human asks for a run, then the skill starts `dg snipe run` with `--ext`, `--at` and that `--max-total`, and relays the result word for word
-- [ ] Given no amount from the human, when the skill starts a run, then the command has no `--max-total`
-- [ ] Given a run that ended `unknown` or `bought`, when the human says nothing more, then the skill starts no other run for that item
-- [ ] Given a stop on a bot check, when the skill reports, then it names the reason and does not try another tool
-- [ ] The runbook has one section for each stop reason, and each quoted message equals the string in the code
-- [ ] pkg/skills-test passes and the skill token gate passes
+- [x] Given the plugin is installed, when the human asks to record a shop, then the skill reads the pages while the human acts, saves a recipe with `dg snipe recipe save` and runs the two test drives
+- [x] Given a proven recipe, a time and an amount from the human, when the human asks for a run, then the skill starts `dg snipe run` with `--ext`, `--at` and that `--max-total`, and relays the result word for word
+- [x] Given no amount from the human, when the skill starts a run, then the command has no `--max-total`
+- [x] Given a run that ended `unknown` or `bought`, when the human says nothing more, then the skill starts no other run for that item
+- [x] Given a stop on a bot check, when the skill reports, then it names the reason and does not try another tool
+- [x] The runbook has one section for each stop reason, and each quoted message equals the string in the code
+- [x] pkg/skills-test passes and the skill token gate passes
 
 ## Slice Summaries
 
 ## Agent Notes
+- (2026-12-21, slice 7) Facts only. The skill has exactly 3 files (SKILL.md 4802 bytes, references/recipe.md, references/run.md). `--find` and `--ext` are in the Usage and the Flags table because tree.json holds them. `snipe-skill.spec.ts` derives the reason list from run.ts (`new Stop("..")`, `reason: ".."`, `STOP_REASON`, `GRANT_REASON` and the one stop-at-review ternary) and the exit codes from `EXIT` in index.ts; the runbook specs read the `## Refusals` table and `### \`reason\`` headings. The measured `descriptions` is 2548 (old 2491); the Budget-Increase line is still due in the PR body, so that box stays open. A temp `DG_HOME` makes `snipe run --ext` end `no-session` (checked with the fake recipe and no browser): the pid file, sessions, pairing, phone and `alert_to` all live under `DG_HOME`. So `snipe-final-check.md` runs H1 to H3 in the real home and keeps a temp home for non-browser commands only. Human decision of 2026-12-21: a `credential` fill in `pages` is refused (27d0f4b5), so the runbooks tell the human to save name, address and card in each shop account and to rely on `review.ready`. The branch entry is `bun pkg/skills-cli/src/index.ts snipe <verb>` from the repo root; the installed `dg` has no `snipe`. H1 median method: 20 runs of `pw --ext count` timed by `bun -e`, with a second figure for process start.
 - (2026-12-21, codex round 3) `parseRecipe` refuses a `credential` fill in `pages` with `recipe.<path> fills a normal field from the credential store. The extension fills a stored value only into a password field. Save this value in the shop account.`, profile names included; the card check keeps its own message and runs first. The page-step grant logic is gone from run.ts (`grantForPages`, `lastCredentialPage`); only sign-in grants remain, per origin. The standing order check runs inside the run lock; with `--find` the order key is the product page URL read after the link click. In a `--find` timed run the leading opens of `pages[0]` are sent after the link click by the page loop, not before the watch, because the watch target is on the list page.
 - (2026-12-21, slice 6) Facts only. `buy.ts` holds `sendBuyClick(driver, target)` and `resetBuyGuard()`; the flag is per process, so specs that run a buy twice call the reset. The order key is `<shop>|<origin><path>` (`orderKey` in store.ts); `saveOrder` adds or replaces the record of the same run and keeps 200. Order states are `buy-sent`, `bought`, `unknown`, `not-sent`; a post-click update that fails to write is logged and leaves `buy-sent`, which refuses the next run too. Only a buy run with `--max-total` records no proof. The confirmation poll runs `count`, then the challenge check, every 500 ms. The fake shop has `buyDisabled`, `noConfirmation`, `confirmationOnReview`, `challengePath` and `captchaOn: "buy"`; the served fake takes `--no-confirmation` and sends the order to `/processing`. The review checks of the watch step now run before the watched action (6 Codex round 2 fixes in 68178ade). H3 was not run and no human check gated this slice.
 - (2026-12-21, slice 5) Facts only. `clock.ts` holds `sleepUntil(instant, { now, sleep })`: chunks of `min(1000, remaining - 2000)` ms above 2 s, then `min(5, remaining)`. `runRecipe` takes `random?` (default `Math.random`, read only after a reload) and `RunOptions` takes `atText` and `find`. The timed unmask is sent at the end of the last prepare phase, only when a page step has `credential`; a sign-in credential keeps its own grant. A page that has no reload shows a new state only when the shop page updates itself; the fake has `selfUpdating` for that. The first step of `pages[0]` with a target is the watch target and the page loop starts after it; an `open` step before it in `pages[0]` is not sent in a timed run. `--find` uses `getByRole('link', { name: '<name>' })` and clicks `<target>.first()`; a dry run lists it as `steps[]` with `page: "find"` and result `found` or `missing`, and it never fails the dry run. `--find` ends `origin-changed` before the challenge check. New reasons: `origin-changed`, `unmask-not-ended`. The fake shop has `disabledUntil`, `rateLimitAt`, `offSiteAt`, `listOffSite`, `selfUpdating`, `offSiteOn`, a `/new` list page, and the served fake takes `--list` (link at `--release-in`) and shows a disabled button until `--release-in` otherwise. The slice 5 tests were written beside the code, not before it. The five Codex findings of slice 4 are fixed in commit 79a012e3.
