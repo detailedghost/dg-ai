@@ -19,6 +19,9 @@ export const MAX_RELOADS = 25;
 export const WATCH_WINDOW_MS = 120_000;
 
 const POLL_MS = 100;
+const EARLY_RELOADS_MS = [1_500, 3_000, 5_000];
+const EARLY_GAP_MS = 1_000;
+const EARLY_JITTER_MS = 150;
 const CHECKOUT_LEAVE_MS = 3_000;
 const VALUES_ASK_MS = 75_000;
 const PAGE_CHANGE_MS = 5_000;
@@ -848,6 +851,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		return { status: "dry-run-passed", reason: null };
 	};
 
+	/** A recipe with direct reloads sooner at the start of the watch, then at the normal pace. */
+	const reloadAfter = (at: number, started: number, reloads: number): number => {
+		const early = recipe.direct ? EARLY_RELOADS_MS[reloads - 1] : undefined;
+		if (early === undefined) return started + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
+		return Math.max(started + EARLY_GAP_MS, at + early + (2 * random() - 1) * EARLY_JITTER_MS);
+	};
+
 	const watch = async (at: Date): Promise<number> => {
 		const watchedIndex = options.find === undefined ? first.steps.findIndex(hasTarget) : -1;
 		const watched = watchedIndex >= 0 ? (first.steps[watchedIndex] as Exclude<Step, { verb: "open" }>) : undefined;
@@ -870,7 +880,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (recipe.drop.reload && reloads < MAX_RELOADS && started >= nextReload) {
 				await send("reload", []);
 				reloads += 1;
-				if (reloads < MAX_RELOADS) nextReload = started + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
+				if (reloads < MAX_RELOADS) nextReload = reloadAfter(at.getTime(), started, reloads);
 				await guard();
 				nextGuard = deps.now().getTime() + WATCH_GUARD_MS;
 			}

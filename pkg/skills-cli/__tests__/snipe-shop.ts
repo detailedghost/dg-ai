@@ -32,6 +32,7 @@ export type ShopState = {
 	variants: Array<{ id: number; available: boolean }>;
 	productStatus: number;
 	headStatus: number;
+	listLimitAt: number;
 	variantRedirect: string | undefined;
 	productNote: string;
 	variantsAt: number;
@@ -78,6 +79,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		variants: [{ id: 1004522, available: true }],
 		productStatus: 200,
 		headStatus: 200,
+		listLimitAt: 0,
 		variantRedirect: undefined,
 		productNote: "",
 		variantsAt: 0,
@@ -96,6 +98,7 @@ const form = (action: string, fields: string, button: string): string =>
 const PROMPT = '<div id="security-code">Enter the security code</div>';
 
 function listPage(request: ShopRequest, state: ShopState): ShopResponse {
+	if (state.listLimitAt > 0 && request.now >= state.listLimitAt) return { ...page("Too many requests", "<p>Slow down.</p>"), status: 429 };
 	const account = state.signedIn
 		? '<a id="account-menu" href="/account">Account</a>'
 		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';

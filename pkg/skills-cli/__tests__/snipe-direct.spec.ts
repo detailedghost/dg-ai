@@ -185,6 +185,48 @@ describe("the checkout link", () => {
 	});
 });
 
+describe("the first reloads", () => {
+	const reloads = () => fake.requests().filter((entry) => entry.verb === "reload").map((entry) => entry.at - AT);
+
+	test("an item that shows 0.5 s after the time gets the link sooner than at the normal pace", async () => {
+		arm({ releaseAt: START + AT + 500 });
+		await run(timed);
+		const link = (opened()[0]?.at ?? 0) - AT - 500;
+		clock = fakeClock();
+		arm({ releaseAt: START + AT + 500 });
+		saveRecipe(home.paths, recipe((value) => delete value.direct));
+		await run(timed);
+		const find = (fake.requests().find((entry) => entry.verb === "click")?.at ?? 0) - AT - 500;
+		console.log("ms after the release", { linkWithEarlyReloads: link, findClickAtTheNormalPace: find });
+		expect(link).toBeLessThan(2_500);
+		expect(find).toBeGreaterThan(4_000);
+	});
+
+	test("come at about 0, 1.5, 3 and 5 s, then at the normal pace, 25 at most", async () => {
+		arm({ releaseAt: START + AT + 900_000 });
+		await run(timed);
+		const times = reloads();
+		for (const [index, want] of [0, 1_500, 3_000, 5_000].entries()) expect(Math.abs((times[index] as number) - want)).toBeLessThan(500);
+		for (const [index, time] of times.slice(4).entries()) expect(time - (times[index + 3] as number)).toBeGreaterThanOrEqual(4_000);
+		expect(times.length).toBeLessThanOrEqual(25);
+	});
+
+	test("keep the normal pace with no direct key", async () => {
+		arm({ releaseAt: START + AT + 900_000 });
+		saveRecipe(home.paths, recipe((value) => delete value.direct));
+		await run(timed);
+		const times = reloads();
+		for (const [index, time] of times.slice(1).entries()) expect(time - (times[index] as number)).toBeGreaterThanOrEqual(4_900);
+	});
+
+	test("stop at the first page with too many requests", async () => {
+		arm({ listLimitAt: START + AT + 1_000, releaseAt: START + AT + 900_000 });
+		const { result } = await run(timed);
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(reloads()).toHaveLength(2);
+	});
+});
+
 describe("the wait for stock", () => {
 	test("polls the product no faster than the reload pace until a variant is available", async () => {
 		arm({ releaseAt: START + AT, variantsAt: START + AT + 12_000 });
