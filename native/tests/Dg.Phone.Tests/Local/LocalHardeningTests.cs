@@ -122,6 +122,21 @@ public sealed class LocalHardeningTests
         Assert.Empty(pool.Published);
     }
 
+    [Fact]
+    public async Task Publish_OwnRelaySpelledDifferently_IsSentOnceNotTwice()
+    {
+        var pool = new FakePool();
+        var to = TestKeys.New("to");
+        var wrap = TestKeys.Wrap(to, "hi", 1_800_000_000);
+        await using var rig = LocalRig.With(pool, ["wss://relay.example/"]);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await client.PublishAsync(wrap, Dg.Phone.Receive.NpubCodec.FromHex(to.Pub), ["wss://relay.example"], LocalProtocol.Full, Ct);
+
+        Assert.Single(reply!.Results!);
+        Assert.Equal(["wss://relay.example"], pool.Published.Single());
+    }
+
     private sealed class FlakyAcceptor(IpcUnixServer inner) : ILocalAcceptor
     {
         private int _calls;

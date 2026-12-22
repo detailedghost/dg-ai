@@ -106,7 +106,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     PhoneRoot = _o.Paths.PhoneRoot,
                     Db = _o.Db,
                     Pool = _pool,
-                    OwnRelays = () => Volatile.Read(ref _relays),
+                    OwnRelays = () => PhoneStore.ReadRelays(_o.Db),
                     Time = _o.Time,
                     Log = _log,
                 }

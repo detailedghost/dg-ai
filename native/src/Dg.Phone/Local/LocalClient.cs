@@ -24,6 +24,7 @@ internal sealed class LocalClient : IAsyncDisposable
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(LocalProtocol.ConnectLimit);
         LocalConnection? connection = null;
+        var handedOver = false;
         try
         {
             connection = new LocalConnection(await LocalEndpoint.ConnectAsync(phoneRoot, limit.Token).ConfigureAwait(false));
@@ -33,11 +34,17 @@ internal sealed class LocalClient : IAsyncDisposable
                 limit.Token
             ).ConfigureAwait(false);
             if (hello is { Ok: true, Protocol: LocalProtocol.Version })
+            {
+                handedOver = true;
                 return client;
+            }
         }
         catch (Exception e) when (IsUnavailable(e, ct)) { }
-        if (connection is not null)
-            await connection.DisposeAsync().ConfigureAwait(false);
+        finally
+        {
+            if (!handedOver && connection is not null)
+                await connection.DisposeAsync().ConfigureAwait(false);
+        }
         return null;
     }
 
@@ -77,10 +84,12 @@ internal sealed class LocalClient : IAsyncDisposable
                 _call.Release();
             }
             await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), ct).ConfigureAwait(false);
-            return await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame
-                && LocalJson.ReadReply(frame.Payload) is { Ok: true }
-                ? Rows(ct)
-                : null;
+            while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
+            {
+                if (frame.Header.RequestId == id && (frame.Header.Flags & FrameFlags.Response) != 0)
+                    return LocalJson.ReadReply(frame.Payload) is { Ok: true } ? Rows(ct) : null;
+            }
+            return null;
         }
         catch (Exception e) when (IsUnavailable(e, ct))
         {

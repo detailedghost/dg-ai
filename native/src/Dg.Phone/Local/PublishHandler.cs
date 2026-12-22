@@ -55,8 +55,8 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
         }
         foreach (var own in ownRelays())
         {
-            if (own is not null && seen.Add(own))
-                relays.Add(own);
+            if (own is not null && RelayUrl.Normalize(own) is { } normalized && seen.Add(normalized))
+                relays.Add(normalized);
         }
         return relays.Count == 0 ? "bad-relays" : null;
     }
