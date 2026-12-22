@@ -9,9 +9,11 @@ import { ensurePrivateDir } from "@dg/common/node";
 const LOCK_STALE_MS = 30_000;
 const LOCK_WAIT_MS = 50;
 const LOCK_HEARTBEAT_MS = LOCK_STALE_MS / 3;
+const HOLDER_RECHECK_MS = 5_000;
 
 let lockBreaks = 0;
 let ownStart: { value: string | undefined } | undefined;
+let liveHolder: { content: string; readStart: StartTimeReader; at: number } | undefined;
 
 /** Reads when `pid` started, or undefined where this platform cannot tell. */
 export type StartTimeReader = (pid: number) => string | undefined;
@@ -22,7 +24,7 @@ function readStartTime(pid: number): string | undefined {
 			const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
 			return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] || undefined;
 		}
-		if (process.platform === "win32") return undefined;
+		if (process.platform === "win32") return readWindowsStartTime(pid);
 		const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 2_000 });
 		return (ps.status === 0 && ps.stdout.trim()) || undefined;
 	} catch {
@@ -30,7 +32,27 @@ function readStartTime(pid: number): string | undefined {
 	}
 }
 
-/** Default `StartTimeReader`; on Windows it reads nothing, so a live pid keeps its lock there. */
+/** PowerShell command that prints the same UTC ticks native `FileLock.WindowsStartTicks` records. */
+export function windowsStartCommand(pid: number): string | undefined {
+	if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
+	return `[Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().Ticks.ToString([System.Globalization.CultureInfo]::InvariantCulture)`;
+}
+
+/** Parses that PowerShell output. Anything other than invariant ticks is unreadable. */
+export function windowsStartTicks(status: number | null, stdout: string | null | undefined): string | undefined {
+	if (status !== 0 || typeof stdout !== "string") return undefined;
+	const text = stdout.replace(/^\uFEFF/, "").trim();
+	return /^\d+$/.test(text) ? text : undefined;
+}
+
+function readWindowsStartTime(pid: number): string | undefined {
+	const command = windowsStartCommand(pid);
+	if (command === undefined) return undefined;
+	const ps = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", command], { encoding: "utf8", timeout: 2_000 });
+	return windowsStartTicks(ps.status, ps.stdout);
+}
+
+/** Default `StartTimeReader`. Caches this process's own start time; Windows records UTC ticks of `Process.StartTime`. */
 export function processStartTime(pid: number): string | undefined {
 	if (pid !== process.pid) return readStartTime(pid);
 	ownStart ??= { value: readStartTime(pid) };
@@ -48,35 +70,49 @@ function holderAlive(content: string, readStart: StartTimeReader): boolean | und
 		} catch (err) {
 			if ((err as NodeJS.ErrnoException).code === "ESRCH") return false;
 		}
-		const current = typeof start === "string" ? readStart(pid) : undefined;
-		return current === undefined || current === start;
+		if (typeof start !== "string") return true;
+		const known = liveHolder;
+		if (known?.content === content && known.readStart === readStart && Date.now() - known.at < HOLDER_RECHECK_MS) return true;
+		const current = readStart(pid);
+		if (current !== undefined && current !== start) return false;
+		liveHolder = { content, readStart, at: Date.now() };
+		return true;
 	} catch {
 		return undefined;
 	}
 }
 
-function lockStale(path: string, readStart: StartTimeReader): boolean {
+type LockSeen = { content: string; mtimeMs: number };
+
+function seeLock(path: string): LockSeen {
+	return { content: readFileSync(path, "utf8"), mtimeMs: statSync(path).mtimeMs };
+}
+
+/** The lock as read when its holder is gone, or undefined while the lock is live or unreadable. */
+function staleLock(path: string, readStart: StartTimeReader): LockSeen | undefined {
 	try {
-		const alive = holderAlive(readFileSync(path, "utf8"), readStart);
-		if (alive !== undefined) return !alive;
-		return Date.now() - statSync(path).mtimeMs >= LOCK_STALE_MS;
+		const seen = seeLock(path);
+		const alive = holderAlive(seen.content, readStart) ?? Date.now() - seen.mtimeMs < LOCK_STALE_MS;
+		return alive ? undefined : seen;
 	} catch {
-		return false;
+		return undefined;
 	}
 }
 
-function breakStaleLock(path: string, readStart: StartTimeReader): void {
+/** Removes the lock only while it is still `stale`; a lock that was replaced or refreshed goes straight back. */
+function breakStaleLock(path: string, stale: LockSeen): void {
+	const unchanged = (seen: LockSeen) => seen.content === stale.content && seen.mtimeMs === stale.mtimeMs;
 	const aside = `${path}.${process.pid}.${(lockBreaks += 1)}`;
 	try {
+		if (!unchanged(seeLock(path))) return;
 		renameSync(path, aside);
 	} catch {
 		return;
 	}
-	if (!lockStale(aside, readStart)) {
-		try {
-			writeFileSync(path, readFileSync(aside), { flag: "wx", mode: 0o600 });
-		} catch {}
-	}
+	try {
+		const seen = seeLock(aside);
+		if (!unchanged(seen)) writeFileSync(path, seen.content, { flag: "wx", mode: 0o600 });
+	} catch {}
 	rmSync(aside, { force: true });
 }
 
@@ -89,7 +125,8 @@ export function tryFileLock(root: string, name: string, readStart: StartTimeRead
 		writeFileSync(path, token, { flag: "wx", mode: 0o600 });
 	} catch (err) {
 		if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-		if (lockStale(path, readStart)) breakStaleLock(path, readStart);
+		const stale = staleLock(path, readStart);
+		if (stale !== undefined) breakStaleLock(path, stale);
 		return undefined;
 	}
 	return () => {

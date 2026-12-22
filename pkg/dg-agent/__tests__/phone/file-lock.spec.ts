@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { tryFileLock, withFileLock } from "../../src/phone/file-lock";
+import { processStartTime, tryFileLock, windowsStartCommand, windowsStartTicks, withFileLock } from "../../src/phone/file-lock";
 
 const NAME = "test.lock";
 const OLD = (Date.now() - 60_000) / 1000;
@@ -67,6 +67,104 @@ describe("file lock takeover", () => {
 		expect(existsSync(path)).toBe(true);
 	});
 
+	it("reads a stable start time for this process", () => {
+		const first = processStartTime(process.pid);
+		expect(first).toBeString();
+		expect(first?.length).toBeGreaterThan(0);
+		expect(processStartTime(process.pid)).toBe(first);
+	});
+
+	it("records this process start time with its pid and host", () => {
+		const release = tryFileLock(root, NAME);
+		expect(JSON.parse(readFileSync(join(root, NAME), "utf8"))).toMatchObject({
+			pid: process.pid,
+			host: hostname(),
+			start: processStartTime(process.pid),
+		});
+		release?.();
+	});
+
+	it("keeps a lock held by this process at its real start time", () => {
+		const start = processStartTime(process.pid);
+		const body = holder({ start });
+		const path = plantLock(body, 11 * 60);
+		expect(tryFileLock(root, NAME)).toBeUndefined();
+		expect(tryFileLock(root, NAME)).toBeUndefined();
+		expect(readFileSync(path, "utf8")).toBe(body);
+	});
+
+	it("reads the holder start time once for an unchanged lock, then again after the recheck time", () => {
+		const reads: number[] = [];
+		const reader = (pid: number) => {
+			reads.push(pid);
+			return START;
+		};
+		const now = Date.now();
+		const clock = spyOn(Date, "now").mockReturnValue(now);
+		try {
+			plantLock(holder(), 0);
+			tryFileLock(root, NAME, reader);
+			const first = reads.length;
+			tryFileLock(root, NAME, reader);
+			const secondOwnReads = reads.length - first;
+			clock.mockReturnValue(now + 5_000);
+			tryFileLock(root, NAME, reader);
+			expect([first, secondOwnReads, reads.length - first - secondOwnReads]).toEqual([2, 1, 2]);
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
+	it("keeps a live lock that replaced the stale one during the start time read", () => {
+		const live = holder({ start: "live start", id: "live" });
+		const path = plantLock(holder(), 0);
+		let reads = 0;
+		const reader = () => {
+			reads += 1;
+			if (reads === 2) writeFileSync(path, live);
+			return "live start";
+		};
+		expect(tryFileLock(root, NAME, reader)).toBeUndefined();
+		expect(readFileSync(path, "utf8")).toBe(live);
+		expect(reads).toBe(2);
+	});
+
+	it("keeps a lock whose heartbeat came back during the stale check", () => {
+		const path = plantLock(holder({ host: "another-host" }), 60);
+		const now = Date.now();
+		const clock = spyOn(Date, "now").mockImplementation(() => {
+			utimesSync(path, new Date(now), new Date(now));
+			return now;
+		});
+		try {
+			expect(tryFileLock(root, NAME, startedAt(START))).toBeUndefined();
+		} finally {
+			clock.mockRestore();
+		}
+		expect(existsSync(path)).toBe(true);
+	});
+
+	it("does not trust an earlier check for a lock with new content", () => {
+		let start = START;
+		const reader = () => start;
+		plantLock(holder(), 0);
+		tryFileLock(root, NAME, reader);
+		start = "another start";
+		plantLock(holder({ id: "y" }), 0);
+		tryFileLock(root, NAME, reader);
+		const release = tryFileLock(root, NAME, reader);
+		expect(release).toBeFunction();
+		release?.();
+	});
+
+	it("takes over a lock whose pid is this process but whose start time is not", () => {
+		plantLock(holder(), 0);
+		tryFileLock(root, NAME);
+		const release = tryFileLock(root, NAME);
+		expect(release).toBeFunction();
+		release?.();
+	});
+
 	it("records the holder start time with its pid and host", () => {
 		const release = tryFileLock(root, NAME, startedAt(START));
 		expect(JSON.parse(readFileSync(join(root, NAME), "utf8"))).toMatchObject({ pid: process.pid, host: hostname(), start: START });
@@ -99,6 +197,26 @@ describe("file lock takeover", () => {
 		plantLock(JSON.stringify({ pid: deadPid(), host: `${hostname()}-other`, id: "x" }), 0);
 		expect(tryFileLock(root, NAME)).toBeUndefined();
 		expect(tryFileLock(root, NAME)).toBeUndefined();
+	});
+});
+
+describe("windows start time", () => {
+	it("asks powershell for the invariant utc ticks of Process.StartTime", () => {
+		expect(windowsStartCommand(4242)).toBe(
+			"[Diagnostics.Process]::GetProcessById(4242).StartTime.ToUniversalTime().Ticks.ToString([System.Globalization.CultureInfo]::InvariantCulture)",
+		);
+		expect(windowsStartCommand(0)).toBeUndefined();
+		expect(windowsStartCommand(-5)).toBeUndefined();
+		expect(windowsStartCommand(1.5)).toBeUndefined();
+	});
+
+	it("accepts only an invariant tick string", () => {
+		expect(windowsStartTicks(0, "621355968000000000\r\n")).toBe("621355968000000000");
+		expect(windowsStartTicks(0, "\uFEFF621355968000000000")).toBe("621355968000000000");
+		expect(windowsStartTicks(1, "621355968000000000")).toBeUndefined();
+		expect(windowsStartTicks(0, "Mon Nov 5")).toBeUndefined();
+		expect(windowsStartTicks(0, "")).toBeUndefined();
+		expect(windowsStartTicks(null, "1")).toBeUndefined();
 	});
 });
 
