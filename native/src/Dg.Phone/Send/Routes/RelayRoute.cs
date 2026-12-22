@@ -8,7 +8,8 @@ internal sealed class RelayRoute(
     IRelayPool pool,
     PhoneDb db,
     Func<IReadOnlyList<string>> ownRelays,
-    TimeProvider time
+    TimeProvider time,
+    CancellationToken lifetime = default
 ) : IWrapRoute
 {
     public async ValueTask<WrapOutcome?> TrySendAsync(
@@ -42,6 +43,7 @@ internal sealed class RelayRoute(
                 ConfirmMs = confirm,
                 FirstOkGraceMs = RelayPublisher.FirstOkGraceMs,
                 FirstOkFrom = outgoing.Recipient,
+                Lifetime = lifetime,
             }
             : new PublishOptions { ConfirmMs = confirm };
         var report = await RelayPublisher

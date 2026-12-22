@@ -25,11 +25,7 @@ public sealed partial class PhoneDb
                 || relays.ValueKind != JsonValueKind.Array
             )
                 return null;
-            if (
-                entry.TryGetProperty("at", out var at)
-                && at.ValueKind == JsonValueKind.Number
-                && now - at.GetDouble() >= ttlSeconds
-            )
+            if (entry.TryGetProperty("at", out var at) && Coerce(at) is { } stamp && now - stamp >= ttlSeconds)
                 return null;
             List<string> found = [];
             foreach (var relay in relays.EnumerateArray())
@@ -44,6 +40,16 @@ public sealed partial class PhoneDb
             return null;
         }
     }
+
+    private static double? Coerce(JsonElement at) =>
+        at.ValueKind switch
+        {
+            JsonValueKind.Number => at.GetDouble(),
+            JsonValueKind.Null or JsonValueKind.False => 0,
+            JsonValueKind.True => 1,
+            JsonValueKind.String => Receive.JsNumber.Parse(at.GetString()!) is var parsed && !double.IsNaN(parsed) ? parsed : null,
+            _ => null,
+        };
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void WriteInboxRelayCache(string pubkey, IReadOnlyList<string> relays, long now)

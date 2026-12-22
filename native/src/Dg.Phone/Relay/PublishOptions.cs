@@ -11,4 +11,6 @@ public sealed record PublishOptions
     public long? FirstOkGraceMs { get; init; }
 
     public IReadOnlyList<string>? FirstOkFrom { get; init; }
+
+    public CancellationToken Lifetime { get; init; }
 }

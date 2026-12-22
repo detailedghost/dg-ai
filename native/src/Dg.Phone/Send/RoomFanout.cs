@@ -76,7 +76,7 @@ internal static class RoomFanout
                 outcome.Via
             );
         }
-        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        catch (Exception e) when (e is not OutOfMemoryException && !(e is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
             return new MemberReport(member, [], [], [new RelayFailure("", e.Message)], null);
         }

@@ -22,6 +22,10 @@ internal sealed class ScriptedPool(TimeProvider time) : IRelayPool
 
     public ConcurrentLog<(string Relay, string Id)> Published { get; } = [];
 
+    public ConcurrentLog<string> Settled { get; } = [];
+
+    public bool ReturnNoAcks { get; set; }
+
     public Func<string, bool>? Accepts { get; set; }
 
     public string? QueryMode { get; set; }
@@ -69,6 +73,8 @@ internal sealed class ScriptedPool(TimeProvider time) : IRelayPool
         CancellationToken cancellationToken
     )
     {
+        if (ReturnNoAcks)
+            return [];
         var acks = new Task<PublishAck>[relays.Count];
         for (var i = 0; i < acks.Length; i++)
             acks[i] = AckAsync(relays[i], value.Id!, confirm, cancellationToken);
@@ -97,6 +103,7 @@ internal sealed class ScriptedPool(TimeProvider time) : IRelayPool
         }
         else
             Interlocked.Increment(ref _started);
+        Settled.Add(relay);
         if (hang)
             return new PublishAck(false, "publish timed out");
         return plan.Result == "ok" ? new PublishAck(true) : new PublishAck(false, plan.Result);

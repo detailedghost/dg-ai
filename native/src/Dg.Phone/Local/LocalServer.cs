@@ -43,7 +43,7 @@ internal sealed class LocalServer : IAsyncDisposable
         _acceptor = acceptor;
         _o = options;
         _publish = new PublishHandler(
-            WrapRouter.Create(new RelayRoute(options.Pool, options.Db, options.OwnRelays, options.Time)),
+            WrapRouter.Create(new RelayRoute(options.Pool, options.Db, options.OwnRelays, options.Time, _stop.Token)),
             options.OwnRelays,
             options.ConfirmMs
         );

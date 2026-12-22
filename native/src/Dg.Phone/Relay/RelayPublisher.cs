@@ -79,6 +79,9 @@ public static class RelayPublisher
         var closed = false;
         HashSet<string> seen = new(StringComparer.Ordinal);
         var tasks = new Task[relays.Count];
+        var work = CancellationTokenSource.CreateLinkedTokenSource(options.Lifetime);
+        var workToken = work.Token;
+        var callerLink = cancellationToken.Register(static state => ((CancellationTokenSource)state!).Cancel(), work);
         for (var i = 0; i < tasks.Length; i++)
         {
             var index = i;
@@ -96,10 +99,10 @@ public static class RelayPublisher
                             duplicate,
                             value,
                             confirm,
-                            cancellationToken
+                            workToken
                         );
                     }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    catch (OperationCanceledException) when (workToken.IsCancellationRequested)
                     {
                         return;
                     }
@@ -117,9 +120,19 @@ public static class RelayPublisher
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var grace = GraceAsync(firstOk.Task, graceMs, time, stop.Token);
         var all = Task.WhenAll(tasks);
+        _ = all.ContinueWith(
+            static (task, state) =>
+            {
+                _ = task.Exception;
+                ((CancellationTokenSource)state!).Dispose();
+            },
+            work,
+            TaskScheduler.Default
+        );
         await Task.WhenAny(all, grace);
         await stop.CancelAsync();
         cancellationToken.ThrowIfCancellationRequested();
+        await callerLink.DisposeAsync();
         if (all.IsFaulted)
             await all;
         lock (gate)
@@ -183,8 +196,9 @@ public static class RelayPublisher
             : new RelayResult(relay, RelayStatus.Rejected, reason);
     }
 
-    private static string CleanReason(string raw)
+    private static string CleanReason(string? raw)
     {
+        raw ??= "";
         var builder = new StringBuilder(raw.Length);
         var inRun = false;
         foreach (var c in raw)
