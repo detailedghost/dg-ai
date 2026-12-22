@@ -1,3 +1,4 @@
+using Dg.Phone.Receive;
 using Dg.Core.Output;
 using Dg.Phone.Nostr;
 using Dg.Phone.Store;
@@ -81,7 +82,7 @@ public sealed partial class RelayLoop : IAsyncDisposable
             _seen,
             Now(),
             _options.Pipeline.BeginCatchUp(),
-            PubsOf(_keys)
+            Classifier.PubsOf(_keys)
         );
         _fetchesInFlight++;
         return begin;
@@ -258,14 +259,6 @@ public sealed partial class RelayLoop : IAsyncDisposable
 
     private long Now() => _options.Time.GetUtcNow().ToUnixTimeSeconds();
 
-    private static List<string> PubsOf(IReadOnlyList<KeyEntry> keys)
-    {
-        List<string> pubs = new(keys.Count);
-        foreach (var key in keys)
-            pubs.Add(key.Pub);
-        return pubs;
-    }
-
     private void OpenSubscription()
     {
         if (_stopped)
@@ -273,7 +266,7 @@ public sealed partial class RelayLoop : IAsyncDisposable
         var live = new LiveState(_seen);
         _sub = _options.Pool.Subscribe(
             _relays,
-            InboxFilters.Live(PubsOf(_keys), _seen.Cursor, Now()),
+            InboxFilters.Live(Classifier.PubsOf(_keys), _seen.Cursor, Now()),
             wrap => OnLive(live, wrap)
         );
     }

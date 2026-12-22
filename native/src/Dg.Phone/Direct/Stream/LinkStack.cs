@@ -1,3 +1,4 @@
+using Dg.Phone.Receive;
 using System.Buffers;
 using System.Net.Security;
 using System.Net.WebSockets;
@@ -271,7 +272,7 @@ internal sealed class LinkStack : IAsyncDisposable
         {
             var now = _options.Time.GetUtcNow().ToUnixTimeSeconds();
             var keys = _options.Keys();
-            return InboxFilters.CatchUp(PubsOf(keys), now, now).Matches(value)
+            return InboxFilters.CatchUp(Classifier.PubsOf(keys), now, now).Matches(value)
                 ? _options.Seen.Admit(
                     value.Id!,
                     () => _options.Pipeline.AdmitLive(value, keys, now)
@@ -292,14 +293,6 @@ internal sealed class LinkStack : IAsyncDisposable
             _windowEvents = 0;
         }
         return ++_windowEvents <= EventsPerWindow;
-    }
-
-    private static List<string> PubsOf(IReadOnlyList<KeyEntry> keys)
-    {
-        List<string> pubs = new(keys.Count);
-        foreach (var key in keys)
-            pubs.Add(key.Pub);
-        return pubs;
     }
 
     private readonly record struct Outbound(byte[] Frame, Task? Waiter);
