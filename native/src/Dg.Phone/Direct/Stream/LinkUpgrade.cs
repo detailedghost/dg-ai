@@ -1,4 +1,6 @@
 using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
 using Dg.Core.Transport.WebSockets;
 using Dg.Phone.Relay;
 
@@ -8,14 +10,17 @@ internal static class LinkUpgrade
 {
     private const int NonceBytes = 16;
     private const string Host = "dg";
-    private const string Path = "/";
     private const string Refused = "direct link upgrade refused";
 
-    public static Task<WebSocket> ConnectAsync(Stream stream, CancellationToken cancellationToken) =>
+    public static Task<WebSocket> ConnectAsync(
+        Stream stream,
+        string path,
+        CancellationToken cancellationToken
+    ) =>
         WebSocketHandshake.ConnectAsync(
             stream,
             Host,
-            Path,
+            path,
             RelayTimings.KeepAlive,
             RelayTimings.PingWithin,
             cancellationToken
@@ -23,6 +28,7 @@ internal static class LinkUpgrade
 
     public static async Task<WebSocket> AcceptAsync(
         Stream stream,
+        string path,
         CancellationToken cancellationToken
     )
     {
@@ -32,7 +38,7 @@ internal static class LinkUpgrade
         return await WebSocketHandshake
             .AcceptAsync(
                 stream,
-                KeyOf(head),
+                KeyOf(head, path),
                 RelayTimings.KeepAlive,
                 RelayTimings.PingWithin,
                 cancellationToken
@@ -40,10 +46,14 @@ internal static class LinkUpgrade
             .ConfigureAwait(false);
     }
 
-    private static string KeyOf(string head)
+    private static string KeyOf(string head, string path)
     {
         var lines = head.Split("\r\n");
-        if (lines[0] != $"GET {Path} HTTP/1.1")
+        var isBound = CryptographicOperations.FixedTimeEquals(
+            Encoding.Latin1.GetBytes(lines[0]),
+            Encoding.Latin1.GetBytes($"GET {path} HTTP/1.1")
+        );
+        if (!isBound)
             throw new WebSocketException(Refused);
         Dictionary<string, string> headers = new(StringComparer.OrdinalIgnoreCase);
         foreach (var line in lines.AsSpan(1))

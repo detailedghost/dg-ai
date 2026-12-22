@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Dg.Phone.Direct.Link;
 using Dg.Phone.Listener;
 
@@ -47,6 +48,47 @@ public sealed class LanNetworkTests
                 TestContext.Current.CancellationToken
             )
         );
+    }
+
+    [Theory]
+    [InlineData("10.0.0.5", "10.0.0.5", true)]
+    [InlineData("10.0.0.5", "::ffff:10.0.0.5", true)]
+    [InlineData("fd12::1", "fd12::1%3", true)]
+    [InlineData("10.0.0.5", "10.0.0.6", false)]
+    [InlineData("10.0.0.5", "fd12::1", false)]
+    public void IsSame_EachForm_ComparesTheAddressOnly(string left, string right, bool expected) =>
+        Assert.Equal(expected, LanAddresses.IsSame(IPAddress.Parse(left), IPAddress.Parse(right)));
+
+    [Fact]
+    public void IsOwn_EachOfferedAddress_IsTrue() =>
+        Assert.All(LanAddresses.OfThisMachine(), static address => Assert.True(LanAddresses.IsOwn(address)));
+
+    [Fact]
+    public async Task AcceptAsync_FirstSocketIsReset_GivesTheNextSocket()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var port = SocketPort.Bind(IPAddress.Loopback, IPAddress.Loopback);
+        using (var reset = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
+        {
+            await reset.ConnectAsync(port.Endpoint, token);
+            reset.LingerState = new LingerOption(true, 0);
+        }
+        await using var good = await SocketPort.DialAsync(port.Endpoint, token);
+        await good.WriteAsync("x"u8.ToArray(), token);
+
+        for (var i = 0; i < 2; i++)
+        {
+            var (stream, remote) = await port.AcceptAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(10), token);
+            await using var accepted = stream;
+            Assert.True(IPAddress.IsLoopback(remote));
+            try
+            {
+                if (await accepted.ReadAsync(new byte[1], token) == 1)
+                    return;
+            }
+            catch (IOException) { }
+        }
+        Assert.Fail("the good socket was not accepted");
     }
 
     [Fact]

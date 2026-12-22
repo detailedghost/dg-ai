@@ -117,7 +117,7 @@ public sealed partial class RelayLoop : IAsyncDisposable
                 var opened = Open(events, _seen.Ids, skipped);
                 List<string> remembered =
                 [
-                    .. begin.Session.Apply(opened, _keys, begin.StartedAt),
+                    .. begin.Session.Apply(opened, _keys, begin.StartedAt).Remembered,
                     .. skipped,
                 ];
                 var caught = begin.Start.Remember(begin.StartedAt, remembered);

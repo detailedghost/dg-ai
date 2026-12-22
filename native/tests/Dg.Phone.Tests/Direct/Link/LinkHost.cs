@@ -19,9 +19,10 @@ internal sealed class LinkHost : IAsyncDisposable
     private Task _run = Task.CompletedTask;
     private DirectLinks? _links;
 
-    public LinkHost(SwitchPool pool, Person? me = null)
+    public LinkHost(SwitchPool pool, Person? me = null, string address = "10.77.0.1")
     {
         _pool = pool;
+        Network = new LoopbackNetwork(address);
         _rig = new ListenerRig(hook: false, vaultKeys: false, me: me, seedPeer: false);
     }
 
@@ -29,7 +30,7 @@ internal sealed class LinkHost : IAsyncDisposable
 
     public Person Me => _rig.Me;
 
-    public LoopbackNetwork Network { get; } = new("10.77.0.1");
+    public LoopbackNetwork Network { get; }
 
     public DirectLinks Links =>
         Volatile.Read(ref _links) ?? throw new InvalidOperationException("not started");

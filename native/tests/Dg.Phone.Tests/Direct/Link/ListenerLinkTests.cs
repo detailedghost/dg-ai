@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using Dg.Phone.Direct;
@@ -24,7 +25,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     public ListenerLinkTests()
     {
         _a = new LinkHost(_pool);
-        _b = new LinkHost(_pool);
+        _b = new LinkHost(_pool, address: "10.77.0.2");
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -68,7 +69,12 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     private static DirectBody Body(DirectOp op, string sid, string fp) =>
-        new(op, sid, ListenerRig.Start + 300, fp, null, []);
+        new(op, sid, ListenerRig.Start + 300, fp, null, [Source]);
+
+    private const string RawAddress = "10.77.0.9";
+
+    private static DirectCandidate Source { get; } =
+        new(DirectTransport.Tcp, DirectKind.Guess, new IPEndPoint(IPAddress.Parse(RawAddress), 9999));
 
     private LinkCertificate Certificate()
     {
@@ -80,9 +86,16 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     private static string NewSid() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
     /// <summary>Starts A with a contact that has no listener, and answers the offer of A.</summary>
-    private async Task<(Person Peer, DirectBody Offer, LinkCertificate Certificate)> AnsweredAsync()
+    private Task<(Person Peer, DirectBody Offer, LinkCertificate Certificate)> AnsweredAsync(
+        bool isLower = true,
+        params DirectCandidate[] candidates
+    ) => AnsweredAsync(Low(isLower, _a.Me), candidates);
+
+    private async Task<(Person Peer, DirectBody Offer, LinkCertificate Certificate)> AnsweredAsync(
+        Person peer,
+        params DirectCandidate[] candidates
+    )
     {
-        var peer = Low(wantLower: true, _a.Me);
         _a.Befriend(peer, "raw");
         _a.OptIn(peer);
         await _a.StartAsync();
@@ -92,23 +105,34 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             _pool,
             peer,
             _a.Me,
-            Body(DirectOp.Answer, offer.Sid, certificate.Fingerprint),
+            Body(DirectOp.Answer, offer.Sid, certificate.Fingerprint) with
+            {
+                Candidates = [Source, .. candidates],
+            },
             ListenerRig.Start
         );
         await _a.UntilStateAsync(peer, "connecting");
         return (peer, offer, certificate);
     }
 
-    private static async Task<Stream> DialAsync(DirectBody offer) =>
-        await SocketPort.DialAsync(LoopbackNetwork.Local(offer.Candidates[0].Endpoint), Token);
+    private static async Task<Stream> DialAsync(DirectBody offer, string from = RawAddress) =>
+        await LoopbackDial.DialAsync(IPAddress.Parse(from), offer.Candidates[0].Endpoint.Port, Token);
 
-    private static Task<LinkStack> OpenAsync(Stream stream, string fp, LinkCertificate certificate) =>
+    private static Task<LinkStack> OpenAsync(
+        Stream stream,
+        DirectBody offer,
+        LinkCertificate certificate,
+        Person peer,
+        Person listener,
+        LinkRole role = LinkRole.Client
+    ) =>
         LinkStack.OpenAsync(
             stream,
-            LinkRole.Client,
-            fp,
+            role,
+            offer.Fp,
             new LinkOptions
             {
+                Identity = new LinkIdentity(peer.Pub, listener.Pub, offer.Sid),
                 Certificate = certificate,
                 Pipeline = new RecordingPipeline(),
                 Keys = static () => [],
@@ -236,7 +260,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             new PublishAck(false, LinkStack.Closed),
             await _a.Links.SendAsync(_b.Me.Npub, LinkRig.Wrap(_b.Me.Key(), "x"), Confirm, Token)
         );
-        await using var again = new LinkHost(_pool, _b.Me);
+        await using var again = new LinkHost(_pool, _b.Me, "10.77.0.2");
         again.Befriend(_a.Me, "alice");
         again.OptIn(_a.Me);
 
@@ -251,7 +275,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     {
         var (peer, offer, certificate) = await AnsweredAsync();
         var wrap = Wraps.Chat(peer, _a.Me.Pub, "once", ListenerRig.Start);
-        var first = await OpenAsync(await DialAsync(offer), offer.Fp, certificate);
+        var first = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
         await _a.UntilStateAsync(peer, "live");
         Assert.True((await first.SendAsync(wrap, Confirm, Token)).Accepted);
         await first.DisposeAsync();
@@ -265,7 +289,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         );
         var next = LinkWire.Bodies(_pool, _a.Me, peer)[^1];
         LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Answer, next.Sid, certificate.Fingerprint), ListenerRig.Start);
-        await using var second = await OpenAsync(await DialAsync(next), next.Fp, certificate);
+        await using var second = await OpenAsync(await DialAsync(next), next, certificate, peer, _a.Me);
 
         Assert.True((await second.SendAsync(wrap, Confirm, Token)).Accepted);
         Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
@@ -279,7 +303,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         _pool.Push(wrap);
         await LinkHost.UntilAsync(() => _a.Rig.Db.GetMessage(wrap.Id!) is not null, "the row");
         DeleteRow(wrap.Id!);
-        await using var link = await OpenAsync(await DialAsync(offer), offer.Fp, certificate);
+        await using var link = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
 
         Assert.True((await link.SendAsync(wrap, Confirm, Token)).Accepted);
         Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
@@ -290,7 +314,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     {
         var (peer, offer, certificate) = await AnsweredAsync();
         var wrap = Wraps.Chat(peer, _a.Me.Pub, "once", ListenerRig.Start);
-        await using var link = await OpenAsync(await DialAsync(offer), offer.Fp, certificate);
+        await using var link = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
         Assert.True((await link.SendAsync(wrap, Confirm, Token)).Accepted);
         DeleteRow(wrap.Id!);
 
@@ -303,6 +327,181 @@ public sealed class ListenerLinkTests : IAsyncLifetime
 
     private void DeleteRow(string id) =>
         PhoneDbHarness.Seed(_a.Rig.Db, "DELETE FROM messages WHERE id = $id", ("$id", id));
+
+    [Fact]
+    public async Task Run_WrapFromRelayCatchUpThenOnTheLink_IsNotAdmittedAgain()
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        var wrap = Wraps.Chat(peer, _a.Me.Pub, "early", ListenerRig.Start - 60);
+        _pool.Push(wrap);
+        var (_, offer, certificate) = await AnsweredAsync(peer);
+        Assert.NotNull(_a.Rig.Db.GetMessage(wrap.Id!));
+        DeleteRow(wrap.Id!);
+        await using var link = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
+
+        Assert.True((await link.SendAsync(wrap, Confirm, Token)).Accepted);
+        Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
+    }
+
+    [Fact]
+    public async Task Run_ContactForwardsTheOfferOfOneMachineToAnother_NeitherIsLive()
+    {
+        Person[] people = [Person.New(), Person.New(), Person.New()];
+        Array.Sort(people, static (left, right) => string.CompareOrdinal(left.Pub, right.Pub));
+        var relay = people[1];
+        await using var low = new LinkHost(_pool, people[0], "10.77.0.3");
+        await using var high = new LinkHost(_pool, people[2], "10.77.0.4");
+        foreach (var host in (LinkHost[])[low, high])
+        {
+            host.Befriend(relay, "relay");
+            host.OptIn(relay);
+            await host.StartAsync();
+        }
+        var offer = await LinkWire.OfferAsync(_pool, low.Me, relay);
+
+        LinkWire.Send(_pool, relay, high.Me, offer, ListenerRig.Start);
+        DirectBody? answer = null;
+        await LinkHost.UntilAsync(
+            () => (answer = LinkWire.Bodies(_pool, high.Me, relay).Find(static b => b.Op == DirectOp.Answer)) is not null,
+            "the answer"
+        );
+        LinkWire.Send(_pool, relay, low.Me, answer!, ListenerRig.Start);
+        await LinkHost.UntilAsync(() => low.Network.Dials > 0, "a dial");
+        await Task.Delay(500, Token);
+
+        Assert.Empty(low.Changes);
+        Assert.Empty(high.Changes);
+        Assert.False(low.Links.IsLive(relay.Npub));
+        Assert.False(high.Links.IsLive(relay.Npub));
+    }
+
+    [Fact]
+    public async Task Run_SilentSocketsFromUnknownAddresses_DoNotBlockThePeer()
+    {
+        var (peer, offer, certificate) = await AnsweredAsync(isLower: false);
+        List<Stream> silent = [];
+        for (var i = 0; i < 3; i++)
+            silent.Add(await DialAsync(offer, from: "10.77.0.66"));
+        await Task.Delay(100, Token);
+
+        await using var link = await OpenAsync(
+                await DialAsync(offer),
+                offer,
+                certificate,
+                peer,
+                _a.Me,
+                LinkRole.Server
+            )
+            .WaitAsync(TimeSpan.FromSeconds(4), Token);
+
+        await _a.UntilStateAsync(peer, "live");
+        foreach (var stream in silent)
+            await stream.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("10.78.0.9")]
+    [InlineData("fd12::9")]
+    [InlineData("::ffff:10.78.0.9")]
+    public async Task Run_PeerWithSeveralInterfaces_IsAcceptedFromEachAddress(string source)
+    {
+        var (peer, offer, certificate) = await AnsweredAsync(
+            isLower: true,
+            new DirectCandidate(DirectTransport.Tcp, DirectKind.Guess, new IPEndPoint(IPAddress.Parse("10.78.0.9"), 9999)),
+            new DirectCandidate(DirectTransport.Tcp, DirectKind.Guess, new IPEndPoint(IPAddress.Parse("fd12::9"), 9999))
+        );
+
+        await using var link = await OpenAsync(await DialAsync(offer, source), offer, certificate, peer, _a.Me);
+
+        await _a.UntilStateAsync(peer, "live");
+    }
+
+    [Fact]
+    public async Task Run_OneAcceptFails_ThePortStillAccepts()
+    {
+        _a.Network.FailNextAccept();
+        var (peer, offer, certificate) = await AnsweredAsync();
+
+        var open = OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
+        for (var i = 0; i < 40 && !open.IsCompleted; i++)
+        {
+            _a.Rig.Time.Advance(TimeSpan.FromMilliseconds(100));
+            await Task.Delay(25, Token);
+        }
+
+        await using var link = await open.WaitAsync(TimeSpan.FromSeconds(1), Token);
+        await _a.UntilStateAsync(peer, "live");
+    }
+
+    [Fact]
+    public async Task Run_PeerNamesOwnAndLowPortTargets_DialsOnlyTheRealTargetAFewTimes()
+    {
+        static DirectCandidate Lan(string address, int port) =>
+            new(DirectTransport.Tcp, DirectKind.Lan, new IPEndPoint(IPAddress.Parse(address), port));
+        _a.Network.RefusesDials = true;
+        await AnsweredAsync(
+            isLower: true,
+            Lan("10.77.0.1", 9000),
+            Lan(RawAddress, 22),
+            Lan(RawAddress, 1023),
+            Lan(RawAddress, 9000),
+            Lan(RawAddress, 9000)
+        );
+
+        for (var i = 0; i < 20; i++)
+        {
+            _a.Rig.Time.Advance(LinkAttempt.DialGap);
+            await Task.Delay(10, Token);
+        }
+
+        Assert.Equal(
+            [.. Enumerable.Repeat(new IPEndPoint(IPAddress.Parse(RawAddress), 9000), LinkAttempt.DialsPerTarget)],
+            _a.Network.DialLog
+        );
+    }
+
+    [Fact]
+    public async Task Run_ContactOffersForManyMinutes_AnswersThirtyInOneHour()
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        _a.Befriend(peer, "raw");
+        _a.OptIn(peer);
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, _a.Me, peer);
+        for (var minute = 0; minute < 5; minute++)
+        {
+            var now = ListenerRig.Start + minute * 60;
+            for (var i = 0; i < 10; i++)
+                LinkWire.Send(
+                    _pool,
+                    peer,
+                    _a.Me,
+                    Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint) with { Exp = now + 400 + i },
+                    now
+                );
+            await Task.Delay(150, Token);
+            _a.Rig.Time.Advance(TimeSpan.FromMinutes(1));
+            await Task.Delay(50, Token);
+        }
+
+        Assert.Equal(RateWindow.HourCap, LinkWire.Bodies(_pool, _a.Me, peer).Count(static b => b.Op == DirectOp.Answer));
+    }
+
+    [Fact]
+    public async Task Run_RemovedContactRingsAgain_StaysOptedOut()
+    {
+        await _a.StartAsync();
+        _a.OptIn(_b.Me);
+        PhoneStore.RemoveContact(_a.Rig.Db, "bob");
+        _a.Tick();
+
+        _a.Befriend(_b.Me, "bob");
+        _a.Tick();
+        await Task.Delay(200, Token);
+
+        Assert.Equal(0, _a.Network.Listens);
+        Assert.Empty(LinkWire.Bodies(_pool, _a.Me, _b.Me));
+    }
 
     [Fact]
     public async Task Run_NinthSocketBeforeTls_IsRefused()
@@ -347,10 +546,10 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     {
         var (peer, offer, certificate) = await AnsweredAsync();
         var spare = await DialAsync(offer);
-        await using var first = await OpenAsync(await DialAsync(offer), offer.Fp, certificate);
+        await using var first = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
         await _a.UntilStateAsync(peer, "live");
 
-        await Assert.ThrowsAnyAsync<Exception>(() => OpenAsync(spare, offer.Fp, certificate));
+        await Assert.ThrowsAnyAsync<Exception>(() => OpenAsync(spare, offer, certificate, peer, _a.Me));
         await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
         await Assert.ThrowsAnyAsync<SocketException>(() => DialAsync(offer));
         var again = Body(DirectOp.Offer, NewSid(), certificate.Fingerprint) with { Exp = ListenerRig.Start + 900 };
@@ -369,7 +568,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
 
         await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
-            await using var link = await OpenAsync(await DialAsync(offer), offer.Fp, thief);
+            await using var link = await OpenAsync(await DialAsync(offer), offer, thief, peer, _a.Me);
             await link.Completion.WaitAsync(TimeSpan.FromSeconds(10), Token);
             throw new IOException("the listener ended the socket");
         });
@@ -518,10 +717,10 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         int Answers() =>
             LinkWire.Bodies(_pool, _a.Me, peer).Count(static b => b.Op == DirectOp.Answer);
 
-        await LinkHost.UntilAsync(() => Answers() == RateWindow.Cap, "ten answers");
+        await LinkHost.UntilAsync(() => Answers() == RateWindow.MinuteCap, "ten answers");
         await Task.Delay(100, Token);
 
-        Assert.Equal(RateWindow.Cap, Answers());
+        Assert.Equal(RateWindow.MinuteCap, Answers());
         Assert.Equal(1, _a.Network.Open);
     }
 
@@ -547,8 +746,8 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     [Fact]
     public void TryTake_EleventhInOneMinute_IsRefusedUntilTheWindowMoves()
     {
-        var window = new RateWindow();
-        for (var i = 0; i < RateWindow.Cap; i++)
+        var window = RateWindow.OfOneMinute();
+        for (var i = 0; i < RateWindow.MinuteCap; i++)
             Assert.True(window.TryTake(100));
 
         Assert.False(window.TryTake(159));

@@ -23,6 +23,10 @@ internal sealed class LinkAttempt : IAsyncDisposable
     public static readonly TimeSpan DialLimit = TimeSpan.FromMilliseconds(1500);
     public static readonly TimeSpan DialGap = TimeSpan.FromMilliseconds(500);
 
+    public static readonly TimeSpan AcceptRetry = TimeSpan.FromMilliseconds(100);
+    public const int DialsPerTarget = 3;
+    public const int MinPort = 1024;
+
     private readonly LinkAttemptOptions _o;
     private readonly List<ILinkPort> _ports = [];
     private readonly CancellationTokenSource _stop = new();
@@ -145,19 +149,47 @@ internal sealed class LinkAttempt : IAsyncDisposable
         return Stack;
     }
 
+    /// <summary>A contact picks these addresses, so own addresses and system ports are left out.</summary>
+    private List<IPEndPoint> TargetsOf(PeerTerms peer)
+    {
+        List<IPEndPoint> targets = [];
+        foreach (var candidate in peer.Candidates)
+        {
+            var endpoint = candidate.Endpoint;
+            if (
+                candidate.Kind == DirectKind.Lan
+                && endpoint.Port >= MinPort
+                && LanAddresses.IsLan(endpoint.Address)
+                && !targets.Contains(endpoint)
+                && !_o.Network.IsOwn(endpoint.Address)
+            )
+                targets.Add(endpoint);
+        }
+        return targets;
+    }
+
+    private static bool IsNamed(PeerTerms peer, IPAddress remote)
+    {
+        foreach (var candidate in peer.Candidates)
+        {
+            if (LanAddresses.IsSame(candidate.Endpoint.Address, remote))
+                return true;
+        }
+        return false;
+    }
+
     private async Task DialAsync(PeerTerms peer, CancellationToken cancellationToken)
     {
         try
         {
-            while (true)
+            var targets = TargetsOf(peer);
+            for (var round = 0; round < DialsPerTarget; round++)
             {
-                foreach (var candidate in peer.Candidates)
+                foreach (var target in targets)
                 {
                     if (
-                        candidate.Kind == DirectKind.Lan
-                        && LanAddresses.IsLan(candidate.Endpoint.Address)
-                        && await TryDialAsync(candidate, cancellationToken).ConfigureAwait(false)
-                            is { } stream
+                        await TryDialAsync(target, cancellationToken).ConfigureAwait(false)
+                        is { } stream
                     )
                         await HandshakeAsync(stream, peer, cancellationToken).ConfigureAwait(false);
                     cancellationToken.ThrowIfCancellationRequested();
@@ -165,11 +197,11 @@ internal sealed class LinkAttempt : IAsyncDisposable
                 await Task.Delay(DialGap, Time, cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is OperationCanceledException or NetworkInformationException) { }
     }
 
     private async Task<Stream?> TryDialAsync(
-        DirectCandidate candidate,
+        IPEndPoint target,
         CancellationToken cancellationToken
     )
     {
@@ -181,7 +213,7 @@ internal sealed class LinkAttempt : IAsyncDisposable
         try
         {
             return await _o
-                .Network.ConnectAsync(candidate.Endpoint, linked.Token)
+                .Network.ConnectAsync(target, linked.Token)
                 .ConfigureAwait(false);
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException)
@@ -201,17 +233,37 @@ internal sealed class LinkAttempt : IAsyncDisposable
         {
             while (true)
             {
-                var stream = await port.AcceptAsync(cancellationToken).ConfigureAwait(false);
+                if (await TryAcceptAsync(port, cancellationToken).ConfigureAwait(false) is not { } accepted)
+                {
+                    await Task.Delay(AcceptRetry, Time, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+                var (stream, remote) = accepted;
                 running.RemoveAll(static task => task.IsCompleted);
-                if (_o.Gate.TryEnter())
+                if (IsNamed(peer, remote) && _o.Gate.TryEnter())
                     running.Add(AcceptedAsync(stream, peer, cancellationToken));
                 else
                     await stream.DisposeAsync().ConfigureAwait(false);
             }
         }
         catch (Exception e)
-            when (e is OperationCanceledException or SocketException or ObjectDisposedException) { }
+            when (e is OperationCanceledException or ObjectDisposedException) { }
         await Task.WhenAll(running).ConfigureAwait(false);
+    }
+
+    private static async Task<LinkSocket?> TryAcceptAsync(
+        ILinkPort port,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await port.AcceptAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (SocketException)
+        {
+            return null;
+        }
     }
 
     private async Task AcceptedAsync(

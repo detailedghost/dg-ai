@@ -66,6 +66,12 @@ internal sealed class LinkStack : IAsyncDisposable
             var pin = new byte[FingerprintBytes];
             if (!Hex.TryDecode(peerFp, pin))
                 throw new ArgumentException("not a SHA-256 fingerprint", nameof(peerFp));
+            var path = LinkBinding.PathFor(
+                role,
+                options.Identity,
+                options.Certificate.Fingerprint,
+                peerFp
+            );
             using var limit = new CancellationTokenSource(OpenLimit, options.Time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(
                 cancellationToken,
@@ -84,8 +90,8 @@ internal sealed class LinkStack : IAsyncDisposable
                     .ConfigureAwait(false);
                 var socket =
                     role == LinkRole.Client
-                        ? await LinkUpgrade.ConnectAsync(tls, linked.Token).ConfigureAwait(false)
-                        : await LinkUpgrade.AcceptAsync(tls, linked.Token).ConfigureAwait(false);
+                        ? await LinkUpgrade.ConnectAsync(tls, path, linked.Token).ConfigureAwait(false)
+                        : await LinkUpgrade.AcceptAsync(tls, path, linked.Token).ConfigureAwait(false);
                 return new LinkStack(socket, options);
             }
             catch (OperationCanceledException e)

@@ -15,7 +15,7 @@ internal sealed class RelaySeenPipeline(IInboxPipeline inner, DirectLinks links)
 
     private sealed class Session(ICatchUpSession inner, DirectLinks links) : ICatchUpSession
     {
-        public IReadOnlyList<string> Apply(
+        public CaughtUp Apply(
             IReadOnlyList<OpenedWrap> batch,
             IReadOnlyList<KeyEntry> keys,
             long startedAt
@@ -32,7 +32,9 @@ internal sealed class RelaySeenPipeline(IInboxPipeline inner, DirectLinks links)
                 else
                     rest.Add(item);
             }
-            return [.. handled, .. inner.Apply(rest, keys, startedAt)];
+            var caught = inner.Apply(rest, keys, startedAt);
+            seen.AddStored(caught.Stored);
+            return caught with { Remembered = [.. handled, .. caught.Remembered] };
         }
     }
 }

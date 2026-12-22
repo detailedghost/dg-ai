@@ -9,6 +9,8 @@ internal sealed class LanNetwork : ILinkNetwork
 
     public IReadOnlyList<IPAddress> Addresses() => LanAddresses.OfThisMachine();
 
+    public bool IsOwn(IPAddress address) => LanAddresses.IsOwn(address);
+
     public ILinkPort Listen(IPAddress address)
     {
         Demand(address);
@@ -76,10 +78,34 @@ internal sealed class SocketPort : ILinkPort
         }
     }
 
-    public async ValueTask<Stream> AcceptAsync(CancellationToken cancellationToken) =>
-        Wrap(await _socket.AcceptAsync(cancellationToken).ConfigureAwait(false));
+    public async ValueTask<LinkSocket> AcceptAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var socket = await _socket.AcceptAsync(cancellationToken).ConfigureAwait(false);
+            if (TryWrap(socket) is { } accepted)
+                return accepted;
+            socket.Dispose();
+        }
+    }
 
     public void Dispose() => _socket.Dispose();
+
+    /// <summary>Null for a socket that the peer already reset. macOS then refuses each socket call.</summary>
+    private static LinkSocket? TryWrap(Socket socket)
+    {
+        try
+        {
+            return socket.RemoteEndPoint is IPEndPoint remote
+                ? new LinkSocket(Wrap(socket), remote.Address)
+                : null;
+        }
+        catch (Exception e)
+            when (e is SocketException or IOException or ObjectDisposedException)
+        {
+            return null;
+        }
+    }
 
     private static NetworkStream Wrap(Socket socket)
     {

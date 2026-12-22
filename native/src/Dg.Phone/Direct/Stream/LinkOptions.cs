@@ -5,6 +5,7 @@ namespace Dg.Phone.Direct;
 
 internal sealed record LinkOptions
 {
+    public required LinkIdentity Identity { get; init; }
     public required LinkCertificate Certificate { get; init; }
     public required IInboxPipeline Pipeline { get; init; }
     public required Func<IReadOnlyList<KeyEntry>> Keys { get; init; }

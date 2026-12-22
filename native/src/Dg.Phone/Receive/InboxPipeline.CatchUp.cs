@@ -7,7 +7,7 @@ public sealed partial class InboxPipeline
 {
     private sealed class CatchUpSession(InboxPipeline owner, Gate snapshot) : ICatchUpSession
     {
-        public IReadOnlyList<string> Apply(
+        public CaughtUp Apply(
             IReadOnlyList<OpenedWrap> batch,
             IReadOnlyList<KeyEntry> keys,
             long startedAt
@@ -23,7 +23,7 @@ public sealed partial class InboxPipeline
                 foreach (var message in chosen.Messages)
                     remembered.Add(message.Id);
                 remembered.AddRange(chosen.Skipped);
-                return remembered;
+                return new CaughtUp(remembered, owner.StoredWraps(chosen));
             }
         }
     }
@@ -42,6 +42,19 @@ public sealed partial class InboxPipeline
         public List<ControlRumor> Controls { get; } = [];
 
         public List<string> Skipped { get; } = [];
+
+        public Dictionary<string, string> WrapByRumorId { get; } = new(StringComparer.Ordinal);
+    }
+
+    private List<string> StoredWraps(Chosen chosen)
+    {
+        List<string> stored = [];
+        foreach (var message in chosen.Messages)
+        {
+            if (_db.GetMessage(message.Id) is not null)
+                stored.Add(chosen.WrapByRumorId.GetValueOrDefault(message.Id, message.Id));
+        }
+        return stored;
     }
 
     private Chosen Choose(
@@ -133,7 +146,9 @@ public sealed partial class InboxPipeline
                 chosen.Skipped.Add(wrapId);
                 break;
             case ThreadKind.Message:
-                chosen.Messages.Add(view.ToMessage(view.KeyId ?? item.Key.Id));
+                var message = view.ToMessage(view.KeyId ?? item.Key.Id);
+                chosen.Messages.Add(message);
+                chosen.WrapByRumorId[message.Id] = wrapId;
                 chosen.Skipped.Add(wrapId);
                 break;
             default:

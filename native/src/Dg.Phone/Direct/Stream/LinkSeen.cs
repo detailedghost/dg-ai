@@ -29,6 +29,15 @@ internal sealed class LinkSeen
             return _admitted.Contains(id) ? LiveVerdict.Admitted : Record(id, admit());
     }
 
+    public void AddStored(IReadOnlyList<string> ids)
+    {
+        lock (_gate)
+        {
+            foreach (var id in ids)
+                Record(id, LiveVerdict.Admitted);
+        }
+    }
+
     public bool IsAdmitted(string id)
     {
         lock (_gate)

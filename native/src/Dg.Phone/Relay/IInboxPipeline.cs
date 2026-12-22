@@ -12,9 +12,16 @@ public enum LiveVerdict
     Rejected,
 }
 
+/// <param name="Remembered">Each wrap that catch-up must not fetch again.</param>
+/// <param name="Stored">Each wrap that has a message row.</param>
+public readonly record struct CaughtUp(
+    IReadOnlyList<string> Remembered,
+    IReadOnlyList<string> Stored
+);
+
 public interface ICatchUpSession
 {
-    IReadOnlyList<string> Apply(
+    CaughtUp Apply(
         IReadOnlyList<OpenedWrap> batch,
         IReadOnlyList<KeyEntry> keys,
         long startedAt

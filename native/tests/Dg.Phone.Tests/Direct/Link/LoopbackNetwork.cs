@@ -1,8 +1,41 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Dg.Phone.Direct.Link;
 
 namespace Dg.Phone.Tests.Direct.Link;
+
+/// <summary>Dials loopback and records the LAN address that the acceptor must see.</summary>
+internal static class LoopbackDial
+{
+    public const string Unknown = "10.77.0.250";
+
+    private static readonly ConcurrentDictionary<int, IPAddress> Sources = new();
+
+    public static async ValueTask<Stream> DialAsync(
+        IPAddress source,
+        int port,
+        CancellationToken cancellationToken
+    )
+    {
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        try
+        {
+            socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            Sources[((IPEndPoint)socket.LocalEndPoint!).Port] = source;
+            await socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), cancellationToken);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    public static IPAddress SourceOf(int port) =>
+        Sources.TryGetValue(port, out var source) ? source : IPAddress.Parse(Unknown);
+}
 
 /// <summary>Advertises LAN addresses, but binds and dials loopback only.</summary>
 internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
@@ -11,13 +44,31 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
     private readonly List<IPAddress> _addresses = [.. addresses.Select(IPAddress.Parse)];
     private int _open;
     private int _listens;
-    private int _dials;
+    private readonly List<IPEndPoint> _dials = [];
+    private int _badAccepts;
 
     public int Open => Volatile.Read(ref _open);
 
     public int Listens => Volatile.Read(ref _listens);
 
-    public int Dials => Volatile.Read(ref _dials);
+    public int Dials => DialLog.Count;
+
+    public IReadOnlyList<IPEndPoint> DialLog
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _dials];
+        }
+    }
+
+    public void FailNextAccept() => Interlocked.Increment(ref _badAccepts);
+
+    public bool IsOwn(IPAddress address)
+    {
+        lock (_gate)
+            return _addresses.Contains(address);
+    }
 
     public bool RefusesDials { get; set; }
 
@@ -40,13 +91,12 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
 
     public ValueTask<Stream> ConnectAsync(IPEndPoint endpoint, CancellationToken cancellationToken)
     {
-        Interlocked.Increment(ref _dials);
+        lock (_gate)
+            _dials.Add(endpoint);
         if (RefusesDials)
             throw new SocketException((int)SocketError.ConnectionRefused);
-        return SocketPort.DialAsync(Local(endpoint), cancellationToken);
+        return LoopbackDial.DialAsync(Addresses()[0], endpoint.Port, cancellationToken);
     }
-
-    public static IPEndPoint Local(IPEndPoint endpoint) => new(IPAddress.Loopback, endpoint.Port);
 
     private sealed class CountedPort(LoopbackNetwork owner, ILinkPort inner) : ILinkPort
     {
@@ -54,8 +104,15 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
 
         public IPEndPoint Endpoint => inner.Endpoint;
 
-        public ValueTask<Stream> AcceptAsync(CancellationToken cancellationToken) =>
-            inner.AcceptAsync(cancellationToken);
+        public async ValueTask<LinkSocket> AcceptAsync(CancellationToken cancellationToken)
+        {
+            if (Interlocked.Decrement(ref owner._badAccepts) >= 0)
+                throw new SocketException((int)SocketError.InvalidArgument);
+            Interlocked.Increment(ref owner._badAccepts);
+            var (stream, _) = await inner.AcceptAsync(cancellationToken);
+            var port = ((IPEndPoint)((NetworkStream)stream).Socket.RemoteEndPoint!).Port;
+            return new LinkSocket(stream, LoopbackDial.SourceOf(port));
+        }
 
         public void Dispose()
         {

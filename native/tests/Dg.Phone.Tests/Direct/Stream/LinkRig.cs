@@ -18,9 +18,25 @@ internal sealed class LinkSide(TimeProvider time, IInboxPipeline pipeline, param
 
     public LinkCertificate Certificate { get; } = LinkCertificate.Create(time);
 
+    private static readonly LinkIdentity Identity = new(
+        new string('a', 64),
+        new string('a', 64),
+        new string('b', 32)
+    );
+
+    /// <summary>The upgrade path of this side as the TLS client of the server.</summary>
+    public string PathTo(LinkSide server) =>
+        LinkBinding.PathFor(
+            LinkRole.Client,
+            Identity,
+            Certificate.Fingerprint,
+            server.Certificate.Fingerprint
+        );
+
     public LinkOptions Options =>
         new()
         {
+            Identity = Identity,
             Certificate = Certificate,
             Pipeline = pipeline,
             Keys = () => keys,
@@ -76,7 +92,7 @@ internal static class LinkRig
             Token
         );
         var tls = await ConnectTlsAsync(near, peer.Certificate.Certificate);
-        var socket = await WebSocketHandshake.ConnectAsync(tls, "dg", "/", Token);
+        var socket = await WebSocketHandshake.ConnectAsync(tls, "dg", peer.PathTo(server), Token);
         return (await open, socket);
     }
 

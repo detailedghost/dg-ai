@@ -185,7 +185,7 @@ public sealed class LinkStackTests : IDisposable
             near,
             _client.Certificate.Certificate
         );
-        await tls.WriteAsync("GET / HTTP/1.1\r\n"u8.ToArray(), Token);
+        await tls.WriteAsync("GET /half"u8.ToArray(), Token);
 
         _time.Advance(LinkStack.OpenLimit);
 
@@ -210,7 +210,9 @@ public sealed class LinkStackTests : IDisposable
         const string Good =
             "GET / HTTP/1.1\r\nHost: dg\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\nSec-WebSocket-Version: 13\r\n\r\n";
         Assert.Contains(part, Good, StringComparison.Ordinal);
-        var head = Good.Replace(part, replacement, StringComparison.Ordinal);
+        var head = Good
+            .Replace(part, replacement, StringComparison.Ordinal)
+            .Replace(" / ", $" {_client.PathTo(_server)} ", StringComparison.Ordinal);
         var (near, far) = MemoryDuplex.Pair();
         var open = OpenServerAsync(far);
         await using var tls = await LinkRig.ConnectTlsAsync(
@@ -222,6 +224,26 @@ public sealed class LinkStackTests : IDisposable
 
         await Assert.ThrowsAsync<WebSocketException>(() => open);
         Assert.True(far.Disposed);
+    }
+
+    [Fact]
+    public async Task OpenAsync_ClientHasAnotherViewOfTheIdentities_IsRefusedOnBothSides()
+    {
+        var (near, far) = MemoryDuplex.Pair();
+        var server = OpenServerAsync(far);
+        var client = LinkStack.OpenAsync(
+            near,
+            LinkRole.Client,
+            _server.Certificate.Fingerprint,
+            _client.Options with
+            {
+                Identity = new LinkIdentity(new string('a', 64), new string('c', 64), new string('b', 32)),
+            },
+            Token
+        );
+
+        await Assert.ThrowsAsync<WebSocketException>(() => server);
+        await Assert.ThrowsAnyAsync<Exception>(() => client);
     }
 
     [Fact]
@@ -237,7 +259,7 @@ public sealed class LinkStackTests : IDisposable
         using var socket = await Dg.Core.Transport.WebSockets.WebSocketHandshake.ConnectAsync(
             tls,
             "dg",
-            "/",
+            _client.PathTo(_server),
             Token
         );
         await using var server = await open;
@@ -532,6 +554,8 @@ public sealed class LinkStackTests : IDisposable
             Assert.True((await client.SendAsync(wrap, LinkRig.Confirm, Token)).Accepted);
 
         var over = await client.SendAsync(wrap, LinkRig.Confirm, Token);
+        while (_time.Pending().Count > 0)
+            await Task.Delay(1, Token);
         _time.Advance(TimeSpan.FromMinutes(1));
         var later = await client.SendAsync(wrap, LinkRig.Confirm, Token);
 
@@ -662,7 +686,7 @@ public sealed class LinkStackTests : IDisposable
                 await Dg.Core.Transport.WebSockets.WebSocketHandshake.ConnectAsync(
                     tls,
                     "dg",
-                    "/",
+                    "/early",
                     Token
                 );
             await LinkRig.SendAsync(socket, LinkRig.EventFrame(LinkRig.Wrap(Key, "early")));

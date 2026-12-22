@@ -25,6 +25,28 @@ internal static class LanAddresses
     /// <summary>Interfaces with a gateway come first, because an offer holds only 8 candidates.</summary>
     public static IReadOnlyList<IPAddress> OfThisMachine()
     {
+        return Pick(Unicast());
+    }
+
+    public static bool IsOwn(IPAddress address)
+    {
+        foreach (var own in Unicast())
+        {
+            if (IsSame(own, address))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Compares the bytes, so a scope id or an IPv4-mapped form makes no difference.</summary>
+    public static bool IsSame(IPAddress left, IPAddress right) =>
+        Plain(left).GetAddressBytes().AsSpan().SequenceEqual(Plain(right).GetAddressBytes());
+
+    private static IPAddress Plain(IPAddress address) =>
+        address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+
+    private static List<IPAddress> Unicast()
+    {
         List<IPAddress> routed = [];
         List<IPAddress> others = [];
         foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
@@ -39,7 +61,7 @@ internal static class LanAddresses
             foreach (var unicast in properties.UnicastAddresses)
                 target.Add(unicast.Address);
         }
-        return Pick([.. routed, .. others]);
+        return [.. routed, .. others];
     }
 
     internal static IReadOnlyList<IPAddress> Pick(IReadOnlyList<IPAddress> addresses)

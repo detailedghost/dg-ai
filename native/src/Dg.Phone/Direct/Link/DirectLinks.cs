@@ -52,12 +52,14 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private IReadOnlySet<string> _optedIn = new HashSet<string>();
     private long? _epoch;
     private bool _isReadFailing;
+    private bool _hasOptIn;
 
     public DirectLinks(DirectLinksOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         _o = options;
         _wrapper = new GiftWrapper(options.Time);
+        _hasOptIn = HasOptInAtStart(options);
         _loop = Task.Run(RunAsync);
     }
 
@@ -94,6 +96,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             return;
         }
         Volatile.Write(ref _optedIn, optedIn);
+        Volatile.Write(ref _hasOptIn, optedIn.Count > 0);
         Post(() => Apply(optedIn, isAdmissionChanged));
     }
 
@@ -113,7 +116,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     }
 
     /// <summary>The wraps that the links handled, or null with nothing opted in.</summary>
-    public LinkSeen? Seen => Volatile.Read(ref _optedIn).Count > 0 ? _seen : null;
+    public LinkSeen? Seen => Volatile.Read(ref _hasOptIn) ? _seen : null;
 
     public bool IsLive(string npub) => LiveStack(npub) is not null;
 
@@ -152,6 +155,18 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 await attempt.DisposeAsync().ConfigureAwait(false);
         }
         await _work.SettleAsync().ConfigureAwait(false);
+    }
+
+    private static bool HasOptInAtStart(DirectLinksOptions options)
+    {
+        try
+        {
+            return DirectOptIn.Read(options.Db).Count > 0;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return false;
+        }
     }
 
     private bool IsOptedIn(string npub) => Volatile.Read(ref _optedIn).Contains(npub);
@@ -251,6 +266,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             case DirectOp.Offer:
                 if (
                     !entry.Received.TryTake(Now())
+                    || !entry.ReceivedInHour.TryTake(Now())
                     || LinkPeer.Find(_o.Db, _o.Keys(), npub, offer.KeyId) is not { } peer
                 )
                     return;
@@ -342,6 +358,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                     Network = _o.Network,
                     Link = new LinkOptions
                     {
+                        Identity = new LinkIdentity(peer.Key.Pub, peer.Pub, sid),
                         Certificate = certificate,
                         Pipeline = _o.Pipeline(),
                         Keys = _o.Keys,
@@ -447,9 +464,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
         public LinkPeer? Peer { get; set; }
 
-        public RateWindow Sent { get; } = new();
+        public RateWindow Sent { get; } = RateWindow.OfOneMinute();
 
-        public RateWindow Received { get; } = new();
+        public RateWindow Received { get; } = RateWindow.OfOneMinute();
+
+        public RateWindow ReceivedInHour { get; } = RateWindow.OfOneHour();
 
         public long LastExp { get; set; }
     }
