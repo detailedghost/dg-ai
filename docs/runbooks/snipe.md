@@ -143,7 +143,7 @@ The total changed just before the buy click, so dg did not click. The page is op
 
 ### `page-changed`
 
-The review page changed while dg checked it, so dg did not click. The page is open. Check the item, the quantity and the total, then buy by hand or run again.
+The item page or the review page changed to another page while dg worked on it, so dg did not click there. The page is open. Check the item, the quantity and the total, then go on by hand or run again.
 
 ### `not-released`
 

@@ -223,6 +223,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	let itemLanded: string | undefined;
+	let itemPage: string | undefined;
 	/** Waits after an open until the tab shows the new page, since the extension answers open before the page changes. Gives `undefined` when the page never changed. */
 	const settle = async (url: string, before: string | undefined): Promise<string | undefined> => {
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
@@ -252,6 +253,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (!recipe.origins.includes(originOf(landed ?? lastUrl ?? ""))) throw new Stop("off-site");
 		if (landed === undefined) throw new Stop("stuck");
 		itemLanded = landed;
+		itemPage = landed;
 		if (options.find === undefined) useItemKey(landed);
 	};
 
@@ -347,17 +349,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if ((await count(css ? `:is(${target}):is(${buy}, :is(${buy}) *, :has(${buy}))` : buy)).matches > 0) throw new Stop("buy-target");
 	};
 
-	/** True when the tab shows another address within 5 s, which proves that a click with a lost answer did its work. */
-	const leftPage = async (before: string | undefined): Promise<boolean> => {
-		if (before === undefined) return false;
-		const deadline = deps.now().getTime() + PAGE_CHANGE_MS;
-		for (;;) {
-			if (addressOf((await current()).url) !== addressOf(before)) return true;
-			if (deps.now().getTime() >= deadline) return false;
-			await deps.sleep(POLL_MS);
-		}
-	};
-
 	const recheck = (page: string): Promise<void> => (page === "signIn" ? guard() : preAct());
 
 	const stillGuarded = (url: string): boolean => guarded !== undefined && guarded.changes === pageChanges && url === guarded.url;
@@ -368,6 +359,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		for (;;) {
 			if (step.verb === "click") await refuseBuyControl(step.target);
 			const { url } = await current();
+			if (page === first.name && itemPage !== undefined && pageOf(url) !== pageOf(itemPage)) throw new Stop("page-changed");
 			if (stillGuarded(url)) return url;
 			if (deps.now().getTime() >= deadline) return stuck();
 			await recheck(page);
@@ -385,11 +377,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 			const reply = await deps.driver.send(verb, args, undefined, extra);
 			if (reply.class === "ok") break;
-			if (reply.class === "reply-lost" && step.verb === "click") {
-				if (slot) slot.result = "failed";
-				if (!(await leftPage(before))) throw stopFor(reply);
-				break;
-			}
 			if (until !== undefined && WAITS.has(reply.class)) return false;
 			if (slot) slot.result = "failed";
 			if (!WAITS.has(reply.class)) throw stopFor(reply);
@@ -397,7 +384,11 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await deps.sleep(POLL_MS);
 			await recheck(page);
 		}
-		if (step.verb === "open" && (await settle(step.url, before)) === undefined) return stuck();
+		if (step.verb === "open") {
+			const landed = await settle(step.url, before);
+			if (landed === undefined) return stuck();
+			if (page === first.name) itemPage = landed;
+		}
 		if (slot) slot.result = "done";
 		if (lastCredential && granted.size > 0) await endUnmask();
 		if (ACTS_ON_PAGE.has(step.verb)) await guard();
@@ -452,7 +443,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			return false;
 		}
 		const reply = await deps.driver.send("click", [`${link}.first()`]);
-		if (reply.class === "ok" || reply.class === "reply-lost") {
+		if (reply.class === "ok") {
 			const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 			const listed = addressOf(before.url);
 			let here = await current();
@@ -469,6 +460,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (originOf(landed) !== originOf(options.item)) throw new Stop("origin-changed");
 			if (findStep) findStep.result = "done";
 			useItemKey(landed);
+			itemPage = landed;
 			return true;
 		}
 		if (!WAITS.has(reply.class)) throw stopFor(reply);
@@ -510,6 +502,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
+	const reviewAgain = async (tries: number): Promise<Outcome> => (tries < REVIEW_TRIES ? review(tries + 1) : { status: "at-review", reason: "page-changed" });
+
 	const review = async (tries = 0): Promise<Outcome> => {
 		const seen = pageChanges;
 		deps.log("snipe: reading the review page");
@@ -531,6 +525,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			quantityOk = (await count(recipe.review.quantity)).matches === 1;
 			reviewStep("quantity").result = quantityOk ? "done" : "failed";
 		}
+		if (pageChanges !== seen) return reviewAgain(tries);
 		const notReady = missing[0];
 		if (notReady !== undefined) {
 			where = { page: "review", step: notReady };
@@ -544,7 +539,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const shown = await count(recipe.review.total.target);
 		const minor = shown.matches === 1 && shown.label !== undefined ? parseTotal(shown.label, recipe.review.total) : undefined;
 		const buy = await count(recipe.review.buy);
-		if (pageChanges !== seen) return tries < REVIEW_TRIES ? review(tries + 1) : { status: "at-review", reason: "page-changed" };
+		if (pageChanges !== seen) return reviewAgain(tries);
 		if (minor === undefined) return { status: "at-review", reason: "total-unreadable" };
 		total = formatAmount(minor);
 		if (buy.matches === 1 && !buying) {
