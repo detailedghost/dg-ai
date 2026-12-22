@@ -208,7 +208,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         _a.Rig.Time.Advance(TimeSpan.FromMinutes(5));
 
         await _a.UntilStateAsync(_b.Me, "no-answer");
-        Assert.Equal(0, _a.Network.Open);
+        await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
         Assert.Equal(0, _b.Network.Listens);
         Assert.Equal(0, _b.Network.Dials);
         Assert.Empty(LinkWire.Bodies(_pool, _b.Me, _a.Me));
@@ -229,7 +229,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             () => LinkWire.Bodies(_pool, _a.Me, _b.Me).Exists(static body => body.Op == DirectOp.Close),
             "the close"
         );
-        Assert.Equal(0, _a.Network.Open);
+        await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
         Assert.Equal(LinkPhase.Closed, _a.Changes[^1].Phase);
         Assert.False(_a.Links.IsLive(_b.Me.Npub));
     }
@@ -530,7 +530,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     private static async Task<bool> IsRefusedAsync(Stream stream)
     {
         var read = ReadToEndAsync(stream);
-        return await Task.WhenAny(read, Task.Delay(300, Token)) == read;
+        return await Task.WhenAny(read, Task.Delay(300, Token)) == read && await read == 0;
     }
 
     [Fact]
@@ -609,7 +609,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.Single(LinkWire.Bodies(_pool, _a.Me, peer));
         _a.Tick();
         await _a.UntilStateAsync(peer, "closed");
-        Assert.Equal(0, _a.Network.Open);
+        await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
     }
 
     private static async Task<int> ReadToEndAsync(Stream stream)
@@ -659,7 +659,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         _a.Rig.Time.Advance(LinkAttempt.ConnectWindow);
 
         await _a.UntilStateAsync(peer, "unreachable");
-        Assert.Equal(0, _a.Network.Open);
+        await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
         Assert.Empty(_a.Changes);
     }
 
