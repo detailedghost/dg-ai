@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /** Starts the native phone listener from the packaged release layout and fails unless it runs native. */
-import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, statSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -51,12 +51,12 @@ async function waitFor(check: () => boolean, timeoutMs: number): Promise<boolean
 
 const SCRUBBED = ["DG_", "CLAUDE", "CODEX_", "GROK_"];
 
-function listenerEnv(home: string): Record<string, string> {
+function listenerEnv(home: string, native = "1"): Record<string, string> {
 	const env: Record<string, string> = {};
 	for (const [key, value] of Object.entries(process.env)) {
 		if (value !== undefined && !SCRUBBED.some((prefix) => key.startsWith(prefix))) env[key] = value;
 	}
-	return { ...env, HOME: home, DG_HOME: home, DG_PHONE_NATIVE: "1" };
+	return { ...env, HOME: home, DG_HOME: home, DG_PHONE_NATIVE: native };
 }
 
 export async function expectNative(launcher: string, root: string, version: string): Promise<string[]> {
@@ -77,6 +77,11 @@ export async function expectNative(launcher: string, root: string, version: stri
 			await child.exited;
 			return [`the listener never became ready, so it did not run native: ${(await stderr).trim()}`];
 		}
+		const socket = join(resolveDgPaths({ env }).phoneRoot, "listener.sock");
+		if (process.platform !== "win32") {
+			if (!(await waitFor(() => existsSync(socket), READY_TIMEOUT_MS))) failures.push("the listener served no local socket");
+			else if ((statSync(socket).mode & 0o777) !== 0o600) failures.push(`listener.sock mode is ${(statSync(socket).mode & 0o777).toString(8)}, expected 600`);
+		}
 		const pid = JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number; version: string };
 		if (pid.version !== version) failures.push(`listener.pid version is '${pid.version}', expected ${version}`);
 		if (pid.pid !== child.pid) failures.push(`listener.pid names process ${pid.pid}, expected the launched dg ${child.pid}`);
@@ -88,7 +93,65 @@ export async function expectNative(launcher: string, root: string, version: stri
 		} else if (process.platform !== "win32" && stopped !== 0) {
 			failures.push(`the listener exited ${stopped} after SIGTERM, expected 0: ${(await stderr).trim()}`);
 		}
+		if (process.platform !== "win32" && existsSync(socket)) failures.push("listener.sock is still there after SIGTERM");
 		return failures;
+	} finally {
+		stub.stop();
+	}
+}
+
+export async function expectStaleSocketReplaced(launcher: string, root: string): Promise<string[]> {
+	const secret = generateSecretKey();
+	const stub = startStub(nip19.nsecEncode(secret));
+	const env = listenerEnv(join(root, "home"));
+	try {
+		seedListenerHome(env, `ws://127.0.0.1:${stub.port}`, secret);
+		writeDaemonHandle(env, stub.port);
+		const paths = resolveDgPaths({ env });
+		const socket = join(paths.phoneRoot, "listener.sock");
+		const spawn = () => Bun.spawn([launcher, "agent", "phone", "listen"], { cwd: root, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+		const first = spawn();
+		if (!(await waitFor(() => existsSync(socket), READY_TIMEOUT_MS))) {
+			first.kill("SIGKILL");
+			return ["the first listener served no local socket"];
+		}
+		first.kill("SIGKILL");
+		await first.exited;
+		if (!existsSync(socket)) return ["kill -9 left no stale socket file, so the replace case is not proven"];
+		const second = spawn();
+		const stderr = new Response(second.stderr).text();
+		const failures: string[] = [];
+		const answers = await waitFor(() => {
+			try {
+				return Bun.spawnSync(["python3", "-c", `import socket,sys;s=socket.socket(socket.AF_UNIX);s.settimeout(1);s.connect(${JSON.stringify(socket)})`]).exitCode === 0;
+			} catch {
+				return false;
+			}
+		}, READY_TIMEOUT_MS);
+		if (!answers) failures.push(`the next listener did not replace the stale socket: ${(await stderr.catch(() => "")).trim()}`);
+		second.kill("SIGTERM");
+		await Promise.race([second.exited, Bun.sleep(STOP_TIMEOUT_MS)]);
+		if (second.exitCode === null) second.kill("SIGKILL");
+		return failures;
+	} finally {
+		stub.stop();
+	}
+}
+
+export async function expectNoSocketWhenNativeOff(launcher: string, root: string): Promise<string[]> {
+	const secret = generateSecretKey();
+	const stub = startStub(nip19.nsecEncode(secret));
+	const env = listenerEnv(join(root, "home"), "0");
+	try {
+		seedListenerHome(env, `ws://127.0.0.1:${stub.port}`, secret);
+		writeDaemonHandle(env, stub.port);
+		const socket = join(resolveDgPaths({ env }).phoneRoot, "listener.sock");
+		const child = Bun.spawn([launcher, "agent", "phone", "listen"], { cwd: root, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+		const timer = setTimeout(() => child.kill("SIGKILL"), STOP_TIMEOUT_MS);
+		await new Response(child.stderr).text();
+		await child.exited;
+		clearTimeout(timer);
+		return existsSync(socket) ? ["DG_PHONE_NATIVE=0 still created listener.sock"] : [];
 	} finally {
 		stub.stop();
 	}
@@ -133,6 +196,8 @@ async function main(): Promise<number> {
 		const full = packageLayout({ root: join(scratch, "full"), rid, version, front: resolve(values.front), sqlite: resolve(values.sqlite) });
 		failures.push(...(await expectNative(full.launcher, join(scratch, "full"), version)));
 		if (process.platform !== "win32") {
+			failures.push(...(await expectStaleSocketReplaced(full.launcher, join(scratch, "full"))));
+			failures.push(...(await expectNoSocketWhenNativeOff(full.launcher, join(scratch, "full"))));
 			const bare = packageLayout({ root: join(scratch, "bare"), rid, version, front: resolve(values.front), sqlite: undefined });
 			failures.push(...(await expectFallback(bare.launcher, join(scratch, "bare"))));
 		}
