@@ -171,6 +171,31 @@ public sealed class DirectOfferGuardTests
         );
     }
 
+    [Fact]
+    public void Admit_OneContactFloodingIds_DoesNotEvictAnotherContactsEntries()
+    {
+        var guard = new DirectOfferGuard(new Recorder());
+        guard.Admit(Rumor(Body(), id: "mine"), Now);
+        for (var i = 0; i < DirectOfferGuard.ReplayLimit * 2; i++)
+            guard.Admit(Rumor(Body(sid: $"{i:x16}"), id: $"f{i}", from: "b2"), Now);
+
+        Assert.Equal(DirectVerdict.ReplayedRumor, guard.Admit(Rumor(Body(sid: "ffffffffffffffff"), id: "mine"), Now));
+    }
+
+    [Fact]
+    public void Admit_MoreThanTheContactBound_ForgetsTheOldestContactOnly()
+    {
+        var guard = new DirectOfferGuard(new Recorder());
+        for (var i = 0; i <= DirectOfferGuard.ContactLimit; i++)
+            guard.Admit(Rumor(Body(), id: $"r{i}", from: $"c{i}"), Now);
+
+        Assert.Equal(DirectVerdict.Accepted, guard.Admit(Rumor(Body(), id: "r0", from: "c0"), Now));
+        Assert.Equal(
+            DirectVerdict.ReplayedRumor,
+            guard.Admit(Rumor(Body(sid: "ffffffffffffffff"), id: $"r{DirectOfferGuard.ContactLimit}", from: $"c{DirectOfferGuard.ContactLimit}"), Now)
+        );
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

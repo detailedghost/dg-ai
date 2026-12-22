@@ -167,6 +167,14 @@ public sealed class DirectBodyCodecTests
     [InlineData("0.0.0.0:1")]
     [InlineData("[::]:1")]
     [InlineData("[::ffff:0.0.0.0]:1")]
+    [InlineData("[::10.0.0.1]:1")]
+    [InlineData("[::ffff:0:10.0.0.1]:1")]
+    [InlineData("[64:ff9b::10.0.0.1]:1")]
+    [InlineData("[64:ff9b:1::5]:1")]
+    [InlineData("[64:ff9b:1:ffff::5]:1")]
+    [InlineData("[2002:a00:1::1]:1")]
+    [InlineData("[fec0::1]:1")]
+    [InlineData("[feff::1]:1")]
     [InlineData("10.0.0.1:0")]
     [InlineData("10.0.0.1:99999")]
     [InlineData("10.0.0.1")]
@@ -282,9 +290,47 @@ public sealed class DirectBodyCodecTests
         Assert.True(body.Candidates.Count <= DirectBodyCodec.MaxCandidates);
         Assert.Matches("^[0-9a-f]{16,64}$", body.Sid);
         Assert.Matches("^[0-9a-f]{64}$", body.Fp);
-        Assert.All(body.Candidates, c => Assert.False(DirectAddress.IsLocalOnly(c.Endpoint.Address)));
+        Assert.All(body.Candidates, c => Assert.False(IsRefusedByPrefix(c.Endpoint.Address)));
         var again = DirectBodyCodec.Parse(DirectBodyCodec.Encode(body));
         Assert.Equal(DirectBodyCodec.Encode(body), DirectBodyCodec.Encode(again.Body!));
+    }
+
+    private static readonly (string Prefix, int Bits)[] Refused =
+    [
+        ("0.0.0.0", 8),
+        ("127.0.0.0", 8),
+        ("169.254.0.0", 16),
+        ("224.0.0.0", 4),
+        ("240.0.0.0", 4),
+        ("::", 96),
+        ("::ffff:0:0:0", 96),
+        ("::ffff:0.0.0.0", 104),
+        ("::ffff:127.0.0.0", 104),
+        ("::ffff:169.254.0.0", 112),
+        ("::ffff:224.0.0.0", 100),
+        ("64:ff9b::", 96),
+        ("64:ff9b:1::", 48),
+        ("2002::", 16),
+        ("fe80::", 10),
+        ("fec0::", 10),
+        ("ff00::", 8),
+    ];
+
+    private static bool IsRefusedByPrefix(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        foreach (var (prefix, bits) in Refused)
+        {
+            var net = IPAddress.Parse(prefix).GetAddressBytes();
+            if (net.Length != bytes.Length)
+                continue;
+            var whole = bits / 8;
+            var rest = bits % 8;
+            var same = bytes.AsSpan(0, whole).SequenceEqual(net.AsSpan(0, whole));
+            if (same && (rest == 0 || ((bytes[whole] ^ net[whole]) >> (8 - rest)) == 0))
+                return true;
+        }
+        return false;
     }
 
     private static string StatusName(DirectParseStatus status) =>

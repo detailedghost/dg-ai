@@ -155,6 +155,24 @@ const FILTERED: { name: string; body: string; kept: string[] }[] = [
 		kept: ["[2001:db8::9]:4040"],
 	},
 	{
+		name: "embedded-ipv4-and-transition-ipv6",
+		body: text(
+			bodyOf({
+				cand: [
+					v6("[::10.0.0.1]:4040"),
+					v6("[::ffff:0:10.0.0.1]:4040"),
+					v6("[64:ff9b::10.0.0.1]:4040"),
+					v6("[64:ff9b:1::5]:4040"),
+					v6("[2002:a00:1::1]:4040"),
+					v6("[fec0::1]:4040"),
+					v6("[feff::1]:4040"),
+					v6("[2001:db8::a]:4040"),
+				],
+			}),
+		),
+		kept: ["[2001:db8::a]:4040"],
+	},
+	{
 		name: "malformed-addresses-and-unknown-words",
 		body: text(
 			bodyOf({

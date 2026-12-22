@@ -43,10 +43,21 @@ internal static class DirectAddress
         var bytes = address.GetAddressBytes();
         return address.AddressFamily == AddressFamily.InterNetwork
             ? bytes[0] is 0 or >= 224 || (bytes[0] == 169 && bytes[1] == 254)
-            : address.Equals(IPAddress.IPv6Any)
-                || bytes[0] == 0xff
-                || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80);
+            : IsLocalOnlyV6(bytes);
     }
+
+    private static bool IsLocalOnlyV6(ReadOnlySpan<byte> bytes) =>
+        bytes[..12].IndexOfAnyExcept((byte)0) < 0
+        || (bytes[..8].IndexOfAnyExcept((byte)0) < 0 && bytes[8] == 0xff && bytes[9] == 0xff && bytes[10] == 0 && bytes[11] == 0)
+        || (bytes[..4].SequenceEqual(NatSixtyFour) && bytes[4..12].IndexOfAnyExcept((byte)0) < 0)
+        || bytes[..6].SequenceEqual(NatSixtyFourLocal)
+        || (bytes[0] == 0x20 && bytes[1] == 0x02)
+        || bytes[0] == 0xff
+        || (bytes[0] == 0xfe && (bytes[1] & 0x80) != 0);
+
+    private static ReadOnlySpan<byte> NatSixtyFour => [0x00, 0x64, 0xff, 0x9b];
+
+    private static ReadOnlySpan<byte> NatSixtyFourLocal => [0x00, 0x64, 0xff, 0x9b, 0x00, 0x01];
 
     private static bool TryPort(ReadOnlySpan<char> text, out int port)
     {

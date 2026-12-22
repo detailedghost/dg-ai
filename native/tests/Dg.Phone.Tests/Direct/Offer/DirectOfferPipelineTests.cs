@@ -38,14 +38,14 @@ public sealed class DirectOfferPipelineTests : IDisposable
         PhoneStore.BumpAdmissionEpoch(_rig.Db);
     }
 
-    private InboxPipeline Pipeline(bool seam = true) =>
+    private InboxPipeline Pipeline(bool seam = true, bool toStderr = false) =>
         new(
             new InboxOptions
             {
                 Db = _rig.Db,
                 Time = _rig.Time,
                 Presence = _rig.Presence,
-                Log = _logs.Add,
+                Log = toStderr ? null : _logs.Add,
                 DirectOffers = seam ? new Recorder(_seen) : null,
             }
         );
@@ -176,6 +176,26 @@ public sealed class DirectOfferPipelineTests : IDisposable
 
         var text = string.Join('\n', _logs);
 
+        Assert.DoesNotContain(fields.Sid, text);
+        Assert.DoesNotContain(fields.Fp, text);
+        Assert.DoesNotContain("10.0.0.5", text);
+        Assert.DoesNotContain("dg-direct", text);
+    }
+
+    [Fact]
+    public void AdmitLive_EveryCase_WritesNoOfferFieldToStderr()
+    {
+        if (!StderrCapture.IsSupported)
+            return;
+        using var capture = StderrCapture.Start();
+        var pipeline = Pipeline(toStderr: true);
+        foreach (var name in new[] { "offer", "offer-again", "offer-v2", "offer-ephemeral", "offer-stranger", "answer", "close" })
+            Live(pipeline, name);
+        var fields = DirectBodyCodec.Parse(DirectFixtures.Body("offer")).Body!;
+
+        var text = capture.Read();
+
+        Assert.Contains("phone: dropped unknown: not a chat message", text);
         Assert.DoesNotContain(fields.Sid, text);
         Assert.DoesNotContain(fields.Fp, text);
         Assert.DoesNotContain("10.0.0.5", text);

@@ -21,10 +21,13 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
     public const long SkewSeconds = 5 * 60;
     public const long ReplaySeconds = 60 * 60;
     public const int ReplayLimit = 256;
+    public const int ContactLimit = 64;
 
     private readonly Lock _lock = new();
-    private readonly ReplayGuard _rumors = new(ReplaySeconds, ReplayLimit);
-    private readonly ReplayGuard _sids = new(ReplaySeconds, ReplayLimit);
+    private readonly Dictionary<string, Replays> _byContact = new(StringComparer.Ordinal);
+    private readonly Queue<string> _order = new();
+
+    private sealed record Replays(ReplayGuard Rumors, ReplayGuard Sids);
 
     public DirectVerdict Admit(DirectRumor rumor, long now)
     {
@@ -40,20 +43,33 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
             return DirectVerdict.UnknownVersion;
         if (parsed.Body is not { } body)
             return DirectVerdict.BadBody;
-        var sidKey = $"{rumor.From}:{DirectBodyCodec.OpName(body.Op)}:{body.Sid}";
+        var sidKey = $"{DirectBodyCodec.OpName(body.Op)}:{body.Sid}";
         lock (_lock)
         {
-            if (_rumors.Has(rumor.Id, now))
+            var replays = ReplaysOf(rumor.From);
+            if (replays.Rumors.Has(rumor.Id, now))
                 return DirectVerdict.ReplayedRumor;
-            if (_sids.Has(sidKey, now))
+            if (replays.Sids.Has(sidKey, now))
                 return DirectVerdict.ReplayedSid;
-            _rumors.Add(rumor.Id, now);
-            _sids.Add(sidKey, now);
+            replays.Rumors.Add(rumor.Id, now);
+            replays.Sids.Add(sidKey, now);
         }
         if (body.Exp <= now)
             return DirectVerdict.Expired;
         offers.Offered(new DirectOffer(rumor.From, rumor.KeyId, rumor.WrapId, body));
         return DirectVerdict.Accepted;
+    }
+
+    private Replays ReplaysOf(string from)
+    {
+        if (_byContact.TryGetValue(from, out var held))
+            return held;
+        if (_byContact.Count >= ContactLimit)
+            _byContact.Remove(_order.Dequeue());
+        held = new Replays(new ReplayGuard(ReplaySeconds, ReplayLimit), new ReplayGuard(ReplaySeconds, ReplayLimit));
+        _byContact[from] = held;
+        _order.Enqueue(from);
+        return held;
     }
 
     private static string? BodyOf(IReadOnlyList<IReadOnlyList<string>> tags)
