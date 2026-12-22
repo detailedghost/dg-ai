@@ -1,3 +1,4 @@
+import { STOREFRONT_PATH, storefrontBody } from "./direct";
 import { DEFAULT_EXT_DEPS, type ExtDeps, runExt } from "../pw/ext";
 
 export type { ExtDeps };
@@ -37,7 +38,7 @@ export type ReplyClass =
 export type DriverReply = { class: ReplyClass; text: string };
 export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 export type DriverDeps = { ext?: Partial<ExtDeps>; sleep: Sleep };
-export type SendOptions = { credential?: string; minutes?: number; off?: boolean; values?: boolean; head?: boolean };
+export type SendOptions = { credential?: string; minutes?: number; off?: boolean; values?: boolean; head?: boolean; variantsOf?: string };
 export type Driver = { send(verb: DriverVerb, args: readonly string[], timeoutMs?: number, options?: SendOptions): Promise<DriverReply> };
 
 export const sleepFor: Sleep = (ms, signal) =>
@@ -72,13 +73,14 @@ function optionFlags(verb: DriverVerb, options: SendOptions): string[] {
 	if (options.credential !== undefined && verb !== "fill") throw new Error("The snipe driver sends credential only with fill.");
 	if ((options.minutes !== undefined || options.off !== undefined) && verb !== "unmask") throw new Error("The snipe driver sends minutes and off only with unmask.");
 	if (options.minutes !== undefined && options.off) throw new Error("The snipe driver sends unmask with minutes or off, not both.");
-	if ((options.values !== undefined || options.head !== undefined) && verb !== "fetch") throw new Error("The snipe driver sends values and head only with fetch.");
+	if ((options.values !== undefined || options.head !== undefined || options.variantsOf !== undefined) && verb !== "fetch") throw new Error("The snipe driver sends values, head and a product query only with fetch.");
 	return [
 		...(options.credential === undefined ? [] : ["--credential", options.credential]),
 		...(options.minutes === undefined ? [] : ["--minutes", String(options.minutes)]),
 		...(options.off ? ["--off"] : []),
 		...(options.values ? ["--values"] : []),
 		...(options.head ? ["--method", "HEAD"] : []),
+		...(options.variantsOf === undefined ? [] : ["--json", storefrontBody(options.variantsOf)]),
 	];
 }
 
@@ -96,6 +98,7 @@ export function createDriver(deps: DriverDeps): Driver {
 			const flag = args.map((arg) => FORBIDDEN_FLAG.exec(arg)?.[1]).find((name) => name !== undefined);
 			if (flag) throw new Error(`The snipe driver does not pass the ${flag} flag.`);
 
+			if (options.variantsOf !== undefined && args[0] !== STOREFRONT_PATH) throw new Error("The snipe driver sends a product query only to the Storefront API.");
 			if (verb === "fetch" && !/^\/(?!\/)/.test(args[0] ?? "")) throw new Error("The snipe driver reads only a path of the open shop with fetch.");
 
 			const flags = optionFlags(verb, options);

@@ -32,7 +32,7 @@ export async function handle(request: Request, state: ShopState): Promise<Respon
 	const form = fields && Object.fromEntries([...fields.entries()].map(([key, value]) => [key, String(value)]));
 	const response = shopFetch({ method, path: url.pathname, ...(form ? { form } : {}), now: Date.now() }, state);
 	if (response.location) return new Response(null, { status: response.status, headers: { location: response.location } });
-	if (response.json !== undefined) return new Response(response.json, { status: response.status, headers: { "content-type": "application/json" } });
+	if (response.json !== undefined) return new Response(response.json, { status: response.status, headers: { "content-type": url.pathname.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/json" } });
 	return new Response(response.html ?? "", { status: response.status, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
@@ -59,6 +59,7 @@ if (import.meta.main) {
 			direct: { type: "boolean" },
 			delay: { type: "string" },
 			drawer: { type: "boolean" },
+			"long-note": { type: "boolean" },
 			"no-payment": { type: "boolean" },
 			qty: { type: "string" },
 			"no-confirmation": { type: "boolean" },
@@ -78,7 +79,7 @@ if (import.meta.main) {
 		if (!Number.isInteger(qty) || qty < 1) throw new Error("--qty needs a whole number, 1 or more.");
 		const release = Date.now() + seconds * 1000;
 		const timing = values.list ? { releaseAt: release } : { releaseAt: 0, disabledUntil: release };
-		const server = serveShop(port, newShopState({ ...timing, payment: values["no-payment"] !== true, qty, noConfirmation: values["no-confirmation"] === true, productLinks: values.direct === true, drawer: values.drawer === true }), delay);
+		const server = serveShop(port, newShopState({ ...timing, payment: values["no-payment"] !== true, qty, noConfirmation: values["no-confirmation"] === true, productLinks: values.direct === true, drawer: values.drawer === true, productNote: values["long-note"] === true ? "Long text. ".repeat(12_000) : "" }), delay);
 		process.stderr.write(`fake shop on http://${HOST}:${server.port}\n`);
 	}
 }

@@ -189,6 +189,8 @@ describe("snipe driver deadline", () => {
 
 	test("fetch takes only a path of the open shop and never a body, a header or the sign-in of the page", async () => {
 		for (const address of ["https://other.example.test/x.js", "//other.example.test/x.js", "item.js"]) await expect(driver().send("fetch", [address], 5000)).rejects.toThrow("reads only a path");
+		await expect(driver().send("fetch", ["/other.json"], 5000, { variantsOf: "item-a" })).rejects.toThrow("only to the Storefront API");
+		await expect(driver().send("count", ["#a"], 5000, { variantsOf: "item-a" })).rejects.toThrow("The snipe driver sends");
 		expect(fake.requests()).toHaveLength(0);
 	});
 

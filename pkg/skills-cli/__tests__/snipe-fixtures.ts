@@ -445,7 +445,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 				if (phiFlagged) return bad(PHI_TEXT);
 				const target = new URL(request.url as string, url);
 				const method = request.method ?? "GET";
-				const response = shopFetch({ method: "GET", path: target.pathname, now: clock.now().getTime() }, state);
+				const response = shopFetch({ method: method === "POST" ? "POST" : "GET", path: target.pathname, now: clock.now().getTime() }, state);
 				const text = response.json ?? response.html ?? "";
 				const body = text.length > 8000 ? `${text.slice(0, 8000)}…` : text;
 				return good(

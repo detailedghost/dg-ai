@@ -3,7 +3,7 @@ import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, isRefGone, markerRefs, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
-import { checkoutLink, fetchStatus, fitsVariant, isCheckoutPage, parseProduct, productHandle } from "./direct";
+import { type ProductRead, STOREFRONT_PATH, checkoutLink, fetchStatus, fitsVariant, isCheckoutPage, parseProduct, parseStorefront, productHandle } from "./direct";
 import { isPaymentOrigin, selectedAddress } from "./payment";
 import { type Direct, type Recipe, type Step, recipeHash } from "./recipe";
 import { type OrderRecord, type Proof, orderKey } from "./store";
@@ -570,12 +570,37 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await deps.sleep(POLL_MS);
 		}
 	};
+	let fromApi = false;
+	let productTested = false;
+	/** Reads the variants from the product file, or from the Storefront API when the list in the file cannot be read. A later read uses the source that worked. */
+	const readProduct = async (handle: string, addresses: readonly string[]): Promise<ProductRead | undefined> => {
+		if (!fromApi) {
+			const reply = await directRead([`/products/${handle}.js`], undefined, { values: true });
+			if (reply.class !== "ok") return undefined;
+			const product = parseProduct(reply.text, addresses);
+			if (product.kind === "rate-limited") throw new Stop("challenge");
+			if (product.kind !== "unreadable") return product;
+			deps.log("snipe: the product file cannot be read, so the run asks the shop API");
+		}
+		const reply = await directRead([STOREFRONT_PATH], undefined, { values: true, variantsOf: decodeURIComponent(handle) });
+		if (reply.class !== "ok") return undefined;
+		const product = parseStorefront(reply.text, addresses);
+		if (product.kind === "rate-limited") throw new Stop("challenge");
+		fromApi = product.kind !== "unreadable";
+		return product;
+	};
 	/** Asks for the values approval of the browser before the drop, so the question does not cost time at the drop. */
 	const prepareDirect = async (): Promise<void> => {
 		if (!directOn) return;
 		const reply = await directRead([pathOf(lastUrl ?? options.item)], VALUES_ASK_MS, { values: true, head: true });
 		if (reply.class !== "ok") return void directOff("the browser did not allow the product data");
-		if (fetchStatus(reply.text) === "429") throw new Stop("challenge");
+		if (["429", "430"].includes(fetchStatus(reply.text) ?? "")) throw new Stop("challenge");
+		const handle = productHandle(lastUrl ?? options.item);
+		if (handle === undefined || productTested) return;
+		productTested = true;
+		const product = await readProduct(handle, [options.item, lastUrl ?? options.item]);
+		if (product === undefined) return void directOff("the browser did not read the product data");
+		if (product.kind === "unreadable") directOff(product.why);
 	};
 	/** Opens the checkout link of the one available variant. False means that nothing was opened and the click flow can go on. */
 	const goDirect = async (until?: number): Promise<boolean> => {
@@ -591,13 +616,11 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		for (;;) {
 			const started = deps.now().getTime();
 			if (until !== undefined && started >= until) throw new Stop("not-released");
-			const reply = await directRead([`/products/${handle}.js`], undefined, { values: true });
-			if (reply.class !== "ok") return directOff("the browser did not read the product data");
-			const product = parseProduct(reply.text);
-			if (product.kind === "rate-limited") throw new Stop("challenge");
-			if (product.kind === "unusable") return directOff(product.why);
+			const product = await readProduct(handle, [options.item, url]);
+			if (product === undefined) return directOff("the browser did not read the product data");
+			if (product.kind === "unusable" || product.kind === "unreadable") return directOff(product.why);
 			if (product.kind === "variant") {
-				if (![options.item, url].every((address) => fitsVariant(address, product.id))) return directOff("the available variant is not the one in the item address");
+				deps.log(`snipe: the variant comes from the ${fromApi ? "shop API" : "product file"}`);
 				variant = product.id;
 				break;
 			}

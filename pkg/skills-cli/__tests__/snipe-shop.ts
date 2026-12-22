@@ -33,6 +33,10 @@ export type ShopState = {
 	productStatus: number;
 	headStatus: number;
 	drawer: boolean;
+	api: "ok" | "limited" | "refused" | "errors" | "throttled" | "wrong-id" | "missing" | "more";
+	apiReads: number;
+	fileReads: number;
+	linkVariant: number;
 	listLimitAt: number;
 	variantRedirect: string | undefined;
 	productNote: string;
@@ -81,6 +85,10 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		productStatus: 200,
 		headStatus: 200,
 		drawer: false,
+		api: "ok",
+		apiReads: 0,
+		fileReads: 0,
+		linkVariant: 0,
 		listLimitAt: 0,
 		variantRedirect: undefined,
 		productNote: "",
@@ -104,7 +112,7 @@ function listPage(request: ShopRequest, state: ShopState): ShopResponse {
 	const account = state.signedIn
 		? '<a id="account-menu" href="/account">Account</a>'
 		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';
-	const link = request.now >= state.releaseAt ? `<a href="${state.listOffSite ? `${OTHER_ORIGIN}/item` : state.productLinks ? "/products/item-a" : "/item"}">Item A</a>` : "";
+	const link = request.now >= state.releaseAt ? `<a href="${state.listOffSite ? `${OTHER_ORIGIN}/item` : state.productLinks ? `/products/item-a${state.linkVariant ? `?variant=${state.linkVariant}` : ""}` : "/item"}">Item A</a>` : "";
 	return page("New arrivals", `<h1>New arrivals</h1>${account}${state.listDecoy && link ? '<a href="/wait">Item A Accessories</a>' : ""}${link}`);
 }
 
@@ -151,6 +159,36 @@ function reviewBody(state: ShopState): string {
 	return `<p id="order-total">${state.total}</p>${payment}<p id="ship-to">Saved shipping address</p><p id="ship-method">Standard shipping</p>${quantity}${state.confirmationOnReview ? '<p id="confirmation">Order placed</p>' : ""}${form("/buy", "", `<button id="buy" type="submit"${state.buyDisabled ? " disabled" : ""}>Buy</button>`)}`;
 }
 
+const variantsNow = (request: ShopRequest, state: ShopState) => state.variants.map((variant) => ({ ...variant, available: variant.available && request.now >= state.variantsAt }));
+
+function apiReply(request: ShopRequest, state: ShopState): ShopResponse {
+	state.apiReads += 1;
+	const send = (body: unknown, status = 200): ShopResponse => ({ status, json: JSON.stringify(body) });
+	switch (state.api) {
+		case "limited":
+			return send({}, 429);
+		case "refused":
+			return send({}, 430);
+		case "errors":
+			return send({ errors: [{ message: "No such field" }] });
+		case "throttled":
+			return send({ errors: [{ message: "Throttled", extensions: { code: "THROTTLED" } }] });
+		case "missing":
+			return send({ data: { product: null } });
+		default:
+			return send({
+				data: {
+					product: {
+						variants: {
+							nodes: variantsNow(request, state).map(({ id, available }) => ({ id: `gid://shopify/${state.api === "wrong-id" ? "Product" : "ProductVariant"}/${id}`, availableForSale: available })),
+							pageInfo: { hasNextPage: state.api === "more" },
+						},
+					},
+				},
+			});
+	}
+}
+
 /** One fake shop: the specs call it in process and scripts/snipe-fake-shop.ts serves the same function over HTTP. */
 export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse {
 	const { method, path } = request;
@@ -169,9 +207,10 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 				return target ? redirect(target) : itemPage(request, state);
 			}
 			case "/products/item-a.js":
+				state.fileReads += 1;
 				return {
 					status: state.productStatus,
-					json: JSON.stringify({ id: 7, title: "Item A", description: state.productNote, variants: state.variants.map((variant) => ({ ...variant, available: variant.available && request.now >= state.variantsAt })) }),
+					json: JSON.stringify({ id: 7, title: "Item A", description: state.productNote, variants: variantsNow(request, state) }),
 				};
 			case "/item":
 				return itemPage(request, state);
@@ -238,6 +277,8 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 		}
 	}
 	switch (path) {
+		case "/api/2026-10/graphql.json":
+			return apiReply(request, state);
 		case "/add":
 			state.cart += 1;
 			return redirect("/cart");

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { formatNetwork } from "@dg/common";
+import { formatNetwork, redactSecrets, redactText } from "@dg/common";
 import type { DesktopNotice } from "@dg/common/node";
 import { runSnipe } from "../src/snipe";
-import { parseProduct, productHandle } from "../src/snipe/direct";
+import { parseProduct, parseStorefront, productHandle, storefrontBody } from "../src/snipe/direct";
 import { type Recipe, parseRecipe, recipeHash } from "../src/snipe/recipe";
 import { saveRecipe } from "../src/snipe/store";
 import { FAKE_ORIGIN, type FakeClock, type FakeExt, STOPPED_TEXT, type TempHome, checkFlow, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
@@ -272,7 +272,11 @@ describe("the way back to the clicks", () => {
 	test.each<[string, Partial<ShopState>]>([
 		["two available variants", { variants: [{ id: 1, available: true }, { id: 2, available: true }] }],
 		["a missing product file", { productStatus: 404 }],
-		["a list that was cut", { productNote: "x".repeat(9000) }],
+		["a list that was cut and an API with errors", { productNote: "x".repeat(9000), api: "errors" }],
+		["a list that was cut and a wrong id form", { productNote: "x".repeat(9000), api: "wrong-id" }],
+		["a list that was cut and no product in the API", { productNote: "x".repeat(9000), api: "missing" }],
+		["a list that was cut and more than 20 variants", { productNote: "x".repeat(9000), api: "more" }],
+		["a named variant that is sold out", { linkVariant: 1, variants: [{ id: 1, available: false }, { id: 2, available: true }] }],
 		["an item address with no product name", { productLinks: false }],
 	])("%s", async (_, state) => {
 		arm(state);
@@ -291,6 +295,71 @@ describe("the way back to the clicks", () => {
 		expect(result.status).toBe("at-review");
 		expect(fake.verbs().filter((verb) => verb === "fetch")).toHaveLength(1);
 	});
+});
+
+describe("a product file that is cut", () => {
+	const long = { productNote: "x".repeat(130_000) };
+	const api = () => fake.requests().filter((entry) => entry.verb === "fetch" && entry.request.method === "POST");
+
+	test("the shop API gives the variant with one fixed query", async () => {
+		arm(long);
+		const { link } = await run();
+		expect(link).toBe("done");
+		expect(opened().map((entry) => entry.request.url)).toEqual([LINK]);
+		expect(api()).toHaveLength(1);
+		const [request] = api().map((entry) => entry.request);
+		expect(request).toMatchObject({ url: "/api/2026-10/graphql.json", contentType: "application/json", values: true });
+		expect(request?.auth).toBeUndefined();
+		expect(JSON.parse(request?.body as string)).toEqual({ query: expect.stringContaining("product(handle: $handle)"), variables: { handle: "item-a" } });
+		expect(log).toContain("snipe: the variant comes from the shop API");
+		expect(log.join(" ")).not.toContain("1004522");
+	});
+
+	test("the wait for stock reads only the API, at the same pace", async () => {
+		arm({ ...long, releaseAt: START + AT, variantsAt: START + AT + 12_000 });
+		expect((await run(timed)).link).toBe("done");
+		expect(fake.state.fileReads).toBe(1);
+		const times = api().map((entry) => entry.at);
+		expect(times.length).toBeGreaterThan(2);
+		for (const [index, time] of times.slice(1).entries()) expect(time - (times[index] as number)).toBeGreaterThanOrEqual(4000);
+	});
+
+	test("the preparation on a product page finds the source, so the time needs one API read only", async () => {
+		arm(long);
+		expect((await run({ item: PRODUCT, find: undefined, ...timed })).link).toBe("done");
+		const late = fake.requests().filter((entry) => entry.verb === "fetch" && entry.at >= AT);
+		expect(late.map((entry) => entry.request.method)).toEqual(["POST"]);
+		expect(fake.state.fileReads).toBe(1);
+	});
+
+	test("the preparation on a list page reads no product", async () => {
+		arm({ ...long, releaseAt: START + AT });
+		await run(timed);
+		expect(fake.requests().filter((entry) => entry.verb === "fetch" && entry.request.method !== "HEAD" && entry.at < AT)).toEqual([]);
+	});
+
+	test.each(["limited", "refused", "throttled"] as const)("an API that answers %s stops the run", async (answer) => {
+		arm({ ...long, api: answer });
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(fake.state.cart).toBe(0);
+	});
+
+	test("a named variant in a list of more than 20 is used", async () => {
+		arm({ ...long, api: "more", linkVariant: 1004522 });
+		expect((await run()).link).toBe("done");
+	});
+});
+
+test("a file with status 430 stops the run", async () => {
+	arm({ productStatus: 430 });
+	expect((await run()).result).toMatchObject({ status: "stopped", reason: "challenge" });
+});
+
+test("a named variant that is available is used when others are available too", async () => {
+	arm({ linkVariant: 2, variants: [{ id: 1, available: true }, { id: 2, available: true }, { id: 3, available: true }] });
+	expect((await run()).link).toBe("done");
+	expect(opened().map((entry) => entry.request.url)).toEqual([`${FAKE_ORIGIN}/cart/2:1?payment=shop_pay`]);
 });
 
 describe("the stops", () => {
@@ -332,6 +401,30 @@ describe("the stops", () => {
 	});
 });
 
+describe("parseStorefront", () => {
+	const text = (body: unknown) =>
+		[
+			"### Fetch",
+			...formatNetwork(
+				[{ at: 1, via: "fetch", method: "POST", url: "http://127.0.0.1:4173/api/2026-10/graphql.json", status: 200, requestHeaders: [], responseHeaders: [], request: { type: "application/json", size: 9, text: storefrontBody("item-a") }, response: { type: "application/json", size: 9, text: JSON.stringify(body) } } as never],
+				{ values: true, value: (value) => redactText(redactSecrets(value)) },
+			).slice(1, -1),
+		].join("\n");
+	const list = (ids: string[], more = false) => ({ data: { product: { variants: { nodes: ids.map((id) => ({ id, availableForSale: true })), pageInfo: { hasNextPage: more } } } } });
+
+	test("reads the ids through the real format and masks", () => {
+		expect(parseStorefront(text(list(["gid://shopify/ProductVariant/12345678901234"])), [])).toEqual({ kind: "variant", id: 12_345_678_901_234 });
+	});
+
+	test.each(["gid://shopify/Product/1", "gid://shopify/ProductVariant/1?x=2", "1", "gid://shopify/ProductVariant/", "gid://other/ProductVariant/1", "gid://shopify/ProductVariant/99999999999999999999"])("refuses the id %s", (id) => {
+		expect(parseStorefront(text(list([id])), []).kind).toBe("unreadable");
+	});
+
+	test("refuses two named variants that differ", () => {
+		expect(parseStorefront(text(list(["gid://shopify/ProductVariant/1", "gid://shopify/ProductVariant/2"])), ["https://shop.example.test/products/a?variant=1", "https://shop.example.test/products/a?variant=2"]).kind).toBe("unusable");
+	});
+});
+
 describe("parseProduct", () => {
 	const reply = (body: string, extra: Record<string, unknown> = {}) =>
 		[
@@ -351,11 +444,11 @@ describe("parseProduct", () => {
 	});
 
 	test("refuses a cut list, a bad list and a redirect", () => {
-		expect(parseProduct(reply(`{"id":7,${variants.slice(0, -5)}`)).kind).toBe("unusable");
-		expect(parseProduct(reply('{"variants":[{"id":"9","available":true}]}')).kind).toBe("unusable");
-		expect(parseProduct(reply('{"variants":[]}')).kind).toBe("unusable");
-		expect(parseProduct(reply(`<html><script>{${variants}}</script>`)).kind).toBe("unusable");
-		expect(parseProduct(reply(`{"id":7,"related":[{"id":8,${variants}}],"images":["htt`)).kind).toBe("unusable");
+		expect(parseProduct(reply(`{"id":7,${variants.slice(0, -5)}`)).kind).toBe("unreadable");
+		expect(parseProduct(reply('{"variants":[{"id":"9","available":true}]}')).kind).toBe("unreadable");
+		expect(parseProduct(reply('{"variants":[]}')).kind).toBe("unreadable");
+		expect(parseProduct(reply(`<html><script>{${variants}}</script>`)).kind).toBe("unreadable");
+		expect(parseProduct(reply(`{"id":7,"related":[{"id":8,${variants}}],"images":["htt`)).kind).toBe("unreadable");
 		expect(parseProduct(reply("", { status: 0 })).kind).toBe("unusable");
 		expect(parseProduct("nothing").kind).toBe("unusable");
 	});
@@ -363,6 +456,7 @@ describe("parseProduct", () => {
 	test("reads the product name only from a product address", () => {
 		expect(productHandle("https://shop.example.test/collections/all/products/item-a?variant=1")).toBe("item-a");
 		expect(productHandle("https://shop.example.test/products/")).toBeUndefined();
+		expect(productHandle("https://shop.example.test/products/a%E0%A4")).toBeUndefined();
 		expect(productHandle("https://shop.example.test/pages/item-a")).toBeUndefined();
 	});
 });
