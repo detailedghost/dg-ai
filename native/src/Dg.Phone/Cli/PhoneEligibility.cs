@@ -14,7 +14,7 @@ public static class PhoneEligibility
 
     public static PhoneHome? Check(IReadOnlyDictionary<string, string?> env) => Check(env, ReadFacts);
 
-    internal readonly record struct DbFacts(long Version, bool NumberKeyInStore);
+    internal readonly record struct DbFacts(long Version, bool NumberKeyHeld);
 
     internal static PhoneHome? Check(IReadOnlyDictionary<string, string?> env, Func<string, DbFacts?> probe)
     {
@@ -34,7 +34,7 @@ public static class PhoneEligibility
             {
                 null => new PhoneHome(paths, env),
                 { Version: < PhoneDb.SchemaVersion } => new PhoneHome(paths, env),
-                { Version: PhoneDb.SchemaVersion, NumberKeyInStore: true } => new PhoneHome(paths, env),
+                { Version: PhoneDb.SchemaVersion, NumberKeyHeld: true } => new PhoneHome(paths, env),
                 _ => null,
             };
         }
@@ -66,7 +66,7 @@ public static class PhoneEligibility
         key.CommandText = "SELECT nsec, in_store FROM keys WHERE id = $id";
         key.Parameters.AddWithValue("$id", id);
         using var reader = key.ExecuteReader();
-        return new DbFacts(found, reader.Read() && reader.IsDBNull(0) && reader.GetInt64(1) == 1);
+        return new DbFacts(found, reader.Read() && (!reader.IsDBNull(0) || reader.GetInt64(1) == 1));
     }
 
     private static string ProbeSource(string dbPath)

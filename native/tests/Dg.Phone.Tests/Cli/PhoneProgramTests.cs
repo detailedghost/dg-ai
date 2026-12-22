@@ -289,6 +289,39 @@ public sealed class PhoneProgramTests : IDisposable
             Assert.False(table.TryGet(word, out _));
     }
 
+    [Fact]
+    public async Task Run_HomeWithANumberKeyKeptInAFile_RunsTheHandler()
+    {
+        using var home = new PhoneHomeRig(storeKey: false);
+
+        var exit = await Program(home).RunAsync(["phone", "text", "+bob", "hi"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(7, exit);
+        Assert.Equal(1, _text.Calls);
+    }
+
+    [Fact]
+    public async Task Run_ListenOnAHomeWithAFileKeyThatDoesNotDecode_IsNotNativeAndWritesNothing()
+    {
+        using var home = new PhoneHomeRig(storeKey: false);
+        var table = new PhoneVerbTable();
+        table.Add("listen", new PhoneListenCommand());
+        var program = new PhoneProgram(
+            PhoneCommands.LoadTree,
+            table,
+            home.Env,
+            TerminalWidths.Default,
+            new OutputWriter(_stdout),
+            new OutputWriter(_stderr),
+            "9.9.9"
+        );
+
+        var exit = await program.RunAsync(["phone", "listen"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.NotNative, exit);
+        Assert.Equal(0, _stdout.Length + _stderr.Length);
+    }
+
     private sealed class Recorder : IPhoneVerb
     {
         public int Calls { get; private set; }

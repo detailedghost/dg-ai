@@ -59,6 +59,8 @@ public sealed record ListenerOptions
 
     public Func<string, CancellationToken, ValueTask>? EnsureKey { get; init; }
 
+    public Func<string, CancellationToken, ValueTask>? EnsureNumberKey { get; init; }
+
     public Action<string>? Debug { get; init; }
 
     internal LockSeams? LockSeams { get; init; }

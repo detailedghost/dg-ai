@@ -72,9 +72,17 @@ public sealed class PhoneListenEligibilityTests : IDisposable
     }
 
     [Fact]
-    public void Eligible_NumberKeyKeptInTheFile_IsFalseBecauseOnlyBunCanMoveItToTheStore()
+    public void Eligible_NumberKeyKeptInTheFile_IsTrue()
     {
         PhoneDbHarness.Seed(_db, "UPDATE keys SET nsec = 'nsec1x', in_store = 0 WHERE id = 'default'");
+
+        Assert.True(PhoneListenCommand.Eligible(_db, _paths));
+    }
+
+    [Fact]
+    public void Eligible_NumberKeyRowHoldsNoKey_IsFalse()
+    {
+        PhoneDbHarness.Seed(_db, "UPDATE keys SET nsec = NULL, in_store = 0 WHERE id = 'default'");
 
         Assert.False(PhoneListenCommand.Eligible(_db, _paths));
     }

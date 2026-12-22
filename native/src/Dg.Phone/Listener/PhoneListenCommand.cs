@@ -43,6 +43,12 @@ public sealed class PhoneListenCommand : IPhoneVerb
             return ExitCodes.NotNative;
         var seams = DgPathSeams.Current(env);
         var session = new SessionCredentialClient(paths, env);
+        var ensurer = new KeyEnsurer(
+            db,
+            keys,
+            new SessionKeyVault(session),
+            static line => OutputWriter.Err.WriteLine(line)
+        );
         Action<string>? debug = NodeDebug.Enabled(env.GetValueOrDefault("NODE_DEBUG"), DebugSection)
             ? static line =>
                 OutputWriter.Err.WriteLine(NodeDebug.Line(DebugSection, Environment.ProcessId, line))
@@ -72,12 +78,8 @@ public sealed class PhoneListenCommand : IPhoneVerb
                     Log = debug,
                 }
             ),
-            EnsureKey = new KeyEnsurer(
-                db,
-                keys,
-                new SessionKeyVault(session),
-                static line => OutputWriter.Err.WriteLine(line)
-            ).EnsureAsync,
+            EnsureKey = ensurer.EnsureAsync,
+            EnsureNumberKey = ensurer.EnsureAsync,
             Debug = debug,
         };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -131,7 +133,8 @@ public sealed class PhoneListenCommand : IPhoneVerb
             return false;
         return db.GetJson("number_key") is not null
             && PhoneStore.NumberKeyId(db) is { } id
-            && db.GetKey(id) is { Nsec: null, InStore: 1 };
+            && db.GetKey(id) is { } row
+            && (row.Nsec is not null || row.InStore == 1);
     }
 
     private sealed class Signals : IDisposable

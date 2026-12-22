@@ -19,6 +19,14 @@ public sealed class PhoneEligibilityTests
     }
 
     [Fact]
+    public void Check_HomeWithANumberKeyKeptInAFile_ReturnsTheHome()
+    {
+        using var rig = new PhoneHomeRig(storeKey: false);
+
+        Assert.NotNull(PhoneEligibility.Check(rig.Env));
+    }
+
+    [Fact]
     public void ReadFacts_HomeWithAStoredNumberKey_ReportsVersionAndKey()
     {
         using var rig = new PhoneHomeRig();
@@ -41,7 +49,7 @@ public sealed class PhoneEligibilityTests
     }
 
     public static TheoryData<string> Ineligible() =>
-        ["file key", "no number key setting", "number key row missing", "legacy phone folder", "legacy phone-friend folder", "waiting phone-friend line"];
+        ["key row with no key", "no number key setting", "number key row missing", "legacy phone folder", "legacy phone-friend folder", "waiting phone-friend line"];
 
     [Theory]
     [MemberData(nameof(Ineligible))]
@@ -49,8 +57,7 @@ public sealed class PhoneEligibilityTests
     {
         using var rig = name switch
         {
-            "file key" => new PhoneHomeRig(storeKey: false),
-            _ => new PhoneHomeRig(),
+                        _ => new PhoneHomeRig(),
         };
         Arrange(rig, name);
         var before = rig.Snapshot();
@@ -172,6 +179,9 @@ public sealed class PhoneEligibilityTests
     {
         switch (name)
         {
+            case "key row with no key":
+                Seed(rig, "UPDATE keys SET nsec = NULL, in_store = 0 WHERE id = 'default'");
+                break;
             case "no number key setting":
                 Seed(rig, "DELETE FROM settings WHERE key = 'number_key'");
                 break;

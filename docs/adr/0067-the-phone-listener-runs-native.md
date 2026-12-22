@@ -5,7 +5,7 @@ Date: 2026-12-08
 Topic: Platform
 
 Amended by: [ADR 0069](0069-the-native-phone-listener-runs-roster-exchange.md) (the roster-on fallback is gone).
-Amended by: [ADR 0075](0075-phone-completes-its-move-to-c.md) (a missing or older `phone.db` no longer falls back).
+Amended by: [ADR 0075](0075-phone-completes-its-move-to-c.md) (a missing or older `phone.db` and a number key kept in a file no longer fall back).
 Related: [ADR 0058](0058-dg-moves-to-c-nativeaot-in-stages.md) (this record is the first part of its stage 2).
 
 ## Context

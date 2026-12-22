@@ -157,6 +157,12 @@ public sealed class ListenerRunner(ListenerOptions options)
 
         private async Task<LoadedKeys> LoadInitialKeysAsync()
         {
+            if (
+                _o.EnsureNumberKey is { } ensure
+                && PhoneStore.NumberKeyId(_o.Db) is { } numberKey
+                && _o.Db.GetKey(numberKey) is { Nsec: not null }
+            )
+                await ensure(numberKey, _stopToken);
             _ = await _o.Keys.LoadNumberKeyAsync(_stopToken)
                 ?? throw new KeyException("the phone number key is missing");
             return await _o.Keys.LoadAllAsync(_stopToken);
