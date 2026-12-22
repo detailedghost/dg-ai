@@ -9,9 +9,11 @@ import { ensurePrivateDir } from "@dg/common/node";
 const LOCK_STALE_MS = 30_000;
 const LOCK_WAIT_MS = 50;
 const LOCK_HEARTBEAT_MS = LOCK_STALE_MS / 3;
+const HOLDER_RECHECK_MS = 5_000;
 
 let lockBreaks = 0;
 let ownStart: { value: string | undefined } | undefined;
+let liveHolder: { content: string; readStart: StartTimeReader; at: number } | undefined;
 
 /** Reads when `pid` started, or undefined where this platform cannot tell. */
 export type StartTimeReader = (pid: number) => string | undefined;
@@ -68,8 +70,13 @@ function holderAlive(content: string, readStart: StartTimeReader): boolean | und
 		} catch (err) {
 			if ((err as NodeJS.ErrnoException).code === "ESRCH") return false;
 		}
-		const current = typeof start === "string" ? readStart(pid) : undefined;
-		return current === undefined || current === start;
+		if (typeof start !== "string") return true;
+		const known = liveHolder;
+		if (known?.content === content && known.readStart === readStart && Date.now() - known.at < HOLDER_RECHECK_MS) return true;
+		const current = readStart(pid);
+		if (current !== undefined && current !== start) return false;
+		liveHolder = { content, readStart, at: Date.now() };
+		return true;
 	} catch {
 		return undefined;
 	}

@@ -93,6 +93,41 @@ describe("file lock takeover", () => {
 		expect(readFileSync(path, "utf8")).toBe(body);
 	});
 
+	it("reads the holder start time once for an unchanged lock, then again after the recheck time", () => {
+		const reads: number[] = [];
+		const reader = (pid: number) => {
+			reads.push(pid);
+			return START;
+		};
+		const now = Date.now();
+		const clock = spyOn(Date, "now").mockReturnValue(now);
+		try {
+			plantLock(holder(), 0);
+			tryFileLock(root, NAME, reader);
+			const first = reads.length;
+			tryFileLock(root, NAME, reader);
+			const secondOwnReads = reads.length - first;
+			clock.mockReturnValue(now + 5_000);
+			tryFileLock(root, NAME, reader);
+			expect([first, secondOwnReads, reads.length - first - secondOwnReads]).toEqual([2, 1, 2]);
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
+	it("does not trust an earlier check for a lock with new content", () => {
+		let start = START;
+		const reader = () => start;
+		plantLock(holder(), 0);
+		tryFileLock(root, NAME, reader);
+		start = "another start";
+		plantLock(holder({ id: "y" }), 0);
+		tryFileLock(root, NAME, reader);
+		const release = tryFileLock(root, NAME, reader);
+		expect(release).toBeFunction();
+		release?.();
+	});
+
 	it("takes over a lock whose pid is this process but whose start time is not", () => {
 		plantLock(holder(), 0);
 		tryFileLock(root, NAME);
