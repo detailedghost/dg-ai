@@ -55,6 +55,22 @@ public sealed class RelayConnectionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Reconnect_MoreSubscriptionsThanTheQueueCapacity_ReplaysEachOne()
+    {
+        const int total = RelayTimings.OutboundCapacity + 20;
+        for (var i = 0; i < total; i++)
+            Subscribe();
+        await _relay.WaitUntilAsync(() => _relay.Reqs.Count >= total, "every first REQ");
+
+        _relay.DropAll();
+        await _time.WaitForTimerAsync(Backoff10);
+        _time.Advance(Backoff10);
+
+        await _relay.WaitUntilAsync(() => _relay.Reqs.Count >= 2 * total, "every replayed REQ");
+        Assert.Equal(2, _relay.Accepted);
+    }
+
+    [Fact]
     public async Task Shutdown_LiveGeneration_ReleasesItsLinkedCancellationSource()
     {
         Subscribe();

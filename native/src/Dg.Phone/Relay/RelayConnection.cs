@@ -90,7 +90,7 @@ internal sealed partial class RelayConnection(
         RelaySub sub;
         var dial = false;
         var refused = false;
-        var queued = true;
+        ClientWebSocket? overflowed = null;
         lock (_gate)
         {
             if (_dead)
@@ -105,15 +105,14 @@ internal sealed partial class RelayConnection(
                 _subs[sub.Id] = sub;
                 BeginOperation();
                 if (_open)
-                    queued = TryEnqueue(RelayFrame.Req(sub.Id, filter));
+                    overflowed = Enqueue(RelayFrame.Req(sub.Id, filter));
                 else
                     dial = true;
             }
         }
         if (refused)
             sub.NotifyClosed(Closed);
-        if (!queued)
-            AbortOpenSocket();
+        overflowed?.Abort();
         if (dial)
             Track(Task.Run(DialForSubscriptionAsync, CancellationToken.None));
         return sub;
@@ -121,17 +120,16 @@ internal sealed partial class RelayConnection(
 
     public void CloseSub(RelaySub sub)
     {
-        var queued = true;
+        ClientWebSocket? overflowed = null;
         lock (_gate)
         {
             if (!_subs.Remove(sub.Id))
                 return;
             EndOperation();
             if (_open)
-                queued = TryEnqueue(RelayFrame.Close(sub.Id));
+                overflowed = Enqueue(RelayFrame.Close(sub.Id));
         }
-        if (!queued)
-            AbortOpenSocket();
+        overflowed?.Abort();
         sub.NotifyClosed("closed by caller");
     }
 
@@ -144,7 +142,7 @@ internal sealed partial class RelayConnection(
         var ack = new TaskCompletionSource<PublishAck>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        var queued = true;
+        ClientWebSocket? overflowed = null;
         lock (_gate)
         {
             if (_dead || !_open)
@@ -152,16 +150,16 @@ internal sealed partial class RelayConnection(
             if (!_acks.TryAdd(value.Id!, ack))
                 return new PublishAck(false, "duplicate event");
             BeginOperation();
-            if (!TryEnqueue(RelayFrame.Publish(value)))
+            overflowed = Enqueue(RelayFrame.Publish(value));
+            if (overflowed is not null)
             {
                 _acks.Remove(value.Id!);
                 EndOperation();
-                queued = false;
             }
         }
-        if (!queued)
+        if (overflowed is not null)
         {
-            AbortOpenSocket();
+            overflowed.Abort();
             return new PublishAck(false, Closed);
         }
         try
@@ -332,7 +330,6 @@ internal sealed partial class RelayConnection(
 
     private string? Install(ClientWebSocket socket)
     {
-        var queued = true;
         lock (_gate)
         {
             if (_dead)
@@ -348,7 +345,7 @@ internal sealed partial class RelayConnection(
             Interlocked.Increment(ref _generationSources);
             _generationLife = life;
             var outbound = Channel.CreateBounded<byte[]>(
-                new BoundedChannelOptions(RelayTimings.OutboundCapacity)
+                new BoundedChannelOptions(_subs.Count + RelayTimings.OutboundCapacity)
                 {
                     SingleReader = true,
                     FullMode = BoundedChannelFullMode.Wait,
@@ -372,7 +369,7 @@ internal sealed partial class RelayConnection(
                             ),
                         }
                         : sub.Filter;
-                queued &= TryEnqueue(RelayFrame.Req(sub.Id, filter));
+                outbound.Writer.TryWrite(RelayFrame.Req(sub.Id, filter));
             }
             Track(Task.Run(() => ReadLoopAsync(socket, generation), CancellationToken.None));
             Track(
@@ -386,10 +383,8 @@ internal sealed partial class RelayConnection(
             );
             if (_operations == 0)
                 ArmIdle();
+            return null;
         }
-        if (!queued)
-            socket.Abort();
-        return null;
     }
 
     private void OnDropped(int generation)
@@ -440,14 +435,7 @@ internal sealed partial class RelayConnection(
         return false;
     }
 
-    private bool TryEnqueue(byte[] frame) =>
-        _outbound is { } outbound && outbound.Writer.TryWrite(frame);
-
-    private void AbortOpenSocket()
-    {
-        ClientWebSocket? socket;
-        lock (_gate)
-            socket = _open ? _socket : null;
-        socket?.Abort();
-    }
+    /// <summary>Queues a frame under the gate. Returns the socket to abort when its queue is full.</summary>
+    private ClientWebSocket? Enqueue(byte[] frame) =>
+        _outbound is { } outbound && !outbound.Writer.TryWrite(frame) ? _socket : null;
 }

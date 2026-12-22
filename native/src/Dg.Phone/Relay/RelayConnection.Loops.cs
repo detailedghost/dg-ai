@@ -148,7 +148,7 @@ internal sealed partial class RelayConnection
     {
         var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         string id;
-        var queued = true;
+        ClientWebSocket? overflowed;
         lock (_gate)
         {
             if (generation != _generation || !_open)
@@ -161,24 +161,24 @@ internal sealed partial class RelayConnection
                 () => answered.TrySetResult(),
                 _ => answered.TrySetResult()
             );
-            queued = TryEnqueue(RelayFrame.Req(id, RelayFrame.PingFilter));
+            overflowed = Enqueue(RelayFrame.Req(id, RelayFrame.PingFilter));
+            if (overflowed is not null)
+                _subs.Remove(id);
         }
-        if (!queued)
+        if (overflowed is not null)
         {
-            AbortOpenSocket();
+            overflowed.Abort();
             return false;
         }
         try
         {
             await answered.Task.WaitAsync(RelayTimings.PingWithin, time, token);
-            var closed = true;
             lock (_gate)
             {
                 if (_subs.Remove(id) && _open)
-                    closed = TryEnqueue(RelayFrame.Close(id));
+                    overflowed = Enqueue(RelayFrame.Close(id));
             }
-            if (!closed)
-                AbortOpenSocket();
+            overflowed?.Abort();
             return true;
         }
         catch (TimeoutException)
