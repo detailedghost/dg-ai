@@ -796,6 +796,36 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 
 	const promptShown = async (): Promise<boolean> => onShopPay && (await count(PROMPT_SELECTORS)).matches > 0;
 
+	type OrderFault = { step: string; reason: string };
+	/** Checks the ready targets, the item and the quantity of the order; gives the first one that is wrong. */
+	const orderFault = async (): Promise<OrderFault | undefined> => {
+		const { ready = [], item, quantity } = recipe.review;
+		const missing: string[] = [];
+		for (const entry of ready) {
+			const found = (await count(entry.target)).matches >= 1;
+			reviewStep(entry.name).result = found ? "done" : "failed";
+			if (!found) missing.push(entry.name);
+		}
+		if (await promptShown()) missing.unshift("sign-in or code");
+		let itemOk = true;
+		if (item) {
+			const line = await count(item.target);
+			const shown = plainWord(line.label ?? "");
+			const wanted = [...(options.find === undefined ? [] : [options.find]), ...(item.words ?? [])];
+			itemOk = line.matches === 1 && wanted.every((word) => shown.includes(plainWord(word)));
+			reviewStep("item").result = itemOk ? "done" : "failed";
+		}
+		const quantityOk = quantity === undefined || (await count(quantity)).matches === 1;
+		if (quantity !== undefined) reviewStep("quantity").result = quantityOk ? "done" : "failed";
+		if (missing[0] !== undefined) return { step: missing[0], reason: "checkout-not-ready" };
+		if (!itemOk) return { step: "item", reason: "item-not-confirmed" };
+		return quantityOk ? undefined : { step: "quantity", reason: "quantity-not-one" };
+	};
+	const atFault = ({ step, reason }: OrderFault): Outcome => {
+		where = { page: "review", step };
+		return { status: "at-review", reason };
+	};
+
 	/** Shop Pay draws its page in parts, so this waits until each target of the review shows, or a sign-in or code field does. */
 	const shopPayDrawn = async (): Promise<void> => {
 		const { ready = [], quantity, item, buy } = recipe.review;
@@ -819,7 +849,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		where = { page: "review", step: null };
 		await targetWait(recipe.review.total.target);
 		if (onShopPay) {
-			if (originOf((await originCheck()).url) !== shopPay) throw new AtPayment();
+			if (checkout !== "opened" || originOf((await originCheck()).url) !== shopPay) throw new AtPayment();
 			await shopPayDrawn();
 		}
 		await noChallenge();
@@ -828,40 +858,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (onShopPay && originOf(reviewed) !== shopPay) throw new AtPayment();
 		if (buying && (await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
 
-		const missing: string[] = [];
-		for (const entry of recipe.review.ready ?? []) {
-			const found = (await count(entry.target)).matches >= 1;
-			reviewStep(entry.name).result = found ? "done" : "failed";
-			if (!found) missing.push(entry.name);
-		}
-		if (await promptShown()) missing.unshift("sign-in or code");
-		let itemOk = true;
-		if (recipe.review.item) {
-			const line = await count(recipe.review.item.target);
-			const shownItem = plainWord(line.label ?? "");
-			const wanted = [...(options.find === undefined ? [] : [options.find]), ...(recipe.review.item.words ?? [])];
-			itemOk = line.matches === 1 && wanted.every((word) => shownItem.includes(plainWord(word)));
-			reviewStep("item").result = itemOk ? "done" : "failed";
-		}
-		let quantityOk = true;
-		if (recipe.review.quantity) {
-			quantityOk = (await count(recipe.review.quantity)).matches === 1;
-			reviewStep("quantity").result = quantityOk ? "done" : "failed";
-		}
+		const fault = await orderFault();
 		if (pageChanges !== seen) return reviewAgain(tries);
-		const notReady = missing[0];
-		if (notReady !== undefined) {
-			where = { page: "review", step: notReady };
-			return { status: "at-review", reason: "checkout-not-ready" };
-		}
-		if (!itemOk) {
-			where = { page: "review", step: "item" };
-			return { status: "at-review", reason: "item-not-confirmed" };
-		}
-		if (!quantityOk) {
-			where = { page: "review", step: "quantity" };
-			return { status: "at-review", reason: "quantity-not-one" };
-		}
+		if (fault) return atFault(fault);
 
 		const shown = await count(recipe.review.total.target);
 		const minor = shown.matches === 1 && shown.label !== undefined ? parseTotal(shown.label, recipe.review.total) : undefined;
@@ -930,11 +929,11 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		};
 		let last: number | undefined;
 		let samePage = false;
-		let prompted = false;
+		let fault: OrderFault | undefined;
 		try {
 			await guard();
 			if (onShopPay) await stopIfCheck();
-			prompted = await promptShown();
+			if (onShopPay) fault = await orderFault();
 			const shown = await count(recipe.review.total.target);
 			last = shown.matches === 1 ? parseTotal(shown.label ?? "", recipe.review.total) : undefined;
 			samePage = (await current()).url === reviewed;
@@ -942,10 +941,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await settle("not-sent");
 			throw error;
 		}
-		if (prompted) {
-			where = { page: "review", step: "sign-in or code" };
+		if (fault) {
 			await settle("not-sent");
-			return { status: "at-review", reason: "checkout-not-ready" };
+			return atFault(fault);
 		}
 		if (last !== minor) {
 			await settle("not-sent");

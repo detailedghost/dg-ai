@@ -197,6 +197,31 @@ test.each([
 	expect(readState(home.paths).orders.every((order) => order.state === "not-sent")).toBe(true);
 });
 
+test.each([
+	["wrong-item", "item-not-confirmed"],
+	["quantity", "quantity-not-one"],
+] as const)("an order that turns to %s just before the click is not paid", async (pay, reason) => {
+	let buys = 0;
+	const { result } = await run({}, (verb, target) => {
+		if (verb === "count" && target === "#pay-now" && ++buys === 2) {
+			fake.state.pay = pay;
+			fake.leave(PAY_PAGE);
+		}
+	});
+	expect(result).toMatchObject({ status: "at-review", reason });
+	expectNoClick();
+	expect(readState(home.paths).orders.every((order) => order.state === "not-sent")).toBe(true);
+});
+
+test.each([
+	["the wanted variant is gone", { linkVariant: 99, variants: [{ id: 99, available: false }, { id: 1004522, available: true }] }],
+	["two variants are open", { variants: [{ id: 99, available: true }, { id: 1004522, available: true }] }],
+])("the click flow leaves the payment to the human when %s", async (_, state) => {
+	arm(state);
+	expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	expectNoClick();
+});
+
 test("a Pay button that never shows gets no click", async () => {
 	arm({ pay: "late" });
 	expect((await run()).result).toMatchObject({ status: "stopped", reason: "stuck" });
