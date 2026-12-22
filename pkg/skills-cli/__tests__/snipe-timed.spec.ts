@@ -223,6 +223,16 @@ describe("reloads", () => {
 		expect(requestsOf("reload")).toHaveLength(0);
 	});
 
+	test("page checks that run past the end of the watch window send no click", async () => {
+		recipeWith(addToCartFirst);
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		const late = () => (requestsOf("count").some((entry) => String((entry.request as { target?: string }).target).startsWith(":is(#add-to-cart)")) ? 125_000 : 0);
+		const { result } = await run({}, () => 0.5, late);
+
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
 	test("a sold out item stops with not-released", async () => {
 		arm({ soldOut: true });
 		const { result } = await run();

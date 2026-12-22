@@ -630,14 +630,14 @@ describe("the order record and the single click", () => {
 		expect(result).toMatchObject({ status: "stopped", reason: "browser-error", step: "Checkout" });
 	});
 
-	test("a review page that moves to another address before the buy click gets no buy click", async () => {
+	test.each(["/review?step=2", "/review#/review/2"])("a review page that moves to %s before the buy click gets no buy click", async (path) => {
 		await prove();
 		let reads = 0;
 		const { result } = await run({}, hooked({
 			before: (frame) => {
 				if (frame.request.verb !== "count" || frame.request.target !== "#order-total") return;
 				reads += 1;
-				if (reads === 3) fake.leave(`${FAKE_ORIGIN}/review?step=2`);
+				if (reads === 3) fake.leave(`${FAKE_ORIGIN}${path}`);
 			},
 		}));
 
@@ -829,6 +829,31 @@ describe("a buy run with --find", () => {
 
 		expect(result.status).toBe("bought");
 		expect(orders().map((entry) => entry.key)).toEqual([KEY]);
+	});
+
+	test("a redirect during the checks of the found page keys the record on the final page", async () => {
+		await updateState(home.paths, (state) => {
+			state.orders.push({ key: KEY, run: "earlier", state: "bought", at: "2027-01-15T11:00:00.000Z" });
+		});
+		let step = 0;
+		const { result } = await run({ item: LIST, find: "Item A" }, hooked({
+			before: (frame) => {
+				const { verb, target } = frame.request;
+				if (step === 0 && verb === "click") {
+					step = 1;
+					fake.leave(`${FAKE_ORIGIN}/cart?go=1`);
+					fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+				} else if (step === 1 && verb === "count" && String(target).includes("captcha")) {
+					step = 2;
+					fake.leave(ITEM);
+					fake.failNext("count", "The page changed; nothing was done. Retry.");
+				}
+			},
+		}));
+
+		expect(step).toBe(2);
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+		expect(fake.state.cart).toBe(0);
 	});
 
 	test("a standing order is still found when the shop is slow to leave the list page", async () => {

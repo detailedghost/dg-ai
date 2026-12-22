@@ -360,7 +360,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 
 	const recheck = (page: string): Promise<void> => (page === "signIn" ? guard() : preAct());
 
-	const stillGuarded = (url: string): boolean => guarded !== undefined && guarded.changes === pageChanges && addressOf(url) === addressOf(guarded.url);
+	const stillGuarded = (url: string): boolean => guarded !== undefined && guarded.changes === pageChanges && url === guarded.url;
 
 	/** Gives the address the action goes to, and checks the page again until it is the one that passed the last guard. */
 	const readyToAct = async (page: string, step: Step): Promise<string> => {
@@ -374,7 +374,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
-	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, once = false): Promise<boolean> => {
+	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, until?: number): Promise<boolean> => {
 		where = { page, step: step.name };
 		const [verb, args, extra] = sendArgs(step);
 		if (isCredential(step)) await ensureGrant();
@@ -382,6 +382,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		let before: string | undefined;
 		for (;;) {
 			before = hasTarget(step) ? await readyToAct(page, step) : lastUrl;
+			if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 			const reply = await deps.driver.send(verb, args, undefined, extra);
 			if (reply.class === "ok") break;
 			if (reply.class === "reply-lost" && step.verb === "click") {
@@ -389,7 +390,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				if (!(await leftPage(before))) throw stopFor(reply);
 				break;
 			}
-			if (once && WAITS.has(reply.class)) return false;
+			if (until !== undefined && WAITS.has(reply.class)) return false;
 			if (slot) slot.result = "failed";
 			if (!WAITS.has(reply.class)) throw stopFor(reply);
 			if (deps.now().getTime() >= deadline) return stuck();
@@ -464,8 +465,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				here = await current();
 			}
 			await guard();
+			const landed = guarded?.url ?? here.url;
+			if (originOf(landed) !== originOf(options.item)) throw new Stop("origin-changed");
 			if (findStep) findStep.result = "done";
-			useItemKey(here.url);
+			useItemKey(landed);
 			return true;
 		}
 		if (!WAITS.has(reply.class)) throw stopFor(reply);
@@ -598,7 +601,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await guard();
 			const shown = await count(recipe.review.total.target);
 			last = shown.matches === 1 ? parseTotal(shown.label ?? "", recipe.review.total) : undefined;
-			samePage = addressOf((await current()).url) === addressOf(reviewed);
+			samePage = (await current()).url === reviewed;
 		} catch (error) {
 			await settle("not-sent");
 			throw error;
@@ -691,7 +694,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 					if (await tryFind(target, end)) return 0;
 				} else if (watched) {
 					const slot = steps[watchedIndex];
-					if (await act(first.name, watched, slot, false, true)) return watchedIndex + 1;
+					if (await act(first.name, watched, slot, false, end)) return watchedIndex + 1;
 				}
 			} else if (deps.now().getTime() >= nextGuard) {
 				await guard();
