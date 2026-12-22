@@ -98,8 +98,15 @@ internal static class PhoneSchema
                 DefaultTimeout = BusyTimeoutMs / 1000,
             }.ToString()
         );
-        probe.Open();
-        return Scalar(probe, "PRAGMA user_version");
+        try
+        {
+            probe.Open();
+            return Scalar(probe, "PRAGMA user_version");
+        }
+        catch (SqliteException)
+        {
+            return 0;
+        }
     }
 
     private static long RunStep(SqliteConnection connection, long version)
