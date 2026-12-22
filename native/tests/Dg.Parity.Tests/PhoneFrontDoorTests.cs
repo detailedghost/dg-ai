@@ -101,7 +101,7 @@ public sealed class PhoneFrontDoorTests
     }
 
     [Theory]
-    [InlineData("phone", "text", "+x", "hi")]
+    [InlineData("phone", "text", "+x", "hi", "--vault", "item")]
     [InlineData("phone", "status")]
     [InlineData("agent", "phone", "number")]
     public async Task Run_VerbWithNoNativeHandler_GivesTheDgCoreRun(params string[] argv)
