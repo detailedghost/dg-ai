@@ -129,6 +129,21 @@ describe("file lock takeover", () => {
 		expect(reads).toBe(2);
 	});
 
+	it("keeps a lock whose heartbeat came back during the stale check", () => {
+		const path = plantLock(holder({ host: "another-host" }), 60);
+		const now = Date.now();
+		const clock = spyOn(Date, "now").mockImplementation(() => {
+			utimesSync(path, new Date(now), new Date(now));
+			return now;
+		});
+		try {
+			expect(tryFileLock(root, NAME, startedAt(START))).toBeUndefined();
+		} finally {
+			clock.mockRestore();
+		}
+		expect(existsSync(path)).toBe(true);
+	});
+
 	it("does not trust an earlier check for a lock with new content", () => {
 		let start = START;
 		const reader = () => start;

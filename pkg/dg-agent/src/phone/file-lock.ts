@@ -82,33 +82,36 @@ function holderAlive(content: string, readStart: StartTimeReader): boolean | und
 	}
 }
 
-/** The content of a lock whose holder is gone, or undefined while the lock is live or unreadable. */
-function staleContent(path: string, readStart: StartTimeReader): string | undefined {
+type LockSeen = { content: string; mtimeMs: number };
+
+function seeLock(path: string): LockSeen {
+	return { content: readFileSync(path, "utf8"), mtimeMs: statSync(path).mtimeMs };
+}
+
+/** The lock as read when its holder is gone, or undefined while the lock is live or unreadable. */
+function staleLock(path: string, readStart: StartTimeReader): LockSeen | undefined {
 	try {
-		const content = readFileSync(path, "utf8");
-		const alive = holderAlive(content, readStart);
-		return (alive === undefined ? pastStaleTime(path) : !alive) ? content : undefined;
+		const seen = seeLock(path);
+		const alive = holderAlive(seen.content, readStart) ?? Date.now() - seen.mtimeMs < LOCK_STALE_MS;
+		return alive ? undefined : seen;
 	} catch {
 		return undefined;
 	}
 }
 
-function pastStaleTime(path: string): boolean {
-	return Date.now() - statSync(path).mtimeMs >= LOCK_STALE_MS;
-}
-
-/** Removes the lock only while it still holds `stale`; a lock that replaced it goes straight back. */
-function breakStaleLock(path: string, stale: string): void {
+/** Removes the lock only while it is still `stale`; a lock that was replaced or refreshed goes straight back. */
+function breakStaleLock(path: string, stale: LockSeen): void {
+	const unchanged = (seen: LockSeen) => seen.content === stale.content && seen.mtimeMs === stale.mtimeMs;
 	const aside = `${path}.${process.pid}.${(lockBreaks += 1)}`;
 	try {
-		if (readFileSync(path, "utf8") !== stale) return;
+		if (!unchanged(seeLock(path))) return;
 		renameSync(path, aside);
 	} catch {
 		return;
 	}
 	try {
-		const content = readFileSync(aside, "utf8");
-		if (content !== stale) writeFileSync(path, content, { flag: "wx", mode: 0o600 });
+		const seen = seeLock(aside);
+		if (!unchanged(seen)) writeFileSync(path, seen.content, { flag: "wx", mode: 0o600 });
 	} catch {}
 	rmSync(aside, { force: true });
 }
@@ -122,7 +125,7 @@ export function tryFileLock(root: string, name: string, readStart: StartTimeRead
 		writeFileSync(path, token, { flag: "wx", mode: 0o600 });
 	} catch (err) {
 		if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-		const stale = staleContent(path, readStart);
+		const stale = staleLock(path, readStart);
 		if (stale !== undefined) breakStaleLock(path, stale);
 		return undefined;
 	}
