@@ -10,6 +10,7 @@ import {
 	defaultAutostartDeps,
 	ensureDaemonRunning,
 	firstLine,
+	forgetDaemonStartFailure,
 	isDaemonLive,
 	managedRestartCommands,
 	readPidFile,
@@ -48,6 +49,7 @@ export async function startDaemon(
 		return ensureDaemonRunning(paths, { spawn: seams.spawn, timeoutMs: seams.timeoutMs });
 	}
 	await checkWslNetworking();
+	forgetDaemonStartFailure(paths);
 	const unitPath = autostartUnitPath(deps, paths, NAME);
 	const deadline = Date.now() + (seams.timeoutMs ?? STARTUP_TIMEOUT_MS);
 	let failure: string | undefined;

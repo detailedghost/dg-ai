@@ -302,6 +302,31 @@ public sealed class KeychainBackendsTests
             Assert.Equal("c3RvcmVkLWtleQ==", lookup.Key!.Reveal());
     }
 
+    [Theory]
+    [InlineData("true", KeychainStatus.Unreachable)]
+    [InlineData("false", KeychainStatus.Absent)]
+    public void Lookup_SecretToolPrintsNothing_AsksWhetherTheDefaultCollectionIsLocked(string locked, KeychainStatus expected)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the fake tool is a shell script");
+        using var tool = new FakeTool("secret-tool", FakeSecretTool);
+        var gdbus = Path.Combine(tool.Directory, "gdbus");
+        File.WriteAllText(
+            gdbus,
+            $$"""
+            #!/bin/sh
+            case "$*" in
+                *ReadAlias*) echo "(objectpath '/org/freedesktop/secrets/collection/login',)" ;;
+                *collection/login*Locked*) echo "(<{{locked}}>,)" ;;
+                *) exit 1 ;;
+            esac
+            """
+        );
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(gdbus, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        Assert.Equal(expected, new SecretToolBackend("acct", tool.Env("absent")).Lookup().Status);
+    }
+
     [Fact]
     public void Store_SecretTool_PassesTheKeyOnStdinNeverOnArgv()
     {

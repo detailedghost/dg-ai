@@ -445,6 +445,7 @@ public sealed class CredentialsDgDbTests : IDisposable
         );
 
         Assert.Equal("cannot open the dg.db data key: " + IdentityTexts.Text("keychainUnreachable"), thrown.Message);
+        Assert.True(thrown.KeychainUnreachable);
         Assert.Empty(age.Calls);
     }
 

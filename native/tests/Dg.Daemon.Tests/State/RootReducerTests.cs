@@ -150,7 +150,7 @@ public sealed partial class RootReducerTests
 
     private static readonly string[] EffectSideFiles =
     [
-        "HttpBridge.cs", "HttpInterpreter.cs", "BindRival.cs", "DaemonServe.cs", "IShutdownSignals.cs",
+        "HttpBridge.cs", "HttpInterpreter.cs", "BindRival.cs", "DaemonServe.cs", "DaemonStartFailure.cs", "IShutdownSignals.cs",
         "PortCandidates.cs", "ServeControl.cs", "ServeInterpreter.cs", "ServeOptions.cs", "WslGuard.cs", "HeapProbe.cs",
     ];
 

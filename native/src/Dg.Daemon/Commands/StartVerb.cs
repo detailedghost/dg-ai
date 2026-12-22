@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using Dg.Core.Daemon;
 using Dg.Core.Json;
+using Dg.Core.Paths;
 using Dg.Core.Process;
 using Dg.Daemon.Autostart;
 using Dg.Daemon.Errors;
@@ -39,6 +40,7 @@ public static class StartVerb
         var existing = PidFile.Read(host.Paths.PidPath);
         if (existing is not null && await DaemonLiveness.IsLiveAsync(existing, LoopbackHttp.Shared, ct).ConfigureAwait(false))
             return new StartOutcome(existing, false);
+        DaemonStartFailure.Clear(host.Paths);
         var previousInstanceId = existing?.InstanceId;
         if (LoginUnit.Manages(host) is not { } kind)
             return await StartDetachedAsync(host, previousInstanceId, ct).ConfigureAwait(false);
@@ -55,7 +57,7 @@ public static class StartVerb
         var handle = await WaitAsync(host, previousInstanceId, remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining, ct).ConfigureAwait(false);
         return handle is not null
             ? new StartOutcome(handle, true)
-            : throw new DaemonCliException(failure is null ? TimeoutText : $"{TimeoutText} ({failure})");
+            : throw Timeout(host.Paths, failure);
     }
 
     private static async Task<StartOutcome> StartDetachedAsync(LifecycleHost host, string? previousInstanceId, CancellationToken ct)
@@ -63,11 +65,45 @@ public static class StartVerb
         WslGuard.Check(host.Env);
         host.StartDetached(new ProcessStart(host.SelfPath, ["daemon", "serve"]) { Environment = host.Env });
         var handle = await WaitAsync(host, previousInstanceId, host.Timeouts.StartupTimeout, ct).ConfigureAwait(false);
-        return new StartOutcome(handle ?? throw new DaemonCliException(TimeoutText), true);
+        return new StartOutcome(handle ?? throw Timeout(host.Paths, null), true);
     }
 
-    private static Task<DaemonHandle?> WaitAsync(LifecycleHost host, string? previousInstanceId, TimeSpan timeout, CancellationToken ct) =>
-        DaemonStartup.WaitForFreshAsync(host.Paths, previousInstanceId, timeout, host.Time, LoopbackHttp.Shared, ct);
+    private static async Task<DaemonHandle?> WaitAsync(LifecycleHost host, string? previousInstanceId, TimeSpan timeout, CancellationToken ct)
+    {
+        var deadline = host.Time.GetUtcNow() + timeout;
+        while (true)
+        {
+            ThrowIfRecorded(host.Paths);
+            var remaining = deadline - host.Time.GetUtcNow();
+            if (remaining <= TimeSpan.Zero)
+                return null;
+            var slice = remaining < host.Timeouts.Poll ? remaining : host.Timeouts.Poll;
+            var handle = await DaemonStartup.WaitForFreshAsync(host.Paths, previousInstanceId, slice, host.Time, LoopbackHttp.Shared, ct)
+                .ConfigureAwait(false);
+            if (handle is not null)
+                return handle;
+        }
+    }
+
+    private static void ThrowIfRecorded(DgPaths paths)
+    {
+        if (DaemonStartFailure.Read(paths) is { } recorded)
+            throw Timeout(paths, null, recorded);
+    }
+
+    private static DaemonCliException Timeout(DgPaths paths, string? managedFailure, DaemonStartFailure.Record? recorded = null)
+    {
+        recorded ??= DaemonStartFailure.Read(paths);
+        var text = TimeoutText;
+        if (recorded is { } reason)
+            text = $"{text} ({reason.Message})";
+        if (managedFailure is not null)
+            text = $"{text} ({managedFailure})";
+        var code = recorded is { ExitCode: DaemonExitCodes.KeychainUnreachable }
+            ? DaemonExitCodes.KeychainUnreachable
+            : DaemonExitCodes.GeneralFailure;
+        return new DaemonCliException(text, code);
+    }
 
     private static string JsonLine(StartOutcome outcome)
     {

@@ -6,6 +6,7 @@ using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Core.Redact;
 using Dg.Daemon.Config;
+using Dg.Daemon.Crypto;
 using Dg.Daemon.DgDb;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Gate;
@@ -38,10 +39,26 @@ public static class DaemonServe
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            options.Error.WriteLine(Redaction.Text($"dg daemon: {ex.Message}"));
-            options.Error.Flush();
-            return ex is DaemonCliException cli ? cli.ExitCode : DaemonExitCodes.GeneralFailure;
+            return Report(options, ExitCodeOf(ex), ex.Message);
         }
+    }
+
+    public static int ExitCodeOf(Exception failure) =>
+        failure switch
+        {
+            DaemonCliException cli => cli.ExitCode,
+            KeychainUnreachableException => DaemonExitCodes.KeychainUnreachable,
+            DekUnavailableException { KeychainUnreachable: true } => DaemonExitCodes.KeychainUnreachable,
+            _ => DaemonExitCodes.GeneralFailure,
+        };
+
+    private static int Report(ServeOptions options, int code, string message)
+    {
+        var text = Redaction.Text(message);
+        options.Error.WriteLine($"dg daemon: {text}");
+        options.Error.Flush();
+        DaemonStartFailure.TryWrite(options.Env, code, text);
+        return code;
     }
 
     private static async Task<int> StartAsync(ServeOptions options, CancellationToken ct)
@@ -122,19 +139,32 @@ public static class DaemonServe
         {
             OwnerToken.Ensure(paths);
             var daemonId = DaemonId.Ensure(paths);
-            var (opened, exit) = OpenStore(paths, options, logger);
+            var openedAt = (options.Time ?? TimeProvider.System).GetTimestamp();
+            var (opened, exit) = await RetryKeychainAsync(
+                    () => OpenStore(paths, options, logger),
+                    static ex => ex is KeychainUnreachableException,
+                    options,
+                    openedAt,
+                    ct
+                )
+                .ConfigureAwait(false);
             if (opened is null)
                 return (exit, exit != ExitCodes.NotNative);
             store = opened.Interpreter;
             try
             {
-                credentials = CredentialsBootstrap.Open(paths, opened.Meta, new StoreSeams(options.Env)).Interpreter;
+                credentials = await RetryKeychainAsync(
+                        () => CredentialsBootstrap.Open(paths, opened.Meta, options.Store ?? new StoreSeams(options.Env)).Interpreter,
+                        static ex => ex is KeychainUnreachableException or DekUnavailableException { KeychainUnreachable: true },
+                        options,
+                        openedAt,
+                        ct
+                    )
+                    .ConfigureAwait(false);
             }
             catch (DekUnavailableException ex)
             {
-                options.Error.WriteLine(Redaction.Text($"dg daemon: {ex.Message}"));
-                options.Error.Flush();
-                return (DaemonExitCodes.GeneralFailure, false);
+                return (Report(options, ExitCodeOf(ex), ex.Message), false);
             }
             store.RecoverClaims();
             var instanceId = Guid.NewGuid().ToString("D");
@@ -154,6 +184,10 @@ public static class DaemonServe
             };
             return (await ServeAsync(options, host, paths, logger, identity, store, credentials, zone, ct).ConfigureAwait(false), true);
         }
+        catch (KeychainUnreachableException ex)
+        {
+            return (Report(options, ExitCodeOf(ex), ex.Message), false);
+        }
         finally
         {
             credentials?.Dispose();
@@ -164,12 +198,48 @@ public static class DaemonServe
         }
     }
 
+    private static readonly TimeSpan[] DefaultKeychainRetryDelays =
+    [
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4),
+    ];
+
+    private static readonly TimeSpan KeychainRetryBudget = TimeSpan.FromSeconds(10);
+
+    private static async Task<T> RetryKeychainAsync<T>(
+        Func<T> open,
+        Func<Exception, bool> isUnreachable,
+        ServeOptions options,
+        long startedAt,
+        CancellationToken ct
+    )
+    {
+        var time = options.Time ?? TimeProvider.System;
+        var delays = options.KeychainRetryDelays ?? DefaultKeychainRetryDelays;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return open();
+            }
+            catch (Exception ex)
+                when (attempt < delays.Count
+                    && isUnreachable(ex)
+                    && time.GetElapsedTime(startedAt) + delays[attempt] <= KeychainRetryBudget
+                )
+            {
+                await Task.Delay(delays[attempt], time, ct).ConfigureAwait(false);
+            }
+        }
+    }
+
     private static (StoreOpened? Opened, int Exit) OpenStore(DgPaths paths, ServeOptions options, DaemonLogger logger)
     {
         AStoreOpenOutcome outcome;
         try
         {
-            outcome = StoreBootstrap.Open(paths, new StoreSeams(options.Env));
+            outcome = StoreBootstrap.Open(paths, options.Store ?? new StoreSeams(options.Env));
         }
         catch (Exception ex) when (ex is DllNotFoundException or TypeInitializationException)
         {
@@ -311,6 +381,7 @@ public static class DaemonServe
             new DaemonVersions(DaemonBuild.PackageVersion, ChatFormat.ProtocolVersion)
         );
         PidFile.Write(paths.PidPath, handle);
+        DaemonStartFailure.Clear(paths);
         await ClearBreakerAsync(paths, logger).ConfigureAwait(false);
         try
         {

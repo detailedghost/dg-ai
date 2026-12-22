@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { wait } from "../async";
-import { DgCliError, EXIT_GENERAL_FAILURE } from "../errors";
+import { DgCliError, EXIT_GENERAL_FAILURE, EXIT_KEYCHAIN_UNREACHABLE } from "../errors";
 import type { DaemonHandle } from "../index";
 import type { DgPaths } from "./dg-paths";
 import { isDaemonLive, readPidFile } from "./pidfile";
@@ -11,6 +11,44 @@ import { checkWslNetworking } from "./wsl-guard";
 
 const POLL_MS = 100;
 export const STARTUP_TIMEOUT_MS = 15_000;
+export const DAEMON_START_FAILURE_FILE = "start-failure";
+export { EXIT_KEYCHAIN_UNREACHABLE };
+const TIMEOUT_TEXT = "dg daemon did not become healthy within the startup timeout";
+
+export type DaemonStartFailure = { exitCode: number; message: string };
+
+/** The reason the daemon wrote before it exited, when the file is one the daemon produced. */
+export function readDaemonStartFailure(
+	paths: Pick<DgPaths, "daemonDir">,
+): DaemonStartFailure | undefined {
+	let text: string;
+	try {
+		text = readFileSync(join(paths.daemonDir, DAEMON_START_FAILURE_FILE), "utf8");
+	} catch {
+		return undefined;
+	}
+	const split = text.indexOf("\n");
+	if (split <= 0) return undefined;
+	const exitCode = Number(text.slice(0, split));
+	const message = text.slice(split + 1).trim();
+	if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255 || message.length === 0)
+		return undefined;
+	return { exitCode, message };
+}
+
+/** Drops a reason from an earlier attempt so this start is judged on its own. */
+export function forgetDaemonStartFailure(paths: Pick<DgPaths, "daemonDir">): void {
+	rmSync(join(paths.daemonDir, DAEMON_START_FAILURE_FILE), { force: true });
+}
+
+function startupError(recorded: DaemonStartFailure): DgCliError {
+	return new DgCliError(
+		`${TIMEOUT_TEXT} (${recorded.message})`,
+		recorded.exitCode === EXIT_KEYCHAIN_UNREACHABLE
+			? recorded.exitCode
+			: EXIT_GENERAL_FAILURE,
+	);
+}
 
 export type EnsureDaemonSeams = {
 	daemonArgv?: () => string[];
@@ -26,14 +64,15 @@ export async function waitForFreshDaemon(
 ): Promise<DaemonHandle> {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
+		const recorded = readDaemonStartFailure(paths);
+		if (recorded) throw startupError(recorded);
 		const handle = readPidFile(paths);
 		if (handle && (await isDaemonLive(handle))) return handle;
 		await wait(POLL_MS);
 	}
-	throw new DgCliError(
-		"dg daemon did not become healthy within the startup timeout",
-		EXIT_GENERAL_FAILURE,
-	);
+	const recorded = readDaemonStartFailure(paths);
+	if (recorded) throw startupError(recorded);
+	throw new DgCliError(TIMEOUT_TEXT, EXIT_GENERAL_FAILURE);
 }
 
 /** The layout root of a compiled dg-core at `<root>/bin/<version>/dg-core`; undefined in a source checkout. */
@@ -77,6 +116,7 @@ export async function ensureDaemonRunning(
 		return { handle: existing, started: false };
 	}
 	await checkWslNetworking();
+	forgetDaemonStartFailure(paths);
 	const argv = daemonArgv(seams);
 	const child = (seams.spawn ?? spawn)(argv[0], argv.slice(1), {
 		detached: true,

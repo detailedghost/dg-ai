@@ -18,7 +18,7 @@ public sealed class AutostartVerbTests
             Argv = [ProgramOf(rig), "daemon", "serve"],
             DgHome = rig.Env["DG_HOME"],
             LogPath = Path.Combine(rig.Paths.LogDir, "dg-daemon-autostart.log"),
-            RestartPreventExitStatus = [3, 78],
+            RestartPreventExitStatus = [3, 69, 78],
         };
 
     private static Dictionary<string, string> XdgOf(LifecycleRig rig) =>
@@ -162,7 +162,7 @@ public sealed class AutostartVerbTests
         var text = File.ReadAllText(rig.SystemdUnitPath);
         var program = Path.Combine(rig.Paths.DataDir, "bin", "current", "dg").Replace("\\", "\\\\", StringComparison.Ordinal);
         Assert.Contains($"ExecStart=\"{program}\" \"daemon\" \"serve\"\n", text, StringComparison.Ordinal);
-        Assert.Contains("RestartPreventExitStatus=3 78\n", text, StringComparison.Ordinal);
+        Assert.Contains("RestartPreventExitStatus=3 69 78\n", text, StringComparison.Ordinal);
     }
 
     [Fact]

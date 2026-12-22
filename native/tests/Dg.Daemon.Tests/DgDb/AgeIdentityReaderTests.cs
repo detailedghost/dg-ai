@@ -203,6 +203,7 @@ public sealed class AgeIdentityReaderTests : IDisposable
         var thrown = Assert.Throws<AgeIdentityException>(() => Reader(NoEnv(), keychain).Read());
 
         Assert.Equal(Texts.Text("keychainUnreachable"), thrown.Message);
+        Assert.True(thrown.KeychainUnreachable);
     }
 
     [Fact]
