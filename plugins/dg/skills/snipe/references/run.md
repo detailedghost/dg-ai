@@ -14,7 +14,7 @@
 | list page | `--item <list-url> --find <name>` |
 | one more order | `--allow-repeat`, only when the human asked |
 
-A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`.
+A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`, or a desktop notice that works.
 
 ## Result
 
@@ -24,10 +24,10 @@ Keys: `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`
 |---|---|---|
 | `dry-run-passed` | none | 0 |
 | `dry-run-failed` | `missing-target`, `sign-in-needed`, or a stop reason | 3 |
-| `at-review` | `stop-at-review`, `no-max-total`, `over-max-total`, `total-unreadable`, `total-changed`, `checkout-not-ready`, `quantity-not-one` | 0 |
+| `at-review` | `stop-at-review`, `no-max-total`, `over-max-total`, `total-unreadable`, `total-changed`, `page-changed`, `checkout-not-ready`, `quantity-not-one` | 0 |
 | `bought` | none | 0 |
 | `unknown` | `buy-reply-lost`, `no-confirmation`, `challenge-after-buy` | 4 |
-| `stopped` | `challenge`, `blocked`, `off-site`, `origin-changed`, `stuck`, `buy-target`, `not-released`, `sign-in-needed`, `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`, `already-ordered`, `buy-not-ready`, `alert-failed`, `state-error`, `unmask-not-ended` | 3 |
+| `stopped` | `challenge`, `blocked`, `off-site`, `origin-changed`, `stuck`, `buy-target`, `page-changed`, `not-released`, `sign-in-needed`, `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`, `already-ordered`, `buy-not-ready`, `alert-failed`, `state-error`, `unmask-not-ended` | 3 |
 
 A refusal before any request prints one error line and exits 1. A held run lock exits 2.
 
@@ -39,6 +39,7 @@ A refusal before any request prints one error line and exits 1. A held run lock 
 - `stuck`: a target did not match 1 element within 15 s, or the item page did not open.
 - `buy-target`: a click step hits the buy control, or dg cannot compare the two. Remove the step, or use CSS selectors for it and for `review.buy`.
 - `total-changed`: the total changed just before the buy click. No click happened.
+- `page-changed`: the item page or the review page changed to another page. No click happened there.
 - `not-released`: the first target did not show within 120 s after the time.
 - `sign-in-needed`: signed out, and the sign-in did not work.
 - `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`: the browser side ended the run.
@@ -51,7 +52,7 @@ A refusal before any request prints one error line and exits 1. A held run lock 
 
 ## Alerts
 
-One alert goes on two channels at once: a phone text to `plugins.snipe.settings.alert_to`, and a desktop notice with the title `dg snipe`. The result key `alert` is the phone result and `notice` is the desktop result. Each is `sent`, `failed` or `off`. Only the phone result can stop a timed run, before the wait. A dry run sends no alert.
+One alert goes on two channels at once: a phone text to `plugins.snipe.settings.alert_to`, and a desktop notice with the title `dg snipe`. The result key `alert` is the phone result and `notice` is the desktop result. Each is `sent`, `failed` or `off`. With `alert_to` set, only the phone result can stop a timed run, before the wait. With no `alert_to`, the desktop result does. A dry run sends no alert.
 
 - Armed: `snipe <shop>: armed for <time>`
 - Bought: `snipe <shop>: bought, total <total>`

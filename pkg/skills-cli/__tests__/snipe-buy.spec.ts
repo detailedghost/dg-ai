@@ -383,6 +383,23 @@ describe("the order record and the single click", () => {
 		for (const verb of after) expect(["count", "current"]).toContain(verb);
 	});
 
+	test("a buy click whose page changed before the answer still waits for the confirmation", async () => {
+		const { result } = await run(
+			{},
+			hooked({
+				before: (frame) => {
+					if (frame.request.verb === "click" && frame.request.target === "#buy") {
+						fake.leave(`${FAKE_ORIGIN}/confirmation`);
+						fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+					}
+				},
+			}),
+		);
+
+		expect(result).toMatchObject({ status: "bought" });
+		expect(buyClicks()).toHaveLength(1);
+	});
+
 	test("a lost reply to the buy click ends unknown with exit 4, one buy click and an unknown entry", async () => {
 		const { code, result } = await run(
 			{},
@@ -491,6 +508,233 @@ describe("the order record and the single click", () => {
 
 		expect(orders().map((order) => [order.key.split("|")[1], order.state])).toEqual([["/item", "bought"], ["/old-item", "bought"]].map(([path, state]) => [expect.stringContaining(path as string), state]));
 		expect(await refused(() => runSnipe("run", ["fake-shop"], flags({ item: `${FAKE_ORIGIN}/old-item` }), deps()))).toContain("An order record exists for this item");
+	});
+
+	test("a page that changes after the checks and shows the same total gets no buy click", async () => {
+		await prove();
+		let reads = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "count" || frame.request.target !== "#order-total") return;
+				reads += 1;
+				if (reads === 3) fake.failNext("count", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed" });
+		expect(buyClicks()).toHaveLength(0);
+		expect(orders()[0]).toMatchObject({ state: "not-sent" });
+	});
+
+	test("a page click with a lost answer stops the run, also when the page moved on", async () => {
+		await prove();
+		let lost = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (lost || frame.request.verb !== "click" || frame.request.target !== "#checkout") return;
+				lost = true;
+				fake.leave(`${FAKE_ORIGIN}/checkout`);
+				fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "stopped", reason: "browser-error", step: "Checkout" });
+		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#checkout")).toHaveLength(1);
+	});
+
+	test("a confirmation read that is repeated on another origin is not a purchase", async () => {
+		const recipe = validRecipe();
+		recipe.review.confirmation = "#confirmation, #other-field";
+		saveRecipe(home.paths, recipe);
+		await prove(recipe);
+		fake.state.noConfirmation = true;
+		let moved = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (moved || buyClicks().length === 0 || frame.request.verb !== "count" || frame.request.target !== "#confirmation, #other-field") return;
+				moved = true;
+				fake.failNext("count", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+				fake.leave("https://other.example.test/done");
+			},
+		}));
+
+		expect(moved).toBe(true);
+		expect(result).toMatchObject({ status: "unknown", reason: "no-confirmation" });
+	});
+
+	test("a stopIf prompt that shows when the page changes stops the retry of a click", async () => {
+		await prove();
+		let changed = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (changed || frame.request.verb !== "click" || frame.request.target !== "#continue") return;
+				changed = true;
+				fake.state.promptOn = "checkout";
+				fake.leave(`${FAKE_ORIGIN}/checkout`);
+				fake.failNext("click", "The page changed; nothing was done. Retry.");
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "stopped", reason: "blocked" });
+		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#continue")).toHaveLength(1);
+	});
+
+	test("an earlier page change does not prove a later click with a lost answer", async () => {
+		await prove();
+		let tries = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "click" || frame.request.target !== "#checkout") return;
+				tries += 1;
+				if (tries === 1) {
+					fake.leave(`${FAKE_ORIGIN}/cart?step=2`);
+					fake.failNext("click", "The page changed; nothing was done. Retry.");
+				} else fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+			},
+		}));
+
+		expect(tries).toBe(2);
+		expect(result).toMatchObject({ status: "stopped", reason: "browser-error", step: "Checkout" });
+	});
+
+	test("a page that moves to another origin during the bot check gets no click", async () => {
+		await prove();
+		let moved = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (moved || frame.request.verb !== "count" || !String(frame.request.target).includes("captcha") || fake.state.cart === 0) return;
+				moved = true;
+				fake.failNext("count", "The page changed; nothing was done. Retry.");
+				fake.leave("https://other.example.test/cart");
+			},
+		}));
+
+		expect(moved).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site" });
+		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#checkout")).toHaveLength(0);
+	});
+
+	test("a page that moves on after its guard does not prove a click with a lost answer", async () => {
+		await prove();
+		let tries = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.target === "#checkout" && frame.request.verb === "click") {
+					tries += 1;
+					fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+				} else if (tries === 0 && frame.request.verb === "count" && String(frame.request.target).startsWith(":is(#checkout)")) fake.leave(`${FAKE_ORIGIN}/cart?step=2`);
+			},
+		}));
+
+		expect(tries).toBe(1);
+		expect(result).toMatchObject({ status: "stopped", reason: "browser-error", step: "Checkout" });
+	});
+
+	test.each(["/review?step=2", "/review#/review/2"])("a review page that moves to %s before the buy click gets no buy click", async (path) => {
+		await prove();
+		let reads = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "count" || frame.request.target !== "#order-total") return;
+				reads += 1;
+				if (reads === 3) fake.leave(`${FAKE_ORIGIN}${path}`);
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed" });
+		expect(buyClicks()).toHaveLength(0);
+		expect(orders()[0]).toMatchObject({ state: "not-sent" });
+	});
+
+	test("an add to cart click that is stopped by a move to another product is not sent there", async () => {
+		await prove();
+		let tries = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "click" || frame.request.target !== "#add-to-cart") return;
+				tries += 1;
+				fake.leave(`${FAKE_ORIGIN}/new`);
+				fake.failNext("click", "The page changed; nothing was done. Retry.");
+			},
+		}));
+
+		expect(tries).toBe(1);
+		expect(result).toMatchObject({ status: "stopped", reason: "page-changed", step: "Add to cart" });
+		expect(fake.state.cart).toBe(0);
+	});
+
+	test("a ready target that is missing while the review page changes is checked again", async () => {
+		const recipe = validRecipe();
+		recipe.review.ready = [{ name: "total row", target: "#order-total, #no-such-row" }];
+		saveRecipe(home.paths, recipe);
+		await prove(recipe);
+		const target = "#order-total, #no-such-row";
+		let step = 0;
+		let setBack = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "count" || frame.request.target !== target) return;
+				step += 1;
+				if (step === 1) {
+					fake.leave(`${FAKE_ORIGIN}/cart`);
+					fake.failNext("count", "The page changed; nothing was done. Retry.");
+				} else if (step === 2) setBack = true;
+			},
+			after: () => {
+				if (setBack) fake.leave(`${FAKE_ORIGIN}/review`);
+				setBack = false;
+			},
+		}));
+
+		expect(step).toBeGreaterThan(2);
+		expect(result.status).toBe("bought");
+	});
+
+	test.each([
+		["/item?id=2", "page-changed", 0],
+		["/item?id=1#/product/2", "page-changed", 0],
+		["/item?id=1&variant=9", null, 1],
+		["/item?id=1&variant=8#reviews", null, 1],
+	] as const)("an item page that moves to %s gives the reason %p", async (path, reason, cart) => {
+		await prove();
+		let tries = 0;
+		const { result } = await run({ item: `${ITEM}?id=1` }, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "click" || frame.request.target !== "#add-to-cart" || ++tries > 1) return;
+				fake.leave(`${FAKE_ORIGIN}${path}`);
+				fake.failNext("click", "The page changed; nothing was done. Retry.");
+			},
+		}));
+
+		expect(result.reason).toBe(reason);
+		expect(fake.state.cart).toBe(cart);
+	});
+
+	test("an item step that leads to another item stops before the next item step", async () => {
+		await prove();
+		let moved = false;
+		const { result } = await run({ item: `${ITEM}?id=1` }, hooked({
+			after: (frame) => {
+				if (moved || frame.request.verb !== "fill") return;
+				moved = true;
+				fake.leave(`${FAKE_ORIGIN}/item?id=2`);
+			},
+		}));
+
+		expect(moved).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "page-changed" });
+		expect(fake.state.cart).toBe(0);
+	});
+
+	test("a later page named as the first page or as signIn is not held to the item page", async () => {
+		const recipe = validRecipe();
+		for (const page of recipe.pages.slice(1)) page.name = recipe.pages[0]?.name as string;
+		(recipe.pages[1] as { name: string }).name = "signIn";
+		saveRecipe(home.paths, recipe);
+		await prove(recipe);
+		const { result } = await run();
+
+		expect(result.status).toBe("bought");
 	});
 
 	test("a Stop click during the check of a page click sends no later request", async () => {
@@ -676,6 +920,32 @@ describe("a buy run with --find", () => {
 
 		expect(result.status).toBe("bought");
 		expect(orders().map((entry) => entry.key)).toEqual([KEY]);
+	});
+
+	test("a redirect during the checks of the found page keys the record on the final page", async () => {
+		await updateState(home.paths, (state) => {
+			state.orders.push({ key: KEY, run: "earlier", state: "bought", at: "2027-01-15T11:00:00.000Z" });
+		});
+		let step = 0;
+		let clicked = false;
+		const { result } = await run({ item: LIST, find: "Item A" }, hooked({
+			before: (frame) => {
+				const { verb, target } = frame.request;
+				if (step === 0 && verb === "click") clicked = true;
+				else if (clicked && step === 0 && verb === "current") {
+					step = 1;
+					fake.leave(`${FAKE_ORIGIN}/cart?go=1`);
+				} else if (step === 1 && verb === "count" && String(target).includes("captcha")) {
+					step = 2;
+					fake.leave(ITEM);
+					fake.failNext("count", "The page changed; nothing was done. Retry.");
+				}
+			},
+		}));
+
+		expect(step).toBe(2);
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+		expect(fake.state.cart).toBe(0);
 	});
 
 	test("a standing order is still found when the shop is slow to leave the list page", async () => {

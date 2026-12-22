@@ -33,7 +33,7 @@ Anyone who buys at a timed drop and has the dg extension paired uses it. For the
 
 | Name | Kind | Lives in | Controls |
 |---|---|---|---|
-| `plugins.snipe.settings.alert_to` | Setting | dg config | The phone target of your own, such as `+<handle>`. A timed run needs it. |
+| `plugins.snipe.settings.alert_to` | Setting | dg config | The phone target of your own, such as `+<handle>`. Optional: with no value, a timed run uses the desktop notice alone. |
 | `pw/<site>/<name>` | Credential | dg credential store | The sign-in password of a shop, only when the recipe signs in. |
 | Recipes | Files | `<data>/snipe/recipes/<shop>.json` | One recipe for each shop. Never commit one. |
 | State | File | `<state>/snipe/state.json` | The proof of each recipe and the order records. |
@@ -43,7 +43,7 @@ A recipe holds no password, no card and no code. The human saves the name, the s
 ## Deploy
 
 1. [ ] Install the dg plugin and CLI, and pair the extension. See [Install](../install.md).
-2. [ ] Set the phone target: `dg config set plugins.snipe.settings.alert_to +<handle>`.
+2. [ ] Optional: set the phone target. Without it, alerts show only on the desktop: `dg config set plugins.snipe.settings.alert_to +<handle>`.
 3. [ ] Install a desktop notice tool: `notify-send` on Linux, `osascript` on macOS, `powershell.exe` on WSL and Windows. With none, a run sends only the phone alert.
 4. [ ] Run `dg doctor snipe`. It proposes the allow rule `Bash(dg snipe:*)`. It proposes separate rules for `dg bg run`, `dg pw` and `dg credentials`.
 5. [ ] In the shop account, save the name, the shipping address and the card.
@@ -93,7 +93,6 @@ A refusal prints one error line and exits 1. The run sent no request. A held run
 | `--at is more than 23 hours away. Start the run later.` | Start the run within 23 hours of the time. |
 | `--max-total needs a plain amount such as 250 or 249.99.` | Give digits and an optional decimal part. |
 | `--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.` | Shorten or simplify the name. |
-| `Set plugins.snipe.settings.alert_to before a timed run.` | Set the phone target. |
 | `plugins.snipe.settings.alert_to must be a phone target such as +<handle>.` | Fix the value. |
 | `The <shop> recipe is not proven. Run dg snipe run <shop> --item <url> --ext --stop-at-review on a normal item first.` | Test drive the saved recipe. A change to the recipe needs a new test drive. |
 | `An order record exists for this item (<state>, <date>). Check your orders in the shop. Pass --allow-repeat only when you want one more.` | Check the orders in the shop first. |
@@ -142,6 +141,10 @@ A click step points at the buy control through another selector. The run did not
 
 The total changed just before the buy click, so dg did not click. The page is open. Check the total, then buy by hand or run again.
 
+### `page-changed`
+
+The item page or the review page changed to another page while dg worked on it, so dg did not click there. The page is open. Check the item, the quantity and the total, then go on by hand or run again.
+
 ### `not-released`
 
 The first target did not show within 120 s after the time. Check the time and the first target.
@@ -184,7 +187,7 @@ The buy control was not ready. The run sent no click, and the order record says 
 
 ### `alert-failed`
 
-The armed alert did not reach the phone, so the run stopped before the wait. Check `alert_to` and the dg phone contact.
+The armed alert did not arrive, so the run stopped before the wait. With `alert_to` set, check the dg phone contact. With no `alert_to`, check the desktop notice tool with `dg doctor snipe`.
 
 ### `state-error`
 

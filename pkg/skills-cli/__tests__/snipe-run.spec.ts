@@ -318,6 +318,73 @@ describe("a click step that hits the buy control through another selector", () =
 	});
 });
 
+describe("a page that changes while the browser answers", () => {
+	const CHANGED = [
+		"The page changed; nothing was done. Retry.",
+		"The page changed while the site question was open; nothing ran. Retry.",
+		"The tab left the agent's group or changed while the request ran; nothing was done. Retry.",
+	];
+	const LOST = ["pw --ext failed in the browser: Frame with ID 0 was removed.", "pw --ext failed in the browser: The page returned an unexpected result."];
+
+	test.each(["current", "count", "selection"].flatMap((verb) => [...CHANGED, ...LOST].map((text) => [verb, text] as const)))("%s is sent again after: %s", async (verb, text) => {
+		for (const skip of [0, 0, verb === "selection" ? 0 : 6]) fake.failNext(verb, text, skip);
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+	});
+
+	test.each(CHANGED)("a click that did nothing is sent again after: %s", async (text) => {
+		fake.failNext("click", text);
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		expect(fake.state.cart).toBe(1);
+	});
+
+	test("a click with a lost answer is never sent again", async () => {
+		fake.failNext("click", LOST[0] as string);
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "browser-error", step: "Add to cart" });
+		expect(requestsOf("click").filter((entry) => entry.target === "#add-to-cart")).toHaveLength(1);
+	});
+
+	test("a review page that changes during the checks is checked again from the start", async () => {
+		const base = await run();
+		const total = fake.requests().filter((entry) => entry.verb === "count" && (entry.request as { target?: string }).target === "#order-total").length;
+		expect(base.result.status).toBe("at-review");
+		const counts = fake.requests().filter((entry) => entry.verb === "count").length;
+		arm();
+		fake.failNext("count", LOST[0] as string, counts - 1);
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		expect(fake.requests().filter((entry) => entry.verb === "count" && (entry.request as { target?: string }).target === "#order-total").length).toBeGreaterThan(total);
+	});
+
+	test("a health data check that was repeated after a page change is done again for its origin", async () => {
+		await run();
+		const plain = requestsOf("selection").length;
+		arm();
+		fake.failNext("selection", CHANGED[0] as string);
+		const { result: printed } = await run();
+
+		expect(printed.status).toBe("at-review");
+		expect(requestsOf("selection")).toHaveLength(plain + 2);
+	});
+
+	test("a page that never settles stops after 5 s and the log names the answer of the browser", async () => {
+		for (let index = 0; index < 100; index++) fake.failNext("count", LOST[0] as string);
+		const startedAt = clock.elapsed();
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "browser-error" });
+		expect(clock.elapsed() - startedAt).toBeLessThan(8_000);
+		expect(err.join("\n")).toContain("snipe: the browser answered: ");
+		expect(err.join("\n")).toContain("Frame with ID 0 was removed.");
+	});
+});
+
 describe("an open that does not change the tab", () => {
 	test("a tab on the same path with another query is not taken for the item", async () => {
 		fake.leave(`${ITEM}?id=1`);

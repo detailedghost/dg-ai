@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import { afterAll, describe, expect, mock, setDefaultTimeout, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -104,6 +104,7 @@ describe("reexecWithoutJit", () => {
 
 	test.each([
 		[["jot", "kick"]],
+		[["snipe", "run", "shop"]],
 		[["skills", "jot", "kick-take", "x"]],
 		[["install"]],
 		[["update"]],
@@ -185,5 +186,26 @@ describe("bun:ffi needs the JIT", () => {
 			.filter((file) => /from "bun:ffi"|require\("bun:ffi"\)/.test(readFileSync(join(root, file), "utf8")))
 			.sort();
 		expect(found).toEqual(["common/src/node/file-lock.ts", "common/src/node/page-cache.ts"]);
+	});
+
+	test("every module that takes the shared file lock belongs to a command that keeps the JIT", async () => {
+		const root = join(import.meta.dir, "..", "..");
+		const users = [...new Bun.Glob("*/src/**/*.ts").scanSync({ cwd: root })]
+			.filter((file) => /import \{[^}]*\bwithFileLock\b[^}]*\} from "@dg\/common\/node/.test(readFileSync(join(root, file), "utf8")))
+			.sort();
+		expect(users).toEqual(["skills-cli/src/jot/checkpoint.ts", "skills-cli/src/snipe/store.ts"]);
+		for (const command of ["jot", "snipe"]) {
+			const execve = mock(() => {});
+			await reexecWithoutJit([command, "run"], {}, execve, "linux-x64");
+			expect(execve).not.toHaveBeenCalled();
+		}
+	});
+
+	test("without the JIT the lock error names the reason of each library", () => {
+		const lock = join(import.meta.dir, "..", "..", "common", "src", "node", "file-lock.ts");
+		const script = `const { withFileLock } = await import(${JSON.stringify(lock)}); await withFileLock("/nonexistent/x", () => 1).catch((error) => console.log(error.message));`;
+		if (process.platform !== "linux") return;
+		const result = Bun.spawnSync([process.execPath, "-e", script], { env: { ...process.env, [JIT_ENV]: "0" } });
+		expect(result.stdout.toString()).toContain("requires the JIT");
 	});
 });

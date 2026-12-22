@@ -97,7 +97,6 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 
 	const [{ createDriver, sleepFor }, { runRecipe }, alerts] = await Promise.all([import("./driver"), import("./run"), mode === "dry-run" ? undefined : import("./alert")]);
 	const alertTo = alerts?.parseAlertTo(readDgToml(env).plugins.snipe?.settings.alert_to);
-	if (at && alerts && alertTo === undefined) throw new DgCliError("Set plugins.snipe.settings.alert_to before a timed run.");
 	const log = deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
 	const sleep = deps.sleep ?? sleepFor;
 	const driver = createDriver({

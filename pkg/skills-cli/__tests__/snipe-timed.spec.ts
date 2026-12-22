@@ -223,6 +223,16 @@ describe("reloads", () => {
 		expect(requestsOf("reload")).toHaveLength(0);
 	});
 
+	test("page checks that run past the end of the watch window send no click", async () => {
+		recipeWith(addToCartFirst);
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		const late = () => (requestsOf("count").some((entry) => String((entry.request as { target?: string }).target).startsWith(":is(#add-to-cart)")) ? 125_000 : 0);
+		const { result } = await run({}, () => 0.5, late);
+
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(requestsOf("click")).toHaveLength(0);
+	});
+
 	test("a sold out item stops with not-released", async () => {
 		arm({ soldOut: true });
 		const { result } = await run();
@@ -423,6 +433,24 @@ describe("phases", () => {
 		expect(atOrAfter(TEN_MINUTES)).toEqual([]);
 	});
 
+	test("with no alert_to a timed run arms on the desktop notice alone", async () => {
+		setAlertTo(undefined);
+		arm({ releaseAt: abs(TEN_MINUTES) + 500 });
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "at-review", alert: "off", notice: "sent" });
+		expect(notices[0]?.body).toBe(`snipe fake-shop: armed for ${iso(TEN_MINUTES)}`);
+		expect(phoneCalls).toHaveLength(0);
+	});
+
+	test.each(["failed", "off"] as const)("with no alert_to and the notice result %s a timed run stops with alert-failed", async (value) => {
+		setAlertTo(undefined);
+		noticeResult = value;
+		const { result } = await run();
+
+		expect(result).toMatchObject({ status: "stopped", reason: "alert-failed" });
+	});
+
 	test("a dry run with --at returns with no wait, no alert and no notice", async () => {
 		const { code, result } = await run({ stopAtReview: undefined, dryRun: true });
 
@@ -477,22 +505,6 @@ describe("timed unmask", () => {
 });
 
 describe("refusals", () => {
-	test("--at with no alert_to exits 1 with its message and zero requests", async () => {
-		setAlertTo(undefined);
-		const message = await refused(() => runSnipe("run", ["fake-shop"], flags(), deps()));
-
-		expect(message).toBe("Set plugins.snipe.settings.alert_to before a timed run.");
-		expect(fake.requests()).toHaveLength(0);
-	});
-
-	test("with no alert_to and a notice sender that would return sent, zero notice calls are made", async () => {
-		setAlertTo(undefined);
-		await refused(() => runSnipe("run", ["fake-shop"], flags(), deps()));
-
-		expect(notices).toHaveLength(0);
-		expect(phoneCalls).toHaveLength(0);
-	});
-
 	test("--at 24 hours ahead exits 1 with its message", async () => {
 		const message = await refused(() => runSnipe("run", ["fake-shop"], flags({ at: iso(24 * 60 * 60 * 1000) }), deps()));
 

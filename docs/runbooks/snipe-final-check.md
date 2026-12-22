@@ -85,13 +85,13 @@ Do this on the drop machine, macOS or Arch Linux. Placeholders: `<repo>` is the 
    ```
 
    Expect `daemon`, `extension-installed` and `extension-paired` to pass, and `tool-notice` to name your tool. `skill-files` fails until `dg install --skills-only` runs; that is not a blocker for H1 to H3. `allow-rule` may warn; that is not a blocker either. Stop on a failed `daemon` or `extension-paired`, and ask the human.
-9. Set the alert target, a phone target that belongs to the human:
+9. Alerts. With no alert target, each alert is a desktop notice only, `alert` prints `off`, and that is a pass in H2 and H3. If the human wants phone alerts too, set a phone target that the human names:
 
    ```sh
    dg config set plugins.snipe.settings.alert_to <alert-target>
    ```
 
-   The target has the form `+<handle>`, `+<handle>/<name>` or `#<group>`. The human must have this contact in dg phone already. Without it a timed run ends `alert-failed`.
+   The target has the form `+<handle>`, `+<handle>/<name>` or `#<group>`. The human must have this contact in dg phone already.
 10. Credentials. The agent sets none. If the real recipe signs in, the human stores the sign-in password at a terminal with a hidden prompt: `dg credentials set pw/<site>/<name>`. `<site>` is the registrable domain of the shop. `<name>` has lowercase letters, digits, dots, hyphens or underscores, such as `login`. Never a card. A recipe cannot fill a name, an address or a card from the credential store.
 11. Shop accounts. Before the drop the human saves the name, the shipping address and the card in the shop account. The `review.ready` targets of the recipe check that the review page shows them. Each machine uses its own shop account. Two machines on one account share one cart, and quantity 2 stops both runs.
 
@@ -158,7 +158,7 @@ Keep the fake shop from H1 running.
    - The browser tab shows the review page of the fake shop, and the tab is still open.
    - The printed `total` equals the total on the page.
    - `curl -s http://127.0.0.1:4173/__state` shows `"orders":0`.
-   - `"notice":"sent"` and `"alert":"sent"`. The human saw one desktop notice that starts `snipe fake-shop: at-review (stop-at-review)`, and got one phone text.
+   - `"notice":"sent"`, and `"alert":"sent"` or, with no alert target, `"alert":"off"`. The human saw one desktop notice that starts `snipe fake-shop: at-review (stop-at-review)`.
 3. Repeat once with a tab that the human hands over. The human uses the extension popup to hand a tab that shows `http://127.0.0.1:4173/item` to the session. Run the same command. Note whether the run used that tab or opened a new one. The same pass rules hold.
 4. Note the `startedAt` and `endedAt` of each run, in seconds apart.
 
@@ -195,7 +195,7 @@ Stop rule: any fail stops the sitting. Report back.
 
    The run prints `snipe: armed` and waits. The human may need to answer a browser question about 120 seconds before the time. Pass:
    - `"status":"bought"`, exit code 0, `"leadOk":true`.
-   - One phone text for the armed alert and one for the result. One desktop notice for each alert.
+   - One desktop notice for the armed alert and one for the result. With an alert target, one phone text for each too.
    - `curl -s http://127.0.0.1:4173/__state` shows `"orders":1`.
 3. Run the same command without `--at`. Pass: exit code 1 and the message `An order record exists for this item (bought, <date>). Check your orders in the shop. Pass --allow-repeat only when you want one more.` The shop gets no new order.
 4. Stop the fake shop. Start it with no confirmation:
