@@ -1,5 +1,14 @@
 # Changelog
 
+## v9.20.2 (2026-12-22)
+
+### Fixes
+
+- fix(phone): harden native relay reconnect and cleartext URLs ([#338](https://github.com/detailedghost/dg-ai/pull/338))
+- fix(daemon): stop restarting when the Linux keychain is down ([#334](https://github.com/detailedghost/dg-ai/pull/334))
+- fix(phone): detect a reused pid in Windows file locks ([#333](https://github.com/detailedghost/dg-ai/pull/333))
+- fix(pw): accept --raw on pw --ext and print only the result ([#331](https://github.com/detailedghost/dg-ai/pull/331))
+
 ## v9.20.1 (2026-12-22)
 
 ### Fixes
