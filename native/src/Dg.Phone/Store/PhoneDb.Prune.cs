@@ -24,39 +24,42 @@ public sealed partial class PhoneDb
         var now = Now;
         var cutoff = now - MessageTtlSeconds;
         var phiCutoff = now - PhiTtlSeconds;
-        var pendingBefore = Count("SELECT COUNT(*) FROM pending_threads");
         var doomed = FileNames(
             $"SELECT file FROM messages WHERE file IS NOT NULL AND direction = 'in' AND ({ExpiredMessages})",
             ("$cutoff", cutoff),
             ("$phiCutoff", phiCutoff)
         );
         var tombstoneUntil = now + MessageTtlSeconds + LookbackSeconds;
-        Run("DELETE FROM expired_ids WHERE expires_at <= $now", ("$now", now));
-        Run(
-            "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT id, $until FROM messages WHERE phi = 1 AND received_at < $phiCutoff",
-            ("$until", tombstoneUntil),
-            ("$phiCutoff", phiCutoff)
-        );
-        Run(
-            "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT rumor_id, $until FROM pending_threads WHERE phi = 1 AND received_at < $phiCutoff",
-            ("$until", tombstoneUntil),
-            ("$phiCutoff", phiCutoff)
-        );
-        Run(
-            $"DELETE FROM messages WHERE {ExpiredMessages}",
-            ("$cutoff", cutoff),
-            ("$phiCutoff", phiCutoff)
-        );
-        Run("DELETE FROM image_fetches WHERE message_id NOT IN (SELECT id FROM messages)");
-        Run("DELETE FROM pings WHERE sent_at < $cutoff", ("$cutoff", cutoff));
-        Run("DELETE FROM early_receipts WHERE at < $early", ("$early", now - EarlyReceiptSeconds));
-        Run(
-            "DELETE FROM pending_threads WHERE received_at < $cutoff OR (phi = 1 AND received_at < $phiCutoff)",
-            ("$cutoff", cutoff),
-            ("$phiCutoff", phiCutoff)
-        );
-        if (Count("SELECT COUNT(*) FROM pending_threads") != pendingBefore)
-            SyncHeldNotice();
+        Transaction(() =>
+        {
+            var pendingBefore = Count("SELECT COUNT(*) FROM pending_threads");
+            Run("DELETE FROM expired_ids WHERE expires_at <= $now", ("$now", now));
+            Run(
+                "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT id, $until FROM messages WHERE phi = 1 AND received_at < $phiCutoff",
+                ("$until", tombstoneUntil),
+                ("$phiCutoff", phiCutoff)
+            );
+            Run(
+                "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT rumor_id, $until FROM pending_threads WHERE phi = 1 AND received_at < $phiCutoff",
+                ("$until", tombstoneUntil),
+                ("$phiCutoff", phiCutoff)
+            );
+            Run(
+                $"DELETE FROM messages WHERE {ExpiredMessages}",
+                ("$cutoff", cutoff),
+                ("$phiCutoff", phiCutoff)
+            );
+            Run("DELETE FROM image_fetches WHERE message_id NOT IN (SELECT id FROM messages)");
+            Run("DELETE FROM pings WHERE sent_at < $cutoff", ("$cutoff", cutoff));
+            Run("DELETE FROM early_receipts WHERE at < $early", ("$early", now - EarlyReceiptSeconds));
+            Run(
+                "DELETE FROM pending_threads WHERE received_at < $cutoff OR (phi = 1 AND received_at < $phiCutoff)",
+                ("$cutoff", cutoff),
+                ("$phiCutoff", phiCutoff)
+            );
+            if (Count("SELECT COUNT(*) FROM pending_threads") != pendingBefore)
+                SyncHeldNotice();
+        });
         PruneOutbox(cutoff, phiCutoff);
         PruneFiles(doomed, phiCutoff, now);
         PruneVault(now);
