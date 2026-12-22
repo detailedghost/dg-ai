@@ -205,6 +205,10 @@ public static class KeyResolution
             }
             return (new KeyCandidate(source, result.Status == KeychainStatus.Absent ? KeychainStatus.Absent : KeychainStatus.Unreachable), null);
         }
+        catch (FormatException)
+        {
+            return (new KeyCandidate(source, KeychainStatus.Found), null);
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             return (new KeyCandidate(source, KeychainStatus.Unreachable), null);

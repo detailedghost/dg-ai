@@ -6,6 +6,7 @@ import {
 	credentialStoreCheck,
 	daemonCheck,
 	installCommand,
+	keychainFix,
 	upgradeCommand,
 } from "../src/doctor/checks";
 import { pwChecks } from "../src/pw/doctor";
@@ -184,8 +185,15 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 		expect(result.detail).toContain("the keychain is locked or not running");
 		expect(result.detail).toContain("dg will not mint a replacement key");
 		expect(result.detail).not.toBe("dg daemon is not running");
-		expect(result.fix).toContain("ksecretd");
-		expect(result.fix).toContain("org.freedesktop.secrets");
+		expect(result.fix).toBe(keychainFix());
+	});
+
+	test.each([
+		["linux", "org.freedesktop.secrets"],
+		["darwin", "login keychain"],
+		["win32", "Windows user"],
+	] as const)("names the keychain of %s in the fix", (platform, expected) => {
+		expect(keychainFix(platform)).toContain(expected);
 	});
 
 	test("dg doctor pw keeps that failure and its fix", async () => {
@@ -197,7 +205,7 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 
 		expect(result.status).toBe("fail");
 		expect(result.detail).toContain("keychain is locked or not running");
-		expect(result.fix).toContain("ksecretd");
+		expect(result.fix).toBe(keychainFix());
 		expect(result.detail.startsWith("--ext only:")).toBe(false);
 	});
 
@@ -214,7 +222,7 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 
 		expect(result.status).toBe("fail");
 		expect(result.detail).toContain("cannot be reached");
-		expect(result.fix).toContain("org.freedesktop.secrets");
+		expect(result.fix).toBe(keychainFix());
 	});
 
 	test("a key mismatch from a readable keychain is not reported as locked", async () => {

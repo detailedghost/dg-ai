@@ -168,6 +168,18 @@ public sealed class KeyResolutionTests : IDisposable
     }
 
     [Fact]
+    public void Resolve_KeychainThatHoldsMalformedText_StaysAKeyIdMismatch()
+    {
+        var keychain = new FakeKeychain("not base64!");
+
+        var thrown = Assert.Throws<KeyResolutionRefusedException>(() =>
+            Resolve(MetaFor(Random32(), "keychain", Random32()), KeyMode.Keychain, keychain));
+
+        Assert.Equal(new KeyCandidate("keychain", KeychainStatus.Found), Assert.Single(thrown.Candidates));
+        Assert.Empty(keychain.Stored);
+    }
+
+    [Fact]
     public void Resolve_KeychainThatHoldsADifferentKey_StaysAKeyIdMismatchAndDoesNotMint()
     {
         var recorded = Random32();

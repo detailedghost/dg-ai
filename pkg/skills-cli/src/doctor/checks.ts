@@ -72,8 +72,16 @@ const INSTALL_TOOL: Record<string, ToolInstall> = {
 export const PLUGIN_INSTALL = "claude plugin install dg@detailedghost";
 export const PLUGIN_UPDATE = `${CLI_PATH} update`;
 const DAEMON_START = "dg agent start";
-const KEYCHAIN_FIX =
-	"unlock the wallet or start ksecretd (or another org.freedesktop.secrets provider), then run dg daemon autostart install";
+
+export function keychainFix(platform: NodeJS.Platform = process.platform): string {
+	const unlock =
+		platform === "linux"
+			? "unlock the wallet or start ksecretd (or another org.freedesktop.secrets provider)"
+			: platform === "darwin"
+				? "unlock the login keychain"
+				: "sign in as the Windows user that made the dg key";
+	return `${unlock}, then run dg daemon autostart install`;
+}
 const LOAD_EXTENSION = "open the browser with the DeeGee extension loaded; it links to the daemon on its own";
 
 export interface ToolSpec {
@@ -339,7 +347,7 @@ function stoppedDaemon(ctx: DoctorContext): { detail: string; fix: string } | un
 		: "the keychain is locked or not running";
 	return {
 		detail: `dg daemon is not running: the keychain is locked or not running (${reason})`,
-		fix: KEYCHAIN_FIX,
+		fix: keychainFix(),
 	};
 }
 
