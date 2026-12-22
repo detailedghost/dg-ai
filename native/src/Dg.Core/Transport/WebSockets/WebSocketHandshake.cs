@@ -22,6 +22,7 @@ public static class WebSocketHandshake
         ArgumentException.ThrowIfNullOrEmpty(key);
         var head = $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {ComputeAccept(key)}\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct).ConfigureAwait(false);
+        await stream.FlushAsync(ct).ConfigureAwait(false);
         return WebSocket.CreateFromStream(
             stream,
             new WebSocketCreationOptions
@@ -48,11 +49,22 @@ public static class WebSocketHandshake
         if (lines[0].Split(' ', 3) is not [_, "101", ..])
             throw new WebSocketException("websocket upgrade refused");
         string? accept = null;
+        string? upgrade = null;
+        var connectionUpgrade = false;
         foreach (var line in lines.AsSpan(1))
         {
-            if (line.StartsWith("Sec-WebSocket-Accept:", StringComparison.OrdinalIgnoreCase))
-                accept = line["Sec-WebSocket-Accept:".Length..].Trim();
+            if (line.Split(':', 2) is not [var name, var value])
+                continue;
+            value = value.Trim();
+            if (name.Equals("Sec-WebSocket-Accept", StringComparison.OrdinalIgnoreCase))
+                accept = value;
+            else if (name.Equals("Upgrade", StringComparison.OrdinalIgnoreCase))
+                upgrade = value;
+            else if (name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
+                connectionUpgrade |= value.Split(',', StringSplitOptions.TrimEntries).Contains("Upgrade", StringComparer.OrdinalIgnoreCase);
         }
+        if (!string.Equals(upgrade, "websocket", StringComparison.OrdinalIgnoreCase) || !connectionUpgrade)
+            throw new WebSocketException("websocket upgrade headers missing");
         if (!string.Equals(accept, ComputeAccept(key), StringComparison.Ordinal))
             throw new WebSocketException("websocket accept hash mismatch");
         return WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = false });

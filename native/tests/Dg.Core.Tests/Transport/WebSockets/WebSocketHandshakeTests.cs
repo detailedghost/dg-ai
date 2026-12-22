@@ -119,6 +119,115 @@ public sealed class WebSocketHandshakeTests
         await serverTask;
     }
 
+    private static async Task<WebSocket> ConnectAgainstAsync(string extraHeaders)
+    {
+        var (clientStream, serverStream) = Pair();
+        var serverTask = Task.Run(
+            async () =>
+            {
+                var head = await ReadHeadAsync(serverStream);
+                var key = head.Split("\r\n").Single(l => l.StartsWith("Sec-WebSocket-Key:", StringComparison.Ordinal))["Sec-WebSocket-Key:".Length..].Trim();
+                var response = $"HTTP/1.1 101 Switching Protocols\r\n{extraHeaders}Sec-WebSocket-Accept: {WebSocketHandshake.ComputeAccept(key)}\r\n\r\n";
+                await serverStream.WriteAsync(Encoding.ASCII.GetBytes(response), TestContext.Current.CancellationToken);
+            },
+            TestContext.Current.CancellationToken
+        );
+        try
+        {
+            return await WebSocketHandshake.ConnectAsync(clientStream, "peer.test", "/link", TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            await serverTask;
+        }
+    }
+
+    [Theory]
+    [InlineData("Upgrade: websocket\r\nConnection: Upgrade\r\n")]
+    [InlineData("upgrade: WebSocket\r\nconnection: keep-alive, upgrade\r\n")]
+    public async Task ConnectAsync_UpgradeAndConnectionHeaders_Accepts(string headers)
+    {
+        using var socket = await ConnectAgainstAsync(headers);
+        Assert.Equal(WebSocketState.Open, socket.State);
+    }
+
+    [Theory]
+    [InlineData("Connection: Upgrade\r\n")]
+    [InlineData("Upgrade: h2c\r\nConnection: Upgrade\r\n")]
+    [InlineData("Upgrade: websocket\r\n")]
+    [InlineData("Upgrade: websocket\r\nConnection: keep-alive\r\n")]
+    public async Task ConnectAsync_MissingOrWrongUpgradeHeaders_Throws(string headers) =>
+        await Assert.ThrowsAsync<WebSocketException>(() => ConnectAgainstAsync(headers));
+
+    [Fact]
+    public async Task ConnectAsync_OversizedHead_Throws()
+    {
+        var (clientStream, serverStream) = Pair();
+        var serverTask = Task.Run(
+            async () =>
+            {
+                await ReadHeadAsync(serverStream);
+                await serverStream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 101 X\r\n" + new string('a', 20000)), TestContext.Current.CancellationToken);
+            },
+            TestContext.Current.CancellationToken
+        );
+        await Assert.ThrowsAsync<WebSocketException>(() => WebSocketHandshake.ConnectAsync(clientStream, "peer.test", "/link", TestContext.Current.CancellationToken));
+        await serverTask;
+    }
+
+    [Fact]
+    public async Task ConnectAsync_Canceled_Throws()
+    {
+        var (clientStream, _) = Pair();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WebSocketHandshake.ConnectAsync(clientStream, "peer.test", "/link", cts.Token));
+    }
+
+    private sealed class BufferedStream(Stream inner) : Stream
+    {
+        private readonly MemoryStream _pending = new();
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => FlushAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+        public override async Task FlushAsync(CancellationToken cancellationToken)
+        {
+            await inner.WriteAsync(_pending.ToArray(), cancellationToken);
+            _pending.SetLength(0);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => 0;
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => _pending.Write(buffer, offset, count);
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            _pending.Write(buffer.Span);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task AcceptAsync_BufferedStream_FlushesResponse()
+    {
+        var sink = new MemoryStream();
+        using var socket = await WebSocketHandshake.AcceptAsync(new BufferedStream(sink), "dGhlIHNhbXBsZSBub25jZQ==", TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Contains("101 Switching Protocols", Encoding.ASCII.GetString(sink.ToArray()));
+    }
+
     [Theory]
     [InlineData("k", "websocket", "13", true)]
     [InlineData("k", "WebSocket", "13", true)]
