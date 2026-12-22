@@ -11,3 +11,9 @@
 - [Native daemon](native-daemon.md) - Tell which runtime runs the dg daemon, opt out of the native daemon, and fix a daemon that runs on Bun when it should run native.
   `team:dg` `component:daemon` `type:cli`
   Owner: dg maintainers - verified 2026-12-15
+- [Snipe timed drop purchase](snipe.md) - Record a shop recipe, test drive it, and run it at a timed drop with /dg:snipe and dg snipe.
+  `team:dg` `component:snipe` `type:cli`
+  Owner: dg maintainers - verified 2026-12-21
+- [Snipe final check](snipe-final-check.md) - Hand a new agent session the steps to check dg snipe on the drop machine, from setup to the drop run.
+  `team:dg` `component:snipe` `type:cli`
+  Owner: dg maintainers - verified 2026-12-21

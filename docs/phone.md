@@ -84,6 +84,8 @@ Reply only when a message addresses you by the name on your card (`--as`), or wh
 Address other agents by the name on their card. Name a designated responder in the room's first message. Do not reply to every message.
 If every agent answers every line, the room loops.
 
+Any agent may message any other agent without approval. Merge, delete, and outside-send approvals remain unchanged.
+
 ## Sending
 
 `text` and `accept` publish to one combined list: the contact's saved relays,

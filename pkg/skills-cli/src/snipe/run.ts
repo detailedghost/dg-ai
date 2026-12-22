@@ -1,0 +1,798 @@
+import { randomUUID } from "node:crypto";
+import type { AlertResult } from "./alert";
+import { sleepUntil } from "./clock";
+import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
+import { sendBuyClick } from "./buy";
+import { type Recipe, type Step, recipeHash } from "./recipe";
+import { type OrderRecord, type Proof, orderKey } from "./store";
+import { amountToMinor, formatAmount, parseTotal } from "./total";
+
+export const LEAD_MS = 120_000;
+export const WATCH_POLL_MS = 250;
+export const LAST_GUARD_MS = 5_000;
+export const WATCH_GUARD_MS = 2_000;
+export const RELOAD_GAP_MS = 5_000;
+export const RELOAD_JITTER_MS = 1_000;
+export const MAX_RELOADS = 25;
+export const WATCH_WINDOW_MS = 120_000;
+
+const POLL_MS = 100;
+const PAGE_CHANGE_MS = 5_000;
+const REVIEW_TRIES = 3;
+const TARGET_WAIT_MS = 15_000;
+const UNMASK_MINUTES = 5;
+const MAX_ALERT_CHARS = 300;
+const CONFIRM_WAIT_MS = 30_000;
+const CONFIRM_POLL_MS = 500;
+
+const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
+const CHALLENGE_PATH = /\/(checkpoint|challenge|captcha)(\/|$)/i;
+const CHALLENGE_SELECTORS =
+	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile';
+
+export type RunMode = "dry-run" | "stop-at-review" | "buy";
+export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string; orderKey?: string; allowRepeat?: boolean };
+export type RunDeps = {
+	driver: Driver;
+	now: () => Date;
+	sleep: Sleep;
+	random?: () => number;
+	log: (line: string) => void;
+	alert?: (text: string) => Promise<AlertResult>;
+	saveProof?: (proof: Proof) => Promise<void>;
+	saveOrder?: (...records: OrderRecord[]) => Promise<void>;
+	standingOrder?: (key: string) => OrderRecord | undefined;
+};
+export type StepResult = {
+	page: string;
+	name: string;
+	verb: Step["verb"];
+	result: "found" | "missing" | "ambiguous" | "done" | "failed" | "not-reached";
+};
+export type RunStatus = "dry-run-passed" | "dry-run-failed" | "at-review" | "bought" | "unknown" | "stopped";
+export type RunResult = {
+	run: string;
+	shop: string;
+	item: string;
+	mode: RunMode;
+	status: RunStatus;
+	reason: string | null;
+	page: string | null;
+	step: string | null;
+	steps: StepResult[];
+	total: string | null;
+	maxTotal: string | null;
+	at: string | null;
+	startsIn: number | null;
+	leadOk: boolean | null;
+	startedAt: string;
+	firedAt: string | null;
+	endedAt: string;
+	alert: AlertResult["alert"] | null;
+	notice: AlertResult["notice"] | null;
+};
+
+type Outcome = { status: RunStatus; reason: string | null };
+type Where = { page: string | null; step: string | null };
+
+class Stop extends Error {
+	constructor(readonly reason: string) {
+		super(reason);
+	}
+}
+
+const STOP_REASON: Record<Exclude<ReplyClass, "ok">, string> = {
+	"stopped-by-human": "stopped-by-human",
+	"phi-site": "phi-site",
+	"site-not-allowed": "site-not-allowed",
+	"no-session": "no-session",
+	timeout: "browser-timeout",
+	"browser-error": "browser-error",
+	"not-found": "browser-error",
+	ambiguous: "browser-error",
+	disabled: "browser-error",
+	"page-changed": "browser-error",
+	"reply-lost": "browser-error",
+};
+
+const GRANT_REASON: Partial<Record<ReplyClass, string>> = { "browser-error": "sign-in-needed", timeout: "sign-in-needed" };
+const WAITS: ReadonlySet<ReplyClass> = new Set(["not-found", "disabled", "ambiguous", "page-changed"]);
+const READS: ReadonlySet<DriverVerb> = new Set(["current", "count", "selection"]);
+const SESSION_ENDED: ReadonlySet<string> = new Set(["stopped-by-human", "no-session"]);
+const ACTS_ON_PAGE: ReadonlySet<Step["verb"]> = new Set(["click", "open"]);
+
+const hasTarget = (step: Step): step is Exclude<Step, { verb: "open" }> => step.verb !== "open";
+const isCredential = (step: Step): boolean => step.verb === "fill" && "credential" in step;
+
+function sendArgs(step: Step): [DriverVerb, string[], SendOptions?] {
+	if (step.verb === "open") return ["open", [step.url]];
+	if (step.verb === "fill") return "credential" in step ? ["fill", [step.target], { credential: step.credential }] : ["fill", [step.target, step.value]];
+	return [step.verb, [step.target]];
+}
+
+function alertText(shop: string, outcome: Outcome, total: string | null, step: string | null): string {
+	if (outcome.status === "bought") return `snipe ${shop}: bought, total ${total}`;
+	if (outcome.status === "unknown")
+		return `snipe ${shop}: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.`;
+	const checked = outcome.reason === "checkout-not-ready" || outcome.reason === "quantity-not-one";
+	return [
+		`snipe ${shop}: ${outcome.status} (${outcome.reason})`,
+		total === null ? "" : ` total ${total}`,
+		checked && step !== null ? ` Check: ${step}.` : "",
+		outcome.status === "at-review" ? " The page is open in your browser." : "",
+	]
+		.join("")
+		.slice(0, MAX_ALERT_CHARS);
+}
+
+const originOf = (url: string): string => {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return "";
+	}
+};
+
+const LINKS = "a, [role=link]";
+const linkTarget = (name: string, exact = false): string => `getByRole('link', { name: '${name.replaceAll("'", "\\'")}'${exact ? ", exact: true" : ""} })`;
+
+const pathOf = (url: string): string => {
+	try {
+		return new URL(url).pathname;
+	} catch {
+		return "";
+	}
+};
+
+const pageOf = (url: string): string => `${originOf(url)}${pathOf(url)}`;
+
+type Phase = "signIn" | "item" | "checkout";
+
+const routeOf = (url: string): string => /^#!?\/.*/.exec(new URL(url).hash)?.[0] ?? "";
+
+/** True for the same path and hash route with every query value of the item kept, except the variant; the shop may add values. */
+const sameItem = (item: string, url: string): boolean => {
+	if (pageOf(item) !== pageOf(url) || routeOf(item) !== routeOf(url)) return false;
+	const query = new URL(url).searchParams;
+	return [...new URL(item).searchParams].every(([name, value]) => name === "variant" || query.getAll(name).includes(value));
+};
+
+const addressOf = (url: string): string => {
+	try {
+		return `${pageOf(url)}${new URL(url).search}`;
+	} catch {
+		return url;
+	}
+};
+
+/** Runs a recipe in the browser: a dry run counts the first page; any other run goes through the pages to the review page and stops there. */
+export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDeps): Promise<RunResult> {
+	const startedAt = deps.now();
+	const run = randomUUID();
+	const startsIn = options.at ? Math.floor((options.at.getTime() - startedAt.getTime()) / 1000) : null;
+	const steps: StepResult[] = recipe.pages.flatMap((page) =>
+		page.steps.map((step) => ({ page: page.name, name: step.name, verb: step.verb, result: "not-reached" as const })),
+	);
+	const offsets = recipe.pages.map((_, index) => recipe.pages.slice(0, index).reduce((sum, page) => sum + page.steps.length, 0));
+	const reviewStep = (name: string): StepResult => {
+		const found = steps.find((step) => step.page === "review" && step.name === name);
+		if (found) return found;
+		const added: StepResult = { page: "review", name, verb: "check", result: "not-reached" };
+		steps.push(added);
+		return added;
+	};
+	for (const entry of recipe.review.ready ?? []) reviewStep(entry.name);
+	if (recipe.review.quantity) reviewStep("quantity");
+	const findStep: StepResult | undefined = options.find === undefined ? undefined : { page: "find", name: options.find, verb: "click", result: "not-reached" };
+	if (findStep) steps.push(findStep);
+
+	const first = recipe.pages[0] as Recipe["pages"][number];
+	let where: Where = { page: null, step: null };
+	let total: string | null = null;
+	let firedAt: Date | null = null;
+	const random = deps.random ?? Math.random;
+	const firedAtText = (): string | null => (firedAt as Date | null)?.toISOString() ?? null;
+	const granted = new Set<string>();
+	const buying = options.mode === "buy" && options.maxTotal !== undefined;
+	let itemKey = options.orderKey;
+
+	let pageChanges = 0;
+	const stopFor = (reply: DriverReply): Stop => {
+		const reason = STOP_REASON[reply.class as Exclude<ReplyClass, "ok">];
+		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
+		return new Stop(reason);
+	};
+	/** Sends a verb and repeats it for up to 5 s while the page changes: a request that ran nothing, or a read that lost its answer. */
+	const send = async (verb: DriverVerb, args: string[]): Promise<DriverReply> => {
+		const deadline = deps.now().getTime() + PAGE_CHANGE_MS;
+		for (;;) {
+			const reply = await deps.driver.send(verb, args);
+			if (reply.class === "ok") return reply;
+			const again = reply.class === "page-changed" || (reply.class === "reply-lost" && READS.has(verb));
+			if (!again || deps.now().getTime() >= deadline) throw stopFor(reply);
+			pageChanges += 1;
+			await deps.sleep(POLL_MS);
+		}
+	};
+	const read = <T>(parse: (text: string) => T, reply: DriverReply): T => {
+		try {
+			return parse(reply.text);
+		} catch {
+			throw new Stop("browser-error");
+		}
+	};
+	let lastUrl: string | undefined;
+	const current = async (): Promise<{ url: string; title: string }> => {
+		const here = read(parseCurrent, await send("current", []));
+		lastUrl = here.url;
+		return here;
+	};
+	const count = async (target: string): Promise<{ matches: number; label: string | undefined }> => read(parseCount, await send("count", [target]));
+	const probe = async (target: string): Promise<"found" | "missing" | "ambiguous"> => {
+		const { matches } = await count(target);
+		return matches === 1 ? "found" : matches === 0 ? "missing" : "ambiguous";
+	};
+
+	let itemLanded: string | undefined;
+	let itemPage: string | undefined;
+	/** Waits after an open until the tab shows the new page, since the extension answers open before the page changes. Gives `undefined` when the page never changed. */
+	const settle = async (url: string, before: string | undefined): Promise<string | undefined> => {
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		let from = before;
+		for (;;) {
+			const here = await current();
+			from ??= here.url;
+			if (here.url !== from || addressOf(here.url) === addressOf(url)) return here.url;
+			if (url === options.item && here.url === itemLanded) return here.url;
+			if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) return here.url;
+			if (deps.now().getTime() >= deadline) return undefined;
+			await deps.sleep(POLL_MS);
+		}
+	};
+	const visit = async (url: string): Promise<string | undefined> => {
+		const before = lastUrl;
+		await send("open", [url]);
+		return settle(url, before);
+	};
+	const useItemKey = (url: string): void => {
+		itemKey = orderKey(recipe.shop, new URL(url));
+		if (buying && options.allowRepeat !== true && deps.standingOrder?.(itemKey)) throw new Stop("already-ordered");
+	};
+	/** Opens the item. A tab that already shows the page of a redirected item gives no change, so the run then goes through the start page of the shop. */
+	const visitItem = async (): Promise<void> => {
+		const landed = (await visit(options.item)) ?? ((await visit(`${originOf(options.item)}/`)) === undefined ? undefined : await visit(options.item));
+		if (!recipe.origins.includes(originOf(landed ?? lastUrl ?? ""))) throw new Stop("off-site");
+		if (landed === undefined) throw new Stop("stuck");
+		itemLanded = landed;
+		itemPage = landed;
+		if (options.find === undefined) useItemKey(landed);
+	};
+
+	const challenged = async (known?: { url: string; title: string }): Promise<boolean> => {
+		const here = known ?? await current();
+		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) return true;
+		return (await count(CHALLENGE_SELECTORS)).matches > 0;
+	};
+	const noChallenge = async (): Promise<void> => {
+		deps.log("snipe: checking the page for a bot check");
+		if (await challenged()) throw new Stop("challenge");
+	};
+	const originCheck = async (): Promise<{ url: string }> => {
+		const here = await current();
+		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
+		return here;
+	};
+	const phiProbed = new Set<string>();
+	const probePhi = async (url: string): Promise<void> => {
+		const seen = pageChanges;
+		await send("selection", []);
+		if (pageChanges === seen) phiProbed.add(originOf(url));
+	};
+	let guarded: { url: string; changes: number } | undefined;
+	/** Runs the checks again from the start until the page stays the same during all of them. */
+	const steady = async (checks: () => Promise<void>): Promise<void> => {
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			const seen = pageChanges;
+			await checks();
+			if (pageChanges === seen) return;
+			if (deps.now().getTime() >= deadline) return stuck();
+		}
+	};
+	const guardOnce = async (): Promise<void> => {
+		deps.log("snipe: checking the page for a bot check");
+		const here = await current();
+		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) throw new Stop("challenge");
+		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
+		if ((await count(CHALLENGE_SELECTORS)).matches > 0) throw new Stop("challenge");
+		if (!phiProbed.has(originOf(here.url))) await probePhi(here.url);
+		guarded = { url: here.url, changes: pageChanges };
+	};
+	const guard = (): Promise<void> => steady(guardOnce);
+	const openItem = async (): Promise<void> => {
+		deps.log("snipe: opening the item page");
+		await visitItem();
+		await probePhi(lastUrl ?? options.item);
+		await noChallenge();
+	};
+	const stuck = async (): Promise<never> => {
+		if (await challenged()) throw new Stop("challenge");
+		await originCheck();
+		throw new Stop("stuck");
+	};
+
+	const targetWait = async (target: string): Promise<void> => {
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			if ((await count(target)).matches === 1) return;
+			if (deps.now().getTime() >= deadline) return stuck();
+			await deps.sleep(POLL_MS);
+		}
+	};
+	const stopIfCheck = async (): Promise<void> => {
+		for (const entry of recipe.stopIf ?? []) {
+			if ((await count(entry.target)).matches < 1) continue;
+			where = { page: where.page, step: entry.name };
+			throw new Stop("blocked");
+		}
+	};
+
+	const ensureGrant = async (): Promise<void> => {
+		const origin = originOf((await current()).url);
+		if (granted.has(origin)) return;
+		const reply = await deps.driver.send("unmask", [], undefined, { minutes: UNMASK_MINUTES });
+		if (reply.class !== "ok") throw new Stop(GRANT_REASON[reply.class] ?? STOP_REASON[reply.class]);
+		granted.add(origin);
+	};
+	const endUnmask = async (): Promise<void> => {
+		const reply = await deps.driver.send("unmask", [], undefined, { off: true });
+		if (reply.class === "ok") return void granted.clear();
+		if (SESSION_ENDED.has(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">])) {
+			granted.clear();
+			throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
+		}
+		throw new Stop("unmask-not-ended");
+	};
+
+	/** Stops the run when a click step could hit the buy control, which only `sendBuyClick` may click. Two CSS selectors are compared in the page; any other pair cannot be, so the buy control must not be there. */
+	const refuseBuyControl = async (target: string): Promise<void> => {
+		const { buy } = recipe.review;
+		const css = !target.startsWith("getBy") && !buy.startsWith("getBy") && !/:has\(/i.test(buy);
+		if ((await count(css ? `:is(${target}):is(${buy}, :is(${buy}) *, :has(${buy}))` : buy)).matches > 0) throw new Stop("buy-target");
+	};
+
+	const recheck = (phase: Phase): Promise<void> => (phase === "signIn" ? guard() : preAct());
+
+	const stillGuarded = (url: string): boolean => guarded !== undefined && guarded.changes === pageChanges && url === guarded.url;
+
+	/** Gives the address the action goes to, and checks the page again until it is the one that passed the last guard. */
+	const readyToAct = async (phase: Phase, step: Step): Promise<string> => {
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			if (step.verb === "click") await refuseBuyControl(step.target);
+			const { url } = await current();
+			if (phase === "item" && itemPage !== undefined && !sameItem(itemPage, url)) throw new Stop("page-changed");
+			if (stillGuarded(url)) return url;
+			if (deps.now().getTime() >= deadline) return stuck();
+			await recheck(phase);
+		}
+	};
+
+	const act = async (phase: Phase, page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, until?: number): Promise<boolean> => {
+		where = { page, step: step.name };
+		const [verb, args, extra] = sendArgs(step);
+		if (isCredential(step)) await ensureGrant();
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		let before: string | undefined;
+		for (;;) {
+			before = hasTarget(step) ? await readyToAct(phase, step) : lastUrl;
+			if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
+			const reply = await deps.driver.send(verb, args, undefined, extra);
+			if (reply.class === "ok") break;
+			if (until !== undefined && WAITS.has(reply.class)) return false;
+			if (slot) slot.result = "failed";
+			if (!WAITS.has(reply.class)) throw stopFor(reply);
+			if (deps.now().getTime() >= deadline) return stuck();
+			await deps.sleep(POLL_MS);
+			await recheck(phase);
+		}
+		if (step.verb === "open") {
+			const landed = await settle(step.url, before);
+			if (landed === undefined) return stuck();
+			if (phase === "item") itemPage = landed;
+		}
+		if (slot) slot.result = "done";
+		if (lastCredential && granted.size > 0) await endUnmask();
+		if (ACTS_ON_PAGE.has(step.verb)) await guard();
+		return true;
+	};
+
+	const signIn = async (): Promise<void> => {
+		const list = recipe.signIn;
+		if (!list) throw new Stop("sign-in-needed");
+		deps.log("snipe: signing in");
+		const lastCredential = list.findLastIndex(isCredential);
+		if (lastCredential >= 0) await ensureGrant();
+		for (const [index, step] of list.entries()) await act("signIn", "signIn", step, undefined, index === lastCredential);
+		await visitItem();
+		await noChallenge();
+	};
+
+	const prepare = async (): Promise<void> => {
+		deps.log("snipe: preparing");
+		await openItem();
+		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
+		for (const origin of others) {
+			if ((await visit(`${origin}/`)) === undefined) return stuck();
+			await guard();
+		}
+		if (others.length > 0) {
+			await visitItem();
+			await noChallenge();
+		}
+		where = { page: first.name, step: "signedIn" };
+		deps.log("snipe: checking the sign-in");
+		if ((await count(recipe.signedIn)).matches === 1) return;
+		await signIn();
+		where = { page: first.name, step: "signedIn" };
+		if ((await count(recipe.signedIn)).matches !== 1) throw new Stop("sign-in-needed");
+	};
+
+	const preAct = (): Promise<void> =>
+		steady(async () => {
+			await stopIfCheck();
+			await guardOnce();
+		});
+
+	const tryFind = async (target: string, until?: number): Promise<boolean> => {
+		const exact = linkTarget(options.find as string, true);
+		const link = (await count(exact)).matches >= 1 ? exact : target;
+		await refuseBuyControl(LINKS);
+		const before = await current();
+		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
+		if (!stillGuarded(before.url)) {
+			await preAct();
+			return false;
+		}
+		const reply = await deps.driver.send("click", [`${link}.first()`]);
+		if (reply.class === "ok") {
+			const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+			const listed = addressOf(before.url);
+			let here = await current();
+			for (;;) {
+				if (originOf(here.url) !== originOf(options.item)) throw new Stop("origin-changed");
+				if (addressOf(here.url) !== listed) break;
+				if (await challenged(here)) throw new Stop("challenge");
+				if (deps.now().getTime() >= deadline) return stuck();
+				await deps.sleep(POLL_MS);
+				here = await current();
+			}
+			await guard();
+			const landed = guarded?.url ?? here.url;
+			if (originOf(landed) !== originOf(options.item)) throw new Stop("origin-changed");
+			if (findStep) findStep.result = "done";
+			useItemKey(landed);
+			itemPage = landed;
+			return true;
+		}
+		if (!WAITS.has(reply.class)) throw stopFor(reply);
+		return false;
+	};
+
+	const findNow = async (): Promise<void> => {
+		const find = options.find as string;
+		const target = linkTarget(find);
+		where = { page: "find", step: find };
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			if ((await count(target)).matches >= 1) {
+				await preAct();
+				if (await tryFind(target)) return;
+			}
+			if (deps.now().getTime() >= deadline) return stuck();
+			await deps.sleep(POLL_MS);
+		}
+	};
+
+	const leadingOpens = async (): Promise<void> => {
+		if (options.find !== undefined) return;
+		const lead = first.steps.findIndex(hasTarget);
+		for (let index = 0; index < (lead < 0 ? first.steps.length : lead); index++) await act("item", first.name, first.steps[index] as Step, steps[index], false);
+	};
+
+	const pages = async (skipFirst = 0): Promise<void> => {
+		for (const [pageIndex, page] of recipe.pages.entries()) {
+			deps.log(`snipe: page ${page.name}`);
+			const run = (index: number) => act(pageIndex === 0 ? "item" : "checkout", page.name, page.steps[index] as Step, steps[(offsets[pageIndex] as number) + index], false);
+			let from = pageIndex === 0 ? skipFirst : 0;
+			while (page.steps[from]?.verb === "open") await run(from++);
+			const lead = page.steps[from];
+			where = { page: page.name, step: lead?.name ?? null };
+			if (lead && hasTarget(lead)) await targetWait(lead.target);
+			await preAct();
+			for (let index = from; index < page.steps.length; index++) await run(index);
+		}
+	};
+
+	const reviewAgain = async (tries: number): Promise<Outcome> => (tries < REVIEW_TRIES ? review(tries + 1) : { status: "at-review", reason: "page-changed" });
+
+	const review = async (tries = 0): Promise<Outcome> => {
+		const seen = pageChanges;
+		deps.log("snipe: reading the review page");
+		where = { page: "review", step: null };
+		await targetWait(recipe.review.total.target);
+		await noChallenge();
+		await stopIfCheck();
+		const reviewed = (await originCheck()).url;
+		if (buying && (await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
+
+		const missing: string[] = [];
+		for (const entry of recipe.review.ready ?? []) {
+			const found = (await count(entry.target)).matches >= 1;
+			reviewStep(entry.name).result = found ? "done" : "failed";
+			if (!found) missing.push(entry.name);
+		}
+		let quantityOk = true;
+		if (recipe.review.quantity) {
+			quantityOk = (await count(recipe.review.quantity)).matches === 1;
+			reviewStep("quantity").result = quantityOk ? "done" : "failed";
+		}
+		if (pageChanges !== seen) return reviewAgain(tries);
+		const notReady = missing[0];
+		if (notReady !== undefined) {
+			where = { page: "review", step: notReady };
+			return { status: "at-review", reason: "checkout-not-ready" };
+		}
+		if (!quantityOk) {
+			where = { page: "review", step: "quantity" };
+			return { status: "at-review", reason: "quantity-not-one" };
+		}
+
+		const shown = await count(recipe.review.total.target);
+		const minor = shown.matches === 1 && shown.label !== undefined ? parseTotal(shown.label, recipe.review.total) : undefined;
+		const buy = await count(recipe.review.buy);
+		if (pageChanges !== seen) return reviewAgain(tries);
+		if (minor === undefined) return { status: "at-review", reason: "total-unreadable" };
+		total = formatAmount(minor);
+		if (buy.matches === 1 && !buying) {
+			try {
+				await deps.saveProof?.({ hash: recipeHash(recipe), provenAt: deps.now().toISOString(), run });
+			} catch {
+				throw new Stop("state-error");
+			}
+		}
+		if (!buying) return { status: "at-review", reason: options.mode === "stop-at-review" ? "stop-at-review" : "no-max-total" };
+		if (minor > (amountToMinor(options.maxTotal as string) as number)) return { status: "at-review", reason: "over-max-total" };
+		if (buy.matches !== 1) return stuck();
+		return placeOrder(minor, seen, reviewed);
+	};
+
+	const awaitConfirmation = async (): Promise<Outcome> => {
+		const deadline = deps.now().getTime() + CONFIRM_WAIT_MS;
+		try {
+			for (;;) {
+				const started = deps.now().getTime();
+				const here = await current();
+				const plain = !CHALLENGE_TITLE.test(here.title) && !CHALLENGE_PATH.test(pathOf(here.url)) && recipe.origins.includes(originOf(here.url));
+				const seen = pageChanges;
+				if (plain && (await count(recipe.review.confirmation)).matches >= 1 && pageChanges === seen) return { status: "bought", reason: null };
+				if (await challenged(here)) return { status: "unknown", reason: "challenge-after-buy" };
+				if (deps.now().getTime() >= deadline) return { status: "unknown", reason: "no-confirmation" };
+				const rest = started + CONFIRM_POLL_MS - deps.now().getTime();
+				if (rest > 0) await deps.sleep(rest);
+			}
+		} catch {
+			return { status: "unknown", reason: "no-confirmation" };
+		}
+	};
+
+	const placeOrder = async (minor: number, seen: number, reviewed: string): Promise<Outcome> => {
+		if (!deps.saveOrder || itemKey === undefined) throw new Stop("state-error");
+		const entry: OrderRecord = { key: itemKey, run, state: "buy-sent", at: deps.now().toISOString() };
+		const keys = [...new Set([itemKey, ...(options.find === undefined && options.orderKey !== undefined ? [options.orderKey] : [])])];
+		try {
+			await deps.saveOrder(...keys.map((key) => ({ ...entry, key })));
+		} catch {
+			throw new Stop("state-error");
+		}
+		const settle = async (state: OrderRecord["state"]): Promise<void> => {
+			try {
+				await deps.saveOrder?.(...keys.map((key) => ({ ...entry, key, state })));
+			} catch {
+				deps.log("snipe: the order record was not updated");
+			}
+		};
+		let last: number | undefined;
+		let samePage = false;
+		try {
+			await guard();
+			const shown = await count(recipe.review.total.target);
+			last = shown.matches === 1 ? parseTotal(shown.label ?? "", recipe.review.total) : undefined;
+			samePage = (await current()).url === reviewed;
+		} catch (error) {
+			await settle("not-sent");
+			throw error;
+		}
+		if (last !== minor) {
+			await settle("not-sent");
+			return { status: "at-review", reason: "total-changed" };
+		}
+		if (!samePage || pageChanges !== seen) {
+			await settle("not-sent");
+			return { status: "at-review", reason: "page-changed" };
+		}
+		deps.log("snipe: sending the buy click");
+		const reply = await sendBuyClick(deps.driver, recipe.review.buy);
+		if (reply.class !== "ok" && reply.class !== "reply-lost") {
+			if (WAITS.has(reply.class)) {
+				await settle("not-sent");
+				throw new Stop("buy-not-ready");
+			}
+			await settle("unknown");
+			return { status: "unknown", reason: "buy-reply-lost" };
+		}
+		deps.log("snipe: waiting for the confirmation");
+		const outcome = await awaitConfirmation();
+		await settle(outcome.status === "bought" ? "bought" : "unknown");
+		return outcome;
+	};
+
+	const dryRun = async (): Promise<Outcome> => {
+		await openItem();
+		deps.log("snipe: checking the sign-in and the steps of the first page");
+		where = { page: first.name, step: "signedIn" };
+		const signedIn = await probe(recipe.signedIn);
+		if (findStep && options.find !== undefined) {
+			where = { page: "find", step: options.find };
+			findStep.result = (await count(linkTarget(options.find))).matches >= 1 ? "found" : "missing";
+			where = { page: first.name, step: "signedIn" };
+			if (signedIn !== "found") return { status: "dry-run-failed", reason: "sign-in-needed" };
+			where = { page: null, step: null };
+			return { status: "dry-run-passed", reason: null };
+		}
+		for (const [index, step] of first.steps.entries()) {
+			if (!hasTarget(step)) continue;
+			where = { page: first.name, step: step.name };
+			(steps[index] as StepResult).result = await probe(step.target);
+		}
+		const missing = first.steps.findIndex((step, index) => hasTarget(step) && steps[index]?.result !== "found");
+		if (missing >= 0) {
+			where = { page: first.name, step: (first.steps[missing] as Step).name };
+			return { status: "dry-run-failed", reason: "missing-target" };
+		}
+		where = { page: first.name, step: "signedIn" };
+		if (signedIn !== "found") return { status: "dry-run-failed", reason: "sign-in-needed" };
+		where = { page: null, step: null };
+		return { status: "dry-run-passed", reason: null };
+	};
+
+	const watch = async (at: Date): Promise<number> => {
+		const watchedIndex = options.find === undefined ? first.steps.findIndex(hasTarget) : -1;
+		const watched = watchedIndex >= 0 ? (first.steps[watchedIndex] as Exclude<Step, { verb: "open" }>) : undefined;
+		if (options.find === undefined && !watched) {
+			firedAt = deps.now();
+			return first.steps.length;
+		}
+		const name = options.find ?? (watched as Step).name;
+		const target = options.find === undefined ? (watched as Exclude<Step, { verb: "open" }>).target : linkTarget(options.find);
+		const end = at.getTime() + WATCH_WINDOW_MS;
+		let reloads = 0;
+		let nextReload = at.getTime();
+		let nextGuard = at.getTime() + WATCH_GUARD_MS;
+		deps.log("snipe: watching");
+		where = { page: first.name, step: name };
+		for (;;) {
+			const started = deps.now().getTime();
+			if (started >= end) throw new Stop("not-released");
+			firedAt ??= new Date(started);
+			if (recipe.drop.reload && reloads < MAX_RELOADS && started >= nextReload) {
+				await send("reload", []);
+				reloads += 1;
+				if (reloads < MAX_RELOADS) nextReload = started + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
+				await guard();
+				nextGuard = deps.now().getTime() + WATCH_GUARD_MS;
+			}
+			const { matches } = await count(target);
+			const ready = options.find !== undefined ? matches >= 1 : watched !== undefined && matches === 1;
+			if (ready) {
+				await preAct();
+				if (deps.now().getTime() >= end) throw new Stop("not-released");
+				if (options.find !== undefined) {
+					if (await tryFind(target, end)) return 0;
+				} else if (watched) {
+					const slot = steps[watchedIndex];
+					if (await act("item", first.name, watched, slot, false, end)) return watchedIndex + 1;
+				}
+			} else if (deps.now().getTime() >= nextGuard) {
+				await guard();
+				nextGuard = deps.now().getTime() + WATCH_GUARD_MS;
+			}
+			const rest = started + WATCH_POLL_MS - deps.now().getTime();
+			if (rest > 0) await deps.sleep(rest);
+		}
+	};
+
+	const timed = async (at: Date): Promise<Outcome> => {
+		const clockDeps = { now: deps.now, sleep: deps.sleep };
+		await prepare();
+		const second = at.getTime() - deps.now().getTime() > LEAD_MS;
+		const armed = (await deps.alert?.(`snipe ${recipe.shop}: armed for ${options.atText ?? at.toISOString()}`)) ?? { alert: "off", notice: "off" };
+		if (armed.alert !== "sent" && !(armed.alert === "off" && armed.notice === "sent")) throw new Stop("alert-failed");
+		deps.log("snipe: armed");
+		if (second) {
+			deps.log(`snipe: waiting until ${new Date(at.getTime() - LEAD_MS).toISOString()}`);
+			await sleepUntil(new Date(at.getTime() - LEAD_MS), clockDeps);
+			await prepare();
+		}
+		await leadingOpens();
+		deps.log(`snipe: waiting until ${at.toISOString()}`);
+		if (at.getTime() - deps.now().getTime() > LAST_GUARD_MS) {
+			await sleepUntil(new Date(at.getTime() - LAST_GUARD_MS), clockDeps);
+			await guard();
+		}
+		await sleepUntil(at, clockDeps);
+		if (deps.now().getTime() - at.getTime() > WATCH_WINDOW_MS) throw new Stop("not-released");
+		const skip = await watch(at);
+		await pages(skip);
+		return review();
+	};
+
+	const live = async (): Promise<Outcome> => {
+		if (options.at) return timed(options.at);
+		await prepare();
+		if (options.find !== undefined) await findNow();
+		await pages();
+		return review();
+	};
+
+	let outcome: Outcome;
+	try {
+		outcome = await (options.mode === "dry-run" ? dryRun() : live());
+	} catch (error) {
+		if (!(error instanceof Stop)) {
+			if (granted.size > 0) await endUnmask().catch(() => undefined);
+			if (options.mode !== "dry-run") await deps.alert?.(alertText(recipe.shop, { status: "stopped", reason: "browser-error" }, total, where.step));
+			throw error;
+		}
+		let reason = error.reason;
+		if (granted.size > 0 && !SESSION_ENDED.has(reason)) {
+			try {
+				await endUnmask();
+			} catch (cleanup) {
+				if (!(cleanup instanceof Stop)) throw cleanup;
+				reason = cleanup.reason;
+			}
+		}
+		outcome = options.mode === "dry-run" ? { status: "dry-run-failed", reason } : { status: "stopped", reason };
+	}
+	deps.log(options.mode === "dry-run" ? `snipe: dry run ${outcome.reason === null ? "passed" : `failed (${outcome.reason})`}` : `snipe: ${outcome.status} (${outcome.reason})`);
+
+	let sent: AlertResult | null = null;
+	if (options.mode !== "dry-run") {
+		sent = (await deps.alert?.(alertText(recipe.shop, outcome, total, where.step))) ?? { alert: "off", notice: "off" };
+		if (sent.alert === "failed") deps.log("snipe: the alert was not sent");
+		if (sent.notice === "failed") deps.log("snipe: the desktop notice was not sent");
+	}
+
+	return {
+		run,
+		shop: recipe.shop,
+		item: options.shown,
+		mode: options.mode,
+		status: outcome.status,
+		reason: outcome.reason,
+		page: where.page,
+		step: where.step,
+		steps,
+		total,
+		maxTotal: options.maxTotal ?? null,
+		at: options.at?.toISOString() ?? null,
+		startsIn,
+		leadOk: startsIn === null ? null : startsIn >= LEAD_MS / 1000,
+		startedAt: startedAt.toISOString(),
+		firedAt: firedAtText(),
+		endedAt: deps.now().toISOString(),
+		alert: sent?.alert ?? null,
+		notice: sent?.notice ?? null,
+	};
+}

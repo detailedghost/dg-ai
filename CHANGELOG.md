@@ -1,5 +1,17 @@
 # Changelog
 
+## v9.20.1 (2026-12-22)
+
+### Fixes
+
+- fix(snipe): make dg snipe run work on Linux and while a page changes ([#337](https://github.com/detailedghost/dg-ai/pull/337))
+
+## v9.20.0 (2026-12-22)
+
+### Features
+
+- feat(snipe): add dg snipe to buy one item at a set time ([#332](https://github.com/detailedghost/dg-ai/pull/332))
+
 ## v9.19.1 (2026-12-19)
 
 ### Fixes
