@@ -220,6 +220,23 @@ public sealed class IpcTransportTests
         Assert.Equal(PipeAclPolicy.ServerRules(CurrentUserSid()), ReadRules(server));
     }
 
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task IpcPipeServer_CreateNamed_UsesTheFullNameAndAUserOnlyAcl()
+    {
+        Assert.SkipWhen(!OperatingSystem.IsWindows(), "named pipes with ACLs");
+        var name = $"dg-full-{Guid.NewGuid():N}";
+        await using var server = IpcPipeServer.CreateNamed(name);
+        var accept = server.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+
+        await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await client.ConnectAsync(1000, TestContext.Current.CancellationToken);
+        await accept;
+
+        var rules = ReadRules(server).Select(rule => (rule.Sid, rule.Allow));
+        Assert.True(PipeAclPolicy.IsUserOnly(CurrentUserSid(), CurrentUserSid(), rules));
+    }
+
     [SupportedOSPlatform("windows")]
     private static string CurrentUserSid()
     {
