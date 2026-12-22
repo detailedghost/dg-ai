@@ -7,7 +7,7 @@ namespace Dg.Phone.Direct.OptIn;
 /// <summary>The contact machines that this side opted in for a direct link.</summary>
 internal static class DirectOptIn
 {
-    public const string Setting = "direct_links";
+    public const string Setting = PhoneStore.DirectLinksSetting;
 
     /// <summary>A value that is not a list of npubs opts nothing in.</summary>
     public static IReadOnlySet<string> Read(PhoneDb db)

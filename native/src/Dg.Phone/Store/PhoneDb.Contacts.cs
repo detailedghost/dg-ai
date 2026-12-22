@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Store;
@@ -165,9 +166,29 @@ public sealed partial class PhoneDb
             return before;
         });
 
+    /// <summary>Also ends the direct link opt-in, so a contact that rings again starts without it.</summary>
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void RemoveContact(string npub) =>
-        Run("DELETE FROM contacts WHERE npub = $npub", ("$npub", npub));
+        Transaction(() =>
+        {
+            Run("DELETE FROM contacts WHERE npub = $npub", ("$npub", npub));
+            RemoveDirectLink(npub);
+        });
+
+    private void RemoveDirectLink(string npub)
+    {
+        List<string>? linked;
+        try
+        {
+            linked = SettingsJson.ReadStringArray(GetJson(PhoneStore.DirectLinksSetting));
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+        if (linked?.RemoveAll(held => held == npub) > 0)
+            SetJson(PhoneStore.DirectLinksSetting, SettingsJson.Array(linked));
+    }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void TouchContactExt(string npub, string ext, long at) =>

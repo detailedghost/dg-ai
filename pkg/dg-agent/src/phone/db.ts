@@ -49,6 +49,7 @@ export type ExtView = { ext: string | null };
 export type ContactExtRow = { ext: string; last_seen: number };
 
 /** Extensions kept per contact; a peer that claims more loses its oldest. */
+const DIRECT_LINKS_SETTING = "direct_links";
 const CONTACT_EXT_LIMIT = 16;
 
 /** One image still being fetched; the row, with its key and nonce, is deleted when the fetch ends. */
@@ -667,8 +668,26 @@ export class PhoneDb {
 		});
 	}
 
+	/** Also ends the direct link opt-in, so a contact that rings again starts without it. */
 	removeContact(npub: string): void {
-		this.db.query("DELETE FROM contacts WHERE npub = $npub").run({ npub });
+		this.transaction(() => {
+			this.db.query("DELETE FROM contacts WHERE npub = $npub").run({ npub });
+			this.removeDirectLink(npub);
+		});
+	}
+
+	private removeDirectLink(npub: string): void {
+		let linked: unknown;
+		try {
+			linked = this.get(DIRECT_LINKS_SETTING);
+		} catch {
+			return;
+		}
+		if (!Array.isArray(linked) || !linked.includes(npub)) return;
+		this.set(
+			DIRECT_LINKS_SETTING,
+			linked.filter((held) => typeof held === "string" && held !== npub),
+		);
 	}
 
 	putIdentity(handle: string, keyId: string, runtime: string): void {

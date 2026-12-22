@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { Database } from "bun:sqlite";
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { DgCliError } from "@dg/common";
 import { type DgPaths, resolveDgPaths } from "@dg/common/node";
 import { nip19 } from "nostr-tools";
@@ -167,6 +169,49 @@ describe("contacts", () => {
 		expect(removeContact(db, "velora")).toMatchObject({ handle: "velora" });
 		expect(findContactByHandle(db, "velora")).toBeUndefined();
 		expect(() => removeContact(db, "velora")).toThrow("no contact +velora");
+	});
+
+	it("removes the direct link opt-in of a removed contact only", () => {
+		const [velora, barron] = [npub(), npub()];
+		for (const [handle, who] of [["velora", velora], ["barron", barron]] as const)
+			addContact(db, { npub: who, handle, relays: DEFAULT_RELAYS, keyId: "default", addedAt: NOW, via: "accept" });
+		db.set("direct_links", [velora, barron]);
+
+		removeContact(db, "velora");
+
+		expect(db.get<string[]>("direct_links")).toEqual([barron]);
+	});
+
+	it.each([[undefined], ["[\"broken"], ["[\"npub1other\"]"]])("leaves a direct link list with no such contact alone: %p", (json) => {
+		addContact(db, { npub: npub(), handle: "velora", relays: DEFAULT_RELAYS, keyId: "default", addedAt: NOW, via: "accept" });
+		const raw = new Database(join(paths.phoneRoot, "phone.db"));
+		try {
+			if (json !== undefined) raw.query("INSERT INTO settings (key, value) VALUES ('direct_links', ?)").run(json);
+
+			removeContact(db, "velora");
+
+			const row = raw.query("SELECT value FROM settings WHERE key = 'direct_links'").get() as { value: string } | null;
+			expect(row?.value).toBe(json as string);
+		} finally {
+			raw.close();
+		}
+		expect(findContactByHandle(db, "velora")).toBeUndefined();
+	});
+
+	it("keeps the contact and its opt-in when the transaction around the delete fails", () => {
+		const who = npub();
+		addContact(db, { npub: who, handle: "velora", relays: DEFAULT_RELAYS, keyId: "default", addedAt: NOW, via: "accept" });
+		db.set("direct_links", [who]);
+
+		expect(() =>
+			db.transaction(() => {
+				db.removeContact(who);
+				throw new Error("stop");
+			}),
+		).toThrow("stop");
+
+		expect(findContactByHandle(db, "velora")).toBeDefined();
+		expect(db.get<string[]>("direct_links")).toEqual([who]);
 	});
 
 	it("refuses a #group handle and says groups have no remove verb", () => {

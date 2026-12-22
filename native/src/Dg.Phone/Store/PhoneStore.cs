@@ -33,6 +33,7 @@ public static class PhoneStore
     public const string DefaultNumberKeyId = "default";
     public const string PublishConfirmSetting = "publish_confirm_ms";
 
+    internal const string DirectLinksSetting = "direct_links";
     private const string KeyConflictWarnedSetting = "key_conflict_warned";
     private const string KeyCheckpointPendingSetting = "key_checkpoint_pending";
     private const string NumberSetting = "number";
