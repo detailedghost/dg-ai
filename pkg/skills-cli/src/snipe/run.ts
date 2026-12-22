@@ -349,8 +349,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const [verb, args, extra] = sendArgs(step);
 		if (isCredential(step)) await ensureGrant();
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
-		const before = lastUrl;
+		let before: string | undefined;
 		for (;;) {
+			before = lastUrl;
 			if (step.verb === "click") await refuseBuyControl(step.target);
 			const reply = await deps.driver.send(verb, args, undefined, extra);
 			if (reply.class === "ok") break;
@@ -364,7 +365,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (!WAITS.has(reply.class)) throw stopFor(reply);
 			if (deps.now().getTime() >= deadline) return stuck();
 			await deps.sleep(POLL_MS);
-			await guard();
+			await (page === "signIn" ? guard() : preAct());
 		}
 		if (step.verb === "open" && (await settle(step.url, before)) === undefined) return stuck();
 		if (slot) slot.result = "done";
@@ -529,7 +530,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				const started = deps.now().getTime();
 				const here = await current();
 				const plain = !CHALLENGE_TITLE.test(here.title) && !CHALLENGE_PATH.test(pathOf(here.url)) && recipe.origins.includes(originOf(here.url));
-				if (plain && (await count(recipe.review.confirmation)).matches >= 1) return { status: "bought", reason: null };
+				const seen = pageChanges;
+				if (plain && (await count(recipe.review.confirmation)).matches >= 1 && pageChanges === seen) return { status: "bought", reason: null };
 				if (await challenged(here)) return { status: "unknown", reason: "challenge-after-buy" };
 				if (deps.now().getTime() >= deadline) return { status: "unknown", reason: "no-confirmation" };
 				const rest = started + CONFIRM_POLL_MS - deps.now().getTime();

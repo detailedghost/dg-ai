@@ -542,6 +542,61 @@ describe("the order record and the single click", () => {
 		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#checkout")).toHaveLength(1);
 	});
 
+	test("a confirmation read that is repeated on another origin is not a purchase", async () => {
+		const recipe = validRecipe();
+		recipe.review.confirmation = "#confirmation, #other-field";
+		saveRecipe(home.paths, recipe);
+		await prove(recipe);
+		fake.state.noConfirmation = true;
+		let moved = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (moved || buyClicks().length === 0 || frame.request.verb !== "count" || frame.request.target !== "#confirmation, #other-field") return;
+				moved = true;
+				fake.failNext("count", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+				fake.leave("https://other.example.test/done");
+			},
+		}));
+
+		expect(moved).toBe(true);
+		expect(result).toMatchObject({ status: "unknown", reason: "no-confirmation" });
+	});
+
+	test("a stopIf prompt that shows when the page changes stops the retry of a click", async () => {
+		await prove();
+		let changed = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (changed || frame.request.verb !== "click" || frame.request.target !== "#continue") return;
+				changed = true;
+				fake.state.promptOn = "checkout";
+				fake.leave(`${FAKE_ORIGIN}/checkout`);
+				fake.failNext("click", "The page changed; nothing was done. Retry.");
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "stopped", reason: "blocked" });
+		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#continue")).toHaveLength(1);
+	});
+
+	test("an earlier page change does not prove a later click with a lost answer", async () => {
+		await prove();
+		let tries = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "click" || frame.request.target !== "#checkout") return;
+				tries += 1;
+				if (tries === 1) {
+					fake.leave(`${FAKE_ORIGIN}/cart?step=2`);
+					fake.failNext("click", "The page changed; nothing was done. Retry.");
+				} else fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+			},
+		}));
+
+		expect(tries).toBe(2);
+		expect(result).toMatchObject({ status: "stopped", reason: "browser-error", step: "Checkout" });
+	});
+
 	test("a Stop click during the check of a page click sends no later request", async () => {
 		await prove();
 		const { result } = await run({}, hooked({
