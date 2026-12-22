@@ -37,13 +37,13 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(_paths.GrantsDir, "phone-friend.token"), $"{token}\n");
     }
 
-    private void WritePid(int? port = null, string? raw = null)
+    private void WritePid(int? port = null, string? raw = null, int? pid = null)
     {
         Directory.CreateDirectory(_paths.DaemonDir);
         File.WriteAllText(
             _paths.PidPath,
             raw
-                ?? $$$"""{"pid":1,"port":{{{port ?? _daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
+                ?? $$$"""{"pid":{{{pid ?? Environment.ProcessId}}},"port":{{{port ?? _daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
         );
     }
 
@@ -66,6 +66,30 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
                 await Store().GetAsync(name, TestContext.Current.CancellationToken)
             )
         ).Message;
+
+    [Fact]
+    public async Task GetAsync_DaemonProcessHasExited_SendsNoGrantToken()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the dead process is a POSIX shell");
+        WriteGrant();
+        using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", ["-c", "exit 0"]))!;
+        child.WaitForExit();
+        WritePid(pid: child.Id);
+
+        Assert.Equal("dg daemon is not running; start it with dg agent start", await Failure());
+        Assert.Empty(_daemon.Headers);
+    }
+
+    [Fact]
+    public async Task GetAsync_HealthAnswersAnotherInstanceId_SendsNoGrantToken()
+    {
+        WriteGrant();
+        WritePid(pid: Environment.ProcessId);
+        _daemon.InstanceId = "impostor";
+
+        Assert.Equal("dg daemon is not running; start it with dg agent start", await Failure());
+        Assert.Empty(_daemon.Headers);
+    }
 
     [Fact]
     public async Task GetAsync_Grant_SendsTheGetFrameWithTheGrantAndReturnsTheValue()

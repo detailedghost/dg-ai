@@ -1,9 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net.Http;
 using System.Text.Json;
+using Dg.Core.Daemon;
 
 namespace Dg.Phone.Keys;
 
-internal sealed record DaemonHandle(int Port, string InstanceId, double Protocol)
+internal sealed record DaemonHandle(int Pid, int Port, string InstanceId, double Protocol)
 {
     private const double MaxPort = 65535;
 
@@ -17,7 +19,9 @@ internal sealed record DaemonHandle(int Port, string InstanceId, double Protocol
             if (
                 root.ValueKind != JsonValueKind.Object
                 || root.TryGetProperty("token", out _)
-                || !Number(root, "pid", out _)
+                || !Number(root, "pid", out var pid)
+                || !double.IsInteger(pid)
+                || pid is <= 1 or > int.MaxValue
                 || !Number(root, "port", out var port)
                 || !double.IsInteger(port)
                 || port is < 1 or > MaxPort
@@ -31,11 +35,44 @@ internal sealed record DaemonHandle(int Port, string InstanceId, double Protocol
                 || !Number(versions, "protocol", out var protocol)
             )
                 return false;
-            handle = new DaemonHandle((int)port, instance.GetString()!, protocol);
+            handle = new DaemonHandle((int)pid, (int)port, instance.GetString()!, protocol);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
+            return false;
+        }
+    }
+
+    public async Task<bool> IsTrustedAsync(TimeSpan health, CancellationToken cancellationToken) =>
+        SystemProcessControl.Instance.Send(Pid, ProcessSignal.Probe) == SignalResult.Delivered
+        && await IsLiveAsync(health, cancellationToken);
+
+    public async Task<bool> IsLiveAsync(TimeSpan health, CancellationToken cancellationToken)
+    {
+        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(health);
+        try
+        {
+            using var response = await client.GetAsync(
+                $"http://127.0.0.1:{Port}/healthz",
+                timeout.Token
+            );
+            if (!response.IsSuccessStatusCode)
+                return false;
+            using var body = JsonDocument.Parse(
+                await response.Content.ReadAsStringAsync(timeout.Token)
+            );
+            return body.RootElement.ValueKind == JsonValueKind.Object
+                && body.RootElement.TryGetProperty("instanceId", out var instance)
+                && instance.ValueKind == JsonValueKind.String
+                && instance.GetString() == InstanceId;
+        }
+        catch (Exception e)
+            when (e is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             return false;
         }
     }

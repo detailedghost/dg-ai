@@ -31,7 +31,7 @@ public sealed class SessionCredentialClientTests : IAsyncLifetime
         Directory.CreateDirectory(_paths.SessionsDir);
         File.WriteAllText(
             _paths.PidPath,
-            $$$"""{"pid":1,"port":{{{_daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
+            $$$"""{"pid":{{{Environment.ProcessId}}},"port":{{{_daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
         );
         File.WriteAllText(
             Path.Combine(_paths.SessionsDir, $"{SessionId}.json"),

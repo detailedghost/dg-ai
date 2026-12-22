@@ -87,6 +87,8 @@ public sealed class GrantCredentialStore(
     {
         if (!DaemonHandle.TryRead(paths.PidPath, out var handle))
             throw new GrantStoreException(NotRunning);
+        if (!await handle.IsTrustedAsync(_options.Health, cancellationToken))
+            throw new GrantStoreException(NotRunning);
         var socket = new ClientWebSocket();
         socket.Options.Proxy = null;
         socket.Options.SetRequestHeader("X-Dg-Grant-Prefix", prefix);
@@ -103,7 +105,7 @@ public sealed class GrantCredentialStore(
         {
             socket.Dispose();
             cancellationToken.ThrowIfCancellationRequested();
-            throw await IsLiveAsync(handle, cancellationToken)
+            throw await handle.IsLiveAsync(_options.Health, cancellationToken)
                 ? new GrantStoreException(
                     $"dg daemon refused the credential grant for {prefix}; run dg credentials grant {prefix} to rotate it"
                 )
@@ -144,34 +146,5 @@ public sealed class GrantCredentialStore(
         builder.Append(",\"token\":");
         EventId.AppendString(builder, token);
         return builder.Append("}}").ToString();
-    }
-
-    private async Task<bool> IsLiveAsync(DaemonHandle handle, CancellationToken cancellationToken)
-    {
-        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_options.Health);
-        try
-        {
-            using var response = await client.GetAsync(
-                $"http://127.0.0.1:{handle.Port}/healthz",
-                timeout.Token
-            );
-            if (!response.IsSuccessStatusCode)
-                return false;
-            using var body = JsonDocument.Parse(
-                await response.Content.ReadAsStringAsync(timeout.Token)
-            );
-            return body.RootElement.ValueKind == JsonValueKind.Object
-                && body.RootElement.TryGetProperty("instanceId", out var instance)
-                && instance.ValueKind == JsonValueKind.String
-                && instance.GetString() == handle.InstanceId;
-        }
-        catch (Exception e)
-            when (e is HttpRequestException or OperationCanceledException or JsonException)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return false;
-        }
     }
 }

@@ -88,6 +88,12 @@ internal sealed class StubRelayDaemon : IAsyncDisposable
     {
         try
         {
+            if (context.Request.Url?.AbsolutePath == "/healthz")
+            {
+                await context.Response.OutputStream.WriteAsync("{\"instanceId\":\"e2e\"}"u8.ToArray());
+                context.Response.Close();
+                return;
+            }
             if (!context.Request.IsWebSocketRequest)
             {
                 context.Response.StatusCode = 426;

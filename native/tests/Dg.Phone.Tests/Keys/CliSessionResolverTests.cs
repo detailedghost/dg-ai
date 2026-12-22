@@ -35,12 +35,12 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
         Directory.Delete(_root, recursive: true);
     }
 
-    private void WritePid(double protocol = 1)
+    private void WritePid(double protocol = 1, int? pid = null)
     {
         Directory.CreateDirectory(_paths.DaemonDir);
         File.WriteAllText(
             _paths.PidPath,
-            $$$"""{"pid":1,"port":{{{_daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":{{{protocol}}}}}"""
+            $$$"""{"pid":{{{pid ?? Environment.ProcessId}}},"port":{{{_daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":{{{protocol}}}}}"""
         );
     }
 
@@ -90,6 +90,50 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
 
         Assert.Equal(new CliSession(_daemon.Port, "s1", "tok-1"), session);
         Assert.Equal(("", "owner-token"), _daemon.LocalRequests.Single());
+    }
+
+    [Fact]
+    public async Task ResolveAsync_DaemonProcessHasExited_SendsNoTokenToTheOldPort()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the dead process is a POSIX shell");
+        WriteOwner();
+        WriteSessionFile("s1", _work);
+        _daemon.LocalSessions = _ => (200, Local(("s1", _work, "tok-1", null)));
+        WritePid(pid: ExitedPid());
+
+        Assert.Null(await Resolve());
+        Assert.Empty(_daemon.LocalRequests);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_DaemonPidBelongsToAnotherUser_SendsNoToken()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "needs a POSIX user that is not root");
+        WriteOwner();
+        WriteSessionFile("s1", _work);
+        WritePid(pid: 1);
+
+        Assert.Null(await Resolve());
+        Assert.Empty(_daemon.LocalRequests);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_HealthAnswersAnotherInstanceId_SendsNoToken()
+    {
+        WriteOwner();
+        WriteSessionFile("s1", _work);
+        WritePid(pid: Environment.ProcessId);
+        _daemon.InstanceId = "impostor";
+
+        Assert.Null(await Resolve());
+        Assert.Empty(_daemon.LocalRequests);
+    }
+
+    private static int ExitedPid()
+    {
+        using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", ["-c", "exit 0"]))!;
+        child.WaitForExit();
+        return child.Id;
     }
 
     [Fact]

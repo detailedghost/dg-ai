@@ -52,6 +52,7 @@ export function startStub(nsec: string, options: StubOptions = {}): Stub {
 		hostname: "127.0.0.1",
 		...(options.tls ? { tls: { cert: Bun.file(options.tls.cert), key: Bun.file(options.tls.key) } } : {}),
 		fetch(request, srv) {
+			if (new URL(request.url).pathname === "/healthz") return Response.json({ instanceId: "ram-gate" });
 			if (srv.upgrade(request)) return undefined;
 			return new Response("upgrade required", { status: 426 });
 		},
