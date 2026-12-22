@@ -468,6 +468,8 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         _a.OptIn(peer);
         await _a.StartAsync();
         await LinkWire.OfferAsync(_pool, _a.Me, peer);
+        int Answers() =>
+            LinkWire.Bodies(_pool, _a.Me, peer).Count(static b => b.Op == DirectOp.Answer);
         for (var minute = 0; minute < 5; minute++)
         {
             var now = ListenerRig.Start + minute * 60;
@@ -479,12 +481,14 @@ public sealed class ListenerLinkTests : IAsyncLifetime
                     Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint) with { Exp = now + 400 + i },
                     now
                 );
-            await Task.Delay(150, Token);
+            var expected = Math.Min(RateWindow.HourCap, (minute + 1) * RateWindow.MinuteCap);
+            await LinkHost.UntilAsync(() => Answers() >= expected, $"{expected} answers");
             _a.Rig.Time.Advance(TimeSpan.FromMinutes(1));
             await Task.Delay(50, Token);
         }
 
-        Assert.Equal(RateWindow.HourCap, LinkWire.Bodies(_pool, _a.Me, peer).Count(static b => b.Op == DirectOp.Answer));
+        await Task.Delay(100, Token);
+        Assert.Equal(RateWindow.HourCap, Answers());
     }
 
     [Fact]

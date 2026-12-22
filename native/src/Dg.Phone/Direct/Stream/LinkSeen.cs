@@ -29,19 +29,30 @@ internal sealed class LinkSeen
             return _admitted.Contains(id) ? LiveVerdict.Admitted : Record(id, admit());
     }
 
-    public void AddStored(IReadOnlyList<string> ids)
+    /// <summary>Relay catch-up. It holds the lock while it stores, so a link cannot admit the same wrap.</summary>
+    public CaughtUp AdmitCaught(
+        IReadOnlyList<OpenedWrap> batch,
+        Func<IReadOnlyList<OpenedWrap>, CaughtUp> admit
+    )
     {
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(admit);
         lock (_gate)
         {
-            foreach (var id in ids)
+            List<OpenedWrap> rest = [];
+            List<string> handled = [];
+            foreach (var item in batch)
+            {
+                if (item.Wrap.Id is { } id && _admitted.Contains(id))
+                    handled.Add(id);
+                else
+                    rest.Add(item);
+            }
+            var caught = admit(rest);
+            foreach (var id in caught.Stored)
                 Record(id, LiveVerdict.Admitted);
+            return caught with { Remembered = [.. handled, .. caught.Remembered] };
         }
-    }
-
-    public bool IsAdmitted(string id)
-    {
-        lock (_gate)
-            return _admitted.Contains(id);
     }
 
     private static bool IsHandled(LiveVerdict verdict) =>

@@ -19,22 +19,9 @@ internal sealed class RelaySeenPipeline(IInboxPipeline inner, DirectLinks links)
             IReadOnlyList<OpenedWrap> batch,
             IReadOnlyList<KeyEntry> keys,
             long startedAt
-        )
-        {
-            if (links.Seen is not { } seen)
-                return inner.Apply(batch, keys, startedAt);
-            List<OpenedWrap> rest = [];
-            List<string> handled = [];
-            foreach (var item in batch)
-            {
-                if (item.Wrap.Id is { } id && seen.IsAdmitted(id))
-                    handled.Add(id);
-                else
-                    rest.Add(item);
-            }
-            var caught = inner.Apply(rest, keys, startedAt);
-            seen.AddStored(caught.Stored);
-            return caught with { Remembered = [.. handled, .. caught.Remembered] };
-        }
+        ) =>
+            links.Seen is { } seen
+                ? seen.AdmitCaught(batch, rest => inner.Apply(rest, keys, startedAt))
+                : inner.Apply(batch, keys, startedAt);
     }
 }
