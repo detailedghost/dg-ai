@@ -49,10 +49,10 @@ public sealed partial class InboxPipeline
             ThreadContacts()
         );
         if (admission.Kind == ThreadKind.Drop)
-            return AdmitStore.Duplicate;
+            return AdmitStore.Rejected;
         if (admission.Kind == ThreadKind.Hold)
         {
-            HoldThread(
+            var held = HoldThread(
                 new HeldThread(
                     message.Id,
                     thread.RoomId,
@@ -65,7 +65,7 @@ public sealed partial class InboxPipeline
                 ),
                 NowSeconds()
             );
-            return AdmitStore.Duplicate;
+            return held ? AdmitStore.Duplicate : AdmitStore.Rejected;
         }
         if (_db.GetThread(thread.RoomId) is null)
         {
@@ -173,7 +173,7 @@ public sealed partial class InboxPipeline
         return contacts;
     }
 
-    private void HoldThread(HeldThread held, long receivedAt)
+    private bool HoldThread(HeldThread held, long receivedAt)
     {
         _db.PruneMessages();
         var hadNotice = _db.ReadHeldNotice() is not null;
@@ -190,7 +190,7 @@ public sealed partial class InboxPipeline
             )
         );
         if (!inserted)
-            return;
+            return true;
         var pending = _db.ListPending();
         List<PendingCapRow> rows = new(pending.Count);
         foreach (var row in pending)
@@ -198,10 +198,11 @@ public sealed partial class InboxPipeline
         _db.DeletePending(ThreadRules.PendingIdsToDrop(rows));
         var survived = _db.PendingByRumor(held.RumorId) is not null;
         if (!survived && !hadNotice)
-            return;
+            return false;
         _db.SyncHeldNotice();
         if (survived)
             _log(ThreadRules.HeldLogLine(held.RoomId));
+        return survived;
     }
 
     private bool StoreAndNote(Message message, StoredRow row, long now)

@@ -297,6 +297,7 @@ public sealed partial class RelayLoop : IAsyncDisposable
                     live.Strangers.Add(id);
                     break;
                 case LiveVerdict.Admitted:
+                case LiveVerdict.Rejected:
                     live.Known.Add(id);
                     _seen = _seen.Remember(_cursorHeld ? _seen.Cursor : now, [id]);
                     if (_fetchesInFlight == 0)

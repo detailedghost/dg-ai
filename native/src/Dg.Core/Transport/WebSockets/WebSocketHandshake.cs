@@ -7,7 +7,7 @@ namespace Dg.Core.Transport.WebSockets;
 public static class WebSocketHandshake
 {
     private const string Guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-    private const int MaxResponseHeadBytes = 8192;
+    private const int MaxHeadBytes = 8192;
 
     public static bool IsValidRequest(string? key, string? upgrade, string? version) =>
         key is { Length: > 0 }
@@ -78,9 +78,11 @@ public static class WebSocketHandshake
         return WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = false });
     }
 
-    private static async Task<string> ReadHeadAsync(Stream stream, CancellationToken ct)
+    /// <summary>Reads one HTTP head, without its blank line, and no byte after it.</summary>
+    public static async Task<string> ReadHeadAsync(Stream stream, CancellationToken ct)
     {
-        var buffer = new byte[MaxResponseHeadBytes];
+        ArgumentNullException.ThrowIfNull(stream);
+        var buffer = new byte[MaxHeadBytes];
         var one = new byte[1];
         var filled = 0;
         while (filled < buffer.Length)

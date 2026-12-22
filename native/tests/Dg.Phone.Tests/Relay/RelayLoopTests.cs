@@ -387,6 +387,7 @@ public sealed class RelayLoopTests : IAsyncLifetime
     [InlineData(LiveVerdict.Known)]
     [InlineData(LiveVerdict.Stranger)]
     [InlineData(LiveVerdict.Admitted)]
+    [InlineData(LiveVerdict.Rejected)]
     public void Live_SameIdTwice_AsksThePipelineOnce(LiveVerdict verdict)
     {
         var rig = NewRig();

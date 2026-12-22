@@ -9,6 +9,7 @@ public enum LiveVerdict
     Known,
     Stranger,
     Admitted,
+    Rejected,
 }
 
 public interface ICatchUpSession

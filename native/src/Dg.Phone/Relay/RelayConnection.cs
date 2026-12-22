@@ -16,7 +16,7 @@ internal sealed partial class RelayConnection(
     public const string PingLabel = "<forced-ping>";
     public const string Closed = "relay connection closed";
 
-    private const int MaxMessageBytes = 1 << 20;
+    internal const int MaxMessageBytes = 1 << 20;
     private const int ReadBufferBytes = 16 * 1024;
 
     private readonly Lock _gate = new();

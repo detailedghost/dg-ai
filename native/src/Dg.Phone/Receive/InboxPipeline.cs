@@ -56,14 +56,14 @@ public sealed partial class InboxPipeline : IInboxPipeline
                 case ClassifiedDirectOffer direct:
                     return OnDirectOffer(direct.Offer, now);
                 case ClassifiedHeld held:
-                    HoldThread(held.Held, NowSeconds());
-                    return LiveVerdict.Known;
+                    return HoldThread(held.Held, NowSeconds())
+                        ? LiveVerdict.Known
+                        : LiveVerdict.Stranger;
                 case ClassifiedDropped dropped:
                     LogDrop(dropped.Drop);
                     return LiveVerdict.Stranger;
                 case ClassifiedAdmitted admitted:
-                    OnAdmitted(admitted.Admitted, keys);
-                    return LiveVerdict.Admitted;
+                    return OnAdmitted(admitted.Admitted, keys);
                 default:
                     return LiveVerdict.Known;
             }
@@ -124,7 +124,7 @@ public sealed partial class InboxPipeline : IInboxPipeline
             : LiveVerdict.Stranger;
     }
 
-    private void OnAdmitted(Admitted admitted, IReadOnlyList<KeyEntry> keys)
+    private LiveVerdict OnAdmitted(Admitted admitted, IReadOnlyList<KeyEntry> keys)
     {
         var stored = AdmitMessage(admitted.Message, keys, admitted.NewContact, admitted.Reaccept);
         if (stored == AdmitStore.Stored)
@@ -135,5 +135,6 @@ public sealed partial class InboxPipeline : IInboxPipeline
         }
         RememberAdmission();
         _options.OnMail?.Invoke();
+        return stored == AdmitStore.Rejected ? LiveVerdict.Rejected : LiveVerdict.Admitted;
     }
 }
