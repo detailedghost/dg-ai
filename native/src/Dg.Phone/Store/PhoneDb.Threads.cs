@@ -43,6 +43,20 @@ public sealed partial class PhoneDb
         );
 
     [MethodImpl(MethodImplOptions.Synchronized)]
+    public List<string> ListThreadMemberNpubs(string threadId)
+    {
+        using var command = Command(
+            "SELECT npub FROM thread_members WHERE thread_id = $threadId ORDER BY npub",
+            ("$threadId", threadId)
+        );
+        using var reader = command.ExecuteReader();
+        List<string> npubs = [];
+        while (reader.Read())
+            npubs.Add(reader.GetString(0));
+        return npubs;
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public bool InsertPending(PendingThreadWrite row)
     {
         ArgumentNullException.ThrowIfNull(row);

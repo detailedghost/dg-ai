@@ -118,6 +118,15 @@ value above 60000 is lowered to 60000. After a timeout, the command asks
 that relay for the event id. If the event is already stored, that relay
 moves to `relays_ok`.
 
+`text` also prints `via`, the path that carried the wrap. A one-to-one send
+has `"via":"relay"` at the end of the object. A group send has it at the end
+of each `members` item, and it is `null` for a member whose send failed
+before any path took it. The native `text` sends each wrap through the
+listener when one runs and its socket answers. With no listener, or when the
+socket closes before the answer, it publishes the same wrap itself. Both
+paths write one `out` row. `--image`, `--vault` and `--phi` still run in
+dg-core.
+
 The outgoing message is saved when at least one relay confirmed it or left
 the OK unconfirmed. A slow OK, and a timeout on a relay that may already
 have stored the event, both keep the local copy. A later retry is a second

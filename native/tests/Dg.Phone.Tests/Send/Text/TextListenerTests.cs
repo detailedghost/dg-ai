@@ -1,0 +1,237 @@
+using Dg.Phone.Local;
+using Dg.Phone.Relay;
+using Dg.Phone.Store;
+using Dg.Phone.Tests.Relay;
+
+namespace Dg.Phone.Tests.Send.Text;
+
+public sealed class TextListenerTests
+{
+    private static readonly byte[] PeerSecret = System.Security.Cryptography.SHA256.HashData("text:listener-peer"u8);
+
+    private sealed class UnusedPool : IRelayPool
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public IRelaySubscription Subscribe(IReadOnlyList<string> relays, RelayFilter filter, Action<Dg.Phone.Nostr.NostrEvent> onEvent)
+        {
+            Interlocked.Increment(ref _calls);
+            throw new NotSupportedException();
+        }
+
+        public ValueTask<IReadOnlyList<Dg.Phone.Nostr.NostrEvent>> QueryAsync(IReadOnlyList<string> relays, RelayFilter filter, TimeSpan maxWait, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _calls);
+            throw new NotSupportedException();
+        }
+
+        public ValueTask<IReadOnlyList<PublishAck>> PublishAsync(IReadOnlyList<string> relays, Dg.Phone.Nostr.NostrEvent value, TimeSpan confirm, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _calls);
+            throw new NotSupportedException();
+        }
+
+        public void Close(IReadOnlyList<string> relays) => Interlocked.Increment(ref _calls);
+    }
+
+    private sealed class Host : IAsyncDisposable
+    {
+        private readonly PhoneDb _db;
+        private readonly IRelayPool _pool;
+
+        public Host(TextRig rig, string relay, IRelayPool? pool = null)
+        {
+            _pool = pool ?? new RelayPool(TimeProvider.System);
+            _db = PhoneDb.OpenAt(Path.Combine(rig.Paths.PhoneRoot, "phone.db"), rig.Paths.PhoneRoot, rig.Time) is Opened opened
+                ? opened.Db
+                : throw new InvalidOperationException("db did not open");
+            Server = LocalServer.Start(
+                new LocalServerOptions
+                {
+                    PhoneRoot = rig.Paths.PhoneRoot,
+                    Db = _db,
+                    Pool = _pool,
+                    OwnRelays = () => [relay],
+                    Time = TimeProvider.System,
+                    Log = static _ => { },
+                }
+            ) ?? throw new InvalidOperationException("no local server");
+            PhoneRoot = rig.Paths.PhoneRoot;
+        }
+
+        public LocalServer Server { get; }
+
+        public string PhoneRoot { get; }
+
+        public async ValueTask<LocalClient?> ConnectAsync(CancellationToken ct) =>
+            await LocalClient.ConnectAsync(PhoneRoot, TestContext.Current.CancellationToken);
+
+        public async ValueTask DisposeAsync()
+        {
+            await Server.DisposeAsync();
+            if (_pool is IAsyncDisposable disposable)
+                await disposable.DisposeAsync();
+            _db.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Run_LiveListener_SendsEachWrapThroughPublishAndTheVerbOpensNoRelayConnection()
+    {
+        await using var relay = new FakeRelay();
+        using var rig = new TextRig();
+        rig.SetRelays(relay.Url);
+        rig.AddContact("velora", PeerSecret, relay.Url);
+        await using var host = new Host(rig, relay.Url);
+        var unused = new UnusedPool();
+
+        var run = await rig.RunAsync(rig.Seams(unused, host.ConnectAsync), "+velora", "hi");
+
+        Assert.Equal(0, run.Exit);
+        Assert.EndsWith(",\"delivered\":false,\"via\":\"relay\"}\n", run.Stdout);
+        var row = Assert.Single(rig.Rows());
+        var id = System.Text.Json.Nodes.JsonNode.Parse(run.Stdout)!["id"]!.GetValue<string>();
+        Assert.Contains(id, relay.PublishedIds);
+        Assert.Contains($"\"id\":\"{id}\"", row);
+        Assert.Equal(0, unused.Calls);
+        Assert.Equal(1, relay.Accepted);
+    }
+
+    [Fact]
+    public async Task Run_SocketClosesBeforeTheAnswer_PublishesTheSameWrapOnceAndWritesOneOutRow()
+    {
+        await using var relay = new FakeRelay();
+        using var rig = new TextRig();
+        rig.SetRelays(relay.Url);
+        rig.AddContact("velora", PeerSecret, relay.Url);
+        var host = new Host(rig, relay.Url);
+        var client = await host.ConnectAsync(CancellationToken.None);
+        Assert.NotNull(client);
+        await host.DisposeAsync();
+
+        var run = await rig.RunAsync(rig.Seams(connect: _ => ValueTask.FromResult<LocalClient?>(client)), "+velora", "hi");
+
+        Assert.Equal(0, run.Exit);
+        Assert.EndsWith(",\"via\":\"relay\"}\n", run.Stdout);
+        var id = System.Text.Json.Nodes.JsonNode.Parse(run.Stdout)!["id"]!.GetValue<string>();
+        Assert.Single(relay.PublishedIds, id);
+        Assert.Single(rig.Rows());
+    }
+
+    [Fact]
+    public async Task Run_NoCanonicalRelayAnywhere_FailsAsNoRelayAccepted()
+    {
+        await using var relay = new FakeRelay();
+        using var rig = new TextRig();
+        rig.SetRelays();
+        rig.AddContact("velora", PeerSecret);
+        await using var host = new Host(rig, "ws://10.0.0.1");
+
+        var run = await rig.RunAsync(rig.Seams(new UnusedPool(), host.ConnectAsync), "+velora", "hi");
+
+        Assert.Equal(1, run.Exit);
+        Assert.Equal("dg agent: no relay accepted the message\n", run.Stderr);
+        Assert.Empty(rig.Rows());
+        Assert.Empty(relay.PublishedIds);
+    }
+
+    private sealed class GatePool(int target) : IRelayPool
+    {
+        private readonly TaskCompletionSource _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly HashSet<string> _seen = [];
+
+        public bool Opened => _open.Task.IsCompleted;
+
+        public IRelaySubscription Subscribe(IReadOnlyList<string> relays, RelayFilter filter, Action<Dg.Phone.Nostr.NostrEvent> onEvent) =>
+            throw new NotSupportedException();
+
+        public ValueTask<IReadOnlyList<Dg.Phone.Nostr.NostrEvent>> QueryAsync(IReadOnlyList<string> relays, RelayFilter filter, TimeSpan maxWait, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<Dg.Phone.Nostr.NostrEvent>>([]);
+
+        public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(IReadOnlyList<string> relays, Dg.Phone.Nostr.NostrEvent value, TimeSpan confirm, CancellationToken cancellationToken)
+        {
+            lock (_seen)
+            {
+                _seen.Add(value.Id!);
+                if (_seen.Count >= target)
+                    _open.TrySetResult();
+            }
+            try
+            {
+                await _open.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            }
+            catch (TimeoutException) { }
+            return [.. relays.Select(_ => new PublishAck(Opened))];
+        }
+
+        public void Close(IReadOnlyList<string> relays) { }
+    }
+
+    [Fact]
+    public async Task Run_GroupWithALiveListener_SendsTheMembersOverSeparateConnectionsAtTheSameTime()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        var a = rig.AddContact("velora", PeerSecret, "wss://a.example");
+        var b = rig.AddContact("tamsin", System.Security.Cryptography.SHA256.HashData("text:listener-peer-2"u8), "wss://b.example");
+        rig.AddGroup("#ops", "standup", a, b);
+        var gate = new GatePool(3);
+        var host = new Host(rig, "wss://own.example", gate);
+        await using var _ = host;
+        var connects = 0;
+
+        var run = await rig.RunAsync(
+            rig.Seams(new UnusedPool(), connectAt: async (root, ct) =>
+            {
+                Interlocked.Increment(ref connects);
+                return await host.ConnectAsync(ct);
+            }),
+            "#ops",
+            "morning"
+        );
+
+        Assert.True(gate.Opened);
+        Assert.Equal(0, run.Exit);
+        Assert.True(connects >= 3);
+        Assert.Equal(3, System.Text.Json.Nodes.JsonNode.Parse(run.Stdout)!["members"]!.AsArray().Count(m => m!["via"]!.GetValue<string>() == "relay"));
+    }
+
+    [Fact]
+    public async Task Run_ListenerStallsAfterTheHandshake_PublishesTheSameWrapItself()
+    {
+        await using var relay = new FakeRelay { Ok = OkMode.Silent };
+        using var rig = new TextRig();
+        rig.SetRelays(relay.Url);
+        rig.AddContact("velora", PeerSecret, relay.Url);
+        await using var host = new Host(rig, relay.Url);
+        var pool = new ScriptedPool(TimeProvider.System);
+
+        var run = await rig.RunAsync(rig.Seams(pool, host.ConnectAsync, listenerLimit: TimeSpan.FromMilliseconds(300)), "+velora", "hi");
+
+        Assert.Equal(0, run.Exit);
+        var id = System.Text.Json.Nodes.JsonNode.Parse(run.Stdout)!["id"]!.GetValue<string>();
+        Assert.Contains(pool.Published, p => p.Id == id);
+        Assert.Single(rig.Rows());
+    }
+
+    [Fact]
+    public async Task Run_PublishConfirmOverrideIsSet_DoesNotUseTheListener()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddContact("velora", PeerSecret, "wss://a.example");
+        rig.Env["DG_PHONE_PUBLISH_CONFIRM_MS"] = "20000";
+        var connects = 0;
+
+        var run = await rig.RunAsync(
+            rig.Seams(new ScriptedPool(TimeProvider.System), connectAt: (_, _) => { Interlocked.Increment(ref connects); return ValueTask.FromResult<LocalClient?>(null); }),
+            "+velora",
+            "hi"
+        );
+
+        Assert.Equal(0, run.Exit);
+        Assert.Equal(0, connects);
+    }
+}

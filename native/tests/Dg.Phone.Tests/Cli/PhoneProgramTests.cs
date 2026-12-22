@@ -276,13 +276,15 @@ public sealed class PhoneProgramTests : IDisposable
     }
 
     [Fact]
-    public void Verbs_AfterTheEntrySlice_HoldListenAndNothingElse()
+    public void Verbs_AfterTheTextSlice_HoldListenAndTextAndNothingElse()
     {
         var table = PhoneCommands.Verbs();
 
         Assert.True(table.TryGet("listen", out var listen));
         Assert.IsType<PhoneListenCommand>(listen);
-        foreach (var word in new[] { "text", "status", "number", "open", "vault add", "link" })
+        Assert.True(table.TryGet("text", out var text));
+        Assert.IsType<Dg.Phone.Send.Text.TextVerb>(text);
+        foreach (var word in new[] { "status", "number", "open", "vault add", "link" })
             Assert.False(table.TryGet(word, out _));
     }
 

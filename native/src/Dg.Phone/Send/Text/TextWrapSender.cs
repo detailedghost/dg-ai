@@ -1,0 +1,95 @@
+using System.Collections.Concurrent;
+using Dg.Phone.Local;
+using Dg.Phone.Relay;
+
+namespace Dg.Phone.Send.Text;
+
+internal sealed class TextWrapSender(
+    LocalClient? first,
+    Func<CancellationToken, ValueTask<LocalClient?>> connect,
+    WrapRouter router,
+    TimeSpan limit
+) : IAsyncDisposable
+{
+    private readonly ConcurrentStack<LocalClient> _idle = first is null ? [] : new([first]);
+    private volatile bool _down = first is null;
+
+    public async ValueTask<WrapOutcome> SendAsync(WrapRequest request, CancellationToken cancellationToken)
+    {
+        if (await AcquireAsync(cancellationToken).ConfigureAwait(false) is { } client)
+        {
+            LocalReply? reply = null;
+            try
+            {
+                using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                bounded.CancelAfter(limit);
+                reply = await client
+                    .PublishAsync(
+                        request.Event,
+                        request.To,
+                        request.CardRelays,
+                        request.FirstOk ? LocalProtocol.FirstOk : LocalProtocol.Full,
+                        bounded.Token
+                    )
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+            finally
+            {
+                if (reply is null)
+                    await client.DisposeAsync().ConfigureAwait(false);
+                else
+                    _idle.Push(client);
+            }
+            if (reply is { Ok: true, Via: { } via, Results: { } results })
+                return new WrapOutcome(via, Report(results));
+        }
+        return await router.SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        while (_idle.TryPop(out var client))
+            await client.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private async ValueTask<LocalClient?> AcquireAsync(CancellationToken cancellationToken)
+    {
+        if (_idle.TryPop(out var idle))
+            return idle;
+        if (_down)
+            return null;
+        var opened = await connect(cancellationToken).ConfigureAwait(false);
+        if (opened is null)
+            _down = true;
+        return opened;
+    }
+
+    private static PublishReport Report(List<RelayOutcome> outcomes)
+    {
+        List<string> ok = [];
+        List<string> unconfirmed = [];
+        List<RelayFailure> failed = [];
+        List<RelayResult> results = new(outcomes.Count);
+        foreach (var outcome in outcomes)
+        {
+            var reason = outcome.Reason ?? "";
+            switch (outcome.Status)
+            {
+                case "ok":
+                    ok.Add(outcome.Relay);
+                    results.Add(new RelayResult(outcome.Relay, RelayStatus.Ok));
+                    break;
+                case "unconfirmed":
+                    unconfirmed.Add(outcome.Relay);
+                    results.Add(new RelayResult(outcome.Relay, RelayStatus.Unconfirmed, reason));
+                    break;
+                default:
+                    failed.Add(new RelayFailure(outcome.Relay, reason));
+                    results.Add(new RelayResult(outcome.Relay, RelayStatus.Rejected, reason));
+                    break;
+            }
+        }
+        return new PublishReport(ok, unconfirmed, failed, results);
+    }
+}

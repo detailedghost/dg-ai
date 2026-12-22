@@ -50,7 +50,9 @@ publish sockets. Kind 10050 is looked up with a 2
 second bound and cached for 10 minutes. The printed JSON is
 `{"handle": "+name", "id": "...", "relays_ok": [...], "relays_unconfirmed": [...], "relays_failed": [{"relay": "wss://...", "reason": "..."}]}`.
 `relays_ok` confirmed the event. `relays_unconfirmed` timed out waiting for
-OK. `relays_failed` rejected it or could not be dialed. `text` returns 750 ms
+OK. `relays_failed` rejected it or could not be dialed. The JSON also has
+`"via":"relay"`, the path that carried the wrap: at the top level for a
+one-to-one send, and in each `members` item for a group. `text` returns 750 ms
 after the first OK from a relay the recipient reads; a relay still silent
 then is unconfirmed. Up to 4 group members are sent at the same time. With no OK at all, the wait defaults
 to 10 seconds. `DG_PHONE_PUBLISH_CONFIRM_MS`, or the setting
