@@ -35,12 +35,6 @@ internal sealed class LinkSeen
             return _admitted.Contains(id);
     }
 
-    public void AddAdmitted(string id)
-    {
-        lock (_gate)
-            Record(id, LiveVerdict.Admitted);
-    }
-
     private static bool IsHandled(LiveVerdict verdict) =>
         verdict is LiveVerdict.Known or LiveVerdict.Admitted;
 

@@ -21,8 +21,12 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
 
     public bool RefusesDials { get; set; }
 
+    public bool IsBroken { get; set; }
+
     public IReadOnlyList<IPAddress> Addresses()
     {
+        if (IsBroken)
+            throw new InvalidOperationException("no interfaces");
         lock (_gate)
             return [.. _addresses];
     }

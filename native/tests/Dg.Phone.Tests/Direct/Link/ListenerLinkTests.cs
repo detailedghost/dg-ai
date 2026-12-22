@@ -10,6 +10,7 @@ using Dg.Phone.Store;
 using Dg.Phone.Tests.Listener;
 using Dg.Phone.Tests.Receive;
 using Dg.Phone.Tests.Relay;
+using Dg.Phone.Tests.Store;
 
 namespace Dg.Phone.Tests.Direct.Link;
 
@@ -301,7 +302,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     private void DeleteRow(string id) =>
-        Store.PhoneDbHarness.Seed(_a.Rig.Db, "DELETE FROM messages WHERE id = $id", ("$id", id));
+        PhoneDbHarness.Seed(_a.Rig.Db, "DELETE FROM messages WHERE id = $id", ("$id", id));
 
     [Fact]
     public async Task Run_NinthSocketBeforeTls_IsRefused()
@@ -453,6 +454,53 @@ public sealed class ListenerLinkTests : IAsyncLifetime
 
         await LinkHost.UntilAsync(() => Count("offered") == 2, "the last two offers");
         Assert.Equal(16, Count("no-answer"));
+    }
+
+    [Fact]
+    public async Task Run_OwnKeyIsReplacedWhileLive_ClosesTheLink()
+    {
+        PhoneDbHarness.SeedKey(_a.Rig.Db, "extra", ListenerRig.Start);
+        var extra = Person.New();
+        _a.Rig.Keys.Set("extra", extra.Secret);
+        PhoneStore.SetContactKeyId(_a.Rig.Db, _b.Me.Npub, "extra");
+        _b.Befriend(extra, "extra");
+        _a.OptIn(_b.Me);
+        _b.OptIn(extra);
+        await _a.StartAsync();
+        await _b.StartAsync();
+        await _a.UntilStateAsync(_b.Me, "live");
+
+        _a.Rig.Keys.Set("extra", Person.New().Secret);
+        for (var tick = 0; tick < 3; tick++)
+        {
+            _a.Tick();
+            await Task.Delay(100, Token);
+        }
+
+        await _b.UntilStateAsync(extra, "closed");
+        Assert.Contains(new LinkChange(_b.Me.Npub, LinkPhase.Closed), _a.Changes);
+        Assert.False(_a.Links.IsLive(_b.Me.Npub));
+    }
+
+    [Theory]
+    [InlineData(true, "unreachable")]
+    [InlineData(false, "no-answer")]
+    public async Task Run_SetupFails_LeavesARecoverableState(bool isAnswer, string expected)
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        _a.Befriend(peer, "raw");
+        _a.OptIn(peer);
+        _a.Network.IsBroken = true;
+        await _a.StartAsync();
+        await _a.UntilStateAsync(peer, "no-answer");
+        if (isAnswer)
+            LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint), ListenerRig.Start);
+        await _a.UntilStateAsync(peer, expected);
+
+        _a.Network.IsBroken = false;
+        _a.Links.Offer(peer.Npub);
+
+        await _a.UntilStateAsync(peer, "offered");
     }
 
     [Fact]

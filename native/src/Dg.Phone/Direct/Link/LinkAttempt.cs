@@ -42,7 +42,7 @@ internal sealed class LinkAttempt : IAsyncDisposable
             {
                 _ports.Add(options.Network.Listen(address));
             }
-            catch (SocketException) { }
+            catch (Exception e) when (e is not OutOfMemoryException) { }
         }
         Candidates =
         [

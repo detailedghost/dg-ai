@@ -170,15 +170,17 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         }
     }
 
-    private void Guarded(Action work)
+    private bool Guarded(Action work)
     {
         try
         {
             work();
+            return true;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             _o.Log($"phone: a direct link step failed: {e.GetType().Name}");
+            return false;
         }
     }
 
@@ -189,6 +191,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         {
             if (!optedIn.Contains(entry.Npub))
                 Step(entry, new OptedOut());
+            else if (entry.Attempt is not null && !HoldsKey(entry.Peer!.Key))
+            {
+                Step(entry, new OptedOut());
+                _offered.Remove(entry.Npub);
+            }
         }
         if (isAdmissionChanged)
             _offered.Clear();
@@ -197,6 +204,16 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             if (!_offered.Contains(npub) && TryOffer(npub))
                 _offered.Add(npub);
         }
+    }
+
+    private bool HoldsKey(KeyEntry wanted)
+    {
+        foreach (var key in _o.Keys())
+        {
+            if (key.Id == wanted.Id && key.Pub == wanted.Pub)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>False when the offer must be tried again at the next watch tick.</summary>
@@ -236,7 +253,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                         new OfferTerms(body.Sid, body.Exp),
                         terms,
                         peer.IsLower,
-                        peer.IsLower ? NextOffer(entry) : null,
+                        peer.IsLower && HasOfferRoom(entry) ? NextOffer(entry) : null,
                         HasRoom(entry)
                     ),
                     peer
@@ -257,7 +274,17 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         lock (_gate)
             entry.State = step.State;
         foreach (var effect in step.Effects)
-            Guarded(() => Run(entry, effect, peer));
+        {
+            if (Guarded(() => Run(entry, effect, peer)))
+                continue;
+            if (step.State.Phase == LinkPhase.Offered)
+                Step(entry, new OfferExpired(step.State.Sid));
+            else if (step.State.Phase == LinkPhase.Connecting)
+                Step(entry, new ConnectFailed(step.State.Sid));
+            else
+                continue;
+            return;
+        }
     }
 
     private void Run(Entry entry, ALinkEffect effect, LinkPeer? peer)
@@ -294,26 +321,35 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private void Open(Entry entry, string sid, LinkPeer peer)
     {
         entry.Peer = peer;
-        var attempt = new LinkAttempt(
-            new LinkAttemptOptions
-            {
-                Sid = sid,
-                Role = peer.Role,
-                Network = _o.Network,
-                Link = new LinkOptions
+        var certificate = LinkCertificate.Create(_o.Time);
+        try
+        {
+            var attempt = new LinkAttempt(
+                new LinkAttemptOptions
                 {
-                    Certificate = LinkCertificate.Create(_o.Time),
-                    Pipeline = _o.Pipeline(),
-                    Keys = _o.Keys,
-                    Time = _o.Time,
-                    Seen = _seen,
-                },
-                Gate = _handshakes,
-                Report = input => Post(() => Step(entry, input)),
-            }
-        );
-        lock (_gate)
-            entry.Attempt = attempt;
+                    Sid = sid,
+                    Role = peer.Role,
+                    Network = _o.Network,
+                    Link = new LinkOptions
+                    {
+                        Certificate = certificate,
+                        Pipeline = _o.Pipeline(),
+                        Keys = _o.Keys,
+                        Time = _o.Time,
+                        Seen = _seen,
+                    },
+                    Gate = _handshakes,
+                    Report = input => Post(() => Step(entry, input)),
+                }
+            );
+            lock (_gate)
+                entry.Attempt = attempt;
+        }
+        catch
+        {
+            certificate.Dispose();
+            throw;
+        }
     }
 
     private void Send(Entry entry, DirectOp op, OfferTerms terms)

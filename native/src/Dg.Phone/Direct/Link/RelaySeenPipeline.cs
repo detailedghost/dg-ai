@@ -32,12 +32,7 @@ internal sealed class RelaySeenPipeline(IInboxPipeline inner, DirectLinks links)
                 else
                     rest.Add(item);
             }
-            foreach (var id in inner.Apply(rest, keys, startedAt))
-            {
-                seen.AddAdmitted(id);
-                handled.Add(id);
-            }
-            return handled;
+            return [.. handled, .. inner.Apply(rest, keys, startedAt)];
         }
     }
 }
