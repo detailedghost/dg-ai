@@ -31,7 +31,7 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
                 ReadArgs.Flag(parsed, "new"),
                 ReadArgs.Flag(parsed, "untilMessage")
             );
-            var feed = seams.Listen ? await ListenerFeed.ConnectAsync(run.Home.Paths.PhoneRoot, ct).ConfigureAwait(false) : null;
+            var feed = seams.Listen ? ListenerFeed.Start(run.Home.Paths.PhoneRoot, ct) : null;
             try
             {
                 await loop.RunAsync(seconds, feed?.Frames, ct).ConfigureAwait(false);

@@ -33,6 +33,7 @@ internal sealed class WatchLoop(
         Task<bool>? frameWait = null;
         for (; ; )
         {
+            ct.ThrowIfCancellationRequested();
             var remainingMs = Math.Min(boundMs - sleptMs, (wallDeadline - Now()) * 1000);
             if ((read || remainingMs <= 0) && PrintUnread())
                 return;

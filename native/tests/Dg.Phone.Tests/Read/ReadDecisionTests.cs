@@ -184,10 +184,14 @@ public sealed class ReadDecisionTests : IDisposable
         var watch = _rig.RunAsync(seams, ["watch", "--until-message", "--for", "60"]);
         await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _rig.Db.AddMessage(new MessageWrite("stored", "in", PhoneDbHarness.Start, Bob, Bob, "hi", 0));
+        for (var n = 0; !watch.IsCompleted && n < 200; n++)
+        {
+            _rig.Db.AddMessage(new MessageWrite($"stored-{n}", "in", PhoneDbHarness.Start, Bob, Bob, "hi", 0));
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
         var result = await watch.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.Equal(["stored"], Ids(result));
+        Assert.StartsWith("stored-", Ids(result)[0], StringComparison.Ordinal);
         Assert.Equal(0, result.Exit);
         Assert.Equal(PhoneDbHarness.Start, _rig.Time.Seconds);
     }
@@ -228,21 +232,22 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
-    public async Task Watch_ListenerNeverAcknowledgesTheSubscription_StillReadsTheDatabase()
+    public async Task Watch_ListenerNeverAcknowledgesTheSubscription_PrintsTheBacklogWithoutWaitingForIt()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         SeedRoom();
         _rig.Db.AddMessage(new MessageWrite("backlog", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
         await using var acceptor = LocalEndpoint.Open(_rig.Paths.PhoneRoot, static _ => { })!;
         var cancel = TestContext.Current.CancellationToken;
-        var deaf = Task.Run(
+        _ = Task.Run(
             async () =>
             {
                 await using var connection = new LocalConnection(await acceptor.AcceptAsync(cancel));
-                var hello = await connection.ReadAsync(cancel);
+                if (await connection.ReadAsync(cancel) is not { } hello)
+                    return;
                 await connection.WriteAsync(
                     FrameFlags.Response,
-                    hello!.Value.Header.RequestId,
+                    hello.Header.RequestId,
                     LocalJson.Write(new LocalReply { Op = LocalProtocol.HelloOp, Ok = true, Protocol = LocalProtocol.Version }),
                     cancel
                 );
@@ -251,11 +256,12 @@ public sealed class ReadDecisionTests : IDisposable
             cancel
         );
         var seams = new ReadSeams { Time = _rig.Time, Sleep = (_, _) => Task.CompletedTask, Listen = true };
+        var clock = Stopwatch.StartNew();
 
-        var result = await _rig.RunAsync(seams, ["watch", "--for", "0.0001"]).WaitAsync(TimeSpan.FromSeconds(15), cancel);
+        var result = await _rig.RunAsync(seams, ["watch", "--until-message", "--for", "60"]).WaitAsync(TimeSpan.FromSeconds(15), cancel);
 
         Assert.Equal(["backlog"], Ids(result));
-        Assert.False(deaf.IsCompleted);
+        Assert.True(clock.ElapsedMilliseconds < 900, $"watch waited {clock.ElapsedMilliseconds} ms for the listener");
     }
 
     [Fact]

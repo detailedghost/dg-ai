@@ -41,7 +41,9 @@ public sealed class ReadFixtureReplayTests
 
             var result = await rig.RunAsync(seams, Argv(run), Env(run));
 
-            var bunStdout = run.Text("stdout").Replace(token, rig.Paths.PhoneRoot, StringComparison.Ordinal);
+            var separator = JsonEncodedText.Encode(Path.DirectorySeparatorChar.ToString()).ToString();
+            var filesDir = JsonEncodedText.Encode(rig.Paths.PhoneRoot).ToString() + separator + "files" + separator;
+            var bunStdout = run.Text("stdout").Replace($"{token}/files/", filesDir, StringComparison.Ordinal).Replace(token, rig.Paths.PhoneRoot, StringComparison.Ordinal);
             if (run.GetProperty("status").ValueKind == JsonValueKind.Object)
             {
                 Assert.Equal(NativeStdout(label, bunStdout, rig, root), result.Stdout);
