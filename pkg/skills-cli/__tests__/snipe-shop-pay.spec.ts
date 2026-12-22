@@ -222,6 +222,33 @@ test.each([
 	expectNoClick();
 });
 
+test("a fallback that reaches a Shop Pay sign-in page ends as payment-page at once", async () => {
+	arm({ pay: "sold-out", variants: [{ id: 99, available: true }, { id: 1004522, available: true }] });
+	expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	expect(fake.requests().at(-1)?.verb).toBe("tabs");
+	expectNoClick();
+});
+
+test("a page that switches from the variant of the found link is not paid", async () => {
+	arm({ linkVariant: 1004522, variants: [{ id: 1004522, available: true }, { id: 99, available: true }] });
+	let reads = 0;
+	const { result } = await run({}, (verb) => {
+		if (verb === "current" && fake.url().includes("variant=1004522") && ++reads === 3) fake.leave("/products/item-a?variant=99");
+	});
+	expect(reads).toBe(3);
+	expect(result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	expect(fake.buyPosts()).toBe(0);
+});
+
+test("a timed run whose first open goes to another product is not paid", async () => {
+	const pages = structuredClone(validRecipe().pages);
+	pages[0]?.steps.unshift({ name: "Other", verb: "open", url: `${FAKE_ORIGIN}/products/item-a` });
+	await use(recipe({ pages }));
+	const { result } = await run({ item: `${FAKE_ORIGIN}/item`, find: undefined, at: "2027-01-15T12:10:00Z" });
+	expect(result.status).not.toBe("bought");
+	expect(fake.buyPosts()).toBe(0);
+});
+
 test("a Pay button that never shows gets no click", async () => {
 	arm({ pay: "late" });
 	expect((await run()).result).toMatchObject({ status: "stopped", reason: "stuck" });

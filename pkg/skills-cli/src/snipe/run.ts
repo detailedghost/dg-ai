@@ -251,10 +251,12 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (ENDS_RUN.has(reply.class)) throw stopFor(reply);
 		return reply.class === "ok" ? selectedAddress(reply.text) : undefined;
 	};
+	/** True on the Shop Pay page that the checkout link of this run opened. */
+	const paysAt = (origin: string): boolean => onShopPay && checkout === "opened" && origin === shopPay;
 	const stopAtPayment = (address: string | undefined): void => {
 		if (address === undefined) return;
 		const origin = originOf(address);
-		if (onShopPay && origin === shopPay) return;
+		if (paysAt(origin)) return;
 		if (isPaymentOrigin(origin) || (buySent && !recipe.origins.includes(origin))) throw new AtPayment();
 		if (!recipe.origins.includes(origin)) throw new Stop("off-site");
 	};
@@ -295,7 +297,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		if (reply.class === "timeout" || reply.class === "browser-error") {
 			const address = await tabAddress();
-			if (address !== undefined && onShopPay && originOf(address) === shopPay) {
+			if (address !== undefined && paysAt(originOf(address))) {
 				pastCheckout = true;
 				return { class: "ok", text: "" };
 			}
@@ -624,13 +626,15 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const { url } = await current();
 		const handle = productHandle(url);
 		if (handle === undefined) return directOff("the item address has no product name");
+		const intended = productHandle((options.find === undefined ? itemLanded : itemPage) ?? url);
+		if (onShopPay && intended !== handle) return directOff("the page shows another product than the item");
 		if (stillGuarded(url)) await stopIfCheck();
 		else await preAct();
 		let variant: number | undefined;
 		for (;;) {
 			const started = deps.now().getTime();
 			if (until !== undefined && started >= until) throw new Stop("not-released");
-			const product = await readProduct(handle, [options.item, url]);
+			const product = await readProduct(handle, [options.item, itemPage ?? url, url]);
 			if (product === undefined) return directOff("the browser did not read the product data");
 			if (product.kind === "unusable" || product.kind === "unreadable") return directOff(product.why);
 			if (product.kind === "variant") {
@@ -849,13 +853,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		where = { page: "review", step: null };
 		await targetWait(recipe.review.total.target);
 		if (onShopPay) {
-			if (checkout !== "opened" || originOf((await originCheck()).url) !== shopPay) throw new AtPayment();
+			if (!paysAt(originOf((await originCheck()).url))) throw new AtPayment();
 			await shopPayDrawn();
 		}
 		await noChallenge();
 		await stopIfCheck();
 		const reviewed = (await originCheck()).url;
-		if (onShopPay && originOf(reviewed) !== shopPay) throw new AtPayment();
+		if (onShopPay && !paysAt(originOf(reviewed))) throw new AtPayment();
 		if (buying && (await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
 
 		const fault = await orderFault();
