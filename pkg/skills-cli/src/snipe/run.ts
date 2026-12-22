@@ -596,11 +596,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (reply.class !== "ok") return void directOff("the browser did not allow the product data");
 		if (["429", "430"].includes(fetchStatus(reply.text) ?? "")) throw new Stop("challenge");
 		const handle = productHandle(lastUrl ?? options.item);
-		if (handle === undefined || productTested) return;
+		if (!options.at || handle === undefined || productTested) return;
 		productTested = true;
-		const product = await readProduct(handle, [options.item, lastUrl ?? options.item]);
-		if (product === undefined) return void directOff("the browser did not read the product data");
-		if (product.kind === "unreadable") directOff(product.why);
+		await readProduct(handle, [options.item, lastUrl ?? options.item]);
 	};
 	/** Opens the checkout link of the one available variant. False means that nothing was opened and the click flow can go on. */
 	const goDirect = async (until?: number): Promise<boolean> => {

@@ -332,6 +332,21 @@ describe("a product file that is cut", () => {
 		expect(fake.state.fileReads).toBe(1);
 	});
 
+	test("a product that the preparation could not read is read again at the time", async () => {
+		arm({ ...long, api: "missing" });
+		const connect = fake.deps.connect;
+		fake.deps.connect = async (...args) => {
+			if (clock.elapsed() >= AT) fake.state.api = "ok";
+			return connect(...args);
+		};
+		expect((await run({ item: PRODUCT, find: undefined, ...timed })).link).toBe("done");
+	});
+
+	test("an untimed run on a product page reads the product once", async () => {
+		expect((await run({ item: PRODUCT, find: undefined })).link).toBe("done");
+		expect(fake.state.fileReads).toBe(1);
+	});
+
 	test("the preparation on a list page reads no product", async () => {
 		arm({ ...long, releaseAt: START + AT });
 		await run(timed);
