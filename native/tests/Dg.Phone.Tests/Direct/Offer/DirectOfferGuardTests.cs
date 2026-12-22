@@ -209,6 +209,39 @@ public sealed class DirectOfferGuardTests
         Assert.Empty(seam.Seen);
     }
 
+    [Theory]
+    [InlineData(long.MinValue)]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MinValue + Now)]
+    public void Admit_ExtremeTimestamp_IsOutsideSkewAndNeverThrows(long at) =>
+        Assert.Equal(
+            DirectVerdict.OutsideSkew,
+            new DirectOfferGuard(new Recorder()).Admit(Rumor(Body(), at: at), Now)
+        );
+
+    [Fact]
+    public void Admit_ExpiredOffer_DoesNotBlockTheRefreshedOfferOfTheSameSid()
+    {
+        var guard = new DirectOfferGuard(new Recorder());
+        guard.Admit(Rumor(Body(exp: Now - 1), id: "r1"), Now);
+
+        Assert.Equal(DirectVerdict.Accepted, guard.Admit(Rumor(Body(), id: "r2"), Now));
+    }
+
+    [Fact]
+    public void Admit_BodylessTagBesideAValidOne_IsDropped()
+    {
+        var body = DirectBodyCodec.Encode(Body());
+
+        Assert.Equal(
+            DirectVerdict.BadBody,
+            new DirectOfferGuard(new Recorder()).Admit(
+                WithTags([[NostrTags.Direct], [NostrTags.Direct, body]]),
+                Now
+            )
+        );
+    }
+
     [Fact]
     public void Admit_NoTagOrTwoTags_IsDropped()
     {

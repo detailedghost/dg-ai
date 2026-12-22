@@ -36,7 +36,7 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
             return DirectVerdict.WrongWrapKind;
         if (!rumor.FromContact)
             return DirectVerdict.NotContact;
-        if (Math.Abs(now - rumor.CreatedAt) > SkewSeconds)
+        if (rumor.CreatedAt < now - SkewSeconds || rumor.CreatedAt > now + SkewSeconds)
             return DirectVerdict.OutsideSkew;
         var parsed = DirectBodyCodec.Parse(BodyOf(rumor.Tags));
         if (parsed.Status == DirectParseStatus.UnknownVersion)
@@ -51,11 +51,11 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
                 return DirectVerdict.ReplayedRumor;
             if (replays.Sids.Has(sidKey, now))
                 return DirectVerdict.ReplayedSid;
+            if (body.Exp <= now)
+                return DirectVerdict.Expired;
             replays.Rumors.Add(rumor.Id, now);
             replays.Sids.Add(sidKey, now);
         }
-        if (body.Exp <= now)
-            return DirectVerdict.Expired;
         offers.Offered(new DirectOffer(rumor.From, rumor.KeyId, rumor.WrapId, body));
         return DirectVerdict.Accepted;
     }
@@ -77,9 +77,9 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
         string? found = null;
         foreach (var tag in tags)
         {
-            if (tag.Count < 2 || tag[0] != NostrTags.Direct)
+            if (tag.Count == 0 || tag[0] != NostrTags.Direct)
                 continue;
-            if (found is not null)
+            if (found is not null || tag.Count < 2)
                 return null;
             found = tag[1];
         }
