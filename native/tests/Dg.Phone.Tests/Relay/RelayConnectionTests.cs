@@ -14,7 +14,7 @@ public sealed class RelayConnectionTests : IAsyncLifetime
 
     public ValueTask InitializeAsync()
     {
-        _connection = new RelayConnection(_relay.Url, _time, static _ => { });
+        _connection = new RelayConnection(_relay.Url, _time, static _ => { }, static () => 0.5);
         return ValueTask.CompletedTask;
     }
 
