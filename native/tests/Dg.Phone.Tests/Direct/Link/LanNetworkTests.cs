@@ -60,6 +60,10 @@ public sealed class LanNetworkTests
         Assert.Equal(expected, LanAddresses.IsSame(IPAddress.Parse(left), IPAddress.Parse(right)));
 
     [Fact]
+    public void IsOwn_AddressOfTheLoopbackInterface_IsTrue() =>
+        Assert.True(LanAddresses.IsOwn(IPAddress.Loopback));
+
+    [Fact]
     public void IsOwn_EachOfferedAddress_IsTrue() =>
         Assert.All(LanAddresses.OfThisMachine(), static address => Assert.True(LanAddresses.IsOwn(address)));
 

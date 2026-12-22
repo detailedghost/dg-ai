@@ -25,12 +25,12 @@ internal static class LanAddresses
     /// <summary>Interfaces with a gateway come first, because an offer holds only 8 candidates.</summary>
     public static IReadOnlyList<IPAddress> OfThisMachine()
     {
-        return Pick(Unicast());
+        return Pick(Unicast(isOffered: true));
     }
 
     public static bool IsOwn(IPAddress address)
     {
-        foreach (var own in Unicast())
+        foreach (var own in Unicast(isOffered: false))
         {
             if (IsSame(own, address))
                 return true;
@@ -45,15 +45,18 @@ internal static class LanAddresses
     private static IPAddress Plain(IPAddress address) =>
         address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 
-    private static List<IPAddress> Unicast()
+    private static List<IPAddress> Unicast(bool isOffered)
     {
         List<IPAddress> routed = [];
         List<IPAddress> others = [];
         foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (
-                nic.OperationalStatus == OperationalStatus.Down
-                || nic.NetworkInterfaceType == NetworkInterfaceType.Loopback
+                isOffered
+                && (
+                    nic.OperationalStatus == OperationalStatus.Down
+                    || nic.NetworkInterfaceType == NetworkInterfaceType.Loopback
+                )
             )
                 continue;
             var properties = nic.GetIPProperties();

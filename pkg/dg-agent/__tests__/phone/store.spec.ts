@@ -214,6 +214,21 @@ describe("contacts", () => {
 		expect(db.get<string[]>("direct_links")).toEqual([who]);
 	});
 
+	it("keeps the contact when the direct link list cannot be read from the database", () => {
+		const who = npub();
+		addContact(db, { npub: who, handle: "velora", relays: DEFAULT_RELAYS, keyId: "default", addedAt: NOW, via: "accept" });
+		const raw = new Database(join(paths.phoneRoot, "phone.db"));
+		raw.run("ALTER TABLE settings RENAME TO settings_away");
+		try {
+			expect(() => db.removeContact(who)).toThrow();
+		} finally {
+			raw.run("ALTER TABLE settings_away RENAME TO settings");
+			raw.close();
+		}
+
+		expect(findContactByHandle(db, "velora")).toBeDefined();
+	});
+
 	it("refuses a #group handle and says groups have no remove verb", () => {
 		expect(() => removeContact(db, "#ops")).toThrow("#ops is a group, not a contact; groups have no remove verb");
 	});

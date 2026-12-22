@@ -18,12 +18,12 @@ public sealed partial class InboxPipeline
             lock (owner._state)
             {
                 var chosen = owner.Choose(batch, keys, startedAt, snapshot);
-                owner.ApplyCaught(chosen, keys);
+                var stored = owner.ApplyCaught(chosen, keys);
                 List<string> remembered = new(chosen.Messages.Count + chosen.Skipped.Count);
                 foreach (var message in chosen.Messages)
                     remembered.Add(message.Id);
                 remembered.AddRange(chosen.Skipped);
-                return new CaughtUp(remembered, owner.StoredWraps(chosen));
+                return new CaughtUp(remembered, stored);
             }
         }
     }
@@ -42,19 +42,6 @@ public sealed partial class InboxPipeline
         public List<ControlRumor> Controls { get; } = [];
 
         public List<string> Skipped { get; } = [];
-
-        public Dictionary<string, string> WrapByRumorId { get; } = new(StringComparer.Ordinal);
-    }
-
-    private List<string> StoredWraps(Chosen chosen)
-    {
-        List<string> stored = [];
-        foreach (var message in chosen.Messages)
-        {
-            if (_db.GetMessage(message.Id) is not null)
-                stored.Add(chosen.WrapByRumorId.GetValueOrDefault(message.Id, message.Id));
-        }
-        return stored;
     }
 
     private Chosen Choose(
@@ -146,9 +133,12 @@ public sealed partial class InboxPipeline
                 chosen.Skipped.Add(wrapId);
                 break;
             case ThreadKind.Message:
-                var message = view.ToMessage(view.KeyId ?? item.Key.Id);
-                chosen.Messages.Add(message);
-                chosen.WrapByRumorId[message.Id] = wrapId;
+                chosen.Messages.Add(
+                    view.ToMessage(view.KeyId ?? item.Key.Id) with
+                    {
+                        WrapId = wrapId,
+                    }
+                );
                 chosen.Skipped.Add(wrapId);
                 break;
             default:
@@ -157,12 +147,13 @@ public sealed partial class InboxPipeline
         }
     }
 
-    private void ApplyCaught(Chosen chosen, IReadOnlyList<KeyEntry> keys)
+    private List<string> ApplyCaught(Chosen chosen, IReadOnlyList<KeyEntry> keys)
     {
         Dictionary<string, NewContact> newContactByNpub = new(StringComparer.Ordinal);
         foreach (var added in chosen.NewContacts)
             newContactByNpub[added.Npub] = added;
         List<string> freshContacts = [];
+        List<string> storedWraps = [];
         HashSet<string> refused = new(StringComparer.Ordinal);
         foreach (var held in chosen.Held)
             HoldThread(held, NowSeconds());
@@ -170,8 +161,11 @@ public sealed partial class InboxPipeline
         {
             if (message.Thread is not null)
             {
-                if (AdmitMessage(message, keys, null, null) == AdmitStore.Stored)
+                var kept = AdmitMessage(message, keys, null, null);
+                if (kept == AdmitStore.Stored)
                     _presence.Stored(message);
+                if (kept is AdmitStore.Stored or AdmitStore.Duplicate)
+                    storedWraps.Add(message.WrapId!);
                 continue;
             }
             if (refused.Contains(message.From))
@@ -183,6 +177,8 @@ public sealed partial class InboxPipeline
             var stored = AdmitMessage(message, keys, arrived, reaccept);
             if (stored == AdmitStore.Rejected)
                 refused.Add(message.From);
+            else
+                storedWraps.Add(message.Id);
             if (stored != AdmitStore.Stored)
                 continue;
             _presence.Stored(message);
@@ -195,6 +191,7 @@ public sealed partial class InboxPipeline
             _background.Run(() =>
                 rosters.SettleCaughtAsync(chosen.Controls, freshContacts, CancellationToken.None)
             );
+        return storedWraps;
     }
 
     private static void SortByTime(List<Message> messages)

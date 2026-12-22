@@ -10,6 +10,7 @@ public sealed partial class InboxPipeline
     {
         Stored,
         Duplicate,
+        Held,
         Rejected,
     }
 
@@ -65,7 +66,7 @@ public sealed partial class InboxPipeline
                 ),
                 NowSeconds()
             );
-            return held ? AdmitStore.Duplicate : AdmitStore.Rejected;
+            return held ? AdmitStore.Held : AdmitStore.Rejected;
         }
         if (_db.GetThread(thread.RoomId) is null)
         {

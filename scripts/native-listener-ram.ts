@@ -424,21 +424,22 @@ export function seedLinkedHome(env: Record<string, string>, relayUrl: string, se
 const LINK_TIMEOUT_MS = 30_000;
 const LINK_HOLD_MS = 10_000;
 
-const PEER_NAMESPACE = "dg-ram-peer";
+const PEER_NAMESPACE = `dg-ram-${process.pid}`;
+const [HOST_LINK, PEER_LINK] = [`dgr${process.pid}a`, `dgr${process.pid}b`];
 const HOST_ADDRESS = "10.213.7.1";
 const PEER_ADDRESS = "10.213.7.2";
 
 /** A listener never dials its own machine, so the second listener gets its own network namespace. */
-export function linkNetwork(): { up: string[][]; down: string[][] } {
+export function linkNetwork(): { add: string[][]; up: string[][]; down: string[][] } {
 	const inside = ["ip", "netns", "exec", PEER_NAMESPACE, "ip"];
 	return {
+		add: [["ip", "netns", "add", PEER_NAMESPACE]],
 		up: [
-			["ip", "netns", "add", PEER_NAMESPACE],
-			["ip", "link", "add", "dgram0", "type", "veth", "peer", "name", "dgram1", "netns", PEER_NAMESPACE],
-			["ip", "addr", "add", `${HOST_ADDRESS}/24`, "dev", "dgram0"],
-			["ip", "link", "set", "dgram0", "up"],
-			[...inside, "addr", "add", `${PEER_ADDRESS}/24`, "dev", "dgram1"],
-			[...inside, "link", "set", "dgram1", "up"],
+			["ip", "link", "add", HOST_LINK, "type", "veth", "peer", "name", PEER_LINK, "netns", PEER_NAMESPACE],
+			["ip", "addr", "add", `${HOST_ADDRESS}/24`, "dev", HOST_LINK],
+			["ip", "link", "set", HOST_LINK, "up"],
+			[...inside, "addr", "add", `${PEER_ADDRESS}/24`, "dev", PEER_LINK],
+			[...inside, "link", "set", PEER_LINK, "up"],
 			[...inside, "link", "set", "lo", "up"],
 		],
 		down: [["ip", "netns", "delete", PEER_NAMESPACE]],
@@ -552,6 +553,11 @@ export async function measureLinkedListener(options: ListenerOptions): Promise<L
 	if (!options.helper) return undefined;
 	const network = linkNetwork();
 	const samples: ListenerSample[] = [];
+	const taken = asRoot(network.add);
+	if (taken) {
+		console.error(`the link namespace was not made: ${taken}`);
+		return undefined;
+	}
 	try {
 		const failure = asRoot(network.up);
 		if (failure) {

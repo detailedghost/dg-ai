@@ -680,7 +680,8 @@ export class PhoneDb {
 		let linked: unknown;
 		try {
 			linked = this.get(DIRECT_LINKS_SETTING);
-		} catch {
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error;
 			return;
 		}
 		if (!Array.isArray(linked) || !linked.includes(npub)) return;

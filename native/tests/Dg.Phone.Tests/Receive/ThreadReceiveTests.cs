@@ -282,6 +282,28 @@ public sealed class ThreadReceiveTests : IDisposable
     }
 
     [Fact]
+    public void Apply_TwoWrapsOfOneRoomRumorAndOneOldMessage_NamesEachStoredWrap()
+    {
+        var alice = _rig.Befriend("alice");
+        var cara = _rig.Befriend("cara");
+        var first = ToMe(alice, "together", Start, "ops", [cara.Pub]);
+        var second = ToMe(alice, "together", Start, "ops", [cara.Pub]);
+        var old = Wraps.Chat(alice, _rig.Me.Pub, "old", Start);
+        _rig.Live(old);
+        Assert.NotEqual(first.Id, second.Id);
+
+        var caught = _rig
+            .Pipeline.BeginCatchUp()
+            .Apply([_rig.Open(first), _rig.Open(second), _rig.Open(old)], _rig.Keys, Start);
+
+        Assert.Equal(
+            new[] { first.Id!, second.Id!, old.Id! }.Order(StringComparer.Ordinal),
+            caught.Stored.Order(StringComparer.Ordinal)
+        );
+        Assert.Single(ThreadRows());
+    }
+
+    [Fact]
     public void Apply_MemberRemovedBeforeTheRowIsStored_HoldsTheThreadInstead()
     {
         var alice = _rig.Befriend("alice");
@@ -290,8 +312,10 @@ public sealed class ThreadReceiveTests : IDisposable
         var session = _rig.Pipeline.BeginCatchUp();
         PhoneStore.RemoveContact(_rig.Db, "cara");
 
-        session.Apply([_rig.Open(wrap)], _rig.Keys, Start);
+        var caught = session.Apply([_rig.Open(wrap)], _rig.Keys, Start);
 
+        Assert.Contains(wrap.Id!, caught.Remembered);
+        Assert.Empty(caught.Stored);
         Assert.Empty(_rig.Rows("threads"));
         Assert.Equal("together", _rig.Db.PendingByRumor(RumorIds.Of(wrap, _rig.Keys))!.Text);
         Assert.Empty(ThreadRows());

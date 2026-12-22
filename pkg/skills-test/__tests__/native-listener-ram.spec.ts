@@ -151,11 +151,11 @@ describe("native listener ram gate", () => {
 	});
 
 	test("undoes the link network by deleting the namespace that it made", () => {
-		const { up, down } = linkNetwork();
-		const name = up[0]?.[3];
+		const { add, up, down } = linkNetwork();
+		const name = `dg-ram-${process.pid}`;
 
-		expect(up[0]).toEqual(["ip", "netns", "add", name as string]);
-		expect(down).toEqual([["ip", "netns", "delete", name as string]]);
+		expect(add).toEqual([["ip", "netns", "add", name]]);
+		expect(down).toEqual([["ip", "netns", "delete", name]]);
 		for (const step of up) expect(step[0]).toBe("ip");
 	});
 

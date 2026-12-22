@@ -25,6 +25,9 @@ public sealed record Message(string Id, long Ts, string From, string Text)
     public string? Ext { get; init; }
 
     public string? FromExt { get; init; }
+
+    /// <summary>Set by catch-up for a room message, whose id is the rumor id.</summary>
+    public string? WrapId { get; init; }
 }
 
 public sealed record HeldThread(
