@@ -84,6 +84,12 @@ internal static class PhoneSchema
             DefaultTimeout = BusyTimeoutMs / 1000,
         }.ToString();
 
+    private static string RealPath(string dbPath)
+    {
+        var info = new FileInfo(dbPath);
+        return info.LinkTarget is null ? dbPath : info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? dbPath;
+    }
+
     internal static string ImmutableUri(string fullPath, bool windows)
     {
         var path = windows ? fullPath.Replace('\\', '/') : fullPath;
@@ -154,10 +160,22 @@ internal static class PhoneSchema
             CreateIfMissing(dbPath);
             return;
         }
-        Directory.CreateDirectory(dir, PrivateDir);
+        CreatePrivateDirectory(dir);
         File.SetUnixFileMode(dir, PrivateDir);
-        CreateIfMissing(dbPath);
-        File.SetUnixFileMode(dbPath, PrivateFile);
+        var real = RealPath(dbPath);
+        CreateIfMissing(real);
+        File.SetUnixFileMode(real, PrivateFile);
+    }
+
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static void CreatePrivateDirectory(string dir)
+    {
+        var full = Path.GetFullPath(dir);
+        if (Directory.Exists(full))
+            return;
+        if (Path.GetDirectoryName(full) is { } parent)
+            CreatePrivateDirectory(parent);
+        Directory.CreateDirectory(full, PrivateDir);
     }
 
     private static void CreateIfMissing(string dbPath)

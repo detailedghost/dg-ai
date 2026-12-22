@@ -81,4 +81,34 @@ public sealed class PhoneSchemaProbeTests : IDisposable
     {
         Assert.Equal(expected, PhoneSchema.ImmutableUri(path, windows));
     }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Migrate_MissingParentFolders_AreCreatedPrivate()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
+        var top = Path.Combine(_rig.Dir, "a");
+        var dir = Path.Combine(top, "b", "phone");
+
+        ((Migrated)PhoneSchema.Migrate(Path.Combine(dir, "phone.db"), dir)).Connection.Dispose();
+
+        foreach (var folder in new[] { top, Path.Combine(top, "b"), dir })
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Migrate_DanglingSymlinkAtTheDatabasePath_CreatesTheTargetAsBunDoes()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "symlinks need privileges on Windows");
+        var target = Path.Combine(_rig.Dir, "elsewhere.db");
+        File.CreateSymbolicLink(_rig.DbPath, target);
+
+        ((Migrated)PhoneSchema.Migrate(_rig.DbPath, _rig.Dir)).Connection.Dispose();
+
+        Assert.True(File.Exists(target));
+        Assert.NotNull(new FileInfo(_rig.DbPath).LinkTarget);
+        Assert.Equal(PhoneSchema.Latest, PhoneSchema.ProbeVersion(target));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(target));
+    }
 }
