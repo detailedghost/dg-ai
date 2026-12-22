@@ -201,7 +201,7 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 					page("Review", reviewBody(state)),
 				);
 			case "/checkouts/cn/example":
-				return page("Checkout", "<h1>Checkout</h1><button>PayPal</button>");
+				return page("Checkout", `<h1>Checkout</h1><button>PayPal</button>${state.promptOn === "checkouts" ? PROMPT : ""}`);
 			case "/slow-checkout":
 				return page("Checkout", "<p>One moment.</p>");
 			case "/review-two":

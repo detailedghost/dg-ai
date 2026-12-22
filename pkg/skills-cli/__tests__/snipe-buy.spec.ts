@@ -372,7 +372,7 @@ describe("the order record and the single click", () => {
 		expect(seen).toEqual([{ key: KEY, run: expect.any(String), state: "buy-sent", at: expect.any(String) }]);
 	});
 
-	test("after the buy click request the fake records only count and current requests", async () => {
+	test("after the buy click request the fake records only count, current and tabs requests", async () => {
 		await run();
 
 		const list = requests();
@@ -380,7 +380,7 @@ describe("the order record and the single click", () => {
 		expect(index).toBeGreaterThan(0);
 		const after = list.slice(index + 1).map((entry) => entry.verb);
 		expect(after.length).toBeGreaterThan(0);
-		for (const verb of after) expect(["count", "current"]).toContain(verb);
+		for (const verb of after) expect(["count", "current", "tabs"]).toContain(verb);
 	});
 
 	test("a buy click whose page changed before the answer still waits for the confirmation", async () => {
@@ -397,6 +397,23 @@ describe("the order record and the single click", () => {
 		);
 
 		expect(result).toMatchObject({ status: "bought" });
+		expect(buyClicks()).toHaveLength(1);
+	});
+
+	test.each([[2_000, "bought", null], [60_000, "unknown", "no-confirmation"]] as const)("a buy click that goes to a payment page for %d ms sends no read there and ends %s", async (ms, status, reason) => {
+		const { result } = await run(
+			{},
+			hooked({
+				after: (frame) => {
+					if (frame.request.verb !== "click" || frame.request.target !== "#buy") return;
+					fake.leave("https://www.paypal.com/checkoutnow");
+					fake.leaveAfter(ms, "/checkoutnow", `${FAKE_ORIGIN}/confirmation`);
+				},
+			}),
+		);
+
+		expect(result).toMatchObject({ status, reason });
+		expect(fake.askedOn()).toEqual([]);
 		expect(buyClicks()).toHaveLength(1);
 	});
 

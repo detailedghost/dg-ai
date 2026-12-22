@@ -240,9 +240,16 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (isPaymentOrigin(origin)) throw new AtPayment();
 		if (!recipe.origins.includes(origin)) throw new Stop("off-site");
 	};
-	/** After the last checkout click, looks at the address before each read, so that no read reaches a payment page. */
+	/** After the last checkout click, looks at the address before each read, so that no read reaches a payment page. An unknown address stops the run. */
 	const paymentCheck = async (): Promise<void> => {
-		if (pastCheckout) stopAtPayment(await tabAddress());
+		if (!pastCheckout) return;
+		const deadline = deps.now().getTime() + PAGE_CHANGE_MS;
+		for (;;) {
+			const address = await tabAddress();
+			if (address !== undefined) return stopAtPayment(address);
+			if (deps.now().getTime() >= deadline) throw new Stop("browser-error");
+			await deps.sleep(POLL_MS);
+		}
 	};
 	/** Waits for the tab to leave an address and reads only the tab list. */
 	const leaves = async (from: string | undefined, ms: number): Promise<boolean> => {
@@ -567,7 +574,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (addressOf(here.url) !== addressOf(before)) {
 				if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 				if (await challenged(here)) throw new Stop("challenge");
-				if (isCheckoutPage(here.url) && (recipe.direct === "shopify-cart-link-any-payment" || deps.now().getTime() >= deadline)) throw new AtPayment();
+				if (isCheckoutPage(here.url) && (recipe.direct === "shopify-cart-link-any-payment" || deps.now().getTime() >= deadline)) {
+					await stopIfCheck();
+					throw new AtPayment();
+				}
 				if ((await count(recipe.review.total.target)).matches >= 1) return true;
 			}
 			if (deps.now().getTime() >= deadline) return stuck();
@@ -730,6 +740,12 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		try {
 			for (;;) {
 				const started = deps.now().getTime();
+				const address = await tabAddress();
+				if (address === undefined || isPaymentOrigin(originOf(address))) {
+					if (started >= deadline) return { status: "unknown", reason: "no-confirmation" };
+					await deps.sleep(CONFIRM_POLL_MS);
+					continue;
+				}
 				const here = await current();
 				const plain = !CHALLENGE_TITLE.test(here.title) && !CHALLENGE_PATH.test(pathOf(here.url)) && recipe.origins.includes(originOf(here.url));
 				const seen = pageChanges;

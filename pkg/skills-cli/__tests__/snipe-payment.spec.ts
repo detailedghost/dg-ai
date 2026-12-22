@@ -199,6 +199,21 @@ test("the plain link has no payment value and ends on the checkout page of the s
 	expect(fake.requests().filter((entry) => entry.verb === "open").map((entry) => entry.request.url)).toContain(`${FAKE_ORIGIN}/cart/1004522:1`);
 });
 
+test("a stopIf element on the checkout page of the shop stops the plain link as blocked", async () => {
+	saveRecipe(home.paths, recipe("shopify-cart-link-any-payment"));
+	arm({ checkoutTo: "/checkouts/cn/example", promptOn: "checkouts" });
+	expect((await run({ item: LIST, find: "Item A" })).result).toMatchObject({ status: "stopped", reason: "blocked" });
+});
+
+test("an address that stays unknown after the last click stops the run with no read of the page", async () => {
+	arm({ checkoutTo: SHOP_PAY });
+	const { result } = await run({}, onContinue(() => {
+		for (let index = 0; index < 200; index++) fake.failNext("tabs", "The browser gave no tab list.");
+	}));
+	expect(result).toMatchObject({ status: "stopped", reason: "browser-error" });
+	expect(fake.askedOn()).toEqual([]);
+});
+
 describe("the tab address", () => {
 	test("comes only from the selected tab", () => {
 		expect(selectedAddress(`### Tabs\n- 2: ${SHOP_PAY}\n- [selected] 1: A — B — ${PAYPAL}`)).toBe(PAYPAL);
