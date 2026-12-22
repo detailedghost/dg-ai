@@ -195,6 +195,139 @@ public sealed class PhoneSchemaTests : IDisposable
         );
     }
 
+    private string CopyLive(string name)
+    {
+        var copy = Directory.CreateDirectory(Path.Combine(_rig.Dir, name)).FullName;
+        foreach (var suffix in new[] { "", "-wal", "-shm" })
+        {
+            if (File.Exists(_rig.DbPath + suffix))
+                File.Copy(_rig.DbPath + suffix, Path.Combine(copy, "phone.db" + suffix), true);
+        }
+        return copy;
+    }
+
+    [Fact]
+    public void Migrate_NewerVersionInLeftoverWal_RefusesWithoutWriting()
+    {
+        string copy;
+        using (var live = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadWriteCreate))
+        {
+            SchemaRig.Exec(live, "PRAGMA journal_mode = WAL");
+            SchemaRig.Exec(live, "PRAGMA wal_autocheckpoint = 0");
+            SchemaRig.Exec(live, "CREATE TABLE stranger (id TEXT PRIMARY KEY) STRICT");
+            SchemaRig.Exec(live, "PRAGMA user_version = 11");
+            copy = CopyLive("crashed");
+        }
+        var path = Path.Combine(copy, "phone.db");
+        var main = File.ReadAllBytes(path);
+        var wal = File.ReadAllBytes(path + "-wal");
+        Assert.NotEmpty(wal);
+
+        var outcome = PhoneSchema.Migrate(path, copy);
+
+        Assert.Equal(11, Assert.IsType<NewerSchema>(outcome).Found);
+        Assert.Equal(main, File.ReadAllBytes(path));
+        Assert.Equal(wal, File.ReadAllBytes(path + "-wal"));
+    }
+
+    [Fact]
+    public void Migrate_KilledWithLeftoverWal_NextOpenRecoversAndMatchesTheGolden()
+    {
+        _rig.Seed(SchemaRig.Case("from-5"));
+        string? copy = null;
+        Assert.Throws<OperationCanceledException>(() =>
+            PhoneSchema.Migrate(
+                _rig.DbPath,
+                _rig.Dir,
+                version =>
+                {
+                    if (version != 7)
+                        return;
+                    copy = CopyLive("crashed");
+                    throw new OperationCanceledException();
+                }
+            )
+        );
+        Assert.True(new FileInfo(Path.Combine(copy!, "phone.db-wal")).Length > 0);
+
+        var resumed = Assert.IsType<Migrated>(
+            PhoneSchema.Migrate(Path.Combine(copy!, "phone.db"), copy!)
+        );
+        resumed.Connection.Dispose();
+
+        Assert.Equal(7, resumed.From);
+        Assert.Equal(3, resumed.StepsRun);
+        using var connection = SchemaRig.Raw(
+            Path.Combine(copy!, "phone.db"),
+            SqliteOpenMode.ReadOnly
+        );
+        Assert.Equal(SchemaRig.Golden("from-5"), SchemaRig.Dump(connection));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(10)]
+    public void Migrate_NewerVersionAppearsMidRun_RefusesAndStops(long bumpAfter)
+    {
+        _rig.Seed(SchemaRig.Case("from-1"));
+
+        var outcome = PhoneSchema.Migrate(
+            _rig.DbPath,
+            _rig.Dir,
+            version =>
+            {
+                if (version != bumpAfter)
+                    return;
+                using var other = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadWrite);
+                SchemaRig.Exec(other, "PRAGMA user_version = 11");
+            }
+        );
+
+        Assert.Equal(11, Assert.IsType<NewerSchema>(outcome).Found);
+        using var after = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadOnly);
+        Assert.Equal(11, SchemaRig.Scalar(after, "PRAGMA user_version"));
+    }
+
+    [Fact]
+    public void Migrate_AnotherProcessHoldsTheFileOpen_StillOpens()
+    {
+        File.WriteAllBytes(_rig.DbPath, []);
+        using var holder = new FileStream(
+            _rig.DbPath,
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.ReadWrite | FileShare.Delete
+        );
+
+        var outcome = Assert.IsType<Migrated>(PhoneSchema.Migrate(_rig.DbPath, _rig.Dir));
+        outcome.Connection.Dispose();
+    }
+
+    [Fact]
+    public void Migrate_LooseFolderMode_IsTightened()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var loose = Directory.CreateDirectory(Path.Combine(_rig.Dir, "loose")).FullName;
+        File.SetUnixFileMode(
+            loose,
+            UnixFileMode.UserRead
+                | UnixFileMode.UserWrite
+                | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead
+                | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead
+                | UnixFileMode.OtherExecute
+        );
+
+        ((Migrated)PhoneSchema.Migrate(Path.Combine(loose, "phone.db"), loose)).Connection.Dispose();
+
+        Assert.Equal(
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+            File.GetUnixFileMode(loose)
+        );
+    }
+
     private static string Text(SqliteConnection connection, string pragma)
     {
         using var command = connection.CreateCommand();

@@ -6,6 +6,7 @@ internal static class PhoneSchema
 {
     public const long Latest = 10;
 
+    private const FileShare Share = FileShare.ReadWrite | FileShare.Delete;
     private const int BusyTimeoutMs = 5000;
     private const int SqliteBusy = 5;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -20,33 +21,40 @@ internal static class PhoneSchema
         ArgumentNullException.ThrowIfNull(dbPath);
         ArgumentNullException.ThrowIfNull(dir);
         EnsurePrivate(dbPath, dir);
-        var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = dbPath,
-                Mode = SqliteOpenMode.ReadWrite,
-                Pooling = false,
-                DefaultTimeout = BusyTimeoutMs / 1000,
-            }.ToString()
-        );
+        var from = ProbeVersion(dbPath);
+        if (from > Latest)
+            return new NewerSchema(from);
+        var connection = new SqliteConnection(ConnectionString(dbPath, SqliteOpenMode.ReadWrite));
         try
         {
             connection.Open();
-            var from = Scalar(connection, "PRAGMA user_version");
-            if (from > Latest)
-            {
-                connection.Dispose();
-                return new NewerSchema(from);
-            }
             ApplyPragmas(connection);
             var ran = 0;
             for (var version = 1L; version <= Latest; version++)
             {
-                if (version <= Scalar(connection, "PRAGMA user_version"))
+                var seen = Scalar(connection, "PRAGMA user_version");
+                if (seen > Latest)
+                {
+                    connection.Dispose();
+                    return new NewerSchema(seen);
+                }
+                if (version <= seen)
                     continue;
-                if (RunStep(connection, version))
+                var step = RunStep(connection, version);
+                if (step > Latest)
+                {
+                    connection.Dispose();
+                    return new NewerSchema(step);
+                }
+                if (step == Ran)
                     ran++;
                 afterStep?.Invoke(version);
+            }
+            var last = Scalar(connection, "PRAGMA user_version");
+            if (last > Latest)
+            {
+                connection.Dispose();
+                return new NewerSchema(last);
             }
             return new Migrated(connection, from, ran);
         }
@@ -57,20 +65,40 @@ internal static class PhoneSchema
         }
     }
 
-    private static bool RunStep(SqliteConnection connection, long version)
+    private const long Ran = 0;
+    private const long Skipped = -1;
+
+    private static string ConnectionString(string dbPath, SqliteOpenMode mode) =>
+        new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = mode,
+            Pooling = false,
+            DefaultTimeout = BusyTimeoutMs / 1000,
+        }.ToString();
+
+    private static long ProbeVersion(string dbPath)
+    {
+        using var probe = new SqliteConnection(ConnectionString(dbPath, SqliteOpenMode.ReadOnly));
+        probe.Open();
+        return Scalar(probe, "PRAGMA user_version");
+    }
+
+    private static long RunStep(SqliteConnection connection, long version)
     {
         Exec(connection, "BEGIN IMMEDIATE");
         try
         {
-            if (version <= Scalar(connection, "PRAGMA user_version"))
+            var seen = Scalar(connection, "PRAGMA user_version");
+            if (seen > Latest || version <= seen)
             {
                 Exec(connection, "COMMIT");
-                return false;
+                return seen > Latest ? seen : Skipped;
             }
             SchemaSteps.Run(connection, version);
             Exec(connection, $"PRAGMA user_version = {version}");
             Exec(connection, "COMMIT");
-            return true;
+            return Ran;
         }
         catch
         {
@@ -88,7 +116,7 @@ internal static class PhoneSchema
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(dir);
-            using var created = File.Open(dbPath, FileMode.OpenOrCreate);
+            using var created = File.Open(dbPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, Share);
             return;
         }
         Directory.CreateDirectory(dir, PrivateDir);
@@ -100,6 +128,7 @@ internal static class PhoneSchema
                 {
                     Mode = FileMode.OpenOrCreate,
                     Access = FileAccess.ReadWrite,
+                    Share = Share,
                     UnixCreateMode = PrivateFile,
                 }
             )

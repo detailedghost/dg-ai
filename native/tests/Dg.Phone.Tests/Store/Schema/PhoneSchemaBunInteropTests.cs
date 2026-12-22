@@ -80,6 +80,7 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
     {
         var bun = FindBun();
         Assert.SkipWhen(bun is null, "bun is not installed");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var golden = SchemaRig.Golden("from-5");
         for (var round = 0; round < 16; round++)
         {
@@ -93,14 +94,14 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
             var go = Path.Combine(dir, "go");
             using var child = Start(bun!, Gate, $"gate-{round}", dir, ready, go);
             while (!File.Exists(ready))
-                await Task.Delay(5);
+                await Task.Delay(5, timeout.Token);
 
             File.WriteAllText(go, "");
             var head = Stopwatch.StartNew();
             while (head.Elapsed < TimeSpan.FromMicroseconds(round * 250))
                 Thread.SpinWait(50);
             var outcome = PhoneSchema.Migrate(dbPath, dir);
-            await child.WaitForExitAsync();
+            await WaitOrKill(child, timeout.Token);
 
             ((Migrated)outcome).Connection.Dispose();
             Assert.Equal(0, child.ExitCode);
@@ -114,13 +115,27 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
     {
         var bun = FindBun();
         Assert.SkipWhen(bun is null, "bun is not installed");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         ((Migrated)PhoneSchema.Migrate(_rig.DbPath, _rig.Dir)).Connection.Dispose();
 
         using var child = Start(bun!, Accept, "accept", _rig.Dir);
-        await child.WaitForExitAsync();
+        await WaitOrKill(child, timeout.Token);
 
         Assert.Equal(0, child.ExitCode);
         Assert.Equal(PhoneSchema.Latest, VersionOf(_rig.DbPath));
+    }
+
+    private static async Task WaitOrKill(Process child, CancellationToken token)
+    {
+        try
+        {
+            await child.WaitForExitAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+            child.Kill(entireProcessTree: true);
+            throw;
+        }
     }
 
     private static long VersionOf(string path)
