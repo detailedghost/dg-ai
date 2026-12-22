@@ -57,6 +57,19 @@ public sealed class PhoneProgramTests : IDisposable
         Assert.Equal(0, _stdout.Length + _stderr.Length);
     }
 
+    [Fact]
+    public async Task Run_VerbWithNoHandler_NeverOpensTheDatabase()
+    {
+        using var broken = new PhoneHomeRig(database: false);
+        Directory.CreateDirectory(broken.Paths.PhoneRoot);
+        File.WriteAllText(Path.Combine(broken.Paths.PhoneRoot, "phone.db"), "not a database");
+
+        var exit = await Program(broken).RunAsync(["phone", "status"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.NotNative, exit);
+        Assert.Equal("not a database", File.ReadAllText(Path.Combine(broken.Paths.PhoneRoot, "phone.db")));
+    }
+
     [Theory]
     [InlineData("--help")]
     [InlineData("text")]

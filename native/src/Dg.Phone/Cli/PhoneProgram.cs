@@ -57,9 +57,9 @@ public sealed class PhoneProgram(
     {
         if (matched.Options.TryGetValue(LineOption, out var line) && line.Source == OptionValue.Cli)
             return ExitCodes.NotNative;
-        if (PhoneEligibility.Check(HomeEnv(matched)) is not { } home)
-            return ExitCodes.NotNative;
         if (!verbs.TryGet(string.Join(' ', matched.Path.Skip(1)), out var verb))
+            return ExitCodes.NotNative;
+        if (PhoneEligibility.Check(HomeEnv(matched)) is not { } home)
             return ExitCodes.NotNative;
         return await verb.RunAsync(new PhoneRun(matched, home, output, error, version), ct).ConfigureAwait(false);
     }

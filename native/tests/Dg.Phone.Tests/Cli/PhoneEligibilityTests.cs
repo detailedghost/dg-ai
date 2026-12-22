@@ -64,6 +64,15 @@ public sealed class PhoneEligibilityTests
     }
 
     [Fact]
+    public void Check_MalformedNumberKeyJson_ReturnsNull()
+    {
+        using var rig = new PhoneHomeRig();
+        Seed(rig, "UPDATE settings SET value = '{bad' WHERE key = 'number_key'");
+
+        Assert.Null(PhoneEligibility.Check(rig.Env));
+    }
+
+    [Fact]
     public void Check_SqliteLibraryDoesNotLoad_ReturnsNull()
     {
         using var rig = new PhoneHomeRig();

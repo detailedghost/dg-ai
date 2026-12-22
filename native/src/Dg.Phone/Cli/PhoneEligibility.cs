@@ -33,7 +33,7 @@ public static class PhoneEligibility
             return probe(PhoneDb.PathIn(paths)) is { Version: PhoneDb.SchemaVersion, NumberKeyInStore: true } ? new PhoneHome(paths, env) : null;
         }
         catch (Exception e)
-            when (e is DllNotFoundException or TypeInitializationException or SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            when (e is DllNotFoundException or TypeInitializationException or SqliteException or System.Text.Json.JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             return null;
         }
@@ -44,7 +44,7 @@ public static class PhoneEligibility
         if (!File.Exists(dbPath))
             return null;
         using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()
+            new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1 }.ToString()
         );
         connection.Open();
         using var version = connection.CreateCommand();
