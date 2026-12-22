@@ -50,11 +50,17 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
     public async ValueTask<LoadedKey?> LoadNumberKeyAsync(CancellationToken cancellationToken) =>
         PhoneStore.NumberKeyId(db) is { } id ? await LoadAsync(id, cancellationToken) : null;
 
+    private static byte[] Usable(byte[] secret)
+    {
+        Schnorr.GetPublicKey(secret);
+        return secret;
+    }
+
     private static byte[] DecodeFile(string id, string nsec)
     {
         try
         {
-            return Nip19.DecodeNsec(nsec);
+            return Usable(Nip19.DecodeNsec(nsec));
         }
         catch (NostrCryptoException)
         {
@@ -73,7 +79,7 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
                 ?? throw new KeyException($"the dg credential store has no {name}");
             try
             {
-                return Nip19.DecodeNsec(value.Trim());
+                return Usable(Nip19.DecodeNsec(value.Trim()));
             }
             catch (NostrCryptoException)
             {

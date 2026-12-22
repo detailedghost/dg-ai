@@ -286,4 +286,29 @@ public sealed class KeyStoreTests : IDisposable
 
         Assert.Null(await _keys.LoadNumberKeyAsync(TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public async Task LoadAsync_FileKeyThatIsAllZero_IsRejectedAsNotValid()
+    {
+        PhoneDbHarness.Seed(
+            _db,
+            "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ('default', $nsec, 0, 0)",
+            ("$nsec", Nip19.EncodeNsec(new byte[32]))
+        );
+
+        var thrown = await Assert.ThrowsAsync<KeyException>(async () => await _keys.LoadAsync("default", TestContext.Current.CancellationToken));
+
+        Assert.Equal("the phone database does not hold a valid nsec for key \"default\"", thrown.Message);
+    }
+
+    [Fact]
+    public async Task LoadAsync_StoreKeyThatIsAllZero_IsRejectedAsNotValid()
+    {
+        StoreKey("default");
+        _credentials.Values[DefaultName] = Nip19.EncodeNsec(new byte[32]);
+
+        var thrown = await Assert.ThrowsAsync<KeyException>(async () => await _keys.LoadAsync("default", TestContext.Current.CancellationToken));
+
+        Assert.Equal($"the credential {DefaultName} does not hold a valid nsec", thrown.Message);
+    }
 }
