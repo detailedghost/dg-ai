@@ -37,9 +37,10 @@ public sealed class HostPayloadCapTests
         var adapter = new WebSocketAdapter(server);
         var text = new string('x', ChatFormat.MaxPayloadBytes + SocketLimits.PayloadHeadroomBytes);
 
-        await client.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, cts.Token);
+        var send = client.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, cts.Token);
 
         Assert.Equal(text.Length, (await adapter.ReceiveTextAsync(cts.Token))?.Length);
+        await send;
     }
 
     [Fact]
