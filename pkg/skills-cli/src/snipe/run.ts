@@ -574,17 +574,18 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		for (;;) {
+			const last = deps.now().getTime() >= deadline;
 			const here = await current();
 			if (addressOf(here.url) !== addressOf(before)) {
 				if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 				if (await challenged(here)) throw new Stop("challenge");
-				if (isCheckoutPage(here.url) && (recipe.direct === "shopify-cart-link-any-payment" || deps.now().getTime() >= deadline)) {
+				if (isCheckoutPage(here.url) && (recipe.direct === "shopify-cart-link-any-payment" || last)) {
 					await stopIfCheck();
 					throw new AtPayment();
 				}
 				if ((await count(recipe.review.total.target)).matches >= 1) return true;
 			}
-			if (deps.now().getTime() >= deadline) return stuck();
+			if (last) return stuck();
 			await deps.sleep(POLL_MS);
 		}
 	};

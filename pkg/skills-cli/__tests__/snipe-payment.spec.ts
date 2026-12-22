@@ -199,6 +199,27 @@ test("the plain link has no payment value and ends on the checkout page of the s
 	expect(fake.requests().filter((entry) => entry.verb === "open").map((entry) => entry.request.url)).toContain(`${FAKE_ORIGIN}/cart/1004522:1`);
 });
 
+test("a slow total count over the deadline still ends the Shop Pay link on the shop checkout as payment-page", async () => {
+	saveRecipe(home.paths, recipe("shopify-cart-link"));
+	arm({ checkoutTo: "/checkouts/cn/example" });
+	const slow: Partial<FakeExt["deps"]> = {
+		connect: async (...args) => {
+			const client = await fake.deps.connect(...args);
+			return {
+				...client,
+				request: async (frame, ...rest) => {
+					const { request } = frame as { request: { verb: string; target?: string } };
+					if (request.verb === "count" && request.target === "#order-total") await clock.sleep(4_000);
+					return client.request(frame, ...rest);
+				},
+			};
+		},
+	};
+	const { result, code } = await run({ item: LIST, find: "Item A" }, slow);
+	expect(result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	expect(code).toBe(0);
+});
+
 test("a stopIf element on the checkout page of the shop stops the plain link as blocked", async () => {
 	saveRecipe(home.paths, recipe("shopify-cart-link-any-payment"));
 	arm({ checkoutTo: "/checkouts/cn/example", promptOn: "checkouts" });
