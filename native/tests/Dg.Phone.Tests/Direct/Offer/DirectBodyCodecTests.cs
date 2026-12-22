@@ -116,6 +116,31 @@ public sealed class DirectBodyCodecTests
     }
 
     [Fact]
+    public void Parse_CandidateWithADuplicateField_IsSkipped()
+    {
+        var body = Valid().Replace(
+            "\"cand\":[]",
+            "\"cand\":[{\"tr\":\"tcp\",\"tr\":null,\"k\":\"lan\",\"a\":\"10.0.0.1:1\"},{\"tr\":\"tcp\",\"k\":\"lan\",\"a\":\"10.0.0.2:2\"}]"
+        );
+
+        Assert.Equal(
+            ["10.0.0.2:2"],
+            DirectBodyCodec.Parse(body).Body!.Candidates.Select(c => DirectAddress.Format(c.Endpoint))
+        );
+    }
+
+    [Theory]
+    [InlineData("\"1\"")]
+    [InlineData("null")]
+    [InlineData("1.5")]
+    [InlineData("true")]
+    public void Parse_VersionThatIsNotAnInteger_IsMalformedNotUnknown(string version) =>
+        Assert.Equal(
+            DirectParseStatus.Malformed,
+            DirectBodyCodec.Parse($$"""{"v":{{version}},"op":"offer"}""").Status
+        );
+
+    [Fact]
     public void Parse_UnknownFields_AreIgnored()
     {
         Assert.True(DirectBodyCodec.Parse(Valid(""","note":{"x":[1]},"n":null""")).IsOk);
@@ -175,6 +200,8 @@ public sealed class DirectBodyCodecTests
     [InlineData("[2002:a00:1::1]:1")]
     [InlineData("[fec0::1]:1")]
     [InlineData("[feff::1]:1")]
+    [InlineData("[[2001:db8::5]:80]:1")]
+    [InlineData("[2001:db8::5]:80]:1")]
     [InlineData("010.0.0.1:1")]
     [InlineData("10.0.0.01:1")]
     [InlineData("10.1:1")]

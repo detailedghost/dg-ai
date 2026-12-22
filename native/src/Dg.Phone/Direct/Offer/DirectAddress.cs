@@ -19,7 +19,7 @@ internal static class DirectAddress
             return false;
         if (bracketed)
             host = host[1..^1];
-        if (host.IndexOf('%') >= 0 || !HasStrictDottedPart(host) || !IPAddress.TryParse(host, out var address))
+        if (host.IndexOfAny('%', '[', ']') >= 0 || !HasStrictDottedPart(host) || !IPAddress.TryParse(host, out var address))
             return false;
         if (bracketed != (address.AddressFamily == AddressFamily.InterNetworkV6))
             return false;

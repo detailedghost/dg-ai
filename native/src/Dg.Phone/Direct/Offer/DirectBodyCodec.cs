@@ -40,6 +40,7 @@ public static class DirectBodyCodec
         public long? T0;
         public int RawCandidates;
         public bool Malformed;
+        public bool VersionBad;
         public List<DirectCandidate> Kept { get; } = [];
     }
 
@@ -127,7 +128,7 @@ public static class DirectBodyCodec
         switch (field)
         {
             case Field.V:
-                draft.Malformed |= !TryNumber(ref reader, out draft.Version);
+                draft.VersionBad = !TryNumber(ref reader, out draft.Version);
                 break;
             case Field.Exp:
                 draft.Malformed |= !TryNumber(ref reader, out draft.Exp);
@@ -158,6 +159,8 @@ public static class DirectBodyCodec
     private static DirectParse Judge(Draft draft)
     {
         if ((draft.Seen & Field.V) == 0)
+            return new DirectParse(DirectParseStatus.Malformed);
+        if (draft.VersionBad)
             return new DirectParse(DirectParseStatus.Malformed);
         if (draft.Version != Version)
             return new DirectParse(DirectParseStatus.UnknownVersion);
@@ -202,16 +205,28 @@ public static class DirectBodyCodec
         string? tr = null,
             k = null,
             a = null;
+        var seen = 0;
+        var duplicate = false;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             var name = reader.GetString();
             reader.Read();
-            if (reader.TokenType == JsonTokenType.String && name is "tr" or "k" or "a")
+            var slot = name switch
+            {
+                "tr" => 1,
+                "k" => 2,
+                "a" => 4,
+                _ => 0,
+            };
+            if (slot != 0 && (seen & slot) != 0)
+                duplicate = true;
+            seen |= slot;
+            if (slot != 0 && reader.TokenType == JsonTokenType.String)
             {
                 var value = reader.GetString();
-                if (name == "tr")
+                if (slot == 1)
                     tr = value;
-                else if (name == "k")
+                else if (slot == 2)
                     k = value;
                 else
                     a = value;
@@ -219,7 +234,7 @@ public static class DirectBodyCodec
             else
                 reader.Skip();
         }
-        return tr == "tcp" && KindOf(k) is { } kind && DirectAddress.TryParse(a, out var endpoint)
+        return !duplicate && tr == "tcp" && KindOf(k) is { } kind && DirectAddress.TryParse(a, out var endpoint)
             ? new DirectCandidate(DirectTransport.Tcp, kind, endpoint)
             : null;
     }
