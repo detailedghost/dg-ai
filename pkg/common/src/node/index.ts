@@ -18,6 +18,7 @@ export * from "./install-lock";
 export * from "./install-skills";
 export * from "./manifest-load";
 export * from "./marker";
+export * from "./notice";
 export * from "./oauth-loopback";
 export * from "./owner-token";
 export * from "./page-code";

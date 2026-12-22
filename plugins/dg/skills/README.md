@@ -50,6 +50,7 @@ binaries. The skills-root README itself is not installed.
 | `clockout/` | Plan, apply, verify and submit a weekly Clockify timesheet from Outlook and GitHub evidence (`dg clockout`) |
 | `stat/` | Show this session's in-flight work, status, and ETA in one table |
 | `sniff/` | Inventory what an app needs before it can run (`dg sniff`) |
+| `snipe/` | Buy an item at a timed drop from a saved shop recipe, under a price limit (`dg snipe`) |
 | `nope/` | Reset to the correct file-search defaults and record a feedback note |
 | `find-work/` | Find actionable work and run each item in a parallel worktree |
 | `doctor/` | Check what the dg skills need and walk through fixes (`dg doctor`) |
@@ -111,6 +112,7 @@ skills/
   cls/
   stat/
   sniff/
+  snipe/
   nope/
   find-work/
   doctor/
