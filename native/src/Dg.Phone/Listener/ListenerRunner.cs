@@ -403,6 +403,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     if (_stopToken.IsCancellationRequested)
                         return;
                     Volatile.Write(ref _keys, merged);
+                    _links?.Refresh();
                     _loop.Rekey(merged);
                     WritePid();
                     PhoneStore.NotePhoneDrift(_o.Db, $"keys:{next}", notice, Now());

@@ -471,11 +471,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await _a.UntilStateAsync(_b.Me, "live");
 
         _a.Rig.Keys.Set("extra", Person.New().Secret);
-        for (var tick = 0; tick < 3; tick++)
-        {
-            _a.Tick();
-            await Task.Delay(100, Token);
-        }
+        _a.Tick();
 
         await _b.UntilStateAsync(extra, "closed");
         Assert.Contains(new LinkChange(_b.Me.Npub, LinkPhase.Closed), _a.Changes);

@@ -42,6 +42,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private readonly BackgroundWork _work = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _gate = new();
+    private readonly Lock _refresh = new();
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly HashSet<string> _offered = new(StringComparer.Ordinal);
     private readonly Channel<Action> _steps = Channel.CreateUnbounded<Action>(
@@ -68,6 +69,12 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
     /// <summary>Reads the opt-in list and the admission epoch, then offers or closes to match.</summary>
     public void Refresh()
+    {
+        lock (_refresh)
+            RefreshOnce();
+    }
+
+    private void RefreshOnce()
     {
         IReadOnlySet<string> optedIn;
         bool isAdmissionChanged;
@@ -306,7 +313,10 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             case ConnectPeer connect:
                 entry.Attempt!.Connect(connect.Peer);
                 break;
-            case DropSockets when entry.Attempt is { } attempt:
+            case DropSockets:
+                entry.Peer = null;
+                if (entry.Attempt is not { } attempt)
+                    break;
                 lock (_gate)
                     entry.Attempt = null;
                 attempt.Stop();
