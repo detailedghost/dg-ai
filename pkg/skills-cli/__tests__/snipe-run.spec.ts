@@ -178,10 +178,10 @@ describe("dg snipe run --stop-at-review", () => {
 		expect(everythingPrinted()).not.toContain("sku-7731");
 	});
 
-	test("sends only the nine verbs, and a click never holds the buy target", async () => {
+	test("sends only the listed verbs, and a click never holds the buy target", async () => {
 		await run();
 
-		expect(new Set(fake.verbs())).toEqual(new Set(["open", "current", "selection", "count", "click", "fill", "check"]));
+		expect(new Set(fake.verbs())).toEqual(new Set(["open", "current", "selection", "count", "click", "fill", "check", "tabs"]));
 		expect(fake.verbs()).not.toContain("unmask");
 		for (const entry of requestsOf("click")) expect(entry.target).not.toBe("#buy");
 	});

@@ -1,3 +1,5 @@
+import type { Direct } from "./recipe";
+
 export type ProductRead = { kind: "variant"; id: number } | { kind: "sold-out" } | { kind: "rate-limited" } | { kind: "unusable"; why: string };
 
 type Variant = { id: number; available: boolean };
@@ -86,4 +88,9 @@ export function parseProduct(text: string): ProductRead {
 	return { kind: "variant", id: (open[0] as Variant).id };
 }
 
-export const checkoutLink = (origin: string, variant: number): string => `${origin}/cart/${variant}:1?payment=shop_pay`;
+export const checkoutLink = (kind: Direct, origin: string, variant: number): string => `${origin}/cart/${variant}:1${kind === "shopify-cart-link" ? "?payment=shop_pay" : ""}`;
+
+const CHECKOUT_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?checkouts?\/./i;
+
+/** True for a Shopify checkout page on the shop itself. */
+export const isCheckoutPage = (url: string): boolean => CHECKOUT_PATH.test(new URL(url).pathname);

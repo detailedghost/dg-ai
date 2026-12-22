@@ -93,7 +93,7 @@ const timed = { at: "2027-01-15T12:10:00Z" };
 describe("the direct recipe key", () => {
 	test("takes only shopify-cart-link and changes no other hash", () => {
 		expect(parseRecipe(recipe()).direct).toBe("shopify-cart-link");
-		expect(() => parseRecipe({ ...validRecipe(), direct: "other" })).toThrow("recipe.direct must be shopify-cart-link");
+		expect(() => parseRecipe({ ...validRecipe(), direct: "other" })).toThrow("recipe.direct must be shopify-cart-link or shopify-cart-link-any-payment");
 		expect("direct" in parseRecipe(validRecipe())).toBe(false);
 		expect(recipeHash(parseRecipe(validRecipe()))).toBe(recipeHash(validRecipe()));
 	});

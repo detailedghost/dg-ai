@@ -16,7 +16,8 @@ export type Review = {
 	ready?: ReadyCheck[];
 	quantity?: string;
 };
-export type Direct = "shopify-cart-link";
+export const DIRECT_LINKS = ["shopify-cart-link", "shopify-cart-link-any-payment"] as const;
+export type Direct = (typeof DIRECT_LINKS)[number];
 export type Recipe = {
 	version: 1;
 	shop: string;
@@ -187,7 +188,7 @@ function drop(value: unknown): { reload: boolean } {
 }
 
 function direct(value: unknown): Direct {
-	return value === "shopify-cart-link" ? value : fail("direct", "must be shopify-cart-link");
+	return DIRECT_LINKS.find((link) => link === value) ?? fail("direct", `must be ${DIRECT_LINKS.join(" or ")}`);
 }
 
 function refuseBuyTarget(items: Step[], path: string, buy: string): void {

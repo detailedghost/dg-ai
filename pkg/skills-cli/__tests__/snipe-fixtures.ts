@@ -139,6 +139,8 @@ export type FakeExt = {
 	lagNext(replies: number): void;
 	lagOpen(replies: number): void;
 	leave(target: string): void;
+	leaveAfter(ms: number, from: string, target: string): void;
+	askedOn(): string[];
 	stop(): void;
 	denySite(): void;
 	phi(): void;
@@ -236,6 +238,8 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let lagOpens = 0;
 	let stale: { url: string; title: string; left: number } | undefined;
 	const grants = new Set<string>();
+	const asked: string[] = [];
+	let later: { ms: number; from: string; target: string; at?: number } | undefined;
 
 	const parse = (html: string): Document => new window.DOMParser().parseFromString(html, "text/html") as unknown as Document;
 
@@ -370,7 +374,18 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	}
 
 	function answer(request: PwExtRequest): Reply {
+		if (later && new URL(url, SHOP_ORIGIN).pathname === later.from) later.at ??= clock.elapsed() + later.ms;
+		if (later?.at !== undefined && clock.elapsed() >= later.at) {
+			const { target } = later;
+			later = undefined;
+			navigate(target);
+		}
+		if (request.verb !== "tabs" && request.verb !== "open" && url.startsWith("http") && new URL(url).origin !== SHOP_ORIGIN) asked.push(new URL(url).origin);
 		switch (request.verb) {
+			case "tabs": {
+				const shown = stale && stale.left > 0 ? stale : { url, title: doc.title };
+				return good(["### Tabs", "- 9: Notes — https://notes.example.test/", `- [selected] 1: ${shown.title ? `${shown.title} — ` : ""}${shown.url.startsWith("http") ? shown.url : "(browser page)"}`].join("\n"));
+			}
 			case "open": {
 				const before = stale && stale.left > 0 ? stale : { url, title: doc.title };
 				navigate(request.url as string);
@@ -492,6 +507,10 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		leave(target) {
 			navigate(target);
 		},
+		leaveAfter(ms, from, target) {
+			later = { ms, from, target };
+		},
+		askedOn: () => [...asked],
 		swallowNext(verb) {
 			swallowed.add(verb);
 		},

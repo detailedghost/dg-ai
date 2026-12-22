@@ -2,7 +2,7 @@ import { DEFAULT_EXT_DEPS, type ExtDeps, runExt } from "../pw/ext";
 
 export type { ExtDeps };
 
-export const DRIVER_VERBS = ["open", "reload", "current", "selection", "count", "click", "fill", "check", "unmask", "fetch"] as const;
+export const DRIVER_VERBS = ["open", "reload", "current", "selection", "count", "click", "fill", "check", "unmask", "fetch", "tabs"] as const;
 export type DriverVerb = (typeof DRIVER_VERBS)[number];
 
 export const DEADLINE_MS: Record<DriverVerb, number> = {
@@ -16,6 +16,7 @@ export const DEADLINE_MS: Record<DriverVerb, number> = {
 	open: 75_000,
 	unmask: 75_000,
 	fetch: 5000,
+	tabs: 5000,
 };
 
 export type ReplyClass =

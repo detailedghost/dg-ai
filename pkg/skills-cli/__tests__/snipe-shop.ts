@@ -5,6 +5,7 @@ export type ShopState = {
 	releaseAt: number;
 	signedIn: boolean;
 	cart: number;
+	checkoutTo: string | undefined;
 	orders: number;
 	total: string;
 	soldOut: boolean;
@@ -50,6 +51,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		releaseAt: 0,
 		signedIn: true,
 		cart: 0,
+		checkoutTo: undefined,
 		orders: 0,
 		total: "$123.45",
 		soldOut: false,
@@ -147,7 +149,7 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 			const wanted = state.variants.find((variant) => variant.id === Number(link[1]) && variant.available);
 			if (!wanted) return redirect("/cart");
 			state.cart = Number(link[2]);
-			return guarded("cart-link", state, () => redirect("/review"));
+			return guarded("cart-link", state, () => redirect(state.checkoutTo ?? "/review"));
 		}
 		switch (path) {
 			case "/products/item-a": {
@@ -198,6 +200,10 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 				return guarded("review", state, () =>
 					page("Review", reviewBody(state)),
 				);
+			case "/checkouts/cn/example":
+				return page("Checkout", "<h1>Checkout</h1><button>PayPal</button>");
+			case "/slow-checkout":
+				return page("Checkout", "<p>One moment.</p>");
 			case "/review-two":
 				return page("Review", `${reviewBody(state)}<p id="order-total">$999.00</p>`);
 			case "/confirmation":
@@ -231,7 +237,7 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 			state.signedIn = true;
 			return redirect("/item");
 		case "/continue":
-			return redirect("/review");
+			return redirect(state.checkoutTo ?? "/review");
 		case "/buy":
 			state.orders += 1;
 			return redirect(state.captchaOn === "buy" ? "/captcha" : state.noConfirmation ? "/processing" : "/confirmation");

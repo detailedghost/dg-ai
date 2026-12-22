@@ -3,8 +3,9 @@ import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
-import { checkoutLink, fetchStatus, fitsVariant, parseProduct, productHandle } from "./direct";
-import { type Recipe, type Step, recipeHash } from "./recipe";
+import { checkoutLink, fetchStatus, fitsVariant, isCheckoutPage, parseProduct, productHandle } from "./direct";
+import { isPaymentOrigin, selectedAddress } from "./payment";
+import { type Direct, type Recipe, type Step, recipeHash } from "./recipe";
 import { type OrderRecord, type Proof, orderKey } from "./store";
 import { amountToMinor, formatAmount, parseTotal } from "./total";
 
@@ -18,6 +19,7 @@ export const MAX_RELOADS = 25;
 export const WATCH_WINDOW_MS = 120_000;
 
 const POLL_MS = 100;
+const CHECKOUT_LEAVE_MS = 3_000;
 const VALUES_ASK_MS = 75_000;
 const PAGE_CHANGE_MS = 5_000;
 const REVIEW_TRIES = 3;
@@ -83,6 +85,9 @@ class Stop extends Error {
 	}
 }
 
+/** Ends the run at a payment page, where only the human acts. */
+class AtPayment extends Error {}
+
 const STOP_REASON: Record<Exclude<ReplyClass, "ok">, string> = {
 	"stopped-by-human": "stopped-by-human",
 	"phi-site": "phi-site",
@@ -126,6 +131,8 @@ function alertText(shop: string, outcome: Outcome, total: string | null, step: s
 	if (outcome.status === "bought") return `snipe ${shop}: bought, total ${total}`;
 	if (outcome.status === "unknown")
 		return `snipe ${shop}: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.`;
+	if (outcome.reason === "payment-page")
+		return `snipe ${shop}: at-review (payment-page) The checkout is open in your browser. Check the item, the quantity and the total, then pay by hand. Do not run again.`;
 	const checked = outcome.reason === "checkout-not-ready" || outcome.reason === "quantity-not-one";
 	return [
 		`snipe ${shop}: ${outcome.status} (${outcome.reason})`,
@@ -219,12 +226,62 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
 		return new Stop(reason);
 	};
+	const lastClick = recipe.pages.flatMap((page) => page.steps).findLast((step) => step.verb === "click");
+	let pastCheckout = false;
+	/** The address of the tab from the tab list, the one read that raises no site question. */
+	const tabAddress = async (): Promise<string | undefined> => {
+		const reply = await deps.driver.send("tabs", []);
+		if (ENDS_RUN.has(reply.class)) throw stopFor(reply);
+		return reply.class === "ok" ? selectedAddress(reply.text) : undefined;
+	};
+	const stopAtPayment = (address: string | undefined): void => {
+		if (address === undefined) return;
+		const origin = originOf(address);
+		if (isPaymentOrigin(origin)) throw new AtPayment();
+		if (!recipe.origins.includes(origin)) throw new Stop("off-site");
+	};
+	/** After the last checkout click, looks at the address before each read, so that no read reaches a payment page. */
+	const paymentCheck = async (): Promise<void> => {
+		if (pastCheckout) stopAtPayment(await tabAddress());
+	};
+	/** Waits for the tab to leave an address and reads only the tab list. */
+	const leaves = async (from: string | undefined, ms: number): Promise<boolean> => {
+		if (from === undefined) return false;
+		const deadline = deps.now().getTime() + ms;
+		for (;;) {
+			const address = await tabAddress();
+			stopAtPayment(address);
+			if (address !== undefined && address !== from) return true;
+			if (deps.now().getTime() >= deadline) return false;
+			await deps.sleep(POLL_MS);
+		}
+	};
+	/** Sends the action that opens the checkout, once. A lost reply counts as done when the tab goes to another address. */
+	const sendCheckout = async (verb: DriverVerb, args: string[], from: string | undefined): Promise<DriverReply> => {
+		const reply = await deps.driver.send(verb, args);
+		if (reply.class === "ok") {
+			pastCheckout = true;
+			await leaves(from, CHECKOUT_LEAVE_MS);
+			return reply;
+		}
+		if (reply.class === "reply-lost" && (await leaves(from, TARGET_WAIT_MS))) {
+			pastCheckout = true;
+			return { class: "ok", text: "" };
+		}
+		if (reply.class === "timeout" || reply.class === "browser-error") {
+			const address = await tabAddress();
+			if (address !== undefined && isPaymentOrigin(originOf(address))) throw new AtPayment();
+		}
+		return reply;
+	};
 	/** Sends a verb and repeats it for up to 5 s while the page changes: a request that ran nothing, or a read that lost its answer. */
 	const send = async (verb: DriverVerb, args: string[]): Promise<DriverReply> => {
 		const deadline = deps.now().getTime() + PAGE_CHANGE_MS;
 		for (;;) {
+			await paymentCheck();
 			const reply = await deps.driver.send(verb, args);
 			if (reply.class === "ok") return reply;
+			if (!ENDS_RUN.has(reply.class) || reply.class === "site-not-allowed") await paymentCheck();
 			const again = reply.class === "page-changed" || (reply.class === "reply-lost" && READS.has(verb));
 			if (!again || deps.now().getTime() >= deadline) throw stopFor(reply);
 			pageChanges += 1;
@@ -401,10 +458,14 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (isCredential(step)) await ensureGrant();
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		let before: string | undefined;
+		const last = step === lastClick && phase !== "signIn";
 		for (;;) {
+			const from = last ? await tabAddress() : undefined;
 			before = hasTarget(step) ? await readyToAct(phase, step) : lastUrl;
 			if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
-			const reply = await deps.driver.send(verb, args, undefined, extra);
+			if (last && slot) slot.result = "done";
+			const reply = last ? await sendCheckout(verb, args, from) : await deps.driver.send(verb, args, undefined, extra);
+			if (last && slot && reply.class !== "ok") slot.result = "not-reached";
 			if (reply.class === "ok") break;
 			if (until !== undefined && WAITS.has(reply.class)) return false;
 			if (slot) slot.result = "failed";
@@ -486,24 +547,27 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await deps.sleep(Math.max(0, Math.min(next, until) - deps.now().getTime()));
 			await preAct();
 		}
+		const from = await tabAddress();
 		const before = await readyToAct("item", { name: directStep.name, verb: "open", url });
 		if (!fitsVariant(before, variant)) return directOff("the page changed to another variant");
 		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 		deps.log("snipe: opening the checkout link");
-		const reply = await deps.driver.send("open", [checkoutLink(originOf(before), variant)]);
+		checkout = "opened";
+		directStep.result = "done";
+		const reply = await sendCheckout("open", [checkoutLink(recipe.direct as Direct, originOf(before), variant)], from);
 		if (reply.class !== "ok") {
+			checkout = "closed";
 			directStep.result = "failed";
 			if (LINK_UNCERTAIN.has(reply.class)) checkout = "uncertain";
 			throw stopFor(reply);
 		}
-		checkout = "opened";
-		directStep.result = "done";
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		for (;;) {
 			const here = await current();
 			if (addressOf(here.url) !== addressOf(before)) {
 				if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 				if (await challenged(here)) throw new Stop("challenge");
+				if (isCheckoutPage(here.url) && (recipe.direct === "shopify-cart-link-any-payment" || deps.now().getTime() >= deadline)) throw new AtPayment();
 				if ((await count(recipe.review.total.target)).matches >= 1) return true;
 			}
 			if (deps.now().getTime() >= deadline) return stuck();
@@ -682,6 +746,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 
 	const placeOrder = async (minor: number, seen: number, reviewed: string): Promise<Outcome> => {
 		if (!deps.saveOrder || itemKey === undefined) throw new Stop("state-error");
+		await paymentCheck();
 		const entry: OrderRecord = { key: itemKey, run, state: "buy-sent", at: deps.now().toISOString() };
 		const keys = [...new Set([itemKey, ...(options.find === undefined && options.orderKey !== undefined ? [options.orderKey] : [])])];
 		try {
@@ -703,6 +768,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			const shown = await count(recipe.review.total.target);
 			last = shown.matches === 1 ? parseTotal(shown.label ?? "", recipe.review.total) : undefined;
 			samePage = (await current()).url === reviewed;
+			await paymentCheck();
 		} catch (error) {
 			await settle("not-sent");
 			throw error;
@@ -715,6 +781,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await settle("not-sent");
 			return { status: "at-review", reason: "page-changed" };
 		}
+		pastCheckout = false;
 		deps.log("snipe: sending the buy click");
 		const reply = await sendBuyClick(deps.driver, recipe.review.buy);
 		if (reply.class !== "ok" && reply.class !== "reply-lost") {
@@ -847,21 +914,25 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	try {
 		outcome = await (options.mode === "dry-run" ? dryRun() : live());
 	} catch (error) {
-		if (!(error instanceof Stop)) {
+		if (error instanceof AtPayment) {
+			where = { page: "payment", step: null };
+			outcome = { status: "at-review", reason: "payment-page" };
+		} else if (!(error instanceof Stop)) {
 			if (granted.size > 0) await endUnmask().catch(() => undefined);
 			if (options.mode !== "dry-run") await deps.alert?.(alertText(recipe.shop, { status: "stopped", reason: "browser-error" }, total, where.step, checkout));
 			throw error;
-		}
-		let reason = error.reason;
-		if (granted.size > 0 && !SESSION_ENDED.has(reason)) {
-			try {
-				await endUnmask();
-			} catch (cleanup) {
-				if (!(cleanup instanceof Stop)) throw cleanup;
-				reason = cleanup.reason;
+		} else {
+			let reason = error.reason;
+			if (granted.size > 0 && !SESSION_ENDED.has(reason)) {
+				try {
+					await endUnmask();
+				} catch (cleanup) {
+					if (!(cleanup instanceof Stop)) throw cleanup;
+					reason = cleanup.reason;
+				}
 			}
+			outcome = options.mode === "dry-run" ? { status: "dry-run-failed", reason } : { status: "stopped", reason };
 		}
-		outcome = options.mode === "dry-run" ? { status: "dry-run-failed", reason } : { status: "stopped", reason };
 	}
 	deps.log(options.mode === "dry-run" ? `snipe: dry run ${outcome.reason === null ? "passed" : `failed (${outcome.reason})`}` : `snipe: ${outcome.status} (${outcome.reason})`);
 

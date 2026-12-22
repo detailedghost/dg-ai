@@ -490,7 +490,7 @@ describe("the order record and the single click", () => {
 
 		expect(result).toMatchObject({ status, reason });
 		expect(buyClicks()).toHaveLength(0);
-		expect(orders()[0]).toMatchObject({ state: "not-sent" });
+		expect(orders().map((order) => order.state)).toEqual(reason === "off-site" ? [] : ["not-sent"]);
 	});
 
 	test("a second run through an address that redirects to the bought item stops with already-ordered", async () => {

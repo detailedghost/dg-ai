@@ -125,7 +125,7 @@ A `stopIf` element showed, such as a security code prompt. Read `step`. Finish b
 
 The page left the `origins` of the recipe. Check the page. Add the origin only when it is the shop.
 
-With `direct` in the recipe and the step `checkout link`, this is the normal end when the checkout is on another origin. The checkout is open in the browser. Finish by hand and do not run again.
+A Shop Pay or PayPal page after the checkout click ends as `payment-page`, not as `off-site`. On those origins before the last checkout click, or on a similar address, the run ends here.
 
 ### `origin-changed`
 
@@ -222,6 +222,10 @@ The total is above `--max-total`. The agent never raises the limit. The human de
 ### `stop-at-review`
 
 The test drive reached the review page. The recipe is proven for its current hash.
+
+### `payment-page`
+
+The checkout is open on `https://shop.app`, on `https://www.paypal.com` or, with the plain checkout link, on the shop. This is a good end with exit 0, also with `--max-total`. dg read no total there, saved no order record and did not prove the recipe. Check the item, the quantity and the total, then pay by hand. Do not run again, because the item can be in the cart.
 
 ### `missing-target`
 
