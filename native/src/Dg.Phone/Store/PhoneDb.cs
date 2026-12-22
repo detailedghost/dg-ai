@@ -69,6 +69,15 @@ public sealed partial class PhoneDb : IDisposable
         }
     }
 
+    public void CheckpointTruncate()
+    {
+        try
+        {
+            Run("PRAGMA wal_checkpoint(TRUNCATE)");
+        }
+        catch (SqliteException) { }
+    }
+
     public void Dispose() => _connection.Dispose();
 
     [MethodImpl(MethodImplOptions.Synchronized)]

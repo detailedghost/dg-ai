@@ -1,5 +1,6 @@
 using Dg.Phone.Crypto;
 using Dg.Phone.Store;
+using Dg.Phone.Tests.Receive;
 
 namespace Dg.Phone.Tests.Store;
 
@@ -329,5 +330,25 @@ public sealed class PhoneStoreTests : IDisposable
         while (reader.Read())
             rows.Add(_db.GetMessage(reader.GetString(0))!);
         return rows;
+    }
+
+    [Fact]
+    public void MarkKeyInStore_FileKey_LeavesTheNsecInNeitherTheDatabaseNorTheWal()
+    {
+        var secret = Person.New().Secret;
+        var nsec = Nip19.EncodeNsec(secret);
+        _db.PutKey(new KeyWrite("moved", nsec, 0));
+
+        Assert.True(PhoneStore.MarkKeyInStore(_db, "moved", secret));
+
+        foreach (var path in new[] { _harness.DbPath, _harness.DbPath + "-wal" })
+        {
+            if (!File.Exists(path))
+                continue;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            Assert.Equal(-1, copy.GetBuffer().AsSpan(0, (int)copy.Length).IndexOf(System.Text.Encoding.ASCII.GetBytes(nsec)));
+        }
     }
 }
