@@ -99,8 +99,44 @@ describe("the wait for the new page", () => {
 		const all = fake.requests();
 		const index = all.findIndex((entry) => entry.verb === "reload");
 		expect(all[index]?.at).toBe(AT);
-		expect(all[index - 1]?.verb).toBe("snapshot");
-		expect(all[index - 1]?.at).toBeLessThan(AT - 4_000);
+		const mark = all.slice(0, index).findLast((entry) => entry.verb === "snapshot");
+		expect(mark?.at).toBeLessThan(AT - 4_000);
+	});
+
+	const when = (at: number, action: () => void) => {
+		const connect = fake.deps.connect;
+		let done = false;
+		fake.deps.connect = async (...args) => {
+			if (!done && clock.elapsed() >= at) {
+				done = true;
+				action();
+			}
+			return connect(...args);
+		};
+	};
+
+	test("a snapshot with no answer before the time does not move the reload, and the run goes on", async () => {
+		when(AT - 5_000, () => fake.swallowNext("snapshot"));
+		const { result } = await run(timed);
+		expect(reloads()).toEqual([0]);
+		expect(result.status).toBe("at-review");
+		expect(log).toContain("snipe: the page cannot be marked, so the run cannot tell when its next load is done");
+	});
+
+	test("a page that draws its controls new before the time is marked again", async () => {
+		fake.slowLoads(1_000);
+		when(AT - 1_100, () => fake.redraw());
+		const { result } = await run(timed);
+		expect(fake.oldPageClicks()).toEqual([]);
+		expect(reloads()).toEqual([0]);
+		expect(result.status).toBe("at-review");
+	});
+
+	test.each([1_000, 2_000, 3_000, 5_000])("a run that starts %d ms before the time still clicks only on the new page", async (ms) => {
+		fake.slowLoads(700);
+		const { result } = await run({ at: new Date(START + ms).toISOString().replace(".000Z", "Z") });
+		expect(fake.oldPageClicks()).toEqual([]);
+		expect(result.status).toBe("at-review");
 	});
 
 	test("a page that never comes ends the wait after 15 s, with one log line for each reload and no reload in the wait", async () => {

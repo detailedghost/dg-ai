@@ -153,7 +153,7 @@ describe("timing of the first watch request", () => {
 		await run();
 
 		expect(fake.requests().filter((entry) => entry.at > TEN_MINUTES - 119_000 && entry.at < TEN_MINUTES - 5_000)).toEqual([]);
-		expect(fake.requests().filter((entry) => entry.at >= TEN_MINUTES - 5_000 && entry.at < TEN_MINUTES).map((entry) => entry.verb)).toEqual(["current", "count", "snapshot"]);
+		expect(fake.requests().filter((entry) => entry.at >= TEN_MINUTES - 5_000 && entry.at < TEN_MINUTES).map((entry) => entry.verb)).toEqual(["current", "count", "snapshot", "count"]);
 	});
 
 	test("the result has at, firedAt and endedAt, and firedAt is at or after at", async () => {

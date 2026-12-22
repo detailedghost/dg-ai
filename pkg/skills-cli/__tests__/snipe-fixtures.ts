@@ -143,6 +143,7 @@ export type FakeExt = {
 	askedOn(): string[];
 	slowLoads(ms: number): void;
 	oldPageClicks(): string[];
+	redraw(): void;
 	stop(): void;
 	denySite(): void;
 	phi(): void;
@@ -551,6 +552,9 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			loadMs = ms;
 		},
 		oldPageClicks: () => [...oldClicks],
+		redraw() {
+			for (const el of Array.from(doc.querySelectorAll("a[href],button,input"))) el.replaceWith(el.cloneNode(true));
+		},
 		swallowNext(verb) {
 			swallowed.add(verb);
 		},

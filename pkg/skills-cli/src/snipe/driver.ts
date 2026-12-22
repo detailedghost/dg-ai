@@ -134,10 +134,10 @@ export function createDriver(deps: DriverDeps): Driver {
 
 const REF = /^\s*- .*\[ref=(e\d+)\]/;
 
-/** The first and the last ref of the top page in a `snapshot` reply. */
+/** The first, the middle and the last ref of the top page in a `snapshot` reply. */
 export function markerRefs(text: string): string[] {
 	const refs = text.split("\n").flatMap((line) => REF.exec(line)?.[1] ?? []);
-	return [...new Set([refs[0], refs.at(-1)])].filter((ref) => ref !== undefined);
+	return [...new Set([refs[0], refs[refs.length >> 1], refs.at(-1)])].filter((ref) => ref !== undefined);
 }
 
 /** True when a `count` of a ref says that its document has no such ref. */
