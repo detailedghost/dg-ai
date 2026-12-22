@@ -20,6 +20,8 @@ on:
       - pkg/common/__tests__/**
       - pkg/common/data/**
       - pkg/dg-agent/src/phone/**
+      - pkg/dg-agent/src/commands.ts
+      - pkg/dg-agent/src/main.ts
       - pkg/dg-daemon/**
       - pkg/skills-cli/src/completion/**
       - pkg/skills-cli/src/utils/browser-guard.ts

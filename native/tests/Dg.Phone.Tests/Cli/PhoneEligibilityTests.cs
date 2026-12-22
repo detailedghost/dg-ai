@@ -73,6 +73,23 @@ public sealed class PhoneEligibilityTests
     }
 
     [Fact]
+    public void Check_UnreadablePhoneFriendRoot_ReturnsNull()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "needs a POSIX user that honors modes");
+        using var rig = new PhoneHomeRig();
+        Directory.CreateDirectory(rig.Paths.PhoneFriendRoot);
+        File.SetUnixFileMode(rig.Paths.PhoneFriendRoot, UnixFileMode.None);
+        try
+        {
+            Assert.Null(PhoneEligibility.Check(rig.Env));
+        }
+        finally
+        {
+            File.SetUnixFileMode(rig.Paths.PhoneFriendRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public void Check_SqliteLibraryDoesNotLoad_ReturnsNull()
     {
         using var rig = new PhoneHomeRig();

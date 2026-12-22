@@ -74,7 +74,7 @@ public static class PhoneEligibility
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return true;
         }
     }
 
@@ -88,9 +88,13 @@ public static class PhoneEligibility
                     return true;
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (DirectoryNotFoundException)
         {
             return false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return true;
         }
         return false;
     }
