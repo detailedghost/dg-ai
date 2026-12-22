@@ -510,6 +510,38 @@ describe("the order record and the single click", () => {
 		expect(await refused(() => runSnipe("run", ["fake-shop"], flags({ item: `${FAKE_ORIGIN}/old-item` }), deps()))).toContain("An order record exists for this item");
 	});
 
+	test("a page that changes after the checks and shows the same total gets no buy click", async () => {
+		await prove();
+		let reads = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "count" || frame.request.target !== "#order-total") return;
+				reads += 1;
+				if (reads === 3) fake.failNext("count", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed" });
+		expect(buyClicks()).toHaveLength(0);
+		expect(orders()[0]).toMatchObject({ state: "not-sent" });
+	});
+
+	test("a page click with a lost answer that left the page goes on and is not sent again", async () => {
+		await prove();
+		let lost = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (lost || frame.request.verb !== "click" || frame.request.target !== "#checkout") return;
+				lost = true;
+				fake.leave(`${FAKE_ORIGIN}/checkout`);
+				fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+			},
+		}));
+
+		expect(result.status).toBe("bought");
+		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#checkout")).toHaveLength(1);
+	});
+
 	test("a Stop click during the check of a page click sends no later request", async () => {
 		await prove();
 		const { result } = await run({}, hooked({

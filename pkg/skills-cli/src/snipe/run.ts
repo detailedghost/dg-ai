@@ -18,6 +18,7 @@ export const WATCH_WINDOW_MS = 120_000;
 
 const POLL_MS = 100;
 const PAGE_CHANGE_MS = 5_000;
+const REVIEW_TRIES = 3;
 const TARGET_WAIT_MS = 15_000;
 const UNMASK_MINUTES = 5;
 const MAX_ALERT_CHARS = 300;
@@ -184,6 +185,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const buying = options.mode === "buy" && options.maxTotal !== undefined;
 	let itemKey = options.orderKey;
 
+	let pageChanges = 0;
 	const stopFor = (reply: DriverReply): Stop => {
 		const reason = STOP_REASON[reply.class as Exclude<ReplyClass, "ok">];
 		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
@@ -197,6 +199,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (reply.class === "ok") return reply;
 			const again = reply.class === "page-changed" || (reply.class === "reply-lost" && READS.has(verb));
 			if (!again || deps.now().getTime() >= deadline) throw stopFor(reply);
+			pageChanges += 1;
 			await deps.sleep(POLL_MS);
 		}
 	};
@@ -330,6 +333,17 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if ((await count(css ? `:is(${target}):is(${buy}, :is(${buy}) *, :has(${buy}))` : buy)).matches > 0) throw new Stop("buy-target");
 	};
 
+	/** True when the tab shows another address within 5 s, which proves that a click with a lost answer did its work. */
+	const leftPage = async (before: string | undefined): Promise<boolean> => {
+		if (before === undefined) return false;
+		const deadline = deps.now().getTime() + PAGE_CHANGE_MS;
+		for (;;) {
+			if (addressOf((await current()).url) !== addressOf(before)) return true;
+			if (deps.now().getTime() >= deadline) return false;
+			await deps.sleep(POLL_MS);
+		}
+	};
+
 	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, once = false): Promise<boolean> => {
 		where = { page, step: step.name };
 		const [verb, args, extra] = sendArgs(step);
@@ -339,7 +353,12 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		for (;;) {
 			if (step.verb === "click") await refuseBuyControl(step.target);
 			const reply = await deps.driver.send(verb, args, undefined, extra);
-			if (reply.class === "ok" || (reply.class === "reply-lost" && step.verb === "click")) break;
+			if (reply.class === "ok") break;
+			if (reply.class === "reply-lost" && step.verb === "click") {
+				if (slot) slot.result = "failed";
+				if (!(await leftPage(before))) throw stopFor(reply);
+				break;
+			}
 			if (once && WAITS.has(reply.class)) return false;
 			if (slot) slot.result = "failed";
 			if (!WAITS.has(reply.class)) throw stopFor(reply);
@@ -453,7 +472,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
-	const review = async (): Promise<Outcome> => {
+	const review = async (tries = 0): Promise<Outcome> => {
+		const seen = pageChanges;
 		deps.log("snipe: reading the review page");
 		where = { page: "review", step: null };
 		await targetWait(recipe.review.total.target);
@@ -486,6 +506,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const shown = await count(recipe.review.total.target);
 		const minor = shown.matches === 1 && shown.label !== undefined ? parseTotal(shown.label, recipe.review.total) : undefined;
 		const buy = await count(recipe.review.buy);
+		if (pageChanges !== seen) return tries < REVIEW_TRIES ? review(tries + 1) : { status: "at-review", reason: "page-changed" };
 		if (minor === undefined) return { status: "at-review", reason: "total-unreadable" };
 		total = formatAmount(minor);
 		if (buy.matches === 1 && !buying) {
@@ -498,7 +519,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (!buying) return { status: "at-review", reason: options.mode === "stop-at-review" ? "stop-at-review" : "no-max-total" };
 		if (minor > (amountToMinor(options.maxTotal as string) as number)) return { status: "at-review", reason: "over-max-total" };
 		if (buy.matches !== 1) return stuck();
-		return placeOrder(minor);
+		return placeOrder(minor, seen);
 	};
 
 	const awaitConfirmation = async (): Promise<Outcome> => {
@@ -519,7 +540,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
-	const placeOrder = async (minor: number): Promise<Outcome> => {
+	const placeOrder = async (minor: number, seen: number): Promise<Outcome> => {
 		if (!deps.saveOrder || itemKey === undefined) throw new Stop("state-error");
 		const entry: OrderRecord = { key: itemKey, run, state: "buy-sent", at: deps.now().toISOString() };
 		const keys = [...new Set([itemKey, ...(options.find === undefined && options.orderKey !== undefined ? [options.orderKey] : [])])];
@@ -547,6 +568,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (last !== minor) {
 			await settle("not-sent");
 			return { status: "at-review", reason: "total-changed" };
+		}
+		if (pageChanges !== seen) {
+			await settle("not-sent");
+			return { status: "at-review", reason: "page-changed" };
 		}
 		deps.log("snipe: sending the buy click");
 		const reply = await sendBuyClick(deps.driver, recipe.review.buy);

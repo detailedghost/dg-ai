@@ -141,6 +141,10 @@ A click step points at the buy control through another selector. The run did not
 
 The total changed just before the buy click, so dg did not click. The page is open. Check the total, then buy by hand or run again.
 
+### `page-changed`
+
+The review page changed while dg checked it, so dg did not click. The page is open. Check the item, the quantity and the total, then buy by hand or run again.
+
 ### `not-released`
 
 The first target did not show within 120 s after the time. Check the time and the first target.

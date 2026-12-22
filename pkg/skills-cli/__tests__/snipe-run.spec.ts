@@ -345,8 +345,21 @@ describe("a page that changes while the browser answers", () => {
 		fake.failNext("click", LOST[0] as string);
 		const { result: printed } = await run();
 
-		expect(printed).toMatchObject({ status: "stopped", reason: "stuck" });
+		expect(printed).toMatchObject({ status: "stopped", reason: "browser-error", step: "Add to cart" });
 		expect(requestsOf("click").filter((entry) => entry.target === "#add-to-cart")).toHaveLength(1);
+	});
+
+	test("a review page that changes during the checks is checked again from the start", async () => {
+		const base = await run();
+		const total = fake.requests().filter((entry) => entry.verb === "count" && (entry.request as { target?: string }).target === "#order-total").length;
+		expect(base.result.status).toBe("at-review");
+		const counts = fake.requests().filter((entry) => entry.verb === "count").length;
+		arm();
+		fake.failNext("count", LOST[0] as string, counts - 1);
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		expect(fake.requests().filter((entry) => entry.verb === "count" && (entry.request as { target?: string }).target === "#order-total").length).toBeGreaterThan(total);
 	});
 
 	test("a page that never settles stops after 5 s and the log names the answer of the browser", async () => {
