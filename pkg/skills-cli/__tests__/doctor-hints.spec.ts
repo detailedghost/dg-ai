@@ -166,7 +166,7 @@ describe("credential-store check without a usable session", () => {
 });
 
 const KEYCHAIN_REASON =
-	"key resolution refused: the keychain service is unreachable or locked, so recorded key_id abc cannot be read (recorded source: keychain); dg will not mint a replacement key";
+	"key resolution refused: the keychain is locked or not running, so recorded key_id abc cannot be read (recorded source: keychain); dg will not mint a replacement key";
 
 describe("doctor when the daemon exited because the keychain is unreachable", () => {
 	function record(ctx: ReturnType<typeof context>) {
@@ -181,7 +181,7 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 		const result = await daemonCheck.run(ctx);
 
 		expect(result.status).toBe("fail");
-		expect(result.detail).toContain("the keychain service is unreachable or locked");
+		expect(result.detail).toContain("the keychain is locked or not running");
 		expect(result.detail).toContain("dg will not mint a replacement key");
 		expect(result.detail).not.toBe("dg daemon is not running");
 		expect(result.fix).toContain("ksecretd");
@@ -196,7 +196,7 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 		const result = await daemon!.run(ctx);
 
 		expect(result.status).toBe("fail");
-		expect(result.detail).toContain("keychain service is unreachable or locked");
+		expect(result.detail).toContain("keychain is locked or not running");
 		expect(result.fix).toContain("ksecretd");
 		expect(result.detail.startsWith("--ext only:")).toBe(false);
 	});
@@ -215,6 +215,22 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 		expect(result.status).toBe("fail");
 		expect(result.detail).toContain("cannot be reached");
 		expect(result.fix).toContain("org.freedesktop.secrets");
+	});
+
+	test("the old keychain mismatch text is reported as locked or not running", async () => {
+		const ctx = context();
+		mkdirSync(ctx.paths.daemonDir, { recursive: true });
+		writeFileSync(
+			join(ctx.paths.daemonDir, "start-failure"),
+			"1\nkey resolution refused: no resolvable candidate matches recorded key_id abc (recorded source: keychain)\n",
+		);
+
+		const result = await daemonCheck.run(ctx);
+
+		expect(result.status).toBe("fail");
+		expect(result.detail).toContain("the keychain is locked or not running");
+		expect(result.detail).not.toBe("dg daemon is not running");
+		expect(result.fix).toContain("unlock the wallet");
 	});
 
 	test("a daemon that is simply down still says to start it", async () => {

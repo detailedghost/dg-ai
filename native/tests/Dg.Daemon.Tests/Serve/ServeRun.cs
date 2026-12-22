@@ -37,6 +37,9 @@ internal sealed class ServeRun : IAsyncDisposable
 
     public void UseStore(StoreSeams store) => _options = _options with { Store = store };
 
+    public void UseKeychainRetryDelays(params TimeSpan[] delays) =>
+        _options = _options with { KeychainRetryDelays = delays };
+
     public ServeRun(
         string? port = null,
         Func<bool>? isWsl = null,

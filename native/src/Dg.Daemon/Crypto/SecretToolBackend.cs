@@ -23,7 +23,13 @@ public sealed class SecretToolBackend : IKeychainBackend
     {
         try
         {
-            var result = KeychainTool.Run(Program, ["lookup", "service", KeychainIdentity.Service, "account", _account], _env);
+            SecretServiceUnlock.TryUnlock(_env);
+            var result = KeychainTool.Run(
+                Program,
+                ["lookup", "service", KeychainIdentity.Service, "account", _account],
+                _env,
+                TimeSpan.FromSeconds(8)
+            );
             if (!result.Drained)
                 return KeychainLookup.Unreachable;
             var key = Encoding.UTF8.GetString(result.Stdout.Span).Trim();

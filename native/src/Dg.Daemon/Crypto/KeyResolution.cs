@@ -38,7 +38,7 @@ public sealed class KeyResolutionRefusedException(string recordedSource, string 
 /// </summary>
 public sealed class KeychainUnreachableException : Exception
 {
-    public const string Lead = "the keychain service is unreachable or locked";
+    public const string Lead = "the keychain is locked or not running";
 
     public KeychainUnreachableException(string recordedSource, string recordedKeyId, IReadOnlyList<KeyCandidate> candidates)
         : base(Text(recordedSource, recordedKeyId))

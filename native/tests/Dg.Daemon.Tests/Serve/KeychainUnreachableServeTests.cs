@@ -26,6 +26,7 @@ public sealed class KeychainUnreachableServeTests
         SqliteConnection.ClearAllPools();
         var blocked = new FakeKeychain(null, new FakeKeychainOptions { LookupUnreachable = true });
         run.UseStore(new StoreSeams(run.Env) { Keychain = blocked });
+        run.UseKeychainRetryDelays();
 
         run.Start();
         var exit = await run.Exit.WaitAsync(Limit, TestContext.Current.CancellationToken);
@@ -60,6 +61,7 @@ public sealed class KeychainUnreachableServeTests
         SqliteConnection.ClearAllPools();
         var blocked = new FakeKeychain(null, new FakeKeychainOptions { LookupUnreachable = true });
         run.UseStore(new StoreSeams(run.Env) { IdentityBackendFor = _ => blocked });
+        run.UseKeychainRetryDelays();
 
         run.Start();
         var exit = await run.Exit.WaitAsync(Limit, TestContext.Current.CancellationToken);
@@ -71,6 +73,30 @@ public sealed class KeychainUnreachableServeTests
         Assert.Null(run.PidFileNow());
         var recordedFailure = DaemonStartFailure.Read(paths);
         Assert.Equal(DaemonExitCodes.KeychainUnreachable, recordedFailure?.ExitCode);
+    }
+
+    [Fact]
+    public async Task Serve_KeychainThatUnlocksOnTheRetry_StartsAndNeverStoresAReplacement()
+    {
+        var keychain = new FakeKeychain(null);
+        await using var run = new ServeRun(start: false, tweak: env => env["DG_KEY_SOURCE"] = "keychain");
+        var paths = DgPaths.Resolve(DgPathSeams.Current(run.Env)).GetOrThrow();
+        var opened = Assert.IsType<StoreOpened>(StoreBootstrap.Open(paths, new StoreSeams(run.Env) { Keychain = keychain }));
+        opened.Interpreter.Dispose();
+        SqliteConnection.ClearAllPools();
+        var secret = Assert.Single(keychain.Stored);
+        var flaky = new FakeKeychain(secret, new FakeKeychainOptions { Reads = [KeychainLookup.Unreachable] });
+        run.UseStore(new StoreSeams(run.Env) { Keychain = flaky });
+        run.UseKeychainRetryDelays(TimeSpan.FromMilliseconds(1));
+
+        run.Start();
+        var handle = await run.WaitForPidFileAsync();
+
+        Assert.True(handle.Port > 0);
+        Assert.Empty(flaky.Stored);
+        Assert.Equal(0, flaky.Count("store"));
+        Assert.Null(DaemonStartFailure.Read(paths));
+        Assert.Equal(0, await run.SignalAndWaitAsync());
     }
 
     [Fact]

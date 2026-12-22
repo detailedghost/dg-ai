@@ -20,4 +20,7 @@ public sealed record ServeOptions(IReadOnlyDictionary<string, string?> Env, Outp
     public TimeProvider? Time { get; init; }
 
     public StoreSeams? Store { get; init; }
+
+    /// <summary>Waits between keychain retries. Null uses the daemon default. An empty list does not retry.</summary>
+    public IReadOnlyList<TimeSpan>? KeychainRetryDelays { get; init; }
 }

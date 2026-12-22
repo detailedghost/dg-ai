@@ -171,7 +171,7 @@ describe("ensureDaemonRunning", () => {
 	it("names the daemon start-failure instead of a bare timeout", async () => {
 		mkdirSync(paths.daemonDir, { recursive: true });
 		const reason =
-			"key resolution refused: the keychain service is unreachable or locked, so recorded key_id abc cannot be read (recorded source: keychain); dg will not mint a replacement key";
+			"key resolution refused: the keychain is locked or not running, so recorded key_id abc cannot be read (recorded source: keychain); dg will not mint a replacement key";
 		const recorder = recordingSpawn(() => {
 			writeFileSync(join(paths.daemonDir, "start-failure"), `69\n${reason}\n`);
 		});
@@ -185,7 +185,7 @@ describe("ensureDaemonRunning", () => {
 		expect(failure).toBeInstanceOf(DgCliError);
 		expect((failure as DgCliError).message).toContain(TIMEOUT_TEXT);
 		expect((failure as DgCliError).message).toContain(
-			"the keychain service is unreachable or locked",
+			"the keychain is locked or not running",
 		);
 		expect((failure as DgCliError).message).not.toContain(
 			"no resolvable candidate matches",

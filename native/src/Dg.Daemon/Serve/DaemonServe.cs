@@ -139,13 +139,13 @@ public static class DaemonServe
         {
             OwnerToken.Ensure(paths);
             var daemonId = DaemonId.Ensure(paths);
-            var (opened, exit) = OpenStore(paths, options, logger);
+            var (opened, exit) = await OpenStoreWithRetryAsync(paths, options, logger, ct).ConfigureAwait(false);
             if (opened is null)
                 return (exit, exit != ExitCodes.NotNative);
             store = opened.Interpreter;
             try
             {
-                credentials = CredentialsBootstrap.Open(paths, opened.Meta, options.Store ?? new StoreSeams(options.Env)).Interpreter;
+                credentials = await OpenCredentialsWithRetryAsync(paths, opened.Meta, options, ct).ConfigureAwait(false);
             }
             catch (DekUnavailableException ex)
             {
@@ -176,6 +176,55 @@ public static class DaemonServe
             if (host is not null)
                 await host.DisposeAsync().ConfigureAwait(false);
             await logger.FlushAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static readonly TimeSpan[] DefaultKeychainRetryDelays =
+    [
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4),
+    ];
+
+    private static async Task<(StoreOpened? Opened, int Exit)> OpenStoreWithRetryAsync(
+        DgPaths paths,
+        ServeOptions options,
+        DaemonLogger logger,
+        CancellationToken ct
+    )
+    {
+        var delays = options.KeychainRetryDelays ?? DefaultKeychainRetryDelays;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return OpenStore(paths, options, logger);
+            }
+            catch (KeychainUnreachableException) when (attempt < delays.Count)
+            {
+                await Task.Delay(delays[attempt], options.Time ?? TimeProvider.System, ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task<CredentialsInterpreter> OpenCredentialsWithRetryAsync(
+        DgPaths paths,
+        CryptoMeta meta,
+        ServeOptions options,
+        CancellationToken ct
+    )
+    {
+        var delays = options.KeychainRetryDelays ?? DefaultKeychainRetryDelays;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return CredentialsBootstrap.Open(paths, meta, options.Store ?? new StoreSeams(options.Env)).Interpreter;
+            }
+            catch (DekUnavailableException ex) when (ex.KeychainUnreachable && attempt < delays.Count)
+            {
+                await Task.Delay(delays[attempt], options.Time ?? TimeProvider.System, ct).ConfigureAwait(false);
+            }
         }
     }
 

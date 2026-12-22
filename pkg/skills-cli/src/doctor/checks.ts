@@ -73,7 +73,7 @@ export const PLUGIN_INSTALL = "claude plugin install dg@detailedghost";
 export const PLUGIN_UPDATE = `${CLI_PATH} update`;
 const DAEMON_START = "dg agent start";
 const KEYCHAIN_FIX =
-	"start ksecretd or another org.freedesktop.secrets provider, then run dg daemon autostart install";
+	"unlock the wallet or start ksecretd (or another org.freedesktop.secrets provider), then run dg daemon autostart install";
 const LOAD_EXTENSION = "open the browser with the DeeGee extension loaded; it links to the daemon on its own";
 
 export interface ToolSpec {
@@ -323,11 +323,27 @@ function credentialListFailure(error: unknown): { error: string; fix?: string } 
 	return { error: message };
 }
 
+function keychainSymptom(message: string): boolean {
+	if (message.includes("keychain is locked or not running")) return true;
+	if (message.includes("keychain service is unreachable or locked")) return true;
+	if (message.includes("OS keychain holds the age identity but cannot be reached"))
+		return true;
+	return (
+		message.includes("no resolvable candidate matches recorded key_id") &&
+		message.includes("recorded source: keychain")
+	);
+}
+
 function stoppedDaemon(ctx: DoctorContext): { detail: string; fix: string } | undefined {
 	const recorded = readDaemonStartFailure(ctx.paths);
-	if (recorded?.exitCode !== EXIT_KEYCHAIN_UNREACHABLE) return undefined;
+	if (!recorded) return undefined;
+	if (recorded.exitCode !== EXIT_KEYCHAIN_UNREACHABLE && !keychainSymptom(recorded.message))
+		return undefined;
+	const reason = keychainSymptom(recorded.message)
+		? recorded.message
+		: "the keychain is locked or not running";
 	return {
-		detail: `dg daemon is not running: ${recorded.message}`,
+		detail: `dg daemon is not running: the keychain is locked or not running (${reason})`,
 		fix: KEYCHAIN_FIX,
 	};
 }
@@ -481,7 +497,7 @@ export function extOnly(check: DoctorCheck): DoctorCheck {
 		async run(ctx) {
 			const result = await check.run(ctx);
 			if (result.status !== "fail" && result.status !== "warn") return result;
-			if (result.fix?.includes("org.freedesktop.secrets")) return result;
+			if (result.detail.includes("keychain is locked or not running")) return result;
 			return { status: "info", detail: `--ext only: ${result.detail}` };
 		},
 	};

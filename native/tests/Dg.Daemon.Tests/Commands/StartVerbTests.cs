@@ -153,14 +153,14 @@ public sealed class StartVerbTests
         var begin = rig.Time.GetUtcNow();
         rig.OnLaunch = _ =>
         {
-            DaemonStartFailure.Write(rig.Paths, DaemonExitCodes.KeychainUnreachable, "the keychain service is unreachable or locked");
+            DaemonStartFailure.Write(rig.Paths, DaemonExitCodes.KeychainUnreachable, "the keychain is locked or not running");
             return 31337;
         };
 
         var exit = await rig.RunAsync("start");
 
         Assert.Equal(DaemonExitCodes.KeychainUnreachable, exit);
-        Assert.Contains("the keychain service is unreachable or locked", rig.Stderr, StringComparison.Ordinal);
+        Assert.Contains("the keychain is locked or not running", rig.Stderr, StringComparison.Ordinal);
         Assert.Contains(Timeout, rig.Stderr, StringComparison.Ordinal);
         Assert.DoesNotContain("no resolvable candidate matches", rig.Stderr, StringComparison.Ordinal);
         Assert.Equal("", rig.Stdout);
@@ -176,14 +176,14 @@ public sealed class StartVerbTests
         rig.Runner.Reply = argv =>
         {
             if (argv is [_, "--user", "restart", _])
-                DaemonStartFailure.Write(rig.Paths, DaemonExitCodes.KeychainUnreachable, "the keychain service is unreachable or locked");
+                DaemonStartFailure.Write(rig.Paths, DaemonExitCodes.KeychainUnreachable, "the keychain is locked or not running");
             return new RunResult(0, "", "");
         };
 
         var exit = await rig.RunAsync("start");
 
         Assert.Equal(DaemonExitCodes.KeychainUnreachable, exit);
-        Assert.Contains($"{Timeout} (the keychain service is unreachable or locked)", rig.Stderr, StringComparison.Ordinal);
+        Assert.Contains($"{Timeout} (the keychain is locked or not running)", rig.Stderr, StringComparison.Ordinal);
         Assert.Empty(rig.Launched);
     }
 
