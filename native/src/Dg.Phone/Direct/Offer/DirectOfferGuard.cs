@@ -44,6 +44,8 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
         if (parsed.Body is not { } body)
             return DirectVerdict.BadBody;
         var sidKey = $"{DirectBodyCodec.OpName(body.Op)}:{body.Sid}";
+        if (body.Exp <= now)
+            return DirectVerdict.Expired;
         lock (_lock)
         {
             var replays = ReplaysOf(rumor.From);
@@ -51,8 +53,6 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
                 return DirectVerdict.ReplayedRumor;
             if (replays.Sids.Has(sidKey, now))
                 return DirectVerdict.ReplayedSid;
-            if (body.Exp <= now)
-                return DirectVerdict.Expired;
             replays.Rumors.Add(rumor.Id, now);
             replays.Sids.Add(sidKey, now);
         }

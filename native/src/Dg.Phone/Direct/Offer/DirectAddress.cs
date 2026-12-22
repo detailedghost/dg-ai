@@ -19,7 +19,7 @@ internal static class DirectAddress
             return false;
         if (bracketed)
             host = host[1..^1];
-        if (host.IndexOf('%') >= 0 || !IPAddress.TryParse(host, out var address))
+        if (host.IndexOf('%') >= 0 || !HasStrictDottedPart(host) || !IPAddress.TryParse(host, out var address))
             return false;
         if (bracketed != (address.AddressFamily == AddressFamily.InterNetworkV6))
             return false;
@@ -58,6 +58,28 @@ internal static class DirectAddress
     private static ReadOnlySpan<byte> NatSixtyFour => [0x00, 0x64, 0xff, 0x9b];
 
     private static ReadOnlySpan<byte> NatSixtyFourLocal => [0x00, 0x64, 0xff, 0x9b, 0x00, 0x01];
+
+    private static bool HasStrictDottedPart(ReadOnlySpan<char> host)
+    {
+        if (host.IndexOf('.') < 0)
+            return host.IndexOf(':') >= 0;
+        var dotted = host[(host.LastIndexOf(':') + 1)..];
+        var parts = 0;
+        foreach (var range in dotted.Split('.'))
+        {
+            var part = dotted[range];
+            if (++parts > 4 || part.Length is 0 or > 3 || (part.Length > 1 && part[0] == '0'))
+                return false;
+            foreach (var c in part)
+            {
+                if (c is < '0' or > '9')
+                    return false;
+            }
+            if (int.Parse(part) > 255)
+                return false;
+        }
+        return parts == 4;
+    }
 
     private static bool TryPort(ReadOnlySpan<char> text, out int port)
     {

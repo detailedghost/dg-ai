@@ -46,7 +46,10 @@ public sealed partial class InboxPipeline : IInboxPipeline
         lock (_state)
         {
             var result = Classifier.Classify(wrap, keys, CachedGate(), now);
-            if (result is not (ClassifiedAdmitted or ClassifiedProbe or ClassifiedControl or ClassifiedDirectOffer))
+            if (
+                result is not (ClassifiedAdmitted or ClassifiedProbe or ClassifiedControl or ClassifiedDirectOffer)
+                || result is ClassifiedDirectOffer { Offer.FromContact: false }
+            )
                 result = Classifier.Classify(wrap, keys, RereadGate(), now);
             switch (result)
             {

@@ -123,6 +123,30 @@ public sealed class DirectOfferPipelineTests : IDisposable
     }
 
     [Fact]
+    public void AdmitLive_ContactAddedWithoutAnEpochBump_IsStillAdmitted()
+    {
+        using var rig = new ReceiveRig(me: _bob);
+        var pipeline = new InboxPipeline(
+            new InboxOptions
+            {
+                Db = rig.Db,
+                Time = rig.Time,
+                Presence = rig.Presence,
+                Log = _logs.Add,
+                DirectOffers = new Recorder(_seen),
+            }
+        );
+        var contact = DirectFixtures.Top("contact");
+        PhoneStore.AddContact(
+            rig.Db,
+            new ContactRecord(NpubCodec.FromHex(contact), "alice", [rig.Relay], "default", rig.Now, "accept", null, null, null)
+        );
+
+        Assert.Equal(LiveVerdict.Known, Live(pipeline, "offer"));
+        Assert.Single(_seen);
+    }
+
+    [Fact]
     public void AdmitLive_SixMinutesOld_IsDropped()
     {
         var verdict = Live(Pipeline(), "offer", DirectFixtures.RumorAt("offer") + 360);

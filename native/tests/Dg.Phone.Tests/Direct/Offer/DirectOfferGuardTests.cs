@@ -220,6 +220,18 @@ public sealed class DirectOfferGuardTests
         );
 
     [Fact]
+    public void Admit_ExpiredOfferFromAFullTable_DoesNotEvictAnotherContact()
+    {
+        var guard = new DirectOfferGuard(new Recorder());
+        for (var i = 0; i < DirectOfferGuard.ContactLimit; i++)
+            guard.Admit(Rumor(Body(), id: $"r{i}", from: $"c{i}"), Now);
+
+        guard.Admit(Rumor(Body(exp: Now - 1), id: "late", from: "new"), Now);
+
+        Assert.Equal(DirectVerdict.ReplayedRumor, guard.Admit(Rumor(Body(sid: "ffffffffffffffff"), id: "r0", from: "c0"), Now));
+    }
+
+    [Fact]
     public void Admit_ExpiredOffer_DoesNotBlockTheRefreshedOfferOfTheSameSid()
     {
         var guard = new DirectOfferGuard(new Recorder());
