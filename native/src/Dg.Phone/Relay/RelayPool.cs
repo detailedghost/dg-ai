@@ -2,10 +2,13 @@ using Dg.Phone.Nostr;
 
 namespace Dg.Phone.Relay;
 
-public sealed class RelayPool(TimeProvider time) : IRelayPool, IAsyncDisposable
+public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
+    : IRelayPool,
+        IAsyncDisposable
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, RelayConnection> _connections = new(StringComparer.Ordinal);
+    private readonly Func<double> _random = random ?? Random.Shared.NextDouble;
     private bool _disposed;
 
     internal int Connections
@@ -142,7 +145,7 @@ public sealed class RelayPool(TimeProvider time) : IRelayPool, IAsyncDisposable
                 return null;
             if (_connections.TryGetValue(key, out var existing) && !existing.IsDead)
                 return existing;
-            var created = new RelayConnection(key, time, Ended);
+            var created = new RelayConnection(key, time, Ended, _random);
             _connections[key] = created;
             return created;
         }

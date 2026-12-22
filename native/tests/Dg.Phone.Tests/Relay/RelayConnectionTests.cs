@@ -14,7 +14,7 @@ public sealed class RelayConnectionTests : IAsyncLifetime
 
     public ValueTask InitializeAsync()
     {
-        _connection = new RelayConnection(_relay.Url, _time, static _ => { });
+        _connection = new RelayConnection(_relay.Url, _time, static _ => { }, static () => 0.5);
         return ValueTask.CompletedTask;
     }
 
@@ -52,6 +52,27 @@ public sealed class RelayConnectionTests : IAsyncLifetime
                 "only the live generation to hold a source"
             );
         }
+    }
+
+    [Fact]
+    public async Task Reconnect_MoreSubscriptionsThanTheQueueCapacity_ReplaysEachOne()
+    {
+        const int total = RelayTimings.OutboundCapacity + 20;
+        for (var i = 1; i <= total; i++)
+        {
+            Subscribe();
+            if (i % 100 != 0 && i != total)
+                continue;
+            var sent = i;
+            await _relay.WaitUntilAsync(() => _relay.Reqs.Count >= sent, $"{sent} first REQs");
+        }
+
+        _relay.DropAll();
+        await _time.WaitForTimerAsync(Backoff10);
+        _time.Advance(Backoff10);
+
+        await _relay.WaitUntilAsync(() => _relay.Reqs.Count >= 2 * total, "every replayed REQ");
+        Assert.Equal(2, _relay.Accepted);
     }
 
     [Fact]

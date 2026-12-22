@@ -33,9 +33,7 @@ internal sealed partial class RelayConnection
                         _reconnecting = false;
                         return;
                     }
-                    delay = RelayTimings.Backoff[
-                        Math.Min(_attempts, RelayTimings.Backoff.Length - 1)
-                    ];
+                    delay = RelayTimings.BackoffDelay(_attempts, _random());
                     _attempts++;
                     wake = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
                     _reconnectWake = wake;
@@ -150,6 +148,7 @@ internal sealed partial class RelayConnection
     {
         var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         string id;
+        ClientWebSocket? overflowed;
         lock (_gate)
         {
             if (generation != _generation || !_open)
@@ -162,7 +161,14 @@ internal sealed partial class RelayConnection
                 () => answered.TrySetResult(),
                 _ => answered.TrySetResult()
             );
-            _outbound!.Writer.TryWrite(RelayFrame.Req(id, RelayFrame.PingFilter));
+            overflowed = Enqueue(RelayFrame.Req(id, RelayFrame.PingFilter));
+            if (overflowed is not null)
+                _subs.Remove(id);
+        }
+        if (overflowed is not null)
+        {
+            overflowed.Abort();
+            return false;
         }
         try
         {
@@ -170,8 +176,9 @@ internal sealed partial class RelayConnection
             lock (_gate)
             {
                 if (_subs.Remove(id) && _open)
-                    _outbound?.Writer.TryWrite(RelayFrame.Close(id));
+                    overflowed = Enqueue(RelayFrame.Close(id));
             }
+            overflowed?.Abort();
             return true;
         }
         catch (TimeoutException)

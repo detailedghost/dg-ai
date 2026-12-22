@@ -18,7 +18,7 @@ public sealed class RelayLoopRelayTests : IAsyncLifetime
 
     public ValueTask InitializeAsync()
     {
-        _pool = new RelayPool(_time);
+        _pool = new RelayPool(_time, static () => 0.5);
         _rig = new LoopRig(_pool, _time, [_relay.Url]);
         return ValueTask.CompletedTask;
     }
@@ -70,7 +70,21 @@ public sealed class RelayLoopRelayTests : IAsyncLifetime
         _time.Advance(Backoff10);
         await _relay.WaitUntilAsync(() => LiveReqs().Count == 2, "the second live REQ");
 
-        Assert.Equal(first.CreatedAt, LiveReqs()[1].Filter.Since);
+        var now = _time.GetUtcNow().ToUnixTimeSeconds();
+        var expectedSince = Math.Max(
+            LiveReqs()[0].Filter.Since ?? 0,
+            Math.Max(
+                0,
+                Math.Max(
+                    Math.Min(now, first.CreatedAt)
+                        - PhoneDb.LookbackSeconds
+                        - RelaySince.MarginSeconds,
+                    now - PhoneDb.MessageTtlSeconds
+                )
+            )
+        );
+        Assert.Equal(expectedSince, LiveReqs()[1].Filter.Since);
+        Assert.True(LiveReqs()[1].Filter.Since < first.CreatedAt);
         Assert.Equal([1059, 21059], LiveReqs()[1].Filter.Kinds);
         var second = TestKeys.Wrap(_rig.Me, "second", Start + 1);
         _relay.Push(second);

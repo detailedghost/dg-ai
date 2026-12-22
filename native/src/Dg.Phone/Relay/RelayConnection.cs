@@ -2,13 +2,15 @@ using System.Buffers;
 using System.Net.WebSockets;
 using System.Threading.Channels;
 using Dg.Phone.Nostr;
+using Dg.Phone.Store;
 
 namespace Dg.Phone.Relay;
 
 internal sealed partial class RelayConnection(
     string key,
     TimeProvider time,
-    Action<RelayConnection> onEnded
+    Action<RelayConnection> onEnded,
+    Func<double>? random = null
 )
 {
     public const string PingLabel = "<forced-ping>";
@@ -19,6 +21,7 @@ internal sealed partial class RelayConnection(
 
     private readonly Lock _gate = new();
     private readonly Uri _uri = new(key);
+    private readonly Func<double> _random = random ?? Random.Shared.NextDouble;
     private readonly CancellationTokenSource _life = new();
     private readonly Dictionary<string, RelaySub> _subs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TaskCompletionSource<PublishAck>> _acks = new(
@@ -87,6 +90,7 @@ internal sealed partial class RelayConnection(
         RelaySub sub;
         var dial = false;
         var refused = false;
+        ClientWebSocket? overflowed = null;
         lock (_gate)
         {
             if (_dead)
@@ -101,13 +105,14 @@ internal sealed partial class RelayConnection(
                 _subs[sub.Id] = sub;
                 BeginOperation();
                 if (_open)
-                    _outbound!.Writer.TryWrite(RelayFrame.Req(sub.Id, filter));
+                    overflowed = Enqueue(RelayFrame.Req(sub.Id, filter));
                 else
                     dial = true;
             }
         }
         if (refused)
             sub.NotifyClosed(Closed);
+        overflowed?.Abort();
         if (dial)
             Track(Task.Run(DialForSubscriptionAsync, CancellationToken.None));
         return sub;
@@ -115,14 +120,16 @@ internal sealed partial class RelayConnection(
 
     public void CloseSub(RelaySub sub)
     {
+        ClientWebSocket? overflowed = null;
         lock (_gate)
         {
             if (!_subs.Remove(sub.Id))
                 return;
             EndOperation();
             if (_open)
-                _outbound?.Writer.TryWrite(RelayFrame.Close(sub.Id));
+                overflowed = Enqueue(RelayFrame.Close(sub.Id));
         }
+        overflowed?.Abort();
         sub.NotifyClosed("closed by caller");
     }
 
@@ -135,6 +142,7 @@ internal sealed partial class RelayConnection(
         var ack = new TaskCompletionSource<PublishAck>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
+        ClientWebSocket? overflowed = null;
         lock (_gate)
         {
             if (_dead || !_open)
@@ -142,12 +150,17 @@ internal sealed partial class RelayConnection(
             if (!_acks.TryAdd(value.Id!, ack))
                 return new PublishAck(false, "duplicate event");
             BeginOperation();
-            if (!_outbound!.Writer.TryWrite(RelayFrame.Publish(value)))
+            overflowed = Enqueue(RelayFrame.Publish(value));
+            if (overflowed is not null)
             {
                 _acks.Remove(value.Id!);
                 EndOperation();
-                return new PublishAck(false, Closed);
             }
+        }
+        if (overflowed is not null)
+        {
+            overflowed.Abort();
+            return new PublishAck(false, Closed);
         }
         try
         {
@@ -284,7 +297,7 @@ internal sealed partial class RelayConnection(
     private async Task<string?> DialAsync(TimeSpan timeout)
     {
         var socket = new ClientWebSocket();
-        socket.Options.KeepAliveInterval = Timeout.InfiniteTimeSpan;
+        socket.Options.KeepAliveInterval = RelayTimings.KeepAlive;
         string? failure;
         try
         {
@@ -331,8 +344,12 @@ internal sealed partial class RelayConnection(
             var generationToken = life.Token;
             Interlocked.Increment(ref _generationSources);
             _generationLife = life;
-            var outbound = Channel.CreateUnbounded<byte[]>(
-                new UnboundedChannelOptions { SingleReader = true }
+            var outbound = Channel.CreateBounded<byte[]>(
+                new BoundedChannelOptions(_subs.Count + RelayTimings.OutboundCapacity)
+                {
+                    SingleReader = true,
+                    FullMode = BoundedChannelFullMode.Wait,
+                }
             );
             _outbound = outbound;
             var now = time.GetUtcNow().ToUnixTimeSeconds();
@@ -343,7 +360,13 @@ internal sealed partial class RelayConnection(
                     reconnection && sub.LastEmitted is { } last
                         ? sub.Filter with
                         {
-                            Since = Math.Min(now, last),
+                            Since = RelaySince.ForReconnect(
+                                last,
+                                now,
+                                sub.Filter.Since,
+                                PhoneDb.LookbackSeconds,
+                                PhoneDb.MessageTtlSeconds
+                            ),
                         }
                         : sub.Filter;
                 outbound.Writer.TryWrite(RelayFrame.Req(sub.Id, filter));
@@ -411,4 +434,8 @@ internal sealed partial class RelayConnection(
         }
         return false;
     }
+
+    /// <summary>Queues a frame under the gate. Returns the socket to abort when its queue is full.</summary>
+    private ClientWebSocket? Enqueue(byte[] frame) =>
+        _outbound is { } outbound && !outbound.Writer.TryWrite(frame) ? _socket : null;
 }

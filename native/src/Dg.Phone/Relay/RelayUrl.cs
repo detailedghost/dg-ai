@@ -18,6 +18,8 @@ public static class RelayUrl
         };
         if (scheme is null)
             return null;
+        if (scheme == "ws" && !IsLoopback(uri))
+            return null;
         var builder = new StringBuilder(text.Length).Append(scheme).Append("://");
         builder.Append(uri.Host.ToLowerInvariant());
         if (uri.Port != (scheme == "ws" ? 80 : 443))
@@ -65,5 +67,13 @@ public static class RelayUrl
     {
         var equals = part.IndexOf('=', StringComparison.Ordinal);
         return equals < 0 ? part : part.AsSpan(0, equals);
+    }
+
+    private static bool IsLoopback(Uri uri)
+    {
+        var host = uri.DnsSafeHost;
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("127.0.0.1", StringComparison.Ordinal)
+            || host.Equals("::1", StringComparison.OrdinalIgnoreCase);
     }
 }

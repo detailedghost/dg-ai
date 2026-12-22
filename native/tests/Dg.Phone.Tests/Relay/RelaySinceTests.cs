@@ -73,4 +73,68 @@ public sealed class RelaySinceTests
             filter.Since
         );
     }
+
+    [Fact]
+    public void ForReconnect_RecentWrap_KeepsTheNip17LookbackBehindThatWrap()
+    {
+        const long start = 1_800_000_000;
+        const long now = start + 1_000;
+        const long last = now - 20;
+        var original = RelaySince.Compute(
+            start,
+            start,
+            PhoneDb.LookbackSeconds,
+            PhoneDb.MessageTtlSeconds
+        );
+
+        var since = RelaySince.ForReconnect(
+            last,
+            now,
+            original,
+            PhoneDb.LookbackSeconds,
+            PhoneDb.MessageTtlSeconds
+        );
+
+        Assert.Equal(last - PhoneDb.LookbackSeconds - RelaySince.MarginSeconds, since);
+        Assert.True(since < last);
+        Assert.True(since > original);
+    }
+
+    [Fact]
+    public void ForReconnect_BackdatedLastWrap_DoesNotLookFurtherBackThanTheOriginalSince()
+    {
+        const long now = 1_800_000_000;
+        var original = RelaySince.Compute(
+            now,
+            now,
+            PhoneDb.LookbackSeconds,
+            PhoneDb.MessageTtlSeconds
+        );
+        var last = original + 10;
+
+        var since = RelaySince.ForReconnect(
+            last,
+            now,
+            original,
+            PhoneDb.LookbackSeconds,
+            PhoneDb.MessageTtlSeconds
+        );
+
+        Assert.Equal(original, since);
+    }
+
+    [Fact]
+    public void ForReconnect_OldLastWrap_NeverLooksFurtherBackThanTheMessageTtl()
+    {
+        const long now = 1_800_000_000;
+        var since = RelaySince.ForReconnect(
+            0,
+            now,
+            originalSince: null,
+            PhoneDb.LookbackSeconds,
+            PhoneDb.MessageTtlSeconds
+        );
+
+        Assert.Equal(now - PhoneDb.MessageTtlSeconds, since);
+    }
 }
