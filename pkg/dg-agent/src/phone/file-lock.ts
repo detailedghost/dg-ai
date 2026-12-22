@@ -82,28 +82,34 @@ function holderAlive(content: string, readStart: StartTimeReader): boolean | und
 	}
 }
 
-function lockStale(path: string, readStart: StartTimeReader): boolean {
+/** The content of a lock whose holder is gone, or undefined while the lock is live or unreadable. */
+function staleContent(path: string, readStart: StartTimeReader): string | undefined {
 	try {
-		const alive = holderAlive(readFileSync(path, "utf8"), readStart);
-		if (alive !== undefined) return !alive;
-		return Date.now() - statSync(path).mtimeMs >= LOCK_STALE_MS;
+		const content = readFileSync(path, "utf8");
+		const alive = holderAlive(content, readStart);
+		return (alive === undefined ? pastStaleTime(path) : !alive) ? content : undefined;
 	} catch {
-		return false;
+		return undefined;
 	}
 }
 
-function breakStaleLock(path: string, readStart: StartTimeReader): void {
+function pastStaleTime(path: string): boolean {
+	return Date.now() - statSync(path).mtimeMs >= LOCK_STALE_MS;
+}
+
+/** Removes the lock only while it still holds `stale`; a lock that replaced it goes straight back. */
+function breakStaleLock(path: string, stale: string): void {
 	const aside = `${path}.${process.pid}.${(lockBreaks += 1)}`;
 	try {
+		if (readFileSync(path, "utf8") !== stale) return;
 		renameSync(path, aside);
 	} catch {
 		return;
 	}
-	if (!lockStale(aside, readStart)) {
-		try {
-			writeFileSync(path, readFileSync(aside), { flag: "wx", mode: 0o600 });
-		} catch {}
-	}
+	try {
+		const content = readFileSync(aside, "utf8");
+		if (content !== stale) writeFileSync(path, content, { flag: "wx", mode: 0o600 });
+	} catch {}
 	rmSync(aside, { force: true });
 }
 
@@ -116,7 +122,8 @@ export function tryFileLock(root: string, name: string, readStart: StartTimeRead
 		writeFileSync(path, token, { flag: "wx", mode: 0o600 });
 	} catch (err) {
 		if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-		if (lockStale(path, readStart)) breakStaleLock(path, readStart);
+		const stale = staleContent(path, readStart);
+		if (stale !== undefined) breakStaleLock(path, stale);
 		return undefined;
 	}
 	return () => {

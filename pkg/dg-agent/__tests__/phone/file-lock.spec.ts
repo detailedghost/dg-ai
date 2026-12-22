@@ -115,6 +115,20 @@ describe("file lock takeover", () => {
 		}
 	});
 
+	it("keeps a live lock that replaced the stale one during the start time read", () => {
+		const live = holder({ start: "live start", id: "live" });
+		const path = plantLock(holder(), 0);
+		let reads = 0;
+		const reader = () => {
+			reads += 1;
+			if (reads === 2) writeFileSync(path, live);
+			return "live start";
+		};
+		expect(tryFileLock(root, NAME, reader)).toBeUndefined();
+		expect(readFileSync(path, "utf8")).toBe(live);
+		expect(reads).toBe(2);
+	});
+
 	it("does not trust an earlier check for a lock with new content", () => {
 		let start = START;
 		const reader = () => start;
