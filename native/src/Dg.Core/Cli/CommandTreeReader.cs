@@ -35,6 +35,6 @@ internal sealed record CommandNodeJson(
     bool Action = false
 );
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(CommandNodeJson))]
 internal sealed partial class CommandTreeJsonContext : JsonSerializerContext;
