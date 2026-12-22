@@ -84,11 +84,21 @@ internal static class PhoneSchema
             DefaultTimeout = BusyTimeoutMs / 1000,
         }.ToString();
 
-    private static long ProbeVersion(string dbPath)
+    internal static string ImmutableUri(string fullPath, bool windows)
+    {
+        var path = windows ? fullPath.Replace('\\', '/') : fullPath;
+        var escaped = path.Replace("%", "%25", StringComparison.Ordinal)
+            .Replace("?", "%3f", StringComparison.Ordinal)
+            .Replace("#", "%23", StringComparison.Ordinal);
+        var prefix = !windows ? "file:" : escaped.StartsWith("//", StringComparison.Ordinal) ? "file://" : "file:///";
+        return $"{prefix}{escaped}?immutable=1";
+    }
+
+    internal static long ProbeVersion(string dbPath)
     {
         var real = new FileInfo(dbPath).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? dbPath;
         var sidecars = File.Exists(real + "-wal") || File.Exists(real + "-shm");
-        var source = sidecars ? real : new Uri(Path.GetFullPath(real)).AbsoluteUri + "?immutable=1";
+        var source = sidecars ? real : ImmutableUri(Path.GetFullPath(real), OperatingSystem.IsWindows());
         using var probe = new SqliteConnection(
             new SqliteConnectionStringBuilder
             {

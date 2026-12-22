@@ -56,4 +56,29 @@ public sealed class PhoneSchemaProbeTests : IDisposable
 
         Assert.Equal(before, File.ReadAllBytes(_rig.DbPath));
     }
+
+    [Theory]
+    [InlineData("a%41b")]
+    [InlineData("a#b?c")]
+    [InlineData("a b%25")]
+    public void ProbeVersion_HomePathWithUriCharacters_ReadsTheRealFile(string folder)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "folder names with ? are not valid on Windows");
+        var dir = Path.Combine(_rig.Dir, folder);
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "phone.db");
+        ((Migrated)PhoneSchema.Migrate(path, dir)).Connection.Dispose();
+
+        Assert.Equal(PhoneSchema.Latest, PhoneSchema.ProbeVersion(path));
+    }
+
+    [Theory]
+    [InlineData("/home/u/a%41/phone.db", false, "file:/home/u/a%2541/phone.db?immutable=1")]
+    [InlineData("/home/u/a#b?c/phone.db", false, "file:/home/u/a%23b%3fc/phone.db?immutable=1")]
+    [InlineData("C:\\Users\\u\\a%41\\phone.db", true, "file:///C:/Users/u/a%2541/phone.db?immutable=1")]
+    [InlineData("\\\\host\\share\\phone.db", true, "file:////host/share/phone.db?immutable=1")]
+    public void ImmutableUri_Path_EscapesPercentQuestionAndHash(string path, bool windows, string expected)
+    {
+        Assert.Equal(expected, PhoneSchema.ImmutableUri(path, windows));
+    }
 }
