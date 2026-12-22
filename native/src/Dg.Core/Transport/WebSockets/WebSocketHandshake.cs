@@ -39,6 +39,8 @@ public static class WebSocketHandshake
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentException.ThrowIfNullOrEmpty(host);
         ArgumentException.ThrowIfNullOrEmpty(path);
+        if (host.Any(c => c <= ' ' || c >= 0x7f) || path[0] != '/' || path.Any(c => c <= ' ' || c >= 0x7f))
+            throw new ArgumentException("host or path is not a valid request target");
         var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
         var request = $"GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(request), ct).ConfigureAwait(false);
@@ -60,6 +62,8 @@ public static class WebSocketHandshake
                 accept = value;
             else if (name.Equals("Upgrade", StringComparison.OrdinalIgnoreCase))
                 upgrade = value;
+            else if (name.Equals("Sec-WebSocket-Extensions", StringComparison.OrdinalIgnoreCase) || name.Equals("Sec-WebSocket-Protocol", StringComparison.OrdinalIgnoreCase))
+                throw new WebSocketException("websocket negotiation was not requested");
             else if (name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
                 connectionUpgrade |= value.Split(',', StringSplitOptions.TrimEntries).Contains("Upgrade", StringComparer.OrdinalIgnoreCase);
         }

@@ -159,6 +159,24 @@ public sealed class WebSocketHandshakeTests
     public async Task ConnectAsync_MissingOrWrongUpgradeHeaders_Throws(string headers) =>
         await Assert.ThrowsAsync<WebSocketException>(() => ConnectAgainstAsync(headers));
 
+    [Theory]
+    [InlineData("Sec-WebSocket-Extensions: permessage-deflate\r\n")]
+    [InlineData("Sec-WebSocket-Protocol: chat\r\n")]
+    public async Task ConnectAsync_UnsolicitedNegotiation_Throws(string extra) =>
+        await Assert.ThrowsAsync<WebSocketException>(() => ConnectAgainstAsync("Upgrade: websocket\r\nConnection: Upgrade\r\n" + extra));
+
+    [Theory]
+    [InlineData("peer.test\r\nX: y", "/link")]
+    [InlineData("peer test", "/link")]
+    [InlineData("peer.test", "/li nk")]
+    [InlineData("peer.test", "/link\r\nX: y")]
+    [InlineData("peer.test", "link")]
+    public async Task ConnectAsync_InvalidHostOrPath_Throws(string host, string path)
+    {
+        var (clientStream, _) = Pair();
+        await Assert.ThrowsAsync<ArgumentException>(() => WebSocketHandshake.ConnectAsync(clientStream, host, path, TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task ConnectAsync_OversizedHead_Throws()
     {
