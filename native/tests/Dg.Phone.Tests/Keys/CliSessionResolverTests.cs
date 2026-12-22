@@ -109,8 +109,10 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
     [Fact]
     public async Task ResolveAsync_DaemonPidBelongsToAnotherUser_SendsNoToken()
     {
-        Assert.SkipUnless(OperatingSystem.IsLinux() && Environment.UserName != "root", "needs Linux and a user that is not root");
-        Assert.Equal(SignalResult.NotPermitted, SystemProcessControl.Instance.Send(2, ProcessSignal.Probe));
+        Assert.SkipUnless(
+            OperatingSystem.IsLinux() && SystemProcessControl.Instance.Send(2, ProcessSignal.Probe) == SignalResult.NotPermitted,
+            "needs a process of another user at pid 2"
+        );
         WriteOwner();
         WriteSessionFile("s1", _work);
         WritePid(pid: 2);

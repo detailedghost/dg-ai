@@ -119,14 +119,17 @@ public static class PhoneStore
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(id);
         var nsec = Nip19.EncodeNsec(secret);
+        var cleared = false;
         var moved = db.Transaction(() =>
         {
-            if (db.GetKey(id) is { Nsec: { } held } && held != nsec)
+            var existing = db.GetKey(id);
+            if (existing is { Nsec: { } held } && held != nsec)
                 return false;
+            cleared = existing?.Nsec is not null;
             db.PutKey(new KeyWrite(id, null, 1));
             return true;
         });
-        if (moved)
+        if (moved && cleared)
             db.CheckpointTruncate();
         return moved;
     }
