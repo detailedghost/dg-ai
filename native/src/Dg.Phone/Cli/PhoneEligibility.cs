@@ -30,7 +30,13 @@ public static class PhoneEligibility
             return null;
         try
         {
-            return probe(PhoneDb.PathIn(paths)) is { Version: PhoneDb.SchemaVersion, NumberKeyInStore: true } ? new PhoneHome(paths, env) : null;
+            return probe(PhoneDb.PathIn(paths)) switch
+            {
+                null => new PhoneHome(paths, env),
+                { Version: < PhoneDb.SchemaVersion } => new PhoneHome(paths, env),
+                { Version: PhoneDb.SchemaVersion, NumberKeyInStore: true } => new PhoneHome(paths, env),
+                _ => null,
+            };
         }
         catch (Exception e)
             when (e is DllNotFoundException or TypeInitializationException or SqliteException or System.Text.Json.JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)

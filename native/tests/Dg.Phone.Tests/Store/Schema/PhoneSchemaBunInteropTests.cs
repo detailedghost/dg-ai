@@ -48,7 +48,7 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
 
     public void Dispose() => _rig.Dispose();
 
-    private static string? FindBun()
+    internal static string? FindBun()
     {
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
@@ -66,7 +66,7 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
         return File.Exists(home) ? home : null;
     }
 
-    private static string DbModule()
+    internal static string DbModule()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

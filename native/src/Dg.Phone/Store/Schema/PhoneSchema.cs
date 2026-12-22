@@ -7,7 +7,7 @@ internal static class PhoneSchema
     public const long Latest = 10;
 
     private const FileShare Share = FileShare.ReadWrite | FileShare.Delete;
-    private const int BusyTimeoutMs = 5000;
+    internal const int BusyTimeoutMs = 5000;
     private const int SqliteBusy = 5;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode PrivateDir = PrivateFile | UnixFileMode.UserExecute;

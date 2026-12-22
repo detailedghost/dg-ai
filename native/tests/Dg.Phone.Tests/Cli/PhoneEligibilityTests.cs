@@ -41,7 +41,7 @@ public sealed class PhoneEligibilityTests
     }
 
     public static TheoryData<string> Ineligible() =>
-        ["no database", "version 9", "file key", "no number key setting", "number key row missing", "legacy phone folder", "legacy phone-friend folder", "waiting phone-friend line"];
+        ["file key", "no number key setting", "number key row missing", "legacy phone folder", "legacy phone-friend folder", "waiting phone-friend line"];
 
     [Theory]
     [MemberData(nameof(Ineligible))]
@@ -49,8 +49,6 @@ public sealed class PhoneEligibilityTests
     {
         using var rig = name switch
         {
-            "no database" => new PhoneHomeRig(database: false),
-            "version 9" => new PhoneHomeRig(userVersion: 9),
             "file key" => new PhoneHomeRig(storeKey: false),
             _ => new PhoneHomeRig(),
         };
@@ -113,6 +111,31 @@ public sealed class PhoneEligibilityTests
         {
             File.SetUnixFileMode(line, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+    }
+
+    [Theory]
+    [InlineData(false, 0L)]
+    [InlineData(true, 0L)]
+    [InlineData(true, 7L)]
+    [InlineData(true, 9L)]
+    public void Check_NoDatabaseOrOneBelowVersionTen_ReturnsTheHomeAndWritesNothing(bool database, long userVersion)
+    {
+        using var rig = database ? new PhoneHomeRig(userVersion: userVersion) : new PhoneHomeRig(database: false);
+        var before = rig.Snapshot();
+
+        var home = PhoneEligibility.Check(rig.Env);
+
+        Assert.NotNull(home);
+        Assert.Equal(before, rig.Snapshot());
+        Assert.Equal(database, File.Exists(PhoneDb.PathIn(rig.Paths)));
+    }
+
+    [Fact]
+    public void Check_DatabaseNewerThanVersionTen_ReturnsNull()
+    {
+        using var rig = new PhoneHomeRig(userVersion: 11);
+
+        Assert.Null(PhoneEligibility.Check(rig.Env));
     }
 
     [Fact]

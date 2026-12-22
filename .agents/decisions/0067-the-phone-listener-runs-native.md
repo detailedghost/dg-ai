@@ -5,7 +5,8 @@ covers: ["native/src/Dg.Phone/**","native/tests/Dg.Phone.Tests/**","native/budge
 [ADR 0067](../../docs/adr/0067-the-phone-listener-runs-native.md)
 
 - `dg agent phone listen` is native by default. `DG_PHONE_NATIVE=0`, `[phone] native = false` or `DG_FRONT=0` route it to dg-core.
-- Print help and usage errors for `phone` words natively, as Bun prints them (spec 034 entry slice). Return `NotNative` for a `listen` argv outside `--on-message`, `--on-message-timeout`, `--dg-home`, and for a missing or non-v10 `phone.db`.
+- Print help and usage errors for `phone` words natively, as Bun prints them (spec 034 entry slice).
+- Return `NotNative` for any argv outside `--on-message`, `--on-message-timeout`, `--dg-home`, for a `phone.db` newer than version 10, and when a legacy phone folder waits for conversion. Open a missing or older `phone.db` through the native schema runner ([ADR 0075](../../docs/adr/0075-phone-completes-its-move-to-c.md)).
 - Return `NotNative` when the number key is missing, kept in a file or unreadable, or when another live listener exists. Roster exchange no longer falls back (ADR 0069).
 - Keep the hook stdin JSON, the 5 s, 30 s, 2 min, 5 min backoff and the 5-attempt stop identical to Bun.
 - Never raise `native/budgets/*.json` without a `Budget-Increase:` line. The `listener` RAM case must stay in `native-ram-budget.ts`.

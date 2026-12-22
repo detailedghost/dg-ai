@@ -321,7 +321,7 @@ To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` i
 
 `dg` also falls back to the Bun listener, with no message, when any of these holds:
 
-- `phone.db` is missing, is not schema version 10, or the `libe_sqlite3` library next to `dg` does not load. A missing `phone.db` includes the state where a legacy phone-friend directory still waits for conversion; [Migration](#migration-and-the-phone-friend-alias) converts it, then the native listener can run.
+- `phone.db` is newer than schema version 10, or the `libe_sqlite3` library next to `dg` does not load. A legacy phone-friend directory that still waits for conversion also falls back; [Migration](#migration-and-the-phone-friend-alias) converts it, then the native listener can run. The native listener makes a missing `phone.db` and upgrades one below version 10 itself.
 - The number key is missing, is kept in a file, or cannot be read through the daemon grant.
 - Another live listener already has a pid file.
 - The arguments are anything but `--on-message <exe> [args...]`, `--on-message-timeout <seconds>` and `--dg-home <dir>`, or the timeout is longer than 2147483 seconds.

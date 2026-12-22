@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Dg.Core.Paths;
+using Dg.Phone.Store.Schema;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -15,9 +16,6 @@ public sealed partial class PhoneDb : IDisposable
     public const string OutboxDir = "outbox";
     public const string VaultDir = "vault";
     public const string FilesDir = "files";
-
-    private const int BusyTimeoutMs = 5000;
-    private const int SqliteBusy = 5;
 
     private readonly SqliteConnection _connection;
     private readonly TimeProvider _time;
@@ -49,39 +47,25 @@ public sealed partial class PhoneDb : IDisposable
         ArgumentNullException.ThrowIfNull(dbPath);
         ArgumentNullException.ThrowIfNull(dir);
         ArgumentNullException.ThrowIfNull(time);
-        if (!File.Exists(dbPath))
-            return new NotNative($"{dbPath} does not exist");
-        var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = dbPath,
-                Mode = SqliteOpenMode.ReadWrite,
-                Pooling = false,
-                DefaultTimeout = BusyTimeoutMs / 1000,
-            }.ToString()
-        );
-        try
+        switch (PhoneSchema.Migrate(dbPath, dir))
         {
-            connection.Open();
-            var version = ScalarLong(connection, "PRAGMA user_version");
-            if (version != SchemaVersion)
-            {
-                connection.Dispose();
-                return new NotNative(
-                    $"phone.db is at user_version {version}, this build writes {SchemaVersion}"
-                );
-            }
-            ApplyPragmas(connection);
-            Restrict(dbPath, dir);
-            var db = new PhoneDb(connection, time, dir);
-            if (prune)
-                db.PruneMessages();
-            return new Opened(db);
-        }
-        catch
-        {
-            connection.Dispose();
-            throw;
+            case Migrated migrated:
+                try
+                {
+                    var db = new PhoneDb(migrated.Connection, time, dir);
+                    if (prune)
+                        db.PruneMessages();
+                    return new Opened(db);
+                }
+                catch
+                {
+                    migrated.Connection.Dispose();
+                    throw;
+                }
+            case NewerSchema newer:
+                return new NotNative(newer.Message);
+            default:
+                throw new InvalidOperationException("unknown schema outcome");
         }
     }
 
@@ -162,50 +146,8 @@ public sealed partial class PhoneDb : IDisposable
         }
         finally
         {
-            raw.sqlite3_busy_timeout(_connection.Handle, BusyTimeoutMs);
+            raw.sqlite3_busy_timeout(_connection.Handle, PhoneSchema.BusyTimeoutMs);
         }
-    }
-
-    private static void ApplyPragmas(SqliteConnection connection)
-    {
-        ScalarLong(connection, $"PRAGMA busy_timeout = {BusyTimeoutMs}");
-        var deadline = Environment.TickCount64 + BusyTimeoutMs;
-        for (; ; )
-        {
-            try
-            {
-                using var wal = connection.CreateCommand();
-                wal.CommandText = "PRAGMA journal_mode = WAL";
-                wal.ExecuteScalar();
-                break;
-            }
-            catch (SqliteException e)
-                when (e.SqliteErrorCode == SqliteBusy && Environment.TickCount64 < deadline)
-            {
-                Thread.Sleep(10);
-            }
-        }
-        ScalarLong(connection, "PRAGMA synchronous = NORMAL");
-        ScalarLong(connection, "PRAGMA foreign_keys = ON");
-        ScalarLong(connection, "PRAGMA secure_delete = ON");
-    }
-
-    private static void Restrict(string dbPath, string dir)
-    {
-        if (OperatingSystem.IsWindows())
-            return;
-        File.SetUnixFileMode(dbPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        File.SetUnixFileMode(
-            dir,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-        );
-    }
-
-    private static long ScalarLong(SqliteConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        return command.ExecuteScalar() is long value ? value : 0;
     }
 
     private SqliteCommand Command(

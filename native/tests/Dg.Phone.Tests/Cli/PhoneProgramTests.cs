@@ -231,9 +231,10 @@ public sealed class PhoneProgramTests : IDisposable
         ["phone", .. words.Select(word => word.Replace("HOME", selected.Root, StringComparison.Ordinal))];
 
     [Fact]
-    public async Task Run_IneligibleHome_IsNotNativeAndNeverRunsTheHandler()
+    public async Task Run_HomeWithALegacyPhoneFolder_IsNotNativeAndNeverRunsTheHandler()
     {
-        using var old = new PhoneHomeRig(userVersion: 9);
+        using var old = new PhoneHomeRig();
+        Directory.CreateDirectory(Path.Combine(old.Paths.LegacyHome, "phone"));
 
         var exit = await Program(old).RunAsync(["phone", "text", "+bob", "hi"], TestContext.Current.CancellationToken);
 
