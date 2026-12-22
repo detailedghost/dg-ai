@@ -277,6 +277,17 @@ public sealed class LocalSocketTests
     }
 
     [Fact]
+    public async Task LinksAsync_OnASubscribedClient_ReturnsNullInsteadOfStealingARow()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = await rig.ClientAsync();
+        Assert.NotNull(await client.SubscribeAsync(Ct));
+
+        Assert.Null(await client.LinksAsync(Ct));
+        Assert.Null(await client.SubscribeAsync(Ct));
+    }
+
+    [Fact]
     public async Task Links_InThisSlice_IsEmpty()
     {
         await using var rig = LocalRig.With(new FakePool());

@@ -69,16 +69,19 @@ public sealed class IpcUnixServer : IAsyncDisposable
             }
 
             var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            var created = false;
             try
             {
                 socket.Bind(new UnixDomainSocketEndPoint(path));
+                created = true;
                 File.SetUnixFileMode(path, SocketMode);
                 socket.Listen(Backlog);
             }
             catch
             {
                 socket.Dispose();
-                TryDelete(path);
+                if (created)
+                    TryDelete(path);
                 throw;
             }
             return new(IpcBindStatus.Bound, new IpcUnixServer(socket, path, authorizePeer ?? PeerCredentials.IsCurrentUser));

@@ -14,6 +14,7 @@ internal sealed class LocalClient : IAsyncDisposable
     private readonly LocalConnection _connection;
     private readonly SemaphoreSlim _call = new(1, 1);
     private uint _next;
+    private volatile bool _subscribed;
 
     private LocalClient(LocalConnection connection) => _connection = connection;
 
@@ -64,6 +65,17 @@ internal sealed class LocalClient : IAsyncDisposable
         var id = Interlocked.Increment(ref _next);
         try
         {
+            await _call.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (_subscribed)
+                    return null;
+                _subscribed = true;
+            }
+            finally
+            {
+                _call.Release();
+            }
             await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), ct).ConfigureAwait(false);
             return await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame
                 && LocalJson.ReadReply(frame.Payload) is { Ok: true }
@@ -115,6 +127,8 @@ internal sealed class LocalClient : IAsyncDisposable
         await _call.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (_subscribed)
+                return null;
             var id = Interlocked.Increment(ref _next);
             await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(request), ct).ConfigureAwait(false);
             while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)

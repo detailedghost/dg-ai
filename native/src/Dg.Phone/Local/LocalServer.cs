@@ -120,7 +120,7 @@ internal sealed class LocalServer : IAsyncDisposable
     {
         using var client = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         await using var connection = new LocalConnection(stream);
-        var pending = new List<Task>();
+        HashSet<Task> pending = [];
         SubscribeHub.Subscriber? subscriber = null;
         try
         {
@@ -145,12 +145,12 @@ internal sealed class LocalServer : IAsyncDisposable
                             await ReplyAsync(connection, id, Failure(LocalProtocol.PublishOp, "busy"), client.Token).ConfigureAwait(false);
                             break;
                         }
-                        pending.Add(PublishAsync(connection, id, request, () => Interlocked.Decrement(ref inFlight), client.Token));
+                        Remember(pending, PublishAsync(connection, id, request, () => Interlocked.Decrement(ref inFlight), client.Token));
                         break;
                     case LocalProtocol.SubscribeOp when subscriber is null:
                         subscriber = _hub.Add(client.Cancel);
                         await ReplyAsync(connection, id, SubscribeHandler.Ack(), client.Token).ConfigureAwait(false);
-                        pending.Add(SubscribeHandler.PumpAsync(subscriber, connection, id, client.Token));
+                        Remember(pending, SubscribeHandler.PumpAsync(subscriber, connection, id, client.Token));
                         break;
                     case LocalProtocol.LinksOp:
                         await ReplyAsync(connection, id, LinksHandler.Handle(), client.Token).ConfigureAwait(false);
@@ -173,11 +173,28 @@ internal sealed class LocalServer : IAsyncDisposable
                 _hub.Remove(subscriber);
             try
             {
-                await Task.WhenAll(pending).ConfigureAwait(false);
+                Task[] rest;
+                lock (pending)
+                    rest = [.. pending];
+                await Task.WhenAll(rest).ConfigureAwait(false);
             }
             catch (Exception e) when (e is not OutOfMemoryException) { }
             Interlocked.Decrement(ref _count);
         }
+    }
+
+    private static void Remember(HashSet<Task> pending, Task task)
+    {
+        lock (pending)
+            pending.Add(task);
+        _ = task.ContinueWith(
+            finished =>
+            {
+                lock (pending)
+                    pending.Remove(finished);
+            },
+            TaskScheduler.Default
+        );
     }
 
     private static LocalRequest? Parse(byte[] payload)

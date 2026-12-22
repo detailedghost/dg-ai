@@ -119,7 +119,6 @@ export async function expectStaleSocketReplaced(launcher: string, root: string):
 		await first.exited;
 		if (!existsSync(socket)) return ["kill -9 left no stale socket file, so the replace case is not proven"];
 		const second = spawn();
-		const stderr = new Response(second.stderr).text();
 		const failures: string[] = [];
 		const answers = await waitFor(() => {
 			try {
@@ -128,10 +127,11 @@ export async function expectStaleSocketReplaced(launcher: string, root: string):
 				return false;
 			}
 		}, READY_TIMEOUT_MS);
-		if (!answers) failures.push(`the next listener did not replace the stale socket: ${(await stderr.catch(() => "")).trim()}`);
 		second.kill("SIGTERM");
 		await Promise.race([second.exited, Bun.sleep(STOP_TIMEOUT_MS)]);
 		if (second.exitCode === null) second.kill("SIGKILL");
+		const stderr = await new Response(second.stderr).text();
+		if (!answers) failures.push(`the next listener did not replace the stale socket: ${stderr.trim()}`);
 		return failures;
 	} finally {
 		stub.stop();
@@ -190,7 +190,7 @@ async function main(): Promise<number> {
 		return 2;
 	}
 	const { rid, version } = values;
-	const scratch = mkdtempSync(join(tmpdir(), "native-phone-smoke-"));
+	const scratch = mkdtempSync(join(process.platform === "win32" ? tmpdir() : (process.env.DG_SMOKE_TMP ?? "/tmp"), "dgs-"));
 	const failures: string[] = [];
 	try {
 		const full = packageLayout({ root: join(scratch, "full"), rid, version, front: resolve(values.front), sqlite: resolve(values.sqlite) });
