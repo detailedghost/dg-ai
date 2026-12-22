@@ -1,6 +1,6 @@
 # Recipe
 
-One JSON file for each shop. Every key outside this example fails `dg snipe recipe save`. `signIn`, `drop`, `stopIf`, `review.ready` and `review.quantity` are optional.
+One JSON file for each shop. Every key outside this example and the text below fails `dg snipe recipe save`. `signIn`, `drop`, `direct`, `stopIf`, `review.ready` and `review.quantity` are optional.
 
 ```json
 {
@@ -30,6 +30,8 @@ One JSON file for each shop. Every key outside this example fails `dg snipe reci
 ```
 
 Verbs: `open`, `click`, `fill`, `check`. The item URL, the time and the limit are flags of each run, not recipe keys.
+
+`"direct": "shopify-cart-link"` is for a Shopify shop only. The run reads `/products/<name>.js`, and with exactly one available variant it opens the checkout link of that variant with quantity 1. It then sends no Add to cart click and no Checkout click. With anything else it goes on with `pages`, so keep them correct. The browser asks once to let the agent see values on the shop site. The human answers that before the drop. A released dg without this key refuses the recipe, so save it under its own shop name.
 
 ## Record
 

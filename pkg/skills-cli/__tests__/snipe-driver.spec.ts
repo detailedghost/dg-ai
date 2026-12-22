@@ -39,10 +39,10 @@ const driver = (ext: Partial<FakeExt["deps"]> = {}) => createDriver({ ext: { ...
 
 describe("snipe driver verb list", () => {
 	test("allows exactly the nine verbs of the plan", () => {
-		expect([...DRIVER_VERBS].sort()).toEqual(["check", "click", "count", "current", "fill", "open", "reload", "selection", "unmask"]);
+		expect([...DRIVER_VERBS].sort()).toEqual(["check", "click", "count", "current", "fetch", "fill", "open", "reload", "selection", "unmask"]);
 	});
 
-	test.each(["eval", "fetch", "press", "type", "upload", "call", "snapshot", "screenshot", "network", "storage", "close", "new", "mousemove", "localstorage-set"])(
+	test.each(["eval", "press", "type", "upload", "call", "snapshot", "screenshot", "network", "storage", "close", "new", "mousemove", "localstorage-set"])(
 		"refuses %p before any request",
 		async (verb) => {
 			await expect(driver().send(verb as DriverVerb, [], 5000)).rejects.toThrow(`does not send ${verb}`);
@@ -187,8 +187,14 @@ describe("snipe driver deadline", () => {
 		expect(fake.requests()).toHaveLength(0);
 	});
 
+	test("fetch takes only a path of the open shop and never a body, a header or the sign-in of the page", async () => {
+		for (const address of ["https://other.example.test/x.js", "//other.example.test/x.js", "item.js"]) await expect(driver().send("fetch", [address], 5000)).rejects.toThrow("reads only a path");
+		expect(fake.requests()).toHaveLength(0);
+	});
+
 	test("the deadlines of the plan", () => {
 		expect(DEADLINE_MS).toEqual({
+			fetch: 5000,
 			current: 5000,
 			selection: 5000,
 			count: 5000,

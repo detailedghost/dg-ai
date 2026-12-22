@@ -125,6 +125,8 @@ A `stopIf` element showed, such as a security code prompt. Read `step`. Finish b
 
 The page left the `origins` of the recipe. Check the page. Add the origin only when it is the shop.
 
+With `direct` in the recipe and the step `checkout link`, this is the normal end when the checkout is on another origin. The checkout is open in the browser. Finish by hand and do not run again.
+
 ### `origin-changed`
 
 The `--find` link led to another origin. Use the item URL.

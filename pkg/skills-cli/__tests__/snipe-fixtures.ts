@@ -391,6 +391,23 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			case "count":
 				if (state.selfUpdating && url !== "about:blank") navigate(url);
 				return count(request.target as string);
+			case "fetch": {
+				if (phiFlagged) return bad(PHI_TEXT);
+				const target = new URL(request.url as string, url);
+				const method = request.method ?? "GET";
+				const response = shopFetch({ method: "GET", path: target.pathname, now: clock.now().getTime() }, state);
+				const text = response.json ?? response.html ?? "";
+				const body = text.length > 8000 ? `${text.slice(0, 8000)}…` : text;
+				return good(
+					[
+						...pageLines(),
+						"### Fetch",
+						`- 12:00:00 fetch ${method} ${target.href} → ${response.status}`,
+						"  response headers: content-type: application/json",
+						...(method === "HEAD" ? [] : [`  response body: application/json, ${text.length} bytes`, `    ${body}`]),
+					].join("\n"),
+				);
+			}
 			case "click":
 				return click(request.target as string);
 			case "fill":

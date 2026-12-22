@@ -16,6 +16,7 @@ export type Review = {
 	ready?: ReadyCheck[];
 	quantity?: string;
 };
+export type Direct = "shopify-cart-link";
 export type Recipe = {
 	version: 1;
 	shop: string;
@@ -23,6 +24,7 @@ export type Recipe = {
 	signedIn: string;
 	signIn?: Step[];
 	drop: { reload: boolean };
+	direct?: Direct;
 	pages: Page[];
 	stopIf?: StopIf[];
 	review: Review;
@@ -184,6 +186,10 @@ function drop(value: unknown): { reload: boolean } {
 	return { reload: raw.reload };
 }
 
+function direct(value: unknown): Direct {
+	return value === "shopify-cart-link" ? value : fail("direct", "must be shopify-cart-link");
+}
+
 function refuseBuyTarget(items: Step[], path: string, buy: string): void {
 	const plain = (selector: string): string => selector.trim().replace(/\s+/g, " ");
 	items.forEach((item, index) => {
@@ -193,7 +199,7 @@ function refuseBuyTarget(items: Step[], path: string, buy: string): void {
 
 /** Checks a recipe value and returns it with defaults applied; throws a DgCliError that names the failing path. */
 export function parseRecipe(value: unknown): Recipe {
-	const raw = object(value, "", ["version", "shop", "origins", "signedIn", "signIn", "drop", "pages", "stopIf", "review"]);
+	const raw = object(value, "", ["version", "shop", "origins", "signedIn", "signIn", "drop", "direct", "pages", "stopIf", "review"]);
 	if (raw.version !== 1) fail("version", "must be 1");
 	const shop = text(raw.shop, "shop");
 	if (!SHOP_NAME.test(shop)) fail("shop", "must be lowercase letters, digits and hyphens, at most 40 characters");
@@ -225,6 +231,7 @@ export function parseRecipe(value: unknown): Recipe {
 		signedIn,
 		...(signIn ? { signIn } : {}),
 		drop: drop(raw.drop),
+		...(raw.direct === undefined ? {} : { direct: direct(raw.direct) }),
 		pages: pageList,
 		...(stopIf ? { stopIf } : {}),
 		review: checked,

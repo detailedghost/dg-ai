@@ -1,0 +1,281 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { formatNetwork } from "@dg/common";
+import type { DesktopNotice } from "@dg/common/node";
+import { runSnipe } from "../src/snipe";
+import { parseProduct, productHandle } from "../src/snipe/direct";
+import { type Recipe, parseRecipe, recipeHash } from "../src/snipe/recipe";
+import { saveRecipe } from "../src/snipe/store";
+import { FAKE_ORIGIN, type FakeClock, type FakeExt, STOPPED_TEXT, type TempHome, checkFlow, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
+import { type ShopState, newShopState } from "./snipe-shop";
+
+const LIST = `${FAKE_ORIGIN}/new`;
+const PRODUCT = `${FAKE_ORIGIN}/products/item-a`;
+const START = Date.parse("2027-01-15T12:00:00Z");
+const AT = 600_000;
+const LINK = `${FAKE_ORIGIN}/cart/1004522:1?payment=shop_pay`;
+const NOT_ALLOWED = "The user clicked Deny in the browser; pw --ext network --values shows values on 127.0.0.1:4173 only after the user clicks Allow in the dg approval window.";
+
+let home: TempHome;
+let clock: FakeClock;
+let fake: FakeExt;
+let log: string[];
+let notices: DesktopNotice[];
+
+const recipe = (change: (value: Recipe) => void = () => {}): Recipe => {
+	const value = validRecipe();
+	value.direct = "shopify-cart-link";
+	value.pages = [
+		{ name: "item", steps: [{ name: "Add to cart", verb: "click", target: "#add-to-cart" }] },
+		...value.pages.slice(1),
+	];
+	change(value);
+	return value;
+};
+
+function arm(state: Partial<ShopState> = {}): void {
+	fake?.dispose();
+	fake = fakeExt(newShopState({ productLinks: true, ...state }), { clock });
+}
+
+beforeEach(() => {
+	home = tempHome();
+	clock = fakeClock();
+	log = [];
+	notices = [];
+	arm();
+	saveRecipe(home.paths, recipe());
+});
+
+afterEach(() => {
+	try {
+		checkFlow(fake);
+		expect(fake.buyPosts()).toBe(0);
+		expect(opened().length).toBeLessThanOrEqual(1);
+		expect(opened().length === 0 || clicked("#add-to-cart") === 0).toBe(true);
+	} finally {
+		fake.dispose();
+		home.cleanup();
+	}
+});
+
+const opened = () => fake.requests().filter((entry) => entry.verb === "open" && String(entry.request.url).includes("/cart/"));
+const clicked = (target: string) => fake.requests().filter((entry) => entry.verb === "click" && entry.request.target === target).length;
+const reads = () => fake.requests().filter((entry) => entry.verb === "fetch" && entry.request.method !== "HEAD");
+
+async function run(extra: Record<string, unknown> = {}) {
+	const out: string[] = [];
+	const code = await runSnipe(
+		"run",
+		["fake-shop"],
+		{ ext: true, item: LIST, find: "Item A", stopAtReview: true, ...extra },
+		{
+			env: home.env,
+			paths: home.paths,
+			write: (text) => void out.push(text),
+			log: (line) => void log.push(line),
+			now: clock.now,
+			sleep: clock.sleep,
+			random: () => 0.5,
+			assertExtension: () => {},
+			ext: { ...fake.deps },
+			notice: async (notice) => {
+				notices.push(notice);
+				return "sent";
+			},
+		},
+	);
+	const result = JSON.parse(out.join("")) as Record<string, any>;
+	return { code, result, link: result.steps.find((step: { page: string }) => step.page === "direct")?.result };
+}
+
+const timed = { at: "2027-01-15T12:10:00Z" };
+
+describe("the direct recipe key", () => {
+	test("takes only shopify-cart-link and changes no other hash", () => {
+		expect(parseRecipe(recipe()).direct).toBe("shopify-cart-link");
+		expect(() => parseRecipe({ ...validRecipe(), direct: "other" })).toThrow("recipe.direct must be shopify-cart-link");
+		expect("direct" in parseRecipe(validRecipe())).toBe(false);
+		expect(recipeHash(parseRecipe(validRecipe()))).toBe(recipeHash(validRecipe()));
+	});
+
+	test("a recipe without it sends no fetch and has no direct step", async () => {
+		saveRecipe(home.paths, recipe((value) => delete value.direct));
+		const { result, link } = await run();
+		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		expect(link).toBeUndefined();
+		expect(fake.verbs()).not.toContain("fetch");
+	});
+});
+
+describe("the checkout link", () => {
+	test("--find goes from the link to the checkout with no cart click", async () => {
+		const { code, result, link } = await run();
+		expect(code).toBe(0);
+		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review", total: "123.45" });
+		expect(link).toBe("done");
+		expect(opened().map((entry) => entry.request.url)).toEqual([LINK]);
+		expect(clicked("#add-to-cart") + clicked("#checkout")).toBe(0);
+		expect(fake.state.cart).toBe(1);
+	});
+
+	test("a product address as --item works too, timed and untimed", async () => {
+		expect((await run({ item: PRODUCT, find: undefined })).link).toBe("done");
+		clock = fakeClock();
+		arm();
+		const { result, link } = await run({ item: PRODUCT, find: undefined, ...timed });
+		expect(link).toBe("done");
+		expect(Date.parse(result.firedAt) - START).toBe(AT);
+	});
+
+	test("asks for the values approval before the time, with a HEAD request", async () => {
+		arm({ releaseAt: START + AT });
+		await run(timed);
+		const first = fake.requests().find((entry) => entry.verb === "fetch");
+		expect(first?.request).toMatchObject({ method: "HEAD", values: true });
+		expect(first?.at).toBeLessThan(AT - 120_000);
+	});
+
+	test("another origin after the link ends off-site, and the notice says that the checkout is open", async () => {
+		arm({ offSiteOn: "cart-link" });
+		const { code, result, link } = await run();
+		expect(code).toBe(3);
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site", page: "direct", step: "checkout link" });
+		expect(link).toBe("done");
+		expect(JSON.stringify(notices)).toContain("The checkout link was opened. Finish by hand in your browser. Do not run again.");
+	});
+
+	test.each(["challenge", "stuck"])("a %s after the link stops the run and never opens the link again", async (reason) => {
+		arm(reason === "challenge" ? { captchaOn: "cart-link" } : {});
+		if (reason === "stuck") saveRecipe(home.paths, recipe((value) => (value.review.total.target = "#not-there")));
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason });
+		expect(opened()).toHaveLength(1);
+		expect(clicked("#add-to-cart")).toBe(0);
+	});
+
+	test("a lost reply to the open of the link stops the run with no second open", async () => {
+		fake.failNext("open", "pw --ext failed in the browser: the page returned an unexpected result", 1);
+		const { result, link } = await run();
+		expect(opened()).toHaveLength(1);
+		expect(result.status).toBe("stopped");
+		expect(link).toBe("failed");
+		expect(JSON.stringify(notices)).toContain("The checkout link was opened.");
+	});
+});
+
+describe("the wait for stock", () => {
+	test("polls the product no faster than the reload pace until a variant is available", async () => {
+		arm({ releaseAt: START + AT, variantsAt: START + AT + 12_000 });
+		const { link } = await run(timed);
+		expect(link).toBe("done");
+		const times = reads().map((entry) => entry.at);
+		expect(times.length).toBeGreaterThan(2);
+		for (const [index, time] of times.slice(1).entries()) expect(time - (times[index] as number)).toBeGreaterThanOrEqual(4000);
+	});
+
+	test("ends not-released with no cart action when no variant comes in the window", async () => {
+		arm({ releaseAt: START + AT, variantsAt: START + AT + 900_000 });
+		const { result } = await run(timed);
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(opened()).toHaveLength(0);
+		expect(fake.state.cart).toBe(0);
+	});
+});
+
+describe("the way back to the clicks", () => {
+	test.each<[string, Partial<ShopState>]>([
+		["two available variants", { variants: [{ id: 1, available: true }, { id: 2, available: true }] }],
+		["a missing product file", { productStatus: 404 }],
+		["a list that was cut", { productNote: "x".repeat(9000) }],
+		["an item address with no product name", { productLinks: false }],
+	])("%s", async (_, state) => {
+		arm(state);
+		const { result, link } = await run();
+		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		expect(link).toBe("not-reached");
+		expect(opened()).toHaveLength(0);
+		expect(clicked("#add-to-cart")).toBe(1);
+		expect(log.some((line) => line.startsWith("snipe: the checkout link is not used: "))).toBe(true);
+	});
+
+	test("a refused values approval is asked once and the clicks run", async () => {
+		arm({ releaseAt: START + AT });
+		fake.failNext("fetch", NOT_ALLOWED);
+		const { result } = await run(timed);
+		expect(result.status).toBe("at-review");
+		expect(fake.verbs().filter((verb) => verb === "fetch")).toHaveLength(1);
+	});
+});
+
+describe("the stops", () => {
+	test("a 429 stops the run with no cart action", async () => {
+		arm({ productStatus: 429 });
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(clicked("#add-to-cart")).toBe(0);
+	});
+
+	test("a Stop click during the product read ends the run", async () => {
+		fake.failNext("fetch", STOPPED_TEXT, 1);
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
+		expect(clicked("#add-to-cart")).toBe(0);
+	});
+
+	test("a stopIf element on the product page stops before the link", async () => {
+		arm({ promptOn: "item" });
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason: "blocked" });
+		expect(opened()).toHaveLength(0);
+	});
+});
+
+describe("parseProduct", () => {
+	const reply = (body: string, extra: Record<string, unknown> = {}) =>
+		[
+			"### Page",
+			"- Page URL: http://127.0.0.1:4173/products/item-a",
+			"### Fetch",
+			...formatNetwork(
+				[{ at: 1, via: "fetch", method: "GET", url: "http://127.0.0.1:4173/products/item-a.js", status: 200, requestHeaders: [], responseHeaders: [], response: { type: "application/json", size: body.length, text: body }, ...extra } as never],
+				{ values: true, value: (text) => text },
+			).slice(1, -1),
+		].join("\n");
+	const variants = '"variants":[{"id":12345678901234,"title":"a ] \\" b","available":true,"options":["x"]},{"id":2,"available":false}]';
+
+	test("reads the real reply format, whole or cut after the variant list", () => {
+		expect(parseProduct(reply(`{"id":7,${variants}}`))).toEqual({ kind: "variant", id: 12_345_678_901_234 });
+		expect(parseProduct(reply(`{"id":7,"description":"<p>\\"variants\\":[1]</p>",${variants},"images":["htt`))).toEqual({ kind: "variant", id: 12_345_678_901_234 });
+	});
+
+	test("refuses a cut list, a bad list and a redirect", () => {
+		expect(parseProduct(reply(`{"id":7,${variants.slice(0, -5)}`)).kind).toBe("unusable");
+		expect(parseProduct(reply('{"variants":[{"id":"9","available":true}]}')).kind).toBe("unusable");
+		expect(parseProduct(reply('{"variants":[]}')).kind).toBe("unusable");
+		expect(parseProduct(reply("", { status: 0 })).kind).toBe("unusable");
+		expect(parseProduct("nothing").kind).toBe("unusable");
+	});
+
+	test("reads the product name only from a product address", () => {
+		expect(productHandle("https://shop.example.test/collections/all/products/item-a?variant=1")).toBe("item-a");
+		expect(productHandle("https://shop.example.test/products/")).toBeUndefined();
+		expect(productHandle("https://shop.example.test/pages/item-a")).toBeUndefined();
+	});
+});
+
+test("the direct path sends fewer requests than the clicks", async () => {
+	const sent = async (direct: boolean, offSiteOn: string) => {
+		clock = fakeClock();
+		arm({ releaseAt: START + AT, offSiteOn });
+		saveRecipe(home.paths, recipe((value) => void (direct || delete value.direct)));
+		await run(timed);
+		const all = fake.requests();
+		const from = all.findIndex((entry) => entry.verb === "click" && String(entry.request.target).includes("getByRole"));
+		const to = all.findIndex((entry) => (direct ? entry.verb === "open" && String(entry.request.url).includes("/cart/") : entry.request.target === "#checkout" && entry.verb === "click"));
+		return { requests: to - from + 1, ms: (all[to]?.at ?? 0) - (all[from]?.at ?? 0) };
+	};
+	const clicks = await sent(false, "checkout");
+	const link = await sent(true, "cart-link");
+	console.log("from the find click to the checkout request", { clicks, link });
+	expect(link.requests).toBeLessThan(clicks.requests);
+});

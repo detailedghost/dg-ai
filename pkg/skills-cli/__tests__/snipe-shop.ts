@@ -27,6 +27,12 @@ export type ShopState = {
 	noConfirmation: boolean;
 	confirmationOnReview: boolean;
 	challengePath: string | undefined;
+	productLinks: boolean;
+	variants: Array<{ id: number; available: boolean }>;
+	productStatus: number;
+	productNote: string;
+	variantsAt: number;
+	cartLinks: number;
 };
 
 export type ShopRequest = {
@@ -36,7 +42,7 @@ export type ShopRequest = {
 	now: number;
 };
 
-export type ShopResponse = { status: number; location?: string; html?: string };
+export type ShopResponse = { status: number; location?: string; html?: string; json?: string };
 
 export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 	return {
@@ -65,6 +71,12 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		noConfirmation: false,
 		confirmationOnReview: false,
 		challengePath: undefined,
+		productLinks: false,
+		variants: [{ id: 1004522, available: true }],
+		productStatus: 200,
+		productNote: "",
+		variantsAt: 0,
+		cartLinks: 0,
 		...overrides,
 	};
 }
@@ -83,7 +95,7 @@ function listPage(request: ShopRequest, state: ShopState): ShopResponse {
 	const account = state.signedIn
 		? '<a id="account-menu" href="/account">Account</a>'
 		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';
-	const link = request.now >= state.releaseAt ? `<a href="${state.listOffSite ? `${OTHER_ORIGIN}/item` : "/item"}">Item A</a>` : "";
+	const link = request.now >= state.releaseAt ? `<a href="${state.listOffSite ? `${OTHER_ORIGIN}/item` : state.productLinks ? "/products/item-a" : "/item"}">Item A</a>` : "";
 	return page("New arrivals", `<h1>New arrivals</h1>${account}${state.listDecoy && link ? '<a href="/wait">Item A Accessories</a>' : ""}${link}`);
 }
 
@@ -128,7 +140,22 @@ function reviewBody(state: ShopState): string {
 export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse {
 	const { method, path } = request;
 	if (method === "GET") {
+		const link = /^\/cart\/(\d+):(\d+)$/.exec(path);
+		if (link) {
+			state.cartLinks += 1;
+			const wanted = state.variants.find((variant) => variant.id === Number(link[1]) && variant.available);
+			if (!wanted) return redirect("/cart");
+			state.cart = Number(link[2]);
+			return guarded("cart-link", state, () => redirect("/review"));
+		}
 		switch (path) {
+			case "/products/item-a":
+				return itemPage(request, state);
+			case "/products/item-a.js":
+				return {
+					status: state.productStatus,
+					json: JSON.stringify({ id: 7, title: "Item A", description: state.productNote, variants: state.variants.map((variant) => ({ ...variant, available: variant.available && request.now >= state.variantsAt })) }),
+				};
 			case "/item":
 				return itemPage(request, state);
 			case "/new":
