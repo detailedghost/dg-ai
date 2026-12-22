@@ -218,13 +218,13 @@ export const LOADED_DEFAULTS = { relays: 3, keys: 28, senders: 5, backlog: 100, 
 
 const OPENSSL_TIMEOUT_MS = 15_000;
 
-export function makeRelayCert(dir: string): { cert: string; key: string } | undefined {
+export function makeRelayCert(dir: string, address = "127.0.0.1"): { cert: string; key: string } | undefined {
 	mkdirSync(dir, { recursive: true });
 	const cert = join(dir, "cert.pem");
 	const key = join(dir, "key.pem");
 	const made = spawnSync("openssl", [
 		"req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key, "-out", cert,
-		"-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+		"-days", "1", "-subj", `/CN=${address}`, "-addext", `subjectAltName=IP:${address}`,
 	], { timeout: OPENSSL_TIMEOUT_MS });
 	return made.status === 0 ? { cert, key } : undefined;
 }
@@ -475,18 +475,18 @@ async function runPeer(): Promise<void> {
 	daemon.stop();
 }
 
-function linkedEnv(options: ListenerOptions, index: number): Record<string, string> {
-	return { ...options.env, DG_PHONE_NATIVE: "1", DG_HOME: `${options.env.DG_HOME}${index}` };
+function linkedEnv(options: ListenerOptions, index: number, cert: string): Record<string, string> {
+	return { ...options.env, DG_PHONE_NATIVE: "1", SSL_CERT_FILE: cert, DG_HOME: `${options.env.DG_HOME}${index}` };
 }
 
 /** Two listeners with one live link over a private network of this machine. Run it in CI only. */
-async function onceLinked(options: ListenerOptions): Promise<ListenerSample | undefined> {
+async function onceLinked(options: ListenerOptions, tls: { cert: string; key: string }): Promise<ListenerSample | undefined> {
 	const [secret, peerSecret] = [generateSecretKey(), generateSecretKey()];
-	const relay = startStub("", { forward: true, hostname: HOST_ADDRESS });
+	const relay = startStub("", { tls, forward: true, hostname: HOST_ADDRESS });
 	const daemon = startStub(nip19.nsecEncode(secret));
-	const relayUrl = `ws://${HOST_ADDRESS}:${relay.port}`;
-	const env = linkedEnv(options, 0);
-	const peerEnv = linkedEnv(options, 1);
+	const relayUrl = `wss://${HOST_ADDRESS}:${relay.port}`;
+	const env = linkedEnv(options, 0, tls.cert);
+	const peerEnv = linkedEnv(options, 1, tls.cert);
 	const roots = [env, peerEnv].map((side) => resolveDgPaths({ env: side }).phoneRoot) as [string, string];
 	const pidFile = join(roots[0], "listener.pid");
 	let child: ReturnType<typeof Bun.spawn> | undefined;
@@ -550,7 +550,8 @@ async function onceLinked(options: ListenerOptions): Promise<ListenerSample | un
 }
 
 export async function measureLinkedListener(options: ListenerOptions): Promise<ListenerMeasurement | undefined> {
-	if (!options.helper) return undefined;
+	const tls = makeRelayCert(join(options.root, "linked-tls"), HOST_ADDRESS);
+	if (!tls || !options.helper) return undefined;
 	const network = linkNetwork();
 	const samples: ListenerSample[] = [];
 	const taken = asRoot(network.add);
@@ -565,7 +566,7 @@ export async function measureLinkedListener(options: ListenerOptions): Promise<L
 			return undefined;
 		}
 		for (let i = 0; i < options.runs; i++) {
-			const sample = await onceLinked({ ...options, env: { ...options.env, DG_HOME: join(options.root, `linked-${i}-`) } });
+			const sample = await onceLinked({ ...options, env: { ...options.env, DG_HOME: join(options.root, `linked-${i}-`) } }, tls);
 			if (!sample) return undefined;
 			samples.push(sample);
 		}

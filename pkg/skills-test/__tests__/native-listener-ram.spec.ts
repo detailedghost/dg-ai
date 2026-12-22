@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:net";
@@ -148,6 +149,16 @@ describe("native listener ram gate", () => {
 		} finally {
 			server.close();
 		}
+	});
+
+	test.skipIf(process.platform === "win32")("makes a relay certificate for the address of the link network", () => {
+		const tls = makeRelayCert(makeTempDir("linked-cert-"), "10.213.7.1");
+		if (!tls) return;
+
+		const cert = new X509Certificate(readFileSync(tls.cert));
+
+		expect(cert.checkIP("10.213.7.1")).toBe("10.213.7.1");
+		expect(cert.checkIP("127.0.0.1")).toBeUndefined();
 	});
 
 	test("undoes the link network by deleting the namespace that it made", () => {
