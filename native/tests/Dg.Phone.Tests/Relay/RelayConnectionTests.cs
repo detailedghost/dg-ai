@@ -58,9 +58,14 @@ public sealed class RelayConnectionTests : IAsyncLifetime
     public async Task Reconnect_MoreSubscriptionsThanTheQueueCapacity_ReplaysEachOne()
     {
         const int total = RelayTimings.OutboundCapacity + 20;
-        for (var i = 0; i < total; i++)
+        for (var i = 1; i <= total; i++)
+        {
             Subscribe();
-        await _relay.WaitUntilAsync(() => _relay.Reqs.Count >= total, "every first REQ");
+            if (i % 100 != 0 && i != total)
+                continue;
+            var sent = i;
+            await _relay.WaitUntilAsync(() => _relay.Reqs.Count >= sent, $"{sent} first REQs");
+        }
 
         _relay.DropAll();
         await _time.WaitForTimerAsync(Backoff10);
