@@ -425,13 +425,17 @@ describe("parseStorefront", () => {
 				{ values: true, value: (value) => redactText(redactSecrets(value)) },
 			).slice(1, -1),
 		].join("\n");
-	const list = (ids: string[], more = false) => ({ data: { product: { variants: { nodes: ids.map((id) => ({ id, availableForSale: true })), pageInfo: { hasNextPage: more } } } } });
+	const list = (ids: unknown[], more = false) => ({ data: { product: { variants: { nodes: ids.map((id) => ({ id, availableForSale: true })), pageInfo: { hasNextPage: more } } } } });
 
 	test("reads the ids through the real format and masks", () => {
 		expect(parseStorefront(text(list(["gid://shopify/ProductVariant/12345678901234"])), [])).toEqual({ kind: "variant", id: 12_345_678_901_234 });
 	});
 
 	test.each(["gid://shopify/Product/1", "gid://shopify/ProductVariant/1?x=2", "1", "gid://shopify/ProductVariant/", "gid://other/ProductVariant/1", "gid://shopify/ProductVariant/99999999999999999999"])("refuses the id %s", (id) => {
+		expect(parseStorefront(text(list([id])), []).kind).toBe("unreadable");
+	});
+
+	test.each([[["gid://shopify/ProductVariant/1"]], [1], [null], [{ id: "gid://shopify/ProductVariant/1" }]])("refuses the id %j, which is not a string", (id) => {
 		expect(parseStorefront(text(list([id])), []).kind).toBe("unreadable");
 	});
 

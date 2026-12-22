@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
-import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, isRefGone, markerRefs, parseCount, parseCurrent } from "./driver";
+import { DEADLINE_MS, type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, isRefGone, markerRefs, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
 import { type ProductRead, STOREFRONT_PATH, checkoutLink, fetchStatus, fitsVariant, isCheckoutPage, parseProduct, parseStorefront, productHandle } from "./direct";
 import { isPaymentOrigin, selectedAddress } from "./payment";
@@ -350,10 +350,12 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		return undefined;
 	};
 	/** True when no ref of the mark is left. */
-	const markGone = async (marker: string[], limitMs?: number): Promise<boolean> => {
+	const markGone = async (marker: string[], until = Number.POSITIVE_INFINITY): Promise<boolean> => {
 		for (const ref of marker) {
 			await paymentCheck();
-			const reply = await deps.driver.send("count", [ref], limitMs);
+			const left = until - deps.now().getTime();
+			if (left <= 0) return false;
+			const reply = await deps.driver.send("count", [ref], Math.min(DEADLINE_MS.count, left));
 			if (ENDS_RUN.has(reply.class)) throw stopFor(reply);
 			if (!isRefGone(reply, ref)) return false;
 		}
@@ -364,9 +366,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (!marker) return;
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		for (;;) {
-			if (await markGone(marker)) return;
-			if (deps.now().getTime() >= deadline) return deps.log("snipe: the new page did not show within 15 s");
-			await deps.sleep(POLL_MS);
+			if (await markGone(marker, deadline)) return;
+			const left = deadline - deps.now().getTime();
+			if (left <= 0) return deps.log("snipe: the new page did not show within 15 s");
+			await deps.sleep(Math.min(POLL_MS, left));
 		}
 	};
 	/** Marks the page before an open of the address that the tab shows already, because the address then does not change. */
@@ -922,10 +925,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	/** A recipe with direct reloads sooner at the start of the watch, then at the normal pace. */
-	const reloadAfter = (at: number, started: number, reloads: number): number => {
+	const reloadAfter = (at: number, sentAt: number, reloads: number): number => {
 		const early = recipe.direct ? EARLY_RELOADS_MS[reloads - 1] : undefined;
-		if (early === undefined) return started + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
-		return Math.max(started + EARLY_GAP_MS, at + early + (2 * random() - 1) * EARLY_JITTER_MS);
+		if (early === undefined) return sentAt + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
+		return Math.max(sentAt + EARLY_GAP_MS, at + early + (2 * random() - 1) * EARLY_JITTER_MS);
 	};
 
 	/** Marks the page in the last seconds before the time, and again when the page drew its controls new. Each request has a limit, so the first reload is not late. */
@@ -935,7 +938,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const refs = await mark(Math.min(MARK_MAX_MS, left()));
 		if (refs === undefined || left() < MARK_MIN_MS) return { refs };
 		await sleepUntil(new Date(at.getTime() - MARK_CHECK_MS), clockDeps);
-		if (left() < MARK_MIN_MS || !(await markGone(refs.slice(0, 1), left()))) return { refs };
+		if (left() < MARK_MIN_MS || !(await markGone(refs.slice(0, 1), at.getTime() - MARK_SPARE_MS))) return { refs };
 		return left() < MARK_MIN_MS ? undefined : { refs: await mark(left()) };
 	};
 
@@ -961,11 +964,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			firedAt ??= new Date(started);
 			if (recipe.drop.reload && reloads < MAX_RELOADS && started >= nextReload) {
 				if (marked === undefined || (reloads > 0 && marked.refs !== undefined && (await markGone(marked.refs)))) marked = { refs: await mark() };
+				const sentAt = deps.now().getTime();
+				if (sentAt >= end) throw new Stop("not-released");
 				await send("reload", []);
 				await newDocument(marked.refs);
 				marked = undefined;
 				reloads += 1;
-				if (reloads < MAX_RELOADS) nextReload = reloadAfter(at.getTime(), started, reloads);
+				if (reloads < MAX_RELOADS) nextReload = reloadAfter(at.getTime(), sentAt, reloads);
 				await guard();
 				nextGuard = deps.now().getTime() + WATCH_GUARD_MS;
 			}

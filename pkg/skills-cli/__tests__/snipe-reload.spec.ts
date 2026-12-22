@@ -153,6 +153,55 @@ describe("the wait for the new page", () => {
 		expect(log).toContain("snipe: the new page did not show within 15 s");
 	});
 
+	const noRefAnswer = (when: (sinceReload: number) => boolean) => {
+		const connect = fake.deps.connect;
+		fake.deps.connect = async (...args) => {
+			const client = await connect(...args);
+			return {
+				...client,
+				request: (frame, ...rest) => {
+					const { request } = frame as { request?: { verb: string; target?: string } };
+					const last = reloads().at(-1);
+					if (request?.verb === "count" && /^e\d+$/.test(request.target ?? "") && last !== undefined && when(clock.elapsed() - AT - last)) fake.swallowNext("count");
+					return client.request(frame, ...rest);
+				},
+			};
+		};
+	};
+
+	test("a slow check of the marks before a reload does not make the gap to the next reload shorter", async () => {
+		arm(far);
+		noRefAnswer((sinceReload) => sinceReload > 3_000);
+		await run({ ...timed, item: LIST, find: "Item A" });
+		const times = reloads();
+		expect(times.length).toBeGreaterThan(5);
+		for (const [index, time] of times.slice(1).entries()) expect(time - (times[index] as number)).toBeGreaterThanOrEqual(4_900);
+	});
+
+	test("a slow check of the marks at the end of the watch window sends no reload after the window", async () => {
+		arm(far);
+		noRefAnswer((sinceReload) => sinceReload > 3_000 && clock.elapsed() > AT + 114_900);
+		const { result } = await run({ ...timed, item: LIST, find: "Item A" });
+		expect(result.reason).toBe("not-released");
+		expect(reloads().at(-1)).toBeGreaterThan(100_000);
+		expect(reloads().at(-1)).toBeLessThan(120_000);
+	});
+
+	test("a mark check with no answer does not make the wait longer than 15 s", async () => {
+		arm(far);
+		noRefAnswer((sinceReload) => sinceReload > 14_000);
+		const connect = fake.deps.connect;
+		fake.deps.connect = async (...args) => {
+			if (clock.elapsed() >= AT) fake.slowLoads(60_000);
+			return connect(...args);
+		};
+		await run({ ...timed, item: LIST, find: "Item A" });
+		const first = reloads()[0] as number;
+		const next = fake.requests().find((entry) => entry.at > AT + first && !/^e\d+$/.test(String(entry.request.target)));
+		expect((next?.at ?? 0) - AT - first).toBeGreaterThan(14_000);
+		expect((next?.at ?? 0) - AT - first).toBeLessThanOrEqual(15_100);
+	});
+
 	test("a slow page keeps the pace and the maximum of the reloads", async () => {
 		arm(far);
 		fake.slowLoads(800);

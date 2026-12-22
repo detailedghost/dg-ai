@@ -139,7 +139,7 @@ export function parseStorefront(text: string, addresses: readonly string[]): Pro
 	const more = list?.pageInfo?.hasNextPage;
 	if (!Array.isArray(list?.nodes) || list.nodes.length === 0 || typeof more !== "boolean") return UNREADABLE;
 	const variants = list.nodes.map((node: { id?: unknown; availableForSale?: unknown } | null) => ({
-		id: Number(VARIANT_ID.exec(String(node?.id))?.[1]),
+		id: Number(typeof node?.id === "string" ? VARIANT_ID.exec(node.id)?.[1] : undefined),
 		available: node?.availableForSale,
 	}));
 	return variants.every(isVariant) ? choose(variants, addresses, !more) : UNREADABLE;
