@@ -32,6 +32,8 @@ public sealed class PhoneListenCommand : IPhoneVerb
         if (!resolved.IsOk)
             return ExitCodes.NotNative;
         var paths = resolved.Value!;
+        if (AnotherListenerLive(paths))
+            return ExitCodes.NotNative;
         var opened = OpenDb(paths);
         if (opened is null)
             return ExitCodes.NotNative;
@@ -127,9 +129,12 @@ public sealed class PhoneListenCommand : IPhoneVerb
         }
     }
 
+    private static bool AnotherListenerLive(DgPaths paths) =>
+        PidFile.LivePid(paths) is { } running && running != Environment.ProcessId;
+
     internal static bool Eligible(PhoneDb db, DgPaths paths)
     {
-        if (PidFile.LivePid(paths) is { } running && running != Environment.ProcessId)
+        if (AnotherListenerLive(paths))
             return false;
         return db.GetJson("number_key") is not null
             && PhoneStore.NumberKeyId(db) is { } id
