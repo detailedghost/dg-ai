@@ -692,7 +692,9 @@ describe("the order record and the single click", () => {
 
 	test.each([
 		["/item?id=2", "page-changed", 0],
+		["/item?id=1#/product/2", "page-changed", 0],
 		["/item?id=1&variant=9", null, 1],
+		["/item?id=1&variant=8#reviews", null, 1],
 	] as const)("an item page that moves to %s gives the reason %p", async (path, reason, cart) => {
 		await prove();
 		let tries = 0;
@@ -706,6 +708,22 @@ describe("the order record and the single click", () => {
 
 		expect(result.reason).toBe(reason);
 		expect(fake.state.cart).toBe(cart);
+	});
+
+	test("an item step that leads to another item stops before the next item step", async () => {
+		await prove();
+		let moved = false;
+		const { result } = await run({ item: `${ITEM}?id=1` }, hooked({
+			after: (frame) => {
+				if (moved || frame.request.verb !== "fill") return;
+				moved = true;
+				fake.leave(`${FAKE_ORIGIN}/item?id=2`);
+			},
+		}));
+
+		expect(moved).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "page-changed" });
+		expect(fake.state.cart).toBe(0);
 	});
 
 	test("a later page named as the first page or as signIn is not held to the item page", async () => {

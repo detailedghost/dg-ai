@@ -148,11 +148,13 @@ const pageOf = (url: string): string => `${originOf(url)}${pathOf(url)}`;
 
 type Phase = "signIn" | "item" | "checkout";
 
-/** True for the same path with every query value of the item kept; the shop may add values such as a variant. */
+const routeOf = (url: string): string => /^#!?\/.*/.exec(new URL(url).hash)?.[0] ?? "";
+
+/** True for the same path and hash route with every query value of the item kept, except the variant; the shop may add values. */
 const sameItem = (item: string, url: string): boolean => {
-	if (pageOf(item) !== pageOf(url)) return false;
+	if (pageOf(item) !== pageOf(url) || routeOf(item) !== routeOf(url)) return false;
 	const query = new URL(url).searchParams;
-	return [...new URL(item).searchParams].every(([name, value]) => query.getAll(name).includes(value));
+	return [...new URL(item).searchParams].every(([name, value]) => name === "variant" || query.getAll(name).includes(value));
 };
 
 const addressOf = (url: string): string => {
@@ -402,7 +404,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (slot) slot.result = "done";
 		if (lastCredential && granted.size > 0) await endUnmask();
 		if (ACTS_ON_PAGE.has(step.verb)) await guard();
-		if (phase === "item" && step.verb === "click" && guarded && itemPage !== undefined && pageOf(guarded.url) === pageOf(itemPage)) itemPage = guarded.url;
 		return true;
 	};
 
