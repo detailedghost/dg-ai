@@ -354,14 +354,11 @@ function stoppedDaemon(ctx: DoctorContext): { detail: string; fix: string } | un
 function storedCredentialNames(ctx: DoctorContext): Promise<CredentialNames> {
 	return ctx.memo("credential-names", async () => {
 		const handle = readPidFile(ctx.paths);
-		if (!handle) {
+		if (!handle || !(await ctx.memo("daemon-live", () => isDaemonLive(handle)))) {
 			const stopped = stoppedDaemon(ctx);
-			return stopped
-				? { error: stopped.detail, fix: stopped.fix }
-				: { error: "dg daemon is not running", fix: DAEMON_START };
+			if (stopped) return { error: stopped.detail, fix: stopped.fix };
+			return { error: handle ? "dg daemon is not answering" : "dg daemon is not running", fix: DAEMON_START };
 		}
-		if (!(await ctx.memo("daemon-live", () => isDaemonLive(handle))))
-			return { error: "dg daemon is not answering", fix: DAEMON_START };
 		const client = createCredentialClient({ paths: ctx.paths, env: ctx.env });
 		try {
 			return { names: (await client.list()).map((entry) => entry.name) };

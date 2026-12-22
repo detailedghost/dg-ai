@@ -155,7 +155,7 @@ public static class DaemonServe
             {
                 credentials = await RetryKeychainAsync(
                         () => CredentialsBootstrap.Open(paths, opened.Meta, options.Store ?? new StoreSeams(options.Env)).Interpreter,
-                        static ex => ex is DekUnavailableException { KeychainUnreachable: true },
+                        static ex => ex is KeychainUnreachableException or DekUnavailableException { KeychainUnreachable: true },
                         options,
                         openedAt,
                         ct

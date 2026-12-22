@@ -196,6 +196,18 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 		expect(keychainFix(platform)).toContain(expected);
 	});
 
+	test("the credential check names the keychain when an old pid file is left behind", async () => {
+		const stale = startFakeCredentialDaemon(world, []);
+		stale.stop();
+		const ctx = context();
+		record(ctx);
+
+		const result = await credentialStoreCheck.run(ctx);
+
+		expect(result.detail).toContain("the keychain is locked or not running");
+		expect(result.fix).toBe(keychainFix());
+	});
+
 	test("dg doctor pw keeps that failure and its fix", async () => {
 		const ctx = context();
 		record(ctx);

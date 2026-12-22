@@ -100,6 +100,28 @@ public sealed class KeychainUnreachableServeTests
     }
 
     [Fact]
+    public async Task Serve_KeychainThatDropsOutBeforeTheCredentialsOpen_RetriesAndStarts()
+    {
+        var keychain = new FakeKeychain(null);
+        await using var run = new ServeRun(start: false, tweak: env => env["DG_KEY_SOURCE"] = "keychain");
+        var paths = DgPaths.Resolve(DgPathSeams.Current(run.Env)).GetOrThrow();
+        var opened = Assert.IsType<StoreOpened>(StoreBootstrap.Open(paths, new StoreSeams(run.Env) { Keychain = keychain }));
+        opened.Interpreter.Dispose();
+        SqliteConnection.ClearAllPools();
+        var secret = Assert.Single(keychain.Stored);
+        var flaky = new FakeKeychain(secret, new FakeKeychainOptions { Reads = [KeychainLookup.Found(secret), KeychainLookup.Unreachable] });
+        run.UseStore(new StoreSeams(run.Env) { Keychain = flaky });
+        run.UseKeychainRetryDelays(TimeSpan.FromMilliseconds(1));
+
+        run.Start();
+        var handle = await run.WaitForPidFileAsync();
+
+        Assert.True(handle.Port > 0);
+        Assert.Equal(0, flaky.Count("store"));
+        Assert.Equal(0, await run.SignalAndWaitAsync());
+    }
+
+    [Fact]
     public async Task Serve_FourStartsWithTheKeychainUnreachable_LeaveTheBreakerClosed()
     {
         using var rig = new BreakerRig();
