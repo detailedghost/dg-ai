@@ -275,7 +275,7 @@ Every verb acts on the agent's selected tab. --tab <id> targets one tab of the g
 Session: each dg session has its own tab group. The CLI picks the session from --session <id>,
 then the DG_SESSION_ID environment variable, then the one session registered for the working directory.
 Under --ext, --session takes a dg session id, not a pw browser session name.
---raw prints only the result value: the lines under ### Result, with that heading and any later page status left off. A reply with no ### Result heading is printed whole. The extension receives the same request either way.
+--raw prints only the result value: the lines under ### Result, with that heading and the closing page status left off. A reply with no ### Result heading is printed whole. The extension receives the same request either way.
 
 Read verbs (they never change the page):
   current                 the agent's selected tab URL and title
@@ -757,13 +757,17 @@ async function saveImage(dataUrl: string): Promise<string> {
 	return file;
 }
 
-/** Lines under the first `### Result` heading, through the line before the next heading. The whole reply when that heading is absent. */
+const BEFORE_RESULT = ["### Unmask", "### Page", "### Dialog"];
+
+/** The reply's own `### Result` body without its closing page status. The whole reply when it has no such section. */
 function rawResult(text: string): string {
 	const lines = text.split("\n");
-	const start = lines.indexOf("### Result");
-	if (start < 0) return text;
-	const end = lines.findIndex((line, index) => index > start && line.startsWith("### "));
-	return lines.slice(start + 1, end < 0 ? undefined : end).join("\n");
+	const start = lines.findIndex((line) => line.startsWith("### ") && !BEFORE_RESULT.includes(line));
+	if (lines[start] !== "### Result") return text;
+	const page = lines.lastIndexOf("### Page");
+	const status = page > start ? lines.slice(page + 1) : [];
+	const closes = status[0]?.startsWith("- Page URL: ") && status.slice(1).every((line) => line.startsWith("- Page Title: "));
+	return lines.slice(start + 1, closes ? page : undefined).join("\n");
 }
 
 /** Runs `dg pw --ext <verb>` through the dg daemon relay to the paired extension. */

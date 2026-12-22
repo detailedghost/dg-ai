@@ -1017,6 +1017,21 @@ describe("pw --ext --raw", () => {
 		expect(env.stdout).toEqual([text]);
 	});
 
+	test("keeps a selection that holds a ### Result line whole", async () => {
+		const text = ["### Page", "- Page URL: https://x.test/", "### Selection", "before", "### Result", "after"].join("\n");
+		const env = clientEnv();
+		expect(await runExt(["--ext", "--raw", "selection"], env, deps(reply(text)).value)).toBe(0);
+		expect(env.stdout).toEqual([text]);
+	});
+
+	test("keeps headings inside the value and drops only the closing page status", async () => {
+		const value = ["intro", "### Details", "more", "### Page", "not a page status", "### Result", "end"].join("\n");
+		const env = clientEnv();
+		const text = `### Result\n${value}\n### Page\n- Page URL: https://x.test/\n- Page Title: Cats`;
+		expect(await runExt(["--ext", "--raw", "eval", "x"], env, deps(reply(text)).value)).toBe(0);
+		expect(env.stdout).toEqual([value]);
+	});
+
 	test("prints nothing when the result section is empty", async () => {
 		const env = clientEnv();
 		const d = deps(reply("### Result\n### Page\n- Page URL: https://x.test/"));
@@ -1099,7 +1114,7 @@ describe("pw --ext --raw", () => {
 
 	test("main routes --ext --raw eval to the extension and prints the value", async () => {
 		const env = clientEnv();
-		const d = deps(reply('### Result\n"Cat photos"\n### Page\n- Page Title: Cats'));
+		const d = deps(reply('### Result\n"Cat photos"\n### Page\n- Page URL: https://x.test/\n- Page Title: Cats'));
 		expect(await main(["--ext", "--raw", "eval", "document.title"], env, undefined, async () => true, d.value)).toBe(0);
 		expect(env.stdout).toEqual(['"Cat photos"']);
 		expect(d.sent[0]?.request).toEqual({ verb: "eval", expression: "document.title" });
