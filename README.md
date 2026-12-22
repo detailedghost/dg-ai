@@ -121,6 +121,7 @@ Claude Code also accepts the bare `/<name>`.
 | `runbook` | Write a feature runbook and its `INDEX.md`, and sync it to a `urlSink` such as Confluence |
 | `sdlc` | Run a feature brief through worktree, slice waves, review, and a draft PR |
 | `sniff` | Inventory what an app needs to run, with cited evidence; `dg sniff` |
+| `snipe` | Buy an item at a timed drop in your real browser from a saved shop recipe, under a price limit; `dg snipe` |
 | `spec` | Plan a durable feature spec or execute one |
 | `spring-break` | Consolidate `.agents/school/` into topic clusters |
 | `standard-test` | Language-agnostic rules for writing and reviewing tests |

@@ -136,3 +136,4 @@ belong with their owning private tooling repository.
 - [0065 — Site and Web MCP prompts offer Scope and Remember, and the person can revoke](0065-site-and-web-mcp-prompts-offer-scope-and-remember-and-the-person-can-revoke.md)
 - [0066 — The stat ledger is one SQLite file per user](0066-the-stat-ledger-is-one-sqlite-file-per-user.md)
 - [0072 — pw --ext closes an agent tab group at session end and after an hour idle](0072-pw-ext-closes-an-agent-tab-group-at-session-end-and-after-an-hour-idle.md)
+- [0074 — dg snipe runs a saved shop recipe in the real browser and buys once under a limit](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-and-buys-once-under-a-limi.md)

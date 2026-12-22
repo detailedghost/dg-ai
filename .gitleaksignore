@@ -45,3 +45,4 @@ e00d3085b2d5df0c7e1f406822053b5e23c2f539:pkg/common/fixtures/daemon/assets/store
 96eed6199d4234e09981009494a3f33ce29fd567:pkg/common/fixtures/dgdb/cred.json:generic-api-key:48
 274c274a8e305944d990bc6469ed913d570ced3a:pkg/extension/__tests__/agent-tabs-idle.spec.ts:generic-api-key:5
 274c274a8e305944d990bc6469ed913d570ced3a:pkg/extension/__tests__/daemon-link-session-end.spec.ts:generic-api-key:17
+dcb9912eec5a0dcc56fd807e94e0db125c1a733a:pkg/skills-cli/__tests__/snipe-fixtures.ts:generic-api-key:12

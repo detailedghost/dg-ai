@@ -1,0 +1,143 @@
+import { DEFAULT_EXT_DEPS, type ExtDeps, runExt } from "../pw/ext";
+
+export type { ExtDeps };
+
+export const DRIVER_VERBS = ["open", "reload", "current", "selection", "count", "click", "fill", "check", "unmask"] as const;
+export type DriverVerb = (typeof DRIVER_VERBS)[number];
+
+export const DEADLINE_MS: Record<DriverVerb, number> = {
+	current: 5000,
+	selection: 5000,
+	count: 5000,
+	click: 15_000,
+	fill: 15_000,
+	check: 15_000,
+	reload: 30_000,
+	open: 75_000,
+	unmask: 75_000,
+};
+
+export type ReplyClass =
+	| "ok"
+	| "not-found"
+	| "ambiguous"
+	| "disabled"
+	| "stopped-by-human"
+	| "phi-site"
+	| "site-not-allowed"
+	| "no-session"
+	| "timeout"
+	| "browser-error";
+
+export type DriverReply = { class: ReplyClass; text: string };
+export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
+export type DriverDeps = { ext?: Partial<ExtDeps>; sleep: Sleep };
+export type SendOptions = { credential?: string; minutes?: number; off?: boolean };
+export type Driver = { send(verb: DriverVerb, args: readonly string[], timeoutMs?: number, options?: SendOptions): Promise<DriverReply> };
+
+export const sleepFor: Sleep = (ms, signal) =>
+	new Promise((resolve) => {
+		const timer = setTimeout(resolve, ms);
+		signal?.addEventListener(
+			"abort",
+			() => {
+				clearTimeout(timer);
+				resolve();
+			},
+			{ once: true },
+		);
+	});
+
+const FORBIDDEN_FLAG = /^--(trusted|value-env|value-stdin|values|session|tab)(?:=|$)/;
+
+const ERROR_CLASSES: readonly [RegExp, ReplyClass][] = [
+	[/The person clicked Stop in the browser/, "stopped-by-human"],
+	[/is flagged as PHI for this session|is listed in \[pw\] phi_sites/, "phi-site"],
+	[/\bthe agent may not use .* Nothing ran\./s, "site-not-allowed"],
+	[/^pw --ext needs (a dg daemon session|a paired session)/, "no-session"],
+	[/^No element matches /, "not-found"],
+	[/ matches \d+ elements; use a ref/, "ambiguous"],
+	[/ is disabled\.$/m, "disabled"],
+];
+
+function optionFlags(verb: DriverVerb, options: SendOptions): string[] {
+	if (options.credential !== undefined && verb !== "fill") throw new Error("The snipe driver sends credential only with fill.");
+	if ((options.minutes !== undefined || options.off !== undefined) && verb !== "unmask") throw new Error("The snipe driver sends minutes and off only with unmask.");
+	if (options.minutes !== undefined && options.off) throw new Error("The snipe driver sends unmask with minutes or off, not both.");
+	return [
+		...(options.credential === undefined ? [] : ["--credential", options.credential]),
+		...(options.minutes === undefined ? [] : ["--minutes", String(options.minutes)]),
+		...(options.off ? ["--off"] : []),
+	];
+}
+
+function classify(code: number, err: string, timedOut: boolean): ReplyClass {
+	if (timedOut) return "timeout";
+	if (code === 0) return "ok";
+	return ERROR_CLASSES.find(([pattern]) => pattern.test(err))?.[1] ?? "browser-error";
+}
+
+/** Sends one verb at a time through `runExt` in this process. Recipe text goes after `--`, so it is never read as an option. */
+export function createDriver(deps: DriverDeps): Driver {
+	return {
+		async send(verb, args, timeoutMs = DEADLINE_MS[verb], options = {}) {
+			if (!(DRIVER_VERBS as readonly string[]).includes(verb)) throw new Error(`The snipe driver does not send ${verb}.`);
+			const flag = args.map((arg) => FORBIDDEN_FLAG.exec(arg)?.[1]).find((name) => name !== undefined);
+			if (flag) throw new Error(`The snipe driver does not pass the ${flag} flag.`);
+
+			const flags = optionFlags(verb, options);
+			const out: string[] = [];
+			const err: string[] = [];
+			const controller = new AbortController();
+			let timedOut = false;
+			let interrupt: (() => void) | undefined;
+			const ext: ExtDeps = {
+				...DEFAULT_EXT_DEPS,
+				...deps.ext,
+				onInterrupt(handler) {
+					interrupt = handler;
+					if (timedOut) handler();
+					return () => {
+						interrupt = undefined;
+					};
+				},
+			};
+			void deps.sleep(timeoutMs, controller.signal).then(() => {
+				if (controller.signal.aborted) return;
+				timedOut = true;
+				interrupt?.();
+			});
+			let code: number;
+			try {
+				code = await runExt(["--ext", verb, ...flags, "--", ...args], { cwd: process.cwd(), out: (text) => void out.push(text), err: (text) => void err.push(text) }, ext);
+			} finally {
+				controller.abort();
+			}
+			const reply = classify(code, err.join("\n"), timedOut);
+			return { class: reply, text: (reply === "ok" ? out : err).join("\n") };
+		},
+	};
+}
+
+const COUNT_HEAD = /^.* matches (\d+) elements?$/;
+const COUNT_ENTRY = /^1\. <[a-z0-9-]+(?: [a-z]+="[^"]*")*>(?: (.*))?$/;
+const COUNT_LABEL = /^\S+ "(.*)"$/;
+
+/** Reads a `count` reply: the number of matches and the quoted name of the first one, when it has a name. */
+export function parseCount(text: string): { matches: number; label: string | undefined } {
+	const lines = text.split("\n");
+	const head = lines.indexOf("### Result");
+	const summary = head < 0 ? null : COUNT_HEAD.exec(lines[head + 1] ?? "");
+	if (!summary) throw new Error("The count reply cannot be read.");
+	const shown = COUNT_ENTRY.exec(lines[head + 2] ?? "")?.[1];
+	return { matches: Number(summary[1]), label: shown === undefined ? undefined : COUNT_LABEL.exec(shown)?.[1] };
+}
+
+/** Reads the `### Page` block of a reply. */
+export function parseCurrent(text: string): { url: string; title: string } {
+	const lines = text.split("\n");
+	const head = lines.indexOf("### Page");
+	const url = head < 0 ? undefined : /^- Page URL: (.+)$/.exec(lines[head + 1] ?? "")?.[1];
+	if (url === undefined) throw new Error("The page reply cannot be read.");
+	return { url, title: /^- Page Title: (.*)$/.exec(lines[head + 2] ?? "")?.[1] ?? "" };
+}

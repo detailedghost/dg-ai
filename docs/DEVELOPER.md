@@ -220,6 +220,47 @@ started on or before the week's last day blocks the week. The client sends the k
 `X-Api-Key` header, refuses redirects, retries GETs a bounded number of times, never retries a POST,
 and builds errors from the status and a path template only. Settings are in [config](config.md).
 
+`dg snipe` runs a saved shop recipe in the real browser and buys once under a limit. It is TypeScript in
+`pkg/skills-cli/src/snipe`, and the skill is `/dg:snipe`. See [ADR 0074](adr/0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-and-buys-once-under-a-limi.md)
+and the runbooks [Snipe](runbooks/snipe.md) and [Snipe final check](runbooks/snipe-final-check.md). Run it from a checkout with
+`bun pkg/skills-cli/src/index.ts snipe <verb>`.
+
+| Verb | What it does |
+| --- | --- |
+| `recipe save <file>` | Checks a recipe file and stores it for its shop. Prints `shop`, `hash`, `pages`, `steps` and `proven`. |
+| `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof. |
+| `run <shop> --item <url> --ext` | Runs a recipe. `--ext` is required. |
+
+`run` takes `--at <time>`, `--find <name>`, `--max-total <amount>`, `--allow-repeat`, `--dry-run` and `--stop-at-review`.
+A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the
+limit and no order record. Only the flags set a limit or allow a repeat.
+
+A recipe is one JSON file for each shop, in `<data>/snipe/recipes/<shop>.json`. It has the keys `version`, `shop`,
+`origins`, `signedIn`, `signIn`, `drop`, `pages`, `stopIf` and `review`, and four verbs: `open`, `click`, `fill` and
+`check`. Targets are CSS selectors or `getBy` locators. A recipe holds no secret. The skill reference
+`plugins/dg/skills/snipe/references/recipe.md` has the format.
+
+`dg snipe run` prints one JSON object. The status is `dry-run-passed`, `dry-run-failed`, `at-review`, `bought`, `unknown`
+or `stopped`, and the exit code is 0, 3, 0, 0, 4 and 3. The reasons are in `plugins/dg/skills/snipe/references/run.md`.
+A refusal before any request exits 1, and a held run lock exits 2.
+
+The state file `<state>/snipe/state.json` holds `proofs`, one for each shop with the recipe hash, and `orders`, the last
+200 order records. An order record has the state `buy-sent`, `bought`, `unknown` or `not-sent`. It is written before the
+buy click. Only a `--stop-at-review` run, or a run with no `--max-total`, that reached the review page proves a recipe.
+
+`bun scripts/snipe-fake-shop.ts` serves the fake shop on `127.0.0.1:4173`. It takes `--port`, `--release-in`, `--list`,
+`--no-payment`, `--qty`, `--no-confirmation` and `--recipe`, and `GET /__state` prints its counts. The specs call the same
+`shopFetch` in process.
+
+`sendDesktopNotice` in `pkg/common/src/node/notice.ts` shows a desktop notice with the tool of the platform and never
+throws. It returns `sent`, `failed` or `off`.
+
+| Platform | Tool |
+| --- | --- |
+| Linux | `notify-send` |
+| macOS | `osascript` |
+| WSL and Windows | `powershell.exe` |
+
 Scratch/state tool and bucket directories use mode `0700`; proxy transcripts
 use exclusive creation with mode `0600` before any backend starts. On POSIX,
 foreign-owned or group/other-writable roots and managed descendants fail closed;
