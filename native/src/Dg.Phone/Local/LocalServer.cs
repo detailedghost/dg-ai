@@ -22,6 +22,8 @@ internal sealed record LocalServerOptions
     public Func<long> ConfirmMs { get; init; } = static () => RelayPublisher.DefaultConfirmMs;
 
     public required Action<string> Log { get; init; }
+
+    public Func<List<LinkState>>? Links { get; init; }
 }
 
 internal sealed class LocalServer : IAsyncDisposable
@@ -161,7 +163,7 @@ internal sealed class LocalServer : IAsyncDisposable
                         Remember(pending, CloseOnFaultAsync(SubscribeHandler.PumpAsync(subscriber, connection, id, client.Token), client));
                         break;
                     case LocalProtocol.LinksOp:
-                        await ReplyAsync(connection, id, LinksHandler.Handle(), client.Token).ConfigureAwait(false);
+                        await ReplyAsync(connection, id, LinksHandler.Handle(_o.Links), client.Token).ConfigureAwait(false);
                         break;
                     default:
                         await ReplyAsync(connection, id, Failure(request.Op, "bad-op"), client.Token).ConfigureAwait(false);

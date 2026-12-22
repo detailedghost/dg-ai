@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { basename, join } from "node:path";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
@@ -39,10 +40,12 @@ export type StubOptions = {
 	tls?: { cert: string; key: string };
 	secrets?: ReadonlyMap<string, string>;
 	backlog?: readonly unknown[];
+	forward?: boolean;
 };
 
 type Stub = { port: number; requests: () => number; push: (events: readonly unknown[]) => void; stop: () => void };
-type Subscription = { socket: Bun.ServerWebSocket<undefined>; id: string };
+type Subscription = { socket: Bun.ServerWebSocket<undefined>; id: string; to: readonly string[] };
+type WireEvent = { id: string; tags?: string[][] };
 
 export function startStub(nsec: string, options: StubOptions = {}): Stub {
 	let requests = 0;
@@ -66,11 +69,17 @@ export function startStub(nsec: string, options: StubOptions = {}): Stub {
 				if (Array.isArray(parsed)) {
 					if (parsed[0] === "REQ") {
 						requests++;
-						subscriptions.add({ socket: ws, id: parsed[1] as string });
+						const filter = parsed[2] as { "#p"?: string[] } | undefined;
+						subscriptions.add({ socket: ws, id: parsed[1] as string, to: filter?.["#p"] ?? [] });
 						for (const event of options.backlog ?? []) ws.send(JSON.stringify(["EVENT", parsed[1], event]));
 						ws.send(JSON.stringify(["EOSE", parsed[1]]));
 					} else if (parsed[0] === "EVENT") {
-						ws.send(JSON.stringify(["OK", (parsed[1] as { id: string }).id, true, ""]));
+						const event = parsed[1] as WireEvent;
+						ws.send(JSON.stringify(["OK", event.id, true, ""]));
+						const to = event.tags?.find((tag) => tag[0] === "p")?.[1];
+						if (options.forward && to !== undefined)
+							for (const subscription of subscriptions)
+								if (subscription.to.includes(to)) subscription.socket.send(JSON.stringify(["EVENT", subscription.id, event]));
 					}
 					return;
 				}
@@ -344,6 +353,148 @@ export async function measureLoadedListener(options: LoadedOptions): Promise<Lis
 			{ ...options, env: { ...options.env, DG_HOME: join(options.root, `loaded-${i}`) } },
 			tls,
 		);
+		if (!sample) return undefined;
+		samples.push(sample);
+	}
+	return {
+		peakRssBytes: median(samples.map((s) => s.peak as number)),
+		p50Ms: Math.round(median(samples.map((s) => s.readyMs)) * 100) / 100,
+	};
+}
+
+const LOCAL_HEADER_BYTES = 12;
+const LOCAL_TIMEOUT_MS = 2_000;
+
+function localFrame(requestId: number, body: unknown): Buffer {
+	const payload = Buffer.from(JSON.stringify(body));
+	const header = Buffer.alloc(LOCAL_HEADER_BYTES);
+	header.writeUInt8(1, 0);
+	header.writeUInt32BE(requestId, 4);
+	header.writeUInt32BE(payload.length, 8);
+	return Buffer.concat([header, payload]);
+}
+
+/** Asks a listener for its link states over its local socket. An unreachable socket gives an empty list. */
+export function readLinkStates(socketPath: string): Promise<{ peer: string; state: string }[]> {
+	return new Promise((resolve) => {
+		let buffer = Buffer.alloc(0);
+		const socket = connect(socketPath);
+		const finish = (links: { peer: string; state: string }[]) => {
+			socket.destroy();
+			resolve(links);
+		};
+		socket.setTimeout(LOCAL_TIMEOUT_MS, () => finish([]));
+		socket.on("error", () => finish([]));
+		socket.on("close", () => finish([]));
+		socket.on("connect", () => {
+			socket.write(localFrame(1, { op: "hello", protocol: 1 }));
+			socket.write(localFrame(2, { op: "links" }));
+		});
+		socket.on("data", (chunk) => {
+			buffer = Buffer.concat([buffer, chunk]);
+			while (buffer.length >= LOCAL_HEADER_BYTES) {
+				const end = LOCAL_HEADER_BYTES + buffer.readUInt32BE(8);
+				if (buffer.length < end) return;
+				const reply = JSON.parse(buffer.subarray(LOCAL_HEADER_BYTES, end).toString("utf8")) as {
+					op: string;
+					links?: { peer: string; state: string }[];
+				};
+				buffer = buffer.subarray(end);
+				if (reply.op === "links") return finish(reply.links ?? []);
+			}
+		});
+	});
+}
+
+export function seedLinkedHome(env: Record<string, string>, relayUrl: string, secret: Uint8Array, peerPub: string): void {
+	seedListenerHome(env, relayUrl, secret);
+	const npub = nip19.npubEncode(peerPub);
+	const db = PhoneDb.open(resolveDgPaths({ env }), NOW);
+	try {
+		db.set("roster", false);
+		addContact(db, { npub, handle: "peer", relays: [relayUrl], keyId: KEY_ID, addedAt: NOW(), via: "accept" });
+		db.set("direct_links", [npub]);
+	} finally {
+		db.close();
+	}
+}
+
+const LINK_TIMEOUT_MS = 30_000;
+const LINK_HOLD_MS = 10_000;
+
+/** Two listeners with one live link over a LAN address of this machine. Run it in CI only. */
+async function onceLinked(options: ListenerOptions): Promise<ListenerSample | undefined> {
+	const secrets = [generateSecretKey(), generateSecretKey()] as const;
+	const relay = startStub("", { forward: true });
+	const daemons: Stub[] = [];
+	const sides: { child: ReturnType<typeof Bun.spawn>; pidFile: string; socket: string; stderr: Promise<string> }[] = [];
+	try {
+		const started = performance.now();
+		for (const [index, secret] of secrets.entries()) {
+			const env = { ...options.env, DG_PHONE_NATIVE: "1", DG_HOME: `${options.env.DG_HOME}${index}` };
+			const daemon = startStub(nip19.nsecEncode(secret));
+			daemons.push(daemon);
+			seedLinkedHome(env, `ws://127.0.0.1:${relay.port}`, secret, getPublicKey(secrets[1 - index] as Uint8Array));
+			writeDaemonHandle(env, daemon.port);
+			const { phoneRoot } = resolveDgPaths({ env });
+			const child = Bun.spawn([options.helper as string, options.bin, "agent", "phone", "listen"], {
+				cwd: options.root,
+				env,
+				stdin: "ignore",
+				stdout: "ignore",
+				stderr: "pipe",
+			});
+			sides.push({
+				child,
+				pidFile: join(phoneRoot, "listener.pid"),
+				socket: join(phoneRoot, "listener.sock"),
+				stderr: new Response(child.stderr).text(),
+			});
+		}
+		const isLive = async () => {
+			const states = await Promise.all(sides.map((side) => readLinkStates(side.socket)));
+			return states.every((links) => links.length === 1 && links[0]?.state === "live");
+		};
+		const deadline = performance.now() + LINK_TIMEOUT_MS;
+		while (!(await isLive())) {
+			if (performance.now() > deadline) {
+				console.error("the two listeners did not reach a live link");
+				return undefined;
+			}
+			await Bun.sleep(50);
+		}
+		const readyMs = performance.now() - started;
+		await Bun.sleep(options.idleMs ?? LINK_HOLD_MS);
+		if (!(await isLive())) {
+			console.error("the link did not stay live");
+			return undefined;
+		}
+		const first = sides[0] as (typeof sides)[number];
+		process.kill((JSON.parse(readFileSync(first.pidFile, "utf8")) as { pid: number }).pid, "SIGTERM");
+		await first.child.exited;
+		const line = new RegExp(`^${options.marker} (\\d+) (\\d+) (\\d+)$`, "m").exec(await first.stderr);
+		if (!line || Number(line[1]) !== 0) {
+			console.error("the linked listener did not stop cleanly");
+			return undefined;
+		}
+		return { peak: Number(line[2]) * options.rssUnitBytes, readyMs };
+	} finally {
+		for (const side of sides) {
+			if (side.child.exitCode === null && side.child.signalCode === null) {
+				stopListener(side.child, side.pidFile);
+				await side.child.exited;
+			}
+		}
+		relay.stop();
+		for (const daemon of daemons) daemon.stop();
+	}
+}
+
+export async function measureLinkedListener(options: ListenerOptions): Promise<ListenerMeasurement | undefined> {
+	if (!options.helper) return undefined;
+	const samples: ListenerSample[] = [];
+	for (let i = 0; i < options.runs; i++) {
+		const sample = await onceLinked({ ...options, env: { ...options.env, DG_HOME: join(options.root, `linked-${i}-`) } });
 		if (!sample) return undefined;
 		samples.push(sample);
 	}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { median, overBudget, stageBinary } from "../../../scripts/native-ram-budget";
+import { median, overBudget, runsLinkedCase, stageBinary } from "../../../scripts/native-ram-budget";
 import { makeTempDir, removeTempDirs, REPO_ROOT } from "./test-support";
 import { parseWorkflow } from "./workflow-support";
 
@@ -34,6 +34,12 @@ describe("native ram budget", () => {
 		expect(failures).toHaveLength(1);
 		expect(failures[0]).toContain("extra");
 		expect(failures[0]).toContain("no budget");
+	});
+
+	test("runs the linked listener case in CI only", () => {
+		expect(runsLinkedCase({})).toBe(false);
+		expect(runsLinkedCase({ CI: "" })).toBe(false);
+		expect(runsLinkedCase({ CI: "true" })).toBe(true);
 	});
 
 	test("exits with a usage error when the budget file is missing", () => {

@@ -8,6 +8,12 @@ internal sealed class LinkSeen
     private readonly Lock _gate = new();
     private readonly BoundedIdSet _ids = new(Seen.IdLimit);
 
+    public void Add(string id)
+    {
+        lock (_gate)
+            _ids.Add(id);
+    }
+
     public PublishAck Admit(string id, Func<PublishAck> admit)
     {
         ArgumentNullException.ThrowIfNull(admit);

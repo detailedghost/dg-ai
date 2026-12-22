@@ -1,0 +1,402 @@
+using System.Security.Cryptography;
+using System.Threading.Channels;
+using Dg.Phone.Direct.Offer;
+using Dg.Phone.Direct.OptIn;
+using Dg.Phone.Local;
+using Dg.Phone.Nostr;
+using Dg.Phone.Receive;
+using Dg.Phone.Relay;
+using Dg.Phone.Store;
+
+namespace Dg.Phone.Direct.Link;
+
+internal sealed record DirectLinksOptions
+{
+    public required PhoneDb Db { get; init; }
+    public required IRelayPool Pool { get; init; }
+    public required Func<IInboxPipeline> Pipeline { get; init; }
+    public required Func<IReadOnlyList<KeyEntry>> Keys { get; init; }
+    public required ILinkNetwork Network { get; init; }
+    public required long ConfirmMs { get; init; }
+    public required TimeProvider Time { get; init; }
+    public required Action<string> Log { get; init; }
+}
+
+internal readonly record struct LinkChange(string Npub, LinkPhase Phase);
+
+/// <summary>Owns the direct links of the listener. One reader runs each state change in order.</summary>
+internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
+{
+    public const int MaxLinks = 8;
+
+    private const int SidBytes = 16;
+
+    private static readonly long OfferSeconds = (long)LinkAttempt.OfferLife.TotalSeconds;
+    private static readonly long CloseSeconds = OfferSeconds + DirectOfferGuard.SkewSeconds;
+
+    private readonly DirectLinksOptions _o;
+    private readonly GiftWrapper _wrapper;
+    private readonly HandshakeGate _handshakes = new();
+    private readonly LinkSeen _seen = new();
+    private readonly BackgroundWork _work = new();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _applied = new(StringComparer.Ordinal);
+    private readonly Channel<Action> _steps = Channel.CreateUnbounded<Action>(
+        new UnboundedChannelOptions { SingleReader = true }
+    );
+    private readonly Task _loop;
+    private IReadOnlySet<string> _optedIn = new HashSet<string>();
+    private long? _epoch;
+    private bool _isReadFailing;
+
+    public DirectLinks(DirectLinksOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _o = options;
+        _wrapper = new GiftWrapper(options.Time);
+        _loop = Task.Run(RunAsync);
+    }
+
+    /// <summary>Raised in order for live, reset and closed. A handler must not block.</summary>
+    public event Action<LinkChange>? Changed;
+
+    /// <summary>Windows keeps relay delivery only until its certificate key store is decided.</summary>
+    public static bool IsSupported => !OperatingSystem.IsWindows();
+
+    /// <summary>Reads the opt-in list and the admission epoch, then offers or closes to match.</summary>
+    public void Refresh()
+    {
+        IReadOnlySet<string> optedIn;
+        bool isAdmissionChanged;
+        try
+        {
+            optedIn = DirectOptIn.Read(_o.Db);
+            var epoch = PhoneStore.ReadAdmissionEpoch(_o.Db);
+            isAdmissionChanged = epoch != _epoch;
+            _epoch = epoch;
+            _isReadFailing = false;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            if (!_isReadFailing)
+                _o.Log($"phone: the direct link list was not read: {e.GetType().Name}");
+            _isReadFailing = true;
+            return;
+        }
+        Volatile.Write(ref _optedIn, optedIn);
+        Post(() => Apply(optedIn, isAdmissionChanged));
+    }
+
+    /// <summary>Sends an offer to an opted-in machine that has no link.</summary>
+    public void Offer(string npub)
+    {
+        if (IsOptedIn(npub))
+            Post(() => TryOffer(npub));
+    }
+
+    public void Offered(DirectOffer offer)
+    {
+        ArgumentNullException.ThrowIfNull(offer);
+        var npub = NpubCodec.FromHex(offer.From);
+        if (IsOptedIn(npub))
+            Post(() => Receive(npub, offer));
+    }
+
+    /// <summary>A link does not admit this wrap again. With nothing opted in, it costs nothing.</summary>
+    public void NoteRelayed(string id)
+    {
+        if (Volatile.Read(ref _optedIn).Count > 0)
+            _seen.Add(id);
+    }
+
+    public bool IsLive(string npub) => LiveStack(npub) is not null;
+
+    public Task<PublishAck> SendAsync(
+        string npub,
+        NostrEvent wrap,
+        TimeSpan confirm,
+        CancellationToken cancellationToken
+    ) =>
+        LiveStack(npub) is { } stack
+            ? stack.SendAsync(wrap, confirm, cancellationToken)
+            : Task.FromResult(new PublishAck(false, LinkStack.Closed));
+
+    public List<LinkState> States()
+    {
+        lock (_gate)
+        {
+            List<LinkState> states = [];
+            foreach (var (npub, entry) in _entries)
+            {
+                if (entry.State.Phase != LinkPhase.Idle)
+                    states.Add(new LinkState(npub, LinkPhases.Word(entry.State.Phase)));
+            }
+            return states;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync().ConfigureAwait(false);
+        _steps.Writer.TryComplete();
+        await _loop.ConfigureAwait(false);
+        foreach (var entry in _entries.Values)
+        {
+            if (entry.Attempt is { } attempt)
+                await attempt.DisposeAsync().ConfigureAwait(false);
+        }
+        await _work.SettleAsync().ConfigureAwait(false);
+    }
+
+    private bool IsOptedIn(string npub) => Volatile.Read(ref _optedIn).Contains(npub);
+
+    private LinkStack? LiveStack(string npub)
+    {
+        lock (_gate)
+            return
+                _entries.TryGetValue(npub, out var entry) && entry.State.Phase == LinkPhase.Live
+                ? entry.Attempt?.Stack
+                : null;
+    }
+
+    private void Post(Action step) => _steps.Writer.TryWrite(step);
+
+    private async Task RunAsync()
+    {
+        await foreach (var step in _steps.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            if (_stop.IsCancellationRequested)
+                return;
+            Guarded(step);
+        }
+    }
+
+    private void Guarded(Action work)
+    {
+        try
+        {
+            work();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _o.Log($"phone: a direct link step failed: {e.GetType().Name}");
+        }
+    }
+
+    private void Apply(IReadOnlySet<string> optedIn, bool isAdmissionChanged)
+    {
+        foreach (var npub in _applied.ToArray())
+        {
+            if (optedIn.Contains(npub))
+                continue;
+            _applied.Remove(npub);
+            if (_entries.TryGetValue(npub, out var entry))
+                Step(entry, new OptedOut());
+        }
+        foreach (var npub in optedIn)
+        {
+            if ((isAdmissionChanged || !_applied.Contains(npub)) && TryOffer(npub))
+                _applied.Add(npub);
+        }
+    }
+
+    private bool TryOffer(string npub)
+    {
+        if (!IsOptedIn(npub) || LinkPeer.Find(_o.Db, _o.Keys(), npub) is not { } peer)
+            return false;
+        var entry = EntryOf(npub);
+        if (NextOffer(entry) is { } terms)
+            Step(entry, new OfferDue(terms, HasRoom(entry)), peer);
+        return true;
+    }
+
+    private void Receive(string npub, DirectOffer offer)
+    {
+        if (!IsOptedIn(npub))
+            return;
+        var entry = EntryOf(npub);
+        var body = offer.Body;
+        var terms = new PeerTerms(body.Fp, body.Candidates);
+        switch (body.Op)
+        {
+            case DirectOp.Offer:
+                if (
+                    !entry.Received.TryTake(Now())
+                    || LinkPeer.Find(_o.Db, _o.Keys(), npub, offer.KeyId) is not { } peer
+                )
+                    return;
+                _applied.Add(npub);
+                Step(
+                    entry,
+                    new PeerOffered(
+                        new OfferTerms(body.Sid, body.Exp),
+                        terms,
+                        peer.IsLower,
+                        peer.IsLower ? NextOffer(entry) : null,
+                        HasRoom(entry)
+                    ),
+                    peer
+                );
+                break;
+            case DirectOp.Answer:
+                Step(entry, new PeerAnswered(body.Sid, terms, HasRoom(entry)));
+                break;
+            case DirectOp.Close:
+                Step(entry, new PeerClosed(body.Sid));
+                break;
+        }
+    }
+
+    private void Step(Entry entry, ALinkInput input, LinkPeer? peer = null)
+    {
+        var step = LinkReducer.Reduce(entry.State, input);
+        lock (_gate)
+            entry.State = step.State;
+        foreach (var effect in step.Effects)
+            Guarded(() => Run(entry, effect, peer));
+    }
+
+    private void Run(Entry entry, ALinkEffect effect, LinkPeer? peer)
+    {
+        switch (effect)
+        {
+            case SendOffer offer:
+                Open(entry, offer.Terms.Sid, peer!);
+                Send(entry, DirectOp.Offer, offer.Terms);
+                break;
+            case SendAnswer answer:
+                Open(entry, answer.Terms.Sid, peer!);
+                Send(entry, DirectOp.Answer, answer.Terms);
+                entry.Attempt!.Connect(answer.Peer);
+                break;
+            case SendClose close:
+                Send(entry, DirectOp.Close, new OfferTerms(close.Sid, Now() + CloseSeconds));
+                break;
+            case ConnectPeer connect:
+                entry.Attempt!.Connect(connect.Peer);
+                break;
+            case DropSockets when entry.Attempt is { } attempt:
+                lock (_gate)
+                    entry.Attempt = null;
+                attempt.Stop();
+                _work.Run(attempt.DisposeAsync);
+                break;
+            case RaiseChange change:
+                Changed?.Invoke(new LinkChange(entry.Npub, change.Phase));
+                break;
+        }
+    }
+
+    private void Open(Entry entry, string sid, LinkPeer peer)
+    {
+        entry.Peer = peer;
+        var attempt = new LinkAttempt(
+            new LinkAttemptOptions
+            {
+                Sid = sid,
+                Role = peer.Role,
+                Network = _o.Network,
+                Link = new LinkOptions
+                {
+                    Certificate = LinkCertificate.Create(_o.Time),
+                    Pipeline = _o.Pipeline(),
+                    Keys = _o.Keys,
+                    Time = _o.Time,
+                    Seen = _seen,
+                },
+                Gate = _handshakes,
+                Report = input => Post(() => Step(entry, input)),
+            }
+        );
+        lock (_gate)
+            entry.Attempt = attempt;
+    }
+
+    private void Send(Entry entry, DirectOp op, OfferTerms terms)
+    {
+        var peer = entry.Peer!;
+        var attempt = entry.Attempt!;
+        var body = DirectBodyCodec.Encode(
+            new DirectBody(
+                op,
+                terms.Sid,
+                terms.Exp,
+                attempt.Fingerprint,
+                T0: null,
+                op == DirectOp.Close ? [] : attempt.Candidates
+            )
+        );
+        _work.Run(async () =>
+        {
+            var wrap = _wrapper.WrapTagged(
+                new RumorDraft(NostrKinds.DirectOffer, "", [[NostrTags.Direct, body]]),
+                peer.Key.Secret,
+                peer.Pub
+            );
+            await RelayPublisher
+                .PublishAsync(
+                    _o.Pool,
+                    peer.Relays,
+                    wrap,
+                    new PublishOptions { ConfirmMs = _o.ConfirmMs, ConfirmById = false },
+                    _o.Time,
+                    _stop.Token
+                )
+                .ConfigureAwait(false);
+        });
+    }
+
+    private OfferTerms? NextOffer(Entry entry)
+    {
+        var now = Now();
+        if (!entry.Sent.TryTake(now))
+            return null;
+        entry.LastExp = Math.Max(now + OfferSeconds, entry.LastExp + 1);
+        return new OfferTerms(
+            Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(SidBytes)),
+            entry.LastExp
+        );
+    }
+
+    private bool HasRoom(Entry entry)
+    {
+        var held = 0;
+        foreach (var other in _entries.Values)
+        {
+            if (!ReferenceEquals(other, entry) && other.State.HoldsSlot)
+                held++;
+        }
+        return held < MaxLinks;
+    }
+
+    private Entry EntryOf(string npub)
+    {
+        if (_entries.TryGetValue(npub, out var held))
+            return held;
+        var entry = new Entry(npub);
+        lock (_gate)
+            _entries.Add(npub, entry);
+        return entry;
+    }
+
+    private long Now() => _o.Time.GetUtcNow().ToUnixTimeSeconds();
+
+    private sealed class Entry(string npub)
+    {
+        public string Npub { get; } = npub;
+
+        public DirectLinkState State { get; set; } = DirectLinkState.Idle;
+
+        public LinkAttempt? Attempt { get; set; }
+
+        public LinkPeer? Peer { get; set; }
+
+        public RateWindow Sent { get; } = new();
+
+        public RateWindow Received { get; } = new();
+
+        public long LastExp { get; set; }
+    }
+}

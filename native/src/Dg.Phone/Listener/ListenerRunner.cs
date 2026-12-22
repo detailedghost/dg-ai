@@ -1,4 +1,5 @@
 using Dg.Core.Output;
+using Dg.Phone.Direct.Link;
 using Dg.Phone.Files;
 using Dg.Phone.Hook;
 using Dg.Phone.Local;
@@ -52,6 +53,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         private ImageReceiver? _images;
         private InboxPipeline? _pipeline;
         private RosterService? _rosters;
+        private DirectLinks? _links;
         private string? _lastPushFailure;
 
         public Session(ListenerOptions options, CancellationToken stop)
@@ -66,6 +68,8 @@ public sealed class ListenerRunner(ListenerOptions options)
         {
             if (_local is not null)
                 await _local.DisposeAsync();
+            if (_links is not null)
+                await _links.DisposeAsync();
             if (_pidWritten)
                 PidFile.Remove(_o.Paths);
         }
@@ -110,6 +114,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     Time = _o.Time,
                     ConfirmMs = () => PublishConfirm.Resolve(_o.ConfirmEnv, PhoneStore.ReadPublishConfirm(_o.Db)),
                     Log = _log,
+                    Links = _links is { } links ? links.States : null,
                 }
             );
             await _vaultCache!.RefreshAsync();
@@ -135,6 +140,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                 return;
             }
             _loop.Open();
+            _links?.Refresh();
             using var background = new CancellationTokenSource();
             Task[] workers =
             [
@@ -195,6 +201,23 @@ public sealed class ListenerRunner(ListenerOptions options)
                     Vault = _vaultCache,
                 }
             );
+            _links = DirectLinks.IsSupported
+                ? new DirectLinks(
+                    new DirectLinksOptions
+                    {
+                        Db = _o.Db,
+                        Pool = pool,
+                        Pipeline = () => _pipeline!,
+                        Keys = () => Volatile.Read(ref _keys),
+                        Network = _o.LinkNetwork,
+                        ConfirmMs = liveness.ConfirmMs,
+                        Time = _o.Time,
+                        Log = _log,
+                    }
+                )
+                : null;
+            if (_links is { } made)
+                _o.OnLinks?.Invoke(made);
             _presence = new Presence(
                 new PresenceOptions
                 {
@@ -207,6 +230,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     {
                         _o.Db.RetryImageFetchesFrom(pub, Now());
                         _images!.Wake();
+                        _links?.Offer(NpubCodec.FromHex(pub));
                     },
                 }
             );
@@ -233,6 +257,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     Rosters = _rosters,
                     PhiVault = new PhiVault(root, _vaultCache, _o.Time),
                     Log = _o.Log,
+                    DirectOffers = _links,
                     OnMail = () =>
                     {
                         _images!.Wake();
@@ -245,7 +270,9 @@ public sealed class ListenerRunner(ListenerOptions options)
                 new RelayLoopOptions
                 {
                     Pool = pool,
-                    Pipeline = _pipeline,
+                    Pipeline = _links is { } links
+                        ? new RelaySeenPipeline(_pipeline, links)
+                        : _pipeline,
                     Db = _o.Db,
                     Time = _o.Time,
                     Keys = _keys,
@@ -336,8 +363,11 @@ public sealed class ListenerRunner(ListenerOptions options)
             catch (OperationCanceledException) { }
         }
 
-        private Task WatchTickAsync() =>
-            _loop!.RunExclusiveAsync(WatchAsync, _stopToken).AsTask();
+        private Task WatchTickAsync()
+        {
+            _links?.Refresh();
+            return _loop!.RunExclusiveAsync(WatchAsync, _stopToken).AsTask();
+        }
 
         private async ValueTask WatchAsync(CancellationToken cancellationToken)
         {
@@ -438,6 +468,8 @@ public sealed class ListenerRunner(ListenerOptions options)
             }
             if (_local is not null)
                 await _local.DisposeAsync();
+            if (_links is not null)
+                await _links.DisposeAsync();
             if (_loop is not null)
                 await _loop.DisposeAsync();
             _presence?.Stop();

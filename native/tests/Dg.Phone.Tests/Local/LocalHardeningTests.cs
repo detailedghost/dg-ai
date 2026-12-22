@@ -291,7 +291,7 @@ public sealed class LocalHardeningTests
             var firstId = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
             var publishing = AskAsync(client, LocalProtocol.PublishOp);
             time.Advance(TimeSpan.FromSeconds(4));
-            await served.WriteAsync(FrameFlags.Response, firstId, LocalJson.Write(LinksHandler.Handle()), Ct);
+            await served.WriteAsync(FrameFlags.Response, firstId, LocalJson.Write(LinksHandler.Handle(links: null)), Ct);
             Assert.True(await first.WaitAsync(TimeSpan.FromSeconds(5), Ct));
 
             var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
@@ -338,7 +338,7 @@ public sealed class LocalHardeningTests
 
             Assert.False(await AnsweredAsync(client, served, new LocalReply { Op = LocalProtocol.SubscribeOp, Ok = false, Error = "bad-op" }));
 
-            Assert.True(await AnsweredAsync(client, served, LinksHandler.Handle()));
+            Assert.True(await AnsweredAsync(client, served, LinksHandler.Handle(links: null)));
             Assert.True(await AnsweredAsync(client, served, SubscribeHandler.Ack()));
         }
         finally

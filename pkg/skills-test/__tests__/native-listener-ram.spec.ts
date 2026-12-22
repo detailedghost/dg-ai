@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { generateSecretKey } from "nostr-tools";
+import { createServer } from "node:net";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
 import { PhoneDb } from "../../dg-agent/src/phone/db";
-import { checkFallbacks, FALLBACK_SCENARIOS, makeRelayCert, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
+import { checkFallbacks, FALLBACK_SCENARIOS, makeRelayCert, readLinkStates, seedLinkedHome, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
 import { makeTempDir, removeTempDirs } from "./test-support";
 
 afterEach(removeTempDirs);
@@ -80,6 +81,88 @@ describe("native listener ram gate", () => {
 			expect(other).toEqual([{ type: "cli-credentials-result", requestId: "r2", ok: true, value: { value: "nsec1fallback" } }]);
 		} finally {
 			stub.stop();
+		}
+	});
+
+	test("forwards a published event to the subscription of its recipient only", async () => {
+		const stub = startStub("nsec1x", { forward: true });
+		const url = `ws://127.0.0.1:${stub.port}`;
+		const event = { id: "e1", tags: [["p", "bob"]] };
+		const sockets: WebSocket[] = [];
+		const subscribe = (pub: string, got: unknown[]) =>
+			new Promise<void>((resolve) => {
+				const socket = new WebSocket(url);
+				sockets.push(socket);
+				socket.onopen = () => socket.send(JSON.stringify(["REQ", pub, { "#p": [pub] }]));
+				socket.onmessage = (message) => {
+					got.push(JSON.parse(String(message.data)));
+					resolve();
+				};
+			});
+		try {
+			const bob: unknown[] = [];
+			const carol: unknown[] = [];
+			await Promise.all([subscribe("bob", bob), subscribe("carol", carol)]);
+
+			await exchange(stub.port, ["EVENT", event]);
+			await Bun.sleep(50);
+
+			expect(bob).toEqual([["EOSE", "bob"], ["EVENT", "bob", event]]);
+			expect(carol).toEqual([["EOSE", "carol"]]);
+		} finally {
+			for (const socket of sockets) socket.close();
+			stub.stop();
+		}
+	});
+
+	test("reads the link states over the local socket", async () => {
+		const path = join(makeTempDir("link-sock-"), "l.sock");
+		const requests: unknown[] = [];
+		const frame = (id: number, body: unknown) => {
+			const payload = Buffer.from(JSON.stringify(body));
+			const header = Buffer.from([1, 0, 0, 1, 0, 0, 0, id, 0, 0, 0, payload.length]);
+			return Buffer.concat([header, payload]);
+		};
+		const server = createServer((socket) => {
+			let buffer = Buffer.alloc(0);
+			socket.on("data", (chunk) => {
+				buffer = Buffer.concat([buffer, chunk]);
+				while (buffer.length >= 12 && buffer.length >= 12 + buffer.readUInt32BE(8)) {
+					const end = 12 + buffer.readUInt32BE(8);
+					const request = JSON.parse(buffer.subarray(12, end).toString()) as { op: string };
+					buffer = buffer.subarray(end);
+					requests.push(request);
+					socket.write(
+						request.op === "hello"
+							? frame(1, { op: "hello", ok: true, protocol: 1 })
+							: frame(2, { op: "links", ok: true, links: [{ peer: "npub1x", state: "live" }] }),
+					);
+				}
+			});
+		});
+		await new Promise<void>((resolve) => server.listen(path, resolve));
+		try {
+			expect(await readLinkStates(path)).toEqual([{ peer: "npub1x", state: "live" }]);
+			expect(requests).toEqual([{ op: "hello", protocol: 1 }, { op: "links" }]);
+			expect(await readLinkStates(`${path}.missing`)).toEqual([]);
+		} finally {
+			server.close();
+		}
+	});
+
+	test("seeds a linked home with one contact that is opted in", () => {
+		const home = makeTempDir("native-listener-linked-");
+		const env = { DG_HOME: join(home, "dg"), DG_PATH_FENCE: home, HOME: home };
+		const peer = getPublicKey(generateSecretKey());
+
+		seedLinkedHome(env, "ws://127.0.0.1:1", generateSecretKey(), peer);
+
+		const db = PhoneDb.open(resolveDgPaths({ env }), () => 0);
+		try {
+			expect(db.get<string[]>("direct_links")).toEqual([nip19.npubEncode(peer)]);
+			expect(db.listContacts().map((contact) => contact.npub)).toEqual([nip19.npubEncode(peer)]);
+		} finally {
+			db.close();
 		}
 	});
 

@@ -1,0 +1,226 @@
+using System.Net;
+using Dg.Phone.Direct.Link;
+using Dg.Phone.Direct.Offer;
+
+namespace Dg.Phone.Tests.Direct.Link;
+
+public sealed class LinkReducerTests
+{
+    private const string Sid = "aa";
+    private const string Other = "bb";
+    private const string Next = "cc";
+
+    private static readonly PeerTerms Peer = new(
+        "fp",
+        [new DirectCandidate(DirectTransport.Tcp, DirectKind.Lan, new IPEndPoint(0x0100000a, 9))]
+    );
+
+    private static DirectLinkState In(string phase, bool own = true) =>
+        phase == nameof(LinkPhase.Idle)
+            ? DirectLinkState.Idle
+            : new(Enum.Parse<LinkPhase>(phase), Sid, 100, own);
+
+    private static string Describe(LinkStep step) =>
+        $"{step.State.Phase}:{step.State.Sid}"
+        + string.Concat(
+            step.Effects.Select(static effect =>
+                effect switch
+                {
+                    SendOffer offer => $" offer({offer.Terms.Sid})",
+                    SendAnswer answer => $" answer({answer.Terms.Sid})",
+                    SendClose close => $" close({close.Sid})",
+                    ConnectPeer => " connect",
+                    DropSockets => " drop",
+                    RaiseChange change => $" raise({change.Phase})",
+                    _ => " ?",
+                }
+            )
+        );
+
+    [Theory]
+    [InlineData("Idle", "Offered:cc offer(cc)")]
+    [InlineData("Offered", "Offered:cc drop offer(cc)")]
+    [InlineData("Connecting", "Connecting:aa")]
+    [InlineData("Live", "Live:aa")]
+    [InlineData("Reset", "Offered:cc offer(cc)")]
+    [InlineData("Closed", "Offered:cc offer(cc)")]
+    [InlineData("Unreachable", "Offered:cc offer(cc)")]
+    [InlineData("NoAnswer", "Offered:cc offer(cc)")]
+    public void Reduce_OfferDue_GivesOneStateAndEffects(string phase, string expected) =>
+        Assert.Equal(
+            expected,
+            Describe(LinkReducer.Reduce(In(phase), new OfferDue(new(Next, 200), HasRoom: true)))
+        );
+
+    [Theory]
+    [InlineData("Idle", true, false, "Connecting:bb answer(bb)")]
+    [InlineData("Offered", true, false, "Connecting:bb drop answer(bb)")]
+    [InlineData("Offered", true, true, "Offered:cc drop offer(cc)")]
+    [InlineData("Connecting", true, false, "Connecting:bb drop answer(bb)")]
+    [InlineData("Connecting", true, true, "Offered:cc drop offer(cc)")]
+    [InlineData("Connecting", false, true, "Connecting:bb drop answer(bb)")]
+    [InlineData("Live", true, false, "Live:aa")]
+    [InlineData("Live", false, true, "Live:aa")]
+    [InlineData("Reset", true, true, "Connecting:bb answer(bb)")]
+    [InlineData("Closed", true, true, "Connecting:bb answer(bb)")]
+    [InlineData("Unreachable", true, true, "Connecting:bb answer(bb)")]
+    [InlineData("NoAnswer", true, true, "Connecting:bb answer(bb)")]
+    public void Reduce_PeerOffered_GivesOneStateAndEffects(
+        string phase,
+        bool own,
+        bool isLower,
+        string expected
+    ) =>
+        Assert.Equal(
+            expected,
+            Describe(
+                LinkReducer.Reduce(
+                    In(phase, own),
+                    new PeerOffered(new(Other, 101), Peer, isLower, new(Next, 200), HasRoom: true)
+                )
+            )
+        );
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(99)]
+    public void Reduce_OlderOfferWhileConnecting_IsIgnored(long exp) =>
+        Assert.Equal(
+            "Connecting:aa",
+            Describe(
+                LinkReducer.Reduce(
+                    In("Connecting", own: false),
+                    new PeerOffered(new(Other, exp), Peer, false, null, HasRoom: true)
+                )
+            )
+        );
+
+    [Fact]
+    public void Reduce_CrossingAtTheRateLimit_KeepsTheOwnOffer() =>
+        Assert.Equal(
+            "Offered:aa",
+            Describe(
+                LinkReducer.Reduce(
+                    In("Offered"),
+                    new PeerOffered(new(Other, 101), Peer, true, null, HasRoom: true)
+                )
+            )
+        );
+
+    [Theory]
+    [InlineData("Idle")]
+    [InlineData("Offered")]
+    [InlineData("Reset")]
+    public void Reduce_NinthLink_IsRefused(string phase)
+    {
+        var state = In(phase);
+
+        Assert.Equal(
+            new LinkStep(state, []).State,
+            LinkReducer
+                .Reduce(state, new PeerOffered(new(Other, 101), Peer, false, null, HasRoom: false))
+                .State
+        );
+        Assert.Empty(LinkReducer.Reduce(state, new OfferDue(new(Next, 200), HasRoom: false)).Effects);
+    }
+
+    [Theory]
+    [InlineData("Offered", "Connecting:aa connect")]
+    [InlineData("Idle", "Idle:")]
+    [InlineData("Connecting", "Connecting:aa")]
+    [InlineData("Live", "Live:aa")]
+    [InlineData("Reset", "Reset:aa")]
+    [InlineData("Closed", "Closed:aa")]
+    [InlineData("Unreachable", "Unreachable:aa")]
+    [InlineData("NoAnswer", "NoAnswer:aa")]
+    public void Reduce_PeerAnswered_GivesOneStateAndEffects(string phase, string expected) =>
+        Assert.Equal(
+            expected,
+            Describe(LinkReducer.Reduce(In(phase), new PeerAnswered(Sid, Peer, HasRoom: true)))
+        );
+
+    [Fact]
+    public void Reduce_AnswerForTheNinthLink_IsClosed() =>
+        Assert.Equal(
+            "Closed:aa close(aa) drop raise(Closed)",
+            Describe(LinkReducer.Reduce(In("Offered"), new PeerAnswered(Sid, Peer, HasRoom: false)))
+        );
+
+    [Theory]
+    [InlineData("Idle", "Idle:")]
+    [InlineData("Offered", "Closed:aa drop raise(Closed)")]
+    [InlineData("Connecting", "Closed:aa drop raise(Closed)")]
+    [InlineData("Live", "Closed:aa drop raise(Closed)")]
+    [InlineData("Reset", "Closed:aa raise(Closed)")]
+    [InlineData("Closed", "Closed:aa")]
+    [InlineData("Unreachable", "Unreachable:aa")]
+    [InlineData("NoAnswer", "NoAnswer:aa")]
+    public void Reduce_PeerClosed_GivesOneStateAndEffects(string phase, string expected) =>
+        Assert.Equal(expected, Describe(LinkReducer.Reduce(In(phase), new PeerClosed(Sid))));
+
+    [Theory]
+    [InlineData("Idle", "Idle:")]
+    [InlineData("Offered", "Closed:aa close(aa) drop raise(Closed)")]
+    [InlineData("Connecting", "Closed:aa close(aa) drop raise(Closed)")]
+    [InlineData("Live", "Closed:aa close(aa) drop raise(Closed)")]
+    [InlineData("Reset", "Closed:aa raise(Closed)")]
+    [InlineData("Closed", "Closed:aa")]
+    [InlineData("Unreachable", "Closed:aa raise(Closed)")]
+    [InlineData("NoAnswer", "Closed:aa raise(Closed)")]
+    public void Reduce_OptedOut_GivesOneStateAndEffects(string phase, string expected) =>
+        Assert.Equal(expected, Describe(LinkReducer.Reduce(In(phase), new OptedOut())));
+
+    public static TheoryData<string, string, string> SocketEvents
+    {
+        get
+        {
+            var data = new TheoryData<string, string, string>();
+            foreach (var phase in Enum.GetNames<LinkPhase>())
+            {
+                var same = phase == "Idle" ? "Idle:" : $"{phase}:aa";
+                data.Add(phase, "opened", phase == "Connecting" ? "Live:aa raise(Live)" : same);
+                data.Add(phase, "ended", phase == "Live" ? "Reset:aa drop raise(Reset)" : same);
+                data.Add(phase, "expired", phase == "Offered" ? "NoAnswer:aa drop" : same);
+                data.Add(phase, "failed", phase == "Connecting" ? "Unreachable:aa drop" : same);
+            }
+            return data;
+        }
+    }
+
+    private static ALinkInput SocketEvent(string name, string sid) =>
+        name switch
+        {
+            "opened" => new LinkOpened(sid),
+            "ended" => new LinkEnded(sid),
+            "expired" => new OfferExpired(sid),
+            _ => new ConnectFailed(sid),
+        };
+
+    [Theory]
+    [MemberData(nameof(SocketEvents))]
+    public void Reduce_SocketEvent_GivesOneStateAndEffects(string phase, string name, string expected) =>
+        Assert.Equal(expected, Describe(LinkReducer.Reduce(In(phase), SocketEvent(name, Sid))));
+
+    [Theory]
+    [MemberData(nameof(SocketEvents))]
+    public void Reduce_MessageOfAnotherSid_ChangesNothing(string phase, string name, string expected)
+    {
+        Assert.NotNull(expected);
+        var state = In(phase);
+
+        Assert.Equal(new LinkStep(state, []).State, LinkReducer.Reduce(state, SocketEvent(name, Other)).State);
+        Assert.Empty(LinkReducer.Reduce(state, new PeerClosed(Other)).Effects);
+        Assert.Empty(LinkReducer.Reduce(state, new PeerAnswered(Other, Peer, true)).Effects);
+    }
+
+    [Theory]
+    [InlineData("Offered", "offered")]
+    [InlineData("Connecting", "connecting")]
+    [InlineData("Live", "live")]
+    [InlineData("Reset", "reset")]
+    [InlineData("Closed", "closed")]
+    [InlineData("Unreachable", "unreachable")]
+    [InlineData("NoAnswer", "no-answer")]
+    public void Word_EachState_IsTheReportedWord(string phase, string expected) =>
+        Assert.Equal(expected, LinkPhases.Word(Enum.Parse<LinkPhase>(phase)));
+}

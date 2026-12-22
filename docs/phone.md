@@ -332,6 +332,8 @@ daemon and a stub relay, next to the front door cases. With `--gate` on a platfo
 `listener-loaded` entry, it also runs that case: three local TLS relays trusted through `SSL_CERT_FILE`, 28 keys,
 5 contacts, 100 backlog and 100 live messages, held for 60 s. Its budget leaves
 about 4 MB of headroom for roster discovery with a real Claude or Codex home.
+The `listener-linked` case runs with `--gate` when `CI=true` only, because it binds a LAN address: two listeners
+hold one direct link. It reports its figures and gates them when the budget file has a `listener-linked` entry.
 
 Session push — a Claude Code session receiving messages directly into its
 own messaging socket — is **not supported**. The live spike behind this

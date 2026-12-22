@@ -20,7 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { checkFallbacks, LOADED_DEFAULTS, measureListener, measureLoadedListener } from "./native-listener-ram";
+import { checkFallbacks, LOADED_DEFAULTS, measureLinkedListener, measureListener, measureLoadedListener } from "./native-listener-ram";
 import { quantile } from "./ram-budget/judge";
 
 type FrontCase = { name: string; args: string[]; expect: RegExp; stdin?: string };
@@ -30,6 +30,7 @@ type Budget = Record<string, Partial<Measurement>>;
 const ROOT = resolve(import.meta.dir, "..");
 const LISTENER_RUNS = 15;
 const LOADED_RUNS = 3;
+const LINKED_RUNS = 3;
 const PLACEHOLDER_OUTPUT = "dg";
 const MARKER = "dg-measure";
 const HELPER_SOURCE = `#include <stdio.h>
@@ -92,6 +93,11 @@ export function overBudget(measured: Record<string, Measurement>, budget: Budget
 		}
 	}
 	return failures;
+}
+
+/** The linked case binds a LAN address, so it never runs on the machine of a person. */
+export function runsLinkedCase(env: Record<string, string | undefined>): boolean {
+	return env.CI === "true";
 }
 
 export function fencedEnv(root: string): Record<string, string> {
@@ -291,6 +297,29 @@ if (import.meta.main) {
 				console.error("FAIL listener-loaded: openssl is missing, or the listener did not serve the TLS relays and stop cleanly");
 				unsupported++;
 			}
+		}
+		if (gating && runsLinkedCase(process.env)) {
+			const linked = await measureLinkedListener({
+				bin,
+				root,
+				env,
+				helper,
+				runs: Math.min(runs, LINKED_RUNS),
+				marker: MARKER,
+				rssUnitBytes: RSS_UNIT_BYTES,
+			});
+			if (linked) {
+				const isBudgeted = "listener-linked" in budget;
+				if (isBudgeted) measured["listener-linked"] = linked;
+				console.log(
+					`listener-linked: peak RSS ${linked.peakRssBytes} B, live p50 ${linked.p50Ms} ms${isBudgeted ? "" : " (report only: no budget entry)"}`,
+				);
+			} else {
+				console.error("FAIL listener-linked: two listeners did not hold one live link and stop cleanly");
+				unsupported++;
+			}
+		} else if (gating) {
+			console.log("listener-linked: skipped, it binds a LAN address and runs in CI only");
 		}
 		for (const failure of process.platform === "win32" ? [] : await checkFallbacks({ bin, root, env })) {
 			console.error(`FAIL listener fallback ${failure}`);

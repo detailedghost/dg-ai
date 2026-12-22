@@ -1,0 +1,469 @@
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using Dg.Phone.Direct;
+using Dg.Phone.Direct.Link;
+using Dg.Phone.Direct.Offer;
+using Dg.Phone.Local;
+using Dg.Phone.Nostr;
+using Dg.Phone.Relay;
+using Dg.Phone.Store;
+using Dg.Phone.Tests.Listener;
+using Dg.Phone.Tests.Receive;
+using Dg.Phone.Tests.Relay;
+
+namespace Dg.Phone.Tests.Direct.Link;
+
+public sealed class ListenerLinkTests : IAsyncLifetime
+{
+    private readonly SwitchPool _pool = new();
+    private readonly LinkHost _a;
+    private readonly LinkHost _b;
+    private readonly List<IDisposable> _owned = [];
+
+    public ListenerLinkTests()
+    {
+        _a = new LinkHost(_pool);
+        _b = new LinkHost(_pool);
+    }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static readonly TimeSpan Confirm = TimeSpan.FromSeconds(2);
+
+    public ValueTask InitializeAsync()
+    {
+        Assert.SkipUnless(DirectLinks.IsSupported, "no direct link on Windows");
+        _a.Befriend(_b.Me, "bob");
+        _b.Befriend(_a.Me, "alice");
+        return ValueTask.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _a.DisposeAsync();
+        await _b.DisposeAsync();
+        foreach (var owned in _owned)
+            owned.Dispose();
+    }
+
+    private async Task LinkedAsync()
+    {
+        _a.OptIn(_b.Me);
+        _b.OptIn(_a.Me);
+        await _a.StartAsync();
+        await _b.StartAsync();
+        await _a.UntilStateAsync(_b.Me, "live");
+        await _b.UntilStateAsync(_a.Me, "live");
+    }
+
+    private static Person Low(bool wantLower, Person than)
+    {
+        while (true)
+        {
+            var person = Person.New();
+            if (string.CompareOrdinal(person.Pub, than.Pub) < 0 == wantLower)
+                return person;
+        }
+    }
+
+    private static DirectBody Body(DirectOp op, string sid, string fp) =>
+        new(op, sid, ListenerRig.Start + 300, fp, null, []);
+
+    private LinkCertificate Certificate()
+    {
+        var certificate = LinkCertificate.Create(TimeProvider.System);
+        _owned.Add(certificate);
+        return certificate;
+    }
+
+    private static string NewSid() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+
+    /// <summary>Starts A with a contact that has no listener, and answers the offer of A.</summary>
+    private async Task<(Person Peer, DirectBody Offer, LinkCertificate Certificate)> AnsweredAsync()
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        _a.Befriend(peer, "raw");
+        _a.OptIn(peer);
+        await _a.StartAsync();
+        var offer = await LinkWire.OfferAsync(_pool, _a.Me, peer);
+        var certificate = Certificate();
+        LinkWire.Send(
+            _pool,
+            peer,
+            _a.Me,
+            Body(DirectOp.Answer, offer.Sid, certificate.Fingerprint),
+            ListenerRig.Start
+        );
+        await _a.UntilStateAsync(peer, "connecting");
+        return (peer, offer, certificate);
+    }
+
+    private static async Task<Stream> DialAsync(DirectBody offer) =>
+        await SocketPort.DialAsync(LoopbackNetwork.Local(offer.Candidates[0].Endpoint), Token);
+
+    private static Task<LinkStack> OpenAsync(Stream stream, string fp, LinkCertificate certificate) =>
+        LinkStack.OpenAsync(
+            stream,
+            LinkRole.Client,
+            fp,
+            new LinkOptions
+            {
+                Certificate = certificate,
+                Pipeline = new RecordingPipeline(),
+                Keys = static () => [],
+                Time = TimeProvider.System,
+            },
+            Token
+        );
+
+    [Fact]
+    public async Task Run_BothSidesOptedIn_ReachLiveAndPassOneWrap()
+    {
+        await LinkedAsync();
+        var wrap = Wraps.Chat(_a.Me, _b.Me.Pub, "over the link", ListenerRig.Start);
+
+        var ack = await _a.Links.SendAsync(_b.Me.Npub, wrap, Confirm, Token);
+
+        Assert.Equal(new PublishAck(true), ack);
+        Assert.NotNull(_b.Rig.Db.GetMessage(wrap.Id!));
+        Assert.DoesNotContain(_pool.Events, sent => sent.Id == wrap.Id);
+        Assert.Equal([new LinkChange(_b.Me.Npub, LinkPhase.Live)], _a.Changes);
+        await LinkHost.UntilAsync(() => _a.Network.Open + _b.Network.Open == 0, "closed ports");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Run_OneSideCannotDial_ReachesLiveFromTheOtherSide(bool blocksA)
+    {
+        (blocksA ? _a : _b).Network.RefusesDials = true;
+
+        await LinkedAsync();
+    }
+
+    [Fact]
+    public async Task Run_LiveLink_IsReportedByTheLocalSocket()
+    {
+        await LinkedAsync();
+        await using var client = await LocalClient.ConnectAsync(_a.Rig.Paths.PhoneRoot, Token);
+
+        Assert.Equal([new LinkState(_b.Me.Npub, "live")], await client!.LinksAsync(Token));
+    }
+
+    [Fact]
+    public async Task Run_NoOptInKey_BindsAndDialsNothingAndSendsNoOffer()
+    {
+        await _a.StartAsync();
+        LinkWire.Send(_pool, _b.Me, _a.Me, Body(DirectOp.Offer, NewSid(), new string('a', 64)), ListenerRig.Start);
+        _pool.Push(Wraps.Chat(_b.Me, _a.Me.Pub, "hello", ListenerRig.Start - 5));
+        await LinkHost.UntilAsync(() => _a.Rows() == 1, "the row");
+        _a.Tick();
+        _a.Rig.Time.Advance(TimeSpan.FromMinutes(6));
+
+        await _a.StopAsync();
+
+        Assert.Equal(0, _a.Network.Listens);
+        Assert.Equal(0, _a.Network.Dials);
+        Assert.Empty(LinkWire.Bodies(_pool, _a.Me, _b.Me));
+        Assert.Empty(_a.Links.States());
+    }
+
+    [Fact]
+    public async Task Run_OnlyOneSideOptedIn_OtherSideIsSilentAndTheOfferEndsAsNoAnswer()
+    {
+        _a.OptIn(_b.Me);
+        _a.Rig.Db.SetJson("presence", "false");
+        _b.Rig.Db.SetJson("presence", "false");
+        await _b.StartAsync();
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+        await _a.UntilStateAsync(_b.Me, "offered");
+        Assert.Equal(1, _a.Network.Open);
+
+        _a.Rig.Time.Advance(TimeSpan.FromMinutes(5));
+
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+        Assert.Equal(0, _a.Network.Open);
+        Assert.Equal(0, _b.Network.Listens);
+        Assert.Equal(0, _b.Network.Dials);
+        Assert.Empty(LinkWire.Bodies(_pool, _b.Me, _a.Me));
+        Assert.Empty(_a.Changes);
+    }
+
+    [Fact]
+    public async Task Run_NpubLeavesTheListWhileLive_ClosesBothSidesAtTheNextTick()
+    {
+        await LinkedAsync();
+        _a.OptIn();
+
+        _a.Tick();
+
+        await _a.UntilStateAsync(_b.Me, "closed");
+        await _b.UntilStateAsync(_a.Me, "closed");
+        await LinkHost.UntilAsync(
+            () => LinkWire.Bodies(_pool, _a.Me, _b.Me).Exists(static body => body.Op == DirectOp.Close),
+            "the close"
+        );
+        Assert.Equal(0, _a.Network.Open);
+        Assert.Equal(LinkPhase.Closed, _a.Changes[^1].Phase);
+        Assert.False(_a.Links.IsLive(_b.Me.Npub));
+    }
+
+    [Fact]
+    public async Task Run_NpubAddedToTheList_IsOfferedAtTheNextTick()
+    {
+        await _a.StartAsync();
+        await _b.StartAsync();
+        _a.OptIn(_b.Me);
+        _b.OptIn(_a.Me);
+
+        _b.Tick();
+        await LinkWire.OfferAsync(_pool, _b.Me, _a.Me);
+        _a.Tick();
+
+        await _a.UntilStateAsync(_b.Me, "live");
+        await _b.UntilStateAsync(_a.Me, "live");
+    }
+
+    [Fact]
+    public async Task Run_PeerStops_IsResetAndANewOfferLinksAgain()
+    {
+        await LinkedAsync();
+        await _b.StopAsync();
+        await _a.UntilStateAsync(_b.Me, "reset");
+        Assert.Equal(
+            new PublishAck(false, LinkStack.Closed),
+            await _a.Links.SendAsync(_b.Me.Npub, LinkRig.Wrap(_b.Me.Key(), "x"), Confirm, Token)
+        );
+        await using var again = new LinkHost(_pool, _b.Me);
+        again.Befriend(_a.Me, "alice");
+        again.OptIn(_a.Me);
+
+        await again.StartAsync();
+
+        await again.UntilStateAsync(_a.Me, "live");
+        await _a.UntilStateAsync(_b.Me, "live");
+    }
+
+    [Fact]
+    public async Task Run_SameWrapOnASecondLink_AddsNoRowAndStartsNoWork()
+    {
+        var (peer, offer, certificate) = await AnsweredAsync();
+        var wrap = Wraps.Chat(peer, _a.Me.Pub, "once", ListenerRig.Start);
+        var first = await OpenAsync(await DialAsync(offer), offer.Fp, certificate);
+        await _a.UntilStateAsync(peer, "live");
+        Assert.True((await first.SendAsync(wrap, Confirm, Token)).Accepted);
+        await first.DisposeAsync();
+        await _a.UntilStateAsync(peer, "reset");
+        DeleteRow(wrap.Id!);
+
+        _a.Links.Offer(peer.Npub);
+        await LinkHost.UntilAsync(
+            () => LinkWire.Bodies(_pool, _a.Me, peer).Count(static b => b.Op == DirectOp.Offer) > 1,
+            "the second offer"
+        );
+        var next = LinkWire.Bodies(_pool, _a.Me, peer)[^1];
+        LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Answer, next.Sid, certificate.Fingerprint), ListenerRig.Start);
+        await using var second = await OpenAsync(await DialAsync(next), next.Fp, certificate);
+
+        Assert.True((await second.SendAsync(wrap, Confirm, Token)).Accepted);
+        Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
+    }
+
+    [Fact]
+    public async Task Run_WrapFromARelayThenOnTheLink_IsNotAdmittedAgain()
+    {
+        var (peer, offer, certificate) = await AnsweredAsync();
+        var wrap = Wraps.Chat(peer, _a.Me.Pub, "once", ListenerRig.Start);
+        _pool.Push(wrap);
+        await LinkHost.UntilAsync(() => _a.Rig.Db.GetMessage(wrap.Id!) is not null, "the row");
+        DeleteRow(wrap.Id!);
+        await using var link = await OpenAsync(await DialAsync(offer), offer.Fp, certificate);
+
+        Assert.True((await link.SendAsync(wrap, Confirm, Token)).Accepted);
+        Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
+    }
+
+    private void DeleteRow(string id) =>
+        Store.PhoneDbHarness.Seed(_a.Rig.Db, "DELETE FROM messages WHERE id = $id", ("$id", id));
+
+    [Fact]
+    public async Task Run_NinthSocketBeforeTls_IsRefused()
+    {
+        var (_, offer, _) = await AnsweredAsync();
+        List<Stream> held = [];
+        try
+        {
+            for (var i = 0; i < HandshakeGate.Limit; i++)
+                held.Add(await DialAsync(offer));
+            var buffer = new byte[1];
+            List<Task<int>> reads = [.. held.Select(stream => stream.ReadAsync(buffer, Token).AsTask())];
+            await Task.Delay(100, Token);
+            Assert.All(reads, static read => Assert.False(read.IsCompleted));
+
+            await using var ninth = await DialAsync(offer);
+
+            Assert.Equal(0, await ReadToEndAsync(ninth));
+            Assert.All(reads, static read => Assert.False(read.IsCompleted));
+        }
+        finally
+        {
+            foreach (var stream in held)
+                await stream.DisposeAsync();
+        }
+    }
+
+    private static async Task<int> ReadToEndAsync(Stream stream)
+    {
+        try
+        {
+            return await stream.ReadAsync(new byte[1], Token).AsTask().WaitAsync(TimeSpan.FromSeconds(10), Token);
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+    }
+
+    [Fact]
+    public async Task Run_SecondLinkToOnePeer_IsRefused()
+    {
+        var (peer, offer, certificate) = await AnsweredAsync();
+        var spare = await DialAsync(offer);
+        await using var first = await OpenAsync(await DialAsync(offer), offer.Fp, certificate);
+        await _a.UntilStateAsync(peer, "live");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => OpenAsync(spare, offer.Fp, certificate));
+        await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
+        await Assert.ThrowsAnyAsync<SocketException>(() => DialAsync(offer));
+        var again = Body(DirectOp.Offer, NewSid(), certificate.Fingerprint) with { Exp = ListenerRig.Start + 900 };
+        LinkWire.Send(_pool, peer, _a.Me, again, ListenerRig.Start + 1);
+        await Task.Delay(100, Token);
+
+        Assert.Equal("live", _a.StateOf(peer));
+        Assert.DoesNotContain(LinkWire.Bodies(_pool, _a.Me, peer), static b => b.Op == DirectOp.Answer);
+    }
+
+    [Fact]
+    public async Task Run_CopiedOfferWithAnotherKey_CannotReachLive()
+    {
+        var (peer, offer, _) = await AnsweredAsync();
+        var thief = Certificate();
+
+        await Assert.ThrowsAnyAsync<Exception>(async () =>
+        {
+            await using var link = await OpenAsync(await DialAsync(offer), offer.Fp, thief);
+            await link.Completion.WaitAsync(TimeSpan.FromSeconds(10), Token);
+            throw new IOException("the listener ended the socket");
+        });
+        Assert.Equal("connecting", _a.StateOf(peer));
+        _a.Rig.Time.Advance(LinkAttempt.ConnectWindow);
+
+        await _a.UntilStateAsync(peer, "unreachable");
+        Assert.Equal(0, _a.Network.Open);
+        Assert.Empty(_a.Changes);
+    }
+
+    [Fact]
+    public async Task Run_AnswerFromAnotherOptedInContact_IsIgnored()
+    {
+        var peer = Person.New();
+        var thief = Person.New();
+        _a.Befriend(peer, "raw");
+        _a.Befriend(thief, "thief");
+        _a.OptIn(peer, thief);
+        await _a.StartAsync();
+        var offer = await LinkWire.OfferAsync(_pool, _a.Me, peer);
+
+        LinkWire.Send(_pool, thief, _a.Me, Body(DirectOp.Answer, offer.Sid, Certificate().Fingerprint), ListenerRig.Start);
+        await Task.Delay(100, Token);
+
+        Assert.Equal("offered", _a.StateOf(peer));
+        Assert.Equal("offered", _a.StateOf(thief));
+    }
+
+    [Fact]
+    public async Task Run_NinthPeerOffers_GetsNoAnswer()
+    {
+        List<Person> peers = [.. Enumerable.Range(0, 9).Select(_ => Low(wantLower: false, _a.Me))];
+        foreach (var (index, peer) in peers.Index())
+            _a.Befriend(peer, $"raw-{index}");
+        await _a.StartAsync();
+        _a.OptIn([.. peers]);
+        _a.Tick();
+        foreach (var peer in peers)
+        {
+            var offer = await LinkWire.OfferAsync(_pool, _a.Me, peer);
+            var sent = Body(DirectOp.Answer, offer.Sid, Certificate().Fingerprint);
+            LinkWire.Send(_pool, peer, _a.Me, sent, ListenerRig.Start + 5);
+        }
+
+        await _a.UntilStateAsync(peers[8], "closed");
+
+        Assert.All(peers[..8], peer => Assert.Equal("connecting", _a.StateOf(peer)));
+        await LinkHost.UntilAsync(
+            () => LinkWire.Bodies(_pool, _a.Me, peers[8]).Exists(static b => b.Op == DirectOp.Close),
+            "the close"
+        );
+        var again = Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint);
+        LinkWire.Send(_pool, peers[8], _a.Me, again, ListenerRig.Start + 5);
+        await Task.Delay(100, Token);
+        Assert.Equal("closed", _a.StateOf(peers[8]));
+    }
+
+    [Fact]
+    public async Task Run_ManyOffersFromOneContact_AnswersTenInOneMinute()
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        _a.Befriend(peer, "raw");
+        _a.OptIn(peer);
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, _a.Me, peer);
+        for (var i = 0; i < 15; i++)
+        {
+            var offer = Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint) with
+            {
+                Exp = ListenerRig.Start + 400 + i,
+            };
+            LinkWire.Send(_pool, peer, _a.Me, offer, ListenerRig.Start);
+        }
+        int Answers() =>
+            LinkWire.Bodies(_pool, _a.Me, peer).Count(static b => b.Op == DirectOp.Answer);
+
+        await LinkHost.UntilAsync(() => Answers() == RateWindow.Cap, "ten answers");
+        await Task.Delay(100, Token);
+
+        Assert.Equal(RateWindow.Cap, Answers());
+        Assert.Equal(1, _a.Network.Open);
+    }
+
+    [Fact]
+    public async Task Run_WholeLink_LogsNoOfferField()
+    {
+        await LinkedAsync();
+        var bodies = LinkWire
+            .Bodies(_pool, _a.Me, _b.Me)
+            .Concat(LinkWire.Bodies(_pool, _b.Me, _a.Me))
+            .ToList();
+        await _a.StopAsync();
+
+        Assert.NotEmpty(bodies);
+        Assert.False(
+            _a.Rig.Logged(line =>
+                line.Contains("10.77.0.1", StringComparison.Ordinal)
+                || bodies.Any(body => line.Contains(body.Sid, StringComparison.Ordinal) || line.Contains(body.Fp, StringComparison.Ordinal))
+            )
+        );
+    }
+
+    [Fact]
+    public void TryTake_EleventhInOneMinute_IsRefusedUntilTheWindowMoves()
+    {
+        var window = new RateWindow();
+        for (var i = 0; i < RateWindow.Cap; i++)
+            Assert.True(window.TryTake(100));
+
+        Assert.False(window.TryTake(159));
+        Assert.True(window.TryTake(160));
+    }
+}
