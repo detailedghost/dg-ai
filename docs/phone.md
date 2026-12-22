@@ -197,7 +197,8 @@ and uses `read_at`. `status` counts unread rows in every view: the shared
 unread rows plus the rows that wait for each agent. `messages +mary/kit`
 filters by the contact only, so a printed handle works there too.
 
-Rooms and agents on one machine. An agent that sends to a room stores an
+Rooms and agents on one machine (native read verbs only; the Bun verbs
+keep the old rules while the Bun fallback exists). An agent that sends to a room stores an
 `out` row with its own extension in `peer_ext`. With `--as <ext>`, `unread`
 and `watch` also show a room `out` row whose `peer_ext` is another
 extension, until an `ext_reads` row exists for `<ext>`, and both write that
