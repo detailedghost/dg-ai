@@ -47,6 +47,8 @@ public sealed class KeyEnsurerTests : IDisposable
 
         public bool RefuseNextReadAfterSet { get; set; }
 
+        public bool SetFailsAfterWriting { get; set; }
+
         public Exception? GetFailure { get; set; }
 
         private bool _refuseRead;
@@ -72,6 +74,8 @@ public sealed class KeyEnsurerTests : IDisposable
             if (SetFailure is not null)
                 throw SetFailure;
             Values[name] = Rewrite?.Invoke(value) ?? value;
+            if (SetFailsAfterWriting)
+                throw new IOException("timed out");
             _refuseRead = RefuseNextReadAfterSet;
             return ValueTask.CompletedTask;
         }
@@ -276,5 +280,17 @@ public sealed class KeyEnsurerTests : IDisposable
         Assert.DoesNotContain(_vault.Calls, call => call.StartsWith("set", StringComparison.Ordinal));
         Assert.Equal(file, _db.GetKey(Id)!.Nsec);
         Assert.Single(_errors);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_NewKeyReachesTheStoreButTheReplyFails_RemovesItsOwnValue()
+    {
+        _vault.Session = true;
+        _vault.SetFailsAfterWriting = true;
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(Name, _vault.Values.Keys);
+        Assert.NotNull(_db.GetKey(Id)!.Nsec);
     }
 }

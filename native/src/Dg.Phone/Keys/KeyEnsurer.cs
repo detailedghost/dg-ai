@@ -49,8 +49,8 @@ internal sealed class KeyEnsurer(PhoneDb db, KeyStore keys, IKeyVault vault, Act
             }
             if (held is null)
             {
-                await vault.SetAsync(name, nsec, cancellationToken);
                 wrote = true;
+                await vault.SetAsync(name, nsec, cancellationToken);
             }
             await vault.GrantAsync(KeyStore.GrantPrefix, cancellationToken);
             var stored = await keys.ReadStoreAsync(id, cancellationToken);
