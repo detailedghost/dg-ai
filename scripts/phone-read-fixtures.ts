@@ -406,3 +406,30 @@ export async function readFixtureFiles(): Promise<Record<string, string>> {
 		}),
 	};
 }
+
+const PARITY_SEED: Seed = { ...D3_ROOM };
+
+if (import.meta.main) {
+	const [mode, home] = process.argv.slice(2);
+	if (!home || (mode !== "--seed" && mode !== "--dump")) throw new Error("usage: phone-read-fixtures.ts --seed|--dump <dg-home>");
+	const paths = resolveDgPaths({ env: { DG_HOME: home } });
+	const db = PhoneDb.openAt(PhoneDb.path(paths), paths.phoneRoot, () => Math.floor(Date.now() / 1000));
+	try {
+		if (mode === "--seed") seedDb(db, PARITY_SEED);
+		else {
+			const tables = dumpTables(db);
+			const messages = (tables.messages ?? []).map((row) => {
+				const { read_at, received_at, ...rest } = row as Record<string, Json>;
+				return { ...rest, read: read_at !== null };
+			});
+			const incoming = new Set(messages.filter((row) => row.direction === "in").map((row) => row.id));
+			const extReads = (tables.ext_reads ?? [])
+				.map((row) => row as Record<string, Json>)
+				.filter((row) => row.ext === "agent-a2" && incoming.has(row.message_id as string))
+				.map(({ message_id, ext }) => ({ message_id, ext }));
+			process.stdout.write(`${JSON.stringify({ messages, extReads })}\n`);
+		}
+	} finally {
+		db.close();
+	}
+}
