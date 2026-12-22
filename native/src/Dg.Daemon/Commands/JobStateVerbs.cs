@@ -1,7 +1,7 @@
 using Dg.Core.Daemon;
 using Dg.Core.Json;
 using Dg.Daemon.Autostart;
-using Dg.Daemon.Commands.Cli;
+using Dg.Core.Cli;
 using Dg.Daemon.Config;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Jobs;

@@ -3,7 +3,7 @@ using Dg.Core.Output;
 using Dg.Core.Paths;
 using Dg.Core.Process;
 using Dg.Daemon.Autostart;
-using Dg.Daemon.Commands.Cli;
+using Dg.Core.Cli;
 
 namespace Dg.Daemon.Commands;
 

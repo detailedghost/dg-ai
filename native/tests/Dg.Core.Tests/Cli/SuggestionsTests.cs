@@ -1,6 +1,6 @@
-using Dg.Daemon.Commands.Cli;
+using Dg.Core.Cli;
 
-namespace Dg.Daemon.Tests.Commands.Cli;
+namespace Dg.Core.Tests.Cli;
 
 public sealed class SuggestionsTests
 {

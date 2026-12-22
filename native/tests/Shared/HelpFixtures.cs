@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Dg.Daemon.Tests.Commands;
+namespace Dg.Tests.Shared;
 
 internal sealed record HelpCase(
     string Name,
@@ -16,7 +16,7 @@ internal static class HelpFixtures
 {
     private static readonly string[] Reserved = ["manifest.json", "parse.json"];
 
-    public static string Folder => RepoPaths.Combine("pkg", "common", "fixtures", "daemon", "help");
+    public static string Folder => FindFolder();
 
     public static IReadOnlyList<HelpCase> All() =>
         Directory.Exists(Folder)
@@ -70,4 +70,15 @@ internal static class HelpFixtures
 
     private static int? Columns(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : null;
+
+    private static string FindFolder()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "pkg", "common", "fixtures", "daemon", "help");
+            if (Directory.Exists(candidate))
+                return candidate;
+        }
+        throw new DirectoryNotFoundException("pkg/common/fixtures/daemon/help not found above the test assembly");
+    }
 }

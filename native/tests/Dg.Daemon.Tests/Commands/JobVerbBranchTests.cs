@@ -1,5 +1,5 @@
 using Dg.Daemon.Commands;
-using Dg.Daemon.Commands.Cli;
+using Dg.Core.Cli;
 using Dg.Daemon.Jobs;
 using Dg.Daemon.Store;
 

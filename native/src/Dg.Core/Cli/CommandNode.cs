@@ -1,8 +1,7 @@
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Dg.Daemon.Commands.Cli;
+namespace Dg.Core.Cli;
 
 public sealed record CommandArgument(
     string Name,
@@ -55,7 +54,7 @@ public sealed record CommandOption(
     }
 }
 
-/// <summary>One command of the generated daemon command tree; <see cref="QualifiedName"/> holds the ancestor names.</summary>
+/// <summary>One command of a generated command tree; <see cref="QualifiedName"/> holds the ancestor names.</summary>
 public sealed record CommandNode(
     string Name,
     string QualifiedName,
@@ -117,42 +116,3 @@ public sealed record CommandNode(
         return null;
     }
 }
-
-public static class DaemonCommandTree
-{
-    public const string ResourceName = "daemon-command-tree.json";
-
-    public static CommandNode Load()
-    {
-        using var stream =
-            typeof(DaemonCommandTree).Assembly.GetManifestResourceStream(ResourceName)
-            ?? throw new InvalidOperationException($"embedded resource {ResourceName} is missing");
-        var root =
-            JsonSerializer.Deserialize(stream, CommandTreeJsonContext.Default.CommandNodeJson)
-            ?? throw new InvalidOperationException($"embedded resource {ResourceName} is empty");
-        return Build(root, "");
-    }
-
-    private static CommandNode Build(CommandNodeJson json, string prefix)
-    {
-        var qualified = prefix.Length == 0 ? json.Name : prefix + " " + json.Name;
-        var children = new CommandNode[json.Commands.Count];
-        for (var index = 0; index < children.Length; index++)
-            children[index] = Build(json.Commands[index], qualified);
-        return new CommandNode(json.Name, qualified, json.Aliases, json.Description, json.Hidden, json.Arguments, json.Options, children);
-    }
-}
-
-internal sealed record CommandNodeJson(
-    string Name,
-    IReadOnlyList<string> Aliases,
-    string Description,
-    bool Hidden,
-    IReadOnlyList<CommandArgument> Arguments,
-    IReadOnlyList<CommandOption> Options,
-    IReadOnlyList<CommandNodeJson> Commands
-);
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(CommandNodeJson))]
-internal sealed partial class CommandTreeJsonContext : JsonSerializerContext;

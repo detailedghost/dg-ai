@@ -1,4 +1,4 @@
-namespace Dg.Daemon.Commands.Cli;
+namespace Dg.Core.Cli;
 
 /// <summary>Port of commander 15 suggestSimilar.</summary>
 public static class Suggestions

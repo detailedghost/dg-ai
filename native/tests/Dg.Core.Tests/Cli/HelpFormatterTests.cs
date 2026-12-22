@@ -1,11 +1,11 @@
-using Dg.Daemon.Commands.Cli;
+using Dg.Core.Cli;
 
-namespace Dg.Daemon.Tests.Commands.Cli;
+namespace Dg.Core.Tests.Cli;
 
 public sealed class HelpFormatterTests
 {
     private static string Help(string[] path, int width = 80) =>
-        HelpFormatter.Format(DaemonCommandTree.Load().Find(path) ?? throw new InvalidOperationException(string.Join(' ', path)), width);
+        HelpFormatter.Format(DaemonTree.Load().Find(path) ?? throw new InvalidOperationException(string.Join(' ', path)), width);
 
     [Fact]
     public void Format_VerbWithRequiredArgument_StartsWithTheUsageLineOfItsFullPath()
@@ -97,7 +97,7 @@ public sealed class HelpFormatterTests
     [MemberData(nameof(Widths))]
     public void Format_EveryNodeAtEveryWidth_StartsWithUsageEndsWithOneLineFeedAndHoldsNoCarriageReturn(int width)
     {
-        var root = DaemonCommandTree.Load();
+        var root = DaemonTree.Load();
 
         foreach (var path in AllPaths(root, []).Where(path => root.Find(path) is not null))
         {

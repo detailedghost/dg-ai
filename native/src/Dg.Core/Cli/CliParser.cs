@@ -1,6 +1,6 @@
-namespace Dg.Daemon.Commands.Cli;
+namespace Dg.Core.Cli;
 
-/// <summary>Port of the commander 15 parseOptions and _parseCommand walk over the daemon command tree.</summary>
+/// <summary>Port of the commander 15 parseOptions and _parseCommand walk over a generated command tree.</summary>
 public static class CliParser
 {
     private const string DoubleDash = "--";

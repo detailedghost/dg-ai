@@ -1,5 +1,6 @@
 using Dg.Core.Abstractions;
 using Dg.Core.Paths;
+using Dg.Core.Cli;
 using Dg.Daemon.Commands.Cli;
 using Dg.Daemon.Gate;
 

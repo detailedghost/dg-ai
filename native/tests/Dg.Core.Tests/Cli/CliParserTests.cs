@@ -1,11 +1,12 @@
 using System.Text.Json;
-using Dg.Daemon.Commands.Cli;
+using Dg.Core.Cli;
+using Dg.Tests.Shared;
 
-namespace Dg.Daemon.Tests.Commands.Cli;
+namespace Dg.Core.Tests.Cli;
 
 public sealed class CliParserTests
 {
-    private static CliResult Parse(params string[] argv) => CliParser.Parse(DaemonCommandTree.Load(), argv);
+    private static CliResult Parse(params string[] argv) => CliParser.Parse(DaemonTree.Load(), argv);
 
     private static CliResult.Matched Matched(params string[] argv) => Assert.IsType<CliResult.Matched>(Parse(argv));
 
@@ -329,19 +330,6 @@ public sealed class CliParserTests
 
         Assert.Equal("error: unknown option '--bogus'", error.Message);
         Assert.Equal(["job", "logs"], error.Path);
-    }
-
-    [Fact]
-    public void Parse_EveryVerbOfTheTree_MatchesItsValidArgvAtItsOwnPath()
-    {
-        foreach (var (path, tail) in ProgramRig.ValidArgv)
-        {
-            string[] argv = [.. path.Split(' '), .. tail];
-
-            var parsed = Matched(argv);
-
-            Assert.Equal(path.Split(' '), parsed.Path);
-        }
     }
 
     [Fact]

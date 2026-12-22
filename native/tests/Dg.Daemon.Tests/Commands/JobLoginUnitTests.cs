@@ -58,7 +58,7 @@ public sealed class JobLoginUnitTests
     }
 
     private static Task EnableAsync(JobHost host, string name) =>
-        JobStateVerbs.EnableAsync(host, new Dg.Daemon.Commands.Cli.CliResult.Matched(["job", "enable"], [name], new Dictionary<string, Dg.Daemon.Commands.Cli.OptionValue>(StringComparer.Ordinal), ["job", "enable", name], -1), TestContext.Current.CancellationToken);
+        JobStateVerbs.EnableAsync(host, new Dg.Core.Cli.CliResult.Matched(["job", "enable"], [name], new Dictionary<string, Dg.Core.Cli.OptionValue>(StringComparer.Ordinal), ["job", "enable", name], -1), TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task Enable_TerminalWithNoUnitAndAnswerN_AsksOneTimeWritesNoUnitAndMarksTheHome()

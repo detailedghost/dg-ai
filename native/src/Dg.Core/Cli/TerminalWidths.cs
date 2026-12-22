@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Dg.Daemon.Commands.Cli;
+namespace Dg.Core.Cli;
 
 /// <summary>The help width of stdout and of stderr: the terminal columns when that stream is a terminal, else 80.</summary>
 public sealed partial record TerminalWidths(int Stdout, int Stderr)

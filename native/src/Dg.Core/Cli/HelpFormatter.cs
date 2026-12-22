@@ -1,8 +1,8 @@
 using System.Text;
 
-namespace Dg.Daemon.Commands.Cli;
+namespace Dg.Core.Cli;
 
-/// <summary>Port of the commander 15 Help class formatHelp for the daemon command tree.</summary>
+/// <summary>Port of the commander 15 Help class formatHelp for a generated command tree.</summary>
 public static class HelpFormatter
 {
     private const int ItemIndent = 2;

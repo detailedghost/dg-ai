@@ -1,4 +1,4 @@
-namespace Dg.Daemon.Commands.Cli;
+namespace Dg.Core.Cli;
 
 /// <summary>An option value with its commander source, <c>cli</c> or <c>default</c>.</summary>
 public sealed record OptionValue(object Value, string Source)

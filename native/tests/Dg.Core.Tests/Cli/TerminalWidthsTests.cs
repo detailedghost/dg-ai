@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
-using Dg.Daemon.Commands.Cli;
+using Dg.Core.Cli;
 
-namespace Dg.Daemon.Tests.Commands;
+namespace Dg.Core.Tests.Cli;
 
 public sealed class TerminalWidthsTests
 {

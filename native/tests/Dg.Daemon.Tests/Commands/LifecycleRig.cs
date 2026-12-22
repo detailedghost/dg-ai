@@ -5,6 +5,7 @@ using Dg.Core.Paths;
 using Dg.Core.Process;
 using Dg.Daemon.Autostart;
 using Dg.Daemon.Commands;
+using Dg.Core.Cli;
 using Dg.Daemon.Commands.Cli;
 
 namespace Dg.Daemon.Tests.Commands;
