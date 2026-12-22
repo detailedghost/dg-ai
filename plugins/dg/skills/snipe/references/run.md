@@ -14,7 +14,7 @@
 | list page | `--item <list-url> --find <name>` |
 | one more order | `--allow-repeat`, only when the human asked |
 
-A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`.
+A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`, or a desktop notice that works.
 
 ## Result
 
@@ -51,7 +51,7 @@ A refusal before any request prints one error line and exits 1. A held run lock 
 
 ## Alerts
 
-One alert goes on two channels at once: a phone text to `plugins.snipe.settings.alert_to`, and a desktop notice with the title `dg snipe`. The result key `alert` is the phone result and `notice` is the desktop result. Each is `sent`, `failed` or `off`. Only the phone result can stop a timed run, before the wait. A dry run sends no alert.
+One alert goes on two channels at once: a phone text to `plugins.snipe.settings.alert_to`, and a desktop notice with the title `dg snipe`. The result key `alert` is the phone result and `notice` is the desktop result. Each is `sent`, `failed` or `off`. With `alert_to` set, only the phone result can stop a timed run, before the wait. With no `alert_to`, the desktop result does. A dry run sends no alert.
 
 - Armed: `snipe <shop>: armed for <time>`
 - Bought: `snipe <shop>: bought, total <total>`

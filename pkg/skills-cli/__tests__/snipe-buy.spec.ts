@@ -383,6 +383,23 @@ describe("the order record and the single click", () => {
 		for (const verb of after) expect(["count", "current"]).toContain(verb);
 	});
 
+	test("a buy click whose page changed before the answer still waits for the confirmation", async () => {
+		const { result } = await run(
+			{},
+			hooked({
+				before: (frame) => {
+					if (frame.request.verb === "click" && frame.request.target === "#buy") {
+						fake.leave(`${FAKE_ORIGIN}/confirmation`);
+						fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+					}
+				},
+			}),
+		);
+
+		expect(result).toMatchObject({ status: "bought" });
+		expect(buyClicks()).toHaveLength(1);
+	});
+
 	test("a lost reply to the buy click ends unknown with exit 4, one buy click and an unknown entry", async () => {
 		const { code, result } = await run(
 			{},

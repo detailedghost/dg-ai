@@ -17,6 +17,7 @@ export const MAX_RELOADS = 25;
 export const WATCH_WINDOW_MS = 120_000;
 
 const POLL_MS = 100;
+const PAGE_CHANGE_MS = 5_000;
 const TARGET_WAIT_MS = 15_000;
 const UNMASK_MINUTES = 5;
 const MAX_ALERT_CHARS = 300;
@@ -89,10 +90,13 @@ const STOP_REASON: Record<Exclude<ReplyClass, "ok">, string> = {
 	"not-found": "browser-error",
 	ambiguous: "browser-error",
 	disabled: "browser-error",
+	"page-changed": "browser-error",
+	"reply-lost": "browser-error",
 };
 
 const GRANT_REASON: Partial<Record<ReplyClass, string>> = { "browser-error": "sign-in-needed", timeout: "sign-in-needed" };
-const WAITS: ReadonlySet<ReplyClass> = new Set(["not-found", "disabled", "ambiguous"]);
+const WAITS: ReadonlySet<ReplyClass> = new Set(["not-found", "disabled", "ambiguous", "page-changed"]);
+const READS: ReadonlySet<DriverVerb> = new Set(["current", "count", "selection"]);
 const SESSION_ENDED: ReadonlySet<string> = new Set(["stopped-by-human", "no-session"]);
 const ACTS_ON_PAGE: ReadonlySet<Step["verb"]> = new Set(["click", "open"]);
 
@@ -180,10 +184,21 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const buying = options.mode === "buy" && options.maxTotal !== undefined;
 	let itemKey = options.orderKey;
 
+	const stopFor = (reply: DriverReply): Stop => {
+		const reason = STOP_REASON[reply.class as Exclude<ReplyClass, "ok">];
+		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
+		return new Stop(reason);
+	};
+	/** Sends a verb and repeats it for up to 5 s while the page changes: a request that ran nothing, or a read that lost its answer. */
 	const send = async (verb: DriverVerb, args: string[]): Promise<DriverReply> => {
-		const reply = await deps.driver.send(verb, args);
-		if (reply.class !== "ok") throw new Stop(STOP_REASON[reply.class]);
-		return reply;
+		const deadline = deps.now().getTime() + PAGE_CHANGE_MS;
+		for (;;) {
+			const reply = await deps.driver.send(verb, args);
+			if (reply.class === "ok") return reply;
+			const again = reply.class === "page-changed" || (reply.class === "reply-lost" && READS.has(verb));
+			if (!again || deps.now().getTime() >= deadline) throw stopFor(reply);
+			await deps.sleep(POLL_MS);
+		}
 	};
 	const read = <T>(parse: (text: string) => T, reply: DriverReply): T => {
 		try {
@@ -324,10 +339,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		for (;;) {
 			if (step.verb === "click") await refuseBuyControl(step.target);
 			const reply = await deps.driver.send(verb, args, undefined, extra);
-			if (reply.class === "ok") break;
+			if (reply.class === "ok" || (reply.class === "reply-lost" && step.verb === "click")) break;
 			if (once && WAITS.has(reply.class)) return false;
 			if (slot) slot.result = "failed";
-			if (!WAITS.has(reply.class)) throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
+			if (!WAITS.has(reply.class)) throw stopFor(reply);
 			if (deps.now().getTime() >= deadline) return stuck();
 			await deps.sleep(POLL_MS);
 			await guard();
@@ -382,7 +397,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 		await refuseBuyControl(LINKS);
 		const reply = await deps.driver.send("click", [`${link}.first()`]);
-		if (reply.class === "ok") {
+		if (reply.class === "ok" || reply.class === "reply-lost") {
 			const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 			const listed = addressOf(before.url);
 			let here = await current();
@@ -399,7 +414,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			useItemKey(here.url);
 			return true;
 		}
-		if (!WAITS.has(reply.class)) throw new Stop(STOP_REASON[reply.class as Exclude<ReplyClass, "ok">]);
+		if (!WAITS.has(reply.class)) throw stopFor(reply);
 		return false;
 	};
 
@@ -535,7 +550,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		deps.log("snipe: sending the buy click");
 		const reply = await sendBuyClick(deps.driver, recipe.review.buy);
-		if (reply.class !== "ok") {
+		if (reply.class !== "ok" && reply.class !== "reply-lost") {
 			if (WAITS.has(reply.class)) {
 				await settle("not-sent");
 				throw new Stop("buy-not-ready");
@@ -629,7 +644,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		await prepare();
 		const second = at.getTime() - deps.now().getTime() > LEAD_MS;
 		const armed = (await deps.alert?.(`snipe ${recipe.shop}: armed for ${options.atText ?? at.toISOString()}`)) ?? { alert: "off", notice: "off" };
-		if (armed.alert !== "sent") throw new Stop("alert-failed");
+		if (armed.alert !== "sent" && !(armed.alert === "off" && armed.notice === "sent")) throw new Stop("alert-failed");
 		deps.log("snipe: armed");
 		if (second) {
 			deps.log(`snipe: waiting until ${new Date(at.getTime() - LEAD_MS).toISOString()}`);

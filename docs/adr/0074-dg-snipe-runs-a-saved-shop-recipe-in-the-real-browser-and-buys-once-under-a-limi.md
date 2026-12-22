@@ -46,7 +46,7 @@ Related: [ADR 0028](0028-local-default-extension-opt-in.md), [ADR 0035](0035-pw-
 **Alerts**
 
 - One alert goes on two channels: a dg phone text to `plugins.snipe.settings.alert_to`, and one desktop notice for each alert. A failed alert or notice never changes a status.
-- A timed run needs the phone target. Only the phone result can stop a timed run before the wait. A desktop notice alone never arms a run, because the human can be away from the desk.
+- With a phone target set, only the phone result can stop a timed run before the wait. With no phone target, the desktop notice arms the run and a failed notice stops it. The human chose this on 2026-12-21 and sits at the browser for a drop.
 - The helper in `pkg/common/src/node/notice.ts` starts the tool of the platform with an argument array and no shell. The text is never part of a script text. It never throws, and it returns `sent`, `failed` or `off`.
 
 **Timing**

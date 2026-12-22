@@ -22,6 +22,8 @@ export type ReplyClass =
 	| "not-found"
 	| "ambiguous"
 	| "disabled"
+	| "page-changed"
+	| "reply-lost"
 	| "stopped-by-human"
 	| "phi-site"
 	| "site-not-allowed"
@@ -58,6 +60,9 @@ const ERROR_CLASSES: readonly [RegExp, ReplyClass][] = [
 	[/^No element matches /, "not-found"],
 	[/ matches \d+ elements; use a ref/, "ambiguous"],
 	[/ is disabled\.$/m, "disabled"],
+	[/\bnothing (?:was done|ran|was filled|was read)\. Retry\.?$/im, "page-changed"],
+	[/^pw --ext failed in the browser: .*(?:no frame with id|cannot access contents|showing error page)/im, "page-changed"],
+	[/^pw --ext failed in the browser: .*(?:\bframe\b.*\bremoved|the page returned an unexpected result)/im, "reply-lost"],
 ];
 
 function optionFlags(verb: DriverVerb, options: SendOptions): string[] {
