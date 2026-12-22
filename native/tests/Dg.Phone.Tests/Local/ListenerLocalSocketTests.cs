@@ -70,6 +70,7 @@ public sealed class ListenerLocalSocketTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         Directory.CreateDirectory(_rig.Paths.PhoneRoot);
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "mknod makes sockets only on Linux");
         Assert.Equal(0, MakeNode(SocketPath, 0xC180, 0));
 
         await StartedAsync();

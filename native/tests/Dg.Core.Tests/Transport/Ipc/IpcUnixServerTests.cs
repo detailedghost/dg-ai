@@ -91,6 +91,7 @@ public sealed class IpcUnixServerTests : IDisposable
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         var path = SocketIn("dead");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "mknod makes sockets only on Linux");
         Assert.Equal(0, MakeNode(path, 0xC180, 0));
         Assert.True(File.Exists(path));
 

@@ -8,10 +8,10 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
 {
     public async ValueTask<LocalReply> HandleAsync(LocalRequest request, CancellationToken ct)
     {
-        if (Refusal(request, out var relays) is { } refusal)
-            return Refuse(refusal);
         try
         {
+            if (Refusal(request, out var relays) is { } refusal)
+                return Refuse(refusal);
             var report = await RelayPublisher.PublishAsync(pool, relays, request.Event!, null, time, ct).ConfigureAwait(false);
             List<RelayOutcome> results = new(report.Results.Count);
             foreach (var result in report.Results)

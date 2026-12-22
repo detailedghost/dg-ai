@@ -156,5 +156,5 @@ internal sealed class LocalClient : IAsyncDisposable
     private static bool IsUnavailable(Exception e, CancellationToken caller) =>
         !caller.IsCancellationRequested
         && e is OperationCanceledException or IOException or SocketException or DgException or PluginTransportException
-            or PluginContractException or JsonException or LocalFrameException or ObjectDisposedException;
+            or PluginContractException or UnauthorizedAccessException or JsonException or LocalFrameException or ObjectDisposedException;
 }

@@ -27,6 +27,7 @@ public sealed class IpcUnixServer : IAsyncDisposable
     private readonly Socket _listener;
     private readonly Func<Socket, bool> _authorize;
     private readonly CancellationTokenSource _stop = new();
+    private static readonly Lock BindGate = new();
     private int _disposed;
 
     private IpcUnixServer(Socket listener, string path, Func<Socket, bool> authorize)
@@ -41,6 +42,12 @@ public sealed class IpcUnixServer : IAsyncDisposable
     public static int MaxPathBytes => OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD() ? 104 : 108;
 
     public static IpcBindResult Bind(string path, Func<Socket, bool>? authorizePeer = null)
+    {
+        lock (BindGate)
+            return BindLocked(path, authorizePeer);
+    }
+
+    private static IpcBindResult BindLocked(string path, Func<Socket, bool>? authorizePeer)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (Encoding.UTF8.GetByteCount(path) + 1 > MaxPathBytes)
