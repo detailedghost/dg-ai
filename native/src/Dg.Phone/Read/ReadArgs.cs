@@ -1,4 +1,5 @@
 using Dg.Core.Cli;
+using Dg.Core.Paths;
 using Dg.Phone.Receive;
 
 namespace Dg.Phone.Read;
@@ -18,7 +19,7 @@ internal static class ReadArgs
     {
         if (flag is not null)
             return Assert(flag, "--as");
-        return env.TryGetValue(ExtEnv, out var value) && !string.IsNullOrEmpty(value) ? Assert(value, ExtEnv) : null;
+        return ProcessEnvironment.Get(env, ExtEnv) is { Length: > 0 } value ? Assert(value, ExtEnv) : null;
     }
 
     public static string Assert(string value, string source) =>

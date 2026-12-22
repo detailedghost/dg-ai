@@ -27,14 +27,33 @@ internal sealed class ListenerFeed : IAsyncDisposable
         if (client is null)
             return null;
         var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var rows = await client.SubscribeAsync(stop.Token).ConfigureAwait(false);
-        if (rows is null)
+        var subscribing = client.SubscribeAsync(stop.Token).AsTask();
+        IAsyncEnumerable<Store.MessageInserted>? rows = null;
+        try
         {
-            stop.Dispose();
-            await client.DisposeAsync().ConfigureAwait(false);
-            return null;
+            if (await Task.WhenAny(subscribing, Task.Delay(LocalProtocol.ConnectLimit, ct)).ConfigureAwait(false) == subscribing)
+                rows = await subscribing.ConfigureAwait(false);
         }
-        return new ListenerFeed(client, rows, stop);
+        finally
+        {
+            if (rows is null)
+            {
+                await stop.CancelAsync().ConfigureAwait(false);
+                await Settle(subscribing).ConfigureAwait(false);
+                stop.Dispose();
+                await client.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        return rows is null ? null : new ListenerFeed(client, rows, stop);
+    }
+
+    private static async Task Settle(Task task)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { }
     }
 
     public async ValueTask DisposeAsync()

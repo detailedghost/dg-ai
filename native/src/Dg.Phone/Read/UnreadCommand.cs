@@ -12,7 +12,7 @@ internal sealed class UnreadCommand(ReadSeams seams) : IPhoneVerb
         {
             var ext = ReadArgs.Extension(ReadArgs.Text(run.Parsed, "as"), run.Home.Env);
             using var db = ReadHost.Open(run.Home, seams.Time);
-            if (db is null || await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db) is not { } self)
+            if (db is null || await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is not { } self)
                 return ExitCodes.NotNative;
             var line = new StoredLine(db, self, run.Home.Paths.PhoneRoot);
             var fields = new LineFields(false, false, false);

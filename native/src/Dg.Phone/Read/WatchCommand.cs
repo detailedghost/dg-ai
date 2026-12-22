@@ -13,13 +13,16 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
             var ext = ReadArgs.Extension(ReadArgs.Text(parsed, "as"), run.Home.Env);
             var seconds = ReadArgs.Seconds(ReadArgs.Text(parsed, "for"));
             using var db = ReadHost.Open(run.Home, seams.Time);
-            if (db is null || await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db) is not { } self)
+            if (db is null || await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is null)
                 return ExitCodes.NotNative;
             var loop = new WatchLoop(
                 seams,
                 db,
                 ext,
-                new StoredLine(db, self, run.Home.Paths.PhoneRoot),
+                () =>
+                    SelfNames.Load(db, out var invalid) is { } self
+                        ? new StoredLine(db, self, run.Home.Paths.PhoneRoot)
+                        : throw new ReadFailure($"the phone database does not hold a valid nsec for key \"{invalid}\""),
                 text =>
                 {
                     run.Output.Write(text);

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Dg.Core.Abstractions;
+using Dg.Core.Plugins.Contract;
 using Dg.Phone.Keys;
 using Dg.Phone.Listener;
 using Dg.Phone.Local;
@@ -224,6 +225,64 @@ public sealed class ReadDecisionTests : IDisposable
 
         Assert.Equal(["elsewhere"], Ids(result));
         Assert.Equal(WatchLoop.TickMs, _rig.ClockMs);
+    }
+
+    [Fact]
+    public async Task Watch_ListenerNeverAcknowledgesTheSubscription_StillReadsTheDatabase()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        SeedRoom();
+        _rig.Db.AddMessage(new MessageWrite("backlog", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        await using var acceptor = LocalEndpoint.Open(_rig.Paths.PhoneRoot, static _ => { })!;
+        var cancel = TestContext.Current.CancellationToken;
+        var deaf = Task.Run(
+            async () =>
+            {
+                await using var connection = new LocalConnection(await acceptor.AcceptAsync(cancel));
+                var hello = await connection.ReadAsync(cancel);
+                await connection.WriteAsync(
+                    FrameFlags.Response,
+                    hello!.Value.Header.RequestId,
+                    LocalJson.Write(new LocalReply { Op = LocalProtocol.HelloOp, Ok = true, Protocol = LocalProtocol.Version }),
+                    cancel
+                );
+                await Task.Delay(Timeout.Infinite, cancel);
+            },
+            cancel
+        );
+        var seams = new ReadSeams { Time = _rig.Time, Sleep = (_, _) => Task.CompletedTask, Listen = true };
+
+        var result = await _rig.RunAsync(seams, ["watch", "--for", "0.0001"]).WaitAsync(TimeSpan.FromSeconds(15), cancel);
+
+        Assert.Equal(["backlog"], Ids(result));
+        Assert.False(deaf.IsCompleted);
+    }
+
+    [Fact]
+    public async Task Watch_SelfNameChangesWhileWatching_LabelsTheNextBatchWithTheNewName()
+    {
+        SeedRoom();
+        var secret = new byte[32];
+        Array.Fill(secret, (byte)0x11);
+        var mine = Nip19.EncodeNpub(Schnorr.GetPublicKey(secret));
+        PhoneDbHarness.Seed(
+            _rig.Db,
+            "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ('me', $nsec, 0, 0)",
+            ("$nsec", Nip19.EncodeNsec(secret))
+        );
+        _rig.Db.SetJson("number", """{"secret":"s","as":"old"}""");
+        using var other = _rig.OtherConnection();
+        var seams = _rig.Seams(
+            _ =>
+            {
+                other.SetJson("number", """{"secret":"s","as":"fresh"}""");
+                other.AddMessage(new MessageWrite("room-in", "in", PhoneDbHarness.Start, mine, Room, "hi", 0, ThreadId: Room));
+            }
+        );
+
+        var result = await _rig.RunAsync(seams, ["watch", "--until-message", "--for", "60"]);
+
+        Assert.Contains("\"handle\":\"+fresh\"", result.Stdout, StringComparison.Ordinal);
     }
 
     [Fact]

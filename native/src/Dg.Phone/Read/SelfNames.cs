@@ -5,8 +5,9 @@ namespace Dg.Phone.Read;
 
 internal static class SelfNames
 {
-    public static Dictionary<string, string>? Load(PhoneDb db)
+    public static Dictionary<string, string>? Load(PhoneDb db, out string? invalidKey)
     {
+        invalidKey = null;
         var label = PhoneStore.ResolvedSelfName(db);
         Dictionary<string, string> names = new(StringComparer.Ordinal);
         foreach (var id in db.ListKeyIds())
@@ -19,6 +20,7 @@ internal static class SelfNames
             }
             catch (NostrCryptoException)
             {
+                invalidKey = id;
                 return null;
             }
         }

@@ -7,7 +7,7 @@ internal sealed class WatchLoop(
     ReadSeams seams,
     PhoneDb db,
     string? ext,
-    StoredLine line,
+    Func<StoredLine> lines,
     Action<string> write,
     bool onlyNew,
     bool untilMessage
@@ -89,6 +89,7 @@ internal sealed class WatchLoop(
         }
         if (!any)
             return false;
+        var line = lines();
         var waited = false;
         var text = new System.Text.StringBuilder();
         foreach (var row in db.TakeUnreadFor(ext, _skip))
