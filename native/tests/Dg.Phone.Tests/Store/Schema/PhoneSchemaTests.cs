@@ -252,6 +252,56 @@ public sealed class PhoneSchemaTests : IDisposable
     }
 
     [Fact]
+    public void Migrate_NewerVersionInLeftoverWalBehindSymlink_RefusesWithoutWriting()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        string copy;
+        using (var live = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadWriteCreate))
+        {
+            SchemaRig.Exec(live, "PRAGMA journal_mode = WAL");
+            SchemaRig.Exec(live, "PRAGMA wal_autocheckpoint = 0");
+            SchemaRig.Exec(live, "CREATE TABLE stranger (id TEXT PRIMARY KEY) STRICT");
+            SchemaRig.Exec(live, "PRAGMA user_version = 11");
+            copy = CopyLive("target");
+        }
+        var home = Directory.CreateDirectory(Path.Combine(_rig.Dir, "home")).FullName;
+        var link = Path.Combine(home, "phone.db");
+        File.CreateSymbolicLink(link, Path.Combine(copy, "phone.db"));
+        var main = File.ReadAllBytes(Path.Combine(copy, "phone.db"));
+        var wal = File.ReadAllBytes(Path.Combine(copy, "phone.db-wal"));
+
+        var outcome = PhoneSchema.Migrate(link, home);
+
+        Assert.Equal(11, Assert.IsType<NewerSchema>(outcome).Found);
+        Assert.Equal(main, File.ReadAllBytes(Path.Combine(copy, "phone.db")));
+        Assert.Equal(wal, File.ReadAllBytes(Path.Combine(copy, "phone.db-wal")));
+    }
+
+    [Fact]
+    public void Migrate_UpgradedByAnotherProcessAfterTheProbe_RefusesBeforeAnyPragma()
+    {
+        using (var seed = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadWriteCreate))
+            SchemaRig.Exec(seed, "CREATE TABLE stranger (id TEXT PRIMARY KEY) STRICT");
+
+        var outcome = PhoneSchema.Migrate(
+            _rig.DbPath,
+            _rig.Dir,
+            version =>
+            {
+                if (version != 0)
+                    return;
+                using var other = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadWrite);
+                SchemaRig.Exec(other, "PRAGMA user_version = 11");
+            }
+        );
+
+        Assert.Equal(11, Assert.IsType<NewerSchema>(outcome).Found);
+        using var after = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadOnly);
+        Assert.Equal("delete", Text(after, "journal_mode"));
+    }
+
+    [Fact]
     public void Migrate_KilledWithLeftoverWal_NextOpenRecoversAndMatchesTheGolden()
     {
         _rig.Seed(SchemaRig.Case("from-5"));

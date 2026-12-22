@@ -24,10 +24,17 @@ internal static class PhoneSchema
         var from = ProbeVersion(dbPath);
         if (from > Latest)
             return new NewerSchema(from);
+        afterStep?.Invoke(0);
         var connection = new SqliteConnection(ConnectionString(dbPath, SqliteOpenMode.ReadWrite));
         try
         {
             connection.Open();
+            var opened = Scalar(connection, "PRAGMA user_version");
+            if (opened > Latest)
+            {
+                connection.Dispose();
+                return new NewerSchema(opened);
+            }
             ApplyPragmas(connection);
             var ran = 0;
             for (var version = 1L; version <= Latest; version++)
@@ -79,8 +86,9 @@ internal static class PhoneSchema
 
     private static long ProbeVersion(string dbPath)
     {
-        var sidecars = File.Exists(dbPath + "-wal") || File.Exists(dbPath + "-shm");
-        var source = sidecars ? dbPath : new Uri(Path.GetFullPath(dbPath)).AbsoluteUri + "?immutable=1";
+        var real = new FileInfo(dbPath).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? dbPath;
+        var sidecars = File.Exists(real + "-wal") || File.Exists(real + "-shm");
+        var source = sidecars ? real : new Uri(Path.GetFullPath(real)).AbsoluteUri + "?immutable=1";
         using var probe = new SqliteConnection(
             new SqliteConnectionStringBuilder
             {
