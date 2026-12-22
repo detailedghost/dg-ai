@@ -1,7 +1,14 @@
+import type { Recipe } from "./recipe";
+
+export const SHOP_PAY_ORIGIN = "https://shop.app";
+
 /** The exact origins where a shop hands over to a payment page. dg reads only the tab address there. */
-const PAYMENT_ORIGINS: ReadonlySet<string> = new Set(["https://shop.app", "https://www.paypal.com"]);
+const PAYMENT_ORIGINS: ReadonlySet<string> = new Set([SHOP_PAY_ORIGIN, "https://www.paypal.com"]);
 
 export const isPaymentOrigin = (origin: string): boolean => PAYMENT_ORIGINS.has(origin);
+
+/** True when the recipe takes the Shop Pay page as its review page. */
+export const reviewsOnShopPay = (recipe: Recipe, shopPay: string = SHOP_PAY_ORIGIN): boolean => recipe.direct === "shopify-cart-link" && recipe.origins.includes(shopPay);
 
 const SELECTED = /^- \[selected\] \d+: (?:.* — )?(https?:\/\/\S+)$/;
 

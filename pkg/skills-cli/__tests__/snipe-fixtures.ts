@@ -8,9 +8,21 @@ import type { ExtClient, ExtDeps } from "../src/pw/ext";
 import { DRIVER_VERBS } from "../src/snipe/driver";
 import type { Recipe } from "../src/snipe/recipe";
 import { fenceEnv } from "./fence-env";
-import { SHOP_ORIGIN, type ShopState, shopFetch } from "./snipe-shop";
+import { SHOP_ORIGIN, type ShopState, payFetch, shopFetch } from "./snipe-shop";
 
 export const FAKE_ORIGIN = "http://127.0.0.1:4173";
+export const PAY_ORIGIN = "https://shop.app";
+export const PAY_REVIEW: Recipe["review"] = {
+	total: { target: "#pay-total", currency: "$", decimal: "." },
+	ready: [
+		{ name: "card", target: "#pay-card" },
+		{ name: "address", target: "#pay-address" },
+	],
+	quantity: '.pay-qty[data-count="1"]',
+	item: { target: ".pay-line", words: ["full tang"] },
+	buy: "#pay-now",
+	confirmation: "#confirmation",
+};
 export const FAKE_PASSWORD = "not-a-real-password";
 export const FAKE_PROFILE_VALUE = "Example Profile Text";
 export const CARD_LIKE = "4111 1111 1111 1111";
@@ -267,13 +279,14 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		let fields = form;
 		for (let hops = 0; hops < 10; hops++) {
 			const next = new URL(location);
-			if (next.origin !== SHOP_ORIGIN) {
+			const paying = next.origin === PAY_ORIGIN && state.pay !== undefined;
+			if (next.origin !== SHOP_ORIGIN && !paying) {
 				url = location;
 				doc = parse('<!doctype html><title>Elsewhere</title><input id="other-field" type="text">');
 				return;
 			}
-			if (verb === "POST" && next.pathname === "/buy") buys += 1;
-			const response = shopFetch({ method: verb, path: next.pathname, ...(fields ? { form: fields } : {}), now: clock.now().getTime() }, state);
+			if (verb === "POST" && next.pathname === (paying ? "/pay" : "/buy")) buys += 1;
+			const response = (paying ? payFetch : shopFetch)({ method: verb, path: next.pathname, ...(fields ? { form: fields } : {}), now: clock.now().getTime() }, state);
 			if (response.location) {
 				location = new URL(response.location, location).href;
 				verb = "GET";

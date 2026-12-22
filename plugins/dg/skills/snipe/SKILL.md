@@ -66,6 +66,7 @@ Read `references/run.md`.
 ## Gates
 
 - Start no live purchase run after a test drive until the human has confirmed in this conversation that the cart is empty.
+- Add `https://shop.app` to `origins` only when the human asked in this conversation that dg clicks Pay on Shop Pay.
 - Pass `--max-total` only with an amount that the human gave in this conversation for this run. Never choose, round up or raise it.
 - Pass `--allow-repeat` only when the human asked in this conversation for one more order of that item.
 - After `bought` or `unknown`, never start a run for that item again. Tell the human to check the orders in the shop.

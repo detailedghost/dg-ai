@@ -6,6 +6,7 @@ import { readDgToml } from "@dg/common/node/dg-toml";
 import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
 import { LOOPBACK_HOSTS, type Recipe, parseRecipe, recipeHash } from "./recipe";
+import { reviewsOnShopPay } from "./payment";
 import { listRecipes, orderKey, readRecipe, readState, saveOrder, saveRecipe, standingOrder, updateState, withRunLock } from "./store";
 import { amountToMinor } from "./total";
 
@@ -24,6 +25,8 @@ export type SnipeDeps = {
 	phone?: (command: string[], input: string, timeoutMs: number) => Promise<number>;
 	notice?: (notice: DesktopNotice) => Promise<NoticeResult>;
 	random?: () => number;
+	/** Stands in for the Shop Pay origin in tests. No flag, recipe or setting reaches it. */
+	shopPay?: string;
 };
 
 const AT_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/;
@@ -88,7 +91,10 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 		throw new DgCliError("--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.");
 	const recipe = readRecipe(paths, shop ?? "");
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
-	if (recipe.direct && options.maxTotal !== undefined && options.stopAtReview !== true && options.dryRun !== true)
+	const onShopPay = reviewsOnShopPay(recipe, deps.shopPay);
+	if (onShopPay && options.dryRun !== true && !(recipe.review.ready && recipe.review.quantity && recipe.review.item))
+		throw new DgCliError("A recipe that reviews the order on Shop Pay needs review.ready, review.quantity and review.item.");
+	if (recipe.direct && !onShopPay && options.maxTotal !== undefined && options.stopAtReview !== true && options.dryRun !== true)
 		throw new DgCliError("A recipe with direct never buys. Leave out --max-total and pay by hand on the review page.");
 	const item = itemUrl(options.item, recipe);
 	const phiSites = readDgToml(env).pw.phi_sites;
@@ -125,6 +131,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 				now,
 				sleep,
 				...(deps.random ? { random: deps.random } : {}),
+				...(deps.shopPay === undefined ? {} : { shopPay: deps.shopPay }),
 				log,
 				...(alert ? { alert } : {}),
 				saveOrder: (...records) => saveOrder(paths, ...records),

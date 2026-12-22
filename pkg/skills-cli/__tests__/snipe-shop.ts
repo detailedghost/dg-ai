@@ -1,7 +1,14 @@
 export const SHOP_ORIGIN = "http://127.0.0.1:4173";
 export const OTHER_ORIGIN = "https://other.example.test";
 
+export const PAY_MODES = ["ok", "over-limit", "quantity", "wrong-item", "twin", "two-items", "code", "sold-out", "slow", "declined", "late"] as const;
+export type PayMode = (typeof PAY_MODES)[number];
+
 export type ShopState = {
+	pay: PayMode | undefined;
+	payItem: string;
+	payHome: string | undefined;
+	shopUrl: string;
 	releaseAt: number;
 	signedIn: boolean;
 	cart: number;
@@ -54,6 +61,10 @@ export type ShopResponse = { status: number; location?: string; html?: string; j
 
 export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 	return {
+		pay: undefined,
+		payItem: "Item A Full-Tang",
+		payHome: undefined,
+		shopUrl: SHOP_ORIGIN,
 		releaseAt: 0,
 		signedIn: true,
 		cart: 0,
@@ -113,7 +124,7 @@ function listPage(request: ShopRequest, state: ShopState): ShopResponse {
 		? '<a id="account-menu" href="/account">Account</a>'
 		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';
 	const link = request.now >= state.releaseAt ? `<a href="${state.listOffSite ? `${OTHER_ORIGIN}/item` : state.productLinks ? `/products/item-a${state.linkVariant ? `?variant=${state.linkVariant}` : ""}` : "/item"}">Item A</a>` : "";
-	return page("New arrivals", `<h1>New arrivals</h1>${account}${state.listDecoy && link ? '<a href="/wait">Item A Accessories</a>' : ""}${link}`);
+	return page("New arrivals", `<h1>New arrivals</h1>${account}${state.listDecoy && link ? '<a href="/wait">Item A Accessories</a>' : ""}${state.pay === "twin" ? link.replace("Item A", "Item A Slip Joint") + link.replace("Item A", "Item A Full Tang") : link}`);
 }
 
 const DRAWER = `<template id="drawer">${form("/to-checkout", "", '<button id="checkout" type="submit">Checkout</button>')}</template>`;
@@ -187,6 +198,32 @@ function apiReply(request: ShopRequest, state: ShopState): ShopResponse {
 				},
 			});
 	}
+}
+
+/** The fake payment page on its own origin: the specs call it for the Shop Pay origin and scripts/snipe-fake-shop.ts serves it on a second port. */
+export function payFetch(request: ShopRequest, state: ShopState): ShopResponse {
+	const { method, path } = request;
+	const mode = state.pay ?? "ok";
+	if (method === "POST" && path === "/pay") {
+		if (mode === "declined") return redirect("/declined");
+		state.orders += 1;
+		return redirect(mode === "slow" ? "/working" : `${state.shopUrl}/confirmation`);
+	}
+	if (path === "/") return state.payHome ? redirect(state.payHome) : page("Pay", "<h1>Pay</h1>");
+	if (path === "/working") return page("Working", `<meta http-equiv="refresh" content="6;url=${state.shopUrl}/confirmation"><p>One moment.</p>`);
+	if (path === "/declined") return page("Pay", "<p>The payment did not go through.</p>");
+	if (path === "/challenge/x") return page("Continue", "<p>One moment.</p>");
+	if (path !== "/checkout/example") return { ...page("Not found", "<p>Not found.</p>"), status: 404 };
+	if (mode === "sold-out") return page("Pay", "<p>This item is sold out.</p>");
+	const line = (name: string) => `<p class="pay-line">${name}</p>`;
+	const shown = mode === "wrong-item" ? "Item B Full-Tang" : mode === "twin" ? "Item A Slip Joint" : state.payItem;
+	const count = mode === "quantity" ? 3 : 1;
+	const code = mode === "code" ? '<label>Code <input id="code" autocomplete="one-time-code"></label>' : "";
+	const total = mode === "over-limit" ? "$999.00" : "$123.45";
+	return page(
+		"Pay",
+		`${code}${line(shown)}${mode === "two-items" ? line("Item A Stand") : ""}<span class="pay-qty" data-count="${count}">${count}</span><p id="pay-total">${total}</p><p id="pay-card">Saved card</p><p id="pay-address">Saved address</p>${mode === "late" ? "" : form("/pay", "", '<button id="pay-now" type="submit">Pay now</button>')}`,
+	);
 }
 
 /** One fake shop: the specs call it in process and scripts/snipe-fake-shop.ts serves the same function over HTTP. */

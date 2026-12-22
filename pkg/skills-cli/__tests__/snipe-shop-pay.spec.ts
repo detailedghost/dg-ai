@@ -1,0 +1,328 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { DgCliError } from "@dg/common";
+import type { DesktopNotice } from "@dg/common/node";
+import { fakeRun } from "../../../scripts/snipe-fake-run";
+import { HOST, payOrigin, recipeFor, serveShop } from "../../../scripts/snipe-fake-shop";
+import { runSnipe } from "../src/snipe";
+import { resetBuyGuard } from "../src/snipe/buy";
+import { type Recipe, parseRecipe, recipeHash } from "../src/snipe/recipe";
+import { readState, saveRecipe, updateState } from "../src/snipe/store";
+import { FAKE_ORIGIN, type FakeClock, type FakeExt, PAY_ORIGIN, PAY_REVIEW, type TempHome, checkFlow, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
+import { type ShopState, newShopState, payFetch } from "./snipe-shop";
+
+const LIST = `${FAKE_ORIGIN}/new`;
+const PAY_PAGE = `${PAY_ORIGIN}/checkout/example`;
+const LOST = "pw --ext failed in the browser: Frame with ID 0 was removed.";
+
+let home: TempHome;
+let clock: FakeClock;
+let fake: FakeExt;
+let notices: DesktopNotice[];
+let late: number;
+
+const recipe = (change: Partial<Recipe> = {}): Recipe => ({ ...validRecipe(), origins: [FAKE_ORIGIN, PAY_ORIGIN], direct: "shopify-cart-link", review: PAY_REVIEW, ...change });
+
+function arm(state: Partial<ShopState> = {}): void {
+	fake?.dispose();
+	fake = fakeExt(newShopState({ productLinks: true, checkoutTo: PAY_PAGE, pay: "ok", ...state }), { clock });
+}
+
+async function use(value: Recipe, proven = true): Promise<void> {
+	saveRecipe(home.paths, value);
+	await updateState(home.paths, (state) => {
+		state.proofs = {};
+		if (proven) state.proofs["fake-shop"] = { hash: recipeHash(value), provenAt: "2027-01-15T11:00:00Z", run: "r" };
+	});
+}
+
+beforeEach(async () => {
+	resetBuyGuard();
+	home = tempHome();
+	clock = fakeClock();
+	notices = [];
+	late = 0;
+	arm();
+	await use(recipe());
+});
+
+afterEach(() => {
+	try {
+		checkFlow(fake);
+	} finally {
+		fake.dispose();
+		home.cleanup();
+	}
+});
+
+async function run(extra: Record<string, unknown> = {}, before?: (verb: string, target?: string) => void) {
+	const out: string[] = [];
+	const code = await runSnipe(
+		"run",
+		["fake-shop"],
+		{ ext: true, item: LIST, find: "Item A", maxTotal: "500", ...extra },
+		{
+			env: home.env,
+			paths: home.paths,
+			write: (text) => void out.push(text),
+			log: () => {},
+			now: clock.now,
+			sleep: clock.sleep,
+			random: () => 0.5,
+			assertExtension: () => {},
+			ext: {
+				...fake.deps,
+				connect: async (...args) => {
+					const client = await fake.deps.connect(...args);
+					return {
+						...client,
+						request: (frame, ...rest) => {
+							const { request } = frame as { request: { verb: string; target?: string } };
+							before?.(request.verb, request.target);
+							return client.request(frame, ...rest);
+						},
+					};
+				},
+			},
+			notice: async (notice) => {
+				notices.push(notice);
+				return "sent";
+			},
+		},
+	);
+	return { code, result: JSON.parse(out.join("")) as Record<string, any> };
+}
+
+const payClicks = () => fake.requests().filter((entry) => entry.verb === "click" && entry.request.target === "#pay-now").length;
+
+function expectNoClick(): void {
+	expect(payClicks()).toBe(0);
+	expect(fake.buyPosts()).toBe(0);
+	expect(fake.url()).toBe(PAY_PAGE);
+}
+
+test("buys once on Shop Pay and ends as bought on the confirmation page of the shop", async () => {
+	const { result, code } = await run();
+	expect(result).toMatchObject({ status: "bought", reason: null, total: "123.45" });
+	expect(code).toBe(0);
+	expect(fake.buyPosts()).toBe(1);
+	expect(readState(home.paths).orders.every((order) => order.state === "bought")).toBe(true);
+	expect(notices.at(-1)?.body).toBe("snipe fake-shop: bought, total 123.45");
+});
+
+test("a timed run buys once", async () => {
+	arm({ releaseAt: Date.parse("2027-01-15T12:10:04Z") });
+	const { result } = await run({ at: "2027-01-15T12:10:00Z" });
+	expect(result).toMatchObject({ status: "bought" });
+	expect(fake.buyPosts()).toBe(1);
+});
+
+test("--stop-at-review proves the recipe there and does not click", async () => {
+	await use(recipe(), false);
+	const { result } = await run({ stopAtReview: true, maxTotal: undefined });
+	expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review", total: "123.45" });
+	expect(readState(home.paths).proofs["fake-shop"]?.hash).toBe(recipeHash(recipe()));
+	expectNoClick();
+});
+
+test.each([
+	["over-limit", "over-max-total", "999.00", null],
+	["quantity", "quantity-not-one", null, "quantity"],
+	["wrong-item", "item-not-confirmed", null, "item"],
+	["twin", "item-not-confirmed", null, "item"],
+	["two-items", "item-not-confirmed", null, "item"],
+	["code", "checkout-not-ready", null, "sign-in or code"],
+	["sold-out", "payment-page", null, null],
+] as const)("the %s page ends at-review as %s with no click", async (pay, reason, total, step) => {
+	arm({ pay });
+	const { result, code } = await run();
+	expect(result).toMatchObject({ status: "at-review", reason, total, step });
+	expect(code).toBe(0);
+	expectNoClick();
+	expect(readState(home.paths).orders).toEqual([]);
+});
+
+test.each(["Item A FULLTANG", "item a full-tang", "Item A - Full Tang, 1 of 9", "Item A Full\u2011Tang"])("the item line %s has the required word", async (payItem) => {
+	arm({ payItem });
+	expect((await run()).result).toMatchObject({ status: "bought" });
+});
+
+test.each(["Item A FT", "Item A Full", "Item A"])("the item line %s lacks the required word", async (payItem) => {
+	arm({ payItem });
+	expect((await run()).result).toMatchObject({ status: "at-review", reason: "item-not-confirmed" });
+	expectNoClick();
+});
+
+test("a page that draws its Pay button late is still paid once", async () => {
+	arm({ pay: "late" });
+	const { result } = await run({}, () => {
+		if (fake.url() === PAY_PAGE && fake.state.pay === "late" && ++late > 30) {
+			fake.state.pay = "ok";
+			fake.leave(PAY_PAGE);
+		}
+	});
+	expect(result).toMatchObject({ status: "bought" });
+	expect(fake.buyPosts()).toBe(1);
+});
+
+test("a Pay button that never shows gets no click", async () => {
+	arm({ pay: "late" });
+	expect((await run()).result).toMatchObject({ status: "stopped", reason: "stuck" });
+	expectNoClick();
+});
+
+test("a required word needs 3 letters or digits", () => {
+	expect(() => parseRecipe(recipe({ review: { ...PAY_REVIEW, item: { target: ".pay-line", words: ["f-t"] } } }))).toThrow("recipe.review.item.words[0] needs 3 letters or digits or more");
+});
+
+test("a wrong item gives no proof", async () => {
+	arm({ pay: "wrong-item" });
+	await use(recipe(), false);
+	await run({ stopAtReview: true, maxTotal: undefined });
+	expect(readState(home.paths).proofs).toEqual({});
+});
+
+test("a slow confirmation still ends as bought", async () => {
+	arm({ pay: "slow" });
+	fake.leaveAfter(6_000, "/working", `${FAKE_ORIGIN}/confirmation`);
+	expect((await run()).result).toMatchObject({ status: "bought" });
+	expect(fake.buyPosts()).toBe(1);
+});
+
+test("a declined payment ends as unknown and blocks the next run", async () => {
+	arm({ pay: "declined" });
+	const { result, code } = await run();
+	expect(result).toMatchObject({ status: "unknown", reason: "no-confirmation" });
+	expect(code).toBe(4);
+	expect(payClicks()).toBe(1);
+	resetBuyGuard();
+	expect((await run()).result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+	expect(payClicks()).toBe(1);
+});
+
+test("a tab that goes to an unknown site after the click is not read and ends as unknown", async () => {
+	arm({ pay: "slow" });
+	fake.leaveAfter(100, "/working", "https://bank.example.test/check");
+	expect((await run()).result).toMatchObject({ status: "unknown", reason: "no-confirmation" });
+	expect(fake.askedOn().filter((origin) => origin === "https://bank.example.test").length).toBeLessThanOrEqual(1);
+});
+
+test("a total that changes before the click is not paid", async () => {
+	let totals = 0;
+	const { result } = await run({}, (verb, target) => {
+		if (verb === "count" && target === "#pay-total" && ++totals === 4) {
+			fake.state.pay = "over-limit";
+			fake.leave(PAY_PAGE);
+		}
+	});
+	expect(result).toMatchObject({ status: "at-review", reason: "total-changed" });
+	expectNoClick();
+});
+
+test("a bot check on Shop Pay stops the run", async () => {
+	arm({ checkoutTo: `${PAY_ORIGIN}/challenge/x` });
+	expect((await run()).result).toMatchObject({ status: "stopped", reason: "challenge" });
+	expect(payClicks()).toBe(0);
+});
+
+test("the shop checkout with no Shop Pay page is left to the human", async () => {
+	arm({ checkoutTo: "/checkouts/cn/example" });
+	expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	expect(fake.buyPosts()).toBe(0);
+});
+
+test("a review page on the shop itself is never paid", async () => {
+	arm({ checkoutTo: "/review" });
+	await use(recipe({ review: { ...PAY_REVIEW, total: { target: "#order-total", currency: "$", decimal: "." }, buy: "#buy" } }));
+	const { result } = await run();
+	expect(result.status).not.toBe("bought");
+	expect(fake.buyPosts()).toBe(0);
+});
+
+test("PayPal stays with the human", async () => {
+	arm({ checkoutTo: "https://www.paypal.com/checkoutnow" });
+	expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	expect(fake.askedOn()).not.toContain("https://www.paypal.com");
+});
+
+test("a lost reply to the checkout link goes on to the review", async () => {
+	let links = 0;
+	const { result } = await run({}, (verb) => {
+		if (verb === "open" && fake.url().includes("/products/") && links++ === 0) {
+			fake.leave(PAY_PAGE);
+			fake.failNext("open", LOST);
+		}
+	});
+	expect(links).toBe(1);
+	expect(result).toMatchObject({ status: "bought" });
+	expect(fake.buyPosts()).toBe(1);
+});
+
+describe("the warm-up visit", () => {
+	test("opens Shop Pay before the item", async () => {
+		await run();
+		const opens = fake.requests().filter((entry) => entry.verb === "open").map((entry) => entry.request.url);
+		expect(opens.slice(0, 3)).toEqual([LIST, `${PAY_ORIGIN}/`, LIST]);
+	});
+
+	test.each(["/login", "https://elsewhere.example.test/start"])("goes on when the start page goes to %s", async (payHome) => {
+		arm({ payHome });
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "bought" });
+		expect(fake.askedOn()).not.toContain("https://elsewhere.example.test");
+	});
+});
+
+describe("refusals before the browser", () => {
+	const refusal = async (options: Record<string, unknown> = {}): Promise<string> => {
+		try {
+			await run(options);
+		} catch (error) {
+			expect(error).toBeInstanceOf(DgCliError);
+			expect(fake.requests()).toEqual([]);
+			return (error as Error).message;
+		}
+		throw new Error("the command did not fail");
+	};
+
+	test.each(["ready", "quantity", "item"] as const)("a recipe without review.%s", async (key) => {
+		const { [key]: _, ...review } = PAY_REVIEW;
+		await use(recipe({ review: review as Recipe["review"] }));
+		expect(await refusal()).toContain("needs review.ready, review.quantity and review.item");
+	});
+
+	test("a recipe that is not proven", async () => {
+		await use(recipe(), false);
+		expect(await refusal()).toContain("is not proven");
+	});
+
+	test("a direct recipe with no Shop Pay origin", async () => {
+		await use(recipe({ origins: [FAKE_ORIGIN] }));
+		expect(await refusal()).toContain("A recipe with direct never buys");
+	});
+
+	test("the plain link, also with the Shop Pay origin", async () => {
+		await use(recipe({ direct: "shopify-cart-link-any-payment" }));
+		expect(await refusal()).toContain("A recipe with direct never buys");
+	});
+});
+
+describe("the fake shop with a payment page", () => {
+	test("gives a valid recipe with two origins", () => {
+		const value = recipeFor(4173, true, true);
+		expect(parseRecipe(value)).toEqual(value);
+		expect(value.origins).toEqual([`http://${HOST}:4173`, payOrigin(4173)]);
+	});
+
+	test("serves the payment page on its own port", async () => {
+		const server = serveShop(0, newShopState({ pay: "quantity" }), 0, payFetch);
+		try {
+			expect(await (await fetch(`http://${HOST}:${server.port}/checkout/example`)).text()).toContain('data-count="3"');
+		} finally {
+			server.stop(true);
+		}
+	});
+
+	test("the fake run takes only a loopback item", async () => {
+		await expect(fakeRun(["--item", "https://shop.example.test/new"])).rejects.toThrow("--item needs an address");
+	});
+});

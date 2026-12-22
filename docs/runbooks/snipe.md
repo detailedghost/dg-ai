@@ -227,9 +227,13 @@ The total is above `--max-total`. The agent never raises the limit. The human de
 
 The test drive reached the review page. The recipe is proven for its current hash.
 
+### `item-not-confirmed`
+
+The order must show exactly one line, and its name must contain the `--find` text and each word of `review.item`. It did not, so no click happened. Another product of the same name family, or an old cart item, gives this. Check the page. Pay by hand if the order is right.
+
 ### `payment-page`
 
-The checkout is open on `https://shop.app`, on `https://www.paypal.com` or, with the plain checkout link, on the shop. This is a good end with exit 0, also with `--max-total`. dg read no total there, saved no order record and did not prove the recipe. Check the item, the quantity and the total, then pay by hand. Do not run again, because the item can be in the cart.
+The checkout is open on `https://shop.app`, on `https://www.paypal.com` or, with the plain checkout link, on the shop. This is a good end with exit 0, also with `--max-total`. With `https://shop.app` in `origins` and `"direct": "shopify-cart-link"`, dg reads the order on Shop Pay and can pay there under `--max-total`; this end then means that the total did not show. dg accepted no total there, saved no order record and did not prove the recipe. Check the item, the quantity and the total, then pay by hand. Do not run again, because the item can be in the cart.
 
 ### `missing-target`
 

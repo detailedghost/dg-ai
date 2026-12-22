@@ -9,12 +9,14 @@ export type Step = ClickStep | ValueFill | CredentialFill | OpenStep;
 export type Page = { name: string; steps: Step[] };
 export type StopIf = { name: string; target: string };
 export type ReadyCheck = { name: string; target: string };
+export type ItemCheck = { target: string; words?: string[] };
 export type Review = {
 	total: { target: string; currency: string; decimal: "." | "," };
 	buy: string;
 	confirmation: string;
 	ready?: ReadyCheck[];
 	quantity?: string;
+	item?: ItemCheck;
 };
 export const DIRECT_LINKS = ["shopify-cart-link", "shopify-cart-link-any-payment"] as const;
 export type Direct = (typeof DIRECT_LINKS)[number];
@@ -33,7 +35,7 @@ export type Recipe = {
 
 export const SHOP_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, ready: 6, value: 200 };
+const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, ready: 6, words: 4, value: 200 };
 const CARD_FIELD = /card|cvv|cvc|security.?code|expir/i;
 const SNAPSHOT_REF = /^(f\d+)?e\d+$/;
 const SECRET_FIELD = /pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i;
@@ -148,8 +150,25 @@ function steps(value: unknown, path: string, origins: string[], inSignIn: boolea
 	return array(value, path, min, max).map((item, index) => step(item, at(path, index), origins, inSignIn));
 }
 
+/** The letters and digits of a text in lowercase, so that one word, a hyphen and a space compare as equal. */
+export const plainWord = (value: string): string => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+function itemCheck(value: unknown): ItemCheck {
+	const raw = object(value, "review.item", ["target", "words"]);
+	const goal = target(raw.target, "review.item.target");
+	actsOnBotCheck("review.item.target", goal);
+	if (raw.words === undefined) return { target: goal };
+	const words = array(raw.words, "review.item.words", 1, LIMITS.words).map((item, index) => {
+		const path = at("review.item.words", index);
+		const word = text(item, path);
+		if (plainWord(word).length < 3) fail(path, "needs 3 letters or digits or more");
+		return word;
+	});
+	return { target: goal, words };
+}
+
 function review(value: unknown): Review {
-	const raw = object(value, "review", ["total", "buy", "confirmation", "ready", "quantity"]);
+	const raw = object(value, "review", ["total", "buy", "confirmation", "ready", "quantity", "item"]);
 	const total = object(raw.total, "review.total", ["target", "currency", "decimal"]);
 	const currency = text(total.currency, "review.total.currency");
 	if (currency.length > 5) fail("review.total.currency", "has more than 5 characters");
@@ -171,12 +190,14 @@ function review(value: unknown): Review {
 				});
 	const quantity = raw.quantity === undefined ? undefined : target(raw.quantity, "review.quantity");
 	if (quantity !== undefined) actsOnBotCheck("review.quantity", quantity);
+	const item = raw.item === undefined ? undefined : itemCheck(raw.item);
 	return {
 		total: { target: target(total.target, "review.total.target"), currency, decimal: total.decimal },
 		buy,
 		confirmation: target(raw.confirmation, "review.confirmation"),
 		...(ready ? { ready } : {}),
 		...(quantity === undefined ? {} : { quantity }),
+		...(item === undefined ? {} : { item }),
 	};
 }
 

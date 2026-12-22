@@ -4,8 +4,8 @@ import { sleepUntil } from "./clock";
 import { DEADLINE_MS, type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, isRefGone, markerRefs, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
 import { type ProductRead, STOREFRONT_PATH, checkoutLink, fetchStatus, fitsVariant, isCheckoutPage, parseProduct, parseStorefront, productHandle } from "./direct";
-import { isPaymentOrigin, selectedAddress } from "./payment";
-import { type Direct, type Recipe, type Step, recipeHash } from "./recipe";
+import { SHOP_PAY_ORIGIN, isPaymentOrigin, reviewsOnShopPay, selectedAddress } from "./payment";
+import { type Direct, type Recipe, type Step, plainWord, recipeHash } from "./recipe";
 import { type OrderRecord, type Proof, orderKey } from "./store";
 import { amountToMinor, formatAmount, parseTotal } from "./total";
 
@@ -35,11 +35,15 @@ const UNMASK_MINUTES = 5;
 const MAX_ALERT_CHARS = 300;
 const CONFIRM_WAIT_MS = 30_000;
 const CONFIRM_POLL_MS = 500;
+const PAY_VISIT_POLL_MS = 500;
+const PAY_DRAW_MS = 8_000;
 
 const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
 const CHALLENGE_PATH = /\/(checkpoint|challenge|captcha)(\/|$)/i;
 const CHALLENGE_SELECTORS =
 	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile';
+
+const PROMPT_SELECTORS = 'input[type="password"], input[autocomplete="one-time-code"], input[name*="otp" i], input[id*="otp" i]';
 
 export type RunMode = "dry-run" | "stop-at-review" | "buy";
 export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string; orderKey?: string; allowRepeat?: boolean };
@@ -48,6 +52,7 @@ export type RunDeps = {
 	now: () => Date;
 	sleep: Sleep;
 	random?: () => number;
+	shopPay?: string;
 	log: (line: string) => void;
 	alert?: (text: string) => Promise<AlertResult>;
 	saveProof?: (proof: Proof) => Promise<void>;
@@ -141,7 +146,7 @@ function alertText(shop: string, outcome: Outcome, total: string | null, step: s
 		return `snipe ${shop}: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.`;
 	if (outcome.reason === "payment-page")
 		return `snipe ${shop}: at-review (payment-page) The checkout is open in your browser. Check the item, the quantity and the total, then pay by hand. Do not run again.`;
-	const checked = outcome.reason === "checkout-not-ready" || outcome.reason === "quantity-not-one";
+	const checked = outcome.reason === "checkout-not-ready" || outcome.reason === "quantity-not-one" || outcome.reason === "item-not-confirmed";
 	return [
 		`snipe ${shop}: ${outcome.status} (${outcome.reason})`,
 		total === null ? "" : ` total ${total}`,
@@ -211,6 +216,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 	for (const entry of recipe.review.ready ?? []) reviewStep(entry.name);
 	if (recipe.review.quantity) reviewStep("quantity");
+	if (recipe.review.item) reviewStep("item");
+	const shopPay = deps.shopPay ?? SHOP_PAY_ORIGIN;
+	const onShopPay = reviewsOnShopPay(recipe, shopPay);
 	const findStep: StepResult | undefined = options.find === undefined ? undefined : { page: "find", name: options.find, verb: "click", result: "not-reached" };
 	if (findStep) steps.push(findStep);
 	const directStep: StepResult = { page: "direct", name: "checkout link", verb: "open", result: "not-reached" };
@@ -246,6 +254,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const stopAtPayment = (address: string | undefined): void => {
 		if (address === undefined) return;
 		const origin = originOf(address);
+		if (onShopPay && origin === shopPay) return;
 		if (isPaymentOrigin(origin) || (buySent && !recipe.origins.includes(origin))) throw new AtPayment();
 		if (!recipe.origins.includes(origin)) throw new Stop("off-site");
 	};
@@ -286,6 +295,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		if (reply.class === "timeout" || reply.class === "browser-error") {
 			const address = await tabAddress();
+			if (address !== undefined && onShopPay && originOf(address) === shopPay) {
+				pastCheckout = true;
+				return { class: "ok", text: "" };
+			}
 			if (address !== undefined && isPaymentOrigin(originOf(address))) throw new AtPayment();
 		}
 		return reply;
@@ -651,15 +664,33 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (addressOf(here.url) !== addressOf(before)) {
 				if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 				if (await challenged(here)) throw new Stop("challenge");
-				if (isCheckoutPage(here.url) && (recipe.direct === "shopify-cart-link-any-payment" || last)) {
+				const there = originOf(here.url) === shopPay;
+				if ((isCheckoutPage(here.url) && (recipe.direct === "shopify-cart-link-any-payment" || last)) || (onShopPay && there && last)) {
 					await stopIfCheck();
 					throw new AtPayment();
 				}
-				if ((await count(recipe.review.total.target)).matches >= 1) return true;
+				if ((!onShopPay || there) && (await count(recipe.review.total.target)).matches >= 1) return true;
 			}
 			if (last) return stuck();
 			await deps.sleep(POLL_MS);
 		}
+	};
+
+	/** Opens the start page of Shop Pay, so that its site question comes before the drop. A tab that ends on another site is only left again. */
+	const visitShopPay = async (): Promise<void> => {
+		await send("open", [`${shopPay}/`]);
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		let seen: string | undefined;
+		for (;;) {
+			const address = await tabAddress();
+			if (address !== undefined && address === seen && originOf(address) !== originOf(options.item)) break;
+			if (deps.now().getTime() >= deadline) return stuck();
+			seen = address;
+			await deps.sleep(PAY_VISIT_POLL_MS);
+		}
+		lastUrl = seen;
+		if (originOf(seen as string) === shopPay) return guard();
+		deps.log("snipe: the start page of Shop Pay went to another site");
 	};
 
 	const prepare = async (): Promise<void> => {
@@ -667,6 +698,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		await openItem();
 		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
 		for (const origin of others) {
+			if (onShopPay && origin === shopPay) {
+				await visitShopPay();
+				continue;
+			}
 			if ((await visit(`${origin}/`)) === undefined) return stuck();
 			await guard();
 		}
@@ -759,6 +794,21 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
+	/** Shop Pay draws its page in parts, so this waits until each target of the review shows, or a sign-in or code field does. */
+	const shopPayDrawn = async (): Promise<void> => {
+		const { ready = [], quantity, item, buy } = recipe.review;
+		const targets = [...ready.map((entry) => entry.target), quantity, item?.target, buy].filter((target) => target !== undefined);
+		const deadline = deps.now().getTime() + PAY_DRAW_MS;
+		while (targets.length > 0 && deps.now().getTime() < deadline) {
+			if ((await count(targets[0] as string)).matches >= 1) {
+				targets.shift();
+				continue;
+			}
+			if ((await count(PROMPT_SELECTORS)).matches > 0) return;
+			await deps.sleep(POLL_MS);
+		}
+	};
+
 	const reviewAgain = async (tries: number): Promise<Outcome> => (tries < REVIEW_TRIES ? review(tries + 1) : { status: "at-review", reason: "page-changed" });
 
 	const review = async (tries = 0): Promise<Outcome> => {
@@ -769,6 +819,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		await noChallenge();
 		await stopIfCheck();
 		const reviewed = (await originCheck()).url;
+		if (onShopPay && originOf(reviewed) !== shopPay) throw new AtPayment();
+		if (onShopPay) await shopPayDrawn();
 		if (buying && (await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
 
 		const missing: string[] = [];
@@ -776,6 +828,15 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			const found = (await count(entry.target)).matches >= 1;
 			reviewStep(entry.name).result = found ? "done" : "failed";
 			if (!found) missing.push(entry.name);
+		}
+		if (onShopPay && (await count(PROMPT_SELECTORS)).matches > 0) missing.unshift("sign-in or code");
+		let itemOk = true;
+		if (recipe.review.item) {
+			const line = await count(recipe.review.item.target);
+			const shownItem = plainWord(line.label ?? "");
+			const wanted = [...(options.find === undefined ? [] : [options.find]), ...(recipe.review.item.words ?? [])];
+			itemOk = line.matches === 1 && wanted.every((word) => shownItem.includes(plainWord(word)));
+			reviewStep("item").result = itemOk ? "done" : "failed";
 		}
 		let quantityOk = true;
 		if (recipe.review.quantity) {
@@ -787,6 +848,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (notReady !== undefined) {
 			where = { page: "review", step: notReady };
 			return { status: "at-review", reason: "checkout-not-ready" };
+		}
+		if (!itemOk) {
+			where = { page: "review", step: "item" };
+			return { status: "at-review", reason: "item-not-confirmed" };
 		}
 		if (!quantityOk) {
 			where = { page: "review", step: "quantity" };

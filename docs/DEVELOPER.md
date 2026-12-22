@@ -250,7 +250,8 @@ buy click. Only a `--stop-at-review` run, or a run with no `--max-total`, that r
 
 `bun scripts/snipe-fake-shop.ts` serves the fake shop on `127.0.0.1:4173`. It takes `--port`, `--release-in`, `--list`,
 `--no-payment`, `--qty`, `--no-confirmation` and `--recipe`, and `GET /__state` prints its counts. The specs call the same
-`shopFetch` in process.
+`shopFetch` in process. `--pay <mode>` adds a payment page on the next port. `bun scripts/snipe-fake-run.ts` runs the recipe with
+that page in the place of Shop Pay; the shipped program has no switch for it.
 
 `sendDesktopNotice` in `pkg/common/src/node/notice.ts` shows a desktop notice with the tool of the platform and never
 throws. It returns `sent`, `failed` or `off`.
