@@ -1,0 +1,206 @@
+{
+	"source": "the NIP-59 steps of nostr-tools replayed with fixed seeds over the rumors that phoneSay sent in send/say.json; C# must produce wrapJson byte for byte",
+	"rows": [
+		{
+			"name": "one-to-one",
+			"scenario": "one-to-one",
+			"recipientHandle": "velora",
+			"kind": "chat",
+			"senderSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+			"recipientSecret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6",
+			"recipientPub": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+			"content": "hello there",
+			"draftTags": [],
+			"rumorAt": 1800400000,
+			"rumorId": "6606635017689098ed7741c09b0d95fefef5ef1fa0cc5b4969a2c8dc4bf3da78",
+			"seeds": {
+				"wrapSecret": "6975c90add3dfdde589e671db3b20935f9c5f1c72b79e93312ff19b9ad1eac35",
+				"sealNonce": "568ed4b6affa11547d8187a665ed0d520837837dabb96c8133210ad650d94867",
+				"sealAux": "7e5ec0a6573a91b3c0cdb42980595462acfc75437d87fe531f969ed57b214e0a",
+				"wrapNonce": "8c750637a21eb091a36d2981e7fdfb11ee89f1f6fca29db082471e5d68b0c028",
+				"wrapAux": "620fca4550b43b5fc01dbd988bbd8cfe9f2cf0933f378ebde22e99ac7b0b1bdf",
+				"rumorAt": 1800400000,
+				"sealAt": 1800359600,
+				"wrapAt": 1800309600
+			},
+			"wrapJson": "{\"kind\":1059,\"content\":\"Aox1BjeiHrCRo20pgef9+xHuifH2/KKdsIJHHl1osMAouOnuFo/jPR3ekpZ9mUp+raz874NNeMcvmqs/wLcnGUlhqDL0ZlZhykoXXu3/xfwLgqRqdNXG6t+3hLr1843As2pxGKzZq1P2ZCOMxvdSXTkgsRJu70SIAfKiMp82SiLConMHjvjBm3+B87CVg2aowS7Jsiz1Qn0dgW/cpwnN7Hoabh9sMjL9Kmepug4W2SJhHNvCiTtWMDX2YRqFQrAaaL1U3uaFkhiwy2ge+VIQTI2DRen+POQ/kMMDg2GyXGgPXFzaaedRpwnwVArxNXgzilH0tXQzDsXkYzxRbN4kAPKjAYvrwhmcEvZBoBAEoY/QCxrioL1kC9BXQzeO/y9rCaMPfjbSD6767VDUGcaMhReRnEp8b5J59ecgqbPEuxqiiEGelzGVS5jYYADjlUmyXK/sS/KEg9t1gWAdngZC6z1De0RDr2SywBVMoeKUYs+1t3wEY8lvzIH3fisB4D4my2bb77ew9rr5IjLx7YPHivELdj4ooc4NTHuzGUWBVU4dPaS6MLd0jSbLW6/tad9Z4LxxyXUZlGdjochfHUmtyS5/VD4hEJmNRaB9AVUWUdkwO5SXPK14EKxje9j5RHRWF1RT8ToQ+oGHY5HexvUW4/Jo9roDQ1CzsCQcg7vxn8HwxiHit6fQPP4XUlG8sGb6jzBdmbDoMBhDsUtcOT+IyUJCcnsFElvrccmIeTlOZYHVc9jbyGwaQYbqhaNEpUdISROffx2hwGlrPLgctbBEVmVCBbT6noNaN3lCEG3PYZ0bWDV6c0D+LfTsFMENKsYcXBM0LKVwBSuFadYNQ95UxCi3knN10ulyFjrgY+ZoJzsak9W4KekOqmMBJwbFHJcnIX8BQ2KbPJWulfPL5oGXnTvG7189OI/HWUekqPc9y4onxK/GAqfBr3Ryaagay/MvHsTCh1w6FiXc8heOb3BYd9EakKTH8vmrq/rTbS75p/jNT+5Wmut8BkMtOu2j+DtLUnl4PtH5iZgvtCWiJmP4zV/NcJ+TV+xsmUgdWnZFava2fSCh8t6Cb5dy+zp8iHzSCDsT17AiSLgcypJ58Z1nFTxR2u0IySLHN0vYzWSq9DRgUI3W+djb5guDg4HJQhCY8HZCYDiKNqRvAXfEBC1buI5nFsxTVuCAKxAW3lfKwkJt2GN3S2DhGJusrpAUpamCqKToUnDFToYRUpRrJYt5oo4x5Iua+6F6Hg8sNU3wn7r2129YZ2nbbcK+s3MLnR9PEkjo\",\"created_at\":1800309600,\"tags\":[[\"p\",\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\"]],\"pubkey\":\"dace653f2469fd5d9a7b9a40206f86859a39b71eb11603afa84193eb6fade5b4\",\"id\":\"7866c29dc960c6d20cc7e635c0d94ec38ca240957e4a8cae716798d16bd77998\",\"sig\":\"7624a467707fa750519b2009ee764a911fac479460ad4d0e6b1ae5e25b440ac71f7d367fd8e114f9f42ffdbb7def5dcdef47ae7eeebe6780f968e34a76887b37\"}"
+		},
+		{
+			"name": "ext-route",
+			"scenario": "ext-route",
+			"recipientHandle": "velora",
+			"kind": "chat",
+			"senderSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+			"recipientSecret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6",
+			"recipientPub": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+			"content": "to merc",
+			"draftTags": [
+				[
+					"dg-ext",
+					"merc"
+				],
+				[
+					"dg-from-ext",
+					"kit"
+				]
+			],
+			"rumorAt": 1800401000,
+			"rumorId": "042edc0bd21362fdccd455c62b5af0d1e2e6147530840ff3bc75534ec4c3b7c7",
+			"seeds": {
+				"wrapSecret": "90a1233db58dae1b1853cd3bf2107d127d6fa66834fefabcbe9547472283d519",
+				"sealNonce": "587720610ed16bf707b6a19730099cd7de4ab815f301e54d2576f36a55605acf",
+				"sealAux": "ebbad89cda7c8661ee5b48286f75abbce1ee721c619d723a89b9c3004d77f4c1",
+				"wrapNonce": "51f91795f4bc9d162c63726e1390ef4fb0731a8c748cbea7efe2a9215b3df4d1",
+				"wrapAux": "9fa5b0cc39240e2a5fdadfceb32ccdfc2aceef0a72cc6c825948971bab24e66d",
+				"rumorAt": 1800401000,
+				"sealAt": 1800360599,
+				"wrapAt": 1800310599
+			},
+			"wrapJson": "{\"kind\":1059,\"content\":\"AlH5F5X0vJ0WLGNybhOQ70+wcxqMdIy+p+/iqSFbPfTRVHhFmWiUsHAjolT8c79zZsCCs2l3y172Efsk9uJSLDXSq7YXDl2KSUeNh/ifraECS2WXoSeGeh39jH72/UT8JkzSbuzh7G3SuFC1QpnWibD6+BXQUq3UujXRi56IS/Qq3dBveUTN9JbqUTrG2a8I2P1kxdA8gmLhQKHROcd28aKE8Jq73Br6Par36s0gjm1os00BNX8pWEbbYzpXxvHp5tsbB7gM0g57dUinWRk2/G9QEMwR5Iv/rJCNpywOn3qlr+jjAfb7hbM22kMGFoXm3rPjsAjNffsz2/5d/d7UAUve1+pyDMANTwQ8HHdRYaEXwX92XaaM9uCyNsb7z6TnI3lsDz1sYrSEeNMrAd2UHBnB58xWhx7VjV/4EFEwDGbDTxjTfr3YLPLCjfZwQ48fl5t+LKqvMFaAa84HBM6IPxLI8VONUQ1i7/T762MOQJsiUn1YVp7BuUS8ic7XrUyBUlEoOB6wtp2JizSJBrhaq/r40+I6ZvTnNfhVeBpPOWlcTcPlBG55wg7Uj2l5FVlt5J4mgHML2y+ZJgVKDzjkSWaSIaP4CjO22uaKMqRmuyzVqfazO8Qqb5rloQYxcBJpAHrbrRuckru3bt+rcIdymsUXP4tV2GRZHQpM2ej5PLVxslu90H0ODIKTLGT7q82n3gyvEK3uYOsvaSbAyZTrN68fi+r39D11uxjzSy0RUJhBMkL/qT7hAgkHHoaLN4GcWc/OOk6nE3PHLgAFYMbCMoYuZPmQw/HiNoq6DIC+3Dt6Niq2AYdKSrjpZZnR9QcBn/ZpOucK/qvDS/+YzjPqatODmy9g82dUK9xeu7GJjcDQclCP15ejL+NKiDwQhIKWDkKvdNz8z1HDzx0yWuyYJ8yuXtr8XwviEdOHk7FXHEyai7pct85gjlWobwOvmOpLptpRfRzXjiYNNRXunfGeNKSOBePHV8Fzx8Wr++NgUArH7MR3ppfYPdkNT+l4DOs7qL3cbe7+uNZLulBBDf+m6Ykv9X8FBSgpirsf6ozOvNp1EP/aZ44FR+bXktvOT4+ISVv1jhIIOYiHK0lNNhlKtsLRN1Rv0NgYT5EnzSAGaQuRgD/vptxGP2k+rHkXdR6KoGEsIOXL38BugVDRk6AOKlVZ1MCN4E7qXnU1nGe6ZldHgaFljj7Ir0V5Z6ZBuZ5NFnd+86BPOQKVWWhV8LZoqNeT57coUfYe2h/ItgjXFQq//2NvXjI+Dit2kEieizURYKoRZHqk08Qr7xMfFXUNfxlPymqIlupTJ80Lb8jCHy2p2jSOtkYsdixHE4WMtoBf5n9ErePed5I4jd2DKbbOQxpLpMXnxOS/X2K73SeAg5eErlJznW7zytUwKKHQkJJPNf3MLBTV1iEZhZa1y/t4dfsTLNEqJfGlUIBsPlznyiQvhQc=\",\"created_at\":1800310599,\"tags\":[[\"p\",\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\"]],\"pubkey\":\"e1e1ee5b5d1fbe5c9850006c42aff47ed72f4d7b17acee3615d752baedd28798\",\"id\":\"141fd8c80a381bd5531b7f1efe10ee93c7b5e911b3da7a4d7bdc97da7321039a\",\"sig\":\"5b2bb1aab848dd99388caf97384d077cac10dcdf316c9a3ba8f94e65c3bf2070ea54c3251506b03768144a0c0aed790a849f74fc41e9a1b477dfebfa95f2c868\"}"
+		},
+		{
+			"name": "from-ext-only",
+			"scenario": "from-ext-only",
+			"recipientHandle": "velora",
+			"kind": "chat",
+			"senderSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+			"recipientSecret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6",
+			"recipientPub": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+			"content": "from kit",
+			"draftTags": [
+				[
+					"dg-from-ext",
+					"kit"
+				]
+			],
+			"rumorAt": 1800402000,
+			"rumorId": "2b0b47986f5bd634a1fb935eaf9f6bf1e921fe9e91ff1d9c109151a84e5d4f14",
+			"seeds": {
+				"wrapSecret": "aac589cb2d36b456a7d455da2b15719c622f6ab1465dafec67010eaad5ccf212",
+				"sealNonce": "a36baf427a543037e2c1988be5767cc1771797cc20b50ce6708b575a5102c605",
+				"sealAux": "f1a12c37edef6764d828bc24061ed7a1f612eea8b7a5823ee6aed2ffca7e6e1f",
+				"wrapNonce": "093c78342b7a5369f298b5d895d3bf86b0cc6479dc416a2e747703ef06c185fe",
+				"wrapAux": "1d9d22300890637b8542c513dc11f553e751ade0d4cfd6cf09f706ccf8e9543c",
+				"rumorAt": 1800402000,
+				"sealAt": 1800361598,
+				"wrapAt": 1800311598
+			},
+			"wrapJson": "{\"kind\":1059,\"content\":\"Agk8eDQrelNp8pi12JXTv4awzGR53EFqLnR3A+8GwYX+aZ1OkoLGIglPqtPIlGlM37AQdZymzniuB5gd1CfvClLFzXjuAOv5BFGiB7FynKsio+0M+WEQaY20G48MiuTDsqaKWVXkX2z3aAPyM+T5b7Vo91GwEbM4O2hYwolnuHjR009lQS82oMDBIZT0D1DnVwz7WYZTqqWBf3js6ZF/D8W6ycd3OYM+YyX5dg5wQR8g4Ty6rKvX0SlP/A+pkNEKz4fsf3c9eaOkj5hPZcoWmfri8aLry1ZmgovfnH/hqKf4ROY8CnojfpRs2Xtjw6cb9bUWthEggJfQMz1NQ6snIZtc/phQkqEjcpF8d/20opwrNamB2rrufL+gQs2W4vyKSxEJv3raH0eEEQXooTrgI4kg1CjftJtH/iaEwGqfMkU47d9vOocOzSr0MM+1YaLYmlcn/symAwnvRkBPO0YqYIJX01lgsk2jR+WNmvbm663kWtEiIwXyYlB+lEaUJmtD1VcdamAtToAtzB7VlbUqnTAba2j3O19987JIJs3mEO+RAEQpu6PCl4MHmhpHCYgNEsHhtJFHiiveH5mvJgBhbJvWJvkJi9IN8zGX8KhcckDHRaFqWcMwVzxULsR/hSrztP5SGZSvsx8k0g9P+1SKDSfIuAwPxBJRaTGKESokWfK9Z4TasVlBbUYjmXAVWlN5KOq30deKgqmZbPPy2/DD0pVrdNEz/C6thdRJa76uWsrZpWC9L6RmQOO35gFSQGU8yd+Xvs/x8rZ4kOU7s/m9K1jsZCE9e7/9CKljB39BPLsZbkA5HWwcgd+Fw3W4SKb+qLK+PnevPxBPVVvVcaRVI6L4mZhg8mro4IGarjIFQttsucSuHJrQPbs0eGMQZAqS9ieoVcvaT/gMmdA+TlO/9ArDabh982E2aSxG2HvvQJa/aaPNaQSOYAPr21zBBxfTwUff49xQ1/x4a0/4OHZC0CdIk2/3f/NDgcRmt3ppZkvwiuAtOKQadsse6ArBPLHxPEuIHPMW11YaePWe+w91V5G2b4OVotmn5FdDrdViJ2GDbMpLYA/AoOuZbnjmCMRWqMYZWNDexGty73J05rYcJzWaXSoyb+d2VE7kLGiuKJ0BdZnZcwpcppktwAl6pLIId8FhVxIwBJqMydCrrh3tl7QGi9Z30YUCRc3n+fjX+JQCQ/cnEJORX4X6kh0e4nhxdPhOoXisYu1Pu6Osg03uxVBlTDW6JCNLXessF53tAKDPLhXKZgrT7FO8SXlRXe1dprSl\",\"created_at\":1800311598,\"tags\":[[\"p\",\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\"]],\"pubkey\":\"1a9ca8aebdd01551dbbe7dc423266e15ad681465c9f852106fa66ccab8af6a12\",\"id\":\"ffe8c00ee5262fed54759a6713567e92e730f3fd7dfdb24535c5971d11192042\",\"sig\":\"74a5c5ea84b46507ee56c36f353140cf19673af00d5da5988918e3a95cb4f428fd29bc916c2be5d186add0515460703841a478beea744943df5d03d8e3fffc6d\"}"
+		},
+		{
+			"name": "room-member",
+			"scenario": "room-of-3",
+			"recipientHandle": "velora",
+			"kind": "room",
+			"senderSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+			"recipientSecret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6",
+			"recipientPub": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+			"content": "morning all",
+			"draftTags": [
+				[
+					"p",
+					"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+				],
+				[
+					"p",
+					"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+				],
+				[
+					"subject",
+					"standup"
+				],
+				[
+					"dg-from-ext",
+					"kit"
+				]
+			],
+			"rumorAt": 1800000000,
+			"rumorId": "bb4c2786aec499343857cf41cf3673e00d9d82272ac729fe2f4de80d5b9ee534",
+			"seeds": {
+				"wrapSecret": "62f59fdc04a0b14d6b09f9b42fcfe2e5c171290595f7c150fa52ecd8570e72a7",
+				"sealNonce": "200b7ad61b3b114f6cf0b82481ea54978e7b6f72f99cb917d4053e71a9781878",
+				"sealAux": "7ea5568b16a74cc3ab00941b84341628cbc587dff3929813c52d609c4a5fc96c",
+				"wrapNonce": "8dc183ac9be6ebc8f08b25c306a9a9bcbad2e384b0545a5842cdcfa71864b37f",
+				"wrapAux": "1c8bb0140650f52c42f6f474e5a4036d3d1efa3fbe0faf5d47838a90c2a29853",
+				"rumorAt": 1800403000,
+				"sealAt": 1800362597,
+				"wrapAt": 1800312597
+			},
+			"wrapJson": "{\"kind\":1059,\"content\":\"Ao3Bg6yb5uvI8Islwwapqby60uOEsFRaWELNz6cYZLN/eiLLfBR5bx3//0HAyFUfKB0cpCVD7MZpo7xVhUsMDtXS+W2O7+TGNy7o8MF2rKACR4COyQ4kl4OTINSCFJzXFJ8sBJN2VNclz5qp75+je2WusQI+tcxfbMF4U2Vl/l0BGJqAzn6fMpPrP2eSQLIGbos0886ol0tmhn7oggKrwGYzFF0x42/9pVzlOlBhI2K77kTHGFjjPxwOyWj/SynU5wIDpGVZQhjW6fBvwpUgSOPfhF7O0WfgqqA9i6hIYzU8h+YOpFEG6KSVmK+0xsBdI8CLeD5ArzTY15YqR6PAg6i0KUQZceAtwG8pH4zOYOcn6cXXLB2SdL5czQQNPnlO+mz7qfdhbk6Qjgg95M4ymxI2wZftwbvEkvN7gja/pWLZODm0RR++I/JwBGzJMHNr6wWtEIGfbSQNoHYojNyN+EkEg4G553GfN/Z2ZFapnKpW3bdIk/8QFJk5moQB5Pa4SmO6lT6BaZkL/eahSBXVZxkNkVf5xJ+Zo5+7FWLuSisfnqqz75ettu7XZy3a09r4wY+XzKm1TsRLY+fTjhDo2mSFORByJr8el89ZdE00Fp2OO6SFo+z9uZE6aSW4qb5Q2tEmo5qiWmqNaej+0F2xmHUhScEP0uTj8OASojV3V+MEjqIE/xLb8Jf9Oflxy/BiRpyTjrvlnSqcr8IF5bGGmExm+G5rj2D0rrq4fd+KZ8JXysfixL24aHyCUANYMnguQrEg/662FOMIEq74lT+Ml2TT3akA9oSWcjtS1mLzXx9jXWYhwz/Agruk8RWZSfoBZheQm9s3tnWMvp89j5RXUbxME3QHv+B0ka/h7ggssFpSQ7bEQUplAqpeVa6nZaxeaYYt0B1B4ahLTiZnuvv+7heYwjDhCtzF2rqw6z4KzBm4fY27ca0T1q1jexDaO76lY0XeqVCGAxuZMJ1iVXGoZYYbDItbDgBBM6VmzIx+iD6rYC4TrAr6o2qd9Tr7SBSD1WxOU90L8Yi/X16mC8OC+9uurdhcve93t1kRiSNLcmYFzzYTTMRPYog7e/EKR4SXOIAOFL5W+pyf07JolCSwURo4w8Zcj2CPE1a9/EXZSGPNYPSW6AUQY3IlSVJqBsWXFPYWIxkhrwH2/CaonRZN0+63AzWNPZYXtzMPkGPWJXyO4by6Rr4Ga8yjQWcJkdjJu7Iv4pJ4pz920eC2fgYgNDKpJVD2NVoKngYwznBN8VCs0qf9cHBAvM6OlNwgH5l/YZm6ty+1TkCTZQG8bkCvs8uMiOXTvU4tWU4Wr5PI3MRUDL/Zo8fHqrm8xYUphoJxkbqeBeu5g3A4dx9eZ5XqCRzifefZyrJvi5opmVA1Y9pnnvVeTrOF9Fou+L0LF5R4w5yIibJZwHqDssyXiYQmCN3AHVCwY1yt4g2UwfIQCnzrSd1OpAz8nhUSSSyF3ERqKSfGTKICEHfd3PKSPClcSQFkjyyb+LA1KDRqjCl26n7H9WIEKt760/OPewD8tetSzB83XN54HQNq6OD0qY/sogzt8gaKwo+2xqwxe+U3bu18nxQs6LkYxHtQVri1i9ZKNjJ03FupotSzppFqPdY6h2TfYEpr46TDhkQ1wH71GFEMDArC5lpwFu2viBe30+PZNmwiNTgAvdcgAJ4LL4gtfzWzH5kcKPmKqNTblbUG/0NptB28g1Oq9j/VAyldxlzGJibblVMj7cROQtTiXZC0Wttn5O+x4w5sutiHbmlZFOaxcheN94bzjFWfzthgc5s1Ig7m\",\"created_at\":1800312597,\"tags\":[[\"p\",\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\"]],\"pubkey\":\"ca5afea8eb7c9c5f1069c12df5908ffdaabbfad46d659ca1ee5fa99c52eef57d\",\"id\":\"d2655e92dbf9a7a48ef7f76f4e006447d70b72cc103b5386265e8a6c16b43471\",\"sig\":\"215849b25b85af7eb8bcb2f32e785acb1ff20794252dafd075e2be20a6fd14152d552327663a0d703dae9cc54de72072e3672d6482719603081a4e6da8932720\"}"
+		},
+		{
+			"name": "room-self-copy",
+			"scenario": "room-of-3",
+			"recipientHandle": "self",
+			"kind": "room",
+			"senderSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+			"recipientSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+			"recipientPub": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+			"content": "morning all",
+			"draftTags": [
+				[
+					"p",
+					"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+				],
+				[
+					"p",
+					"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+				],
+				[
+					"subject",
+					"standup"
+				],
+				[
+					"dg-from-ext",
+					"kit"
+				]
+			],
+			"rumorAt": 1800000000,
+			"rumorId": "bb4c2786aec499343857cf41cf3673e00d9d82272ac729fe2f4de80d5b9ee534",
+			"seeds": {
+				"wrapSecret": "33d429be95424c5718e27496988040ca9b19c54508d62a2cf9d09d3e057513bc",
+				"sealNonce": "c6e9a54de2cfaf6888bacba9a9cbbf12061fb5e7d4ab47d9808b01bd316264d1",
+				"sealAux": "2bba51c1c1b40207bac337bda3597cff527223bc45136449f10dffdf7e598f95",
+				"wrapNonce": "cb39affa36999e00a6657b7e4b7bb0506c001cc106e8c84bcda7b3d74503882a",
+				"wrapAux": "b451b72aee6bda618dc831323d392433665cd0679510b7a874b0cde3c5e19a86",
+				"rumorAt": 1800404000,
+				"sealAt": 1800363596,
+				"wrapAt": 1800313596
+			},
+			"wrapJson": "{\"kind\":1059,\"content\":\"Ass5r/o2mZ4ApmV7fkt7sFBsABzBBujIS82ns9dFA4gqAMkFzFSK1OOtIHnrqYQB0OS5zXslqPffktLIm756VPL4XSCN+/j6usUe0nx34x2TwHkrpys3F5DRPPXQ69Dvh/WYI1bbmQwTFagJ74E8gobmJySHgVNZWsuiq1SUDXEq+QS5pgi2tMVr+HO5VCyYhWU5UQybIGu8G3/wSbgtzLXr/nIly8jDAyr0mAb+D5OhZqZTDaofjC01AH3qAHJRXd+qOaXvR25Duhie4OSNc2yndAfruCL3wn5M/2nthKhVX3z8nC+rFHmITfMWfrrqlbD9yHNpgmDfyNEZGzFEtVsarnQzqPRirpNCbR+5PQ6fPuFb3NLS5sRmqJbKzV4Me2NGw2UAD+Z/OJpuCU2+cfX6XQLNaZLpaE8x6Z0FfXBrUTAQj+lJH+H0RzH5t9pe5wMe+GHRIz6wWAmhykzSYuBOzEma6IO6uRDZie4P8J0O/oJpeTdSnLFp6wmg58Vdd0ZAL016rbsIWTOeUh9QUyH34WY91/z8kvmrFMHsQeeRz6hBJCAXY3r92qJMYa+fNWenFdV5h23ECnqJR2gufFzr2z74ZhD7QHkEZtXYTEE60ovs342K7OR0h5X6OZpOIKtNhSfxBUHP8ecm4IgPiRFkLhUPcCyYCaoKZ5Li70kUMO+ia4i/brlS8sAsyNqctpb19rKt3FYtDriip16nKaRsTsaIuehst1+UUtIVgGDoiTQDDe+TzVEQpvJZRjkmVUY75UoybHPgTLNDM1oJENrsQxDCCXNoClj8RNH2PmjMM9mJEl7fodk3ADEAQP2hGvRnrkQyzrRJc70k+k8w3qZgFMDXj6qzgmzQ4kTRwr8cWK/aZBXnU3X4zdSKtjwc13Q3cMkGWZjN6uQ06F9nygzTgkGXLkYOlDEvfAQteAcsjbhPegagYhJ/wfJK/bR3m/7o852I5JaS3Ll5j0gZ67i1nV6AjnAdFPLmoGeB8K//cOQCVKqkvqKLg5H9RYee50UMF3/fiDIQj1AfKOQxObEkqA1S+gKkUSDUZWp10TQzFWCeKjVDvaNzWAp2IQKiB9v/BJYy6gkKVGhk9JXXra8kZnYI6SL8yjtgapi1etAn+YFDZVKrcOCJHqtFzEUZEk1ZRRhku1Fza/ksEOUOMXHBuItl4u6xBpz+k07mOW1iRCf4O99H0IUHGmpU7r+R3iYFKtNiN1N3oFGRori4SV3sxPZ2FfICghLnPEDW+QWZqBsCnabnQbHBrGasrKsLhYyWyNUFvNcTeVQt/loWTDO02Sxsg3pEw1uCpG+vqQw98Z7QQdy0CE0Fx1s5aT6VrIWC18+3jIw+bPvWeaR2ifoS65CPDvCsFej8bwxyWtA8eExPt9Rob0IQIH57MLTamYjPW9ZJOrzQ5DxqE8edEy+1f75re2/kt9gKQ1PH2IRVnV3ZUjiKMNTWQfKicqERrenmpAk0V/XWjFZ3tPFA8jco2Hh0K7YqLLqUmOyAw2G81Adbt5aVkGpeq3rF5XJOFuNk+xQ/CzWahP9o6kPfCB3m1hmPtDiDh4QKkX/qTV19Q7blXnJqN7ulpxk9hg7TV9K4L/cZCwKx1frMdf1mZpYxS3n2kdoSuZx/b8pszCuTutuCO7H1hlZ1ApoV3W+get3AxEhylaPlQ3r4QcEYWeJ7TjJOrSWG3PQC42EB5q/ZrIwYHen6eSeu5ySxAeFDFVUErVt5ToKpAr4TouOCtygLvMRgs26PcBySOlmeZ9vQzaeEtXycQWpuIHE6hgAYAvT2\",\"created_at\":1800313596,\"tags\":[[\"p\",\"21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080\"]],\"pubkey\":\"6aada8c6d2f4be12325cecdc74282f105285b93d44c52cb04020f133abf79e8d\",\"id\":\"3eb3b0b5d4fed2f68637cbd5b093e49d6dac6623626ead91d444b699545a5de1\",\"sig\":\"e05b1f4a65a6a014b000411d19d2bf6e355f6275eda47164058b2f711596c6ab0b44448a5c53c9afe6d902c9d530ffd05dc951ef21126ce4e06c31db801d31cc\"}"
+		},
+		{
+			"name": "room-no-subject",
+			"scenario": "room-one-peer-no-subject",
+			"recipientHandle": "velora",
+			"kind": "room",
+			"senderSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+			"recipientSecret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6",
+			"recipientPub": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+			"content": "two of us",
+			"draftTags": [
+				[
+					"p",
+					"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+				],
+				[
+					"subject",
+					"pair"
+				]
+			],
+			"rumorAt": 1800000000,
+			"rumorId": "8647be4b45ab828f48f661a08d2ce2cb37b32d5520ad4ca963e844d497a71655",
+			"seeds": {
+				"wrapSecret": "dc4a2c74d3bdf14fda9ffd06b32a8e43edb0a4735c327d0406eb7c1ca9e56288",
+				"sealNonce": "d6ed9f68338f0c9f808fd68eb79582e506c861fbc0d6f267b73aceb6f31b181e",
+				"sealAux": "f61138427f0ee81070d471209cfd09fd5d2079a3e904f40e42e0b6056fcc544a",
+				"wrapNonce": "6589fd5d04ecc11d84234d2d87ddbd28747187707050995a7407665fb7e0e615",
+				"wrapAux": "10734b1dbb25b23c3daef3b7d7868bcd7f79b8c2a073a47bf43a9b14a4f28b27",
+				"rumorAt": 1800405000,
+				"sealAt": 1800364595,
+				"wrapAt": 1800314595
+			},
+			"wrapJson": "{\"kind\":1059,\"content\":\"AmWJ/V0E7MEdhCNNLYfdvSh0cYdwcFCZWnQHZl+34OYVHGj4stUj8zYPVCCJaZDS03jYZfeo3Hq1JAWEAMBMLXSaCA710h7Lp/xpvYq6JlBKaCSw682OyrGG7cUdhmrr+2mPMCAxgpeEaGgZlAbB3Zk1UX01T0gxjwVsj61StTkZ9obCF6+d3JvNeuIYdgmsk5/gwHzm6Zh2tJ02C0r622FePNYnPsagf+BeVFGV3+iZCL4w15OrPQi7tHcdc4aFdf5LIdr4Pew8veoQyVzCtzBywZvnfvypi60KMSQqmw97Vj/PVsIr8Xm5rV/JFEXAGKfEk9EvanO/UMz7xjUcOq3YkwwrgR3tf0PPeDOkshKBjr04BdSrLwfPsbyfLhBgX4gcaq8pMr1R7rFB79gXWg92CComGZQOKzQfJVayjMOae7ctBBgx9yx3PQyuXYjOdNR4xxYAh8JPlEUDiWgIRZKey073zzfgSbunXZvWXfyeSMCF1/jPyB2N2JCGSZXxPPCo2lvazhA1D3EBmdIasXrxBpzD4Y9qsb1UOdDz0s9lOuGEDmizS/yLbTD3Tf2gvoHI7wTmcMv5BOnnX2Fsu7Xnb40cJ/FjIVHSeooI86IqqWaj8NxV7nZnktkxXY6+Wbp9qVtZCbqJtK5FLnUYQOm1nvm/qKX5Feyz5YmMgzGCRUY66GZ93dWLPuPimu/GzO5VcgE8AYtfbc9aoJDQd4qIs0m2U/DWdzNirTxG01YHTCmzCtHrQnarsNNqNWEQauYnyWZpRlG3i9L09VKtULGZqyGKfmnHQ8p1CErSl559E0l3iI4nEQ+3SfHTEWJL3PQgS3mqUIsONC6yZTuEJTIZKcswdi4N4ziRwmPdkjgzEb3ZzUGzrTm+dMAu1Og35lG3awEP1PbApavAY48338pbHKtb0Wswt9LBbnrVkTe4R6VopbOmB9CRRmhjWWRuX4gP0HIryu5T/pN/ECjqdNMLhvGxo49mD+Ve82HBns/9/nh+e8W5LmL2LY60IXehwQJomU1aWF+HbXWEFGKBPRDBT90pQe+Ck3ZAV7FGDYWETCrXT4efcTjgrguV2FoYReFpqCzDy1dlfvyXg/3GUiQwSQn1dyqzDyA5nLDGOEe8MV0fdEZ2T/ZjRARK15QIfS9Aq0Qvscmb5wJLhKbitENmbuuzjHh6YdYAku/I/GyHRiyDnNDgGJSTsE1Ys6ld9BTI8jkMiYbV0eylApZZO9xadvX4tBMTD3u9HLt0/N5lcT23SCqKGSyUSNGnZthxhkmQ\",\"created_at\":1800314595,\"tags\":[[\"p\",\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\"]],\"pubkey\":\"1387601f4a072a0a6c7ca0c445c538accaa51357a5aa53871aab636861ed9a0d\",\"id\":\"04e329474167368cf7290f34973d0194d194c4ea0b87564c1f77c5c80d0710af\",\"sig\":\"4367bcc609756ebcb28670b045ef878bc0237fd3ccab3d0a40d1fee1d252cd06ee697f741ea8d3e001a6836b3a77bf5540383d54081eabb921e5f36b4071a3d7\"}"
+		}
+	]
+}

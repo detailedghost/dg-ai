@@ -1,10 +1,11 @@
 using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
 using Dg.Phone.Relay;
+using Dg.Phone.Send;
 
 namespace Dg.Phone.Local;
 
-internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>> ownRelays, Func<long> confirmMs, TimeProvider time)
+internal sealed class PublishHandler(WrapRouter router, Func<IReadOnlyList<string>> ownRelays, Func<long> confirmMs)
 {
     private const string Unconfirmed = "unconfirmed";
     private static readonly string LongestReason = new('\uffff', RelayPublisher.ReasonLimit);
@@ -15,11 +16,14 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
         {
             if (Refusal(request, out var relays) is { } refusal)
                 return Refuse(refusal);
-            var report = await RelayPublisher.PublishAsync(pool, relays, request.Event!, new PublishOptions { ConfirmMs = confirmMs() }, time, ct).ConfigureAwait(false);
+            var wrap = new WrapRequest(request.Event!, request.To!, relays, request.Mode == LocalProtocol.FirstOk, confirmMs(), ReplyFits);
+            if (await router.TrySendAsync(wrap, ct).ConfigureAwait(false) is not { } outcome)
+                return Refuse("bad-relays");
+            var report = outcome.Report;
             List<RelayOutcome> results = new(report.Results.Count);
             foreach (var result in report.Results)
                 results.Add(new RelayOutcome(result.Relay, Status(result.Status), result.Reason.Length == 0 ? null : result.Reason));
-            return Served(results);
+            return Served(outcome.Via, results);
         }
         catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
         {
@@ -40,50 +44,35 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
             return "bad-recipient";
         if (AddressedTo(value.Tags) != NpubCodec.ToHex(to))
             return "bad-recipient";
-        if (request.Mode is not LocalProtocol.Full)
+        if (request.Mode is not (LocalProtocol.FirstOk or LocalProtocol.Full))
             return "bad-mode";
         if (request.Relays is not { Count: <= LocalProtocol.MaxRelays } card)
             return "bad-relays";
-        List<string> cardRelays = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (var url in card)
         {
-            if (url is null || RelayUrl.Normalize(url) is not { } normalized)
+            if (url is null || RelayCanon.Canonical(url) is not { } canonical)
                 return "bad-relays";
-            cardRelays.Add(normalized);
+            if (seen.Add(canonical))
+                relays.Add(canonical);
         }
-        List<string> own = [];
-        foreach (var url in ownRelays())
-        {
-            if (url is not null && RelayUrl.Normalize(url) is { } normalized)
-                own.Add(normalized);
-        }
-        relays = RelaySet(cardRelays, own);
-        return relays.Count == 0 || !ReplyFits(relays) ? "bad-relays" : null;
+        return SendRelays.PublishRelaySet([], relays, ownRelays()).Count == 0 ? "bad-relays" : null;
     }
 
-    private static bool ReplyFits(List<string> relays)
+    private static bool ReplyFits(IReadOnlyList<string> relays)
     {
         List<RelayOutcome> longest = [.. relays.Select(relay => new RelayOutcome(relay, Unconfirmed, LongestReason))];
-        return LocalJson.Write(Served(longest)).Length <= LocalProtocol.MaxFrameBytes;
+        return LocalJson.Write(Served(RouteVia.Relay, longest)).Length <= LocalProtocol.MaxFrameBytes;
     }
 
-    private static LocalReply Served(List<RelayOutcome> results) =>
+    private static LocalReply Served(string via, List<RelayOutcome> results) =>
         new()
         {
             Op = LocalProtocol.PublishOp,
             Ok = true,
-            Via = LocalProtocol.ViaRelay,
+            Via = via,
             Results = results,
         };
-
-    /// <summary>At most ten relays. One card relay and one own relay always stay, as in <c>publishRelaySet</c> of the Bun phone.</summary>
-    private static List<string> RelaySet(List<string> card, List<string> own)
-    {
-        var keptCard = card is [var first, ..] ? first : null;
-        var keptOwn = own.Find(url => url != keptCard);
-        IEnumerable<string?> ordered = [keptCard, keptOwn, .. card, .. own];
-        return [.. ordered.OfType<string>().Distinct(StringComparer.Ordinal).Take(LocalProtocol.MaxPublishRelays)];
-    }
 
     private static string? AddressedTo(IReadOnlyList<IReadOnlyList<string>> tags)
     {

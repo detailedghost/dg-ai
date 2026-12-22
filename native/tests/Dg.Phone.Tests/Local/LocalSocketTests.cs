@@ -6,8 +6,11 @@ using Dg.Phone.Local;
 using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
 using Dg.Phone.Relay;
+using Dg.Phone.Send;
+using Dg.Phone.Send.Routes;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Relay;
+using Dg.Phone.Tests.Store;
 
 namespace Dg.Phone.Tests.Local;
 
@@ -135,7 +138,9 @@ public sealed class LocalSocketTests
     {
         var pool = new FakePool();
         var (wrap, to) = Wrap();
-        var handler = new PublishHandler(pool, () => [], () => 30_000, TimeProvider.System);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        var handler = new PublishHandler(WrapRouter.Create(new RelayRoute(pool, db, () => [], TimeProvider.System)), () => [], () => 30_000);
 
         var reply = await handler.HandleAsync(
             new LocalRequest { Op = LocalProtocol.PublishOp, Event = wrap, To = to, Relays = ["wss://relay.example"], Mode = LocalProtocol.Full },
@@ -164,17 +169,18 @@ public sealed class LocalSocketTests
     }
 
     [Fact]
-    public async Task PublishAsync_FirstOkMode_IsRefusedBecauseOnlyTheFullWaitIsServed()
+    public async Task PublishAsync_FirstOkMode_IsServedOnTheCardAndTheOwnRelay()
     {
         var pool = new FakePool();
         var (wrap, to) = Wrap();
         await using var rig = LocalRig.With(pool, ["wss://own.example"]);
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, to, ["wss://card.example"], "first-ok", Ct);
+        var reply = await client.PublishAsync(wrap, to, ["wss://card.example"], LocalProtocol.FirstOk, Ct);
 
-        Assert.Equal("bad-mode", reply!.Error);
-        Assert.Empty(pool.Published);
+        Assert.True(reply!.Ok);
+        Assert.Equal(["wss://card.example", "wss://own.example"], reply.Results!.Select(r => r.Relay));
+        Assert.Equal(["wss://card.example", "wss://own.example"], pool.Published.SelectMany(relays => relays).Order(StringComparer.Ordinal));
     }
 
     [Theory]

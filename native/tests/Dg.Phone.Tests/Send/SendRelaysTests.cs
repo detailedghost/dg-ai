@@ -1,0 +1,138 @@
+using Dg.Phone.Nostr;
+using Dg.Phone.Send;
+using Dg.Phone.Tests.Relay;
+using Dg.Phone.Tests.Store;
+
+namespace Dg.Phone.Tests.Send;
+
+public sealed class SendRelaysTests
+{
+    public static TheoryData<int> Sets => SendFixtures.Indexes(SendFixtures.Canonical, "sets", "rows");
+
+    public static TheoryData<int> InboxEvents => SendFixtures.Indexes(SendFixtures.Canonical, "inboxEvents");
+
+    public static TheoryData<int> Lookups => SendFixtures.Indexes(SendFixtures.Lookup, "rows");
+
+    [Fact]
+    public void Limits_MatchTheBunConstants()
+    {
+        Assert.Equal(10, SendRelays.MaxPublishRelays);
+        Assert.Equal(10050, SendRelays.InboxKind);
+        Assert.Equal(600, SendRelays.InboxCacheSeconds);
+        Assert.Equal(TimeSpan.FromSeconds(2), SendRelays.InboxLookup);
+    }
+
+    [Fact]
+    public void RelaysFromInboxEvent_CleartextLoopback_IsDropped()
+    {
+        var key = TestKeys.New("inbox-loopback");
+
+        var actual = SendRelays.RelaysFromInboxEvent(SendFixtures.InboxList(key, 1, "ws://127.0.0.1:9", "wss://a.example"));
+
+        Assert.Equal(["wss://a.example"], actual);
+    }
+
+    [Fact]
+    public void RelayFilter_Authors_AreWrittenAndMatched()
+    {
+        var key = TestKeys.New("authors");
+        var filter = new Dg.Phone.Relay.RelayFilter { Kinds = [10050], Authors = [key.Pub], Limit = 5 };
+
+        Assert.Equal(
+            $"{{\"kinds\":[10050],\"authors\":[\"{key.Pub}\"],\"limit\":5}}",
+            System.Text.Encoding.UTF8.GetString(filter.ToJson())
+        );
+        Assert.True(filter.Matches(SendFixtures.InboxList(key, 1)));
+        Assert.False(filter.Matches(SendFixtures.InboxList(TestKeys.New("other"), 1)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Sets))]
+    public void PublishRelaySet_FixtureInput_GivesTheBunSetInTheBunOrder(int index)
+    {
+        var row = SendFixtures.At(SendFixtures.Canonical, index, "sets", "rows");
+
+        var actual = SendRelays.PublishRelaySet(
+            SendFixtures.Strings(row.GetProperty("inbox")),
+            SendFixtures.Strings(row.GetProperty("card")),
+            SendFixtures.Strings(row.GetProperty("own"))
+        );
+
+        Assert.Equal(SendFixtures.Strings(row.GetProperty("relays")), actual);
+    }
+
+    [Theory]
+    [MemberData(nameof(InboxEvents))]
+    public void RelaysFromInboxEvent_FixtureTags_GiveTheBunRelays(int index)
+    {
+        var row = SendFixtures.At(SendFixtures.Canonical, index, "inboxEvents");
+        var value = new NostrEvent
+        {
+            Pubkey = new string('a', 64),
+            CreatedAt = 1,
+            Kind = 10050,
+            Tags = Nostr.WrapFixtures.Tags(row.GetProperty("tags")),
+            Content = "",
+        };
+
+        Assert.Equal(
+            SendFixtures.Strings(row.GetProperty("relays")),
+            SendRelays.RelaysFromInboxEvent(value)
+        );
+    }
+
+    [Theory]
+    [MemberData(nameof(Lookups))]
+    public async Task LookupInboxAsync_FixtureCase_ReturnsTheBunRelaysAndLeavesTheBunCache(int index)
+    {
+        var row = SendFixtures.At(SendFixtures.Lookup, index, "rows");
+        var seconds = PhoneFixtureNow();
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        if (row.GetProperty("cacheBefore").GetString() is { } before)
+            db.SetJson("inbox_relays", before);
+        var pool = new ScriptedPool(TimeProvider.System);
+        foreach (var value in row.GetProperty("events").EnumerateArray())
+            pool.Events.Add(SendFixtures.Event(value));
+        if (row.GetProperty("pooled").ValueKind == System.Text.Json.JsonValueKind.String)
+            pool.QueryMode = row.GetProperty("pooled").GetString();
+        var pubkey = PubkeyOf(row.GetProperty("author").GetString()!);
+
+        var actual = await SendRelays.LookupInboxAsync(
+            pool,
+            SendFixtures.Strings(row.GetProperty("relays")),
+            pubkey,
+            db,
+            seconds,
+            TimeSpan.FromMilliseconds(row.GetProperty("timeoutMs").GetInt64()),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(SendFixtures.Strings(row.GetProperty("result")), actual);
+        Assert.Equal(row.GetProperty("queries").GetArrayLength(), pool.Queries.Count);
+        foreach (var (query, relays, filter) in row.GetProperty("queries").EnumerateArray().Zip(pool.Queries, pool.Filters))
+        {
+            Assert.Equal(SendFixtures.Strings(query.GetProperty("relays")), relays);
+            Assert.Equal([10050], filter.Kinds);
+            Assert.Equal([pubkey], filter.Authors);
+            Assert.Equal(5, filter.Limit);
+        }
+        Assert.Equal(row.GetProperty("cacheAfter").GetString(), db.GetJson("inbox_relays"));
+    }
+
+    private static long PhoneFixtureNow()
+    {
+        using var document = PhoneFixtures.Load(SendFixtures.Lookup);
+        return document.RootElement.GetProperty("nowSeconds").GetInt64();
+    }
+
+    private static string PubkeyOf(string author) =>
+        Convert.ToHexStringLower(
+            Dg.Phone.Crypto.Schnorr.GetPublicKey(
+                System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes($"phone:send:{author}")
+                )
+            )
+        );
+}

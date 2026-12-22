@@ -1,0 +1,574 @@
+{
+	"canonical": {
+		"source": "canonicalRelay from pkg/dg-agent/src/phone/delivery.ts",
+		"rows": [
+			{
+				"input": "wss://relay.example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example/",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://RELAY.Example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example:443",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example:8443/path/",
+				"output": "wss://relay.example:8443/path"
+			},
+			{
+				"input": "wss://relay.example/a//b",
+				"output": "wss://relay.example/a//b"
+			},
+			{
+				"input": "wss://relay.example/ws?x=1&a=2",
+				"output": "wss://relay.example/ws?x=1&a=2"
+			},
+			{
+				"input": "wss://relay.example/#frag",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example/ws/#frag",
+				"output": "wss://relay.example/ws"
+			},
+			{
+				"input": "ws://relay.example",
+				"output": null
+			},
+			{
+				"input": "https://relay.example",
+				"output": null
+			},
+			{
+				"input": "relay.example",
+				"output": null
+			},
+			{
+				"input": "wss://",
+				"output": null
+			},
+			{
+				"input": "wss://relay_example",
+				"output": null
+			},
+			{
+				"input": "wss://relay.example/with space",
+				"output": "wss://relay.example/with%20space"
+			},
+			{
+				"input": "wss://user@relay.example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://user@relay.example/ws",
+				"output": null
+			},
+			{
+				"input": "WSS://Relay.Example/Ws",
+				"output": "wss://relay.example/Ws"
+			},
+			{
+				"input": "wss:relay.example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss:///relay.example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example/a/../b",
+				"output": "wss://relay.example/b"
+			},
+			{
+				"input": "wss://relay.example/a/./b/",
+				"output": "wss://relay.example/a/b"
+			},
+			{
+				"input": "wss://relay.example//",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example/?",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example/ws?",
+				"output": "wss://relay.example/ws?"
+			},
+			{
+				"input": "wss://relay.example/?k=v",
+				"output": "wss://relay.example/?k=v"
+			},
+			{
+				"input": "wss://relay.example:0443",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example:65535",
+				"output": "wss://relay.example:65535"
+			},
+			{
+				"input": "wss://relay.example:65536",
+				"output": null
+			},
+			{
+				"input": "wss://relay.example:",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay.example/a\\b",
+				"output": "wss://relay.example/a/b"
+			},
+			{
+				"input": "wss://relay.example/café",
+				"output": "wss://relay.example/caf%C3%A9"
+			},
+			{
+				"input": "wss://relay.example/ws?q=a b&r=\"x\"",
+				"output": "wss://relay.example/ws?q=a%20b&r=%22x%22"
+			},
+			{
+				"input": "wss://relay.example/\"quoted\"",
+				"output": "wss://relay.example/%22quoted%22"
+			},
+			{
+				"input": "wss://relay.example/%7Efoo",
+				"output": "wss://relay.example/%7Efoo"
+			},
+			{
+				"input": "wss://relay.example\n/ws",
+				"output": "wss://relay.example/ws"
+			},
+			{
+				"input": "  wss://relay.example  ",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://[::1]",
+				"output": null
+			},
+			{
+				"input": "wss://1.2.3.4:7447",
+				"output": "wss://1.2.3.4:7447"
+			},
+			{
+				"input": "wss://127.1",
+				"output": "wss://127.0.0.1"
+			},
+			{
+				"input": "wss://2130706433",
+				"output": "wss://127.0.0.1"
+			},
+			{
+				"input": "wss://0x7f.0.0.1",
+				"output": "wss://127.0.0.1"
+			},
+			{
+				"input": "wss://0177.0.0.1",
+				"output": "wss://127.0.0.1"
+			},
+			{
+				"input": "wss://0X7F000001:8443",
+				"output": "wss://127.0.0.1:8443"
+			},
+			{
+				"input": "wss://1.2.3.4.5",
+				"output": null
+			},
+			{
+				"input": "wss://256.1.1.1",
+				"output": null
+			},
+			{
+				"input": "wss://1.2.3.4.",
+				"output": "wss://1.2.3.4"
+			},
+			{
+				"input": "wss://1.2.3.04",
+				"output": "wss://1.2.3.4"
+			},
+			{
+				"input": "wss://1.2.3.4a",
+				"output": "wss://1.2.3.4a"
+			},
+			{
+				"input": "wss://0x",
+				"output": "wss://0.0.0.0"
+			},
+			{
+				"input": "wss://bücher.example",
+				"output": "wss://xn--bcher-kva.example"
+			},
+			{
+				"input": "wss://BÜCHER.Example:8443/ws",
+				"output": "wss://xn--bcher-kva.example:8443/ws"
+			},
+			{
+				"input": "wss://中文.example",
+				"output": "wss://xn--fiq228c.example"
+			},
+			{
+				"input": "wss://café.example/café",
+				"output": "wss://xn--caf-dma.example/caf%C3%A9"
+			},
+			{
+				"input": "",
+				"output": null
+			}
+		]
+	},
+	"sets": {
+		"source": "publishRelaySet from pkg/dg-agent/src/phone/delivery.ts",
+		"rows": [
+			{
+				"name": "all-empty",
+				"inbox": [],
+				"card": [],
+				"own": [],
+				"relays": []
+			},
+			{
+				"name": "card-and-own",
+				"inbox": [],
+				"card": [
+					"wss://r1.example",
+					"wss://r2.example"
+				],
+				"own": [
+					"wss://r3.example"
+				],
+				"relays": [
+					"wss://r1.example",
+					"wss://r3.example",
+					"wss://r2.example"
+				]
+			},
+			{
+				"name": "inbox-first",
+				"inbox": [
+					"wss://r9.example"
+				],
+				"card": [
+					"wss://r1.example"
+				],
+				"own": [
+					"wss://r3.example"
+				],
+				"relays": [
+					"wss://r9.example",
+					"wss://r1.example",
+					"wss://r3.example"
+				]
+			},
+			{
+				"name": "duplicates-collapse",
+				"inbox": [
+					"wss://r1.example",
+					"wss://r1.example"
+				],
+				"card": [
+					"wss://r1.example",
+					"wss://r2.example"
+				],
+				"own": [
+					"wss://r2.example",
+					"wss://r3.example"
+				],
+				"relays": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example"
+				]
+			},
+			{
+				"name": "own-equals-card-keeps-next-own",
+				"inbox": [],
+				"card": [
+					"wss://r1.example"
+				],
+				"own": [
+					"wss://r1.example",
+					"wss://r2.example"
+				],
+				"relays": [
+					"wss://r1.example",
+					"wss://r2.example"
+				]
+			},
+			{
+				"name": "inbox-fills-cap-card-and-own-kept",
+				"inbox": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example",
+					"wss://r4.example",
+					"wss://r5.example",
+					"wss://r6.example",
+					"wss://r7.example",
+					"wss://r8.example",
+					"wss://r9.example",
+					"wss://r10.example",
+					"wss://r11.example",
+					"wss://r12.example",
+					"wss://r13.example",
+					"wss://r14.example"
+				],
+				"card": [
+					"wss://r20.example",
+					"wss://r21.example"
+				],
+				"own": [
+					"wss://r30.example",
+					"wss://r31.example"
+				],
+				"relays": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example",
+					"wss://r4.example",
+					"wss://r5.example",
+					"wss://r6.example",
+					"wss://r7.example",
+					"wss://r8.example",
+					"wss://r20.example",
+					"wss://r30.example"
+				]
+			},
+			{
+				"name": "inbox-fills-cap-no-own",
+				"inbox": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example",
+					"wss://r4.example",
+					"wss://r5.example",
+					"wss://r6.example",
+					"wss://r7.example",
+					"wss://r8.example",
+					"wss://r9.example",
+					"wss://r10.example",
+					"wss://r11.example",
+					"wss://r12.example",
+					"wss://r13.example",
+					"wss://r14.example"
+				],
+				"card": [
+					"wss://r20.example"
+				],
+				"own": [],
+				"relays": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example",
+					"wss://r4.example",
+					"wss://r5.example",
+					"wss://r6.example",
+					"wss://r7.example",
+					"wss://r8.example",
+					"wss://r9.example",
+					"wss://r20.example"
+				]
+			},
+			{
+				"name": "inbox-fills-cap-no-card",
+				"inbox": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example",
+					"wss://r4.example",
+					"wss://r5.example",
+					"wss://r6.example",
+					"wss://r7.example",
+					"wss://r8.example",
+					"wss://r9.example",
+					"wss://r10.example",
+					"wss://r11.example",
+					"wss://r12.example",
+					"wss://r13.example",
+					"wss://r14.example"
+				],
+				"card": [],
+				"own": [
+					"wss://r30.example"
+				],
+				"relays": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example",
+					"wss://r4.example",
+					"wss://r5.example",
+					"wss://r6.example",
+					"wss://r7.example",
+					"wss://r8.example",
+					"wss://r9.example",
+					"wss://r30.example"
+				]
+			},
+			{
+				"name": "cap-by-card-and-own",
+				"inbox": [],
+				"card": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example",
+					"wss://r4.example",
+					"wss://r5.example",
+					"wss://r6.example",
+					"wss://r7.example",
+					"wss://r8.example",
+					"wss://r9.example",
+					"wss://r10.example",
+					"wss://r11.example",
+					"wss://r12.example",
+					"wss://r13.example",
+					"wss://r14.example"
+				],
+				"own": [
+					"wss://r30.example",
+					"wss://r31.example"
+				],
+				"relays": [
+					"wss://r1.example",
+					"wss://r30.example",
+					"wss://r2.example",
+					"wss://r3.example",
+					"wss://r4.example",
+					"wss://r5.example",
+					"wss://r6.example",
+					"wss://r7.example",
+					"wss://r8.example",
+					"wss://r9.example"
+				]
+			},
+			{
+				"name": "non-wss-dropped",
+				"inbox": [
+					"ws://plain.example",
+					"wss://r1.example"
+				],
+				"card": [
+					"https://x.example",
+					"wss://r2.example"
+				],
+				"own": [
+					"bad",
+					"wss://r3.example"
+				],
+				"relays": [
+					"wss://r1.example",
+					"wss://r2.example",
+					"wss://r3.example"
+				]
+			},
+			{
+				"name": "canonical-forms-collapse",
+				"inbox": [
+					"wss://R1.example/",
+					"wss://r1.example:443"
+				],
+				"card": [
+					"wss://r1.example"
+				],
+				"own": [
+					"wss://r2.example"
+				],
+				"relays": [
+					"wss://r1.example",
+					"wss://r2.example"
+				]
+			},
+			{
+				"name": "protected-card-is-first-canonical",
+				"inbox": [
+					"wss://r8.example"
+				],
+				"card": [
+					"nope",
+					"wss://r1.example"
+				],
+				"own": [
+					"wss://r2.example"
+				],
+				"relays": [
+					"wss://r8.example",
+					"wss://r1.example",
+					"wss://r2.example"
+				]
+			}
+		]
+	},
+	"inboxEvents": [
+		{
+			"name": "two-relays",
+			"tags": [
+				[
+					"relay",
+					"wss://a.example"
+				],
+				[
+					"relay",
+					"wss://b.example"
+				]
+			],
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			]
+		},
+		{
+			"name": "other-tags-ignored",
+			"tags": [
+				[
+					"d",
+					"x"
+				],
+				[
+					"relay",
+					"wss://a.example"
+				],
+				[
+					"r",
+					"wss://z.example"
+				]
+			],
+			"relays": [
+				"wss://a.example"
+			]
+		},
+		{
+			"name": "duplicates-and-bad",
+			"tags": [
+				[
+					"relay",
+					"wss://a.example/"
+				],
+				[
+					"relay",
+					"wss://a.example"
+				],
+				[
+					"relay",
+					"ws://c.example"
+				],
+				[
+					"relay"
+				]
+			],
+			"relays": [
+				"wss://a.example"
+			]
+		},
+		{
+			"name": "none",
+			"tags": [],
+			"relays": []
+		}
+	]
+}

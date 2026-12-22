@@ -7,4 +7,8 @@ public sealed record PublishOptions
     public bool ConfirmById { get; init; } = true;
 
     public long? ReqTimeoutMs { get; init; }
+
+    public long? FirstOkGraceMs { get; init; }
+
+    public IReadOnlyList<string>? FirstOkFrom { get; init; }
 }

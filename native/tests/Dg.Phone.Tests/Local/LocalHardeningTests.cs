@@ -4,6 +4,8 @@ using Dg.Core.Transport.Framing;
 using Dg.Core.Transport.Ipc;
 using Dg.Phone.Local;
 using Dg.Phone.Relay;
+using Dg.Phone.Send;
+using Dg.Phone.Send.Routes;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Relay;
 using Dg.Phone.Tests.Store;
@@ -169,7 +171,9 @@ public sealed class LocalHardeningTests
         var pool = new FakePool { Ack = (_, _) => ValueTask.FromResult(new PublishAck(false, new string('\u00e9', 300))) };
         var to = TestKeys.New("to");
         var wrap = TestKeys.Wrap(to, "hi", 1_800_000_000);
-        var handler = new PublishHandler(pool, () => [], () => 1_000, TimeProvider.System);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        var handler = new PublishHandler(WrapRouter.Create(new RelayRoute(pool, db, () => [], TimeProvider.System)), () => [], () => 1_000);
 
         var reply = await handler.HandleAsync(
             new LocalRequest
@@ -207,7 +211,7 @@ public sealed class LocalHardeningTests
     }
 
     [Theory]
-    [InlineData(LocalProtocol.PublishOp, 85)]
+    [InlineData(LocalProtocol.PublishOp, 87)]
     [InlineData(LocalProtocol.LinksOp, 5)]
     [InlineData(LocalProtocol.SubscribeOp, 5)]
     public async Task Client_ListenerThatNeverAnswersTheRequest_GivesUpAtTheLimit(string op, int seconds)

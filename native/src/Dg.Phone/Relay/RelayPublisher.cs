@@ -7,9 +7,11 @@ public static class RelayPublisher
 {
     public const long DefaultConfirmMs = 10_000;
     public const long DefaultReqMs = 2_000;
+    public const long FirstOkGraceMs = 750;
 
     internal const int ReasonLimit = 200;
     private const string TimeoutReason = "timeout";
+    private const string GraceReason = "grace";
 
     public static async ValueTask<PublishReport> PublishAsync(
         IRelayPool pool,
@@ -25,21 +27,150 @@ public static class RelayPublisher
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(time);
         options ??= new PublishOptions();
-        var acks = await pool.PublishAsync(
-            relays,
-            value,
-            TimeSpan.FromMilliseconds(options.ConfirmMs),
-            cancellationToken
-        );
         var results = new RelayResult[relays.Count];
-        for (var i = 0; i < results.Length; i++)
-            results[i] = Settle(relays[i], i < acks.Count ? acks[i] : default);
-        if (options.ConfirmById && value.Id is { } id)
+        var early = false;
+        if (options.FirstOkGraceMs is { } grace)
+        {
+            early = await SettleFirstOkAsync(
+                pool,
+                relays,
+                value,
+                options,
+                grace,
+                results,
+                time,
+                cancellationToken
+            );
+        }
+        else
+        {
+            var acks = await pool.PublishAsync(
+                relays,
+                value,
+                TimeSpan.FromMilliseconds(options.ConfirmMs),
+                cancellationToken
+            );
+            for (var i = 0; i < results.Length; i++)
+                results[i] = Settle(relays[i], i < acks.Count ? acks[i] : default);
+        }
+        if (!early && options.ConfirmById && value.Id is { } id)
         {
             var reqMs = options.ReqTimeoutMs ?? Math.Min(DefaultReqMs, options.ConfirmMs);
             await UpgradeUnconfirmedAsync(pool, results, id, reqMs, time, cancellationToken);
         }
         return Report(results);
+    }
+
+    private static async Task<bool> SettleFirstOkAsync(
+        IRelayPool pool,
+        IReadOnlyList<string> relays,
+        NostrEvent value,
+        PublishOptions options,
+        long graceMs,
+        RelayResult[] results,
+        TimeProvider time,
+        CancellationToken cancellationToken
+    )
+    {
+        var confirm = TimeSpan.FromMilliseconds(options.ConfirmMs);
+        var firstOk = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var settled = new RelayResult?[relays.Count];
+        var gate = new Lock();
+        var closed = false;
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        var tasks = new Task[relays.Count];
+        for (var i = 0; i < tasks.Length; i++)
+        {
+            var index = i;
+            var relay = relays[i];
+            var duplicate = RelayUrl.Normalize(relay) is { } key && !seen.Add(key);
+            tasks[i] = Task.Run(
+                async () =>
+                {
+                    RelayResult result;
+                    try
+                    {
+                        result = await SettleOneAsync(
+                            pool,
+                            relay,
+                            duplicate,
+                            value,
+                            confirm,
+                            cancellationToken
+                        );
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    lock (gate)
+                    {
+                        if (!closed)
+                            settled[index] = result;
+                    }
+                    if (Counts(options, result))
+                        firstOk.TrySetResult();
+                },
+                CancellationToken.None
+            );
+        }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var grace = GraceAsync(firstOk.Task, graceMs, time, stop.Token);
+        var all = Task.WhenAll(tasks);
+        await Task.WhenAny(all, grace);
+        await stop.CancelAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (all.IsFaulted)
+            await all;
+        lock (gate)
+        {
+            closed = true;
+            for (var i = 0; i < results.Length; i++)
+            {
+                results[i] =
+                    settled[i] ?? new RelayResult(relays[i], RelayStatus.Unconfirmed, GraceReason);
+            }
+        }
+        foreach (var result in results)
+        {
+            if (Counts(options, result))
+                return true;
+        }
+        return false;
+    }
+
+    private static async Task GraceAsync(
+        Task firstOk,
+        long graceMs,
+        TimeProvider time,
+        CancellationToken stop
+    )
+    {
+        try
+        {
+            await firstOk.WaitAsync(stop);
+            await Task.Delay(TimeSpan.FromMilliseconds(graceMs), time, stop);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private static bool Counts(PublishOptions options, RelayResult result) =>
+        result.Status == RelayStatus.Ok
+        && (options.FirstOkFrom is null || RelayLists.Contains(options.FirstOkFrom, result.Relay));
+
+    private static async Task<RelayResult> SettleOneAsync(
+        IRelayPool pool,
+        string relay,
+        bool duplicate,
+        NostrEvent value,
+        TimeSpan confirm,
+        CancellationToken cancellationToken
+    )
+    {
+        if (duplicate)
+            return Settle(relay, new PublishAck(false, "duplicate url"));
+        var acks = await pool.PublishAsync([relay], value, confirm, cancellationToken);
+        return Settle(relay, acks.Count > 0 ? acks[0] : default);
     }
 
     private static RelayResult Settle(string relay, PublishAck ack)

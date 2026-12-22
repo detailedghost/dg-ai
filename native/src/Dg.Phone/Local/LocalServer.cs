@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Dg.Core.Plugins.Contract;
 using Dg.Phone.Relay;
+using Dg.Phone.Send;
+using Dg.Phone.Send.Routes;
 using Dg.Phone.Store;
 
 namespace Dg.Phone.Local;
@@ -40,7 +42,11 @@ internal sealed class LocalServer : IAsyncDisposable
     {
         _acceptor = acceptor;
         _o = options;
-        _publish = new PublishHandler(options.Pool, options.OwnRelays, options.ConfirmMs, options.Time);
+        _publish = new PublishHandler(
+            WrapRouter.Create(new RelayRoute(options.Pool, options.Db, options.OwnRelays, options.Time)),
+            options.OwnRelays,
+            options.ConfirmMs
+        );
         _onInsert = _hub.Publish;
         options.Db.MessageCommitted += _onInsert;
         _loop = Task.Run(AcceptLoopAsync);

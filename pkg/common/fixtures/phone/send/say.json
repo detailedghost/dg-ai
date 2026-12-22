@@ -1,0 +1,1623 @@
+{
+	"source": "phoneSay from pkg/dg-agent/src/phone/commands.ts on a temp home with a fake pool and a seeded sender key; wrap ids are masked, and a rumor stamped with the real clock has its id and created_at masked",
+	"wrapIdMask": "<wrap-id>",
+	"rumorIdMask": "<rumor-id>",
+	"clockMask": "<clock>",
+	"rows": [
+		{
+			"name": "one-to-one",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "+velora",
+					"text": "hello there"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "+velora",
+						"id": "<wrap-id>",
+						"relays_ok": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"relays_unconfirmed": [],
+						"relays_failed": [],
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "hello there",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": "<clock>",
+							"id": "<rumor-id>"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "<wrap-id>",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+						"text": "hello there",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"inboxRelays": "{\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "ext-route",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "+velora/merc",
+					"text": "to merc",
+					"as": "kit"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "+velora/merc",
+						"id": "<wrap-id>",
+						"relays_ok": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"relays_unconfirmed": [],
+						"relays_failed": [],
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "to merc",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"dg-ext",
+									"merc"
+								],
+								[
+									"dg-from-ext",
+									"kit"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": "<clock>",
+							"id": "<rumor-id>"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "<wrap-id>",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+						"text": "to merc",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": "kit",
+						"peer_ext": "merc"
+					}
+				],
+				"inboxRelays": "{\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "from-ext-only",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "+velora",
+					"text": "from kit",
+					"as": "kit"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "+velora",
+						"id": "<wrap-id>",
+						"relays_ok": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"relays_unconfirmed": [],
+						"relays_failed": [],
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "from kit",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"dg-from-ext",
+									"kit"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": "<clock>",
+							"id": "<rumor-id>"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "<wrap-id>",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+						"text": "from kit",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": "kit",
+						"peer_ext": null
+					}
+				],
+				"inboxRelays": "{\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "room-of-3",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					},
+					{
+						"handle": "tamsin",
+						"relays": [
+							"wss://b.example"
+						],
+						"secret": "bee2c8cf0e85bfcfb171ccff2fcbdc5129696398eca48c9c13de8f049d826c68"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": {
+					"handle": "#ops",
+					"members": [
+						"velora",
+						"tamsin"
+					],
+					"subject": "standup"
+				},
+				"say": {
+					"target": "#ops",
+					"text": "morning all",
+					"as": "kit"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "#ops",
+						"id": "bb4c2786aec499343857cf41cf3673e00d9d82272ac729fe2f4de80d5b9ee534",
+						"members": [
+							{
+								"handle": "+tamsin",
+								"npub": "npub16xmhrfym428atvhlh46knahjp3d3u08swmstwuwq4c8pc5w7j26qpty2ky",
+								"relays_ok": [
+									"wss://b.example",
+									"wss://own.example"
+								],
+								"relays_unconfirmed": [],
+								"relays_failed": []
+							},
+							{
+								"handle": "+velora",
+								"npub": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+								"relays_ok": [
+									"wss://a.example",
+									"wss://own.example"
+								],
+								"relays_unconfirmed": [],
+								"relays_failed": []
+							},
+							{
+								"handle": "+dg",
+								"npub": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+								"relays_ok": [
+									"wss://own.example"
+								],
+								"relays_unconfirmed": [],
+								"relays_failed": []
+							}
+						],
+						"behind": [],
+						"self_ok": true,
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					},
+					{
+						"relays": [
+							"wss://b.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+							],
+							"limit": 5
+						}
+					},
+					{
+						"relays": [
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+						"rumor": {
+							"kind": 14,
+							"content": "morning all",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"p",
+									"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+								],
+								[
+									"subject",
+									"standup"
+								],
+								[
+									"dg-from-ext",
+									"kit"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": 1800000000,
+							"id": "bb4c2786aec499343857cf41cf3673e00d9d82272ac729fe2f4de80d5b9ee534"
+						}
+					},
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "morning all",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"p",
+									"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+								],
+								[
+									"subject",
+									"standup"
+								],
+								[
+									"dg-from-ext",
+									"kit"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": 1800000000,
+							"id": "bb4c2786aec499343857cf41cf3673e00d9d82272ac729fe2f4de80d5b9ee534"
+						}
+					},
+					{
+						"relays": [
+							"wss://b.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4",
+						"rumor": {
+							"kind": 14,
+							"content": "morning all",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"p",
+									"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+								],
+								[
+									"subject",
+									"standup"
+								],
+								[
+									"dg-from-ext",
+									"kit"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": 1800000000,
+							"id": "bb4c2786aec499343857cf41cf3673e00d9d82272ac729fe2f4de80d5b9ee534"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "bb4c2786aec499343857cf41cf3673e00d9d82272ac729fe2f4de80d5b9ee534",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"text": "morning all",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": "8d45dee06aa42b77a66f82a250053c23d57ac28f72926fc5b3f4abf8bcc677ec",
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": "kit"
+					}
+				],
+				"inboxRelays": "{\"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4\":{\"relays\":[],\"at\":1800000000},\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[],\"at\":1800000000},\"21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080\":{\"relays\":[],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "room-one-behind",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					},
+					{
+						"handle": "tamsin",
+						"relays": [
+							"wss://b.example"
+						],
+						"secret": "bee2c8cf0e85bfcfb171ccff2fcbdc5129696398eca48c9c13de8f049d826c68"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": [
+					"wss://a.example"
+				],
+				"group": {
+					"handle": "#ops",
+					"members": [
+						"velora",
+						"tamsin"
+					],
+					"subject": "standup"
+				},
+				"say": {
+					"target": "#ops",
+					"text": "anyone there"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "#ops",
+						"id": "ff76ba4dd0bb4fe7926359f3e336a3c98f453f6a927a379715a689b89a36f1a5",
+						"members": [
+							{
+								"handle": "+tamsin",
+								"npub": "npub16xmhrfym428atvhlh46knahjp3d3u08swmstwuwq4c8pc5w7j26qpty2ky",
+								"relays_ok": [],
+								"relays_unconfirmed": [],
+								"relays_failed": [
+									{
+										"relay": "wss://b.example",
+										"reason": "wss://b.example refused"
+									},
+									{
+										"relay": "wss://own.example",
+										"reason": "wss://own.example refused"
+									}
+								]
+							},
+							{
+								"handle": "+velora",
+								"npub": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+								"relays_ok": [
+									"wss://a.example"
+								],
+								"relays_unconfirmed": [],
+								"relays_failed": [
+									{
+										"relay": "wss://own.example",
+										"reason": "wss://own.example refused"
+									}
+								]
+							},
+							{
+								"handle": "+dg",
+								"npub": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+								"relays_ok": [],
+								"relays_unconfirmed": [],
+								"relays_failed": [
+									{
+										"relay": "wss://own.example",
+										"reason": "wss://own.example refused"
+									}
+								]
+							}
+						],
+						"behind": [
+							"+tamsin"
+						],
+						"self_ok": false,
+						"delivered": false
+					}
+				],
+				"error": {
+					"message": "members behind: +tamsin",
+					"exitCode": 1
+				},
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					},
+					{
+						"relays": [
+							"wss://b.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+							],
+							"limit": 5
+						}
+					},
+					{
+						"relays": [
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+						"rumor": {
+							"kind": 14,
+							"content": "anyone there",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"p",
+									"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+								],
+								[
+									"subject",
+									"standup"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": 1800000000,
+							"id": "ff76ba4dd0bb4fe7926359f3e336a3c98f453f6a927a379715a689b89a36f1a5"
+						}
+					},
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "anyone there",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"p",
+									"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+								],
+								[
+									"subject",
+									"standup"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": 1800000000,
+							"id": "ff76ba4dd0bb4fe7926359f3e336a3c98f453f6a927a379715a689b89a36f1a5"
+						}
+					},
+					{
+						"relays": [
+							"wss://b.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4",
+						"rumor": {
+							"kind": 14,
+							"content": "anyone there",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"p",
+									"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4"
+								],
+								[
+									"subject",
+									"standup"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": 1800000000,
+							"id": "ff76ba4dd0bb4fe7926359f3e336a3c98f453f6a927a379715a689b89a36f1a5"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "ff76ba4dd0bb4fe7926359f3e336a3c98f453f6a927a379715a689b89a36f1a5",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"text": "anyone there",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": "8d45dee06aa42b77a66f82a250053c23d57ac28f72926fc5b3f4abf8bcc677ec",
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"inboxRelays": "{\"d1b771a49baa8fd5b2ffbd7569f6f20c5b1e3cf076e0b771c0ae0e1c51de92b4\":{\"relays\":[],\"at\":1800000000},\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[],\"at\":1800000000},\"21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080\":{\"relays\":[],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "room-one-peer-no-subject",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": {
+					"handle": "#pair",
+					"members": [
+						"velora"
+					]
+				},
+				"say": {
+					"target": "#pair",
+					"text": "two of us"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "#pair",
+						"id": "8647be4b45ab828f48f661a08d2ce2cb37b32d5520ad4ca963e844d497a71655",
+						"members": [
+							{
+								"handle": "+velora",
+								"npub": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+								"relays_ok": [
+									"wss://a.example",
+									"wss://own.example"
+								],
+								"relays_unconfirmed": [],
+								"relays_failed": []
+							},
+							{
+								"handle": "+dg",
+								"npub": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+								"relays_ok": [
+									"wss://own.example"
+								],
+								"relays_unconfirmed": [],
+								"relays_failed": []
+							}
+						],
+						"behind": [],
+						"self_ok": true,
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					},
+					{
+						"relays": [
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+						"rumor": {
+							"kind": 14,
+							"content": "two of us",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"subject",
+									"pair"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": 1800000000,
+							"id": "8647be4b45ab828f48f661a08d2ce2cb37b32d5520ad4ca963e844d497a71655"
+						}
+					},
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "two of us",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								],
+								[
+									"subject",
+									"pair"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": 1800000000,
+							"id": "8647be4b45ab828f48f661a08d2ce2cb37b32d5520ad4ca963e844d497a71655"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "8647be4b45ab828f48f661a08d2ce2cb37b32d5520ad4ca963e844d497a71655",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"text": "two of us",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": "97ad05acc29a848761a39a2ef9ef88e7c1141f92725aa4974296d983e21d62d1",
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"inboxRelays": "{\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[],\"at\":1800000000},\"21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080\":{\"relays\":[],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "all-relays-reject",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": [],
+				"group": null,
+				"say": {
+					"target": "+velora",
+					"text": "nobody takes this"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [],
+				"error": {
+					"message": "no relay accepted the message: wss://a.example: wss://a.example refused; wss://own.example: wss://own.example refused",
+					"exitCode": 1
+				},
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "nobody takes this",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": "<clock>",
+							"id": "<rumor-id>"
+						}
+					}
+				],
+				"rows": [],
+				"inboxRelays": "{\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "lookup-miss",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "+velora",
+					"text": "miss"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "+velora",
+						"id": "<wrap-id>",
+						"relays_ok": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"relays_unconfirmed": [],
+						"relays_failed": [],
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "miss",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": "<clock>",
+							"id": "<rumor-id>"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "<wrap-id>",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+						"text": "miss",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"inboxRelays": "{\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "lookup-hit",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": {
+					"velora": {
+						"relays": [
+							"wss://cached-inbox.example"
+						],
+						"at": 1799999970
+					}
+				},
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "+velora",
+					"text": "hit"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "+velora",
+						"id": "<wrap-id>",
+						"relays_ok": [
+							"wss://cached-inbox.example",
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"relays_unconfirmed": [],
+						"relays_failed": [],
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [],
+				"sends": [
+					{
+						"relays": [
+							"wss://cached-inbox.example",
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "hit",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": "<clock>",
+							"id": "<rumor-id>"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "<wrap-id>",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+						"text": "hit",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"inboxRelays": "{\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[\"wss://cached-inbox.example\"],\"at\":1799999970}}"
+			}
+		},
+		{
+			"name": "lookup-found",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": [
+					{
+						"contact": "velora",
+						"relays": [
+							"wss://inbox-one.example",
+							"wss://inbox-two.example"
+						]
+					}
+				],
+				"inboxEvents": [
+					{
+						"kind": 10050,
+						"content": "",
+						"created_at": 1799999980,
+						"tags": [
+							[
+								"relay",
+								"wss://inbox-one.example"
+							],
+							[
+								"relay",
+								"wss://inbox-two.example"
+							]
+						],
+						"pubkey": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"id": "2b5deca626ef00dd53ce78453fef2516a1f08553e7ab74486540c587f7115039",
+						"sig": "67e0d7136d8a953234490e33e7ff1b1622bc807894bc7af374e0cbd2cb9b33aa6effb9c96cb276a490bff1e5d34b491182e067b4a0485a08a4e042dc72df2b7b"
+					}
+				],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "+velora",
+					"text": "found"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "+velora",
+						"id": "<wrap-id>",
+						"relays_ok": [
+							"wss://inbox-one.example",
+							"wss://inbox-two.example",
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"relays_unconfirmed": [],
+						"relays_failed": [],
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://inbox-one.example",
+							"wss://inbox-two.example",
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "found",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": "<clock>",
+							"id": "<rumor-id>"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "<wrap-id>",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+						"text": "found",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"inboxRelays": "{\"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f\":{\"relays\":[\"wss://inbox-one.example\",\"wss://inbox-two.example\"],\"at\":1800000000}}"
+			}
+		},
+		{
+			"name": "lookup-timeout",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": true,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "+velora",
+					"text": "timeout"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [
+					{
+						"handle": "+velora",
+						"id": "<wrap-id>",
+						"relays_ok": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"relays_unconfirmed": [],
+						"relays_failed": [],
+						"delivered": false
+					}
+				],
+				"error": null,
+				"lookups": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"filter": {
+							"kinds": [
+								10050
+							],
+							"authors": [
+								"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+							],
+							"limit": 5
+						}
+					}
+				],
+				"sends": [
+					{
+						"relays": [
+							"wss://a.example",
+							"wss://own.example"
+						],
+						"kind": 1059,
+						"to": "5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f",
+						"rumor": {
+							"kind": 14,
+							"content": "timeout",
+							"tags": [
+								[
+									"p",
+									"5e2d224764cd1e6fff8b96b60a2ed59de0c070a3f20b956fab0aef9dc609a08f"
+								]
+							],
+							"pubkey": "21657e5921b830f5793fbbaa289bd9bf531b521c86303c338da7697111823080",
+							"created_at": "<clock>",
+							"id": "<rumor-id>"
+						}
+					}
+				],
+				"rows": [
+					{
+						"id": "<wrap-id>",
+						"direction": "out",
+						"ts": 1800000000,
+						"sender": "npub1y9jhukfphqc027flhw4z3x7ehaf3k5susccrcvud5a5hzyvzxzqq37y87t",
+						"contact": "npub1tckjy3mye50xllutj6mq5tk4nhsvqu9r7g9e2matpthem3sf5z8stkngcj",
+						"text": "timeout",
+						"call": 0,
+						"read_at": 1800000000,
+						"attempts": 0,
+						"thread_id": null,
+						"file": null,
+						"phi": 0,
+						"received_at": 1800000000,
+						"delivered_at": null,
+						"ext": null,
+						"peer_ext": null
+					}
+				],
+				"inboxRelays": null
+			}
+		},
+		{
+			"name": "no-contact",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "+nobody",
+					"text": "hi"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [],
+				"error": {
+					"message": "no contact +nobody",
+					"exitCode": 1
+				},
+				"lookups": [],
+				"sends": [],
+				"rows": [],
+				"inboxRelays": null
+			}
+		},
+		{
+			"name": "no-group",
+			"setup": {
+				"ownRelays": [
+					"wss://own.example"
+				],
+				"selfSecret": "b20f35089e8332799ced24c7ac0eb332afbefb8e925c67f32741d2b892bfd8a2",
+				"contacts": [
+					{
+						"handle": "velora",
+						"relays": [
+							"wss://a.example"
+						],
+						"secret": "bced1f9ee892418f6274904fe5cd6a424cdfc7da4020a8ee54987370708772c6"
+					}
+				],
+				"cache": null,
+				"inbox": null,
+				"inboxEvents": [],
+				"hangLookup": false,
+				"accepting": "all",
+				"group": null,
+				"say": {
+					"target": "#ghost",
+					"text": "hi"
+				},
+				"now": 1800000000
+			},
+			"result": {
+				"stdout": [],
+				"error": {
+					"message": "no group #ghost",
+					"exitCode": 1
+				},
+				"lookups": [],
+				"sends": [],
+				"rows": [],
+				"inboxRelays": null
+			}
+		}
+	]
+}
