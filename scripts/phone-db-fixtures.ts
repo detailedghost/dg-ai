@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -748,11 +748,213 @@ function argsFixture() {
 	};
 }
 
+const UPGRADE_FROM_VERSIONS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const SEED_TS = START - 1_000;
+
+type SeedLayer = { from: number; sql: string[] };
+
+const SEED_LAYERS: SeedLayer[] = [
+	{
+		from: 1,
+		sql: [
+			"INSERT INTO keys (id, nsec, in_store, created_at) VALUES ('default', NULL, 1, 1799990000)",
+			"INSERT INTO keys (id, nsec, in_store, created_at) VALUES ('spare', NULL, 0, 1799990050)",
+			`INSERT INTO contacts (npub, handle, relays, key_id, added_at, via) VALUES ('npub1seedone', 'seed-one', '["wss://relay.example"]', 'default', 1799990100, 'invite')`,
+			"INSERT INTO invites (secret, expires_at, as_name, name, key_id) VALUES ('seed-secret-one', 1800003600, 'seed-as', 'Seed', 'default')",
+			`INSERT INTO messages (id, direction, ts, sender, contact, text, call, read_at, attempts) VALUES ('seed-m1', 'in', ${SEED_TS}, 'npub1seedone', 'npub1seedone', 'seed text one', 0, NULL, 0)`,
+			`INSERT INTO messages (id, direction, ts, sender, contact, text, call, read_at, attempts) VALUES ('seed-m2', 'in', ${SEED_TS + 10}, 'npub1seedone', 'npub1seedone', 'seed text two', 1, ${SEED_TS + 20}, 0)`,
+			`INSERT INTO messages (id, direction, ts, sender, contact, text, call, read_at, attempts) VALUES ('seed-m3', 'out', ${SEED_TS + 30}, 'npub1seedme', 'npub1seedone', 'seed text three', 0, NULL, 2)`,
+			`INSERT INTO settings (key, value) VALUES ('seed.setting', '"on"')`,
+		],
+	},
+	{
+		from: 2,
+		sql: [
+			`INSERT INTO invites (secret, expires_at, as_name, name, key_id, relays) VALUES ('seed-secret-two', 1800007200, 'seed-as-two', NULL, 'spare', '["wss://relay.example","wss://relay.test"]')`,
+		],
+	},
+	{
+		from: 3,
+		sql: [
+			"INSERT INTO threads (id, handle, subject, key_id, created_at, via) VALUES ('seed-room', 'seed-room-handle', 'Seed room', 'default', 1799990200, 'invite')",
+			"INSERT INTO thread_members (thread_id, npub) VALUES ('seed-room', 'npub1seedone')",
+			"INSERT INTO thread_members (thread_id, npub) VALUES ('seed-room', 'npub1seedtwo')",
+			`INSERT INTO messages (id, direction, ts, sender, contact, text, thread_id) VALUES ('seed-m4', 'in', ${SEED_TS + 40}, 'npub1seedtwo', 'seed-room', 'seed room text', 'seed-room')`,
+			`INSERT INTO pending_threads (rumor_id, room_id, sender, members, subject, text, ts, noticed, received_at) VALUES ('seed-pending', 'seed-room-two', 'npub1seedtwo', '["npub1seedone","npub1seedtwo"]', NULL, 'seed pending text', ${SEED_TS + 50}, 0, ${SEED_TS + 55})`,
+		],
+	},
+	{
+		from: 5,
+		sql: [
+			`INSERT INTO messages (id, direction, ts, sender, contact, text, file, phi) VALUES ('seed-m5', 'in', ${SEED_TS + 60}, 'npub1seedone', 'npub1seedone', 'seed image', '{"sha256":"${"ab".repeat(32)}","type":"image/png","size":12}', 1)`,
+			`INSERT INTO outbox (sha256, key_id, created_at, phi) VALUES ('${"cd".repeat(32)}', 'default', ${SEED_TS + 70}, 1)`,
+			`INSERT INTO outbox_recipients (sha256, pubkey) VALUES ('${"cd".repeat(32)}', '${"ee".repeat(32)}')`,
+		],
+	},
+	{
+		from: 6,
+		sql: [
+			"UPDATE messages SET received_at = ts + 3",
+			`INSERT INTO image_fetches (message_id, sender, key_id, x, ox, size, key, nonce, attempts, next_at, deadline) VALUES ('seed-m5', 'npub1seedone', 'default', '${"11".repeat(32)}', '${"22".repeat(32)}', 12, '${"33".repeat(32)}', '${"44".repeat(12)}', 1, ${SEED_TS + 80}, ${SEED_TS + 900})`,
+			"UPDATE pending_threads SET phi = 1",
+			`INSERT INTO expired_ids (id, expires_at) VALUES ('seed-expired', ${START + 86_400})`,
+		],
+	},
+	{
+		from: 7,
+		sql: [
+			"UPDATE messages SET delivered_at = ts + 2 WHERE direction = 'out'",
+			`UPDATE contacts SET last_seen = ${SEED_TS + 90}`,
+			`INSERT INTO pings (id, contact, sender, sent_at, delivered_at, busy_at) VALUES ('seed-ping', 'npub1seedone', 'npub1seedme', ${SEED_TS + 95}, ${SEED_TS + 96}, NULL)`,
+			`INSERT INTO early_receipts (id, signer, recipient, at) VALUES ('seed-early', 'npub1seedone', 'npub1seedme', ${START - 60})`,
+		],
+	},
+	{
+		from: 8,
+		sql: [
+			`INSERT INTO vault_items (id, name, sender, type, size, key_period, created_at, expires_at) VALUES ('${"0f".repeat(16)}', 'seed-item', 'npub1seedone', 'application/pdf', 99, '2027-01', ${SEED_TS + 100}, ${START + 3_600})`,
+		],
+	},
+	{
+		from: 9,
+		sql: [
+			"UPDATE messages SET ext = 'seed-agent', peer_ext = 'seed-peer' WHERE id = 'seed-m1'",
+			`UPDATE vault_items SET ext = 'seed-agent'`,
+			`INSERT INTO ext_reads (message_id, ext, read_at) VALUES ('seed-m2', 'seed-agent', ${SEED_TS + 110})`,
+			`INSERT INTO contact_exts (npub, ext, last_seen) VALUES ('npub1seedone', 'seed-peer', ${SEED_TS + 120})`,
+		],
+	},
+];
+
+const PARTIAL_THREAD_SQL = [
+	`CREATE TABLE pending_threads (
+		rumor_id TEXT PRIMARY KEY,
+		room_id TEXT NOT NULL,
+		sender TEXT NOT NULL,
+		members TEXT NOT NULL,
+		subject TEXT,
+		text TEXT NOT NULL,
+		ts INTEGER NOT NULL,
+		noticed INTEGER NOT NULL DEFAULT 0
+	) STRICT`,
+	"ALTER TABLE messages ADD COLUMN thread_id TEXT",
+	`INSERT INTO pending_threads (rumor_id, room_id, sender, members, subject, text, ts, noticed) VALUES ('seed-legacy-pending', 'seed-room-three', 'npub1seedtwo', '[]', NULL, 'legacy pending text', ${SEED_TS + 5}, 0)`,
+];
+
+class StopAfterCommit extends Error {}
+
+function stopAfterVersion(version: number, work: () => void): void {
+	const proto = Database.prototype as unknown as { run: (this: Database, sql: string, ...rest: unknown[]) => unknown };
+	const original = proto.run;
+	let armed = false;
+	proto.run = function run(this: Database, sql: string, ...rest: unknown[]) {
+		const result = original.call(this, sql, ...rest);
+		if (armed && sql === "COMMIT") throw new StopAfterCommit();
+		const match = /^PRAGMA user_version = (\d+)$/.exec(sql);
+		armed = match !== null && Number(match[1]) === version;
+		return result;
+	};
+	try {
+		work();
+	} catch (error) {
+		if (!(error instanceof StopAfterCommit)) throw error;
+	} finally {
+		proto.run = original;
+	}
+}
+
+function makeVersionFile(dir: string, version: number): string {
+	const path = join(dir, "phone.db");
+	if (version === 0) {
+		new Database(path, { create: true }).close();
+		return path;
+	}
+	stopAfterVersion(version, () => PhoneDb.openAt(path, dir, () => START));
+	return path;
+}
+
+function seedStatements(version: number, extra: string[]): string[] {
+	const dir = mkdtempSync(join(tmpdir(), "phone-db-seed-"));
+	try {
+		const path = makeVersionFile(dir, version);
+		const db = new Database(path, { strict: true });
+		try {
+			const schema = (db.query("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid").all() as { sql: string }[]).map((row) => row.sql);
+			const rows = SEED_LAYERS.filter((layer) => layer.from <= version).flatMap((layer) => layer.sql);
+			return [...schema, ...extra, ...(version === 0 ? [] : rows), `PRAGMA user_version = ${version}`];
+		} finally {
+			db.close();
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+type Scalar = string | number | null;
+
+function dumpDatabase(path: string) {
+	const db = new Database(path, { readonly: true, strict: true });
+	try {
+		const master = db.query("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY rowid").all() as { type: string; name: string; tbl_name: string; sql: string | null }[];
+		const tables = master
+			.filter((row) => row.type === "table" && !row.name.startsWith("sqlite_"))
+			.map((row) => ({
+				name: row.name,
+				columns: (db.query(`PRAGMA table_info("${row.name}")`).all() as { name: string }[]).map((column) => column.name),
+				rows: (db.query(`SELECT * FROM "${row.name}" ORDER BY rowid`).values() as Scalar[][]),
+			}));
+		const { user_version: userVersion } = db.query("PRAGMA user_version").get() as { user_version: number };
+		return { userVersion, master, tables };
+	} finally {
+		db.close();
+	}
+}
+
+function upgradeCase(name: string, from: number, extra: string[] = []) {
+	const seed = seedStatements(from, extra);
+	const dir = mkdtempSync(join(tmpdir(), "phone-db-upgrade-"));
+	try {
+		const path = join(dir, "phone.db");
+		const db = new Database(path, { create: true, strict: true });
+		for (const statement of seed) db.run(statement);
+		db.close();
+		stopAfterVersion(10, () => PhoneDb.openAt(path, dir, () => START));
+		return { name, from, seed, ...dumpDatabase(path) };
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+function bunPragmas() {
+	const dir = mkdtempSync(join(tmpdir(), "phone-db-pragmas-"));
+	const db = PhoneDb.openAt(join(dir, "phone.db"), dir, () => START);
+	try {
+		const read = (name: string) => Object.values(raw(db).query(`PRAGMA ${name}`).get() as Record<string, string | number>)[0];
+		return Object.fromEntries(["journal_mode", "synchronous", "foreign_keys", "secure_delete", "busy_timeout"].map((name) => [name, read(name)]));
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+function upgradeFixture() {
+	return {
+		source: "a database that holds the seed statements is opened by the Bun PhoneDb and stopped when step 10 commits; sqlite_master (text and rowid order), user_version, and every row are read back; the C# schema runner must match each case",
+		start: START,
+		pragmas: bunPragmas(),
+		cases: [
+			...UPGRADE_FROM_VERSIONS.map((from) => upgradeCase(`from-${from}`, from)),
+			upgradeCase("from-2-partial-thread-tables", 2, PARTIAL_THREAD_SQL),
+		],
+	};
+}
+
 export function dbFixtureFiles(): Record<string, string> {
 	const render = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
 	return {
 		"db/schema.json": render(schemaFixture()),
 		"db/store.json": render(dbFixture()),
+		"db/upgrade.json": render(upgradeFixture()),
 		"listener/pid.json": render(pidFixture()),
 		"listener/args.json": render(argsFixture()),
 	};
