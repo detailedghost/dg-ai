@@ -8,5 +8,5 @@ covers: ["native/**","pkg/launcher/**","scripts/ram-budget.ts"]
 - No reflection: System.Text.Json source generation, [GeneratedRegex], [LoggerMessage], the binding source generator.
 - Any IL2xxx or IL3xxx warning fails the build.
 - config.toml is the only user config; no appsettings.json, launchSettings, .env or JSON providers.
-- Every native command keeps a parity fixture that also runs through the Bun dg.
+- Every native command keeps a parity fixture that also runs through the Bun dg. Phone is the exception: frozen golden fixtures replace the Bun parity run (see [0075](../../docs/adr/0075-phone-completes-its-move-to-c.md)).
 - Never raise a budget JSON without a `Budget-Increase:` line in the PR body.

@@ -9,7 +9,7 @@ This record builds on [ADR 0055](0055-one-dg-program-with-flat-commands.md) (one
 [ADR 0057](0057-every-dg-command-runs-without-the-jit.md) (the JIT is off to cut RSS). The staged port replaces the
 JIT workaround for every command it moves.
 
-Amended by: [ADR 0067](0067-the-phone-listener-runs-native.md) and [ADR 0070](0070-the-daemon-runs-native.md) (stage 2 is done).
+Amended by: [ADR 0067](0067-the-phone-listener-runs-native.md) and [ADR 0070](0070-the-daemon-runs-native.md) (stage 2 is done) and [ADR 0075](0075-phone-completes-its-move-to-c.md) (phone: frozen fixtures replace the Bun parity run).
 
 ## Context
 
