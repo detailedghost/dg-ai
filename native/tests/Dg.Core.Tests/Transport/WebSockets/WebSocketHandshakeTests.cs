@@ -178,6 +178,30 @@ public sealed class WebSocketHandshakeTests
     }
 
     [Fact]
+    public async Task ConnectAsync_DuplicateAccept_Throws() =>
+        await Assert.ThrowsAsync<WebSocketException>(() => ConnectAgainstAsync("Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: AAAAAAAAAAAAAAAAAAAAAAAAAAA=\r\n"));
+
+    [Theory]
+    [InlineData("HTTP/1.0 101 Switching Protocols")]
+    [InlineData("INVALID 101 Switching Protocols")]
+    public async Task ConnectAsync_WrongHttpVersion_Throws(string statusLine)
+    {
+        var (clientStream, serverStream) = Pair();
+        var serverTask = Task.Run(
+            async () =>
+            {
+                var head = await ReadHeadAsync(serverStream);
+                var key = head.Split("\r\n").Single(l => l.StartsWith("Sec-WebSocket-Key:", StringComparison.Ordinal))["Sec-WebSocket-Key:".Length..].Trim();
+                var response = $"{statusLine}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {WebSocketHandshake.ComputeAccept(key)}\r\n\r\n";
+                await serverStream.WriteAsync(Encoding.ASCII.GetBytes(response), TestContext.Current.CancellationToken);
+            },
+            TestContext.Current.CancellationToken
+        );
+        await Assert.ThrowsAsync<WebSocketException>(() => WebSocketHandshake.ConnectAsync(clientStream, "peer.test", "/link", TestContext.Current.CancellationToken));
+        await serverTask;
+    }
+
+    [Fact]
     public async Task ConnectAsync_OversizedHead_Throws()
     {
         var (clientStream, serverStream) = Pair();

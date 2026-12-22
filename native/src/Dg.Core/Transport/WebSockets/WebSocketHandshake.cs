@@ -48,7 +48,7 @@ public static class WebSocketHandshake
 
         var head = await ReadHeadAsync(stream, ct).ConfigureAwait(false);
         var lines = head.Split("\r\n");
-        if (lines[0].Split(' ', 3) is not [_, "101", ..])
+        if (lines[0].Split(' ', 3) is not ["HTTP/1.1", "101", ..])
             throw new WebSocketException("websocket upgrade refused");
         string? accept = null;
         string? upgrade = null;
@@ -59,7 +59,11 @@ public static class WebSocketHandshake
                 continue;
             value = value.Trim();
             if (name.Equals("Sec-WebSocket-Accept", StringComparison.OrdinalIgnoreCase))
-                accept = value;
+                {
+                    if (accept is not null)
+                        throw new WebSocketException("duplicate websocket accept header");
+                    accept = value;
+                }
             else if (name.Equals("Upgrade", StringComparison.OrdinalIgnoreCase))
                 upgrade = value;
             else if (name.Equals("Sec-WebSocket-Extensions", StringComparison.OrdinalIgnoreCase) || name.Equals("Sec-WebSocket-Protocol", StringComparison.OrdinalIgnoreCase))
