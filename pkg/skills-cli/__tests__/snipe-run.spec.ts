@@ -362,6 +362,17 @@ describe("a page that changes while the browser answers", () => {
 		expect(fake.requests().filter((entry) => entry.verb === "count" && (entry.request as { target?: string }).target === "#order-total").length).toBeGreaterThan(total);
 	});
 
+	test("a health data check that was repeated after a page change is done again for its origin", async () => {
+		await run();
+		const plain = requestsOf("selection").length;
+		arm();
+		fake.failNext("selection", CHANGED[0] as string);
+		const { result: printed } = await run();
+
+		expect(printed.status).toBe("at-review");
+		expect(requestsOf("selection")).toHaveLength(plain + 2);
+	});
+
 	test("a page that never settles stops after 5 s and the log names the answer of the browser", async () => {
 		for (let index = 0; index < 100; index++) fake.failNext("count", LOST[0] as string);
 		const startedAt = clock.elapsed();

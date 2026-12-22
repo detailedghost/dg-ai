@@ -146,6 +146,15 @@ const pathOf = (url: string): string => {
 
 const pageOf = (url: string): string => `${originOf(url)}${pathOf(url)}`;
 
+type Phase = "signIn" | "item" | "checkout";
+
+/** True for the same path with every query value of the item kept; the shop may add values such as a variant. */
+const sameItem = (item: string, url: string): boolean => {
+	if (pageOf(item) !== pageOf(url)) return false;
+	const query = new URL(url).searchParams;
+	return [...new URL(item).searchParams].every(([name, value]) => query.getAll(name).includes(value));
+};
+
 const addressOf = (url: string): string => {
 	try {
 		return `${pageOf(url)}${new URL(url).search}`;
@@ -273,8 +282,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 	const phiProbed = new Set<string>();
 	const probePhi = async (url: string): Promise<void> => {
+		const seen = pageChanges;
 		await send("selection", []);
-		phiProbed.add(originOf(url));
+		if (pageChanges === seen) phiProbed.add(originOf(url));
 	};
 	let guarded: { url: string; changes: number } | undefined;
 	/** Runs the checks again from the start until the page stays the same during all of them. */
@@ -349,31 +359,31 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if ((await count(css ? `:is(${target}):is(${buy}, :is(${buy}) *, :has(${buy}))` : buy)).matches > 0) throw new Stop("buy-target");
 	};
 
-	const recheck = (page: string): Promise<void> => (page === "signIn" ? guard() : preAct());
+	const recheck = (phase: Phase): Promise<void> => (phase === "signIn" ? guard() : preAct());
 
 	const stillGuarded = (url: string): boolean => guarded !== undefined && guarded.changes === pageChanges && url === guarded.url;
 
 	/** Gives the address the action goes to, and checks the page again until it is the one that passed the last guard. */
-	const readyToAct = async (page: string, step: Step): Promise<string> => {
+	const readyToAct = async (phase: Phase, step: Step): Promise<string> => {
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		for (;;) {
 			if (step.verb === "click") await refuseBuyControl(step.target);
 			const { url } = await current();
-			if (page === first.name && itemPage !== undefined && pageOf(url) !== pageOf(itemPage)) throw new Stop("page-changed");
+			if (phase === "item" && itemPage !== undefined && !sameItem(itemPage, url)) throw new Stop("page-changed");
 			if (stillGuarded(url)) return url;
 			if (deps.now().getTime() >= deadline) return stuck();
-			await recheck(page);
+			await recheck(phase);
 		}
 	};
 
-	const act = async (page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, until?: number): Promise<boolean> => {
+	const act = async (phase: Phase, page: string, step: Step, slot: StepResult | undefined, lastCredential: boolean, until?: number): Promise<boolean> => {
 		where = { page, step: step.name };
 		const [verb, args, extra] = sendArgs(step);
 		if (isCredential(step)) await ensureGrant();
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		let before: string | undefined;
 		for (;;) {
-			before = hasTarget(step) ? await readyToAct(page, step) : lastUrl;
+			before = hasTarget(step) ? await readyToAct(phase, step) : lastUrl;
 			if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 			const reply = await deps.driver.send(verb, args, undefined, extra);
 			if (reply.class === "ok") break;
@@ -382,16 +392,17 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (!WAITS.has(reply.class)) throw stopFor(reply);
 			if (deps.now().getTime() >= deadline) return stuck();
 			await deps.sleep(POLL_MS);
-			await recheck(page);
+			await recheck(phase);
 		}
 		if (step.verb === "open") {
 			const landed = await settle(step.url, before);
 			if (landed === undefined) return stuck();
-			if (page === first.name) itemPage = landed;
+			if (phase === "item") itemPage = landed;
 		}
 		if (slot) slot.result = "done";
 		if (lastCredential && granted.size > 0) await endUnmask();
 		if (ACTS_ON_PAGE.has(step.verb)) await guard();
+		if (phase === "item" && step.verb === "click" && guarded && itemPage !== undefined && pageOf(guarded.url) === pageOf(itemPage)) itemPage = guarded.url;
 		return true;
 	};
 
@@ -401,7 +412,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		deps.log("snipe: signing in");
 		const lastCredential = list.findLastIndex(isCredential);
 		if (lastCredential >= 0) await ensureGrant();
-		for (const [index, step] of list.entries()) await act("signIn", step, undefined, index === lastCredential);
+		for (const [index, step] of list.entries()) await act("signIn", "signIn", step, undefined, index === lastCredential);
 		await visitItem();
 		await noChallenge();
 	};
@@ -485,13 +496,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const leadingOpens = async (): Promise<void> => {
 		if (options.find !== undefined) return;
 		const lead = first.steps.findIndex(hasTarget);
-		for (let index = 0; index < (lead < 0 ? first.steps.length : lead); index++) await act(first.name, first.steps[index] as Step, steps[index], false);
+		for (let index = 0; index < (lead < 0 ? first.steps.length : lead); index++) await act("item", first.name, first.steps[index] as Step, steps[index], false);
 	};
 
 	const pages = async (skipFirst = 0): Promise<void> => {
 		for (const [pageIndex, page] of recipe.pages.entries()) {
 			deps.log(`snipe: page ${page.name}`);
-			const run = (index: number) => act(page.name, page.steps[index] as Step, steps[(offsets[pageIndex] as number) + index], false);
+			const run = (index: number) => act(pageIndex === 0 ? "item" : "checkout", page.name, page.steps[index] as Step, steps[(offsets[pageIndex] as number) + index], false);
 			let from = pageIndex === 0 ? skipFirst : 0;
 			while (page.steps[from]?.verb === "open") await run(from++);
 			const lead = page.steps[from];
@@ -689,7 +700,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 					if (await tryFind(target, end)) return 0;
 				} else if (watched) {
 					const slot = steps[watchedIndex];
-					if (await act(first.name, watched, slot, false, end)) return watchedIndex + 1;
+					if (await act("item", first.name, watched, slot, false, end)) return watchedIndex + 1;
 				}
 			} else if (deps.now().getTime() >= nextGuard) {
 				await guard();

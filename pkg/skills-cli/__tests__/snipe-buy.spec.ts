@@ -690,6 +690,35 @@ describe("the order record and the single click", () => {
 		expect(result.status).toBe("bought");
 	});
 
+	test.each([
+		["/item?id=2", "page-changed", 0],
+		["/item?id=1&variant=9", null, 1],
+	] as const)("an item page that moves to %s gives the reason %p", async (path, reason, cart) => {
+		await prove();
+		let tries = 0;
+		const { result } = await run({ item: `${ITEM}?id=1` }, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "click" || frame.request.target !== "#add-to-cart" || ++tries > 1) return;
+				fake.leave(`${FAKE_ORIGIN}${path}`);
+				fake.failNext("click", "The page changed; nothing was done. Retry.");
+			},
+		}));
+
+		expect(result.reason).toBe(reason);
+		expect(fake.state.cart).toBe(cart);
+	});
+
+	test("a later page named as the first page or as signIn is not held to the item page", async () => {
+		const recipe = validRecipe();
+		for (const page of recipe.pages.slice(1)) page.name = recipe.pages[0]?.name as string;
+		(recipe.pages[1] as { name: string }).name = "signIn";
+		saveRecipe(home.paths, recipe);
+		await prove(recipe);
+		const { result } = await run();
+
+		expect(result.status).toBe("bought");
+	});
+
 	test("a Stop click during the check of a page click sends no later request", async () => {
 		await prove();
 		const { result } = await run({}, hooked({
