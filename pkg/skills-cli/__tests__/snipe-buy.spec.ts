@@ -400,6 +400,32 @@ describe("the order record and the single click", () => {
 		expect(buyClicks()).toHaveLength(1);
 	});
 
+	test("a payment page that shows between two confirmation reads gets no read", async () => {
+		let moved = false;
+		const { result } = await run(
+			{},
+			hooked({
+				after: (frame) => {
+					if (moved || buyClicks().length === 0 || frame.request.verb !== "current") return;
+					moved = true;
+					fake.leave("https://www.paypal.com/checkoutnow");
+					fake.leaveAfter(2_000, "/checkoutnow", `${FAKE_ORIGIN}/confirmation`);
+				},
+			}),
+		);
+
+		expect(moved).toBe(true);
+		expect(result).toMatchObject({ status: "bought" });
+		expect(fake.askedOn()).toEqual([]);
+	});
+
+	test("the address read just before the buy click is the last request before it", async () => {
+		await run();
+
+		const list = requests();
+		expect(list[list.findIndex((entry) => entry.verb === "click" && entry.target === "#buy") - 1]?.verb).toBe("current");
+	});
+
 	test.each([[2_000, "bought", null], [60_000, "unknown", "no-confirmation"]] as const)("a buy click that goes to a payment page for %d ms sends no read there and ends %s", async (ms, status, reason) => {
 		const { result } = await run(
 			{},

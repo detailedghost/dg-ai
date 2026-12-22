@@ -228,6 +228,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 	const lastClick = recipe.pages.flatMap((page) => page.steps).findLast((step) => step.verb === "click");
 	let pastCheckout = false;
+	let buySent = false;
 	/** The address of the tab from the tab list, the one read that raises no site question. */
 	const tabAddress = async (): Promise<string | undefined> => {
 		const reply = await deps.driver.send("tabs", []);
@@ -237,7 +238,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const stopAtPayment = (address: string | undefined): void => {
 		if (address === undefined) return;
 		const origin = originOf(address);
-		if (isPaymentOrigin(origin)) throw new AtPayment();
+		if (isPaymentOrigin(origin) || (buySent && !recipe.origins.includes(origin))) throw new AtPayment();
 		if (!recipe.origins.includes(origin)) throw new Stop("off-site");
 	};
 	/** After the last checkout click, looks at the address before each read, so that no read reaches a payment page. An unknown address stops the run. */
@@ -735,22 +736,26 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		return placeOrder(minor, seen, reviewed);
 	};
 
+	/** Looks once for the confirmation. A tab on a payment page or on another site is only waited on. */
+	const confirmation = async (): Promise<Outcome | undefined> => {
+		try {
+			const here = await current();
+			const plain = !CHALLENGE_TITLE.test(here.title) && !CHALLENGE_PATH.test(pathOf(here.url)) && recipe.origins.includes(originOf(here.url));
+			const seen = pageChanges;
+			if (plain && (await count(recipe.review.confirmation)).matches >= 1 && pageChanges === seen) return { status: "bought", reason: null };
+			return (await challenged(here)) ? { status: "unknown", reason: "challenge-after-buy" } : undefined;
+		} catch (error) {
+			if (error instanceof AtPayment) return undefined;
+			throw error;
+		}
+	};
 	const awaitConfirmation = async (): Promise<Outcome> => {
 		const deadline = deps.now().getTime() + CONFIRM_WAIT_MS;
 		try {
 			for (;;) {
 				const started = deps.now().getTime();
-				const address = await tabAddress();
-				if (address === undefined || isPaymentOrigin(originOf(address))) {
-					if (started >= deadline) return { status: "unknown", reason: "no-confirmation" };
-					await deps.sleep(CONFIRM_POLL_MS);
-					continue;
-				}
-				const here = await current();
-				const plain = !CHALLENGE_TITLE.test(here.title) && !CHALLENGE_PATH.test(pathOf(here.url)) && recipe.origins.includes(originOf(here.url));
-				const seen = pageChanges;
-				if (plain && (await count(recipe.review.confirmation)).matches >= 1 && pageChanges === seen) return { status: "bought", reason: null };
-				if (await challenged(here)) return { status: "unknown", reason: "challenge-after-buy" };
+				const found = await confirmation();
+				if (found) return found;
 				if (deps.now().getTime() >= deadline) return { status: "unknown", reason: "no-confirmation" };
 				const rest = started + CONFIRM_POLL_MS - deps.now().getTime();
 				if (rest > 0) await deps.sleep(rest);
@@ -784,7 +789,6 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			const shown = await count(recipe.review.total.target);
 			last = shown.matches === 1 ? parseTotal(shown.label ?? "", recipe.review.total) : undefined;
 			samePage = (await current()).url === reviewed;
-			await paymentCheck();
 		} catch (error) {
 			await settle("not-sent");
 			throw error;
@@ -797,7 +801,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await settle("not-sent");
 			return { status: "at-review", reason: "page-changed" };
 		}
-		pastCheckout = false;
+		buySent = true;
+		pastCheckout = true;
 		deps.log("snipe: sending the buy click");
 		const reply = await sendBuyClick(deps.driver, recipe.review.buy);
 		if (reply.class !== "ok" && reply.class !== "reply-lost") {
