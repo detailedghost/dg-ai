@@ -89,14 +89,14 @@ const isFresh = (proof: Proof, at: Date): boolean => {
 	return age >= 0 && age < SHOP_PAY_PROOF_MS;
 };
 
-/** The proof that counts for a recipe at a time: its own, or a fresh one of the same Shop Pay review from any shop. */
-export function proofFor(state: SnipeState, recipe: Recipe, at: Date, shopPay: string = SHOP_PAY_ORIGIN): { kind: ProofKind; proof: Proof } | undefined {
+/** The proof that counts for a recipe: its own, or one of the same Shop Pay review from any shop that is fresh at each of the times. */
+export function proofFor(state: SnipeState, recipe: Recipe, times: readonly Date[], shopPay: string = SHOP_PAY_ORIGIN): { kind: ProofKind; proof: Proof } | undefined {
 	const own = state.proofs[recipe.shop];
 	if (own?.hash === recipeHash(recipe)) return { kind: "recipe", proof: own };
 	if (!reviewsOnShopPay(recipe, shopPay)) return undefined;
 	const hash = shopPayHash(recipe, shopPay);
 	const shared = state.shopPayProofs?.[hash];
-	return shared?.hash === hash && isFresh(shared, at) ? { kind: "shop-pay", proof: shared } : undefined;
+	return shared?.hash === hash && times.every((at) => isFresh(shared, at)) ? { kind: "shop-pay", proof: shared } : undefined;
 }
 
 /** Saves the proof of a recipe and, when its review page is Shop Pay, the shared proof of that review. */

@@ -119,7 +119,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	return withRunLock(paths, async () => {
 		if (mode === "buy" && options.maxTotal !== undefined) {
 			const state = readState(paths);
-			const proven = proofFor(state, recipe, at ?? now(), deps.shopPay);
+			const proven = proofFor(state, recipe, at ? [now(), at] : [now()], deps.shopPay);
 			if (proven?.kind === "shop-pay") log(`snipe: the Shop Pay review was proven at ${proven.proof.provenAt} by run ${proven.proof.run}`);
 			if (!proven)
 				throw new DgCliError(`The ${recipe.shop} recipe is not proven. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on a normal item first.`);
@@ -159,7 +159,7 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 	};
 
 	const proofOf = (state: SnipeState, recipe: Recipe) => {
-		const found = proofFor(state, recipe, (deps.now ?? (() => new Date()))(), deps.shopPay);
+		const found = proofFor(state, recipe, [(deps.now ?? (() => new Date()))()], deps.shopPay);
 		return { hash: recipeHash(recipe), proven: found !== undefined, proof: found?.kind ?? null, provenAt: found?.proof.provenAt ?? null };
 	};
 

@@ -457,6 +457,12 @@ describe("the Shop Pay proof of another shop", () => {
 		await expect(run({ at: "2027-01-15T15:00:00Z" })).rejects.toThrow("is not proven");
 	});
 
+	test("does not count for a timed run when it is from the future", async () => {
+		await use(recipe(), false);
+		await saveProof(home.paths, other(), proof(other(), "2027-01-15T13:00:00Z"));
+		await buyRefused({ at: "2027-01-15T14:00:00Z" });
+	});
+
 	test("does not count for a recipe with no Shop Pay review, and such a recipe saves none", async () => {
 		const plain = (shop: string): Recipe => {
 			const { direct: _, ...rest } = recipe({ shop });
