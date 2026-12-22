@@ -160,7 +160,11 @@ public sealed class IpcUnixServerTests : IDisposable
         var accept = server!.AcceptAsync(cts.Token).AsTask();
         using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         await client.ConnectAsync(new UnixDomainSocketEndPoint(path), TestContext.Current.CancellationToken);
-        await client.SendAsync("secret"u8.ToArray(), TestContext.Current.CancellationToken);
+        try
+        {
+            await client.SendAsync("secret"u8.ToArray(), TestContext.Current.CancellationToken);
+        }
+        catch (SocketException) { }
 
         var read = await ReceiveOrReset(client, TestContext.Current.CancellationToken);
 

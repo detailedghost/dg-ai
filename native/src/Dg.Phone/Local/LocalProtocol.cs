@@ -1,0 +1,65 @@
+using Dg.Phone.Nostr;
+
+namespace Dg.Phone.Local;
+
+internal static class LocalProtocol
+{
+    public const int Version = 1;
+    public const int MaxFrameBytes = 256 * 1024;
+    public const int MaxClients = 32;
+    public const int MaxPublishPerClient = 4;
+    public const int MaxRelays = 16;
+    public const int SubscriberQueue = 256;
+    public const string HelloOp = "hello";
+    public const string PublishOp = "publish";
+    public const string SubscribeOp = "subscribe";
+    public const string LinksOp = "links";
+    public const string RowOp = "row";
+    public const string FirstOk = "first-ok";
+    public const string Full = "full";
+    public const string ViaRelay = "relay";
+    public static readonly TimeSpan HelloTimeout = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(1);
+}
+
+internal sealed record LocalRequest
+{
+    public required string Op { get; init; }
+
+    public int? Protocol { get; init; }
+
+    public NostrEvent? Event { get; init; }
+
+    public string? To { get; init; }
+
+    public List<string>? Relays { get; init; }
+
+    public string? Mode { get; init; }
+}
+
+internal sealed record RelayOutcome(string Relay, string Status, string? Reason);
+
+internal sealed record LinkState(string Peer, string State);
+
+internal sealed record LocalReply
+{
+    public required string Op { get; init; }
+
+    public required bool Ok { get; init; }
+
+    public string? Error { get; init; }
+
+    public int? Protocol { get; init; }
+
+    public string? Via { get; init; }
+
+    public List<RelayOutcome>? Results { get; init; }
+
+    public List<LinkState>? Links { get; init; }
+
+    public string? Id { get; init; }
+
+    public string? Ext { get; init; }
+
+    public string? PeerExt { get; init; }
+}

@@ -44,9 +44,13 @@ public sealed class IpcConnector(IIpcEndpointResolver resolver)
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static async ValueTask<Stream> ConnectPipeAsync(string plugin, CancellationToken ct)
+    private static ValueTask<Stream> ConnectPipeAsync(string plugin, CancellationToken ct) =>
+        ConnectNamedPipeAsync(WindowsPipeName(plugin), ct);
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static async ValueTask<Stream> ConnectNamedPipeAsync(string name, CancellationToken ct)
     {
-        var name = WindowsPipeName(plugin);
+        ArgumentException.ThrowIfNullOrEmpty(name);
         var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
         try
         {

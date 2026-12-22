@@ -3,6 +3,8 @@ using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Store;
 
+public readonly record struct MessageInserted(string Id, string? Ext, string? PeerExt);
+
 public sealed partial class PhoneDb
 {
     private const long EarlyReceiptSeconds = 10 * 60;
@@ -39,7 +41,34 @@ public sealed partial class PhoneDb
         );
         if (changes > 0 && message.Direction == "out")
             ApplyEarlyReceipts(message.Id);
+        if (changes > 0)
+        {
+            _inserted.Add(new MessageInserted(message.Id, message.Ext, message.PeerExt));
+            if (_depth == 0)
+                FlushInserted();
+        }
         return changes > 0;
+    }
+
+    public event Action<MessageInserted>? MessageCommitted;
+
+    private void FlushInserted()
+    {
+        if (_inserted.Count == 0)
+            return;
+        var batch = _inserted.ToArray();
+        _inserted.Clear();
+        var handler = MessageCommitted;
+        if (handler is null)
+            return;
+        foreach (var item in batch)
+        {
+            try
+            {
+                handler(item);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { }
+        }
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]

@@ -1,0 +1,79 @@
+using Dg.Phone.Nostr;
+using Dg.Phone.Receive;
+using Dg.Phone.Relay;
+
+namespace Dg.Phone.Local;
+
+internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>> ownRelays, TimeProvider time)
+{
+    public async ValueTask<LocalReply> HandleAsync(LocalRequest request, CancellationToken ct)
+    {
+        if (Refusal(request, out var relays) is { } refusal)
+            return Refuse(refusal);
+        try
+        {
+            var report = await RelayPublisher.PublishAsync(pool, relays, request.Event!, null, time, ct).ConfigureAwait(false);
+            List<RelayOutcome> results = new(report.Results.Count);
+            foreach (var result in report.Results)
+                results.Add(new RelayOutcome(result.Relay, Status(result.Status), result.Reason.Length == 0 ? null : result.Reason));
+            return new LocalReply
+            {
+                Op = LocalProtocol.PublishOp,
+                Ok = true,
+                Via = LocalProtocol.ViaRelay,
+                Results = results,
+            };
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return Refuse("publish-failed");
+        }
+    }
+
+    private string? Refusal(LocalRequest request, out List<string> relays)
+    {
+        relays = [];
+        if (request.Event is not { } value)
+            return "bad-event";
+        if (value.Kind != NostrKinds.GiftWrap)
+            return "bad-kind";
+        if (!EventSignature.IsValid(value))
+            return "bad-signature";
+        if (request.To is not { } to || !NpubCodec.IsNpub(to))
+            return "bad-recipient";
+        if (request.Mode is not (LocalProtocol.FirstOk or LocalProtocol.Full))
+            return "bad-mode";
+        if (request.Relays is not { Count: <= LocalProtocol.MaxRelays } card)
+            return "bad-relays";
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (var url in card)
+        {
+            if (RelayUrl.Normalize(url) is not { } normalized)
+                return "bad-relays";
+            if (seen.Add(normalized))
+                relays.Add(normalized);
+        }
+        foreach (var own in ownRelays())
+        {
+            if (seen.Add(own))
+                relays.Add(own);
+        }
+        return relays.Count == 0 ? "bad-relays" : null;
+    }
+
+    private static LocalReply Refuse(string error) =>
+        new()
+        {
+            Op = LocalProtocol.PublishOp,
+            Ok = false,
+            Error = error,
+        };
+
+    private static string Status(RelayStatus status) =>
+        status switch
+        {
+            RelayStatus.Ok => "ok",
+            RelayStatus.Unconfirmed => "unconfirmed",
+            _ => "rejected",
+        };
+}

@@ -1,0 +1,459 @@
+using System.Runtime.Versioning;
+using System.Text;
+using Dg.Core.Plugins.Contract;
+using Dg.Phone.Local;
+using Dg.Phone.Nostr;
+using Dg.Phone.Receive;
+using Dg.Phone.Relay;
+using Dg.Phone.Store;
+using Dg.Phone.Tests.Relay;
+
+namespace Dg.Phone.Tests.Local;
+
+public sealed class LocalSocketTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static (NostrEvent Wrap, string To) Wrap(string text = "secret words")
+    {
+        var to = TestKeys.New("to");
+        return (TestKeys.Wrap(to, text, 1_800_000_000), NpubCodec.FromHex(to.Pub));
+    }
+
+    private static async Task<LocalReply?> PublishAsync(LocalClient client, NostrEvent value, string to, params string[] relays) =>
+        await client.PublishAsync(value, to, relays, LocalProtocol.Full, Ct);
+
+    [Fact]
+    public async Task PublishAsync_ValidWrapAgainstFakeRelays_ReturnsTheSameResultsAsRelayPublisher()
+    {
+        await using var accepting = new FakeRelay();
+        await using var rejecting = new FakeRelay { Ok = OkMode.Reject, RejectReason = "blocked: no" };
+        var pool = new RelayPool(TimeProvider.System);
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(pool, [accepting.Url]);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await PublishAsync(client, wrap, to, rejecting.Url);
+        var direct = await RelayPublisher.PublishAsync(
+            new RelayPool(TimeProvider.System),
+            [rejecting.Url, accepting.Url],
+            wrap,
+            null,
+            TimeProvider.System,
+            Ct
+        );
+
+        Assert.True(reply!.Ok);
+        Assert.Equal("relay", reply.Via);
+        Assert.Equal(
+            direct.Results.Select(r => (r.Relay, r.Status.ToString().ToLowerInvariant(), r.Reason.Length == 0 ? null : r.Reason)),
+            reply.Results!.Select(r => (r.Relay, r.Status, r.Reason))
+        );
+        Assert.Equal([wrap.Id!], accepting.PublishedIds.Distinct());
+    }
+
+    [Fact]
+    public async Task PublishAsync_RunningListener_SendsOnItsOwnSocketsAndTheClientOpensNone()
+    {
+        await using var relay = new FakeRelay();
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(new RelayPool(TimeProvider.System), [relay.Url]);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await PublishAsync(client, wrap, to, relay.Url);
+
+        Assert.True(reply!.Ok);
+        Assert.Equal(1, relay.Accepted);
+        Assert.Contains(wrap.Id!, relay.PublishedIds);
+        Assert.Single(reply.Results!);
+    }
+
+    [Fact]
+    public async Task PublishAsync_BadSignature_IsRefusedAndNothingIsSent()
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        var forged = wrap with { Sig = new string('0', 128) };
+        await using var rig = LocalRig.With(pool);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await PublishAsync(client, forged, to, "wss://relay.example");
+
+        Assert.False(reply!.Ok);
+        Assert.Equal("bad-signature", reply.Error);
+        Assert.Empty(pool.Published);
+    }
+
+    [Fact]
+    public async Task PublishAsync_TamperedContent_IsRefusedAndNothingIsSent()
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(pool);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await PublishAsync(client, wrap with { Content = wrap.Content + "x" }, to, "wss://relay.example");
+
+        Assert.Equal("bad-signature", reply!.Error);
+        Assert.Empty(pool.Published);
+    }
+
+    [Fact]
+    public async Task PublishAsync_KindOtherThan1059_IsRefusedAndNothingIsSent()
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(pool);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await PublishAsync(client, wrap with { Kind = 1 }, to, "wss://relay.example");
+
+        Assert.False(reply!.Ok);
+        Assert.Equal("bad-kind", reply.Error);
+        Assert.Empty(pool.Published);
+    }
+
+    [Theory]
+    [InlineData("not-an-npub", "wss://relay.example", "full", "bad-recipient")]
+    [InlineData("npub", "ws://relay.example", "full", "bad-relays")]
+    [InlineData("npub", "wss://relay.example", "never", "bad-mode")]
+    public async Task PublishAsync_BadInput_IsRefusedAndNothingIsSent(string to, string relay, string mode, string error)
+    {
+        var pool = new FakePool();
+        var (wrap, npub) = Wrap();
+        await using var rig = LocalRig.With(pool);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await client.PublishAsync(wrap, to == "npub" ? npub : to, [relay], mode, Ct);
+
+        Assert.Equal(error, reply!.Error);
+        Assert.Empty(pool.Published);
+    }
+
+    [Fact]
+    public async Task PublishAsync_MoreThanSixteenRelays_IsRefused()
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(pool);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await PublishAsync(client, wrap, to, [.. Enumerable.Range(0, 17).Select(i => $"wss://r{i}.example")]);
+
+        Assert.Equal("bad-relays", reply!.Error);
+        Assert.Empty(pool.Published);
+    }
+
+    [Fact]
+    public async Task PublishAsync_FifthRequestAtOnce_IsAnsweredBusyWhileTheFourAreServed()
+    {
+        var gate = new TaskCompletionSource();
+        var pool = new FakePool
+        {
+            Ack = async (_, _) =>
+            {
+                await gate.Task;
+                return new PublishAck(true);
+            },
+        };
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(pool);
+        await using var raw = await rig.RawAsync();
+        for (uint id = 10; id < 15; id++)
+        {
+            await LocalRig.SendAsync(
+                raw,
+                id,
+                new LocalRequest
+                {
+                    Op = LocalProtocol.PublishOp,
+                    Event = wrap,
+                    To = to,
+                    Relays = ["wss://relay.example"],
+                    Mode = LocalProtocol.Full,
+                }
+            );
+        }
+
+        var busy = LocalJson.ReadReply((await raw.ReadAsync(Ct))!.Value.Payload)!;
+        gate.SetResult();
+        List<LocalReply> rest = [];
+        for (var i = 0; i < 4; i++)
+            rest.Add(LocalJson.ReadReply((await raw.ReadAsync(Ct))!.Value.Payload)!);
+
+        Assert.Equal("busy", busy.Error);
+        Assert.All(rest, r => Assert.True(r.Ok));
+    }
+
+    [Fact]
+    public async Task Subscribe_RowsTheListenerInserts_GiveOneFrameEach()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = await rig.ClientAsync();
+        var rows = (await client.SubscribeAsync(Ct))!.GetAsyncEnumerator(Ct);
+
+        rig.Db.AddMessage(Row("m1", "ext-a", "peer-a"));
+        rig.Db.AddMessage(Row("m2", null, null));
+
+        Assert.True(await rows.MoveNextAsync());
+        Assert.Equal(new MessageInserted("m1", "ext-a", "peer-a"), rows.Current);
+        Assert.True(await rows.MoveNextAsync());
+        Assert.Equal(new MessageInserted("m2", null, null), rows.Current);
+    }
+
+    [Fact]
+    public async Task Subscribe_RowThatInsertOrIgnoreSkips_GivesNoFrame()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = await rig.ClientAsync();
+        var rows = (await client.SubscribeAsync(Ct))!.GetAsyncEnumerator(Ct);
+
+        rig.Db.AddMessage(Row("dup", "first", null));
+        rig.Db.AddMessage(Row("dup", "second", null));
+        rig.Db.AddMessage(Row("next", null, null));
+
+        Assert.True(await rows.MoveNextAsync());
+        Assert.Equal("dup", rows.Current.Id);
+        Assert.Equal("first", rows.Current.Ext);
+        Assert.True(await rows.MoveNextAsync());
+        Assert.Equal("next", rows.Current.Id);
+    }
+
+    [Fact]
+    public async Task Subscribe_InsertInsideATransaction_ArrivesOnlyAfterTheCommit()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = await rig.ClientAsync();
+        var rows = (await client.SubscribeAsync(Ct))!.GetAsyncEnumerator(Ct);
+        var seenInside = new List<MessageInserted>();
+        rig.Db.MessageCommitted += seenInside.Add;
+
+        rig.Db.Transaction(() =>
+        {
+            rig.Db.AddMessage(Row("tx", null, null));
+            Assert.Empty(seenInside);
+        });
+
+        Assert.True(await rows.MoveNextAsync());
+        Assert.Equal("tx", rows.Current.Id);
+    }
+
+    [Fact]
+    public async Task Subscribe_RolledBackInsert_GivesNoFrame()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = await rig.ClientAsync();
+        var rows = (await client.SubscribeAsync(Ct))!.GetAsyncEnumerator(Ct);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            rig.Db.Transaction(() =>
+            {
+                rig.Db.AddMessage(Row("gone", null, null));
+                throw new InvalidOperationException();
+            })
+        );
+        rig.Db.AddMessage(Row("kept", null, null));
+
+        Assert.True(await rows.MoveNextAsync());
+        Assert.Equal("kept", rows.Current.Id);
+    }
+
+    [Fact]
+    public async Task Subscribe_FrameBytes_DoNotHoldTheMessageText()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var raw = await rig.RawAsync();
+        await LocalRig.SendAsync(raw, 2, new LocalRequest { Op = LocalProtocol.SubscribeOp });
+        await raw.ReadAsync(Ct);
+
+        rig.Db.AddMessage(Row("m1", "ext-a", "peer-a") with { Text = "the launch code is swordfish" });
+        var frame = (await raw.ReadAsync(Ct))!.Value;
+
+        var text = Encoding.UTF8.GetString(frame.Payload);
+        Assert.DoesNotContain("swordfish", text);
+        Assert.DoesNotContain("launch", text);
+        Assert.Equal((FrameFlags.Event), frame.Header.Flags);
+        Assert.Contains("\"id\":\"m1\"", text);
+    }
+
+    [Fact]
+    public async Task Links_InThisSlice_IsEmpty()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = await rig.ClientAsync();
+
+        Assert.Empty((await client.LinksAsync(Ct))!);
+    }
+
+    [Fact]
+    public async Task Connect_ThirtyThirdClient_IsRefusedAndTheNextOneFitsAfterACloses()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        List<LocalClient> clients = [];
+        for (var i = 0; i < LocalProtocol.MaxClients; i++)
+            clients.Add(await rig.ClientAsync());
+
+        var extra = await LocalClient.ConnectAsync(rig.Root, Ct);
+        await clients[0].DisposeAsync();
+        LocalClient? again = null;
+        for (var i = 0; i < 100 && again is null; i++)
+        {
+            again = await LocalClient.ConnectAsync(rig.Root, Ct);
+            if (again is null)
+                await Task.Delay(20, Ct);
+        }
+
+        Assert.Null(extra);
+        Assert.NotNull(again);
+        foreach (var client in clients.Skip(1))
+            await client.DisposeAsync();
+        await again.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Frame_Of300KiB_ClosesThatClientOnly()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var healthy = await rig.ClientAsync();
+        await using var raw = await rig.RawAsync();
+
+        LocalFrame? after;
+        try
+        {
+            await LocalRig.SendAsync(
+                raw,
+                9,
+                new LocalRequest { Op = LocalProtocol.LinksOp, To = new string('a', 300 * 1024) }
+            );
+            after = await raw.ReadAsync(Ct);
+        }
+        catch (IOException)
+        {
+            after = null;
+        }
+
+        Assert.Null(after);
+        Assert.Empty((await healthy.LinksAsync(Ct))!);
+    }
+
+    [Fact]
+    public async Task Frame_JustUnderTheLimit_IsServed()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var raw = await rig.RawAsync();
+
+        await LocalRig.SendAsync(raw, 9, new LocalRequest { Op = LocalProtocol.LinksOp, To = new string('a', 200 * 1024) });
+
+        Assert.True(LocalJson.ReadReply((await raw.ReadAsync(Ct))!.Value.Payload)!.Ok);
+    }
+
+    [Fact]
+    public async Task Hello_OtherProtocolNumber_IsAnsweredNotOkAndClosed()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var raw = await rig.RawAsync(hello: false);
+
+        await LocalRig.SendAsync(raw, 1, new LocalRequest { Op = LocalProtocol.HelloOp, Protocol = 2 });
+        var reply = LocalJson.ReadReply((await raw.ReadAsync(Ct))!.Value.Payload)!;
+
+        Assert.False(reply.Ok);
+        Assert.Equal(1, reply.Protocol);
+        Assert.Null(await raw.ReadAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Request_BeforeHello_ClosesTheClientWithoutServingIt()
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(pool);
+        await using var raw = await rig.RawAsync(hello: false);
+
+        await LocalRig.SendAsync(
+            raw,
+            1,
+            new LocalRequest { Op = LocalProtocol.PublishOp, Event = wrap, To = to, Relays = ["wss://relay.example"], Mode = "full" }
+        );
+        var reply = LocalJson.ReadReply((await raw.ReadAsync(Ct))!.Value.Payload)!;
+
+        Assert.False(reply.Ok);
+        Assert.Empty(pool.Published);
+    }
+
+    [Fact]
+    public async Task Request_MalformedJson_ClosesThatClientOnly()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var healthy = await rig.ClientAsync();
+        await using var raw = await rig.RawAsync();
+
+        await raw.WriteAsync(FrameFlags.None, 3, "{not json"u8.ToArray(), Ct);
+
+        Assert.Null(await raw.ReadAsync(Ct));
+        Assert.Empty((await healthy.LinksAsync(Ct))!);
+    }
+
+    [Fact]
+    public async Task Request_UnknownOperation_IsAnsweredBadOp()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var raw = await rig.RawAsync();
+
+        await LocalRig.SendAsync(raw, 4, new LocalRequest { Op = "delete-everything" });
+
+        Assert.Equal("bad-op", LocalJson.ReadReply((await raw.ReadAsync(Ct))!.Value.Payload)!.Error);
+    }
+
+    [Fact]
+    public async Task Start_PathTooLong_LogsOneLineAndBindsNothing()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix socket path limit");
+        var parent = Directory.CreateTempSubdirectory("dgl").FullName;
+        try
+        {
+            await using var rig = LocalRig.With(new FakePool(), root: Path.Combine(parent, new string('d', 130)));
+
+            Assert.Null(rig.Server);
+            Assert.Single(rig.Logs);
+            Assert.Contains("too long", rig.Logs[0]);
+            Assert.False(Directory.Exists(rig.Root));
+            Assert.Null(await LocalClient.ConnectAsync(rig.Root, Ct));
+        }
+        finally
+        {
+            Directory.Delete(parent, true);
+        }
+    }
+
+    [Fact]
+    public async Task Connect_NoListener_ReturnsNull()
+    {
+        var root = Directory.CreateTempSubdirectory("dgl").FullName;
+        try
+        {
+            Assert.Null(await LocalClient.ConnectAsync(root, Ct));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task Server_SocketFile_IsPrivateAndRemovedOnDispose()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix socket modes");
+        var rig = LocalRig.With(new FakePool());
+        var path = rig.SocketPath;
+        var mode = File.GetUnixFileMode(path);
+
+        await rig.DisposeAsync();
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, mode);
+        Assert.False(File.Exists(path));
+    }
+
+    private static MessageWrite Row(string id, string? ext, string? peerExt) =>
+        new(id, "in", 1_800_000_000, "npub1sender", "npub1sender", "hello", 0, Ext: ext, PeerExt: peerExt);
+}

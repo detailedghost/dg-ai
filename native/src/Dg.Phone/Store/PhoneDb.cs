@@ -22,6 +22,7 @@ public sealed partial class PhoneDb : IDisposable
     private readonly TimeProvider _time;
     private readonly string _dir;
     private int _depth;
+    private readonly List<MessageInserted> _inserted = [];
 
     private PhoneDb(SqliteConnection connection, TimeProvider time, string dir)
     {
@@ -96,11 +97,14 @@ public sealed partial class PhoneDb : IDisposable
             {
                 var result = work();
                 Run("COMMIT");
+                _depth = 0;
+                FlushInserted();
                 return result;
             }
             catch
             {
                 Rollback("ROLLBACK");
+                _inserted.Clear();
                 throw;
             }
             finally
@@ -109,6 +113,7 @@ public sealed partial class PhoneDb : IDisposable
             }
         }
         var savepoint = $"phone_sp_{_depth}";
+        var insertedBefore = _inserted.Count;
         Run($"SAVEPOINT {savepoint}");
         _depth++;
         try
@@ -121,6 +126,7 @@ public sealed partial class PhoneDb : IDisposable
         {
             Rollback($"ROLLBACK TO {savepoint}");
             Rollback($"RELEASE {savepoint}");
+            _inserted.RemoveRange(insertedBefore, _inserted.Count - insertedBefore);
             throw;
         }
         finally

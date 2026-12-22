@@ -1,6 +1,7 @@
 using Dg.Core.Output;
 using Dg.Phone.Files;
 using Dg.Phone.Hook;
+using Dg.Phone.Local;
 using Dg.Phone.Keys;
 using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
@@ -23,7 +24,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         }
         finally
         {
-            session.Cleanup();
+            await session.CleanupAsync();
             LockClaim.Release(options.Paths, options.Pid);
         }
     }
@@ -43,6 +44,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         private bool _pidWritten;
         private bool _stopping;
         private IRelayPool? _pool;
+        private LocalServer? _local;
         private RelayLoop? _loop;
         private Presence? _presence;
         private HookRunner? _hook;
@@ -60,8 +62,10 @@ public sealed class ListenerRunner(ListenerOptions options)
             stop.Register(() => _stopped.TrySetResult());
         }
 
-        public void Cleanup()
+        public async ValueTask CleanupAsync()
         {
+            if (_local is not null)
+                await _local.DisposeAsync();
             if (_pidWritten)
                 PidFile.Remove(_o.Paths);
         }
@@ -96,6 +100,17 @@ public sealed class ListenerRunner(ListenerOptions options)
             }
             WritePid();
             Build(liveness);
+            _local = LocalServer.Start(
+                new LocalServerOptions
+                {
+                    PhoneRoot = _o.Paths.PhoneRoot,
+                    Db = _o.Db,
+                    Pool = _pool,
+                    OwnRelays = () => Volatile.Read(ref _relays),
+                    Time = _o.Time,
+                    Log = _log,
+                }
+            );
             await _vaultCache!.RefreshAsync();
             var first = _loop!.FetchAsync(_relays, _stopToken).AsTask();
             _ = first.ContinueWith(
@@ -411,6 +426,8 @@ public sealed class ListenerRunner(ListenerOptions options)
                     return;
                 _stopping = true;
             }
+            if (_local is not null)
+                await _local.DisposeAsync();
             if (_loop is not null)
                 await _loop.DisposeAsync();
             _presence?.Stop();

@@ -1,0 +1,212 @@
+using System.Text.Json;
+using Dg.Core.Plugins.Contract;
+using Dg.Phone.Relay;
+using Dg.Phone.Store;
+
+namespace Dg.Phone.Local;
+
+internal sealed record LocalServerOptions
+{
+    public required string PhoneRoot { get; init; }
+
+    public required PhoneDb Db { get; init; }
+
+    public required IRelayPool Pool { get; init; }
+
+    public required Func<IReadOnlyList<string>> OwnRelays { get; init; }
+
+    public required TimeProvider Time { get; init; }
+
+    public required Action<string> Log { get; init; }
+}
+
+internal sealed class LocalServer : IAsyncDisposable
+{
+    private readonly ILocalAcceptor _acceptor;
+    private readonly LocalServerOptions _o;
+    private readonly SubscribeHub _hub = new();
+    private readonly PublishHandler _publish;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Action<MessageInserted> _onInsert;
+    private readonly Task _loop;
+    private readonly Lock _gate = new();
+    private readonly HashSet<Task> _clients = [];
+    private int _count;
+
+    private LocalServer(ILocalAcceptor acceptor, LocalServerOptions options)
+    {
+        _acceptor = acceptor;
+        _o = options;
+        _publish = new PublishHandler(options.Pool, options.OwnRelays, options.Time);
+        _onInsert = _hub.Publish;
+        options.Db.MessageCommitted += _onInsert;
+        _loop = Task.Run(AcceptLoopAsync);
+    }
+
+    public static LocalServer? Start(LocalServerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var acceptor = LocalEndpoint.Open(options.PhoneRoot, options.Log);
+        return acceptor is null ? null : new LocalServer(acceptor, options);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_stop.IsCancellationRequested)
+            return;
+        _o.Db.MessageCommitted -= _onInsert;
+        await _stop.CancelAsync().ConfigureAwait(false);
+        await _acceptor.DisposeAsync().ConfigureAwait(false);
+        await _loop.ConfigureAwait(false);
+        Task[] open;
+        lock (_gate)
+            open = [.. _clients];
+        await Task.WhenAll(open).ConfigureAwait(false);
+        _stop.Dispose();
+    }
+
+    private async Task AcceptLoopAsync()
+    {
+        try
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                var stream = await _acceptor.AcceptAsync(_stop.Token).ConfigureAwait(false);
+                if (Interlocked.Increment(ref _count) > LocalProtocol.MaxClients)
+                {
+                    Interlocked.Decrement(ref _count);
+                    await stream.DisposeAsync().ConfigureAwait(false);
+                    continue;
+                }
+                Track(Task.Run(() => ServeAsync(stream)));
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _o.Log($"phone: local socket stopped: {e.GetType().Name}");
+        }
+    }
+
+    private void Track(Task task)
+    {
+        lock (_gate)
+            _clients.Add(task);
+        _ = task.ContinueWith(
+            finished =>
+            {
+                lock (_gate)
+                    _clients.Remove(finished);
+            },
+            TaskScheduler.Default
+        );
+    }
+
+    private async Task ServeAsync(Stream stream)
+    {
+        using var client = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        await using var connection = new LocalConnection(stream);
+        var pending = new List<Task>();
+        SubscribeHub.Subscriber? subscriber = null;
+        try
+        {
+            if (!await HelloAsync(connection, client.Token).ConfigureAwait(false))
+                return;
+            var inFlight = 0;
+            while (await connection.ReadAsync(client.Token).ConfigureAwait(false) is { } frame)
+            {
+                if (LocalJson.ReadRequest(frame.Payload) is not { } request)
+                    return;
+                var id = frame.Header.RequestId;
+                switch (request.Op)
+                {
+                    case LocalProtocol.PublishOp:
+                        if (Interlocked.Increment(ref inFlight) > LocalProtocol.MaxPublishPerClient)
+                        {
+                            Interlocked.Decrement(ref inFlight);
+                            await ReplyAsync(connection, id, Failure(LocalProtocol.PublishOp, "busy"), client.Token).ConfigureAwait(false);
+                            break;
+                        }
+                        pending.Add(PublishAsync(connection, id, request, () => Interlocked.Decrement(ref inFlight), client.Token));
+                        break;
+                    case LocalProtocol.SubscribeOp when subscriber is null:
+                        subscriber = _hub.Add(client.Cancel);
+                        await ReplyAsync(connection, id, SubscribeHandler.Ack(), client.Token).ConfigureAwait(false);
+                        pending.Add(SubscribeHandler.PumpAsync(subscriber, connection, id, client.Token));
+                        break;
+                    case LocalProtocol.LinksOp:
+                        await ReplyAsync(connection, id, LinksHandler.Handle(), client.Token).ConfigureAwait(false);
+                        break;
+                    default:
+                        await ReplyAsync(connection, id, Failure(request.Op, "bad-op"), client.Token).ConfigureAwait(false);
+                        break;
+                }
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException or JsonException or LocalFrameException or PluginContractException or System.Net.Sockets.SocketException) { }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _o.Log($"phone: local client failed: {e.GetType().Name}");
+        }
+        finally
+        {
+            await client.CancelAsync().ConfigureAwait(false);
+            if (subscriber is not null)
+                _hub.Remove(subscriber);
+            try
+            {
+                await Task.WhenAll(pending).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { }
+            Interlocked.Decrement(ref _count);
+        }
+    }
+
+    private async ValueTask<bool> HelloAsync(LocalConnection connection, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(LocalProtocol.HelloTimeout);
+        var frame = await connection.ReadAsync(limit.Token).ConfigureAwait(false);
+        if (frame is not { } first)
+            return false;
+        var request = LocalJson.ReadRequest(first.Payload);
+        var ok = request is { Op: LocalProtocol.HelloOp, Protocol: LocalProtocol.Version };
+        await ReplyAsync(
+            connection,
+            first.Header.RequestId,
+            new LocalReply
+            {
+                Op = LocalProtocol.HelloOp,
+                Ok = ok,
+                Protocol = LocalProtocol.Version,
+            },
+            ct
+        ).ConfigureAwait(false);
+        return ok;
+    }
+
+    private async Task PublishAsync(LocalConnection connection, uint id, LocalRequest request, Action done, CancellationToken ct)
+    {
+        try
+        {
+            var reply = await _publish.HandleAsync(request, ct).ConfigureAwait(false);
+            await ReplyAsync(connection, id, reply, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException) { }
+        finally
+        {
+            done();
+        }
+    }
+
+    private static ValueTask ReplyAsync(LocalConnection connection, uint id, LocalReply reply, CancellationToken ct) =>
+        connection.WriteAsync(FrameFlags.Response, id, LocalJson.Write(reply), ct);
+
+    private static LocalReply Failure(string op, string error) =>
+        new()
+        {
+            Op = op,
+            Ok = false,
+            Error = error,
+        };
+}
