@@ -6,7 +6,7 @@ export { VERBS };
 export class PageUsageError extends Error {}
 
 export const PAGE_USAGE = [
-	"  eval <expression>                   run JavaScript in the agent tab on an allowed site",
+	"  eval <expression>                   run JavaScript in the agent tab on an allowed site; --raw prints only the value",
 	"  tab-select <tabId>                  make one of the agent's tabs the selected tab",
 	"  resize <width> <height>             resize the agent tab window",
 ].join("\n");

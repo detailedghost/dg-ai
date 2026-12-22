@@ -968,3 +968,155 @@ describe("pw --ext unmask and secret fill", () => {
 		expect(env.stdout.join("\n")).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789");
 	});
 });
+
+describe("pw --ext --raw", () => {
+	const reply = (text: string) => () => ({ ok: true, data: { text } });
+
+	test.each([
+		[["--ext", "--raw", "eval", "document.title"]],
+		[["--raw", "--ext", "eval", "document.title"]],
+		[["--ext", "eval", "--raw", "document.title"]],
+	])("prints only the eval value for %j", async (argv) => {
+		const env = clientEnv();
+		const d = deps(reply('### Result\n"Cat photos"'));
+		expect(await runExt(argv, env, d.value)).toBe(0);
+		expect(env.stdout).toEqual(['"Cat photos"']);
+		expect(env.stderr).toEqual([]);
+		expect(d.sent[0]?.request).toEqual({ verb: "eval", expression: "document.title" });
+	});
+
+	test("keeps every line of a multi-line result, including a blank line and a mid-line heading", async () => {
+		const env = clientEnv();
+		const d = deps(
+			reply(
+				[
+					"### Unmask",
+					"unmasked on https://x.test until 12:00 (approved in the browser)",
+					"### Result",
+					"line 1",
+					"",
+					"prefix ### Page",
+					"line 3",
+					"### Page",
+					"- Page URL: https://x.test/?token=zzzzzzzzzzzz",
+				].join("\n"),
+			),
+		);
+		expect(await runExt(["--ext", "--raw", "eval", "document.body.innerText"], env, d.value)).toBe(0);
+		expect(env.stdout).toEqual(["line 1\n\nprefix ### Page\nline 3"]);
+		expect(env.stdout.join("\n")).not.toContain("### Result");
+		expect(env.stdout.join("\n")).not.toContain("### Unmask");
+		expect(env.stdout.join("\n")).not.toContain("Page URL");
+		expect(env.stdout.join("\n")).not.toContain("zzzzzzzzzzzz");
+	});
+
+	test("prints a reply with no ### Result heading whole", async () => {
+		const text = ["### Page", "- Page URL: https://x.test/", "### Snapshot", "- button \"Search\""].join("\n");
+		const env = clientEnv();
+		expect(await runExt(["--ext", "--raw", "snapshot"], env, deps(reply(text)).value)).toBe(0);
+		expect(env.stdout).toEqual([text]);
+	});
+
+	test("keeps a selection that holds a ### Result line whole", async () => {
+		const text = ["### Page", "- Page URL: https://x.test/", "### Selection", "before", "### Result", "after"].join("\n");
+		const env = clientEnv();
+		expect(await runExt(["--ext", "--raw", "selection"], env, deps(reply(text)).value)).toBe(0);
+		expect(env.stdout).toEqual([text]);
+	});
+
+	test("keeps headings inside the value and drops only the closing page status", async () => {
+		const value = ["intro", "### Details", "more", "### Page", "not a page status", "### Result", "end"].join("\n");
+		const env = clientEnv();
+		const text = `### Result\n${value}\n### Page\n- Page URL: https://x.test/\n- Page Title: Cats`;
+		expect(await runExt(["--ext", "--raw", "eval", "x"], env, deps(reply(text)).value)).toBe(0);
+		expect(env.stdout).toEqual([value]);
+	});
+
+	test("prints nothing when the result section is empty", async () => {
+		const env = clientEnv();
+		const d = deps(reply("### Result\n### Page\n- Page URL: https://x.test/"));
+		expect(await runExt(["--ext", "--raw", "eval", "undefined"], env, d.value)).toBe(0);
+		expect(env.stdout).toEqual([""]);
+	});
+
+	test("prints nothing for a bare ### Result heading", async () => {
+		const env = clientEnv();
+		expect(await runExt(["--ext", "--raw", "eval", "undefined"], env, deps(reply("### Result")).value)).toBe(0);
+		expect(env.stdout).toEqual([""]);
+	});
+
+	test("leaves the ### Result heading in place without --raw", async () => {
+		const env = clientEnv();
+		expect(await runExt(["--ext", "eval", "document.title"], env, deps(reply('### Result\n"Cat photos"')).value)).toBe(0);
+		expect(env.stdout).toEqual(['### Result\n"Cat photos"']);
+	});
+
+	test("prints only the result line of a non-eval verb and drops the page status", async () => {
+		const env = clientEnv();
+		const d = deps(
+			reply(["### Result", 'clicked button "Go"', "### Page", "- Page URL: https://x.test/", "- Page Title: Cats"].join("\n")),
+		);
+		expect(await runExt(["--ext", "--raw", "click", "e4"], env, d.value)).toBe(0);
+		expect(env.stdout).toEqual(['clicked button "Go"']);
+		expect(d.sent[0]?.request).toEqual({ verb: "click", target: "e4" });
+	});
+
+	test("still redacts a secret inside the raw value", async () => {
+		const env = clientEnv();
+		const d = deps(reply("### Result\ntoken ghp_abcdefghijklmnopqrstuvwxyz0123456789\n### Page\n- Page URL: https://x.test/"));
+		expect(await runExt(["--ext", "--raw", "eval", "document.title"], env, d.value)).toBe(0);
+		expect(env.stdout.join("\n")).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789");
+		expect(env.stdout.join("\n")).not.toContain("### Page");
+		expect(env.stdout.join("\n")).toContain("token");
+	});
+
+	test("saves a screenshot and prints only its link", async () => {
+		const env = clientEnv();
+		const d = deps(() => ({
+			ok: true,
+			data: { text: "### Page\n- Page URL: https://x.test/", image: "data:image/jpeg;base64,/9j/4AAQ" },
+		}));
+		expect(await runExt(["--ext", "--raw", "screenshot"], env, d.value)).toBe(0);
+		const out = env.stdout.join("\n");
+		expect(out).not.toContain("### ");
+		const file = out.match(/^- \[Screenshot of visible tab\]\(([^)]+)\)$/)?.[1];
+		expect(file).toBeDefined();
+		expect(file!.startsWith(scratch.dir)).toBe(true);
+		expect(readFileSync(file!)).toEqual(Buffer.from("/9j/4AAQ", "base64"));
+	});
+
+	test("sends an eval error to stderr and prints no value", async () => {
+		const env = clientEnv();
+		const d = deps(() => ({ ok: false, error: "pw --ext: example.test is not on this session's allowed sites; eval did not run." }));
+		expect(await runExt(["--ext", "--raw", "eval", "document.title"], env, d.value)).toBe(1);
+		expect(env.stdout).toEqual([]);
+		expect(env.stderr).toEqual(["pw --ext: example.test is not on this session's allowed sites; eval did not run."]);
+	});
+
+	test("documents --raw in help and still prints help when --raw is also set", async () => {
+		for (const argv of [
+			["--ext", "--help"],
+			["--ext", "--raw", "--help"],
+			["--raw", "--help", "eval"],
+		]) {
+			const env = clientEnv();
+			const d = deps(() => ({ ok: true, data: { text: "should not run" } }));
+			expect(await runExt(argv, env, d.value)).toBe(0);
+			const help = env.stdout.join("\n");
+			expect(help).toContain("Usage: dg pw --ext [--session <id>] [--tab <id>] [--raw] <verb> [args]");
+			expect(help).toContain("--raw prints only the result value");
+			expect(help).toContain("eval <expression>");
+			expect(help).toContain("--raw prints only the value");
+			expect(d.sent).toEqual([]);
+			expect(env.stderr).toEqual([]);
+		}
+	});
+
+	test("main routes --ext --raw eval to the extension and prints the value", async () => {
+		const env = clientEnv();
+		const d = deps(reply('### Result\n"Cat photos"\n### Page\n- Page URL: https://x.test/\n- Page Title: Cats'));
+		expect(await main(["--ext", "--raw", "eval", "document.title"], env, undefined, async () => true, d.value)).toBe(0);
+		expect(env.stdout).toEqual(['"Cat photos"']);
+		expect(d.sent[0]?.request).toEqual({ verb: "eval", expression: "document.title" });
+	});
+});

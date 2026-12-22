@@ -171,7 +171,7 @@ internal sealed class StubHealthz : IDisposable
                 await stream.WriteAsync(reply, _stop.Token);
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or ObjectDisposedException) { }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or InvalidOperationException) { }
     }
 
     public void Dispose()
