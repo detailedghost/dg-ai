@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Dg.Phone.Cli;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Store;
@@ -73,9 +74,12 @@ public sealed class PhoneEligibilityTests
     }
 
     [Fact]
+    [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("macos")]
     public void Check_UnreadablePhoneFriendRoot_ReturnsNull()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "needs a POSIX user that honors modes");
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "needs a POSIX user that honors modes");
+        Assert.SkipWhen(Environment.UserName == "root", "root ignores modes");
         using var rig = new PhoneHomeRig();
         Directory.CreateDirectory(rig.Paths.PhoneFriendRoot);
         File.SetUnixFileMode(rig.Paths.PhoneFriendRoot, UnixFileMode.None);
@@ -86,6 +90,28 @@ public sealed class PhoneEligibilityTests
         finally
         {
             File.SetUnixFileMode(rig.Paths.PhoneFriendRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("macos")]
+    public void Check_InaccessiblePhoneFriendLine_ReturnsNull()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "needs a POSIX user that honors modes");
+        Assert.SkipWhen(Environment.UserName == "root", "root ignores modes");
+        using var rig = new PhoneHomeRig();
+        var line = Path.Combine(rig.Paths.PhoneFriendRoot, "work");
+        Directory.CreateDirectory(line);
+        File.WriteAllText(Path.Combine(line, "phone-friend.db"), "");
+        File.SetUnixFileMode(line, UnixFileMode.None);
+        try
+        {
+            Assert.Null(PhoneEligibility.Check(rig.Env));
+        }
+        finally
+        {
+            File.SetUnixFileMode(line, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
 

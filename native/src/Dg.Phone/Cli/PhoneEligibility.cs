@@ -84,7 +84,7 @@ public static class PhoneEligibility
         {
             foreach (var dir in Directory.EnumerateDirectories(root))
             {
-                if (IsLineName(Path.GetFileName(dir)) && new DirectoryInfo(dir).LinkTarget is null && File.Exists(Path.Combine(dir, FriendDb)))
+                if (IsLineName(Path.GetFileName(dir)) && new DirectoryInfo(dir).LinkTarget is null && FriendDbPresent(Path.Combine(dir, FriendDb)))
                     return true;
             }
         }
@@ -97,6 +97,19 @@ public static class PhoneEligibility
             return true;
         }
         return false;
+    }
+
+    private static bool FriendDbPresent(string path)
+    {
+        try
+        {
+            File.GetAttributes(path);
+            return true;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
     }
 
     private static bool IsLineName(string name)
