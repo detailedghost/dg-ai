@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
 import { PhoneDb } from "../../dg-agent/src/phone/db";
-import { checkFallbacks, FALLBACK_SCENARIOS, makeRelayCert, readLinkStates, seedLinkedHome, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
+import { checkFallbacks, FALLBACK_SCENARIOS, linkNetwork, makeRelayCert, readLinkStates, seedLinkedHome, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
 import { makeTempDir, removeTempDirs } from "./test-support";
 
 afterEach(removeTempDirs);
@@ -124,9 +124,9 @@ describe("native listener ram gate", () => {
 			return Buffer.concat([header, payload]);
 		};
 		const server = createServer((socket) => {
-			let buffer = Buffer.alloc(0);
+			let buffer: Buffer = Buffer.alloc(0);
 			socket.on("data", (chunk) => {
-				buffer = Buffer.concat([buffer, chunk]);
+				buffer = Buffer.concat([buffer, chunk as Buffer]);
 				while (buffer.length >= 12 && buffer.length >= 12 + buffer.readUInt32BE(8)) {
 					const end = 12 + buffer.readUInt32BE(8);
 					const request = JSON.parse(buffer.subarray(12, end).toString()) as { op: string };
@@ -148,6 +148,15 @@ describe("native listener ram gate", () => {
 		} finally {
 			server.close();
 		}
+	});
+
+	test("undoes the link network by deleting the namespace that it made", () => {
+		const { up, down } = linkNetwork();
+		const name = up[0]?.[3];
+
+		expect(up[0]).toEqual(["ip", "netns", "add", name as string]);
+		expect(down).toEqual([["ip", "netns", "delete", name as string]]);
+		for (const step of up) expect(step[0]).toBe("ip");
 	});
 
 	test("seeds a linked home with one contact that is opted in", () => {

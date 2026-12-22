@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
+import { userInfo } from "node:os";
 import { basename, join } from "node:path";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
@@ -41,6 +42,7 @@ export type StubOptions = {
 	secrets?: ReadonlyMap<string, string>;
 	backlog?: readonly unknown[];
 	forward?: boolean;
+	hostname?: string;
 };
 
 type Stub = { port: number; requests: () => number; push: (events: readonly unknown[]) => void; stop: () => void };
@@ -52,7 +54,7 @@ export function startStub(nsec: string, options: StubOptions = {}): Stub {
 	const subscriptions = new Set<Subscription>();
 	const server = Bun.serve<undefined>({
 		port: 0,
-		hostname: "127.0.0.1",
+		hostname: options.hostname ?? "127.0.0.1",
 		...(options.tls ? { tls: { cert: Bun.file(options.tls.cert), key: Bun.file(options.tls.key) } } : {}),
 		fetch(request, srv) {
 			if (new URL(request.url).pathname === "/healthz") return Response.json({ instanceId: "ram-gate" });
@@ -377,7 +379,7 @@ function localFrame(requestId: number, body: unknown): Buffer {
 /** Asks a listener for its link states over its local socket. An unreachable socket gives an empty list. */
 export function readLinkStates(socketPath: string): Promise<{ peer: string; state: string }[]> {
 	return new Promise((resolve) => {
-		let buffer = Buffer.alloc(0);
+		let buffer: Buffer = Buffer.alloc(0);
 		const socket = connect(socketPath);
 		const finish = (links: { peer: string; state: string }[]) => {
 			socket.destroy();
@@ -391,7 +393,7 @@ export function readLinkStates(socketPath: string): Promise<{ peer: string; stat
 			socket.write(localFrame(2, { op: "links" }));
 		});
 		socket.on("data", (chunk) => {
-			buffer = Buffer.concat([buffer, chunk]);
+			buffer = Buffer.concat([buffer, chunk as Buffer]);
 			while (buffer.length >= LOCAL_HEADER_BYTES) {
 				const end = LOCAL_HEADER_BYTES + buffer.readUInt32BE(8);
 				if (buffer.length < end) return;
@@ -422,37 +424,94 @@ export function seedLinkedHome(env: Record<string, string>, relayUrl: string, se
 const LINK_TIMEOUT_MS = 30_000;
 const LINK_HOLD_MS = 10_000;
 
-/** Two listeners with one live link over a LAN address of this machine. Run it in CI only. */
+const PEER_NAMESPACE = "dg-ram-peer";
+const HOST_ADDRESS = "10.213.7.1";
+const PEER_ADDRESS = "10.213.7.2";
+
+/** A listener never dials its own machine, so the second listener gets its own network namespace. */
+export function linkNetwork(): { up: string[][]; down: string[][] } {
+	const inside = ["ip", "netns", "exec", PEER_NAMESPACE, "ip"];
+	return {
+		up: [
+			["ip", "netns", "add", PEER_NAMESPACE],
+			["ip", "link", "add", "dgram0", "type", "veth", "peer", "name", "dgram1", "netns", PEER_NAMESPACE],
+			["ip", "addr", "add", `${HOST_ADDRESS}/24`, "dev", "dgram0"],
+			["ip", "link", "set", "dgram0", "up"],
+			[...inside, "addr", "add", `${PEER_ADDRESS}/24`, "dev", "dgram1"],
+			[...inside, "link", "set", "dgram1", "up"],
+			[...inside, "link", "set", "lo", "up"],
+		],
+		down: [["ip", "netns", "delete", PEER_NAMESPACE]],
+	};
+}
+
+function asRoot(steps: string[][]): string | undefined {
+	for (const step of steps) {
+		const done = spawnSync("sudo", ["-n", ...step], { encoding: "utf8" });
+		if (done.status !== 0) return `${step.join(" ")}: ${(done.stderr || String(done.error)).trim()}`;
+	}
+	return undefined;
+}
+
+type PeerJob = { bin: string; root: string; env: Record<string, string>; nsec: string };
+
+/** Runs the second listener until stdin ends. Its first stdin line is the job. */
+async function runPeer(): Promise<void> {
+	const lines = console[Symbol.asyncIterator]();
+	const job = JSON.parse((await lines.next()).value as string) as PeerJob;
+	const daemon = startStub(job.nsec);
+	writeDaemonHandle(job.env, daemon.port);
+	const child = Bun.spawn([job.bin, "agent", "phone", "listen"], {
+		cwd: job.root,
+		env: job.env,
+		stdin: "ignore",
+		stdout: "ignore",
+		stderr: "inherit",
+	});
+	while (!(await lines.next()).done);
+	child.kill("SIGTERM");
+	await child.exited;
+	daemon.stop();
+}
+
+function linkedEnv(options: ListenerOptions, index: number): Record<string, string> {
+	return { ...options.env, DG_PHONE_NATIVE: "1", DG_HOME: `${options.env.DG_HOME}${index}` };
+}
+
+/** Two listeners with one live link over a private network of this machine. Run it in CI only. */
 async function onceLinked(options: ListenerOptions): Promise<ListenerSample | undefined> {
-	const secrets = [generateSecretKey(), generateSecretKey()] as const;
-	const relay = startStub("", { forward: true });
-	const daemons: Stub[] = [];
-	const sides: { child: ReturnType<typeof Bun.spawn>; pidFile: string; socket: string; stderr: Promise<string> }[] = [];
+	const [secret, peerSecret] = [generateSecretKey(), generateSecretKey()];
+	const relay = startStub("", { forward: true, hostname: HOST_ADDRESS });
+	const daemon = startStub(nip19.nsecEncode(secret));
+	const relayUrl = `ws://${HOST_ADDRESS}:${relay.port}`;
+	const env = linkedEnv(options, 0);
+	const peerEnv = linkedEnv(options, 1);
+	const roots = [env, peerEnv].map((side) => resolveDgPaths({ env: side }).phoneRoot) as [string, string];
+	const pidFile = join(roots[0], "listener.pid");
+	let child: ReturnType<typeof Bun.spawn> | undefined;
+	const peer = Bun.spawn(
+		["sudo", "-n", "ip", "netns", "exec", PEER_NAMESPACE, "sudo", "-n", "-u", userInfo().username, process.execPath, import.meta.path, "peer"],
+		{ cwd: options.root, stdin: "pipe", stdout: "ignore", stderr: "inherit" },
+	);
 	try {
+		seedLinkedHome(env, relayUrl, secret, getPublicKey(peerSecret));
+		seedLinkedHome(peerEnv, relayUrl, peerSecret, getPublicKey(secret));
+		writeDaemonHandle(env, daemon.port);
 		const started = performance.now();
-		for (const [index, secret] of secrets.entries()) {
-			const env = { ...options.env, DG_PHONE_NATIVE: "1", DG_HOME: `${options.env.DG_HOME}${index}` };
-			const daemon = startStub(nip19.nsecEncode(secret));
-			daemons.push(daemon);
-			seedLinkedHome(env, `ws://127.0.0.1:${relay.port}`, secret, getPublicKey(secrets[1 - index] as Uint8Array));
-			writeDaemonHandle(env, daemon.port);
-			const { phoneRoot } = resolveDgPaths({ env });
-			const child = Bun.spawn([options.helper as string, options.bin, "agent", "phone", "listen"], {
-				cwd: options.root,
-				env,
-				stdin: "ignore",
-				stdout: "ignore",
-				stderr: "pipe",
-			});
-			sides.push({
-				child,
-				pidFile: join(phoneRoot, "listener.pid"),
-				socket: join(phoneRoot, "listener.sock"),
-				stderr: new Response(child.stderr).text(),
-			});
-		}
+		const job: PeerJob = { bin: options.bin, root: options.root, env: peerEnv, nsec: nip19.nsecEncode(peerSecret) };
+		peer.stdin.write(`${JSON.stringify(job)}\n`);
+		peer.stdin.flush();
+		const spawned = Bun.spawn([options.helper as string, options.bin, "agent", "phone", "listen"], {
+			cwd: options.root,
+			env,
+			stdin: "ignore",
+			stdout: "ignore",
+			stderr: "pipe",
+		});
+		child = spawned;
+		const reported = new Response(spawned.stderr).text();
 		const isLive = async () => {
-			const states = await Promise.all(sides.map((side) => readLinkStates(side.socket)));
+			const states = await Promise.all(roots.map((root) => readLinkStates(join(root, "listener.sock"))));
 			return states.every((links) => links.length === 1 && links[0]?.state === "live");
 		};
 		const deadline = performance.now() + LINK_TIMEOUT_MS;
@@ -469,34 +528,43 @@ async function onceLinked(options: ListenerOptions): Promise<ListenerSample | un
 			console.error("the link did not stay live");
 			return undefined;
 		}
-		const first = sides[0] as (typeof sides)[number];
-		process.kill((JSON.parse(readFileSync(first.pidFile, "utf8")) as { pid: number }).pid, "SIGTERM");
-		await first.child.exited;
-		const line = new RegExp(`^${options.marker} (\\d+) (\\d+) (\\d+)$`, "m").exec(await first.stderr);
+		process.kill((JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number }).pid, "SIGTERM");
+		await spawned.exited;
+		const line = new RegExp(`^${options.marker} (\\d+) (\\d+) (\\d+)$`, "m").exec(await reported);
 		if (!line || Number(line[1]) !== 0) {
 			console.error("the linked listener did not stop cleanly");
 			return undefined;
 		}
 		return { peak: Number(line[2]) * options.rssUnitBytes, readyMs };
 	} finally {
-		for (const side of sides) {
-			if (side.child.exitCode === null && side.child.signalCode === null) {
-				stopListener(side.child, side.pidFile);
-				await side.child.exited;
-			}
+		if (child && child.exitCode === null && child.signalCode === null) {
+			stopListener(child, pidFile);
+			await child.exited;
 		}
+		peer.stdin.end();
+		await peer.exited;
 		relay.stop();
-		for (const daemon of daemons) daemon.stop();
+		daemon.stop();
 	}
 }
 
 export async function measureLinkedListener(options: ListenerOptions): Promise<ListenerMeasurement | undefined> {
 	if (!options.helper) return undefined;
+	const network = linkNetwork();
 	const samples: ListenerSample[] = [];
-	for (let i = 0; i < options.runs; i++) {
-		const sample = await onceLinked({ ...options, env: { ...options.env, DG_HOME: join(options.root, `linked-${i}-`) } });
-		if (!sample) return undefined;
-		samples.push(sample);
+	try {
+		const failure = asRoot(network.up);
+		if (failure) {
+			console.error(`the link network was not made: ${failure}`);
+			return undefined;
+		}
+		for (let i = 0; i < options.runs; i++) {
+			const sample = await onceLinked({ ...options, env: { ...options.env, DG_HOME: join(options.root, `linked-${i}-`) } });
+			if (!sample) return undefined;
+			samples.push(sample);
+		}
+	} finally {
+		asRoot(network.down);
 	}
 	return {
 		peakRssBytes: median(samples.map((s) => s.peak as number)),
@@ -554,3 +622,5 @@ export async function checkFallbacks(options: FallbackOptions): Promise<string[]
 	}
 	return failures;
 }
+
+if (import.meta.main && process.argv[2] === "peer") await runPeer();

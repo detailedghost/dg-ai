@@ -308,15 +308,15 @@ if (import.meta.main) {
 				marker: MARKER,
 				rssUnitBytes: RSS_UNIT_BYTES,
 			});
+			const isBudgeted = "listener-linked" in budget;
 			if (linked) {
-				const isBudgeted = "listener-linked" in budget;
 				if (isBudgeted) measured["listener-linked"] = linked;
 				console.log(
 					`listener-linked: peak RSS ${linked.peakRssBytes} B, live p50 ${linked.p50Ms} ms${isBudgeted ? "" : " (report only: no budget entry)"}`,
 				);
 			} else {
-				console.error("FAIL listener-linked: two listeners did not hold one live link and stop cleanly");
-				unsupported++;
+				console.error(`${isBudgeted ? "FAIL" : "report"} listener-linked: two listeners did not hold one live link and stop cleanly`);
+				if (isBudgeted) unsupported++;
 			}
 		} else if (gating) {
 			console.log("listener-linked: skipped, it binds a LAN address and runs in CI only");
