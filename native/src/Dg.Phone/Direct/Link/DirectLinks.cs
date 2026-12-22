@@ -28,6 +28,7 @@ internal readonly record struct LinkChange(string Npub, LinkPhase Phase);
 internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 {
     public const int MaxLinks = 8;
+    public const int MaxOffers = 16;
 
     private const int SidBytes = 16;
 
@@ -42,7 +43,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _applied = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _offered = new(StringComparer.Ordinal);
     private readonly Channel<Action> _steps = Channel.CreateUnbounded<Action>(
         new UnboundedChannelOptions { SingleReader = true }
     );
@@ -104,12 +105,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             Post(() => Receive(npub, offer));
     }
 
-    /// <summary>A link does not admit this wrap again. With nothing opted in, it costs nothing.</summary>
-    public void NoteRelayed(string id)
-    {
-        if (Volatile.Read(ref _optedIn).Count > 0)
-            _seen.Add(id);
-    }
+    /// <summary>The wraps that the links handled, or null with nothing opted in.</summary>
+    public LinkSeen? Seen => Volatile.Read(ref _optedIn).Count > 0 ? _seen : null;
 
     public bool IsLive(string npub) => LiveStack(npub) is not null;
 
@@ -187,28 +184,32 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
     private void Apply(IReadOnlySet<string> optedIn, bool isAdmissionChanged)
     {
-        foreach (var npub in _applied.ToArray())
+        _offered.IntersectWith(optedIn);
+        foreach (var entry in _entries.Values)
         {
-            if (optedIn.Contains(npub))
-                continue;
-            _applied.Remove(npub);
-            if (_entries.TryGetValue(npub, out var entry))
+            if (!optedIn.Contains(entry.Npub))
                 Step(entry, new OptedOut());
         }
+        if (isAdmissionChanged)
+            _offered.Clear();
         foreach (var npub in optedIn)
         {
-            if ((isAdmissionChanged || !_applied.Contains(npub)) && TryOffer(npub))
-                _applied.Add(npub);
+            if (!_offered.Contains(npub) && TryOffer(npub))
+                _offered.Add(npub);
         }
     }
 
+    /// <summary>False when the offer must be tried again at the next watch tick.</summary>
     private bool TryOffer(string npub)
     {
         if (!IsOptedIn(npub) || LinkPeer.Find(_o.Db, _o.Keys(), npub) is not { } peer)
             return false;
         var entry = EntryOf(npub);
-        if (NextOffer(entry) is { } terms)
-            Step(entry, new OfferDue(terms, HasRoom(entry)), peer);
+        if (entry.State.HoldsSlot)
+            return true;
+        if (!HasRoom(entry) || !HasOfferRoom(entry) || NextOffer(entry) is not { } terms)
+            return false;
+        Step(entry, new OfferDue(terms, HasRoom: true), peer);
         return true;
     }
 
@@ -219,6 +220,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         var entry = EntryOf(npub);
         var body = offer.Body;
         var terms = new PeerTerms(body.Fp, body.Candidates);
+        if (!HasRoom(entry))
+            _offered.Remove(npub);
         switch (body.Op)
         {
             case DirectOp.Offer:
@@ -227,7 +230,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                     || LinkPeer.Find(_o.Db, _o.Keys(), npub, offer.KeyId) is not { } peer
                 )
                     return;
-                _applied.Add(npub);
                 Step(
                     entry,
                     new PeerOffered(
@@ -360,15 +362,21 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         );
     }
 
-    private bool HasRoom(Entry entry)
+    private bool HasRoom(Entry entry) =>
+        CountOthers(entry, static state => state.HoldsSlot) < MaxLinks;
+
+    private bool HasOfferRoom(Entry entry) =>
+        CountOthers(entry, static state => state.Phase == LinkPhase.Offered) < MaxOffers;
+
+    private int CountOthers(Entry entry, Func<DirectLinkState, bool> match)
     {
-        var held = 0;
+        var count = 0;
         foreach (var other in _entries.Values)
         {
-            if (!ReferenceEquals(other, entry) && other.State.HoldsSlot)
-                held++;
+            if (!ReferenceEquals(other, entry) && match(other.State))
+                count++;
         }
-        return held < MaxLinks;
+        return count;
     }
 
     private Entry EntryOf(string npub)

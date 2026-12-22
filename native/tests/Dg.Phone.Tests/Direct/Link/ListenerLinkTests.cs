@@ -284,6 +284,22 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
     }
 
+    [Fact]
+    public async Task Run_WrapOnTheLinkThenFromARelay_IsNotAdmittedAgain()
+    {
+        var (peer, offer, certificate) = await AnsweredAsync();
+        var wrap = Wraps.Chat(peer, _a.Me.Pub, "once", ListenerRig.Start);
+        await using var link = await OpenAsync(await DialAsync(offer), offer.Fp, certificate);
+        Assert.True((await link.SendAsync(wrap, Confirm, Token)).Accepted);
+        DeleteRow(wrap.Id!);
+
+        _pool.Push(wrap);
+        _pool.Push(Wraps.Chat(peer, _a.Me.Pub, "next", ListenerRig.Start));
+
+        Assert.Equal(1, _a.Rows());
+        Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
+    }
+
     private void DeleteRow(string id) =>
         Store.PhoneDbHarness.Seed(_a.Rig.Db, "DELETE FROM messages WHERE id = $id", ("$id", id));
 
@@ -409,6 +425,34 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         LinkWire.Send(_pool, peers[8], _a.Me, again, ListenerRig.Start + 5);
         await Task.Delay(100, Token);
         Assert.Equal("closed", _a.StateOf(peers[8]));
+
+        _a.Rig.Time.Advance(LinkAttempt.ConnectWindow);
+        await _a.UntilStateAsync(peers[7], "unreachable");
+        _a.Tick();
+
+        await _a.UntilStateAsync(peers[8], "offered");
+    }
+
+    [Fact]
+    public async Task Run_ManyOptedInPeers_HoldsSixteenOffersAndOffersToTheRestLater()
+    {
+        List<Person> peers = [.. Enumerable.Range(0, 18).Select(static _ => Person.New())];
+        foreach (var (index, peer) in peers.Index())
+            _a.Befriend(peer, $"raw-{index}");
+        _a.OptIn([.. peers]);
+        await _a.StartAsync();
+        int Count(string state) => peers.Count(peer => _a.StateOf(peer) == state);
+        await LinkHost.UntilAsync(() => Count("offered") == DirectLinks.MaxOffers, "the first offers");
+        _a.Tick();
+        await Task.Delay(100, Token);
+        Assert.Equal(DirectLinks.MaxOffers, _a.Network.Open);
+
+        _a.Rig.Time.Advance(LinkAttempt.OfferLife);
+        await LinkHost.UntilAsync(() => Count("no-answer") >= 14, "the first offers to end");
+        _a.Tick();
+
+        await LinkHost.UntilAsync(() => Count("offered") == 2, "the last two offers");
+        Assert.Equal(16, Count("no-answer"));
     }
 
     [Fact]

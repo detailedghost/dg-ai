@@ -266,7 +266,10 @@ internal sealed class LinkStack : IAsyncDisposable
             var now = _options.Time.GetUtcNow().ToUnixTimeSeconds();
             var keys = _options.Keys();
             return InboxFilters.CatchUp(PubsOf(keys), now, now).Matches(value)
-                ? _options.Seen.Admit(value.Id!, () => AdmitNew(value, keys, now))
+                ? _options.Seen.Admit(
+                    value.Id!,
+                    () => _options.Pipeline.AdmitLive(value, keys, now)
+                )
                 : new PublishAck(false, "blocked: outside the inbox filter");
         }
         catch (Exception)
@@ -274,13 +277,6 @@ internal sealed class LinkStack : IAsyncDisposable
             return new PublishAck(false, "error: not stored");
         }
     }
-
-    private PublishAck AdmitNew(NostrEvent value, IReadOnlyList<KeyEntry> keys, long now) =>
-        _options.Pipeline.AdmitLive(value, keys, now)
-            is LiveVerdict.Stranger
-                or LiveVerdict.Rejected
-            ? new PublishAck(false, "blocked: not admitted")
-            : new PublishAck(true);
 
     private bool TryCountEvent()
     {
