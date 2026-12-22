@@ -84,7 +84,7 @@ function bindFlock(
 
 function loadLinux(): Advisory {
 	const names = ["libc.so.6", "libc.so"];
-	let last: unknown;
+	const failures: string[] = [];
 	for (const name of names) {
 		try {
 			const lib = dlopen(name, {
@@ -97,10 +97,10 @@ function loadLinux(): Advisory {
 				EAGAIN_LINUX,
 			);
 		} catch (error) {
-			last = error;
+			failures.push(String(error));
 		}
 	}
-	throw new Error(`file lock requires flock (${String(last)})`);
+	throw new Error(`file lock requires flock (${failures.join("; ")})`);
 }
 
 function loadDarwin(): Advisory {

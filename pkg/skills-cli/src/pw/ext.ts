@@ -98,6 +98,8 @@ const DEFAULT_DEPS: ExtDeps = {
 	},
 };
 
+export { DEFAULT_DEPS as DEFAULT_EXT_DEPS };
+
 type StagedFile = {
 	bytes: Buffer;
 	fileName: string;

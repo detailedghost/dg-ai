@@ -64,6 +64,12 @@ const CLOCKOUT_SKILLS = ["clockout"] as const;
 
 const ADR_SKILLS = ["adr"] as const;
 
+const SNIPE_SKILLS = ["snipe"] as const;
+
+describe("skill indexes list every snipe skill", () => {
+	indexTests("snipe", SNIPE_SKILLS);
+});
+
 describe("skill indexes list every ADR skill", () => {
 	indexTests("ADR", ADR_SKILLS);
 });

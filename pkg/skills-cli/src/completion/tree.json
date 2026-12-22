@@ -2123,6 +2123,85 @@
 			"description": "Inventory the secrets, config and tooling a repo needs to run"
 		},
 		{
+			"name": "snipe",
+			"description": "Save and run a shop recipe that buys one item in your real browser",
+			"commands": [
+				{
+					"name": "recipe",
+					"description": "Save and show per-shop recipes",
+					"commands": [
+						{
+							"name": "save",
+							"description": "Check a recipe file and store it for its shop",
+							"path": true
+						},
+						{
+							"name": "show",
+							"description": "Print the saved recipes, or one recipe with its proof"
+						}
+					]
+				},
+				{
+					"name": "run",
+					"description": "Run a saved recipe in your real browser: --dry-run checks it and changes nothing",
+					"options": [
+						{
+							"flags": [
+								"--ext"
+							],
+							"description": "use the dg-ai-extension instead of the local default"
+						},
+						{
+							"flags": [
+								"--item"
+							],
+							"description": "item page URL on a site of the recipe",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--at"
+							],
+							"description": "start time with an offset, such as 2027-01-15T18:00:00-05:00",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--find"
+							],
+							"description": "treat --item as a list page and click the link with this name when it shows",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--max-total"
+							],
+							"description": "highest order total, such as 250 or 249.99",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--allow-repeat"
+							],
+							"description": "skip the order record check and buy this item one more time"
+						},
+						{
+							"flags": [
+								"--dry-run"
+							],
+							"description": "open the item page and check each step target; change nothing"
+						},
+						{
+							"flags": [
+								"--stop-at-review"
+							],
+							"description": "run the whole flow and stop before the buy click"
+						}
+					]
+				}
+			]
+		},
+		{
 			"name": "format",
 			"description": "Format Markdown for the clipboard as Markdown, Teams rich text or Slack text",
 			"options": [

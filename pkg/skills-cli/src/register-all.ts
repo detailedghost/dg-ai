@@ -35,6 +35,7 @@ import { registerPwCode } from "./commands/pw-code";
 import { registerRerun } from "./commands/rerun";
 import { registerSkill } from "./commands/skill";
 import { registerSniff } from "./commands/sniff";
+import { registerSnipe } from "./commands/snipe";
 import { registerSsms } from "./commands/ssms";
 import { registerSpec } from "./commands/spec";
 import { registerStandup } from "./commands/standup";
@@ -86,6 +87,7 @@ export function registerAll(program: Command): void {
 	registerBg(program);
 	registerStat(program);
 	registerSniff(program);
+	registerSnipe(program);
 	registerFormat(program);
 	registerStandup(program);
 	registerClockout(program);
