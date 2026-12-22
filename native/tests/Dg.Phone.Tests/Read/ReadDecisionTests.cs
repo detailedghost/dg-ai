@@ -1,0 +1,327 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Dg.Core.Abstractions;
+using Dg.Phone.Keys;
+using Dg.Phone.Listener;
+using Dg.Phone.Local;
+using Dg.Phone.Nostr;
+using Dg.Phone.Read;
+using Dg.Phone.Store;
+using Dg.Phone.Tests.Relay;
+using Dg.Phone.Tests.Store;
+
+namespace Dg.Phone.Tests.Read;
+
+public sealed class ReadDecisionTests : IDisposable
+{
+    private const string Room = "0123456789abcdef";
+    private const string Bob = "npub1bob";
+
+    private readonly ReadRig _rig = new();
+    private Process? _other;
+
+    public void Dispose()
+    {
+        if (_other is not null)
+        {
+            _other.Kill();
+            _other.WaitForExit();
+            _other.Dispose();
+        }
+        _rig.Dispose();
+    }
+
+    private void SeedRoom()
+    {
+        PhoneStore.AddContact(_rig.Db, new ContactRecord(Bob, "bob", [], "default", PhoneDbHarness.Start, "accept", null, null, null));
+        _rig.Db.InsertThread(new ThreadRow(Room, "#crew", "crew", "default", PhoneDbHarness.Start, "listen"));
+    }
+
+    private void AddRoomOut(string id, long ts, string peerExt) =>
+        _rig.Db.AddMessage(new MessageWrite(id, "out", ts, "npub1me", Room, $"text of {id}", 0, ThreadId: Room, PeerExt: peerExt));
+
+    private static string[] Ids(ReadResult result) =>
+        [.. result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static line => JsonDocument.Parse(line).RootElement.GetProperty("id").GetString()!)];
+
+    private List<(string Id, string Ext)> ExtReads()
+    {
+        List<(string, string)> rows = [];
+        using var command = _rig.Db.Connection.CreateCommand();
+        command.CommandText = "SELECT message_id, ext FROM ext_reads ORDER BY rowid";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            rows.Add((reader.GetString(0), reader.GetString(1)));
+        return rows;
+    }
+
+    [Fact]
+    public async Task Unread_RoomOutRowOfAnotherExtension_PrintsOnceForTheOtherAgentAndMarksItRead()
+    {
+        SeedRoom();
+        AddRoomOut("room-out", PhoneDbHarness.Start - 10, "agent-a1");
+        var seams = _rig.Seams();
+
+        var first = await _rig.RunAsync(seams, ["unread", "--as", "agent-a2"]);
+        var again = await _rig.RunAsync(seams, ["unread", "--as", "agent-a2"]);
+        var sender = await _rig.RunAsync(seams, ["unread", "--as", "agent-a1"]);
+        var shared = await _rig.RunAsync(seams, ["unread"]);
+
+        Assert.Equal(["room-out"], Ids(first));
+        Assert.Empty(Ids(again));
+        Assert.Empty(Ids(sender));
+        Assert.Empty(Ids(shared));
+        Assert.Equal([("room-out", "agent-a2")], ExtReads());
+    }
+
+    [Fact]
+    public async Task Unread_RoomOutRowOfThisAgentOrNoAgentOrAOneToOneRow_NeverPrints()
+    {
+        SeedRoom();
+        AddRoomOut("own", PhoneDbHarness.Start - 10, "agent-a2");
+        _rig.Db.AddMessage(new MessageWrite("one", "out", PhoneDbHarness.Start - 9, "npub1me", Bob, "to bob", 0, Ext: "agent-a1", PeerExt: "agent-a3"));
+        _rig.Db.AddMessage(new MessageWrite("nobody", "out", PhoneDbHarness.Start - 8, "npub1me", Room, "no ext", 0, ThreadId: Room));
+
+        var result = await _rig.RunAsync(_rig.Seams(), ["unread", "--as", "agent-a2"]);
+
+        Assert.Empty(Ids(result));
+        Assert.Empty(ExtReads());
+    }
+
+    [Fact]
+    public void Fixture_BunUnreadAfterTheNativeRead_PrintsWhatItPrintedBefore()
+    {
+        using var document = PhoneFixtures.Load("read/cases.json");
+        var rows = document.RootElement.GetProperty("rows").EnumerateArray().ToList();
+        var before = rows.Single(r => r.Text("name") == "room-out-rows-of-another-extension").GetProperty("runs")[0].Text("stdout");
+        var after = rows.Single(r => r.Text("name") == "room-out-rows-after-a-native-read").GetProperty("runs")[0].Text("stdout");
+
+        Assert.Equal(before, after);
+    }
+
+    [Fact]
+    public async Task Messages_AnyView_ChangesNoRow()
+    {
+        SeedRoom();
+        AddRoomOut("room-out", PhoneDbHarness.Start - 10, "agent-a1");
+        _rig.Db.AddMessage(new MessageWrite("phi", "in", PhoneDbHarness.Start - 9, Bob, Bob, "[PHI: not stored]", 0, Phi: true));
+        var before = ReadFixtureReplayTests.Tables(_rig);
+
+        var all = await _rig.RunAsync(_rig.Seams(), ["messages"]);
+        var view = await _rig.RunAsync(_rig.Seams(), ["messages", "--as", "agent-a2", "#crew"]);
+
+        Assert.Contains("[PHI: not stored]", all.Stdout, StringComparison.Ordinal);
+        Assert.Equal(["room-out"], Ids(view));
+        Assert.Equal(before, ReadFixtureReplayTests.Tables(_rig));
+    }
+
+    [Fact]
+    public async Task Messages_EqualTimestamps_PrintInInsertOrder()
+    {
+        SeedRoom();
+        foreach (var id in new[] { "z", "m", "a" })
+            _rig.Db.AddMessage(new MessageWrite(id, "in", PhoneDbHarness.Start - 10, Bob, Bob, id, 0));
+
+        var result = await _rig.RunAsync(_rig.Seams(), ["messages"]);
+
+        Assert.Equal(["z", "m", "a"], Ids(result));
+    }
+
+    [Theory]
+    [InlineData("messages", "-n", "1e300")]
+    public async Task Run_CountBeyondASafeInteger_IsNotNativeAndWritesNothing(params string[] argv)
+    {
+        var result = await _rig.RunAsync(_rig.Seams(), argv);
+
+        Assert.Equal(ExitCodes.NotNative, result.Exit);
+        Assert.Equal("", result.Stdout + result.Stderr);
+    }
+
+    [Theory]
+    [InlineData("unread")]
+    [InlineData("watch")]
+    public async Task Run_FileKeyWithAnUnreadableNsec_IsNotNativeAndMarksNothing(string verb)
+    {
+        SeedRoom();
+        _rig.Db.AddMessage(new MessageWrite("m1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        PhoneDbHarness.Seed(_rig.Db, "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ('bad', 'nsec1bogus', 0, 0)");
+        var before = ReadFixtureReplayTests.Tables(_rig);
+
+        var result = await _rig.RunAsync(_rig.Seams(), [verb]);
+
+        Assert.Equal(ExitCodes.NotNative, result.Exit);
+        Assert.Equal("", result.Stdout + result.Stderr);
+        Assert.Equal(before, ReadFixtureReplayTests.Tables(_rig));
+    }
+
+    [Fact]
+    public async Task Watch_ListenerStoresARow_PrintsItWithNoPollTick()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        SeedRoom();
+        var waiting = new TaskCompletionSource();
+        var seams = new ReadSeams
+        {
+            Time = _rig.Time,
+            Listen = true,
+            Sleep = (_, ct) =>
+            {
+                waiting.TrySetResult();
+                return Task.Delay(Timeout.Infinite, ct);
+            },
+        };
+        await using var server = LocalServer.Start(
+            new LocalServerOptions
+            {
+                PhoneRoot = _rig.Paths.PhoneRoot,
+                Db = _rig.Db,
+                Pool = new FakePool(),
+                OwnRelays = () => [],
+                Time = TimeProvider.System,
+                Log = static _ => { },
+            }
+        )!;
+        var watch = _rig.RunAsync(seams, ["watch", "--until-message", "--for", "60"]);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _rig.Db.AddMessage(new MessageWrite("stored", "in", PhoneDbHarness.Start, Bob, Bob, "hi", 0));
+        var result = await watch.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["stored"], Ids(result));
+        Assert.Equal(0, result.Exit);
+        Assert.Equal(PhoneDbHarness.Start, _rig.Time.Seconds);
+    }
+
+    [Fact]
+    public async Task Watch_AnotherProcessInsertsWhileAListenerRuns_PrintsAtTheNextTick()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        SeedRoom();
+        using var other = _rig.OtherConnection();
+        await using var server = LocalServer.Start(
+            new LocalServerOptions
+            {
+                PhoneRoot = _rig.Paths.PhoneRoot,
+                Db = _rig.Db,
+                Pool = new FakePool(),
+                OwnRelays = () => [],
+                Time = TimeProvider.System,
+                Log = static _ => { },
+            }
+        )!;
+        var inserted = false;
+        var seams = _rig.Seams(
+            elapsed =>
+            {
+                if (inserted)
+                    return;
+                inserted = true;
+                other.AddMessage(new MessageWrite("elsewhere", "in", PhoneDbHarness.Start, Bob, Bob, "hi", 0));
+            },
+            listen: true
+        );
+
+        var result = await _rig.RunAsync(seams, ["watch", "--until-message", "--for", "60"]);
+
+        Assert.Equal(["elsewhere"], Ids(result));
+        Assert.Equal(WatchLoop.TickMs, _rig.ClockMs);
+    }
+
+    [Fact]
+    public async Task Watch_NoListener_RunsThePlainLoop()
+    {
+        var result = await _rig.RunAsync(new ReadSeams { Time = _rig.Time, Sleep = (_, _) => Task.CompletedTask, Listen = true }, ["watch", "--for", "0.0001"]);
+
+        Assert.Equal(0, result.Exit);
+        Assert.Equal("", result.Stdout);
+    }
+
+    private sealed class FixedKeys(params KeyEntry[] keys) : IKeySource
+    {
+        public ValueTask<LoadedKey?> LoadAsync(string id, CancellationToken cancellationToken) => ValueTask.FromResult<LoadedKey?>(null);
+
+        public ValueTask<LoadedKeys> LoadAllAsync(CancellationToken cancellationToken) => ValueTask.FromResult(new LoadedKeys(keys, []));
+
+        public ValueTask<LoadedKey?> LoadNumberKeyAsync(CancellationToken cancellationToken) => ValueTask.FromResult<LoadedKey?>(null);
+    }
+
+    private void LiveListener(string? version, string? keys)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the listener is a POSIX shell");
+        _other = Process.Start(new ProcessStartInfo("sh", ["-c", "sleep 30; true", "phone", "listen"]))!;
+        File.WriteAllText(
+            PidFile.PathIn(_rig.Paths),
+            $$"""{"pid":{{_other.Id}}{{(version is null ? "" : $",\"version\":\"{version}\"")}}{{(keys is null ? "" : $",\"keys\":\"{keys}\"")}}}"""
+        );
+    }
+
+    private ReadSeams WithKeys(ReadSeams seams) =>
+        new()
+        {
+            Time = seams.Time,
+            Sleep = seams.Sleep,
+            Random = seams.Random,
+            Listen = false,
+            Keys = static (_, _) => new FixedKeys(new KeyEntry("default", "aa11", new byte[32])),
+        };
+
+    [Theory]
+    [InlineData("unread")]
+    [InlineData("watch")]
+    public async Task Run_LiveListenerOfAnotherVersion_IsNotNativeAndMarksNothing(string verb)
+    {
+        SeedRoom();
+        _rig.Db.AddMessage(new MessageWrite("m1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        LiveListener("0.0.1", PidFile.Fingerprint([new KeyPub("default", "aa11")]));
+        var before = ReadFixtureReplayTests.Tables(_rig);
+
+        var result = await _rig.RunAsync(WithKeys(_rig.Seams()), [verb]);
+
+        Assert.Equal(ExitCodes.NotNative, result.Exit);
+        Assert.Equal("", result.Stdout + result.Stderr);
+        Assert.Equal(before, ReadFixtureReplayTests.Tables(_rig));
+    }
+
+    [Fact]
+    public async Task Unread_LiveListenerWithOtherKeys_IsNotNative()
+    {
+        LiveListener(ReadRig.Version, PidFile.Fingerprint([new KeyPub("default", "bb22")]));
+
+        var result = await _rig.RunAsync(WithKeys(_rig.Seams()), ["unread"]);
+
+        Assert.Equal(ExitCodes.NotNative, result.Exit);
+    }
+
+    [Fact]
+    public async Task Unread_LiveListenerOfTheSameVersionAndKeys_RunsNative()
+    {
+        SeedRoom();
+        _rig.Db.AddMessage(new MessageWrite("m1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        LiveListener(ReadRig.Version, PidFile.Fingerprint([new KeyPub("default", "aa11")]));
+
+        var result = await _rig.RunAsync(WithKeys(_rig.Seams()), ["unread"]);
+
+        Assert.Equal(["m1"], Ids(result));
+    }
+
+    [Fact]
+    public async Task Unread_LiveListenerWhoseKeysCannotBeRead_IsNotNative()
+    {
+        LiveListener(ReadRig.Version, null);
+
+        var result = await _rig.RunAsync(_rig.Seams(), ["unread"]);
+
+        Assert.Equal(ExitCodes.NotNative, result.Exit);
+    }
+
+    [Fact]
+    public async Task Messages_LiveListenerOfAnotherVersion_StillReads()
+    {
+        SeedRoom();
+        _rig.Db.AddMessage(new MessageWrite("m1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        LiveListener("0.0.1", null);
+
+        var result = await _rig.RunAsync(_rig.Seams(), ["messages"]);
+
+        Assert.Equal(["m1"], Ids(result));
+    }
+}

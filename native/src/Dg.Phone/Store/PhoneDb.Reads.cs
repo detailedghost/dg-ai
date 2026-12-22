@@ -1,0 +1,132 @@
+using System.Runtime.CompilerServices;
+
+namespace Dg.Phone.Store;
+
+public sealed partial class PhoneDb
+{
+    private const string ReadOrder = "ORDER BY ts, rowid";
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public List<MessageRow> UnreadFor(string? ext)
+    {
+        using var command = ext is null
+            ? Command(
+                $"SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND ext IS NULL AND read_at IS NULL {ReadOrder}"
+            )
+            : Command(
+                $"""
+                SELECT {MessageColumns} FROM messages
+                WHERE ((direction = 'in' AND (ext IS NULL OR ext = $ext))
+                    OR (direction = 'out' AND thread_id IS NOT NULL AND peer_ext IS NOT NULL AND peer_ext != $ext))
+                AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = $ext) {ReadOrder}
+                """,
+                ("$ext", ext)
+            );
+        return ReadRows(command);
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public List<MessageRow> TakeUnreadFor(string? ext, IReadOnlySet<string>? skip = null) =>
+        Transaction(() =>
+        {
+            List<MessageRow> rows = [];
+            foreach (var row in UnreadFor(ext))
+            {
+                if (skip is null || !skip.Contains(row.Id))
+                    rows.Add(row);
+            }
+            if (ext is null)
+            {
+                foreach (var row in rows)
+                    Run(
+                        "UPDATE messages SET read_at = $now WHERE id = $id",
+                        ("$now", Now),
+                        ("$id", row.Id)
+                    );
+                return rows;
+            }
+            foreach (var row in rows)
+                Run(
+                    "INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $now)",
+                    ("$id", row.Id),
+                    ("$ext", ext),
+                    ("$now", Now)
+                );
+            return rows;
+        });
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public List<MessageRow> RecentMessages(long limit, string? contactNpub, string? threadId, string? ext)
+    {
+        List<string> where = [];
+        List<(string Name, object? Value)> args = [("$limit", limit)];
+        if (threadId is not null)
+        {
+            where.Add("thread_id = $thread");
+            args.Add(("$thread", threadId));
+        }
+        else if (contactNpub is not null)
+        {
+            where.Add("contact = $contact");
+            where.Add("thread_id IS NULL");
+            args.Add(("$contact", contactNpub));
+        }
+        if (ext is null)
+            where.Add("ext IS NULL");
+        else
+        {
+            where.Add("(ext IS NULL OR ext = $ext)");
+            args.Add(("$ext", ext));
+        }
+        var clause = where.Count > 0 ? $"WHERE {string.Join(" AND ", where)}" : "";
+        using var command = Command(
+            $"SELECT {MessageColumns} FROM messages {clause} ORDER BY ts DESC, rowid DESC LIMIT $limit",
+            [.. args]
+        );
+        var rows = ReadRows(command);
+        rows.Reverse();
+        if (ext is null)
+            return rows;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].Direction == "out")
+                continue;
+            using var read = Command(
+                "SELECT read_at FROM ext_reads WHERE message_id = $id AND ext = $ext",
+                ("$id", rows[i].Id),
+                ("$ext", ext)
+            );
+            var value = read.ExecuteScalar();
+            rows[i] = rows[i] with { ReadAt = value is long at ? at : null };
+        }
+        return rows;
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public List<(string Ext, long Count)> WaitingByExtension()
+    {
+        using var command = Command(
+            """
+            SELECT ext, COUNT(*) FROM messages WHERE direction = 'in' AND ext IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = messages.ext) GROUP BY ext ORDER BY ext
+            """
+        );
+        using var reader = command.ExecuteReader();
+        List<(string, long)> rows = [];
+        while (reader.Read())
+            rows.Add((reader.GetString(0), reader.GetInt64(1)));
+        return rows;
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public long DataVersion() => Count("PRAGMA data_version");
+
+    private static List<MessageRow> ReadRows(Microsoft.Data.Sqlite.SqliteCommand command)
+    {
+        using var reader = command.ExecuteReader();
+        List<MessageRow> rows = [];
+        while (reader.Read())
+            rows.Add(ReadMessage(reader));
+        return rows;
+    }
+}

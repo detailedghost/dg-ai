@@ -11,6 +11,7 @@ import { dbFixtureFiles } from "./phone-db-fixtures";
 import { filesFixtureFiles } from "./phone-files-fixtures";
 import { hookFixtureFiles } from "./phone-hook-fixtures";
 import { namesFixtureFiles } from "./phone-names-fixtures";
+import { readFixtureFiles } from "./phone-read-fixtures";
 import { receiveFixtureFiles } from "./phone-receive-fixtures";
 import { relayFixtureFiles } from "./phone-relay-fixtures";
 import { sendFixtureFiles } from "./phone-send-fixtures";
@@ -825,6 +826,7 @@ export async function fixtureFiles(): Promise<Record<string, string>> {
 		...(await receiveFixtureFiles()),
 		...(await hookFixtureFiles()),
 		...(await filesFixtureFiles()),
+		...(await readFixtureFiles()),
 		...(await sessionFixtureFiles()),
 		...(await namesFixtureFiles()),
 		...(await sendFixtureFiles()),

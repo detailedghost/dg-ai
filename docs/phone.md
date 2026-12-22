@@ -197,6 +197,21 @@ and uses `read_at`. `status` counts unread rows in every view: the shared
 unread rows plus the rows that wait for each agent. `messages +mary/kit`
 filters by the contact only, so a printed handle works there too.
 
+Rooms and agents on one machine. An agent that sends to a room stores an
+`out` row with its own extension in `peer_ext`. With `--as <ext>`, `unread`
+and `watch` also show a room `out` row whose `peer_ext` is another
+extension, until an `ext_reads` row exists for `<ext>`, and both write that
+row. The shared view and the agent that sent the row never see it.
+
+`unread`, `messages` and `watch` sort by `ts`, then by the order the rows
+were stored. Two rows with one `ts` print in arrival order. `ts` is the
+sender's clock, so arrival order is not a shared order between machines:
+agents that exchange a claim, such as "I take this task", must break a tie
+from the message content (a name or a number inside the text), never from
+the order in which each side reads the rows. A native `watch` with a
+running listener prints a stored row at once. It also checks the database
+every 250 ms, because other processes write rows too.
+
 A group is machine-wide. `text` and `ping` refuse `#group/ext`. A group
 row keeps `ext` null even when the rumor names an extension. It keeps the
 sender's `dg-from-ext` in `peer_ext`.

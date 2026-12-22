@@ -44,6 +44,13 @@ other agents. Each row adds `ext` (the agent here) and `from_ext` (the
 sender's agent). The `handle` field then reads `+mary/kit`, which is the
 target to reply to. `from` is still the npub.
 
+Agents on one machine see each other's room messages. With `--as <ext>`,
+`unread` and `watch` also print a room message that another agent on this
+machine sent, one time. Rows sort by `ts`, then by arrival order. Arrival
+order is local to each machine, so a claim exchange ("I take this task")
+must break a tie from the message content, never from the order of the
+rows.
+
 A group goes to the whole machine: `text` and `ping` refuse `#group/ext`.
 `contacts` lists the extensions each contact used, with `last_seen`.
 `vault list --as <ext>` lists that agent's items and the shared ones. The
