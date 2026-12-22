@@ -1,0 +1,76 @@
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Dg.Core.Transport.WebSockets;
+
+public static class WebSocketHandshake
+{
+    private const string Guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+    private const int MaxResponseHeadBytes = 8192;
+
+    public static bool IsValidRequest(string? key, string? upgrade, string? version) =>
+        key is { Length: > 0 }
+        && string.Equals(upgrade, "websocket", StringComparison.OrdinalIgnoreCase)
+        && version == "13";
+
+    public static string ComputeAccept(string key) => Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + Guid)));
+
+    public static async Task<WebSocket> AcceptAsync(Stream stream, string key, TimeSpan keepAliveInterval, TimeSpan keepAliveTimeout, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        var head = $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {ComputeAccept(key)}\r\n\r\n";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct).ConfigureAwait(false);
+        return WebSocket.CreateFromStream(
+            stream,
+            new WebSocketCreationOptions
+            {
+                IsServer = true,
+                KeepAliveInterval = keepAliveInterval,
+                KeepAliveTimeout = keepAliveTimeout,
+            }
+        );
+    }
+
+    public static async Task<WebSocket> ConnectAsync(Stream stream, string host, string path, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentException.ThrowIfNullOrEmpty(host);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
+        var request = $"GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(request), ct).ConfigureAwait(false);
+        await stream.FlushAsync(ct).ConfigureAwait(false);
+
+        var head = await ReadHeadAsync(stream, ct).ConfigureAwait(false);
+        var lines = head.Split("\r\n");
+        if (lines[0].Split(' ', 3) is not [_, "101", ..])
+            throw new WebSocketException("websocket upgrade refused");
+        string? accept = null;
+        foreach (var line in lines.AsSpan(1))
+        {
+            if (line.StartsWith("Sec-WebSocket-Accept:", StringComparison.OrdinalIgnoreCase))
+                accept = line["Sec-WebSocket-Accept:".Length..].Trim();
+        }
+        if (!string.Equals(accept, ComputeAccept(key), StringComparison.Ordinal))
+            throw new WebSocketException("websocket accept hash mismatch");
+        return WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = false });
+    }
+
+    private static async Task<string> ReadHeadAsync(Stream stream, CancellationToken ct)
+    {
+        var buffer = new byte[MaxResponseHeadBytes];
+        var one = new byte[1];
+        var filled = 0;
+        while (filled < buffer.Length)
+        {
+            if (await stream.ReadAsync(one, ct).ConfigureAwait(false) == 0)
+                throw new WebSocketException("websocket handshake ended early");
+            buffer[filled++] = one[0];
+            if (filled >= 4 && buffer.AsSpan(filled - 4, 4).SequenceEqual("\r\n\r\n"u8))
+                return Encoding.Latin1.GetString(buffer, 0, filled - 4);
+        }
+        throw new WebSocketException("websocket handshake head too large");
+    }
+}

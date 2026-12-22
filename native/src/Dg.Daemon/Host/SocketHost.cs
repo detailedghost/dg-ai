@@ -4,9 +4,9 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
-using System.Security.Cryptography;
 using System.Text;
 using Dg.Core.Credentials;
+using Dg.Core.Transport.WebSockets;
 using Dg.Daemon.Log;
 using Dg.Daemon.Wire;
 
@@ -21,7 +21,6 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
     private const int MaxDrainBytes = 64 * 1024;
     private const long MaxBodyDrainBytes = MaxBodyBytes + MaxDrainBytes;
     private const int InitialBodyBytes = 64 * 1024;
-    private const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static readonly byte[] HeadEnd = "\r\n\r\n"u8.ToArray();
     private static readonly TimeSpan ReadDeadline = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan DrainDeadline = TimeSpan.FromMilliseconds(250);
@@ -219,27 +218,14 @@ public sealed class SocketHost(DaemonLogger? logger = null) : IHttpHost
 
     private static async Task UpgradeAsync(Stream stream, IDaemonHandler handler, DaemonRequest request, CancellationToken ct)
     {
-        if (
-            request.Header("Sec-WebSocket-Key") is not { Length: > 0 } key
-            || !string.Equals(request.Header("Upgrade"), "websocket", StringComparison.OrdinalIgnoreCase)
-            || request.Header("Sec-WebSocket-Version") != "13"
-        )
+        if (!WebSocketHandshake.IsValidRequest(request.Header("Sec-WebSocket-Key"), request.Header("Upgrade"), request.Header("Sec-WebSocket-Version")))
         {
             await WriteAsync(stream, DaemonResponse.Text(400, "bad websocket handshake"), ct).ConfigureAwait(false);
             return;
         }
-        var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + WebSocketGuid)));
-        var head = $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct).ConfigureAwait(false);
-        using var socket = WebSocket.CreateFromStream(
-            stream,
-            new WebSocketCreationOptions
-            {
-                IsServer = true,
-                KeepAliveInterval = WebSocketPingInterval,
-                KeepAliveTimeout = WebSocketIdleTimeout - WebSocketPingInterval,
-            }
-        );
+        using var socket = await WebSocketHandshake
+            .AcceptAsync(stream, request.Header("Sec-WebSocket-Key")!, WebSocketPingInterval, WebSocketIdleTimeout - WebSocketPingInterval, ct)
+            .ConfigureAwait(false);
         await handler.OnSocketAsync(request, new WebSocketAdapter(socket), ct).ConfigureAwait(false);
     }
 
