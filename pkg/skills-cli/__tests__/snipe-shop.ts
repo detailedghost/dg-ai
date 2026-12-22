@@ -32,6 +32,7 @@ export type ShopState = {
 	variants: Array<{ id: number; available: boolean }>;
 	productStatus: number;
 	headStatus: number;
+	drawer: boolean;
 	listLimitAt: number;
 	variantRedirect: string | undefined;
 	productNote: string;
@@ -79,6 +80,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		variants: [{ id: 1004522, available: true }],
 		productStatus: 200,
 		headStatus: 200,
+		drawer: false,
 		listLimitAt: 0,
 		variantRedirect: undefined,
 		productNote: "",
@@ -106,6 +108,10 @@ function listPage(request: ShopRequest, state: ShopState): ShopResponse {
 	return page("New arrivals", `<h1>New arrivals</h1>${account}${state.listDecoy && link ? '<a href="/wait">Item A Accessories</a>' : ""}${link}`);
 }
 
+const DRAWER = `<template id="drawer">${form("/to-checkout", "", '<button id="checkout" type="submit">Checkout</button>')}</template>`;
+const DRAWER_ADD = "fetch('/add',{method:'POST',redirect:'manual'}).then(()=>document.body.append(document.getElementById('drawer').content.cloneNode(true)))";
+const DRAWER_ITEM = `<input id="quantity" name="quantity" type="number" value="1"><button id="add-to-cart" type="button" data-drawer onclick="${DRAWER_ADD}">Add to cart</button>${DRAWER}`;
+
 function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
 	if (state.offSite || (state.offSiteAt > 0 && request.now >= state.offSiteAt)) return redirect(`${OTHER_ORIGIN}/item`);
 	if (state.captchaOn === "item") return redirect("/captcha");
@@ -118,6 +124,8 @@ function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
 	const locked = live && request.now < state.disabledUntil;
 	const controls = locked
 		? '<button id="add-to-cart" type="button" disabled>Add to cart</button>'
+		: buyable && state.drawer
+		? DRAWER_ITEM
 		: buyable
 		? form(
 				"/add",

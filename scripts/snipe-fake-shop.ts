@@ -36,8 +36,17 @@ export async function handle(request: Request, state: ShopState): Promise<Respon
 	return new Response(response.html ?? "", { status: response.status, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
-export function serveShop(port: number, state: ShopState): ReturnType<typeof Bun.serve> {
-	return Bun.serve({ hostname: HOST, port, fetch: (request) => handle(request, state) });
+/** Serves the shop; `delay` holds back each page load, but not the state, a script file or a form post. */
+export function serveShop(port: number, state: ShopState, delay = 0): ReturnType<typeof Bun.serve> {
+	return Bun.serve({
+		hostname: HOST,
+		port,
+		async fetch(request) {
+			const { pathname } = new URL(request.url);
+			if (delay > 0 && request.method === "GET" && pathname !== "/__state" && !pathname.endsWith(".js")) await Bun.sleep(delay);
+			return handle(request, state);
+		},
+	});
 }
 
 if (import.meta.main) {
@@ -48,6 +57,8 @@ if (import.meta.main) {
 			"release-in": { type: "string" },
 			list: { type: "boolean" },
 			direct: { type: "boolean" },
+			delay: { type: "string" },
+			drawer: { type: "boolean" },
 			"no-payment": { type: "boolean" },
 			qty: { type: "string" },
 			"no-confirmation": { type: "boolean" },
@@ -61,11 +72,13 @@ if (import.meta.main) {
 	} else {
 		const seconds = values["release-in"] === undefined ? 0 : Number(values["release-in"]);
 		if (!Number.isFinite(seconds) || seconds < 0) throw new Error("--release-in needs a number of seconds, 0 or more.");
+		const delay = values.delay === undefined ? 0 : Number(values.delay);
+		if (!Number.isInteger(delay) || delay < 0 || delay > 60_000) throw new Error("--delay needs a whole number of milliseconds from 0 to 60000.");
 		const qty = values.qty === undefined ? 1 : Number(values.qty);
 		if (!Number.isInteger(qty) || qty < 1) throw new Error("--qty needs a whole number, 1 or more.");
 		const release = Date.now() + seconds * 1000;
 		const timing = values.list ? { releaseAt: release } : { releaseAt: 0, disabledUntil: release };
-		const server = serveShop(port, newShopState({ ...timing, payment: values["no-payment"] !== true, qty, noConfirmation: values["no-confirmation"] === true, productLinks: values.direct === true }));
+		const server = serveShop(port, newShopState({ ...timing, payment: values["no-payment"] !== true, qty, noConfirmation: values["no-confirmation"] === true, productLinks: values.direct === true, drawer: values.drawer === true }), delay);
 		process.stderr.write(`fake shop on http://${HOST}:${server.port}\n`);
 	}
 }

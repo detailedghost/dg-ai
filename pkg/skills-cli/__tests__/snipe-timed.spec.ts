@@ -153,7 +153,7 @@ describe("timing of the first watch request", () => {
 		await run();
 
 		expect(fake.requests().filter((entry) => entry.at > TEN_MINUTES - 119_000 && entry.at < TEN_MINUTES - 5_000)).toEqual([]);
-		expect(fake.requests().filter((entry) => entry.at >= TEN_MINUTES - 5_000 && entry.at < TEN_MINUTES).map((entry) => entry.verb)).toEqual(["current", "count"]);
+		expect(fake.requests().filter((entry) => entry.at >= TEN_MINUTES - 5_000 && entry.at < TEN_MINUTES).map((entry) => entry.verb)).toEqual(["current", "count", "snapshot"]);
 	});
 
 	test("the result has at, firedAt and endedAt, and firedAt is at or after at", async () => {
@@ -259,13 +259,13 @@ describe("reloads", () => {
 });
 
 describe("release", () => {
-	test("an item released 1.2 s after the time is added to the cart 1.2 s to 1.9 s after the time", async () => {
+	test("an item released 1.2 s after the time is added to the cart 1.2 s to 2 s after the time", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) + 1200, selfUpdating: true });
 		const { result } = await run();
 
 		const click = requestsOf("click").find((entry) => (entry.request as { target?: string }).target === "#add-to-cart");
 		expect(click?.at).toBeGreaterThanOrEqual(TEN_MINUTES + 1200);
-		expect(click?.at).toBeLessThanOrEqual(TEN_MINUTES + 1900);
+		expect(click?.at).toBeLessThanOrEqual(TEN_MINUTES + 2000);
 		expect(result.status).toBe("at-review");
 	});
 

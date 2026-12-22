@@ -171,6 +171,10 @@ The human clicked Stop. A new run needs a new dg session.
 
 No dg session or no paired extension. Run `dg agent start`, then `dg doctor snipe`.
 
+### The page load of a reload
+
+A reload answers when it starts. The run marks the page before it with `snapshot` refs and sends no click until these refs are gone, 15 s at most. The line `snipe: the page cannot be marked` or `snipe: the new page did not show within 15 s` says that the run went on without that check. To see it on the fake shop, start `scripts/snipe-fake-shop.ts` with `--drawer --delay <ms>`.
+
 ### `browser-timeout`
 
 The browser did not answer in time. Check the extension, then run again.

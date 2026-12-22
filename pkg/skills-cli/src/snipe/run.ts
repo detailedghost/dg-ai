@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
-import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
+import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, isRefGone, markerRefs, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
 import { checkoutLink, fetchStatus, fitsVariant, isCheckoutPage, parseProduct, productHandle } from "./direct";
 import { isPaymentOrigin, selectedAddress } from "./payment";
@@ -19,6 +19,7 @@ export const MAX_RELOADS = 25;
 export const WATCH_WINDOW_MS = 120_000;
 
 const POLL_MS = 100;
+const MARK_LEAD_MS = 1_500;
 const EARLY_RELOADS_MS = [1_500, 3_000, 5_000];
 const EARLY_GAP_MS = 1_000;
 const EARLY_JITTER_MS = 150;
@@ -334,9 +335,44 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await deps.sleep(POLL_MS);
 		}
 	};
+	/** Marks the document of the tab with two snapshot refs, which only that document holds. Undefined when it cannot be marked. */
+	const mark = async (): Promise<string[] | undefined> => {
+		const reply = await deps.driver.send("snapshot", []);
+		if (SESSION_ENDED.has(reply.class)) throw stopFor(reply);
+		const refs = reply.class === "ok" ? markerRefs(reply.text) : [];
+		if (refs.length > 0) return refs;
+		deps.log("snipe: the page cannot be marked, so the run cannot tell when its next load is done");
+		return undefined;
+	};
+	/** Waits until the marked document is gone, so that no later request reaches the old page. */
+	const newDocument = async (marker: string[] | undefined): Promise<void> => {
+		if (!marker) return;
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			let gone = 0;
+			for (const ref of marker) {
+				const reply = await deps.driver.send("count", [ref]);
+				if (ENDS_RUN.has(reply.class)) throw stopFor(reply);
+				if (!isRefGone(reply, ref)) break;
+				gone += 1;
+			}
+			if (gone === marker.length) return;
+			if (deps.now().getTime() >= deadline) return deps.log("snipe: the new page did not show within 15 s");
+			await deps.sleep(POLL_MS);
+		}
+	};
+	/** Marks the page before an open of the address that the tab shows already, because the address then does not change. */
+	const markSame = async (url: string): Promise<string[] | undefined> => {
+		if (options.mode === "dry-run" || new URL(url).hash !== "") return undefined;
+		const shown = await tabAddress();
+		if (shown === undefined || (addressOf(shown) !== addressOf(url) && !(url === options.item && shown === itemLanded))) return undefined;
+		return mark();
+	};
 	const visit = async (url: string): Promise<string | undefined> => {
 		const before = lastUrl;
+		const marker = await markSame(url);
 		await send("open", [url]);
+		await newDocument(marker);
 		return settle(url, before);
 	};
 	const useItemKey = (url: string): void => {
@@ -472,12 +508,16 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const last = step === lastClick && phase !== "signIn";
 		for (;;) {
 			const from = last ? await tabAddress() : undefined;
+			const marker = step.verb === "open" ? await markSame(step.url) : undefined;
 			before = hasTarget(step) ? await readyToAct(phase, step) : lastUrl;
 			if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 			if (last && slot) slot.result = "done";
 			const reply = last ? await sendCheckout(verb, args, from) : await deps.driver.send(verb, args, undefined, extra);
 			if (last && slot && reply.class !== "ok") slot.result = "not-reached";
-			if (reply.class === "ok") break;
+			if (reply.class === "ok") {
+				await newDocument(marker);
+				break;
+			}
 			if (until !== undefined && WAITS.has(reply.class)) return false;
 			if (slot) slot.result = "failed";
 			if (!WAITS.has(reply.class)) throw stopFor(reply);
@@ -859,7 +899,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		return Math.max(started + EARLY_GAP_MS, at + early + (2 * random() - 1) * EARLY_JITTER_MS);
 	};
 
-	const watch = async (at: Date): Promise<number> => {
+	const watch = async (at: Date, firstMarker: string[] | undefined): Promise<number> => {
 		const watchedIndex = options.find === undefined ? first.steps.findIndex(hasTarget) : -1;
 		const watched = watchedIndex >= 0 ? (first.steps[watchedIndex] as Exclude<Step, { verb: "open" }>) : undefined;
 		if (options.find === undefined && !watched) {
@@ -869,6 +909,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const name = options.find ?? (watched as Step).name;
 		const target = options.find === undefined ? (watched as Exclude<Step, { verb: "open" }>).target : linkTarget(options.find);
 		const end = at.getTime() + WATCH_WINDOW_MS;
+		let marker = firstMarker;
+		let marked = true;
 		let reloads = 0;
 		let nextReload = at.getTime();
 		let nextGuard = at.getTime() + WATCH_GUARD_MS;
@@ -879,7 +921,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (started >= end) throw new Stop("not-released");
 			firedAt ??= new Date(started);
 			if (recipe.drop.reload && reloads < MAX_RELOADS && started >= nextReload) {
+				if (!marked) marker = await mark();
 				await send("reload", []);
+				await newDocument(marker);
+				marked = false;
 				reloads += 1;
 				if (reloads < MAX_RELOADS) nextReload = reloadAfter(at.getTime(), started, reloads);
 				await guard();
@@ -899,6 +944,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			} else if (deps.now().getTime() >= nextGuard) {
 				await guard();
 				nextGuard = deps.now().getTime() + WATCH_GUARD_MS;
+			}
+			if (!ready && !marked && recipe.drop.reload && reloads < MAX_RELOADS) {
+				marker = await mark();
+				marked = true;
 			}
 			const rest = started + WATCH_POLL_MS - deps.now().getTime();
 			if (rest > 0) await deps.sleep(rest);
@@ -923,11 +972,12 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await sleepUntil(new Date(at.getTime() - LAST_GUARD_MS), clockDeps);
 			await guard();
 		}
+		const marker = recipe.drop.reload && at.getTime() - deps.now().getTime() > MARK_LEAD_MS ? await mark() : undefined;
 		await sleepUntil(at, clockDeps);
 		if (deps.now().getTime() - at.getTime() > WATCH_WINDOW_MS) throw new Stop("not-released");
 		const end = at.getTime() + WATCH_WINDOW_MS;
 		if (options.find === undefined && (await goDirect(end))) return review();
-		const skip = await watch(at);
+		const skip = await watch(at, marker);
 		if (options.find !== undefined && (await goDirect(end))) return review();
 		await pages(skip);
 		return review();

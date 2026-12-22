@@ -2,7 +2,7 @@ import { DEFAULT_EXT_DEPS, type ExtDeps, runExt } from "../pw/ext";
 
 export type { ExtDeps };
 
-export const DRIVER_VERBS = ["open", "reload", "current", "selection", "count", "click", "fill", "check", "unmask", "fetch", "tabs"] as const;
+export const DRIVER_VERBS = ["open", "reload", "current", "selection", "count", "click", "fill", "check", "unmask", "fetch", "tabs", "snapshot"] as const;
 export type DriverVerb = (typeof DRIVER_VERBS)[number];
 
 export const DEADLINE_MS: Record<DriverVerb, number> = {
@@ -17,6 +17,7 @@ export const DEADLINE_MS: Record<DriverVerb, number> = {
 	unmask: 75_000,
 	fetch: 5000,
 	tabs: 5000,
+	snapshot: 5000,
 };
 
 export type ReplyClass =
@@ -130,6 +131,17 @@ export function createDriver(deps: DriverDeps): Driver {
 		},
 	};
 }
+
+const REF = /^\s*- .*\[ref=(e\d+)\]/;
+
+/** The first and the last ref of the top page in a `snapshot` reply. */
+export function markerRefs(text: string): string[] {
+	const refs = text.split("\n").flatMap((line) => REF.exec(line)?.[1] ?? []);
+	return [...new Set([refs[0], refs.at(-1)])].filter((ref) => ref !== undefined);
+}
+
+/** True when a `count` of a ref says that its document has no such ref. */
+export const isRefGone = (reply: DriverReply, ref: string): boolean => reply.class !== "ok" && reply.text.startsWith(`Ref ${ref} not found.`);
 
 const COUNT_HEAD = /^.* matches (\d+) elements?$/;
 const COUNT_ENTRY = /^1\. <[a-z0-9-]+(?: [a-z]+="[^"]*")*>(?: (.*))?$/;

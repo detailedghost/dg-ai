@@ -141,6 +141,8 @@ export type FakeExt = {
 	leave(target: string): void;
 	leaveAfter(ms: number, from: string, target: string): void;
 	askedOn(): string[];
+	slowLoads(ms: number): void;
+	oldPageClicks(): string[];
 	stop(): void;
 	denySite(): void;
 	phi(): void;
@@ -239,11 +241,26 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let stale: { url: string; title: string; left: number } | undefined;
 	const grants = new Set<string>();
 	const asked: string[] = [];
+	const oldClicks: string[] = [];
+	const refs = new Map<string, Element>();
+	let loadMs = 0;
+	let loading: { at: number; target: string } | undefined;
 	let later: { ms: number; from: string; target: string; at?: number } | undefined;
+
+	/** Shows the page of a slow load once its time came; true when the document changed. */
+	function finishLoad(): boolean {
+		if (!loading || clock.elapsed() < loading.at) return false;
+		const { target } = loading;
+		loading = undefined;
+		navigate(target);
+		return true;
+	}
 
 	const parse = (html: string): Document => new window.DOMParser().parseFromString(html, "text/html") as unknown as Document;
 
 	function navigate(target: string, method: "GET" | "POST" = "GET", form?: Record<string, string>): void {
+		loading = undefined;
+		refs.clear();
 		let location = new URL(target, url === "about:blank" ? SHOP_ORIGIN : url).href;
 		let verb = method;
 		let fields = form;
@@ -282,6 +299,10 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	const LINK_LOCATOR = /^getByRole\('link', \{ name: '((?:\\.|[^'\\])*)'(, exact: true)? \}\)(\.first\(\))?$/;
 
 	function candidates(target: string): Element[] | string {
+		if (/^e\d+$/.test(target)) {
+			const found = refs.get(target);
+			return found?.isConnected ? [found] : `Ref ${target} not found. Run dg pw --ext snapshot again.`;
+		}
 		const link = LINK_LOCATOR.exec(target);
 		if (link) {
 			const wanted = (link[1] as string).replace(/\\(.)/g, "$1").toLowerCase();
@@ -331,6 +352,12 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		if (typeof el === "string") return bad(el);
 		if ((el as HTMLButtonElement).disabled) return bad(`${describe(el, doc)} is disabled.`);
 		const label = describe(el, doc);
+		if (loading) oldClicks.push(target);
+		if (el.hasAttribute("data-drawer")) {
+			shopFetch({ method: "POST", path: "/add", now: clock.now().getTime() }, state);
+			doc.body.insertAdjacentHTML("beforeend", doc.getElementById("drawer")?.innerHTML ?? "");
+			return good(["### Result", `clicked ${label}`, ...pageLines()].join("\n"));
+		}
 		const link = el.closest("a[href]");
 		const form = el.closest("form");
 		const submits = el.tagName === "BUTTON" || (el.tagName === "INPUT" && ["submit", "image"].includes((el.getAttribute("type") ?? "").toLowerCase()));
@@ -388,12 +415,19 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			}
 			case "open": {
 				const before = stale && stale.left > 0 ? stale : { url, title: doc.title };
-				navigate(request.url as string);
+				if (loadMs > 0) loading = { at: clock.elapsed() + loadMs, target: request.url as string };
+				else navigate(request.url as string);
 				if (lagOpens > 0) stale = { ...before, left: lagOpens };
 				return good(`### Result\nOpened ${request.url} in tab 1`);
 			}
+			case "snapshot": {
+				refs.clear();
+				for (const el of Array.from(doc.querySelectorAll("a[href],button,input"))) refs.set(`e${refs.size + 1}`, el);
+				return good([...pageLines(), "### Snapshot", ...[...refs].map(([ref, el]) => `- ${describe(el, doc)} [ref=${ref}]`)].join("\n"));
+			}
 			case "reload":
-				navigate(url);
+				if (loadMs > 0) loading = { at: clock.elapsed() + loadMs, target: url };
+				else navigate(url);
 				return good("### Result\nReloaded tab 1");
 			case "current": {
 				const text = pageLines().join("\n");
@@ -450,6 +484,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			if (closed) throw new Error("The fake client is closed.");
 			const { requestId, request } = frame as PwExtCliRequest;
 			recorded.push({ at: clock.elapsed(), verb: request.verb, request });
+			finishLoad();
 			await clock.sleep(REQUEST_MS);
 			const head = failures.get(request.verb)?.[0];
 			const skipped = head !== undefined && head.skip > 0;
@@ -459,6 +494,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			if (stopped) reply = bad(STOPPED_TEXT);
 			else if (denied) reply = bad(DENIED_TEXT);
 			else if (queued !== undefined) reply = bad(queued);
+			else if (finishLoad() && !["tabs", "current", "open", "reload"].includes(request.verb)) reply = bad("pw --ext failed in the browser: Frame with ID 0 was removed.");
 			else reply = answer(request);
 			if (swallowed.delete(request.verb))
 				return new Promise((_, reject) => {
@@ -511,6 +547,10 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			later = { ms, from, target };
 		},
 		askedOn: () => [...asked],
+		slowLoads(ms) {
+			loadMs = ms;
+		},
+		oldPageClicks: () => [...oldClicks],
 		swallowNext(verb) {
 			swallowed.add(verb);
 		},

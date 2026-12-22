@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { HOST, handle, recipeFor } from "../../../scripts/snipe-fake-shop";
+import { HOST, handle, recipeFor, serveShop } from "../../../scripts/snipe-fake-shop";
 import { parseRecipe } from "../src/snipe/recipe";
 import { type ShopState, newShopState } from "./snipe-shop";
 
@@ -54,6 +54,28 @@ describe("scripts/snipe-fake-shop.ts", () => {
 
 		expect(html).toContain("add-to-cart");
 		expect(html).toContain("disabled");
+	});
+
+	test("a delay holds back a page load, not the state", async () => {
+		const server = serveShop(0, state, 120);
+		try {
+			const time = async (path: string) => {
+				const from = performance.now();
+				await (await fetch(`http://${HOST}:${server.port}${path}`)).text();
+				return performance.now() - from;
+			};
+			expect(await time("/item")).toBeGreaterThanOrEqual(110);
+			expect(await time("/__state")).toBeLessThan(110);
+		} finally {
+			server.stop(true);
+		}
+	});
+
+	test("a drawer item has no checkout control before Add to cart", async () => {
+		state.drawer = true;
+		const html = await (await get("/item")).text();
+		expect(html).toContain('<template id="drawer">');
+		expect(html).toContain("data-drawer");
 	});
 
 	test("the recipe it prints passes the recipe check for the origin of the port", () => {
