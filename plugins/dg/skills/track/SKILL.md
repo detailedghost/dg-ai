@@ -20,6 +20,8 @@ dg track --help >/dev/null 2>&1 ||
 
 Call `dg` in every later step. If `dg` alone does not answer, also after the bootstrap, call `${DG_HOME:-$HOME/.local}/bin/dg` instead. If the block prints "run dg upgrade", run `dg upgrade`, then run the step again.
 
+If a step fails, run dg doctor track.
+
 ## Usage
 
 **Usage:** `/dg:track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m] [--json]`
