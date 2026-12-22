@@ -142,14 +142,22 @@ describe("ensureKey", () => {
 		expect(Buffer.from(sk).equals(Buffer.from(original))).toBe(true);
 		expect(store.get(KEY_NAME)).toBe(nip19.nsecEncode(original));
 		expect(readFileKey(db, "default")).toBeUndefined();
-		expect(calls).toEqual([`set ${KEY_NAME}`, `grant ${GRANT_PREFIX}`, `get ${KEY_NAME}`]);
+		expect(calls).toEqual([`get ${KEY_NAME}`, `set ${KEY_NAME}`, `grant ${GRANT_PREFIX}`, `get ${KEY_NAME}`]);
 	});
 
 	it("keeps the file key and leaves the store secret alone when the read-back does not match this call's own write", async () => {
 		const original = createFileKey(db, "default") as Uint8Array;
 
 		const { sk, mode } = await ensureKey(
-			deps({ session: true, client: { get: async () => ({ value: "nsec1wrong", meta: {}, updatedAt: "" }) } }),
+			deps({
+				session: true,
+				client: {
+					get: async (name) => {
+						const value = store.get(name);
+						return value === undefined ? undefined : { value: "nsec1wrong", meta: {}, updatedAt: "" };
+					},
+				},
+			}),
 			"default",
 		);
 
@@ -200,6 +208,102 @@ describe("ensureKey", () => {
 
 		expect(mode).toBe("file");
 		expect(store.has(KEY_NAME)).toBe(false);
+		expect(readFileKey(db, "default")).toBeDefined();
+	});
+
+	it("never deletes the store value of a moved file key when the read-back is refused", async () => {
+		const original = createFileKey(db, "default") as Uint8Array;
+		let refuse = false;
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const { mode } = await ensureKey(
+				deps({
+					session: true,
+					client: {
+						set: async (name, value) => {
+							store.set(name, value);
+							refuse = true;
+						},
+						get: async (name) => {
+							calls.push(`get ${name}`);
+							if (refuse) {
+								refuse = false;
+								throw new DgCliError("the grant token was rotated");
+							}
+							const value = store.get(name);
+							return value === undefined ? undefined : { value, meta: {}, updatedAt: "" };
+						},
+					},
+				}),
+				"default",
+			);
+
+			expect(mode).toBe("file");
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(calls.some((call) => call.startsWith("delete"))).toBe(false);
+		expect(store.get(KEY_NAME)).toBe(nip19.nsecEncode(original));
+		expect(readFileKey(db, "default")).toBeDefined();
+	});
+
+	it("writes nothing and keeps the file key when the store already holds a different key", async () => {
+		const original = createFileKey(db, "default") as Uint8Array;
+		const other = nip19.nsecEncode(generateSecretKey());
+		store.set(KEY_NAME, other);
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const { sk, mode } = await ensureKey(deps({ session: true }), "default");
+
+			expect(mode).toBe("file");
+			expect(Buffer.from(sk).equals(Buffer.from(original))).toBe(true);
+			expect(stderr.mock.calls.length).toBe(1);
+			const warning = String(stderr.mock.calls[0]?.[0]);
+			expect(warning).not.toContain(other);
+			expect(warning).not.toContain(nip19.nsecEncode(original));
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(calls.some((call) => call.startsWith("set"))).toBe(false);
+		expect(store.get(KEY_NAME)).toBe(other);
+		expect(readFileKey(db, "default")).toBeDefined();
+	});
+
+	it("only marks the row when the store already holds the same key", async () => {
+		const original = createFileKey(db, "default") as Uint8Array;
+		store.set(KEY_NAME, nip19.nsecEncode(original));
+
+		const { mode } = await ensureKey(deps({ session: true }), "default");
+
+		expect(mode).toBe("store");
+		expect(calls.some((call) => call.startsWith("set"))).toBe(false);
+		expect(readFileKey(db, "default")).toBeUndefined();
+	});
+
+	it("writes nothing when the store cannot be read first", async () => {
+		createFileKey(db, "default");
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const { mode } = await ensureKey(
+				deps({
+					session: true,
+					client: {
+						get: async () => {
+							throw new DgCliError("store down");
+						},
+					},
+				}),
+				"default",
+			);
+
+			expect(mode).toBe("file");
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(store.size).toBe(0);
 		expect(readFileKey(db, "default")).toBeDefined();
 	});
 

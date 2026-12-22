@@ -113,18 +113,47 @@ export async function cleanUpOrphan(client: KeyClient, name: string, ownValue: s
 	} catch {}
 }
 
-/** Only a thrown error below is cleaned up; a plain read-back mismatch means another run's key
- * already won the race and is the live credential now, not an orphan of this call's. */
-async function putInStore(deps: KeyDeps, id: string, client: KeyClient, sk: Uint8Array): Promise<boolean> {
+function holdsSameKey(value: string, sk: Uint8Array): boolean {
+	try {
+		const decoded = nip19.decode(value.trim());
+		return decoded.type === "nsec" && Buffer.from(decoded.data).equals(Buffer.from(sk));
+	} catch {
+		return false;
+	}
+}
+
+/** Reads the store first and never overwrites a different key there. Only a value this call wrote
+ * for a key it made itself is cleaned up: a moved file key stays in the store when the read-back
+ * fails, because another run may already have cleared the file copy. */
+async function putInStore(
+	deps: KeyDeps,
+	id: string,
+	client: KeyClient,
+	sk: Uint8Array,
+	created: boolean,
+): Promise<boolean> {
 	const name = keyName(id);
 	const nsec = nip19.nsecEncode(sk);
+	let wrote = false;
 	try {
-		await client.set(name, nsec, { createdBy: "dg phone" });
+		const held = await client.get(name);
+		if (held && !holdsSameKey(held.value, sk)) {
+			process.stderr.write(
+				"phone: the dg credential store already holds a different key for this number, so the key stays in the phone database\n",
+			);
+			return false;
+		}
+		if (!held) {
+			await client.set(name, nsec, { createdBy: "dg phone" });
+			wrote = true;
+		}
 		await client.grant(GRANT_PREFIX);
 		if (!Buffer.from(await readStore(deps, id)).equals(Buffer.from(sk))) return false;
-		return markKeyInStore(deps.db, id, sk);
+		if (markKeyInStore(deps.db, id, sk)) return true;
+		if (wrote && created) await cleanUpOrphan(client, name, nsec);
+		return false;
 	} catch (err) {
-		await cleanUpOrphan(client, name, nsec);
+		if (wrote && created) await cleanUpOrphan(client, name, nsec);
 		process.stderr.write(
 			`phone: the dg credential store did not take the key, so it stays in the phone database: ${describeError(err)}\n`,
 		);
@@ -139,12 +168,12 @@ export async function ensureKey(deps: KeyDeps, id: string): Promise<LoadedKey> {
 	const client = await deps.sessionClient();
 	try {
 		if (existing) {
-			if (client && (await putInStore(deps, id, client, existing.sk))) return { sk: existing.sk, mode: "store" };
+			if (client && (await putInStore(deps, id, client, existing.sk, false))) return { sk: existing.sk, mode: "store" };
 			return existing;
 		}
 		if (client) {
 			const sk = generateSecretKey();
-			if (await putInStore(deps, id, client, sk)) return { sk, mode: "store" };
+			if (await putInStore(deps, id, client, sk, true)) return { sk, mode: "store" };
 		}
 		const created = createFileKey(deps.db, id);
 		if (created) return { sk: created, mode: "file" };
