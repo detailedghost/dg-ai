@@ -48,7 +48,7 @@ internal sealed class ReadRig : IDisposable
         Directory.Delete(Root, recursive: true);
     }
 
-    public async Task<ReadResult> RunAsync(ReadSeams seams, IReadOnlyList<string> argv, IReadOnlyDictionary<string, string?>? env = null)
+    public async Task<ReadResult> RunAsync(ReadSeams seams, IReadOnlyList<string> argv, IReadOnlyDictionary<string, string?>? env = null, Func<Stream, Stream>? wrap = null)
     {
         var table = new PhoneVerbTable();
         ReadVerbs.Register(table, seams);
@@ -62,7 +62,7 @@ internal sealed class ReadRig : IDisposable
             table,
             merged,
             TerminalWidths.Default,
-            new OutputWriter(stdout),
+            new OutputWriter(wrap is null ? stdout : wrap(stdout)),
             new OutputWriter(stderr),
             Version
         );

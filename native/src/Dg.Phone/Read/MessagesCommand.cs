@@ -3,6 +3,7 @@ using Dg.Phone.Cli;
 using Dg.Phone.Receive;
 using Dg.Phone.Store;
 using System.Text;
+using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Read;
 
@@ -17,6 +18,10 @@ internal sealed class MessagesCommand(ReadSeams seams) : IPhoneVerb
         catch (ReadFailure failure)
         {
             return ValueTask.FromResult(ReadHost.Fail(run, failure));
+        }
+        catch (SqliteException e)
+        {
+            return ValueTask.FromResult(ReadHost.Fail(run, new ReadFailure(e.Message)));
         }
     }
 
@@ -60,8 +65,7 @@ internal sealed class MessagesCommand(ReadSeams seams) : IPhoneVerb
 
     private static int Write(PhoneRun run, StringBuilder output)
     {
-        run.Output.Write(output.ToString());
-        run.Output.Flush();
+        ReadHost.Print(run, output.ToString());
         return 0;
     }
 

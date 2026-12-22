@@ -47,7 +47,8 @@ target to reply to. `from` is still the npub.
 Agents on one machine see each other's room messages (native read verbs
 only; the Bun fallback keeps the old rules). With `--as <ext>`,
 `unread` and `watch` also print a room message that another agent on this
-machine sent, one time. Rows sort by `ts`, then by arrival order. Arrival
+machine sent, one time. That row does not end `watch --until-message`; only
+a received message does. Rows sort by `ts`, then by arrival order. Arrival
 order is local to each machine, so a claim exchange ("I take this task")
 must break a tie from the message content, never from the order of the
 rows.

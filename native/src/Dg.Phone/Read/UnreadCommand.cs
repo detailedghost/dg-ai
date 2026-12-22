@@ -1,4 +1,4 @@
-using System.Text;
+using Microsoft.Data.Sqlite;
 using Dg.Core.Abstractions;
 using Dg.Phone.Cli;
 
@@ -16,18 +16,18 @@ internal sealed class UnreadCommand(ReadSeams seams) : IPhoneVerb
                 return ExitCodes.NotNative;
             var line = new StoredLine(db, self, run.Home.Paths.PhoneRoot);
             var fields = new LineFields(false, false, false);
-            var output = new StringBuilder();
-            foreach (var row in db.TakeUnreadFor(ext))
-                output.Append(line.Build(row, fields)).Append('\n');
+            ReadHost.PrintTaken(run, db, ext, db.TakeUnreadFor(ext, null, row => line.Build(row, fields) + "\n"));
             if (ext is null && WaitingLine.Build(db.WaitingByExtension()) is { } waiting)
-                output.Append(waiting).Append('\n');
-            run.Output.Write(output.ToString());
-            run.Output.Flush();
+                ReadHost.Print(run, waiting + "\n");
             return 0;
         }
         catch (ReadFailure failure)
         {
             return ReadHost.Fail(run, failure);
+        }
+        catch (SqliteException e)
+        {
+            return ReadHost.Fail(run, new ReadFailure(e.Message));
         }
     }
 }

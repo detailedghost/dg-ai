@@ -10,6 +10,8 @@ namespace Dg.Phone.Read;
 internal static class ReadHost
 {
     private const string ErrorPrefix = "dg agent: ";
+    private const int SqliteBusy = 5;
+    private const int SqliteLocked = 6;
 
     public static PhoneDb? Open(PhoneHome home, TimeProvider time)
     {
@@ -45,10 +47,49 @@ internal static class ReadHost
         return StaleListener.Check(run.Home.Paths, run.Version, pubs);
     }
 
+    public static ReadFailure Closed() => new("cannot write to stdout; messages not printed stay unread");
+
+    public static void Print(PhoneRun run, string text)
+    {
+        try
+        {
+            run.Output.Write(text);
+            run.Output.Flush();
+        }
+        catch (IOException)
+        {
+            throw Closed();
+        }
+    }
+
+    public static void PrintTaken(PhoneRun run, PhoneDb db, string? ext, List<TakenRow> taken)
+    {
+        var done = 0;
+        try
+        {
+            for (; done < taken.Count; done++)
+            {
+                run.Output.Write(taken[done].Text);
+                run.Output.Flush();
+            }
+        }
+        catch (IOException)
+        {
+            db.ReleaseUnread(ext, taken.Skip(done));
+            throw Closed();
+        }
+    }
+
+    public static bool IsBusy(SqliteException e) => e.SqliteErrorCode is SqliteBusy or SqliteLocked;
+
     public static int Fail(PhoneRun run, ReadFailure failure)
     {
-        run.Error.Write($"{ErrorPrefix}{failure.Message}\n");
-        run.Error.Flush();
+        try
+        {
+            run.Error.Write($"{ErrorPrefix}{failure.Message}\n");
+            run.Error.Flush();
+        }
+        catch (IOException) { }
         return 1;
     }
 }

@@ -1,5 +1,6 @@
 using Dg.Core.Abstractions;
 using Dg.Phone.Cli;
+using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Read;
 
@@ -46,6 +47,10 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
         catch (ReadFailure failure)
         {
             return ReadHost.Fail(run, failure);
+        }
+        catch (SqliteException e)
+        {
+            return ReadHost.Fail(run, new ReadFailure(e.Message));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

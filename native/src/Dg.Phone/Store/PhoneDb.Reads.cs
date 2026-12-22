@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 
 namespace Dg.Phone.Store;
 
+public readonly record struct TakenRow(MessageRow Row, string Text, long At, bool Marked);
+
 public sealed partial class PhoneDb
 {
     private const string ReadOrder = "ORDER BY ts, rowid";
@@ -26,34 +28,57 @@ public sealed partial class PhoneDb
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public List<MessageRow> TakeUnreadFor(string? ext, IReadOnlySet<string>? skip = null) =>
-        Transaction(() =>
+    public List<TakenRow> TakeUnreadFor(string? ext, IReadOnlySet<string>? skip, Func<MessageRow, string> render)
+    {
+        ArgumentNullException.ThrowIfNull(render);
+        return Transaction(() =>
         {
-            List<MessageRow> rows = [];
+            List<TakenRow> taken = [];
             foreach (var row in UnreadFor(ext))
             {
-                if (skip is null || !skip.Contains(row.Id))
-                    rows.Add(row);
-            }
-            if (ext is null)
-            {
-                foreach (var row in rows)
-                    Run(
-                        "UPDATE messages SET read_at = $now WHERE id = $id",
-                        ("$now", Now),
-                        ("$id", row.Id)
+                if (skip is not null && skip.Contains(row.Id))
+                    continue;
+                var at = Now;
+                var changes = ext is null
+                    ? Run("UPDATE messages SET read_at = $now WHERE id = $id", ("$now", at), ("$id", row.Id))
+                    : Run(
+                        "INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $now)",
+                        ("$id", row.Id),
+                        ("$ext", ext),
+                        ("$now", at)
                     );
-                return rows;
+                taken.Add(new TakenRow(row, render(row), at, changes > 0));
             }
-            foreach (var row in rows)
-                Run(
-                    "INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $now)",
-                    ("$id", row.Id),
-                    ("$ext", ext),
-                    ("$now", Now)
-                );
-            return rows;
+            return taken;
         });
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public void ReleaseUnread(string? ext, IEnumerable<TakenRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        Transaction(() =>
+        {
+            foreach (var taken in rows)
+            {
+                if (!taken.Marked)
+                    continue;
+                if (ext is null)
+                    Run(
+                        "UPDATE messages SET read_at = NULL WHERE id = $id AND read_at = $at",
+                        ("$id", taken.Row.Id),
+                        ("$at", taken.At)
+                    );
+                else
+                    Run(
+                        "DELETE FROM ext_reads WHERE message_id = $id AND ext = $ext AND read_at = $at",
+                        ("$id", taken.Row.Id),
+                        ("$ext", ext),
+                        ("$at", taken.At)
+                    );
+            }
+        });
+    }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public List<MessageRow> RecentMessages(long limit, string? contactNpub, string? threadId, string? ext)

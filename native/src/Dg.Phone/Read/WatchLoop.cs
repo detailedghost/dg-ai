@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Dg.Phone.Store;
+using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Read;
 
@@ -35,8 +36,16 @@ internal sealed class WatchLoop(
         {
             ct.ThrowIfCancellationRequested();
             var remainingMs = Math.Min(boundMs - sleptMs, (wallDeadline - Now()) * 1000);
-            if ((read || remainingMs <= 0) && PrintUnread())
-                return;
+            var retry = false;
+            try
+            {
+                if ((read || remainingMs <= 0) && PrintUnread())
+                    return;
+            }
+            catch (SqliteException e) when (ReadHost.IsBusy(e))
+            {
+                retry = true;
+            }
             if (remainingMs <= 0)
                 return;
             var waitMs = Math.Min(TickMs, remainingMs);
@@ -60,14 +69,21 @@ internal sealed class WatchLoop(
                     continue;
                 }
                 while (frames.TryRead(out _)) { }
-                if (PrintUnread())
-                    return;
+                try
+                {
+                    if (PrintUnread())
+                        return;
+                }
+                catch (SqliteException e) when (ReadHost.IsBusy(e))
+                {
+                    retry = true;
+                }
             }
             await tick.ConfigureAwait(false);
             sleptMs += waitMs;
             sinceFullMs += waitMs;
             var next = db.DataVersion();
-            read = next != version || sinceFullMs >= fullGapMs;
+            read = retry || next != version || sinceFullMs >= fullGapMs;
             version = next;
             if (sinceFullMs >= fullGapMs)
             {
@@ -91,16 +107,19 @@ internal sealed class WatchLoop(
         if (!any)
             return false;
         var line = lines();
-        var waited = false;
-        var text = new System.Text.StringBuilder();
-        foreach (var row in db.TakeUnreadFor(ext, _skip))
+        var taken = db.TakeUnreadFor(ext, _skip, row => line.Build(row, Fields) + "\n");
+        var done = 0;
+        try
         {
-            text.Append(line.Build(row, Fields)).Append('\n');
-            if (row.Sender != PhoneDb.SystemSender)
-                waited = true;
+            for (; done < taken.Count; done++)
+                write(taken[done].Text);
         }
-        write(text.ToString());
-        return untilMessage && waited;
+        catch (IOException)
+        {
+            db.ReleaseUnread(ext, taken.Skip(done));
+            throw ReadHost.Closed();
+        }
+        return untilMessage && taken.Any(static t => t.Row is { Direction: "in" } row && row.Sender != PhoneDb.SystemSender);
     }
 
     private double Now() => seams.Time.GetUtcNow().ToUnixTimeSeconds();

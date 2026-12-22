@@ -291,6 +291,199 @@ public sealed class ReadDecisionTests : IDisposable
         Assert.Contains("\"handle\":\"+fresh\"", result.Stdout, StringComparison.Ordinal);
     }
 
+    private sealed class BrokenPipe(Stream inner, int allowed) : Stream
+    {
+        private int _writes;
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (_writes++ >= allowed)
+                throw new IOException("Broken pipe");
+            inner.Write(buffer, offset, count);
+        }
+    }
+
+    private void AddIn(string id, long ts) => _rig.Db.AddMessage(new MessageWrite(id, "in", ts, Bob, Bob, id, 0));
+
+    [Fact]
+    public async Task Unread_StdoutClosed_LeavesEveryRowUnreadAndExitsOne()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 20);
+        AddIn("m2", PhoneDbHarness.Start - 10);
+        var before = ReadFixtureReplayTests.Tables(_rig);
+
+        var broken = await _rig.RunAsync(_rig.Seams(), ["unread"], null, static s => new BrokenPipe(s, 0));
+        var kept = ReadFixtureReplayTests.Tables(_rig);
+        var again = await _rig.RunAsync(_rig.Seams(), ["unread"]);
+
+        Assert.Equal(1, broken.Exit);
+        Assert.Equal(before, kept);
+        Assert.Equal(["m1", "m2"], Ids(again));
+    }
+
+    [Fact]
+    public async Task Unread_StdoutClosedAfterOneRow_KeepsOnlyThePrintedRowRead()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 20);
+        AddIn("m2", PhoneDbHarness.Start - 10);
+
+        var broken = await _rig.RunAsync(_rig.Seams(), ["unread"], null, static s => new BrokenPipe(s, 1));
+        var again = await _rig.RunAsync(_rig.Seams(), ["unread"]);
+
+        Assert.Equal(1, broken.Exit);
+        Assert.Equal(["m1"], Ids(broken));
+        Assert.Equal(["m2"], Ids(again));
+    }
+
+    [Fact]
+    public async Task Unread_StdoutClosedForAnAgent_RemovesTheExtReadsItSet()
+    {
+        SeedRoom();
+        AddRoomOut("room-out", PhoneDbHarness.Start - 10, "agent-a1");
+        AddIn("m1", PhoneDbHarness.Start - 20);
+
+        var broken = await _rig.RunAsync(_rig.Seams(), ["unread", "--as", "agent-a2"], null, static s => new BrokenPipe(s, 1));
+        var again = await _rig.RunAsync(_rig.Seams(), ["unread", "--as", "agent-a2"]);
+
+        Assert.Equal(1, broken.Exit);
+        Assert.Equal(["room-out"], Ids(again));
+        Assert.Equal([("m1", "agent-a2"), ("room-out", "agent-a2")], ExtReads());
+    }
+
+    [Fact]
+    public async Task Watch_StdoutClosed_LeavesTheRowUnreadAndExitsOne()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+
+        var broken = await _rig.RunAsync(_rig.Seams(), ["watch", "--for", "1"], null, static s => new BrokenPipe(s, 0));
+        var again = await _rig.RunAsync(_rig.Seams(), ["unread"]);
+
+        Assert.Equal(1, broken.Exit);
+        Assert.Equal(["m1"], Ids(again));
+    }
+
+    [Fact]
+    public async Task Messages_StdoutClosed_ExitsOneWithoutAStackTrace()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+
+        var broken = await _rig.RunAsync(_rig.Seams(), ["messages"], null, static s => new BrokenPipe(s, 0));
+
+        Assert.Equal(1, broken.Exit);
+        Assert.StartsWith("dg agent: ", broken.Stderr, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("unread")]
+    [InlineData("messages")]
+    [InlineData("watch")]
+    public async Task Run_ADatabaseErrorOtherThanBusy_ExitsOneWithAMessageAndCleanStdout(string verb)
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        PhoneDbHarness.Seed(_rig.Db, "ALTER TABLE ext_reads RENAME TO ext_reads_gone");
+
+        var result = await _rig.RunAsync(_rig.Seams(), [verb, "--as", "agent-a2", .. verb == "watch" ? ["--for", "1"] : Array.Empty<string>()]);
+
+        Assert.Equal(1, result.Exit);
+        Assert.Equal("", result.Stdout);
+        Assert.StartsWith("dg agent: ", result.Stderr, StringComparison.Ordinal);
+    }
+
+    private ReadSeams LockedAfterOpen(ReadSeams seams, PhoneDb other)
+    {
+        LiveListener(ReadRig.Version, PidFile.Fingerprint([new KeyPub("default", "aa11")]));
+        return new ReadSeams
+        {
+            Time = seams.Time,
+            Sleep = seams.Sleep,
+            Random = seams.Random,
+            Listen = false,
+            Keys = (_, _) =>
+            {
+                PhoneDbHarness.Seed(other, "BEGIN IMMEDIATE");
+                return new FixedKeys(new KeyEntry("default", "aa11", new byte[32]));
+            },
+        };
+    }
+
+    [Fact]
+    public async Task Unread_WriterHoldsTheLock_ExitsOneWithAMessage()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+
+        var result = await _rig.RunAsync(LockedAfterOpen(_rig.Seams(), other), ["unread"]);
+
+        PhoneDbHarness.Seed(other, "ROLLBACK");
+        Assert.Equal(1, result.Exit);
+        Assert.Equal("", result.Stdout);
+        Assert.StartsWith("dg agent: ", result.Stderr, StringComparison.Ordinal);
+        Assert.Equal(["m1"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
+    }
+
+    [Fact]
+    public async Task Watch_WriterHoldsTheLockForATick_SkipsItAndPrintsAtTheNext()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+        var locked = LockedAfterOpen(_rig.Seams(_ => PhoneDbHarness.Seed(other, "ROLLBACK")), other);
+
+        var result = await _rig.RunAsync(locked, ["watch", "--until-message", "--for", "60"]);
+
+        Assert.Equal(0, result.Exit);
+        Assert.Equal(["m1"], Ids(result));
+        Assert.Equal(WatchLoop.TickMs, _rig.ClockMs);
+    }
+
+    [Fact]
+    public async Task Watch_RoomRowOfAnotherAgent_PrintsButDoesNotEndUntilMessage()
+    {
+        SeedRoom();
+        AddRoomOut("room-out", PhoneDbHarness.Start - 10, "agent-a1");
+        using var other = _rig.OtherConnection();
+        var seams = _rig.Seams(
+            elapsed =>
+            {
+                if (elapsed == 500)
+                    other.AddMessage(new MessageWrite("reply", "in", PhoneDbHarness.Start, Bob, Bob, "hi", 0));
+            }
+        );
+
+        var result = await _rig.RunAsync(seams, ["watch", "--as", "agent-a2", "--until-message", "--for", "60"]);
+
+        Assert.Equal(["room-out", "reply"], Ids(result));
+        Assert.Equal(500, _rig.ClockMs);
+    }
+
     [Fact]
     public async Task Watch_NoListener_RunsThePlainLoop()
     {

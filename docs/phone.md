@@ -202,7 +202,8 @@ keep the old rules while the Bun fallback exists). An agent that sends to a room
 `out` row with its own extension in `peer_ext`. With `--as <ext>`, `unread`
 and `watch` also show a room `out` row whose `peer_ext` is another
 extension, until an `ext_reads` row exists for `<ext>`, and both write that
-row. The shared view and the agent that sent the row never see it.
+row. The shared view and the agent that sent the row never see it. Such a row
+prints, but only a received message ends `watch --until-message`.
 
 `unread`, `messages` and `watch` sort by `ts`, then by the order the rows
 were stored. Two rows with one `ts` print in arrival order. `ts` is the
