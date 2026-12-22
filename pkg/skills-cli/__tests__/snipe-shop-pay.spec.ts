@@ -356,6 +356,24 @@ describe("the warm-up visit", () => {
 		expect(result).toMatchObject({ status: "bought" });
 		expect(fake.askedOn()).not.toContain("https://elsewhere.example.test");
 	});
+
+	test("reads nothing on the other site while the item page still loads", async () => {
+		arm({ payHome: "https://elsewhere.example.test/start" });
+		fake.slowLoads(800);
+		const { result } = await run({ stopAtReview: true, maxTotal: undefined });
+		expect(fake.askedOn()).not.toContain("https://elsewhere.example.test");
+		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+	});
+
+	test("stops when the tab never comes back from the other site", async () => {
+		arm({ payHome: "https://elsewhere.example.test/start" });
+		let opens = 0;
+		const { result } = await run({}, (verb) => {
+			if (verb === "open" && ++opens === 3) fake.slowLoads(60_000);
+		});
+		expect(fake.askedOn()).not.toContain("https://elsewhere.example.test");
+		expect(result).toMatchObject({ status: "stopped", reason: "stuck" });
+	});
 });
 
 describe("refusals before the browser", () => {

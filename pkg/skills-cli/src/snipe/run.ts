@@ -680,6 +680,21 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
+	/** Leaves another site for the item and reads only the tab list until the shop shows, since any other read raises a site question there. */
+	const backToShop = async (): Promise<void> => {
+		await send("open", [options.item]);
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			const address = await tabAddress();
+			if (address !== undefined && originOf(address) === originOf(options.item)) {
+				lastUrl = address;
+				return;
+			}
+			if (deps.now().getTime() >= deadline) throw new Stop("stuck");
+			await deps.sleep(POLL_MS);
+		}
+	};
+
 	/** Opens the start page of Shop Pay, so that its site question comes before the drop. A tab that ends on another site is only left again. */
 	const visitShopPay = async (): Promise<void> => {
 		await send("open", [`${shopPay}/`]);
@@ -695,6 +710,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		lastUrl = seen;
 		if (originOf(seen as string) === shopPay) return guard();
 		deps.log("snipe: the start page of Shop Pay went to another site");
+		await backToShop();
 	};
 
 	const prepare = async (): Promise<void> => {
