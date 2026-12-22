@@ -29,6 +29,8 @@ internal sealed class FakeDaemon : IAsyncDisposable
 
     public bool Healthy { get; set; } = true;
 
+    public string? HealthRedirect { get; set; }
+
     public bool RejectUpgrade { get; set; }
 
     public bool CloseWithoutReply { get; set; }
@@ -85,6 +87,13 @@ internal sealed class FakeDaemon : IAsyncDisposable
     {
         try
         {
+            if (context.Request.Url?.AbsolutePath == "/healthz" && HealthRedirect is not null)
+            {
+                context.Response.StatusCode = 302;
+                context.Response.Headers["Location"] = HealthRedirect;
+                context.Response.Close();
+                return;
+            }
             if (context.Request.Url?.AbsolutePath == "/healthz")
             {
                 context.Response.StatusCode = Healthy ? 200 : 503;

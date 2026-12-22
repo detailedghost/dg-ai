@@ -69,6 +69,7 @@ public sealed partial class PhoneDb : IDisposable
         }
     }
 
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void CheckpointTruncate()
     {
         try

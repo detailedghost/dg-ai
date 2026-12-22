@@ -129,6 +129,18 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
         Assert.Empty(_daemon.LocalRequests);
     }
 
+    [Fact]
+    public async Task ResolveAsync_HealthRedirectsToAnotherDaemon_SendsNoToken()
+    {
+        WriteOwner();
+        WriteSessionFile("s1", _work);
+        await using var elsewhere = new FakeDaemon();
+        _daemon.HealthRedirect = $"http://127.0.0.1:{elsewhere.Port}/healthz";
+
+        Assert.Null(await Resolve());
+        Assert.Empty(_daemon.LocalRequests);
+    }
+
     private static int ExitedPid()
     {
         using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", ["-c", "exit 0"]))!;

@@ -50,7 +50,7 @@ internal sealed record DaemonHandle(int Pid, int Port, string InstanceId, double
 
     public async Task<bool> IsLiveAsync(TimeSpan health, CancellationToken cancellationToken)
     {
-        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(health);
         try
