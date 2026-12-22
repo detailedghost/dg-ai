@@ -1,4 +1,5 @@
 using Dg.Phone.Crypto;
+using Dg.Phone.Direct.Offer;
 using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
 
@@ -30,6 +31,8 @@ public static class Classifier
         }
         var key = opened.Key!;
         var rumor = opened.Rumor!;
+        if (rumor.Kind == NostrKinds.DirectOffer)
+            return new ClassifiedDirectOffer(DirectOf(wrap, rumor, key, gate));
         if (NostrKinds.IsControl(rumor.Kind))
             return new ClassifiedControl(ControlOf(wrap, rumor, key));
         if (rumor.Kind is not (NostrKinds.Chat or NostrKinds.FileMessage))
@@ -61,6 +64,23 @@ public static class Classifier
             rumor.Pubkey,
             key.Id,
             rumor.CreatedAt,
+            rumor.Tags
+        );
+
+    private static DirectRumor DirectOf(
+        NostrEvent wrap,
+        NostrEvent rumor,
+        KeyEntry key,
+        Gate gate
+    ) =>
+        new(
+            EventId.Compute(rumor.Pubkey, rumor.CreatedAt, rumor.Kind, rumor.Tags, rumor.Content),
+            wrap.Id!,
+            wrap.Kind,
+            rumor.Pubkey,
+            key.Id,
+            rumor.CreatedAt,
+            gate.Contacts.ContainsKey(rumor.Pubkey),
             rumor.Tags
         );
 

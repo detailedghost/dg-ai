@@ -1,4 +1,5 @@
 using Dg.Core.Output;
+using Dg.Phone.Direct.Offer;
 using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
@@ -13,6 +14,7 @@ public sealed partial class InboxPipeline : IInboxPipeline
     private readonly InboxOptions _options;
     private readonly PhoneDb _db;
     private readonly Presence _presence;
+    private readonly DirectOfferGuard? _directGuard;
     private readonly Action<string> _log;
     private readonly BoundedIdSet _loggedDrops = new(Seen.IdLimit);
     private readonly BackgroundWork _background = new();
@@ -25,6 +27,7 @@ public sealed partial class InboxPipeline : IInboxPipeline
         _options = options;
         _db = options.Db;
         _presence = options.Presence;
+        _directGuard = options.DirectOffers is { } offers ? new DirectOfferGuard(offers) : null;
         _log = options.Log ?? WriteStderr;
         _gate = Gate.From(_db);
         _epoch = PhoneStore.ReadAdmissionEpoch(_db);
@@ -43,13 +46,15 @@ public sealed partial class InboxPipeline : IInboxPipeline
         lock (_state)
         {
             var result = Classifier.Classify(wrap, keys, CachedGate(), now);
-            if (result is not (ClassifiedAdmitted or ClassifiedProbe or ClassifiedControl))
+            if (result is not (ClassifiedAdmitted or ClassifiedProbe or ClassifiedControl or ClassifiedDirectOffer))
                 result = Classifier.Classify(wrap, keys, RereadGate(), now);
             switch (result)
             {
                 case ClassifiedControl control:
                     OnControl(control.Control);
                     return LiveVerdict.Known;
+                case ClassifiedDirectOffer direct:
+                    return OnDirectOffer(direct.Offer, now);
                 case ClassifiedHeld held:
                     HoldThread(held.Held, NowSeconds());
                     return LiveVerdict.Known;
@@ -104,6 +109,17 @@ public sealed partial class InboxPipeline : IInboxPipeline
             _options.OnFileRequest?.Invoke(control);
         if (control.Kind == NostrKinds.Roster && _options.Rosters is { } rosters)
             _background.Run(() => rosters.HandleIncomingAsync(control, CancellationToken.None));
+    }
+
+    private LiveVerdict OnDirectOffer(DirectRumor offer, long now)
+    {
+        var verdict = _directGuard?.Admit(offer, now) ?? DirectVerdict.NotContact;
+        if (verdict == DirectVerdict.Accepted)
+            return LiveVerdict.Known;
+        LogDrop(new Dropped(offer.WrapId, DropReason.NotChat));
+        return offer.FromContact && _directGuard is not null
+            ? LiveVerdict.Known
+            : LiveVerdict.Stranger;
     }
 
     private void OnAdmitted(Admitted admitted, IReadOnlyList<KeyEntry> keys)

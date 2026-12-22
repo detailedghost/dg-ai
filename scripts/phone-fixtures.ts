@@ -8,6 +8,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { getEventHash, getPublicKey, nip17, nip19, nip44 } from "nostr-tools";
 import { dbFixtureFiles } from "./phone-db-fixtures";
+import { directFixtureFiles } from "./phone-direct-fixtures";
 import { filesFixtureFiles } from "./phone-files-fixtures";
 import { hookFixtureFiles } from "./phone-hook-fixtures";
 import { namesFixtureFiles } from "./phone-names-fixtures";
@@ -822,6 +823,7 @@ export async function fixtureFiles(): Promise<Record<string, string>> {
 		"wraps/unwrap.json": render(unwrapVectors()),
 		"wraps/build.json": render(buildVectors()),
 		...dbFixtureFiles(),
+		...directFixtureFiles(),
 		...relayFixtureFiles(),
 		...(await receiveFixtureFiles()),
 		...(await hookFixtureFiles()),

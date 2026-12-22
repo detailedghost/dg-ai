@@ -11,6 +11,7 @@ public static class NostrKinds
     public const int Receipt = 25016;
     public const int Presence = 25017;
     public const int Roster = 25018;
+    public const int DirectOffer = 25019;
 
     public static bool IsControl(int kind) => kind is FileRequest or Receipt or Presence or Roster;
 }
@@ -20,6 +21,7 @@ public static class NostrTags
     public const string Ack = "dg-ack";
     public const string Busy = "dg-busy";
     public const string Call = "dg-call";
+    public const string Direct = "dg-direct";
     public const string Ext = "dg-ext";
     public const string FromExt = "dg-from-ext";
     public const string Phi = "dg-phi";

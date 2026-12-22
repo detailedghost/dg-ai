@@ -1,3 +1,4 @@
+using Dg.Phone.Direct.Offer;
 using Dg.Phone.Store;
 
 namespace Dg.Phone.Receive;
@@ -15,6 +16,8 @@ public sealed record InboxOptions
     public IPhiVault PhiVault { get; init; } = UnavailablePhiVault.Instance;
 
     public Action<string>? Log { get; init; }
+
+    public IDirectOffers? DirectOffers { get; init; }
 
     public Action? OnMail { get; init; }
 
