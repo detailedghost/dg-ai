@@ -34,7 +34,17 @@ public static class WebSocketHandshake
         );
     }
 
-    public static async Task<WebSocket> ConnectAsync(Stream stream, string host, string path, CancellationToken ct)
+    public static Task<WebSocket> ConnectAsync(Stream stream, string host, string path, CancellationToken ct) =>
+        ConnectAsync(stream, host, path, TimeSpan.Zero, Timeout.InfiniteTimeSpan, ct);
+
+    public static async Task<WebSocket> ConnectAsync(
+        Stream stream,
+        string host,
+        string path,
+        TimeSpan keepAliveInterval,
+        TimeSpan keepAliveTimeout,
+        CancellationToken ct
+    )
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentException.ThrowIfNullOrEmpty(host);
@@ -75,7 +85,15 @@ public static class WebSocketHandshake
             throw new WebSocketException("websocket upgrade headers missing");
         if (!string.Equals(accept, ComputeAccept(key), StringComparison.Ordinal))
             throw new WebSocketException("websocket accept hash mismatch");
-        return WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = false });
+        return WebSocket.CreateFromStream(
+            stream,
+            new WebSocketCreationOptions
+            {
+                IsServer = false,
+                KeepAliveInterval = keepAliveInterval,
+                KeepAliveTimeout = keepAliveTimeout,
+            }
+        );
     }
 
     /// <summary>Reads one HTTP head, without its blank line, and no byte after it.</summary>

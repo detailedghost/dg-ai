@@ -9,4 +9,5 @@ internal sealed record LinkOptions
     public required IInboxPipeline Pipeline { get; init; }
     public required Func<IReadOnlyList<KeyEntry>> Keys { get; init; }
     public required TimeProvider Time { get; init; }
+    public LinkSeen Seen { get; init; } = new();
 }

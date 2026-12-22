@@ -17,6 +17,10 @@ internal sealed class LinkStack : IAsyncDisposable
 
     private const int ReadBufferBytes = 16 * 1024;
     private const int FingerprintBytes = 32;
+    private const int MaxQueuedEventBytes = 4 * MaxMessageBytes;
+    private const int EventsPerWindow = 300;
+
+    private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
 
     private readonly Lock _gate = new();
     private readonly WebSocket _socket;
@@ -29,11 +33,15 @@ internal sealed class LinkStack : IAsyncDisposable
         new BoundedChannelOptions(RelayTimings.OutboundCapacity) { SingleReader = true }
     );
     private bool _closed;
+    private int _queuedEventBytes;
+    private long _windowStart;
+    private int _windowEvents;
 
     private LinkStack(WebSocket socket, LinkOptions options)
     {
         _socket = socket;
         _options = options;
+        _windowStart = options.Time.GetTimestamp();
         Completion = Task.Run(RunAsync, CancellationToken.None);
     }
 
@@ -117,7 +125,7 @@ internal sealed class LinkStack : IAsyncDisposable
         }
         try
         {
-            if (!_outbound.Writer.TryWrite(new Outbound(frame, ack.Task)))
+            if (!TryQueueEvent(new Outbound(frame, ack.Task)))
                 return new PublishAck(false, "direct link busy");
             return await ack
                 .Task.WaitAsync(confirm, _options.Time, cancellationToken)
@@ -202,12 +210,32 @@ internal sealed class LinkStack : IAsyncDisposable
             var item in _outbound.Reader.ReadAllAsync(_life.Token).ConfigureAwait(false)
         )
         {
-            if (item.Waiter is { IsCompleted: true })
-                continue;
-            await _socket
-                .SendAsync(item.Frame, WebSocketMessageType.Text, true, _life.Token)
-                .ConfigureAwait(false);
+            if (item.Waiter is not { IsCompleted: true })
+                await WriteAsync(item.Frame).ConfigureAwait(false);
+            if (item.Waiter is not null)
+                Interlocked.Add(ref _queuedEventBytes, -item.Frame.Length);
         }
+    }
+
+    private async Task WriteAsync(byte[] frame)
+    {
+        using var limit = new CancellationTokenSource(RelayTimings.PingWithin, _options.Time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            _life.Token,
+            limit.Token
+        );
+        await _socket
+            .SendAsync(frame, WebSocketMessageType.Text, true, linked.Token)
+            .ConfigureAwait(false);
+    }
+
+    private bool TryQueueEvent(Outbound item)
+    {
+        var queued = Interlocked.Add(ref _queuedEventBytes, item.Frame.Length);
+        if (queued <= MaxQueuedEventBytes && _outbound.Writer.TryWrite(item))
+            return true;
+        Interlocked.Add(ref _queuedEventBytes, -item.Frame.Length);
+        return false;
     }
 
     private bool Handle(ReadOnlySpan<byte> json)
@@ -227,6 +255,8 @@ internal sealed class LinkStack : IAsyncDisposable
 
     private PublishAck Admit(NostrEvent value)
     {
+        if (!TryCountEvent())
+            return new PublishAck(false, "rate-limited: too many events");
         if (value.Kind != NostrKinds.GiftWrap)
             return new PublishAck(false, "blocked: kind not allowed");
         if (!EventSignature.IsValid(value))
@@ -234,16 +264,40 @@ internal sealed class LinkStack : IAsyncDisposable
         try
         {
             var now = _options.Time.GetUtcNow().ToUnixTimeSeconds();
-            return _options.Pipeline.AdmitLive(value, _options.Keys(), now)
-                is LiveVerdict.Stranger
-                    or LiveVerdict.Rejected
-                ? new PublishAck(false, "blocked: not admitted")
-                : new PublishAck(true);
+            var keys = _options.Keys();
+            return InboxFilters.CatchUp(PubsOf(keys), now, now).Matches(value)
+                ? _options.Seen.Admit(value.Id!, () => AdmitNew(value, keys, now))
+                : new PublishAck(false, "blocked: outside the inbox filter");
         }
         catch (Exception)
         {
             return new PublishAck(false, "error: not stored");
         }
+    }
+
+    private PublishAck AdmitNew(NostrEvent value, IReadOnlyList<KeyEntry> keys, long now) =>
+        _options.Pipeline.AdmitLive(value, keys, now)
+            is LiveVerdict.Stranger
+                or LiveVerdict.Rejected
+            ? new PublishAck(false, "blocked: not admitted")
+            : new PublishAck(true);
+
+    private bool TryCountEvent()
+    {
+        if (_options.Time.GetElapsedTime(_windowStart) >= RateWindow)
+        {
+            _windowStart = _options.Time.GetTimestamp();
+            _windowEvents = 0;
+        }
+        return ++_windowEvents <= EventsPerWindow;
+    }
+
+    private static List<string> PubsOf(IReadOnlyList<KeyEntry> keys)
+    {
+        List<string> pubs = new(keys.Count);
+        foreach (var key in keys)
+            pubs.Add(key.Pub);
+        return pubs;
     }
 
     private readonly record struct Outbound(byte[] Frame, Task? Waiter);

@@ -71,6 +71,35 @@ public sealed class WebSocketHandshakeTests
     }
 
     [Fact]
+    public async Task ConnectAsync_KeepAliveWithASilentPeer_AbortsTheSocket()
+    {
+        var (clientStream, serverStream) = Pair();
+        var connect = WebSocketHandshake.ConnectAsync(
+            clientStream,
+            "peer.test",
+            "/link",
+            TimeSpan.FromMilliseconds(50),
+            TimeSpan.FromMilliseconds(200),
+            TestContext.Current.CancellationToken
+        );
+        var head = await ReadHeadAsync(serverStream);
+        var key = head.Split("Sec-WebSocket-Key: ")[1].Split("\r\n")[0];
+        await serverStream.WriteAsync(
+            Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {WebSocketHandshake.ComputeAccept(key)}\r\n\r\n"
+            ),
+            TestContext.Current.CancellationToken
+        );
+        using var client = await connect;
+
+        _ = client.ReceiveAsync(new byte[16], CancellationToken.None);
+
+        for (var attempt = 0; attempt < 1000 && client.State == WebSocketState.Open; attempt++)
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        Assert.NotEqual(WebSocketState.Open, client.State);
+    }
+
+    [Fact]
     public async Task ConnectAsync_AcceptAsync_PassTextFrameBothWays()
     {
         var (clientStream, serverStream) = Pair();

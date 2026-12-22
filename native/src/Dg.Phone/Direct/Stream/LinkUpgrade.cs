@@ -12,7 +12,14 @@ internal static class LinkUpgrade
     private const string Refused = "direct link upgrade refused";
 
     public static Task<WebSocket> ConnectAsync(Stream stream, CancellationToken cancellationToken) =>
-        WebSocketHandshake.ConnectAsync(stream, Host, Path, cancellationToken);
+        WebSocketHandshake.ConnectAsync(
+            stream,
+            Host,
+            Path,
+            RelayTimings.KeepAlive,
+            RelayTimings.PingWithin,
+            cancellationToken
+        );
 
     public static async Task<WebSocket> AcceptAsync(
         Stream stream,

@@ -14,6 +14,8 @@ namespace Dg.Phone.Tests.Direct;
 internal sealed class LinkSide(TimeProvider time, IInboxPipeline pipeline, params KeyEntry[] keys)
     : IDisposable
 {
+    private readonly LinkSeen _seen = new();
+
     public LinkCertificate Certificate { get; } = LinkCertificate.Create(time);
 
     public LinkOptions Options =>
@@ -23,6 +25,7 @@ internal sealed class LinkSide(TimeProvider time, IInboxPipeline pipeline, param
             Pipeline = pipeline,
             Keys = () => keys,
             Time = time,
+            Seen = _seen,
         };
 
     public void Dispose() => Certificate.Dispose();

@@ -6,6 +6,7 @@ using System.Text;
 using Dg.Phone.Direct;
 using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
+using Dg.Phone.Store;
 using Dg.Phone.Tests.Relay;
 
 namespace Dg.Phone.Tests.Direct;
@@ -437,6 +438,153 @@ public sealed class LinkStackTests : IDisposable
     }
 
     [Fact]
+    public async Task Receive_WrapOlderThanTheRelaySince_AnswersOkFalseAndIsNotAdmitted()
+    {
+        var (client, server) = await LinkRig.OpenAsync(_client, _server);
+        await using var _ = client;
+        await using var __ = server;
+        var edge = ManualTime.Start - PhoneDb.LookbackSeconds - RelaySince.MarginSeconds;
+        var kept = TestKeys.Wrap(Key, "edge", ManualTime.Start, wrapAt: edge);
+        var old = TestKeys.Wrap(Key, "old", ManualTime.Start, wrapAt: edge - 1);
+
+        var first = await client.SendAsync(kept, LinkRig.Confirm, Token);
+        var second = await client.SendAsync(old, LinkRig.Confirm, Token);
+
+        Assert.True(first.Accepted);
+        Assert.False(second.Accepted);
+        Assert.Equal(kept.Id, Assert.Single(_serverInbox.Live).Id);
+    }
+
+    [Fact]
+    public async Task Receive_WrapForAnotherKey_AnswersOkFalseAndIsNotAdmitted()
+    {
+        var (client, server) = await LinkRig.OpenAsync(_client, _server);
+        await using var _ = client;
+        await using var __ = server;
+
+        var ack = await client.SendAsync(
+            LinkRig.Wrap(TestKeys.New(), "other"),
+            LinkRig.Confirm,
+            Token
+        );
+
+        Assert.False(ack.Accepted);
+        Assert.Empty(_serverInbox.Live);
+    }
+
+    [Fact]
+    public async Task Receive_SameWrapTwice_AnswersOkTrueAndAsksThePipelineOnce()
+    {
+        var (client, server) = await LinkRig.OpenAsync(_client, _server);
+        await using var _ = client;
+        await using var __ = server;
+        var wrap = LinkRig.Wrap(Key, "again");
+
+        var first = await client.SendAsync(wrap, LinkRig.Confirm, Token);
+        var second = await client.SendAsync(wrap, LinkRig.Confirm, Token);
+
+        Assert.True(first.Accepted);
+        Assert.True(second.Accepted);
+        Assert.Single(_serverInbox.Live);
+    }
+
+    [Fact]
+    public async Task Receive_SameWrapOnANewLinkWithTheSharedSeen_AsksThePipelineOnce()
+    {
+        var wrap = LinkRig.Wrap(Key, "again");
+        for (var i = 0; i < 2; i++)
+        {
+            var (client, server) = await LinkRig.OpenAsync(_client, _server);
+            await using var _ = client;
+            await using var __ = server;
+
+            Assert.True((await client.SendAsync(wrap, LinkRig.Confirm, Token)).Accepted);
+        }
+
+        Assert.Single(_serverInbox.Live);
+    }
+
+    [Fact]
+    public async Task Receive_WrapThatWasNotStored_IsAskedAgain()
+    {
+        var (client, server) = await LinkRig.OpenAsync(_client, _server);
+        await using var _ = client;
+        await using var __ = server;
+        var wrap = LinkRig.Wrap(Key, "retry");
+        _serverInbox.Verdict = static _ => throw new InvalidOperationException();
+        var failed = await client.SendAsync(wrap, LinkRig.Confirm, Token);
+        _serverInbox.Verdict = null;
+
+        var retried = await client.SendAsync(wrap, LinkRig.Confirm, Token);
+
+        Assert.False(failed.Accepted);
+        Assert.True(retried.Accepted);
+    }
+
+    [Fact]
+    public async Task Receive_MoreEventsThanTheRateLimit_AreRefusedUntilTheNextWindow()
+    {
+        var (client, server) = await LinkRig.OpenAsync(_client, _server);
+        await using var _ = client;
+        await using var __ = server;
+        var wrap = LinkRig.Wrap(Key, "flood");
+        for (var i = 0; i < 300; i++)
+            Assert.True((await client.SendAsync(wrap, LinkRig.Confirm, Token)).Accepted);
+
+        var over = await client.SendAsync(wrap, LinkRig.Confirm, Token);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var later = await client.SendAsync(wrap, LinkRig.Confirm, Token);
+
+        Assert.Equal(new PublishAck(false, "rate-limited: too many events"), over);
+        Assert.True(later.Accepted);
+    }
+
+    [Fact]
+    public async Task SendAsync_QueueOverItsByteLimit_IsBusyUntilThePeerReads()
+    {
+        var (server, peer) = await LinkRig.OpenRawAsync(_server, _client);
+        await using var _ = server;
+        using var __ = peer;
+        var body = new string('a', 1_000_000);
+        var sends = Enumerable
+            .Range(0, 4)
+            .Select(_ => server.SendAsync(Large(body), LinkRig.Confirm, Token))
+            .ToList();
+
+        var over = server.SendAsync(Large(body), LinkRig.Confirm, Token);
+        await Task.WhenAny(over, Task.Delay(500, Token));
+        Assert.True(over.IsCompleted);
+        Assert.Equal(new PublishAck(false, "direct link busy"), await over);
+
+        for (var i = 0; i < 4; i++)
+            await LinkRig.ReceiveAsync(peer);
+        var last = Large(body);
+        sends.Add(server.SendAsync(last, LinkRig.Confirm, Token));
+        Assert.Equal(LinkRig.EventFrame(last), await LinkRig.ReceiveAsync(peer));
+        await server.DisposeAsync();
+        await Task.WhenAll(sends);
+    }
+
+    [Fact]
+    public async Task SendAsync_PeerStopsReading_ClosesTheLinkAtTheWriteLimit()
+    {
+        var (server, peer) = await LinkRig.OpenRawAsync(_server, _client);
+        await using var _ = server;
+        using var __ = peer;
+        var send = server.SendAsync(
+            Large(new string('a', 1_000_000)),
+            TimeSpan.FromMinutes(5),
+            Token
+        );
+        await _time.WaitForTimerAsync(RelayTimings.PingWithin);
+
+        _time.Advance(RelayTimings.PingWithin);
+
+        await LinkRig.EndsAsync(server);
+        Assert.Equal(new PublishAck(false, LinkStack.Closed), await send);
+    }
+
+    [Fact]
     public async Task SendAsync_CanceledWhileQueued_IsNeverSent()
     {
         var (server, peer) = await LinkRig.OpenRawAsync(_server, _client);
@@ -489,6 +637,12 @@ public sealed class LinkStackTests : IDisposable
             other.Fingerprint
         );
     }
+
+    private static NostrEvent Large(string body) =>
+        LinkRig.Wrap(Key, "large") with
+        {
+            Content = body,
+        };
 
     private Task<LinkStack> OpenServerAsync(MemoryDuplex stream) =>
         LinkStack.OpenAsync(
