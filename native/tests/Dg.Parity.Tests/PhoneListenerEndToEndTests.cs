@@ -22,7 +22,11 @@ public sealed class PhoneListenerEndToEndTests
     public Task Run_PhoneListenOnADefaultPhoneDb_StaysNativeWithRosterExchangeOn() =>
         NativeListenerHandsTheHookTheBunPayloadAsync("phone-listen-default-roster", rosterDefault: true);
 
-    private static async Task NativeListenerHandsTheHookTheBunPayloadAsync(string caseName, bool rosterDefault)
+    [Fact]
+    public Task Run_DgPhoneListenWithAHook_StaysNativeLikeTheAgentWord() =>
+        NativeListenerHandsTheHookTheBunPayloadAsync("phone-listen-e2e-short", rosterDefault: false, ["phone", "listen"]);
+
+    private static async Task NativeListenerHandsTheHookTheBunPayloadAsync(string caseName, bool rosterDefault, string[]? words = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the capture script and the fake dg-core are POSIX scripts");
         var host = FrontDoorHost.Shared;
@@ -46,7 +50,8 @@ public sealed class PhoneListenerEndToEndTests
             RedirectStandardError = true,
             RedirectStandardOutput = true,
         };
-        foreach (var arg in new[] { "agent", "phone", "listen", "--on-message", Path.Combine(sandbox.Root, "bin", "capture"), capture, "--on-message-timeout", "5" })
+        string[] word = words ?? ["agent", "phone", "listen"];
+        foreach (var arg in (string[])[.. word, "--on-message", Path.Combine(sandbox.Root, "bin", "capture"), capture, "--on-message-timeout", "5"])
             info.ArgumentList.Add(arg);
         info.Environment.Clear();
         foreach (var (key, value) in env)

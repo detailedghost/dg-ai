@@ -1,0 +1,981 @@
+{
+	"cases": [
+		{
+			"name": "phone vault --help",
+			"argv": [
+				"phone",
+				"vault",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints\n                                  the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and\n                                  dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal;\n                                  refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one\n                                  env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault --help at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but\nnever read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal; refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault --help at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal; refuses in an agent session or without a\n                                  TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault -h",
+			"argv": [
+				"phone",
+				"vault",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints\n                                  the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and\n                                  dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal;\n                                  refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one\n                                  env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault -h at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but\nnever read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal; refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault -h at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal; refuses in an agent session or without a\n                                  TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault with no verb",
+			"argv": [
+				"phone",
+				"vault"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints\n                                  the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and\n                                  dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal;\n                                  refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one\n                                  env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault unknown command",
+			"argv": [
+				"phone",
+				"vault",
+				"zzqqxx"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'zzqqxx'\n\nUsage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints\n                                  the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and\n                                  dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal;\n                                  refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one\n                                  env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault near-miss command",
+			"argv": [
+				"phone",
+				"vault",
+				"addd"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'addd'\n(Did you mean add?)\n\nUsage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints\n                                  the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and\n                                  dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal;\n                                  refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one\n                                  env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault unknown option",
+			"argv": [
+				"phone",
+				"vault",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints\n                                  the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and\n                                  dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal;\n                                  refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one\n                                  env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault add --help",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item; prints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault add --help at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item;\nprints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault add --help at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item; prints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault add -h",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item; prints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault add -h at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item;\nprints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault add -h at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item; prints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault add unknown option",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item; prints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault add near-miss help option",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item; prints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault add missing argument",
+			"argv": [
+				"phone",
+				"vault",
+				"add"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item; prints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault add excess argument",
+			"argv": [
+				"phone",
+				"vault",
+				"add",
+				"x",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'add'. Expected 2 arguments but got 3: x, x, extra.\n\nUsage: dg agent phone vault add [options] <name> [file]\n\nseal a file, or stdin, as a vault item; prints the name, size, and dates only\n\nArguments:\n  name        item name; names hold no PHI\n  file        file to read, or - for stdin; stdin when omitted\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault list --help",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault list --help at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders,\nand dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault list --help at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault list -h",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault list -h at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders,\nand dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault list -h at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault list unknown option",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault list near-miss help option",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault list near-miss option",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"--a"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--a'\n(Did you mean --as?)\n\nUsage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault list excess argument",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'list'. Expected 0 arguments but got 1: extra.\n\nUsage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault list option --as with no value",
+			"argv": [
+				"phone",
+				"vault",
+				"list",
+				"--as"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--as <ext>' argument missing\n\nUsage: dg agent phone vault list [options]\n\nlist item names, sizes, types, senders, and dates; never content\n\nOptions:\n  --as <ext>  list only this extension's items plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault rm --help",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault rm --help at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault rm --help at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault rm -h",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault rm -h at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault rm -h at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault rm unknown option",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault rm near-miss help option",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault rm missing argument",
+			"argv": [
+				"phone",
+				"vault",
+				"rm"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault rm excess argument",
+			"argv": [
+				"phone",
+				"vault",
+				"rm",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'rm'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg agent phone vault rm [options] <name>\n\ndelete one vault item\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault open --help",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this terminal; refuses in an agent session or\nwithout a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault open --help at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this\nterminal; refuses in an agent session or\nwithout a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault open --help at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this terminal; refuses in an agent session or without a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault open -h",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this terminal; refuses in an agent session or\nwithout a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault open -h at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this\nterminal; refuses in an agent session or\nwithout a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault open -h at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this terminal; refuses in an agent session or without a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault open unknown option",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this terminal; refuses in an agent session or\nwithout a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault open near-miss help option",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this terminal; refuses in an agent session or\nwithout a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault open missing argument",
+			"argv": [
+				"phone",
+				"vault",
+				"open"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this terminal; refuses in an agent session or\nwithout a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault open excess argument",
+			"argv": [
+				"phone",
+				"vault",
+				"open",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'open'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg agent phone vault open [options] <name>\n\nhuman only: show an item on this terminal; refuses in an agent session or\nwithout a TTY\n\nArguments:\n  name        item name\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault exec --help",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault exec --help at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or\nin one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault exec --help at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new item\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault exec -h",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault exec -h at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or\nin one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault exec -h at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new item\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault exec unknown option",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault exec near-miss help option",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault exec near-miss option",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"x",
+				"x",
+				"--en"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--en'\n(Did you mean --env?)\n\nUsage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault exec missing argument",
+			"argv": [
+				"phone",
+				"vault",
+				"exec"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'name'\n\nUsage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault exec option --env with no value",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"x",
+				"x",
+				"--env"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--env <var>' argument missing\n\nUsage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault exec option --out with no value",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"x",
+				"x",
+				"--out"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--out <name>' argument missing\n\nUsage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault exec option --timeout with no value",
+			"argv": [
+				"phone",
+				"vault",
+				"exec",
+				"x",
+				"x",
+				"--timeout"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--timeout <seconds>' argument missing\n\nUsage: dg agent phone vault exec [options] <name> <cmd...>\n\nrun a command with the item on stdin or in one env var; its stdout becomes a new\nitem\n\nArguments:\n  name                 item name\n  cmd                  the command and its args, after --\n\nOptions:\n  --env <var>          pass a text item under 64 KiB in this env var instead of\n                       stdin\n  --stdin              pass the item on stdin (the default)\n  --out <name>         name of the new item; never overwrites (default\n                       <name>-out)\n  --timeout <seconds>  seconds before the command is killed; nothing is stored\n                       and the exit code is 124 (default: \"120\")\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone vault help --help",
+			"argv": [
+				"phone",
+				"vault",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints\n                                  the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and\n                                  dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal;\n                                  refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one\n                                  env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault help --help at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but\nnever read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal; refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault help --help at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal; refuses in an agent session or without a\n                                  TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault help -h",
+			"argv": [
+				"phone",
+				"vault",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints\n                                  the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and\n                                  dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal;\n                                  refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one\n                                  env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault help -h at stdout width 40",
+			"argv": [
+				"phone",
+				"vault",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but\nnever read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal; refuses in an agent session or without a TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone vault help -h at stdout width 120",
+			"argv": [
+				"phone",
+				"vault",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone vault [options] [command]\n\na store for PHI that agents can use but never read\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  add <name> [file]               seal a file, or stdin, as a vault item; prints the name, size, and dates only\n  list [options]                  list item names, sizes, types, senders, and dates; never content\n  rm <name>                       delete one vault item\n  open <name>                     human only: show an item on this terminal; refuses in an agent session or without a\n                                  TTY\n  exec [options] <name> <cmd...>  run a command with the item on stdin or in one env var; its stdout becomes a new item\n  help [command]                  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		}
+	]
+}

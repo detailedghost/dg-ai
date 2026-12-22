@@ -117,13 +117,20 @@ public static class HelpFormatter
     private static string ArgumentDescription(CommandArgument argument)
     {
         var description = argument.Description ?? "";
-        if (argument.Choices is not { } choices)
+        List<string> extra = [];
+        if (argument.Choices is { } choices)
+        {
+            var quoted = new string[choices.Count];
+            for (var index = 0; index < quoted.Length; index++)
+                quoted[index] = JsString(choices[index]);
+            extra.Add($"choices: {string.Join(", ", quoted)}");
+        }
+        if (argument.Default is { } value)
+            extra.Add($"default: {JsString(value)}");
+        if (extra.Count == 0)
             return description;
-        var quoted = new string[choices.Count];
-        for (var index = 0; index < quoted.Length; index++)
-            quoted[index] = JsString(choices[index]);
-        var extra = $"(choices: {string.Join(", ", quoted)})";
-        return description.Length > 0 ? $"{description} {extra}" : extra;
+        var joined = $"({string.Join(", ", extra)})";
+        return description.Length > 0 ? $"{description} {joined}" : joined;
     }
 
     private static string Item(string term, int termWidth, string description, int helpWidth)

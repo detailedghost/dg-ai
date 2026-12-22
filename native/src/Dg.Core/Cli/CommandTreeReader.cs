@@ -20,7 +20,7 @@ public static class CommandTreeReader
         var children = new CommandNode[json.Commands.Count];
         for (var index = 0; index < children.Length; index++)
             children[index] = Build(json.Commands[index], qualified);
-        return new CommandNode(json.Name, qualified, json.Aliases, json.Description, json.Hidden, json.Arguments, json.Options, children);
+        return new CommandNode(json.Name, qualified, json.Aliases, json.Description, json.Hidden, json.Arguments, json.Options, children, json.Action);
     }
 }
 
@@ -31,7 +31,8 @@ internal sealed record CommandNodeJson(
     bool Hidden,
     IReadOnlyList<CommandArgument> Arguments,
     IReadOnlyList<CommandOption> Options,
-    IReadOnlyList<CommandNodeJson> Commands
+    IReadOnlyList<CommandNodeJson> Commands,
+    bool Action = false
 );
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

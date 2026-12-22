@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
 using Dg.Core.Paths;
+using Dg.Phone.Cli;
 using Dg.Phone.Discovery;
 using Dg.Phone.Hook;
 using Dg.Phone.Keys;
@@ -13,17 +14,15 @@ using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Listener;
 
-public sealed class PhoneListenCommand(string version) : ICommand
+public sealed class PhoneListenCommand : IPhoneVerb
 {
     private const string DebugSection = "dg-phone";
 
-    public string Name => "agent phone listen";
-
-    public async ValueTask<int> RunAsync(ReadOnlyMemory<string> args, CancellationToken ct)
+    public async ValueTask<int> RunAsync(PhoneRun run, CancellationToken ct)
     {
-        var env = ProcessEnvironment.Capture();
-        if (!PhoneGate.IsNative(env) || ListenArgs.Parse(args.Span) is not { } parsed)
+        if (run.Parsed.Options.ContainsKey("session") || run.Parsed.RawArgs.Count < 2 || ListenArgs.Parse(run.Parsed.RawArgs.ToArray().AsSpan(2)) is not { } parsed)
             return ExitCodes.NotNative;
+        var env = new Dictionary<string, string?>(run.Home.Env, StringComparer.Ordinal);
         if (parsed.DgHome is { } home)
         {
             env["DG_HOME"] = home;
@@ -55,7 +54,7 @@ public sealed class PhoneListenCommand(string version) : ICommand
             Keys = keys,
             Time = TimeProvider.System,
             Pid = Environment.ProcessId,
-            Version = version,
+            Version = run.Version,
             CreatePool = static () => new RelayPool(TimeProvider.System),
             Hook = parsed.Hook,
             VaultGrant = new GrantCredentialStore(paths, null, VaultNames.GrantPrefix),

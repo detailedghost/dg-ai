@@ -113,6 +113,10 @@ jobs:
         if: matrix.rid == 'linux-x64'
         run: bun scripts/daemon-fixtures.ts --check
 
+      - name: Check that the phone command tree and help fixtures still match the Bun commander group
+        if: matrix.rid == 'linux-x64'
+        run: bun scripts/phone-help-fixtures.ts --check
+
       - name: Check that the daemon schema snapshot still matches the Bun migration steps
         if: matrix.rid == 'linux-x64'
         run: bun scripts/daemon-schema-snapshot.ts --check

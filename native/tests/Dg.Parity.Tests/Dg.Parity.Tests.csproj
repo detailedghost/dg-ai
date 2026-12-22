@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Include="../Shared/HelpFixtures.cs" Link="Shared/HelpFixtures.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Dg.Cli/Dg.Cli.csproj" />
     <ProjectReference Include="../../src/Dg.Core/Dg.Core.csproj" />
     <ProjectReference Include="../../src/Dg.Hooks/Dg.Hooks.csproj" />

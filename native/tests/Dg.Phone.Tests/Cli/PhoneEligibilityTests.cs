@@ -1,0 +1,126 @@
+using Dg.Phone.Cli;
+using Dg.Phone.Store;
+using Dg.Phone.Tests.Store;
+
+namespace Dg.Phone.Tests.Cli;
+
+public sealed class PhoneEligibilityTests
+{
+    [Fact]
+    public void Check_HomeWithAStoredNumberKey_ReturnsTheHome()
+    {
+        using var rig = new PhoneHomeRig();
+
+        var home = PhoneEligibility.Check(rig.Env);
+
+        Assert.NotNull(home);
+        Assert.Equal(rig.Paths.PhoneRoot, home.Paths.PhoneRoot);
+    }
+
+    [Fact]
+    public void ReadFacts_HomeWithAStoredNumberKey_ReportsVersionAndKey()
+    {
+        using var rig = new PhoneHomeRig();
+
+        var facts = PhoneEligibility.ReadFacts(PhoneDb.PathIn(rig.Paths));
+
+        Assert.Equal(new PhoneEligibility.DbFacts(PhoneDb.SchemaVersion, true), facts);
+    }
+
+    [Fact]
+    public void Check_EligibleHome_ChangesNothingOnDisk()
+    {
+        using var rig = new PhoneHomeRig();
+        var before = rig.Snapshot();
+
+        PhoneEligibility.Check(rig.Env);
+
+        Assert.Equal(before, rig.Snapshot());
+        Assert.True(rig.WalIsAbsentOrEmpty());
+    }
+
+    public static TheoryData<string> Ineligible() =>
+        ["no database", "version 9", "file key", "no number key setting", "number key row missing", "legacy phone folder", "legacy phone-friend folder", "waiting phone-friend line"];
+
+    [Theory]
+    [MemberData(nameof(Ineligible))]
+    public void Check_IneligibleHome_ReturnsNullAndWritesNothing(string name)
+    {
+        using var rig = name switch
+        {
+            "no database" => new PhoneHomeRig(database: false),
+            "version 9" => new PhoneHomeRig(userVersion: 9),
+            "file key" => new PhoneHomeRig(storeKey: false),
+            _ => new PhoneHomeRig(),
+        };
+        Arrange(rig, name);
+        var before = rig.Snapshot();
+
+        var home = PhoneEligibility.Check(rig.Env);
+
+        Assert.Null(home);
+        Assert.Equal(before, rig.Snapshot());
+        Assert.True(rig.WalIsAbsentOrEmpty());
+    }
+
+    [Fact]
+    public void Check_SqliteLibraryDoesNotLoad_ReturnsNull()
+    {
+        using var rig = new PhoneHomeRig();
+
+        var home = PhoneEligibility.Check(rig.Env, static _ => throw new DllNotFoundException("e_sqlite3"));
+
+        Assert.Null(home);
+    }
+
+    [Fact]
+    public void Check_LineDirectoryWithoutADatabase_IsNotWaiting()
+    {
+        using var rig = new PhoneHomeRig();
+        Directory.CreateDirectory(Path.Combine(rig.Paths.PhoneFriendRoot, "work"));
+
+        Assert.NotNull(PhoneEligibility.Check(rig.Env));
+    }
+
+    [Fact]
+    public void Check_LineNameThePatternRejects_IsNotWaiting()
+    {
+        using var rig = new PhoneHomeRig();
+        var line = Path.Combine(rig.Paths.PhoneFriendRoot, "Work");
+        Directory.CreateDirectory(line);
+        File.WriteAllText(Path.Combine(line, "phone-friend.db"), "");
+
+        Assert.NotNull(PhoneEligibility.Check(rig.Env));
+    }
+
+    private static void Arrange(PhoneHomeRig rig, string name)
+    {
+        switch (name)
+        {
+            case "no number key setting":
+                Seed(rig, "DELETE FROM settings WHERE key = 'number_key'");
+                break;
+            case "number key row missing":
+                Seed(rig, "UPDATE settings SET value = '\"absent\"' WHERE key = 'number_key'");
+                break;
+            case "legacy phone folder":
+                Directory.CreateDirectory(Path.Combine(rig.Paths.LegacyHome, "phone"));
+                break;
+            case "legacy phone-friend folder":
+                Directory.CreateDirectory(Path.Combine(rig.Paths.LegacyHome, "phone-friend"));
+                break;
+            case "waiting phone-friend line":
+                var line = Path.Combine(rig.Paths.PhoneFriendRoot, "work");
+                Directory.CreateDirectory(line);
+                File.WriteAllText(Path.Combine(line, "phone-friend.db"), "");
+                break;
+        }
+    }
+
+    private static void Seed(PhoneHomeRig rig, string sql)
+    {
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={PhoneDb.PathIn(rig.Paths)};Pooling=False");
+        connection.Open();
+        PhoneDbHarness.Execute(connection, sql);
+    }
+}

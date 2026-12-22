@@ -16,11 +16,11 @@ internal static class HelpFixtures
 {
     private static readonly string[] Reserved = ["manifest.json", "parse.json"];
 
-    public static string Folder => FindFolder();
+    public static string Folder => FindFolder("daemon");
 
-    public static IReadOnlyList<HelpCase> All() =>
-        Directory.Exists(Folder)
-            ? [.. Files().SelectMany(file => Read(file).GetProperty("cases").EnumerateArray().Select(ToCase))]
+    public static IReadOnlyList<HelpCase> All(string family = "daemon") =>
+        Directory.Exists(FindFolder(family))
+            ? [.. Files(family).SelectMany(file => Read(file).GetProperty("cases").EnumerateArray().Select(ToCase))]
             : [];
 
     public static IReadOnlyList<JsonElement> ParseGoldens()
@@ -29,10 +29,10 @@ internal static class HelpFixtures
         return File.Exists(file) ? [.. Read(file).GetProperty("cases").EnumerateArray().Select(item => item.Clone())] : [];
     }
 
-    public static TheoryData<string> Names()
+    public static TheoryData<string> Names(string family = "daemon")
     {
         var data = new TheoryData<string>();
-        foreach (var item in All())
+        foreach (var item in All(family))
             data.Add(item.Name);
         if (data.Count == 0)
             data.Add("no help fixture on disk");
@@ -49,9 +49,9 @@ internal static class HelpFixtures
         return data;
     }
 
-    private static IEnumerable<string> Files() =>
+    private static IEnumerable<string> Files(string family) =>
         Directory
-            .EnumerateFiles(Folder, "*.json")
+            .EnumerateFiles(FindFolder(family), "*.json")
             .Where(file => !Reserved.Contains(Path.GetFileName(file)))
             .Order(StringComparer.Ordinal);
 
@@ -71,14 +71,14 @@ internal static class HelpFixtures
     private static int? Columns(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : null;
 
-    private static string FindFolder()
+    private static string FindFolder(string family)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, "pkg", "common", "fixtures", "daemon", "help");
+            var candidate = Path.Combine(dir.FullName, "pkg", "common", "fixtures", family, "help");
             if (Directory.Exists(candidate))
                 return candidate;
         }
-        throw new DirectoryNotFoundException("pkg/common/fixtures/daemon/help not found above the test assembly");
+        return Path.Combine(AppContext.BaseDirectory, "no-fixtures", family);
     }
 }

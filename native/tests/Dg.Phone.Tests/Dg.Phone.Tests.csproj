@@ -3,6 +3,9 @@
     <Using Include="Dg.Phone.Crypto" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/HelpFixtures.cs" Link="Shared/HelpFixtures.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Dg.Phone/Dg.Phone.csproj" />
   </ItemGroup>
 </Project>

@@ -14,10 +14,11 @@ public static class CliParser
         List<CommandNode> chain = [root];
         List<string> operands = [];
         List<string> unknown = [.. argv];
+        Dictionary<string, OptionValue> values = new(StringComparer.Ordinal);
         while (true)
         {
             var node = chain[^1];
-            var values = Defaults(node);
+            AddDefaults(node, values);
             var parsed = ParseOptions(chain, unknown, values);
             if (parsed.Error is { } missing)
                 return new CliResult.UsageError(PathOf(chain), missing);
@@ -30,14 +31,14 @@ public static class CliParser
                 operands.RemoveAt(0);
                 continue;
             }
-            if (node.IsGroup && operands.Count > 0 && operands[0] == CommandNode.HelpCommandName)
+            if (node.HasHelpCommand && operands.Count > 0 && operands[0] == CommandNode.HelpCommandName)
                 return DispatchHelp(chain, operands.Count > 1 ? operands[1] : null);
-            if (node.IsGroup && operands.Count + unknown.Count == 0)
+            if (node.IsGroup && !node.HasAction && operands.Count + unknown.Count == 0)
                 return Help(chain, toStderr: true);
             if (HelpFlagIn(unknown))
                 return Help(chain, toStderr: false);
 
-            if (!node.IsGroup)
+            if (!node.IsGroup || node.HasAction)
             {
                 if (unknown.Count > 0)
                     return UnknownOption(chain, unknown[0]);
@@ -60,6 +61,7 @@ public static class CliParser
         List<string> unknown = [];
         var dest = operands;
         string? activeGroup = null;
+        CommandOption? variadic = null;
         var i = 0;
         while (i < args.Count || activeGroup is not null)
         {
@@ -75,6 +77,13 @@ public static class CliParser
                 break;
             }
 
+            if (variadic is not null && (!MaybeOption(arg) || NegativeNumber(chain, arg)))
+            {
+                Assign(values, variadic, arg);
+                continue;
+            }
+            variadic = null;
+
             if (MaybeOption(arg) && node.FindOption(arg) is { } option)
             {
                 if (option.TakesValue)
@@ -82,6 +91,7 @@ public static class CliParser
                     if (i >= args.Count)
                         return new ParsedOptions(operands, unknown, $"error: option '{option.Flags}' argument missing");
                     Assign(values, option, args[i++]);
+                    variadic = option.Variadic ? option : null;
                 }
                 else
                 {
@@ -118,15 +128,13 @@ public static class CliParser
         return new ParsedOptions(operands, unknown, null);
     }
 
-    private static Dictionary<string, OptionValue> Defaults(CommandNode node)
+    private static void AddDefaults(CommandNode node, Dictionary<string, OptionValue> values)
     {
-        var values = new Dictionary<string, OptionValue>(StringComparer.Ordinal);
         foreach (var option in node.Options)
         {
             if (option.Default is { } value)
-                values[option.AttributeName] = new OptionValue(value, OptionValue.DefaultSource);
+                values.TryAdd(option.AttributeName, new OptionValue(value, OptionValue.DefaultSource));
         }
-        return values;
     }
 
     private static void Assign(Dictionary<string, OptionValue> values, CommandOption option, string? value)
@@ -137,7 +145,7 @@ public static class CliParser
             values[key] = new OptionValue(true, OptionValue.Cli);
             return;
         }
-        if (!option.Repeatable)
+        if (!option.Repeatable && !option.Variadic)
         {
             values[key] = new OptionValue(value, OptionValue.Cli);
             return;

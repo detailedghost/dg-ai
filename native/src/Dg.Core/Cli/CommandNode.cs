@@ -8,7 +8,8 @@ public sealed record CommandArgument(
     bool Required,
     bool Variadic,
     IReadOnlyList<string>? Choices = null,
-    string? Description = null
+    string? Description = null,
+    string? Default = null
 )
 {
     [JsonIgnore]
@@ -27,6 +28,9 @@ public sealed record CommandOption(
 {
     [JsonIgnore]
     public bool TakesValue => ValueName is not null;
+
+    [JsonIgnore]
+    public bool Variadic => ValueName is not null && ValueName.EndsWith("...", StringComparison.Ordinal);
 
     [JsonIgnore]
     public string Flags => (Short is null ? "" : Short + ", ") + Long + (ValueName is null ? "" : " <" + ValueName + ">");
@@ -63,12 +67,26 @@ public sealed record CommandNode(
     bool Hidden,
     IReadOnlyList<CommandArgument> Arguments,
     IReadOnlyList<CommandOption> Options,
-    IReadOnlyList<CommandNode> Commands
+    IReadOnlyList<CommandNode> Commands,
+    bool HasAction = false
 )
 {
     public const string HelpCommandName = "help";
 
     public bool IsGroup => Commands.Count > 0;
+
+    public bool HasHelpCommand
+    {
+        get
+        {
+            foreach (var child in Commands)
+            {
+                if (child.Name == HelpCommandName)
+                    return true;
+            }
+            return false;
+        }
+    }
 
     public CommandNode? Find(IReadOnlyList<string> path)
     {
