@@ -253,6 +253,8 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
         {
             if (kept)
                 Print(run, json.ToString());
+            if (!saved)
+                SaveFailed(run);
             throw new TextException(
                 behind.Count > 0 ? $"members behind: {string.Join(", ", behind)}" : FormatBehind(members, behind)
             );

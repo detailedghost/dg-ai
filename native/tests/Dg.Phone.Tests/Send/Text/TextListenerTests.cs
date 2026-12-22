@@ -303,4 +303,23 @@ public sealed class TextListenerTests
         Assert.StartsWith("{\"handle\":\"+velora\"", run.Stdout);
         Assert.Equal("dg agent: the message was sent but could not be saved\n", run.Stderr);
     }
+
+    [Fact]
+    public async Task Run_SavingFailsAndAMemberIsBehind_ReportsBothOnStderr()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        var a = rig.AddContact("velora", PeerSecret, "wss://a.example");
+        var b = rig.AddContact("tamsin", System.Security.Cryptography.SHA256.HashData("text:behind"u8), "wss://b.example");
+        rig.AddGroup("#ops", "s", a, b);
+        Dg.Phone.Tests.Store.PhoneDbHarness.Execute(rig.Db.Connection, "CREATE TRIGGER no_rows BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'no'); END");
+        var pool = new ScriptedPool(TimeProvider.System) { Accepts = relay => relay == "wss://a.example" };
+
+        var run = await rig.RunAsync(rig.Seams(pool), "#ops", "hi");
+
+        Assert.Equal(1, run.Exit);
+        Assert.Contains("the message was sent but could not be saved", run.Stderr);
+        Assert.Contains("members behind: +tamsin", run.Stderr);
+        Assert.StartsWith("{\"handle\":\"#ops\"", run.Stdout);
+    }
 }
