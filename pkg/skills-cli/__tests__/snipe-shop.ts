@@ -7,6 +7,7 @@ export type PayMode = (typeof PAY_MODES)[number];
 export type ShopState = {
 	pay: PayMode | undefined;
 	payItem: string;
+	payBlocker: string | undefined;
 	payHome: string | undefined;
 	shopUrl: string;
 	releaseAt: number;
@@ -64,6 +65,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		pay: undefined,
 		payItem: "Item A Full-Tang",
 		payHome: undefined,
+		payBlocker: undefined,
 		shopUrl: SHOP_ORIGIN,
 		releaseAt: 0,
 		signedIn: true,
@@ -218,7 +220,7 @@ export function payFetch(request: ShopRequest, state: ShopState): ShopResponse {
 	const line = (name: string) => `<p class="pay-line">${name}</p>`;
 	const shown = mode === "wrong-item" ? "Item B Full-Tang" : mode === "twin" ? "Item A Slip Joint" : state.payItem;
 	const count = mode === "quantity" ? 3 : 1;
-	const code = mode === "code" ? '<label>Code <input id="code" autocomplete="one-time-code"></label>' : "";
+	const code = mode === "code" ? '<label>Code <input id="code" autocomplete="one-time-code"></label>' : state.payBlocker ? `<input id="${state.payBlocker}">` : "";
 	const total = mode === "over-limit" ? "$999.00" : "$123.45";
 	return page(
 		"Pay",

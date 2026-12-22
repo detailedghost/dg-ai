@@ -164,6 +164,39 @@ test("a page that draws its Pay button late is still paid once", async () => {
 	expect(fake.buyPosts()).toBe(1);
 });
 
+test.each([
+	["security-code", { status: "stopped", reason: "blocked", step: "Security code prompt" }],
+	["otp-field", { status: "at-review", reason: "checkout-not-ready", step: "sign-in or code" }],
+])("a %s that shows with the late Pay button gets no click", async (blocker, end) => {
+	arm({ pay: "late" });
+	const { result } = await run({}, () => {
+		if (fake.url() === PAY_PAGE && fake.state.pay === "late" && ++late > 30) {
+			fake.state.pay = "ok";
+			fake.state.payBlocker = blocker;
+			fake.leave(PAY_PAGE);
+		}
+	});
+	expect(result).toMatchObject(end);
+	expectNoClick();
+});
+
+test.each([
+	["security-code", { status: "stopped", reason: "blocked" }],
+	["otp-field", { status: "at-review", reason: "checkout-not-ready" }],
+])("a %s that shows just before the click gets no click", async (blocker, end) => {
+	let buys = 0;
+	const { result } = await run({}, (verb, target) => {
+		if (verb === "count" && target === "#pay-now" && ++buys === 2) {
+			fake.state.payBlocker = blocker;
+			fake.leave(PAY_PAGE);
+		}
+	});
+	expect(buys).toBe(2);
+	expect(result).toMatchObject(end);
+	expectNoClick();
+	expect(readState(home.paths).orders.every((order) => order.state === "not-sent")).toBe(true);
+});
+
 test("a Pay button that never shows gets no click", async () => {
 	arm({ pay: "late" });
 	expect((await run()).result).toMatchObject({ status: "stopped", reason: "stuck" });
@@ -288,6 +321,12 @@ describe("refusals before the browser", () => {
 		const { [key]: _, ...review } = PAY_REVIEW;
 		await use(recipe({ review: review as Recipe["review"] }));
 		expect(await refusal()).toContain("needs review.ready, review.quantity and review.item");
+	});
+
+	test("a buy with no name to check", async () => {
+		await use(recipe({ review: { ...PAY_REVIEW, item: { target: ".pay-line" } } }));
+		expect(await refusal({ item: `${FAKE_ORIGIN}/products/item-a`, find: undefined })).toContain("needs --find or review.item.words");
+		expect(await refusal({ find: ".." })).toContain("needs --find or review.item.words");
 	});
 
 	test("a recipe that is not proven", async () => {

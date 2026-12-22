@@ -5,7 +5,7 @@ import type { DesktopNotice, NoticeResult } from "@dg/common/node";
 import { readDgToml } from "@dg/common/node/dg-toml";
 import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
-import { LOOPBACK_HOSTS, type Recipe, parseRecipe, recipeHash } from "./recipe";
+import { LOOPBACK_HOSTS, type Recipe, parseRecipe, plainWord, recipeHash } from "./recipe";
 import { reviewsOnShopPay } from "./payment";
 import { listRecipes, orderKey, readRecipe, readState, saveOrder, saveRecipe, standingOrder, updateState, withRunLock } from "./store";
 import { amountToMinor } from "./total";
@@ -94,6 +94,8 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	const onShopPay = reviewsOnShopPay(recipe, deps.shopPay);
 	if (onShopPay && options.dryRun !== true && !(recipe.review.ready && recipe.review.quantity && recipe.review.item))
 		throw new DgCliError("A recipe that reviews the order on Shop Pay needs review.ready, review.quantity and review.item.");
+	if (onShopPay && options.maxTotal !== undefined && ![options.find, ...(recipe.review.item?.words ?? [])].some((word) => typeof word === "string" && plainWord(word) !== ""))
+		throw new DgCliError("A buy on Shop Pay needs --find or review.item.words, so that dg can check the item there.");
 	if (recipe.direct && !onShopPay && options.maxTotal !== undefined && options.stopAtReview !== true && options.dryRun !== true)
 		throw new DgCliError("A recipe with direct never buys. Leave out --max-total and pay by hand on the review page.");
 	const item = itemUrl(options.item, recipe);

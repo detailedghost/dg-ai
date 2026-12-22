@@ -39,7 +39,7 @@ Without `https://shop.app` in `origins`, dg never reads or pays on Shop Pay. Wit
 
 - `review.ready`: the saved card and the saved address, 1 entry or more.
 - `review.quantity`: a target that matches 1 element only when the quantity is 1.
-- `review.item`: `{ "target": ".order-line-name", "words": ["full size"] }`. The target must match exactly 1 element, the name of the one order line. Its text must contain the `--find` text and each of `words`. dg compares letters and digits only, so `fullsize`, `full-size` and `Full Size` are equal. A word needs 3 letters or digits. dg reads the first 80 characters of the name.
+- `review.item`: `{ "target": ".order-line-name", "words": ["full size"] }`. The target must match exactly 1 element, the name of the one order line. Its text must contain the `--find` text and each of `words`. dg compares letters and digits only, so `fullsize`, `full-size` and `Full Size` are equal. A word needs 3 letters or digits. A buy with no `--find` needs `words`. dg reads the first 80 characters of the name.
 - `review.buy`: the Pay button in its ready state, such as `button[type=submit]:not([disabled])`.
 - `review.confirmation`: it can be on Shop Pay or on the shop.
 

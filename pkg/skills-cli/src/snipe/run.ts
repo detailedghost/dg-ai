@@ -794,6 +794,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
+	const promptShown = async (): Promise<boolean> => onShopPay && (await count(PROMPT_SELECTORS)).matches > 0;
+
 	/** Shop Pay draws its page in parts, so this waits until each target of the review shows, or a sign-in or code field does. */
 	const shopPayDrawn = async (): Promise<void> => {
 		const { ready = [], quantity, item, buy } = recipe.review;
@@ -804,7 +806,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				targets.shift();
 				continue;
 			}
-			if ((await count(PROMPT_SELECTORS)).matches > 0) return;
+			if (await promptShown()) return;
 			await deps.sleep(POLL_MS);
 		}
 	};
@@ -816,11 +818,14 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		deps.log("snipe: reading the review page");
 		where = { page: "review", step: null };
 		await targetWait(recipe.review.total.target);
+		if (onShopPay) {
+			if (originOf((await originCheck()).url) !== shopPay) throw new AtPayment();
+			await shopPayDrawn();
+		}
 		await noChallenge();
 		await stopIfCheck();
 		const reviewed = (await originCheck()).url;
 		if (onShopPay && originOf(reviewed) !== shopPay) throw new AtPayment();
-		if (onShopPay) await shopPayDrawn();
 		if (buying && (await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
 
 		const missing: string[] = [];
@@ -829,7 +834,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			reviewStep(entry.name).result = found ? "done" : "failed";
 			if (!found) missing.push(entry.name);
 		}
-		if (onShopPay && (await count(PROMPT_SELECTORS)).matches > 0) missing.unshift("sign-in or code");
+		if (await promptShown()) missing.unshift("sign-in or code");
 		let itemOk = true;
 		if (recipe.review.item) {
 			const line = await count(recipe.review.item.target);
@@ -925,14 +930,22 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		};
 		let last: number | undefined;
 		let samePage = false;
+		let prompted = false;
 		try {
 			await guard();
+			if (onShopPay) await stopIfCheck();
+			prompted = await promptShown();
 			const shown = await count(recipe.review.total.target);
 			last = shown.matches === 1 ? parseTotal(shown.label ?? "", recipe.review.total) : undefined;
 			samePage = (await current()).url === reviewed;
 		} catch (error) {
 			await settle("not-sent");
 			throw error;
+		}
+		if (prompted) {
+			where = { page: "review", step: "sign-in or code" };
+			await settle("not-sent");
+			return { status: "at-review", reason: "checkout-not-ready" };
 		}
 		if (last !== minor) {
 			await settle("not-sent");
