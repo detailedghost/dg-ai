@@ -27,12 +27,26 @@ internal static class LocalEndpoint
     public static ILocalAcceptor? Open(string phoneRoot, Action<string> log)
     {
         if (OperatingSystem.IsWindows())
-            return new PipeAcceptor(PipeName(phoneRoot));
+            return OpenPipe(PipeName(phoneRoot), log);
         var bound = IpcUnixServer.Bind(SocketPath(phoneRoot));
         if (bound.Server is { } server)
             return new UnixAcceptor(server);
         log($"phone: local socket is off: {Reason(bound)}");
         return null;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static PipeAcceptor? OpenPipe(string name, Action<string> log)
+    {
+        try
+        {
+            return new PipeAcceptor(name);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log($"phone: local socket is off: the pipe is taken or refused ({e.GetType().Name})");
+            return null;
+        }
     }
 
     private static string Reason(IpcBindResult bound) =>
@@ -75,13 +89,22 @@ internal static class LocalEndpoint
         public PipeAcceptor(string name)
         {
             _name = name;
-            _next = IpcPipeServer.CreateNamed(name);
+            _next = IpcPipeServer.CreateNamed(name, firstInstance: true);
         }
 
         public async ValueTask<Stream> AcceptAsync(CancellationToken ct)
         {
             var pipe = _next ?? throw new ObjectDisposedException(nameof(PipeAcceptor));
-            await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
+            try
+            {
+                await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                await pipe.DisposeAsync().ConfigureAwait(false);
+                _next = _disposed ? null : IpcPipeServer.CreateNamed(_name);
+                throw;
+            }
             _next = _disposed ? null : IpcPipeServer.CreateNamed(_name);
             return pipe;
         }

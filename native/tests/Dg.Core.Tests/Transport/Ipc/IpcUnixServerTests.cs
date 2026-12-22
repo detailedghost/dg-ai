@@ -103,6 +103,53 @@ public sealed class IpcUnixServerTests : IDisposable
     }
 
     [Fact]
+    public void Bind_RegularFileAtPath_IsRefusedAndKept()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("regular");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "mine");
+
+        var result = IpcUnixServer.Bind(path);
+
+        Assert.Equal(IpcBindStatus.Failed, result.Status);
+        Assert.Equal("mine", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Bind_LiveSocketWithAFullBacklog_IsInUseAndKept()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("full");
+        await using var first = IpcUnixServer.Bind(path).Server;
+        List<Socket> held = [];
+        try
+        {
+            for (var i = 0; i < 80; i++)
+            {
+                var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                held.Add(client);
+                using var cts = new CancellationTokenSource(100);
+                try
+                {
+                    await client.ConnectAsync(new UnixDomainSocketEndPoint(path), cts.Token);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException) { }
+            }
+
+            var second = IpcUnixServer.Bind(path);
+
+            Assert.Equal(IpcBindStatus.InUse, second.Status);
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            foreach (var client in held)
+                client.Dispose();
+        }
+    }
+
+    [Fact]
     public void Bind_SymbolicLinkAtPath_IsRefusedAndTheTargetStays()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix symbolic links");

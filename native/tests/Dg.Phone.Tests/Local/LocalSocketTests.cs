@@ -389,6 +389,7 @@ public sealed class LocalSocketTests
 
         await raw.WriteAsync(FrameFlags.None, 3, "{not json"u8.ToArray(), Ct);
 
+        Assert.Equal("bad-request", LocalJson.ReadReply((await raw.ReadAsync(Ct))!.Value.Payload)!.Error);
         Assert.Null(await raw.ReadAsync(Ct));
         Assert.Empty((await healthy.LinksAsync(Ct))!);
     }

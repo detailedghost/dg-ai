@@ -31,6 +31,7 @@ internal sealed class LocalServer : IAsyncDisposable
     private readonly Task _loop;
     private readonly Lock _gate = new();
     private readonly HashSet<Task> _clients = [];
+    private static readonly TimeSpan AcceptRetry = TimeSpan.FromMilliseconds(100);
     private int _count;
 
     private LocalServer(ILocalAcceptor acceptor, LocalServerOptions options)
@@ -50,6 +51,8 @@ internal sealed class LocalServer : IAsyncDisposable
         return acceptor is null ? null : new LocalServer(acceptor, options);
     }
 
+    internal static LocalServer StartWith(ILocalAcceptor acceptor, LocalServerOptions options) => new(acceptor, options);
+
     public async ValueTask DisposeAsync()
     {
         if (_stop.IsCancellationRequested)
@@ -67,9 +70,9 @@ internal sealed class LocalServer : IAsyncDisposable
 
     private async Task AcceptLoopAsync()
     {
-        try
+        while (!_stop.IsCancellationRequested)
         {
-            while (!_stop.IsCancellationRequested)
+            try
             {
                 var stream = await _acceptor.AcceptAsync(_stop.Token).ConfigureAwait(false);
                 if (Interlocked.Increment(ref _count) > LocalProtocol.MaxClients)
@@ -80,11 +83,22 @@ internal sealed class LocalServer : IAsyncDisposable
                 }
                 Track(Task.Run(() => ServeAsync(stream)));
             }
-        }
-        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            _o.Log($"phone: local socket stopped: {e.GetType().Name}");
+            catch (Exception e) when (_stop.IsCancellationRequested && e is OperationCanceledException or ObjectDisposedException)
+            {
+                return;
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                _o.Log($"phone: local socket accept failed: {e.GetType().Name}");
+                try
+                {
+                    await Task.Delay(AcceptRetry, _stop.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
         }
     }
 
@@ -115,8 +129,12 @@ internal sealed class LocalServer : IAsyncDisposable
             var inFlight = 0;
             while (await connection.ReadAsync(client.Token).ConfigureAwait(false) is { } frame)
             {
-                if (LocalJson.ReadRequest(frame.Payload) is not { } request)
+                var request = Parse(frame.Payload);
+                if (request is null)
+                {
+                    await ReplyAsync(connection, frame.Header.RequestId, Failure("?", "bad-request"), client.Token).ConfigureAwait(false);
                     return;
+                }
                 var id = frame.Header.RequestId;
                 switch (request.Op)
                 {
@@ -159,6 +177,18 @@ internal sealed class LocalServer : IAsyncDisposable
             }
             catch (Exception e) when (e is not OutOfMemoryException) { }
             Interlocked.Decrement(ref _count);
+        }
+    }
+
+    private static LocalRequest? Parse(byte[] payload)
+    {
+        try
+        {
+            return LocalJson.ReadRequest(payload);
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

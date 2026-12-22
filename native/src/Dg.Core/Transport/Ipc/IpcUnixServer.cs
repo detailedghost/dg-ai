@@ -61,6 +61,8 @@ public sealed class IpcUnixServer : IAsyncDisposable
                 return new(IpcBindStatus.Failed, null, "the path is a folder");
             if (info.Exists)
             {
+                if (!UnixFileType.IsSocket(path))
+                    return new(IpcBindStatus.Failed, null, "the path is not a socket");
                 if (IsLive(path))
                     return new(IpcBindStatus.InUse, null);
                 File.Delete(path);
@@ -142,7 +144,7 @@ public sealed class IpcUnixServer : IAsyncDisposable
             probe.ConnectAsync(new UnixDomainSocketEndPoint(path), timeout.Token).AsTask().GetAwaiter().GetResult();
             return true;
         }
-        catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionRefused or SocketError.AddressNotAvailable)
+        catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionRefused)
         {
             return false;
         }
@@ -150,13 +152,9 @@ public sealed class IpcUnixServer : IAsyncDisposable
         {
             return true;
         }
-        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AccessDenied)
-        {
-            return true;
-        }
         catch (SocketException)
         {
-            return false;
+            return true;
         }
     }
 

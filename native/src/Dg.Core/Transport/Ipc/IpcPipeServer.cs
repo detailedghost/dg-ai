@@ -14,7 +14,7 @@ public static class IpcPipeServer
         return CreateNamed(IpcConnector.WindowsPipeName(plugin));
     }
 
-    public static NamedPipeServerStream CreateNamed(string pipeName)
+    public static NamedPipeServerStream CreateNamed(string pipeName, bool firstInstance = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(pipeName);
         using var identity = WindowsIdentity.GetCurrent();
@@ -33,7 +33,7 @@ public static class IpcPipeServer
             PipeDirection.InOut,
             NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous,
+            firstInstance ? PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance : PipeOptions.Asynchronous,
             0,
             0,
             security

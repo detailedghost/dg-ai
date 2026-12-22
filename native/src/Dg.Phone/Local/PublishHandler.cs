@@ -33,7 +33,7 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
     private string? Refusal(LocalRequest request, out List<string> relays)
     {
         relays = [];
-        if (request.Event is not { } value)
+        if (request.Event is not { Pubkey: not null, Content: not null, Tags: not null } value)
             return "bad-event";
         if (value.Kind != NostrKinds.GiftWrap)
             return "bad-kind";
@@ -48,14 +48,14 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (var url in card)
         {
-            if (RelayUrl.Normalize(url) is not { } normalized)
+            if (url is null || RelayUrl.Normalize(url) is not { } normalized)
                 return "bad-relays";
             if (seen.Add(normalized))
                 relays.Add(normalized);
         }
         foreach (var own in ownRelays())
         {
-            if (seen.Add(own))
+            if (own is not null && seen.Add(own))
                 relays.Add(own);
         }
         return relays.Count == 0 ? "bad-relays" : null;

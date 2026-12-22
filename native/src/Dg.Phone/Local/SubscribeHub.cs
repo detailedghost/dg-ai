@@ -29,7 +29,13 @@ internal sealed class SubscribeHub
         lock (_gate)
             snapshot = [.. _subscribers];
         foreach (var subscriber in snapshot)
-            subscriber.Offer(row);
+        {
+            try
+            {
+                subscriber.Offer(row);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { }
+        }
     }
 
     public sealed class Subscriber(Action onOverflow)
@@ -38,7 +44,7 @@ internal sealed class SubscribeHub
             new BoundedChannelOptions(LocalProtocol.SubscriberQueue)
             {
                 SingleReader = true,
-                FullMode = BoundedChannelFullMode.DropWrite,
+                FullMode = BoundedChannelFullMode.Wait,
             }
         );
 
@@ -46,8 +52,13 @@ internal sealed class SubscribeHub
 
         public void Offer(MessageInserted row)
         {
-            if (!_queue.Writer.TryWrite(row))
+            if (_queue.Writer.TryWrite(row))
+                return;
+            try
+            {
                 onOverflow();
+            }
+            catch (ObjectDisposedException) { }
         }
 
         public void Complete() => _queue.Writer.TryComplete();
