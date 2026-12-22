@@ -17,6 +17,9 @@ public sealed partial class PhoneDb : IDisposable
     public const string VaultDir = "vault";
     public const string FilesDir = "files";
 
+    private const int CheckpointAttempts = 5;
+    private const int CheckpointPauseMs = 20;
+
     private readonly SqliteConnection _connection;
     private readonly TimeProvider _time;
     private readonly string _dir;
@@ -70,13 +73,24 @@ public sealed partial class PhoneDb : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public void CheckpointTruncate()
+    public bool CheckpointTruncate()
     {
-        try
+        for (var attempt = 0; attempt < CheckpointAttempts; attempt++)
         {
-            Run("PRAGMA wal_checkpoint(TRUNCATE)");
+            try
+            {
+                using var command = Command("PRAGMA wal_checkpoint(TRUNCATE)");
+                using var reader = command.ExecuteReader();
+                if (reader.Read() && reader.GetInt64(0) == 0)
+                    return true;
+            }
+            catch (SqliteException)
+            {
+                return false;
+            }
+            Thread.Sleep(CheckpointPauseMs);
         }
-        catch (SqliteException) { }
+        return false;
     }
 
     public void Dispose() => _connection.Dispose();

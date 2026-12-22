@@ -351,4 +351,24 @@ public sealed class PhoneStoreTests : IDisposable
             Assert.Equal(-1, copy.GetBuffer().AsSpan(0, (int)copy.Length).IndexOf(System.Text.Encoding.ASCII.GetBytes(nsec)));
         }
     }
+
+    [Fact]
+    public void CheckpointTruncate_ReaderHoldsASnapshot_ReportsItDidNotFinishAndSucceedsAfterwards()
+    {
+        _db.SetJson("k", "1");
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM settings";
+            read.ExecuteScalar();
+        }
+        _db.SetJson("k", "2");
+
+        Assert.False(_db.CheckpointTruncate());
+
+        PhoneDbHarness.Execute(reader, "COMMIT");
+        Assert.True(_db.CheckpointTruncate());
+    }
 }

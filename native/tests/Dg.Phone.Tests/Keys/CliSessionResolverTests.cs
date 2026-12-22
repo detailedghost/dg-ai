@@ -1,3 +1,4 @@
+using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Phone.Keys;
 using Dg.Phone.Tests.Listener;
@@ -108,10 +109,11 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
     [Fact]
     public async Task ResolveAsync_DaemonPidBelongsToAnotherUser_SendsNoToken()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "needs a POSIX user that is not root");
+        Assert.SkipUnless(OperatingSystem.IsLinux() && Environment.UserName != "root", "needs Linux and a user that is not root");
+        Assert.Equal(SignalResult.NotPermitted, SystemProcessControl.Instance.Send(2, ProcessSignal.Probe));
         WriteOwner();
         WriteSessionFile("s1", _work);
-        WritePid(pid: 1);
+        WritePid(pid: 2);
 
         Assert.Null(await Resolve());
         Assert.Empty(_daemon.LocalRequests);
