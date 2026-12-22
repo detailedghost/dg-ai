@@ -10,32 +10,43 @@ export function productHandle(url: string): string | undefined {
 	return PRODUCT_PATH.exec(new URL(url).pathname)?.[1];
 }
 
-function listEnd(text: string, start: number): number {
+const LIST_KEY = '"variants":[';
+
+/** The variant list at the top level of a product object, also when the object was cut after that list. */
+function topLevelList(text: string): string | undefined {
+	if (!text.startsWith("{")) return undefined;
 	let depth = 0;
 	let quoted = false;
-	for (let index = start; index < text.length; index++) {
+	let start = -1;
+	for (let index = 0; index < text.length; index++) {
 		const char = text[index];
 		if (quoted) {
 			if (char === "\\") index += 1;
 			else if (char === '"') quoted = false;
-		} else if (char === '"') quoted = true;
+			continue;
+		}
+		if (start < 0 && depth === 1 && text.startsWith(LIST_KEY, index)) {
+			start = index + LIST_KEY.length - 1;
+			index = start;
+			depth = 2;
+			continue;
+		}
+		if (char === '"') quoted = true;
 		else if (char === "[" || char === "{") depth += 1;
-		else if ((char === "]" || char === "}") && --depth === 0) return index + 1;
+		else if (char === "]" || char === "}") {
+			depth -= 1;
+			if (start >= 0 && depth === 1) return text.slice(start, index + 1);
+		}
 	}
-	return -1;
+	return undefined;
 }
 
 function variantsOf(body: string): unknown {
 	try {
 		return (JSON.parse(body) as { variants?: unknown } | null)?.variants;
 	} catch {}
-	const at = body.indexOf('"variants":[');
-	if (at < 0) return undefined;
-	const start = at + '"variants":'.length;
-	const end = listEnd(body, start);
-	if (end < 0) return undefined;
 	try {
-		return JSON.parse(body.slice(start, end));
+		return JSON.parse(topLevelList(body) ?? "");
 	} catch {
 		return undefined;
 	}

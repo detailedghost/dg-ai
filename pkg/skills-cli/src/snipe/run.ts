@@ -476,8 +476,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (product.kind === "rate-limited") throw new Stop("challenge");
 			if (product.kind === "unusable") return directOff(product.why);
 			if (product.kind === "variant") {
-				const named = namedVariant(url) ?? namedVariant(options.item);
-				if (named !== undefined && named !== String(product.id)) return directOff("the available variant is not the one in the item address");
+				const wanted = String(product.id);
+				if ([options.item, url].some((address) => (namedVariant(address) ?? wanted) !== wanted)) return directOff("the available variant is not the one in the item address");
 				variant = product.id;
 				break;
 			}

@@ -31,6 +31,7 @@ export type ShopState = {
 	variants: Array<{ id: number; available: boolean }>;
 	productStatus: number;
 	headStatus: number;
+	variantRedirect: string | undefined;
 	productNote: string;
 	variantsAt: number;
 };
@@ -75,6 +76,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		variants: [{ id: 1004522, available: true }],
 		productStatus: 200,
 		headStatus: 200,
+		variantRedirect: undefined,
 		productNote: "",
 		variantsAt: 0,
 		...overrides,
@@ -148,8 +150,11 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 			return guarded("cart-link", state, () => redirect("/review"));
 		}
 		switch (path) {
-			case "/products/item-a":
-				return itemPage(request, state);
+			case "/products/item-a": {
+				const target = state.variantRedirect;
+				state.variantRedirect = undefined;
+				return target ? redirect(target) : itemPage(request, state);
+			}
 			case "/products/item-a.js":
 				return {
 					status: state.productStatus,

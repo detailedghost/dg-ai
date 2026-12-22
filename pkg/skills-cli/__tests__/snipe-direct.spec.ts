@@ -162,6 +162,13 @@ describe("the checkout link", () => {
 		expect(JSON.stringify(notices)).toContain("The checkout link may be open. Check your browser before you run again.");
 	});
 
+	test("a redirect to another variant than the one asked for goes back to the clicks", async () => {
+		arm({ variantRedirect: "/products/item-a?variant=1004522" });
+		const { link } = await run({ item: `${PRODUCT}?variant=1`, find: undefined });
+		expect(link).toBe("not-reached");
+		expect(opened()).toHaveLength(0);
+	});
+
 	test("a Stop before the link opens does not say that the checkout is open", async () => {
 		fake.failNext("open", STOPPED_TEXT, 1);
 		const { result } = await run();
@@ -283,6 +290,8 @@ describe("parseProduct", () => {
 		expect(parseProduct(reply(`{"id":7,${variants.slice(0, -5)}`)).kind).toBe("unusable");
 		expect(parseProduct(reply('{"variants":[{"id":"9","available":true}]}')).kind).toBe("unusable");
 		expect(parseProduct(reply('{"variants":[]}')).kind).toBe("unusable");
+		expect(parseProduct(reply(`<html><script>{${variants}}</script>`)).kind).toBe("unusable");
+		expect(parseProduct(reply(`{"id":7,"related":[{"id":8,${variants}}],"images":["htt`)).kind).toBe("unusable");
 		expect(parseProduct(reply("", { status: 0 })).kind).toBe("unusable");
 		expect(parseProduct("nothing").kind).toBe("unusable");
 	});
