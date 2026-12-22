@@ -46,12 +46,24 @@ const isVariant = (value: unknown): value is Variant => {
 	return Number.isSafeInteger(id) && (id as number) > 0 && typeof available === "boolean";
 };
 
+/** The variant that an item address names. */
+export function namedVariant(url: string): string | undefined {
+	return new URL(url).searchParams.get("variant") ?? undefined;
+}
+
+/** The HTTP status in a `fetch` reply. */
+export function fetchStatus(text: string): string | undefined {
+	const lines = text.split("\n");
+	const head = lines.indexOf("### Fetch");
+	return head < 0 ? undefined : lines.slice(head + 1).map((line) => FETCH_STATUS.exec(line)?.[1]).find((found) => found !== undefined);
+}
+
 /** Reads a `fetch --values` reply for a product address. A body that was cut still counts when its whole variant list is there. */
 export function parseProduct(text: string): ProductRead {
 	const lines = text.split("\n");
 	const head = lines.indexOf("### Fetch");
-	const status = lines.slice(head + 1).map((line) => FETCH_STATUS.exec(line)?.[1]).find((found) => found !== undefined);
-	if (head < 0 || status === undefined) return { kind: "unusable", why: "the reply cannot be read" };
+	const status = fetchStatus(text);
+	if (status === undefined) return { kind: "unusable", why: "the reply cannot be read" };
 	if (status === "429") return { kind: "rate-limited" };
 	if (status !== "200") return { kind: "unusable", why: `the shop answered ${status}` };
 	const label = lines.findIndex((line, index) => index > head && line.startsWith("  response body"));

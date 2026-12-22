@@ -159,7 +159,22 @@ describe("the checkout link", () => {
 		expect(opened()).toHaveLength(1);
 		expect(result.status).toBe("stopped");
 		expect(link).toBe("failed");
-		expect(JSON.stringify(notices)).toContain("The checkout link was opened.");
+		expect(JSON.stringify(notices)).toContain("The checkout link may be open. Check your browser before you run again.");
+	});
+
+	test("a Stop before the link opens does not say that the checkout is open", async () => {
+		fake.failNext("open", STOPPED_TEXT, 1);
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
+		expect(JSON.stringify(notices)).not.toContain("checkout link");
+	});
+
+	test("the variant in the item address opens only when it is the available one", async () => {
+		expect((await run({ item: `${PRODUCT}?variant=1004522`, find: undefined })).link).toBe("done");
+		arm({ variants: [{ id: 1, available: false }, { id: 2, available: true }] });
+		const { link } = await run({ item: `${PRODUCT}?variant=1`, find: undefined });
+		expect(link).toBe("not-reached");
+		expect(opened()).toHaveLength(0);
 	});
 });
 
@@ -208,6 +223,22 @@ describe("the way back to the clicks", () => {
 });
 
 describe("the stops", () => {
+	test("a 429 on the approval request stops the run before the time", async () => {
+		arm({ headStatus: 429 });
+		const { result } = await run({ item: PRODUCT, find: undefined, ...timed });
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(clock.elapsed()).toBeLessThan(AT);
+	});
+
+	test("a page that changes during the product read is checked again before the link", async () => {
+		fake.failNext("fetch", "The page changed; nothing was read. Retry.", 1);
+		await run();
+		const all = fake.requests();
+		const read = all.findLastIndex((entry) => entry.verb === "fetch");
+		const link = all.findIndex((entry) => String(entry.request.url).includes("/cart/"));
+		expect(all.slice(read, link).filter((entry) => entry.verb === "count").map((entry) => entry.request.target)).toContain("#security-code");
+	});
+
 	test("a 429 stops the run with no cart action", async () => {
 		arm({ productStatus: 429 });
 		const { result } = await run();

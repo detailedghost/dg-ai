@@ -30,9 +30,9 @@ export type ShopState = {
 	productLinks: boolean;
 	variants: Array<{ id: number; available: boolean }>;
 	productStatus: number;
+	headStatus: number;
 	productNote: string;
 	variantsAt: number;
-	cartLinks: number;
 };
 
 export type ShopRequest = {
@@ -74,9 +74,9 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		productLinks: false,
 		variants: [{ id: 1004522, available: true }],
 		productStatus: 200,
+		headStatus: 200,
 		productNote: "",
 		variantsAt: 0,
-		cartLinks: 0,
 		...overrides,
 	};
 }
@@ -142,7 +142,6 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 	if (method === "GET") {
 		const link = /^\/cart\/(\d+):(\d+)$/.exec(path);
 		if (link) {
-			state.cartLinks += 1;
 			const wanted = state.variants.find((variant) => variant.id === Number(link[1]) && variant.available);
 			if (!wanted) return redirect("/cart");
 			state.cart = Number(link[2]);

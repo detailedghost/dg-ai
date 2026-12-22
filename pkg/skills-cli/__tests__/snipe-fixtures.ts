@@ -402,7 +402,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 					[
 						...pageLines(),
 						"### Fetch",
-						`- 12:00:00 fetch ${method} ${target.href} → ${response.status}`,
+						`- 12:00:00 fetch ${method} ${target.href} → ${method === "HEAD" ? state.headStatus : response.status}`,
 						"  response headers: content-type: application/json",
 						...(method === "HEAD" ? [] : [`  response body: application/json, ${text.length} bytes`, `    ${body}`]),
 					].join("\n"),

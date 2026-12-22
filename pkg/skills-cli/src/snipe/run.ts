@@ -3,7 +3,7 @@ import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
-import { checkoutLink, parseProduct, productHandle } from "./direct";
+import { checkoutLink, fetchStatus, namedVariant, parseProduct, productHandle } from "./direct";
 import { type Recipe, type Step, recipeHash } from "./recipe";
 import { type OrderRecord, type Proof, orderKey } from "./store";
 import { amountToMinor, formatAmount, parseTotal } from "./total";
@@ -102,6 +102,7 @@ const WAITS: ReadonlySet<ReplyClass> = new Set(["not-found", "disabled", "ambigu
 const READS: ReadonlySet<DriverVerb> = new Set(["current", "count", "selection"]);
 const SESSION_ENDED: ReadonlySet<string> = new Set(["stopped-by-human", "no-session"]);
 const ENDS_RUN: ReadonlySet<ReplyClass> = new Set(["stopped-by-human", "phi-site", "site-not-allowed", "no-session"]);
+const LINK_UNCERTAIN: ReadonlySet<ReplyClass> = new Set(["timeout", "reply-lost", "browser-error"]);
 const ACTS_ON_PAGE: ReadonlySet<Step["verb"]> = new Set(["click", "open"]);
 
 const hasTarget = (step: Step): step is Exclude<Step, { verb: "open" }> => step.verb !== "open";
@@ -113,7 +114,14 @@ function sendArgs(step: Step): [DriverVerb, string[], SendOptions?] {
 	return [step.verb, [step.target]];
 }
 
-function alertText(shop: string, outcome: Outcome, total: string | null, step: string | null, checkoutOpened: boolean): string {
+type CheckoutLink = "closed" | "opened" | "uncertain";
+const CHECKOUT_TEXT: Record<CheckoutLink, string> = {
+	closed: "",
+	opened: " The checkout link was opened. Finish by hand in your browser. Do not run again.",
+	uncertain: " The checkout link may be open. Check your browser before you run again.",
+};
+
+function alertText(shop: string, outcome: Outcome, total: string | null, step: string | null, checkout: CheckoutLink): string {
 	if (outcome.status === "bought") return `snipe ${shop}: bought, total ${total}`;
 	if (outcome.status === "unknown")
 		return `snipe ${shop}: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.`;
@@ -123,7 +131,7 @@ function alertText(shop: string, outcome: Outcome, total: string | null, step: s
 		total === null ? "" : ` total ${total}`,
 		checked && step !== null ? ` Check: ${step}.` : "",
 		outcome.status === "at-review" ? " The page is open in your browser." : "",
-		checkoutOpened && outcome.status === "stopped" ? " The checkout link was opened. Finish by hand in your browser. Do not run again." : "",
+		outcome.status === "stopped" ? CHECKOUT_TEXT[checkout] : "",
 	]
 		.join("")
 		.slice(0, MAX_ALERT_CHARS);
@@ -192,7 +200,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const directStep: StepResult = { page: "direct", name: "checkout link", verb: "open", result: "not-reached" };
 	if (recipe.direct) steps.push(directStep);
 	let directOn = recipe.direct !== undefined;
-	let checkoutOpened = false;
+	let checkout: CheckoutLink = "closed";
 
 	const first = recipe.pages[0] as Recipe["pages"][number];
 	let where: Where = { page: null, step: null };
@@ -437,6 +445,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			const reply = await deps.driver.send("fetch", args, timeoutMs, extra);
 			if (ENDS_RUN.has(reply.class)) throw stopFor(reply);
 			if ((reply.class !== "page-changed" && reply.class !== "reply-lost") || deps.now().getTime() >= deadline) return reply;
+			pageChanges += 1;
 			await deps.sleep(POLL_MS);
 		}
 	};
@@ -444,7 +453,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const prepareDirect = async (): Promise<void> => {
 		if (!directOn) return;
 		const reply = await directRead([pathOf(lastUrl ?? options.item)], VALUES_ASK_MS, { values: true, head: true });
-		if (reply.class !== "ok") directOff("the browser did not allow the product data");
+		if (reply.class !== "ok") return void directOff("the browser did not allow the product data");
+		if (fetchStatus(reply.text) === "429") throw new Stop("challenge");
 	};
 	/** Opens the checkout link of the one available variant. False means that nothing was opened and the click flow can go on. */
 	const goDirect = async (until?: number): Promise<boolean> => {
@@ -466,6 +476,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (product.kind === "rate-limited") throw new Stop("challenge");
 			if (product.kind === "unusable") return directOff(product.why);
 			if (product.kind === "variant") {
+				const named = namedVariant(url) ?? namedVariant(options.item);
+				if (named !== undefined && named !== String(product.id)) return directOff("the available variant is not the one in the item address");
 				variant = product.id;
 				break;
 			}
@@ -477,10 +489,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const before = await readyToAct("item", { name: directStep.name, verb: "open", url });
 		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 		deps.log("snipe: opening the checkout link");
-		checkoutOpened = true;
-		directStep.result = "failed";
 		const reply = await deps.driver.send("open", [checkoutLink(originOf(before), variant)]);
-		if (reply.class !== "ok") throw stopFor(reply);
+		if (reply.class !== "ok") {
+			directStep.result = "failed";
+			if (LINK_UNCERTAIN.has(reply.class)) checkout = "uncertain";
+			throw stopFor(reply);
+		}
+		checkout = "opened";
 		directStep.result = "done";
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		for (;;) {
@@ -833,7 +848,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	} catch (error) {
 		if (!(error instanceof Stop)) {
 			if (granted.size > 0) await endUnmask().catch(() => undefined);
-			if (options.mode !== "dry-run") await deps.alert?.(alertText(recipe.shop, { status: "stopped", reason: "browser-error" }, total, where.step, checkoutOpened));
+			if (options.mode !== "dry-run") await deps.alert?.(alertText(recipe.shop, { status: "stopped", reason: "browser-error" }, total, where.step, checkout));
 			throw error;
 		}
 		let reason = error.reason;
@@ -851,7 +866,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 
 	let sent: AlertResult | null = null;
 	if (options.mode !== "dry-run") {
-		sent = (await deps.alert?.(alertText(recipe.shop, outcome, total, where.step, checkoutOpened))) ?? { alert: "off", notice: "off" };
+		sent = (await deps.alert?.(alertText(recipe.shop, outcome, total, where.step, checkout))) ?? { alert: "off", notice: "off" };
 		if (sent.alert === "failed") deps.log("snipe: the alert was not sent");
 		if (sent.notice === "failed") deps.log("snipe: the desktop notice was not sent");
 	}
