@@ -79,7 +79,17 @@ internal static class PhoneSchema
 
     private static long ProbeVersion(string dbPath)
     {
-        using var probe = new SqliteConnection(ConnectionString(dbPath, SqliteOpenMode.ReadOnly));
+        var sidecars = File.Exists(dbPath + "-wal") || File.Exists(dbPath + "-shm");
+        var source = sidecars ? dbPath : new Uri(Path.GetFullPath(dbPath)).AbsoluteUri + "?immutable=1";
+        using var probe = new SqliteConnection(
+            new SqliteConnectionStringBuilder
+            {
+                DataSource = source,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false,
+                DefaultTimeout = BusyTimeoutMs / 1000,
+            }.ToString()
+        );
         probe.Open();
         return Scalar(probe, "PRAGMA user_version");
     }
@@ -111,29 +121,37 @@ internal static class PhoneSchema
         }
     }
 
-    private static void EnsurePrivate(string dbPath, string dir)
+    internal static void EnsurePrivate(string dbPath, string dir)
     {
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(dir);
-            using var created = File.Open(dbPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, Share);
+            CreateIfMissing(dbPath);
             return;
         }
         Directory.CreateDirectory(dir, PrivateDir);
         File.SetUnixFileMode(dir, PrivateDir);
-        using (
-            File.Open(
-                dbPath,
-                new FileStreamOptions
-                {
-                    Mode = FileMode.OpenOrCreate,
-                    Access = FileAccess.ReadWrite,
-                    Share = Share,
-                    UnixCreateMode = PrivateFile,
-                }
-            )
-        ) { }
+        CreateIfMissing(dbPath);
         File.SetUnixFileMode(dbPath, PrivateFile);
+    }
+
+    private static void CreateIfMissing(string dbPath)
+    {
+        if (File.Exists(dbPath))
+            return;
+        try
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.ReadWrite,
+                Share = Share,
+            };
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = PrivateFile;
+            using var created = File.Open(dbPath, options);
+        }
+        catch (IOException) when (File.Exists(dbPath)) { }
     }
 
     private static void ApplyPragmas(SqliteConnection connection)

@@ -16,6 +16,18 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
         PhoneDb.openAt(join(dir, "phone.db"), dir, () => 1_800_000_000).close();
         """;
 
+    private const string Probe = """
+        import { Database } from "bun:sqlite";
+        const db = new Database(process.argv[2]);
+        db.run("PRAGMA busy_timeout = 0");
+        try {
+          db.run("BEGIN IMMEDIATE");
+        } catch {
+          process.exit(0);
+        }
+        process.exit(4);
+        """;
+
     private const string Accept = """
         import { join } from "node:path";
         import { PhoneDb } from "__DB_MODULE__";
@@ -93,8 +105,13 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
             var ready = Path.Combine(dir, "ready");
             var go = Path.Combine(dir, "go");
             using var child = Start(bun!, Gate, $"gate-{round}", dir, ready, go);
+            try
+            {
             while (!File.Exists(ready))
+            {
+                Assert.False(child.HasExited, "the Bun child exited before it was ready");
                 await Task.Delay(5, timeout.Token);
+            }
 
             File.WriteAllText(go, "");
             var head = Stopwatch.StartNew();
@@ -107,6 +124,11 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
             Assert.Equal(0, child.ExitCode);
             using var connection = SchemaRig.Raw(dbPath, Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly);
             Assert.Equal(golden, SchemaRig.Dump(connection));
+            }
+            finally
+            {
+                Reap(child);
+            }
         }
     }
 
@@ -119,10 +141,49 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
         ((Migrated)PhoneSchema.Migrate(_rig.DbPath, _rig.Dir)).Connection.Dispose();
 
         using var child = Start(bun!, Accept, "accept", _rig.Dir);
-        await WaitOrKill(child, timeout.Token);
+        try
+        {
+            await WaitOrKill(child, timeout.Token);
 
-        Assert.Equal(0, child.ExitCode);
-        Assert.Equal(PhoneSchema.Latest, VersionOf(_rig.DbPath));
+            Assert.Equal(0, child.ExitCode);
+            Assert.Equal(PhoneSchema.Latest, VersionOf(_rig.DbPath));
+        }
+        finally
+        {
+            Reap(child);
+        }
+    }
+
+    [Fact]
+    public async Task EnsurePrivate_AnotherConnectionHoldsTheWriteLock_AnotherProcessStillSeesIt()
+    {
+        var bun = FindBun();
+        Assert.SkipWhen(bun is null, "bun is not installed");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        _rig.Seed(SchemaRig.Case("from-0"));
+        using var holder = SchemaRig.Raw(_rig.DbPath, Microsoft.Data.Sqlite.SqliteOpenMode.ReadWrite);
+        SchemaRig.Exec(holder, "BEGIN IMMEDIATE");
+
+        PhoneSchema.EnsurePrivate(_rig.DbPath, _rig.Dir);
+
+        using var child = Start(bun!, Probe, "probe", _rig.DbPath);
+        try
+        {
+            await WaitOrKill(child, timeout.Token);
+            Assert.Equal(0, child.ExitCode);
+        }
+        finally
+        {
+            Reap(child);
+        }
+    }
+
+    private static void Reap(Process child)
+    {
+        if (child.HasExited)
+            return;
+        child.Kill(entireProcessTree: true);
+        child.WaitForExit();
     }
 
     private static async Task WaitOrKill(Process child, CancellationToken token)

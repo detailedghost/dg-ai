@@ -231,6 +231,27 @@ public sealed class PhoneSchemaTests : IDisposable
     }
 
     [Fact]
+    public void Migrate_NewerVersionInCleanWal_RefusesAndLeavesNoSidecars()
+    {
+        using (var live = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadWriteCreate))
+        {
+            SchemaRig.Exec(live, "PRAGMA journal_mode = WAL");
+            SchemaRig.Exec(live, "CREATE TABLE stranger (id TEXT PRIMARY KEY) STRICT");
+            SchemaRig.Exec(live, "PRAGMA user_version = 11");
+        }
+        Assert.False(File.Exists(_rig.DbPath + "-wal"));
+        Assert.False(File.Exists(_rig.DbPath + "-shm"));
+        var before = File.ReadAllBytes(_rig.DbPath);
+
+        var outcome = PhoneSchema.Migrate(_rig.DbPath, _rig.Dir);
+
+        Assert.Equal(11, Assert.IsType<NewerSchema>(outcome).Found);
+        Assert.Equal(before, File.ReadAllBytes(_rig.DbPath));
+        Assert.False(File.Exists(_rig.DbPath + "-wal"));
+        Assert.False(File.Exists(_rig.DbPath + "-shm"));
+    }
+
+    [Fact]
     public void Migrate_KilledWithLeftoverWal_NextOpenRecoversAndMatchesTheGolden()
     {
         _rig.Seed(SchemaRig.Case("from-5"));
