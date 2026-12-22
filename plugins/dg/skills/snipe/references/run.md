@@ -14,7 +14,7 @@
 | list page | `--item <list-url> --find <name>` |
 | one more order | `--allow-repeat`, only when the human asked |
 
-A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`, or a desktop notice that works.
+A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe (for Shop Pay, also through an equal review proven on another shop within 24 hours), a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`, or a desktop notice that works.
 
 ## Result
 

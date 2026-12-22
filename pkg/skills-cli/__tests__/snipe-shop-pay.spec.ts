@@ -6,7 +6,7 @@ import { HOST, payOrigin, recipeFor, serveShop } from "../../../scripts/snipe-fa
 import { runSnipe } from "../src/snipe";
 import { resetBuyGuard } from "../src/snipe/buy";
 import { type Recipe, parseRecipe, recipeHash } from "../src/snipe/recipe";
-import { readState, saveRecipe, updateState } from "../src/snipe/store";
+import { type Proof, readState, saveProof, saveRecipe, updateState } from "../src/snipe/store";
 import { FAKE_ORIGIN, type FakeClock, type FakeExt, PAY_ORIGIN, PAY_REVIEW, type TempHome, checkFlow, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
 import { type ShopState, newShopState, payFetch } from "./snipe-shop";
 
@@ -31,6 +31,7 @@ async function use(value: Recipe, proven = true): Promise<void> {
 	saveRecipe(home.paths, value);
 	await updateState(home.paths, (state) => {
 		state.proofs = {};
+		state.shopPayProofs = {};
 		if (proven) state.proofs["fake-shop"] = { hash: recipeHash(value), provenAt: "2027-01-15T11:00:00Z", run: "r" };
 	});
 }
@@ -263,7 +264,7 @@ test("a wrong item gives no proof", async () => {
 	arm({ pay: "wrong-item" });
 	await use(recipe(), false);
 	await run({ stopAtReview: true, maxTotal: undefined });
-	expect(readState(home.paths).proofs).toEqual({});
+	expect(readState(home.paths)).toMatchObject({ proofs: {}, shopPayProofs: {} });
 });
 
 test("a slow confirmation still ends as bought", async () => {
@@ -394,6 +395,95 @@ describe("refusals before the browser", () => {
 	test("the plain link, also with the Shop Pay origin", async () => {
 		await use(recipe({ direct: "shopify-cart-link-any-payment" }));
 		expect(await refusal()).toContain("A recipe with direct never buys");
+	});
+});
+
+describe("the Shop Pay proof of another shop", () => {
+	const words = (list: string[]): Recipe["review"] => ({ ...PAY_REVIEW, item: { target: ".pay-line", words: list } });
+	const other = (change: Partial<Recipe> = {}): Recipe => recipe({ shop: "other-shop", signedIn: "#user", review: words(["stand"]), ...change });
+	const proof = (value: Recipe, provenAt = "2027-01-15T11:00:00Z"): Proof => ({ hash: recipeHash(value), provenAt, run: "other-run" });
+	const show = async (): Promise<Record<string, any>> => {
+		const out: string[] = [];
+		await runSnipe("recipe-show", ["fake-shop"], {}, { env: home.env, paths: home.paths, now: clock.now, write: (text) => void out.push(text) });
+		return JSON.parse(out.join(""));
+	};
+	const buyRefused = async (extra: Record<string, unknown> = {}): Promise<void> => {
+		await expect(run(extra)).rejects.toThrow("is not proven");
+		expect(fake.requests()).toEqual([]);
+		expect(await show()).toMatchObject({ proven: false, proof: null, provenAt: null });
+	};
+
+	test("comes from a real stop-at-review run and lets this shop buy", async () => {
+		await use(recipe({ signedIn: "#account-menu", stopIf: undefined, review: words(["item"]) }), false);
+		expect((await run({ stopAtReview: true, maxTotal: undefined })).result).toMatchObject({ reason: "stop-at-review" });
+		expect(await show()).toMatchObject({ proven: true, proof: "recipe" });
+		saveRecipe(home.paths, recipe());
+		expect(await show()).toMatchObject({ proven: true, proof: "shop-pay" });
+		expect((await run()).result).toMatchObject({ status: "bought" });
+	});
+
+	test("counts for an equal review and other item words", async () => {
+		await use(recipe(), false);
+		await saveProof(home.paths, other(), proof(other()));
+		expect(await show()).toMatchObject({ proven: true, proof: "shop-pay", provenAt: "2027-01-15T11:00:00Z" });
+		expect((await run()).result).toMatchObject({ status: "bought" });
+	});
+
+	const changes: Array<[string, Recipe["review"]]> = [
+		["total target", { ...PAY_REVIEW, total: { ...PAY_REVIEW.total, target: "#pay-total, #x" } }],
+		["total currency", { ...PAY_REVIEW, total: { ...PAY_REVIEW.total, currency: "€" } }],
+		["ready", { ...PAY_REVIEW, ready: PAY_REVIEW.ready?.slice(1) as NonNullable<Recipe["review"]["ready"]> }],
+		["quantity", { ...PAY_REVIEW, quantity: ".pay-qty" }],
+		["item target", { ...PAY_REVIEW, item: { target: "p.pay-line", words: ["full tang"] } }],
+		["buy", { ...PAY_REVIEW, buy: "button#pay-now" }],
+		["confirmation", { ...PAY_REVIEW, confirmation: "#order-number" }],
+	];
+	test.each(changes)("does not count when the %s differs", async (_, review) => {
+		await use(recipe(), false);
+		await saveProof(home.paths, other({ review }), proof(other({ review })));
+		await buyRefused();
+	});
+
+	test.each(["2027-01-14T12:00:00Z", "2027-01-15T13:00:00Z", "no date"])("does not count when it is from %s", async (provenAt) => {
+		await use(recipe(), false);
+		await saveProof(home.paths, other(), proof(other(), provenAt));
+		await buyRefused();
+	});
+
+	test("must still be fresh at the start time of a timed run", async () => {
+		await use(recipe(), false);
+		await saveProof(home.paths, other(), proof(other(), "2027-01-14T14:00:00Z"));
+		expect(await show()).toMatchObject({ proven: true });
+		await expect(run({ at: "2027-01-15T15:00:00Z" })).rejects.toThrow("is not proven");
+	});
+
+	test("does not count for a recipe with no Shop Pay review, and such a recipe saves none", async () => {
+		const plain = (shop: string): Recipe => {
+			const { direct: _, ...rest } = recipe({ shop });
+			return rest;
+		};
+		await use(plain("fake-shop"), false);
+		await saveProof(home.paths, other(), proof(other()));
+		await buyRefused();
+		await updateState(home.paths, (state) => void delete state.shopPayProofs);
+		await saveProof(home.paths, plain("other-shop"), proof(plain("other-shop")));
+		expect(readState(home.paths).shopPayProofs).toBeUndefined();
+	});
+
+	test.each([
+		["a payment-page end", { pay: "sold-out" }, "payment-page"],
+		["a review on the shop itself", { checkoutTo: "/review" }, "stuck"],
+	] as const)("%s saves none", async (_, state, reason) => {
+		arm(state);
+		await use(recipe({ review: { ...PAY_REVIEW, total: { target: "#order-total", currency: "$", decimal: "." } } }), false);
+		expect((await run({ stopAtReview: true, maxTotal: undefined })).result.reason).toBe(reason);
+		expect(readState(home.paths)).toMatchObject({ proofs: {}, shopPayProofs: {} });
+	});
+
+	test("a state file from before this proof still reads", async () => {
+		await updateState(home.paths, (state) => void delete state.shopPayProofs);
+		expect(await show()).toMatchObject({ proven: true, proof: "recipe" });
+		expect((await run()).result).toMatchObject({ status: "bought" });
 	});
 });
 

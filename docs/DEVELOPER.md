@@ -227,7 +227,7 @@ and the runbooks [Snipe](runbooks/snipe.md) and [Snipe final check](runbooks/sni
 
 | Verb | What it does |
 | --- | --- |
-| `recipe save <file>` | Checks a recipe file and stores it for its shop. Prints `shop`, `hash`, `pages`, `steps` and `proven`. |
+| `recipe save <file>` | Checks a recipe file and stores it for its shop. Prints `shop`, `hash`, `pages`, `steps`, `proven` and `proof`. |
 | `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof. |
 | `run <shop> --item <url> --ext` | Runs a recipe. `--ext` is required. |
 
@@ -244,7 +244,7 @@ A recipe is one JSON file for each shop, in `<data>/snipe/recipes/<shop>.json`. 
 or `stopped`, and the exit code is 0, 3, 0, 0, 4 and 3. The reasons are in `plugins/dg/skills/snipe/references/run.md`.
 A refusal before any request exits 1, and a held run lock exits 2.
 
-The state file `<state>/snipe/state.json` holds `proofs`, one for each shop with the recipe hash, and `orders`, the last
+The state file `<state>/snipe/state.json` holds `proofs`, one for each shop with the recipe hash, `shopPayProofs`, one for each Shop Pay review hash and valid for 24 hours, and `orders`, the last
 200 order records. An order record has the state `buy-sent`, `bought`, `unknown` or `not-sent`. It is written before the
 buy click. Only a `--stop-at-review` run, or a run with no `--max-total`, that reached the review page proves a recipe.
 

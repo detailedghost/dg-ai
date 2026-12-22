@@ -270,6 +270,12 @@ function sortKeys(value: unknown): unknown {
 	);
 }
 
-export function recipeHash(recipe: Recipe): string {
-	return createHash("sha256").update(JSON.stringify(sortKeys(recipe))).digest("hex");
+const hashOf = (value: unknown): string => createHash("sha256").update(JSON.stringify(sortKeys(value))).digest("hex");
+
+export const recipeHash = (recipe: Recipe): string => hashOf(recipe);
+
+/** The hash of what a run uses on the Shop Pay page, without the words that name one item. */
+export function shopPayHash(recipe: Recipe, origin: string): string {
+	const { item, ...review } = recipe.review;
+	return hashOf({ direct: recipe.direct, origin, review: { ...review, item: item?.target } });
 }

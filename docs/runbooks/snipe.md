@@ -59,7 +59,7 @@ A recipe holds no password, no card and no code. The human saves the name, the s
 ### Record
 
 1. Run `/dg:snipe record <shop>`. The human does each action in the page. The agent reads the page and writes the draft.
-2. Run `dg snipe recipe save <file>`. It prints `shop`, `hash`, `pages`, `steps` and `proven`.
+2. Run `dg snipe recipe save <file>`. It prints `shop`, `hash`, `pages`, `steps`, `proven` and `proof`.
 
 ### Test drive
 
@@ -94,7 +94,7 @@ A refusal prints one error line and exits 1. The run sent no request. A held run
 | `--max-total needs a plain amount such as 250 or 249.99.` | Give digits and an optional decimal part. |
 | `--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.` | Shorten or simplify the name. |
 | `plugins.snipe.settings.alert_to must be a phone target such as +<handle>.` | Fix the value. |
-| `The <shop> recipe is not proven. Run dg snipe run <shop> --item <url> --ext --stop-at-review on a normal item first.` | Test drive the saved recipe. A change to the recipe needs a new test drive. |
+| `The <shop> recipe is not proven. Run dg snipe run <shop> --item <url> --ext --stop-at-review on a normal item first.` | Test drive the saved recipe. A change to the recipe needs a new test drive. A recipe that pays on Shop Pay can also use the proof of another shop: `direct` and `review` must be equal, except `review.item.words`, and the proof must be less than 24 hours old at the start time. |
 | `An order record exists for this item (<state>, <date>). Check your orders in the shop. Pass --allow-repeat only when you want one more.` | Check the orders in the shop first. |
 | `<origin> is in pw.phi_sites. dg snipe does not run on a PHI site.` | None. Use another shop. |
 | `Another dg snipe run is active.` | Wait for the other run, or find the process. |

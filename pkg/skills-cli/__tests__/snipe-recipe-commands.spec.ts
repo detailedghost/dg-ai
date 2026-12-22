@@ -53,8 +53,8 @@ describe("dg snipe recipe save", () => {
 	test("prints exactly shop, hash, pages, steps and proven", async () => {
 		const result = await save();
 
-		expect(Object.keys(result).sort()).toEqual(["hash", "pages", "proven", "shop", "steps"]);
-		expect(result).toEqual({ shop: "fake-shop", hash: recipeHash(validRecipe()), pages: 3, steps: 5, proven: false });
+		expect(Object.keys(result).sort()).toEqual(["hash", "pages", "proof", "proven", "shop", "steps"]);
+		expect(result).toEqual({ shop: "fake-shop", hash: recipeHash(validRecipe()), pages: 3, steps: 5, proven: false, proof: null });
 	});
 
 	test("stores the file with mode 0600 in a folder with mode 0700", async () => {
@@ -133,7 +133,7 @@ describe("dg snipe recipe show", () => {
 
 		const { recipes } = printed();
 		expect(recipes.map((item: { shop: string }) => item.shop)).toEqual(["shop-a", "shop-b"]);
-		expect(Object.keys(recipes[0]).sort()).toEqual(["hash", "origins", "pages", "proven", "provenAt", "shop", "steps"]);
+		expect(Object.keys(recipes[0]).sort()).toEqual(["hash", "origins", "pages", "proof", "proven", "provenAt", "shop", "steps"]);
 		expect(recipes[0]).toMatchObject({ origins: ["http://127.0.0.1:4173"], pages: 3, steps: 5, proven: false, provenAt: null });
 	});
 
@@ -146,7 +146,7 @@ describe("dg snipe recipe show", () => {
 		await runSnipe("recipe-show", ["fake-shop"], {}, deps());
 
 		const result = printed();
-		expect(Object.keys(result).sort()).toEqual(["hash", "proven", "provenAt", "recipe"]);
+		expect(Object.keys(result).sort()).toEqual(["hash", "proof", "proven", "provenAt", "recipe"]);
 		expect(result).toMatchObject({ recipe: validRecipe(), hash: recipeHash(validRecipe()), proven: true, provenAt: "2027-01-01T00:00:00.000Z" });
 	});
 

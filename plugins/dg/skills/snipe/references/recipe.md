@@ -45,7 +45,7 @@ Without `https://shop.app` in `origins`, dg never reads or pays on Shop Pay. Wit
 
 dg pays only an order that its own checkout link opened. When the run falls back to `pages`, for example with two open variants, it ends as `payment-page` and the human pays.
 
-A selector also counts hidden copies, such as a second summary for a phone layout. Pick one copy. The proof rule stays: one `--stop-at-review` run with the same recipe comes first. In that case the run also opens the Shop Pay start page before the drop, so the human answers its site question early.
+A selector also counts hidden copies, such as a second summary for a phone layout. Pick one copy. A buy needs a proof first: one `--stop-at-review` run of the same recipe that ends as `stop-at-review`. When each item of the shop is sold out, prove the Shop Pay page on another shop. That proof counts here for 24 hours, up to the `--at` time, when `direct` and all of `review` are equal, except `review.item.words`. `dg snipe recipe show <shop>` prints `"proof":"recipe"`, `"proof":"shop-pay"` or `null`. The shared proof says nothing about `signedIn`, `pages` or `stopIf` of this shop, so do a `--dry-run` there. In that case the run also opens the Shop Pay start page before the drop, so the human answers its site question early.
 
 In all other recipes, do not add `https://shop.app` or `https://www.paypal.com` to `origins`. After the last checkout click or the checkout link, a tab on one of these two origins ends the run as `at-review` with `payment-page`. dg reads only the tab address there. The human checks the order and pays. Such a run gives no proof of the recipe, because dg read no total.
 

@@ -7,7 +7,7 @@ import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
 import { LOOPBACK_HOSTS, type Recipe, parseRecipe, plainWord, recipeHash } from "./recipe";
 import { reviewsOnShopPay } from "./payment";
-import { listRecipes, orderKey, readRecipe, readState, saveOrder, saveRecipe, standingOrder, updateState, withRunLock } from "./store";
+import { type SnipeState, listRecipes, orderKey, proofFor, readRecipe, readState, saveOrder, saveProof, saveRecipe, standingOrder, withRunLock } from "./store";
 import { amountToMinor } from "./total";
 
 export type SnipeSubcommand = "recipe-save" | "recipe-show" | "run";
@@ -119,7 +119,9 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	return withRunLock(paths, async () => {
 		if (mode === "buy" && options.maxTotal !== undefined) {
 			const state = readState(paths);
-			if (state.proofs[recipe.shop]?.hash !== recipeHash(recipe))
+			const proven = proofFor(state, recipe, at ?? now(), deps.shopPay);
+			if (proven?.kind === "shop-pay") log(`snipe: the Shop Pay review was proven at ${proven.proof.provenAt} by run ${proven.proof.run}`);
+			if (!proven)
 				throw new DgCliError(`The ${recipe.shop} recipe is not proven. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on a normal item first.`);
 			const standing = options.find !== undefined || allowRepeat ? undefined : standingOrder(state, key);
 			if (standing)
@@ -138,10 +140,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 				...(alert ? { alert } : {}),
 				saveOrder: (...records) => saveOrder(paths, ...records),
 				standingOrder: (itemKey) => standingOrder(readState(paths), itemKey),
-				saveProof: (proof) =>
-					updateState(paths, (state) => {
-						state.proofs[recipe.shop] = proof;
-					}),
+				saveProof: (proof) => saveProof(paths, recipe, proof, deps.shopPay),
 			},
 		);
 		write(`${JSON.stringify(result)}\n`);
@@ -159,24 +158,23 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 		return 0;
 	};
 
+	const proofOf = (state: SnipeState, recipe: Recipe) => {
+		const found = proofFor(state, recipe, (deps.now ?? (() => new Date()))(), deps.shopPay);
+		return { hash: recipeHash(recipe), proven: found !== undefined, proof: found?.kind ?? null, provenAt: found?.proof.provenAt ?? null };
+	};
+
 	if (sub === "run") return runShop(args[0], options, deps, env, paths, write);
 
 	if (sub === "recipe-save") {
 		const recipe = parseRecipe(readRecipeFile(args[0]));
 		refusePhiOrigins(recipe, readDgToml(env).pw.phi_sites);
-		const hash = recipeHash(recipe);
-		const proven = readState(paths).proofs[recipe.shop]?.hash === hash;
+		const { hash, proven, proof } = proofOf(readState(paths), recipe);
 		saveRecipe(paths, recipe);
 		if (!recipe.review.ready) (deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`)))("no review.ready: payment and shipping are not checked");
-		return print({ shop: recipe.shop, hash, pages: recipe.pages.length, steps: stepCount(recipe), proven });
+		return print({ shop: recipe.shop, hash, pages: recipe.pages.length, steps: stepCount(recipe), proven, proof });
 	}
 
 	const state = readState(paths);
-	const proofOf = (recipe: Recipe) => {
-		const hash = recipeHash(recipe);
-		const proof = state.proofs[recipe.shop];
-		return { hash, proven: proof?.hash === hash, provenAt: proof?.hash === hash ? proof.provenAt : null };
-	};
 
 	const shop = args[0];
 	if (shop === undefined)
@@ -186,11 +184,11 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 				origins: recipe.origins,
 				pages: recipe.pages.length,
 				steps: stepCount(recipe),
-				...proofOf(recipe),
+				...proofOf(state, recipe),
 			})),
 		});
 
 	const recipe = readRecipe(paths, shop);
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
-	return print({ recipe, ...proofOf(recipe) });
+	return print({ recipe, ...proofOf(state, recipe) });
 }

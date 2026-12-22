@@ -3,15 +3,18 @@ import { join } from "node:path";
 import { DgCliError } from "@dg/common";
 import { ensurePrivateDir, withFileLock, writeFileAtomic } from "@dg/common/node";
 import type { DgPaths } from "@dg/common/node/dg-paths";
-import { type Recipe, SHOP_NAME, parseRecipe } from "./recipe";
+import { SHOP_PAY_ORIGIN, reviewsOnShopPay } from "./payment";
+import { type Recipe, SHOP_NAME, parseRecipe, recipeHash, shopPayHash } from "./recipe";
 
 export type Proof = { hash: string; provenAt: string; run: string };
 export type OrderState = "buy-sent" | "bought" | "unknown" | "not-sent";
 export type OrderRecord = { key: string; run: string; state: OrderState; at: string };
-export type SnipeState = { version: 1; proofs: Record<string, Proof>; orders: OrderRecord[] };
+export type SnipeState = { version: 1; proofs: Record<string, Proof>; shopPayProofs?: Record<string, Proof>; orders: OrderRecord[] };
+export type ProofKind = "recipe" | "shop-pay";
 
 const PRIVATE_FILE = 0o600;
 const MAX_ORDERS = 200;
+export const SHOP_PAY_PROOF_MS = 24 * 60 * 60 * 1000;
 
 const snipeDir = (paths: DgPaths) => join(paths.dataDir, "snipe");
 const recipesDir = (paths: DgPaths) => join(snipeDir(paths), "recipes");
@@ -60,6 +63,8 @@ function parseState(raw: string): SnipeState {
 	if (state.version !== 1) throw new DgCliError(`The snipe state file has version ${String(state.version)}. This dg reads version 1.`);
 	if (typeof state.proofs !== "object" || state.proofs === null || Array.isArray(state.proofs) || !Array.isArray(state.orders))
 		throw new DgCliError("The snipe state file is not valid. Fix it or delete it.");
+	const shared = state.shopPayProofs;
+	if (shared !== undefined && (typeof shared !== "object" || shared === null || Array.isArray(shared))) throw new DgCliError("The snipe state file is not valid. Fix it or delete it.");
 	return state as SnipeState;
 }
 
@@ -76,6 +81,32 @@ export async function updateState(paths: DgPaths, change: (state: SnipeState) =>
 		const state = readState(paths);
 		change(state);
 		writeFileAtomic(file, `${JSON.stringify(state, null, 2)}\n`, PRIVATE_FILE);
+	});
+}
+
+const isFresh = (proof: Proof, at: Date): boolean => {
+	const age = at.getTime() - Date.parse(proof.provenAt);
+	return age >= 0 && age < SHOP_PAY_PROOF_MS;
+};
+
+/** The proof that counts for a recipe at a time: its own, or a fresh one of the same Shop Pay review from any shop. */
+export function proofFor(state: SnipeState, recipe: Recipe, at: Date, shopPay: string = SHOP_PAY_ORIGIN): { kind: ProofKind; proof: Proof } | undefined {
+	const own = state.proofs[recipe.shop];
+	if (own?.hash === recipeHash(recipe)) return { kind: "recipe", proof: own };
+	if (!reviewsOnShopPay(recipe, shopPay)) return undefined;
+	const hash = shopPayHash(recipe, shopPay);
+	const shared = state.shopPayProofs?.[hash];
+	return shared?.hash === hash && isFresh(shared, at) ? { kind: "shop-pay", proof: shared } : undefined;
+}
+
+/** Saves the proof of a recipe and, when its review page is Shop Pay, the shared proof of that review. */
+export function saveProof(paths: DgPaths, recipe: Recipe, proof: Proof, shopPay: string = SHOP_PAY_ORIGIN): Promise<void> {
+	return updateState(paths, (state) => {
+		state.proofs[recipe.shop] = proof;
+		if (!reviewsOnShopPay(recipe, shopPay)) return;
+		const hash = shopPayHash(recipe, shopPay);
+		const fresh = Object.entries(state.shopPayProofs ?? {}).filter(([, old]) => isFresh(old, new Date(proof.provenAt)));
+		state.shopPayProofs = { ...Object.fromEntries(fresh), [hash]: { ...proof, hash } };
 	});
 }
 
