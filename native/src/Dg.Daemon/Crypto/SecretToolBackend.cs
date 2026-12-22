@@ -23,19 +23,15 @@ public sealed class SecretToolBackend : IKeychainBackend
     {
         try
         {
-            SecretServiceUnlock.TryUnlock(_env);
-            var result = KeychainTool.Run(
-                Program,
-                ["lookup", "service", KeychainIdentity.Service, "account", _account],
-                _env,
-                TimeSpan.FromSeconds(8)
-            );
-            if (!result.Drained)
+            var result = KeychainTool.Run(Program, ["lookup", "service", KeychainIdentity.Service, "account", _account], _env);
+            if (result.TimedOut || !result.Drained)
                 return KeychainLookup.Unreachable;
             var key = Encoding.UTF8.GetString(result.Stdout.Span).Trim();
             if (result.Status == 0 && key.Length > 0)
                 return KeychainLookup.Found(key);
-            return Encoding.UTF8.GetString(result.Stderr.Span).Trim().Length == 0 ? KeychainLookup.Absent : KeychainLookup.Unreachable;
+            return Encoding.UTF8.GetString(result.Stderr.Span).Trim().Length == 0 && !SecretServiceLock.IsLocked(_env)
+                ? KeychainLookup.Absent
+                : KeychainLookup.Unreachable;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

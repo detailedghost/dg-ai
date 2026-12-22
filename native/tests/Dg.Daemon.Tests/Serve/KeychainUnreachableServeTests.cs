@@ -100,6 +100,29 @@ public sealed class KeychainUnreachableServeTests
     }
 
     [Fact]
+    public async Task Serve_FourStartsWithTheKeychainUnreachable_LeaveTheBreakerClosed()
+    {
+        using var rig = new BreakerRig();
+        rig.Env["DG_KEY_SOURCE"] = "keychain";
+        var opened = Assert.IsType<StoreOpened>(StoreBootstrap.Open(rig.Paths, new StoreSeams(rig.Env) { Keychain = new FakeKeychain(null) }));
+        opened.Interpreter.Dispose();
+        SqliteConnection.ClearAllPools();
+        rig.Store = new StoreSeams(rig.Env) { Keychain = new FakeKeychain(null, new FakeKeychainOptions { LookupUnreachable = true }) };
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var run = await rig.RunToExitAsync(new InMemoryHttpHost());
+
+            Assert.Equal(DaemonExitCodes.KeychainUnreachable, run.Exit);
+            rig.Clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var (starts, open) = rig.Read();
+        Assert.Empty(starts);
+        Assert.False(open);
+    }
+
+    [Fact]
     public void ExitCodeOf_PlainRefusalAndADekFailure_StayGeneralFailure()
     {
         Assert.Equal(

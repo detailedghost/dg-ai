@@ -326,12 +326,7 @@ function credentialListFailure(error: unknown): { error: string; fix?: string } 
 function keychainSymptom(message: string): boolean {
 	if (message.includes("keychain is locked or not running")) return true;
 	if (message.includes("keychain service is unreachable or locked")) return true;
-	if (message.includes("OS keychain holds the age identity but cannot be reached"))
-		return true;
-	return (
-		message.includes("no resolvable candidate matches recorded key_id") &&
-		message.includes("recorded source: keychain")
-	);
+	return message.includes("OS keychain holds the age identity but cannot be reached");
 }
 
 function stoppedDaemon(ctx: DoctorContext): { detail: string; fix: string } | undefined {

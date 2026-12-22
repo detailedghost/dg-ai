@@ -139,13 +139,28 @@ public static class DaemonServe
         {
             OwnerToken.Ensure(paths);
             var daemonId = DaemonId.Ensure(paths);
-            var (opened, exit) = await OpenStoreWithRetryAsync(paths, options, logger, ct).ConfigureAwait(false);
+            var openedAt = (options.Time ?? TimeProvider.System).GetTimestamp();
+            var (opened, exit) = await RetryKeychainAsync(
+                    () => OpenStore(paths, options, logger),
+                    static ex => ex is KeychainUnreachableException,
+                    options,
+                    openedAt,
+                    ct
+                )
+                .ConfigureAwait(false);
             if (opened is null)
                 return (exit, exit != ExitCodes.NotNative);
             store = opened.Interpreter;
             try
             {
-                credentials = await OpenCredentialsWithRetryAsync(paths, opened.Meta, options, ct).ConfigureAwait(false);
+                credentials = await RetryKeychainAsync(
+                        () => CredentialsBootstrap.Open(paths, opened.Meta, options.Store ?? new StoreSeams(options.Env)).Interpreter,
+                        static ex => ex is DekUnavailableException { KeychainUnreachable: true },
+                        options,
+                        openedAt,
+                        ct
+                    )
+                    .ConfigureAwait(false);
             }
             catch (DekUnavailableException ex)
             {
@@ -169,6 +184,10 @@ public static class DaemonServe
             };
             return (await ServeAsync(options, host, paths, logger, identity, store, credentials, zone, ct).ConfigureAwait(false), true);
         }
+        catch (KeychainUnreachableException ex)
+        {
+            return (Report(options, ExitCodeOf(ex), ex.Message), false);
+        }
         finally
         {
             credentials?.Dispose();
@@ -186,44 +205,31 @@ public static class DaemonServe
         TimeSpan.FromSeconds(4),
     ];
 
-    private static async Task<(StoreOpened? Opened, int Exit)> OpenStoreWithRetryAsync(
-        DgPaths paths,
-        ServeOptions options,
-        DaemonLogger logger,
-        CancellationToken ct
-    )
-    {
-        var delays = options.KeychainRetryDelays ?? DefaultKeychainRetryDelays;
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                return OpenStore(paths, options, logger);
-            }
-            catch (KeychainUnreachableException) when (attempt < delays.Count)
-            {
-                await Task.Delay(delays[attempt], options.Time ?? TimeProvider.System, ct).ConfigureAwait(false);
-            }
-        }
-    }
+    private static readonly TimeSpan KeychainRetryBudget = TimeSpan.FromSeconds(10);
 
-    private static async Task<CredentialsInterpreter> OpenCredentialsWithRetryAsync(
-        DgPaths paths,
-        CryptoMeta meta,
+    private static async Task<T> RetryKeychainAsync<T>(
+        Func<T> open,
+        Func<Exception, bool> isUnreachable,
         ServeOptions options,
+        long startedAt,
         CancellationToken ct
     )
     {
+        var time = options.Time ?? TimeProvider.System;
         var delays = options.KeychainRetryDelays ?? DefaultKeychainRetryDelays;
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                return CredentialsBootstrap.Open(paths, meta, options.Store ?? new StoreSeams(options.Env)).Interpreter;
+                return open();
             }
-            catch (DekUnavailableException ex) when (ex.KeychainUnreachable && attempt < delays.Count)
+            catch (Exception ex)
+                when (attempt < delays.Count
+                    && isUnreachable(ex)
+                    && time.GetElapsedTime(startedAt) + delays[attempt] <= KeychainRetryBudget
+                )
             {
-                await Task.Delay(delays[attempt], options.Time ?? TimeProvider.System, ct).ConfigureAwait(false);
+                await Task.Delay(delays[attempt], time, ct).ConfigureAwait(false);
             }
         }
     }

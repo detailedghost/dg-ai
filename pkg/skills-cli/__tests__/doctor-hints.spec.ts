@@ -217,7 +217,7 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 		expect(result.fix).toContain("org.freedesktop.secrets");
 	});
 
-	test("the old keychain mismatch text is reported as locked or not running", async () => {
+	test("a key mismatch from a readable keychain is not reported as locked", async () => {
 		const ctx = context();
 		mkdirSync(ctx.paths.daemonDir, { recursive: true });
 		writeFileSync(
@@ -228,9 +228,8 @@ describe("doctor when the daemon exited because the keychain is unreachable", ()
 		const result = await daemonCheck.run(ctx);
 
 		expect(result.status).toBe("fail");
-		expect(result.detail).toContain("the keychain is locked or not running");
-		expect(result.detail).not.toBe("dg daemon is not running");
-		expect(result.fix).toContain("unlock the wallet");
+		expect(result.detail).not.toContain("locked or not running");
+		expect(result.fix).toBe("dg agent start");
 	});
 
 	test("a daemon that is simply down still says to start it", async () => {
