@@ -507,30 +507,109 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.Empty(LinkWire.Bodies(_pool, _a.Me, _b.Me));
     }
 
+    /// <summary>Starts A with several contacts that have no listener, and answers each offer.</summary>
+    private async Task<List<(Person Peer, DirectBody Offer, LinkCertificate Certificate)>> AnsweredByAsync(int count)
+    {
+        List<Person> peers = [.. Enumerable.Range(0, count).Select(_ => Low(wantLower: true, _a.Me))];
+        foreach (var (index, peer) in peers.Index())
+            _a.Befriend(peer, $"raw-{index}");
+        _a.OptIn([.. peers]);
+        await _a.StartAsync();
+        List<(Person, DirectBody, LinkCertificate)> answered = [];
+        foreach (var peer in peers)
+        {
+            var offer = await LinkWire.OfferAsync(_pool, _a.Me, peer);
+            var certificate = Certificate();
+            LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Answer, offer.Sid, certificate.Fingerprint), ListenerRig.Start);
+            await _a.UntilStateAsync(peer, "connecting");
+            answered.Add((peer, offer, certificate));
+        }
+        return answered;
+    }
+
+    private static async Task<bool> IsRefusedAsync(Stream stream)
+    {
+        var read = ReadToEndAsync(stream);
+        return await Task.WhenAny(read, Task.Delay(300, Token)) == read;
+    }
+
+    [Fact]
+    public async Task Run_ThirdSocketBeforeTlsOnOneLink_IsRefused()
+    {
+        var (_, offer, _) = await AnsweredAsync();
+        await using var first = await DialAsync(offer);
+        await using var second = await DialAsync(offer);
+        Assert.False(await IsRefusedAsync(first));
+        Assert.False(await IsRefusedAsync(second));
+
+        await using var third = await DialAsync(offer);
+
+        Assert.True(await IsRefusedAsync(third));
+    }
+
     [Fact]
     public async Task Run_NinthSocketBeforeTls_IsRefused()
     {
-        var (_, offer, _) = await AnsweredAsync();
+        var answered = await AnsweredByAsync(5);
         List<Stream> held = [];
         try
         {
-            for (var i = 0; i < HandshakeGate.Limit; i++)
+            foreach (var (_, offer, _) in answered[..4])
+            {
                 held.Add(await DialAsync(offer));
-            var buffer = new byte[1];
-            List<Task<int>> reads = [.. held.Select(stream => stream.ReadAsync(buffer, Token).AsTask())];
-            await Task.Delay(100, Token);
-            Assert.All(reads, static read => Assert.False(read.IsCompleted));
+                held.Add(await DialAsync(offer));
+            }
+            foreach (var stream in held)
+                Assert.False(await IsRefusedAsync(stream));
 
-            await using var ninth = await DialAsync(offer);
+            await using var ninth = await DialAsync(answered[4].Offer);
 
-            Assert.Equal(0, await ReadToEndAsync(ninth));
-            Assert.All(reads, static read => Assert.False(read.IsCompleted));
+            Assert.Equal(8, held.Count);
+            Assert.True(await IsRefusedAsync(ninth));
         }
         finally
         {
             foreach (var stream in held)
                 await stream.DisposeAsync();
         }
+    }
+
+    [Fact]
+    public async Task Run_OneContactHoldsSilentSockets_AnotherContactStillLinks()
+    {
+        var answered = await AnsweredByAsync(2);
+        List<Stream> silent = [];
+        for (var i = 0; i < 8; i++)
+            silent.Add(await DialAsync(answered[0].Offer));
+        await Task.Delay(200, Token);
+        var (peer, offer, certificate) = answered[1];
+
+        await using var link = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
+
+        await _a.UntilStateAsync(peer, "live");
+        foreach (var stream in silent)
+            await stream.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Run_RemovedContactRingsAgainBeforeTheNextTick_GetsNoOfferAndNoAnswer()
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        _a.Befriend(peer, "raw");
+        _a.OptIn(peer);
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, _a.Me, peer);
+        PhoneStore.RemoveContact(_a.Rig.Db, "raw");
+        _a.Befriend(peer, "raw");
+
+        _a.Links.Offer(peer.Npub);
+        LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint), ListenerRig.Start);
+        await Task.Delay(300, Token);
+
+        Assert.Single(LinkWire.Bodies(_pool, _a.Me, peer));
+        _a.Tick();
+        await _a.UntilStateAsync(peer, "closed");
+        Assert.Equal(0, _a.Network.Open);
     }
 
     private static async Task<int> ReadToEndAsync(Stream stream)

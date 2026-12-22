@@ -49,7 +49,7 @@ internal sealed class SocketPort : ILinkPort
         try
         {
             socket.Bind(new IPEndPoint(address, 0));
-            socket.Listen(HandshakeGate.Limit);
+            socket.Listen(HandshakeGate.Total);
             var port = ((IPEndPoint)socket.LocalEndPoint!).Port;
             return new SocketPort(socket, new IPEndPoint(advertised, port));
         }

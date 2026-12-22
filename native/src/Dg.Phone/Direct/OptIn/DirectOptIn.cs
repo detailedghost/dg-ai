@@ -22,6 +22,13 @@ internal static class DirectOptIn
         return machines;
     }
 
+    /// <summary>Reads the present value, so a change counts before the next watch tick.</summary>
+    public static bool Has(PhoneDb db, string npub)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return ReadList(db).Contains(npub) && PhoneStore.FindContactByNpub(db, npub) is not null;
+    }
+
     private static List<string> ReadList(PhoneDb db)
     {
         try

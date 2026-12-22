@@ -30,6 +30,7 @@ internal sealed class LinkAttempt : IAsyncDisposable
     private readonly LinkAttemptOptions _o;
     private readonly List<ILinkPort> _ports = [];
     private readonly CancellationTokenSource _stop = new();
+    private readonly HandshakeGate _own = new(HandshakeGate.PerLink);
     private readonly SemaphoreSlim _clientTurn = new(1, 1);
     private readonly TaskCompletionSource<LinkStack> _opened = new(
         TaskCreationOptions.RunContinuationsAsynchronously
@@ -240,7 +241,7 @@ internal sealed class LinkAttempt : IAsyncDisposable
                 }
                 var (stream, remote) = accepted;
                 running.RemoveAll(static task => task.IsCompleted);
-                if (IsNamed(peer, remote) && _o.Gate.TryEnter())
+                if (IsNamed(peer, remote) && TryEnterGates())
                     running.Add(AcceptedAsync(stream, peer, cancellationToken));
                 else
                     await stream.DisposeAsync().ConfigureAwait(false);
@@ -266,6 +267,17 @@ internal sealed class LinkAttempt : IAsyncDisposable
         }
     }
 
+    /// <summary>One contact cannot take each shared slot, because its link has a smaller limit.</summary>
+    private bool TryEnterGates()
+    {
+        if (!_own.TryEnter())
+            return false;
+        if (_o.Gate.TryEnter())
+            return true;
+        _own.Exit();
+        return false;
+    }
+
     private async Task AcceptedAsync(
         Stream stream,
         PeerTerms peer,
@@ -279,6 +291,7 @@ internal sealed class LinkAttempt : IAsyncDisposable
         finally
         {
             _o.Gate.Exit();
+            _own.Exit();
         }
     }
 

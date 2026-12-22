@@ -37,7 +37,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
     private readonly DirectLinksOptions _o;
     private readonly GiftWrapper _wrapper;
-    private readonly HandshakeGate _handshakes = new();
+    private readonly HandshakeGate _handshakes = new(HandshakeGate.Total);
     private readonly LinkSeen _seen = new();
     private readonly BackgroundWork _work = new();
     private readonly CancellationTokenSource _stop = new();
@@ -241,7 +241,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     /// <summary>False when the offer must be tried again at the next watch tick.</summary>
     private bool TryOffer(string npub)
     {
-        if (!IsOptedIn(npub) || LinkPeer.Find(_o.Db, _o.Keys(), npub) is not { } peer)
+        if (!DirectOptIn.Has(_o.Db, npub) || LinkPeer.Find(_o.Db, _o.Keys(), npub) is not { } peer)
             return false;
         var entry = EntryOf(npub);
         if (entry.State.HoldsSlot)
@@ -254,7 +254,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
     private void Receive(string npub, DirectOffer offer)
     {
-        if (!IsOptedIn(npub))
+        if (!DirectOptIn.Has(_o.Db, npub))
             return;
         var entry = EntryOf(npub);
         var body = offer.Body;
