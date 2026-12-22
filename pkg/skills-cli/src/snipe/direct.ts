@@ -57,9 +57,9 @@ const isVariant = (value: unknown): value is Variant => {
 	return Number.isSafeInteger(id) && (id as number) > 0 && typeof available === "boolean";
 };
 
-/** The variant that an item address names. */
-export function namedVariant(url: string): string | undefined {
-	return new URL(url).searchParams.get("variant") ?? undefined;
+/** True unless the address names another variant. */
+export function fitsVariant(url: string, id: number): boolean {
+	return new URL(url).searchParams.getAll("variant").every((named) => named === String(id));
 }
 
 /** The HTTP status in a `fetch` reply. */

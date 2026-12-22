@@ -204,6 +204,28 @@ describe("the wait for stock", () => {
 	});
 });
 
+describe("the limits of the direct path", () => {
+	test("--max-total is refused before any request", async () => {
+		await expect(run({ stopAtReview: undefined, maxTotal: "500" })).rejects.toThrow("A recipe with direct never buys.");
+		expect(fake.requests()).toHaveLength(0);
+	});
+
+	test("a page that changes to another variant during the product read goes back to the clicks", async () => {
+		let done = false;
+		const connect = fake.deps.connect;
+		fake.deps.connect = async (...args) => {
+			if (!done && reads().length > 0) {
+				done = true;
+				fake.leave("/products/item-a?variant=5");
+			}
+			return connect(...args);
+		};
+		const { link } = await run({ item: PRODUCT, find: undefined });
+		expect(link).toBe("not-reached");
+		expect(opened()).toHaveLength(0);
+	});
+});
+
 describe("the way back to the clicks", () => {
 	test.each<[string, Partial<ShopState>]>([
 		["two available variants", { variants: [{ id: 1, available: true }, { id: 2, available: true }] }],

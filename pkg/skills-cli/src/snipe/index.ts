@@ -88,6 +88,8 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 		throw new DgCliError("--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.");
 	const recipe = readRecipe(paths, shop ?? "");
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
+	if (recipe.direct && options.maxTotal !== undefined && options.stopAtReview !== true && options.dryRun !== true)
+		throw new DgCliError("A recipe with direct never buys. Leave out --max-total and pay by hand on the review page.");
 	const item = itemUrl(options.item, recipe);
 	const phiSites = readDgToml(env).pw.phi_sites;
 	refusePhiOrigins(recipe, phiSites);

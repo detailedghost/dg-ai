@@ -3,7 +3,7 @@ import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
-import { checkoutLink, fetchStatus, namedVariant, parseProduct, productHandle } from "./direct";
+import { checkoutLink, fetchStatus, fitsVariant, parseProduct, productHandle } from "./direct";
 import { type Recipe, type Step, recipeHash } from "./recipe";
 import { type OrderRecord, type Proof, orderKey } from "./store";
 import { amountToMinor, formatAmount, parseTotal } from "./total";
@@ -115,9 +115,10 @@ function sendArgs(step: Step): [DriverVerb, string[], SendOptions?] {
 }
 
 type CheckoutLink = "closed" | "opened" | "uncertain";
-const CHECKOUT_TEXT: Record<CheckoutLink, string> = {
+const CHECKOUT_TEXT: Record<CheckoutLink | "ordered", string> = {
 	closed: "",
 	opened: " The checkout link was opened. Finish by hand in your browser. Do not run again.",
+	ordered: " Check your orders in the shop. Do not run again.",
 	uncertain: " The checkout link may be open. Check your browser before you run again.",
 };
 
@@ -131,7 +132,7 @@ function alertText(shop: string, outcome: Outcome, total: string | null, step: s
 		total === null ? "" : ` total ${total}`,
 		checked && step !== null ? ` Check: ${step}.` : "",
 		outcome.status === "at-review" ? " The page is open in your browser." : "",
-		outcome.status === "stopped" ? CHECKOUT_TEXT[checkout] : "",
+		outcome.status === "stopped" ? CHECKOUT_TEXT[outcome.reason === "already-ordered" ? "ordered" : checkout] : "",
 	]
 		.join("")
 		.slice(0, MAX_ALERT_CHARS);
@@ -476,8 +477,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (product.kind === "rate-limited") throw new Stop("challenge");
 			if (product.kind === "unusable") return directOff(product.why);
 			if (product.kind === "variant") {
-				const wanted = String(product.id);
-				if ([options.item, url].some((address) => (namedVariant(address) ?? wanted) !== wanted)) return directOff("the available variant is not the one in the item address");
+				if (![options.item, url].every((address) => fitsVariant(address, product.id))) return directOff("the available variant is not the one in the item address");
 				variant = product.id;
 				break;
 			}
@@ -487,6 +487,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await preAct();
 		}
 		const before = await readyToAct("item", { name: directStep.name, verb: "open", url });
+		if (!fitsVariant(before, variant)) return directOff("the page changed to another variant");
 		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 		deps.log("snipe: opening the checkout link");
 		const reply = await deps.driver.send("open", [checkoutLink(originOf(before), variant)]);
