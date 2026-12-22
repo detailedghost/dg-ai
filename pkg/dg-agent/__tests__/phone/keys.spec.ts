@@ -307,6 +307,29 @@ describe("ensureKey", () => {
 		expect(readFileKey(db, "default")).toBeDefined();
 	});
 
+	it("removes its own new key when the write reaches the store but its reply fails", async () => {
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const { mode } = await ensureKey(
+				deps({
+					session: true,
+					client: {
+						set: async (name, value) => {
+							store.set(name, value);
+							throw new DgCliError("timed out");
+						},
+					},
+				}),
+				"default",
+			);
+
+			expect(mode).toBe("file");
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(store.has(KEY_NAME)).toBe(false);
+	});
+
 	it("adopts the key of a run that won the race to the store instead of making a file key", async () => {
 		const winner = generateSecretKey();
 

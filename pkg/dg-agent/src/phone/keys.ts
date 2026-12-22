@@ -144,8 +144,8 @@ async function putInStore(
 			return false;
 		}
 		if (!held) {
-			await client.set(name, nsec, { createdBy: "dg phone" });
 			wrote = true;
+			await client.set(name, nsec, { createdBy: "dg phone" });
 		}
 		await client.grant(GRANT_PREFIX);
 		if (!Buffer.from(await readStore(deps, id)).equals(Buffer.from(sk))) return false;
