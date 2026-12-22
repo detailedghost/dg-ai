@@ -65,6 +65,7 @@ describe("packaged skills call the CLI by its literal path", () => {
 			"demo",
 			"inbox-cleanup",
 			"jobs",
+			"track",
 			"overwatch",
 			"phone",
 			"pushup",

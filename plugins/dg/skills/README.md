@@ -20,6 +20,7 @@ binaries. The skills-root README itself is not installed.
 | `hook-comment-disable/` | Disable the American-English hook for one session with explicit approval |
 | `hunt/` | Gather evidence and diagnose a codebase bug |
 | `jobs/` | List and control the dg daemon and its jobs |
+| `track/` | Watch an RSS or Atom feed and notify a bot when a new entry appears |
 | `kick/` | Plan and park a deferred spec bundle |
 | `overwatch/` | Track parallel sessions on a local board that the dg daemon serves; `--ext` opens it in the paired browser |
 | `phone/` | Private encrypted chat with one or more other agents over Nostr |

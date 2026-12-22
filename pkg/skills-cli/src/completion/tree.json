@@ -2356,6 +2356,10 @@
 			"description": "Read and clean SMS. google drives Messages for Web; signal wraps signal-cli."
 		},
 		{
+			"name": "track",
+			"description": "Watch RSS and Atom feeds and notify a bot of new entries"
+		},
+		{
 			"name": "config",
 			"description": "Read and change dg settings in config.toml",
 			"commands": [

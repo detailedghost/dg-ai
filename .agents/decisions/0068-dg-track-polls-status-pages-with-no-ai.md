@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/dg-agent/src/track/**","plugins/dg/skills/track/**"]
+covers: ["native/src/Dg.Daemon/Track/**","native/tests/Dg.Daemon.Tests/Track/**","plugins/dg/skills/track/**","docs/track.md","pkg/dg-agent/src/track/**"]
 ---
 
 [ADR 0068](../../docs/adr/0068-dg-track-polls-status-pages-with-no-ai.md)
@@ -20,3 +20,5 @@ covers: ["pkg/dg-agent/src/track/**","plugins/dg/skills/track/**"]
 - Send `+handle` messages from a tick with listener restart off. A tick must never signal the phone listener.
 - Refuse private, loopback and link-local addresses at connect time, on every redirect.
 - Keep the Sentry issue checks out of `dg track` until a new adapter record covers them.
+- The native feed watcher reads RSS 2.0 and Atom. Seen ids live in `track.json`. The first fetch is a baseline and sends nothing.
+- `--to` writes a disabled `dg job` with `feed: true` and `notify`. `check --items` prints the JSON lines that job already notifies on. Do not start the daemon from `dg track`.

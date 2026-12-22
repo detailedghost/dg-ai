@@ -5,7 +5,7 @@ Date: 2026-12-10
 Topic: Platform
 Level: technical
 
-This record is Proposed. No code is on master. It fixes the CLI, the state file, the adapters and the delivery path before anyone builds them.
+This record is Proposed. The native feed watcher is built. The status-page adapters below are not built yet. It fixes the CLI, the state file, the adapters and the delivery path.
 
 ## Context
 
@@ -58,6 +58,29 @@ prints one summary line on stderr. Errors are one line on stderr.
 | 3 | The pass finished but at least one notification was not accepted. The change stays pending and is retried on the next tick. |
 
 `tick --json` prints `{checked, due, changed:[{id, component, from, to, incident?}], unreachable:[id], sent, failed, skipped_not_due}`.
+
+### Feeds
+
+The native command watches RSS 2.0 and Atom as well as the status pages above. A feed has no component list and no confirm counter. An entry is new, or it is not. Sentinel, or any bot, subscribes with `--to` and hears about new entries through the daemon job feed (`feed: true` and `notify` in [ADR 0049](0049-jobs.md)).
+
+```text
+dg track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m] [--json]
+dg track list [--json]
+dg track remove <id> [--to [IDENTITY]] [--json]
+dg track check [<id>] [--dry-run] [--force] [--items] [--json]
+```
+
+- The url is `https://` only. `add` of the same url keeps the id, the baseline and the seen set.
+- `--to IDENTITY` is one daemon notify identity, the same string as `dg job add --notify`. `add` then writes a disabled job `track-<id>` with `feed: true`. `dg job enable track-<id>` arms it. The job runs `dg track check <id> --items --state <stateDir>`.
+- `--items` prints one JSON object per new entry: `{"id","title","url","meta"}`. That is the shape the job feed parser already accepts. The daemon stores an unseen fingerprint and notifies the identity. There is no AI call.
+- The first successful fetch is a baseline. It records every entry and sends nothing.
+- The entry id is the Atom `id`, else the RSS `guid`, else the link, else a SHA-256 of the title, the date and the summary. Seen ids live in `track.json`, capped at the newest 2000 per feed.
+- A conditional GET sends `If-None-Match` and `If-Modified-Since`. A 304 is a success with no new entries.
+- The connect timeout is 10 s and the total timeout is 20 s. The body cap is 2 MiB. Redirects stop at 3 and must stay `https://`. A private, loopback, link-local or shared (`100.64/10`) address is refused, including a name that resolves to one.
+- `check` with no id skips a feed until `every` has passed. `every` is at least 300 s. `check <id>` and `check --force` fetch now.
+- `--dry-run` fetches and prints the diff and writes nothing.
+- A failed fetch increments `failures`, leaves the seen set alone, and does not notify. `list` marks the feed unreachable at 3 failures.
+- Exit codes stay 0 for a finished pass, 1 for a usage or state error, and 2 when the lock is held. A fetch failure is exit 0.
 
 ### Scheduling
 
