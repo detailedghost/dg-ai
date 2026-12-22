@@ -45,11 +45,26 @@ public sealed class KeyEnsurerTests : IDisposable
 
         public Func<string, string>? Rewrite { get; set; }
 
+        public bool RefuseNextReadAfterSet { get; set; }
+
+        public Exception? GetFailure { get; set; }
+
+        private bool _refuseRead;
+
         public ValueTask<bool> HasSessionAsync(CancellationToken cancellationToken) =>
             ValueTask.FromResult(Session);
 
-        public ValueTask<string?> GetAsync(string name, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(Values.TryGetValue(name, out var value) ? value : null);
+        public ValueTask<string?> GetAsync(string name, CancellationToken cancellationToken)
+        {
+            if (GetFailure is not null)
+                throw GetFailure;
+            if (_refuseRead)
+            {
+                _refuseRead = false;
+                throw new IOException("the grant token was rotated");
+            }
+            return ValueTask.FromResult(Values.TryGetValue(name, out var value) ? value : null);
+        }
 
         public ValueTask SetAsync(string name, string value, CancellationToken cancellationToken)
         {
@@ -57,6 +72,7 @@ public sealed class KeyEnsurerTests : IDisposable
             if (SetFailure is not null)
                 throw SetFailure;
             Values[name] = Rewrite?.Invoke(value) ?? value;
+            _refuseRead = RefuseNextReadAfterSet;
             return ValueTask.CompletedTask;
         }
 
@@ -178,5 +194,87 @@ public sealed class KeyEnsurerTests : IDisposable
         Assert.Null(_db.GetKey(Id)!.Nsec);
         Assert.Equal(1, _db.GetKey(Id)!.InStore);
         Assert.Empty(_errors);
+    }
+
+    private async Task<string> FileKeyAsync()
+    {
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+        return _db.GetKey(Id)!.Nsec!;
+    }
+
+    [Fact]
+    public async Task EnsureAsync_MovingAFileKeyAndTheReadBackIsRefused_NeverDeletesTheStoreValue()
+    {
+        var file = await FileKeyAsync();
+        _vault.Session = true;
+        _vault.RefuseNextReadAfterSet = true;
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(_vault.Calls, call => call.StartsWith("delete", StringComparison.Ordinal));
+        Assert.Equal(file, _vault.Values[Name]);
+        Assert.Equal(file, _db.GetKey(Id)!.Nsec);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_MakingANewKeyAndTheReadBackIsRefused_DeletesOnlyItsOwnValue()
+    {
+        _vault.Session = true;
+        _vault.RefuseNextReadAfterSet = true;
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal([$"delete {Name}"], _vault.Calls.Where(static call => call.StartsWith("delete", StringComparison.Ordinal)));
+        Assert.DoesNotContain(Name, _vault.Values.Keys);
+        Assert.NotNull(_db.GetKey(Id)!.Nsec);
+    }
+
+    [Theory]
+    [InlineData("different")]
+    [InlineData("malformed")]
+    public async Task EnsureAsync_StoreHoldsAnotherKey_WritesNothingKeepsTheFileKeyAndWarnsOnce(string kind)
+    {
+        var file = await FileKeyAsync();
+        var other = kind == "malformed" ? "not-an-nsec" : Nip19.EncodeNsec(RandomNumberGenerator.GetBytes(32));
+        _vault.Values[Name] = other;
+        _vault.Session = true;
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(_vault.Calls, call => call.StartsWith("set", StringComparison.Ordinal));
+        Assert.Equal(other, _vault.Values[Name]);
+        Assert.Equal(file, _db.GetKey(Id)!.Nsec);
+        Assert.Equal(0, _db.GetKey(Id)!.InStore);
+        var warning = Assert.Single(_errors);
+        Assert.DoesNotContain(file, warning, StringComparison.Ordinal);
+        Assert.DoesNotContain(other, warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_StoreAlreadyHoldsTheSameKey_WritesNothingAndMovesTheRowToTheStore()
+    {
+        var file = await FileKeyAsync();
+        _vault.Values[Name] = file;
+        _vault.Session = true;
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(_vault.Calls, call => call.StartsWith("set", StringComparison.Ordinal));
+        Assert.Null(_db.GetKey(Id)!.Nsec);
+        Assert.Equal(1, _db.GetKey(Id)!.InStore);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_StoreCannotBeRead_WritesNothingAndKeepsTheFileKey()
+    {
+        var file = await FileKeyAsync();
+        _vault.Session = true;
+        _vault.GetFailure = new IOException("store down");
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(_vault.Calls, call => call.StartsWith("set", StringComparison.Ordinal));
+        Assert.Equal(file, _db.GetKey(Id)!.Nsec);
+        Assert.Single(_errors);
     }
 }
