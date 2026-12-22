@@ -597,6 +597,55 @@ describe("the order record and the single click", () => {
 		expect(result).toMatchObject({ status: "stopped", reason: "browser-error", step: "Checkout" });
 	});
 
+	test("a page that moves to another origin during the bot check gets no click", async () => {
+		await prove();
+		let moved = false;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (moved || frame.request.verb !== "count" || !String(frame.request.target).includes("captcha") || fake.state.cart === 0) return;
+				moved = true;
+				fake.failNext("count", "The page changed; nothing was done. Retry.");
+				fake.leave("https://other.example.test/cart");
+			},
+		}));
+
+		expect(moved).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site" });
+		expect(requests().filter((entry) => entry.verb === "click" && entry.target === "#checkout")).toHaveLength(0);
+	});
+
+	test("a page that moves on after its guard does not prove a click with a lost answer", async () => {
+		await prove();
+		let tries = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.target === "#checkout" && frame.request.verb === "click") {
+					tries += 1;
+					fake.failNext("click", "pw --ext failed in the browser: Frame with ID 0 was removed.");
+				} else if (tries === 0 && frame.request.verb === "count" && String(frame.request.target).startsWith(":is(#checkout)")) fake.leave(`${FAKE_ORIGIN}/cart?step=2`);
+			},
+		}));
+
+		expect(tries).toBe(1);
+		expect(result).toMatchObject({ status: "stopped", reason: "browser-error", step: "Checkout" });
+	});
+
+	test("a review page that moves to another address before the buy click gets no buy click", async () => {
+		await prove();
+		let reads = 0;
+		const { result } = await run({}, hooked({
+			before: (frame) => {
+				if (frame.request.verb !== "count" || frame.request.target !== "#order-total") return;
+				reads += 1;
+				if (reads === 3) fake.leave(`${FAKE_ORIGIN}/review?step=2`);
+			},
+		}));
+
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed" });
+		expect(buyClicks()).toHaveLength(0);
+		expect(orders()[0]).toMatchObject({ state: "not-sent" });
+	});
+
 	test("a Stop click during the check of a page click sends no later request", async () => {
 		await prove();
 		const { result } = await run({}, hooked({
