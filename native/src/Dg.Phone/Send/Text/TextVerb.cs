@@ -145,9 +145,7 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
         if (!report.ShouldSaveOutgoing)
             throw new TextException(Rejected(report));
         var senderNpub = Nip19.EncodeNpub(Schnorr.GetPublicKey(secret));
-        db.AddMessage(
-            new MessageWrite(wrap.Id!, "out", Now(), senderNpub, contact.Npub, body, 0, Ext: fromExt, PeerExt: ext)
-        );
+        var saved = TrySave(db, new MessageWrite(wrap.Id!, "out", Now(), senderNpub, contact.Npub, body, 0, Ext: fromExt, PeerExt: ext));
         var shown = ext is null ? $"+{handle}" : $"+{handle}/{ext}";
         var json = new StringBuilder("{\"handle\":")
             .Append(SettingsJson.Quote(shown))
@@ -156,7 +154,7 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
         AppendReport(json, report);
         json.Append(",\"delivered\":false,\"via\":").Append(SettingsJson.Quote(outcome.Via)).Append('}');
         Print(run, json.ToString());
-        return 0;
+        return saved ? 0 : SaveFailed(run);
     }
 
     private async ValueTask<int> SendRoomAsync(
@@ -231,12 +229,9 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
                 peersConfirmed = false;
             }
         }
-        if (kept)
-        {
-            db.AddMessage(
-                new MessageWrite(sent.RumorId, "out", createdAt, selfNpub, selfNpub, body, 0, ThreadId: thread.Id, PeerExt: fromExt)
-            );
-        }
+        var saved =
+            !kept
+            || TrySave(db, new MessageWrite(sent.RumorId, "out", createdAt, selfNpub, selfNpub, body, 0, ThreadId: thread.Id, PeerExt: fromExt));
         var succeeded = peers > 0 && peersConfirmed;
         var selfOk = members.Any(static m => m.Member.Self && m.RelaysOk.Count > 0);
         var json = new StringBuilder("{\"handle\":")
@@ -263,7 +258,27 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
             );
         }
         Print(run, json.ToString());
-        return 0;
+        return saved ? 0 : SaveFailed(run);
+    }
+
+    private static bool TrySave(PhoneDb db, MessageWrite row)
+    {
+        try
+        {
+            db.AddMessage(row);
+            return true;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            return false;
+        }
+    }
+
+    private static int SaveFailed(PhoneRun run)
+    {
+        run.Error.WriteLine("dg agent: the message was sent but could not be saved");
+        run.Error.Flush();
+        return 1;
     }
 
     private long Now() => seams.Time.GetUtcNow().ToUnixTimeSeconds();

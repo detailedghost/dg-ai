@@ -12,6 +12,7 @@ internal sealed class TextWrapSender(
 ) : IAsyncDisposable
 {
     private readonly ConcurrentStack<LocalClient> _idle = first is null ? [] : new([first]);
+    private readonly CancellationTokenSource _stalled = new();
     private volatile bool _down = first is null;
 
     public async ValueTask<WrapOutcome> SendAsync(WrapRequest request, CancellationToken cancellationToken)
@@ -19,9 +20,9 @@ internal sealed class TextWrapSender(
         if (await AcquireAsync(cancellationToken).ConfigureAwait(false) is { } client)
         {
             LocalReply? reply = null;
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stalled.Token);
             try
             {
-                using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 bounded.CancelAfter(limit);
                 reply = await client
                     .PublishAsync(
@@ -33,7 +34,15 @@ internal sealed class TextWrapSender(
                     )
                     .ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+            catch (Exception e)
+                when (e is OperationCanceledException or IOException or ObjectDisposedException
+                    && !cancellationToken.IsCancellationRequested
+                    && bounded.IsCancellationRequested
+                )
+            {
+                _down = true;
+                await _stalled.CancelAsync().ConfigureAwait(false);
+            }
             finally
             {
                 if (reply is null)
@@ -49,6 +58,7 @@ internal sealed class TextWrapSender(
 
     public async ValueTask DisposeAsync()
     {
+        _stalled.Dispose();
         while (_idle.TryPop(out var client))
             await client.DisposeAsync().ConfigureAwait(false);
     }

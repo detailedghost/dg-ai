@@ -234,4 +234,73 @@ public sealed class TextListenerTests
         Assert.Equal(0, run.Exit);
         Assert.Equal(0, connects);
     }
+
+    private sealed class StallPool : IRelayPool
+    {
+        private readonly HashSet<string> _ids = [];
+
+        public int Publishes
+        {
+            get
+            {
+                lock (_ids)
+                    return _ids.Count;
+            }
+        }
+
+        public IRelaySubscription Subscribe(IReadOnlyList<string> relays, RelayFilter filter, Action<Dg.Phone.Nostr.NostrEvent> onEvent) =>
+            throw new NotSupportedException();
+
+        public ValueTask<IReadOnlyList<Dg.Phone.Nostr.NostrEvent>> QueryAsync(IReadOnlyList<string> relays, RelayFilter filter, TimeSpan maxWait, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<Dg.Phone.Nostr.NostrEvent>>([]);
+
+        public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(IReadOnlyList<string> relays, Dg.Phone.Nostr.NostrEvent value, TimeSpan confirm, CancellationToken cancellationToken)
+        {
+            lock (_ids)
+                _ids.Add(value.Id!);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return [];
+        }
+
+        public void Close(IReadOnlyList<string> relays) { }
+    }
+
+    [Fact]
+    public async Task Run_ListenerStallsOnTheFirstBatch_LaterWrapsGoStraightToTheRouter()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        List<string> npubs = [];
+        for (var i = 0; i < 6; i++)
+            npubs.Add(rig.AddContact($"m{i}", System.Security.Cryptography.SHA256.HashData([(byte)i, 9]), $"wss://r{i}.example"));
+        rig.AddGroup("#big", "all", [.. npubs]);
+        var stall = new StallPool();
+        await using var host = new Host(rig, "wss://own.example", stall);
+
+        var run = await rig.RunAsync(
+            rig.Seams(new ScriptedPool(TimeProvider.System), host.ConnectAsync, listenerLimit: TimeSpan.FromMilliseconds(300)),
+            "#big",
+            "hello"
+        );
+
+        Assert.Equal(0, run.Exit);
+        Assert.True(stall.Publishes <= RoomFanoutWidth, $"{stall.Publishes} wraps reached the stalled listener");
+    }
+
+    private const int RoomFanoutWidth = 4;
+
+    [Fact]
+    public async Task Run_SavingTheRowFails_PrintsTheJsonThenOneStderrLineAndExitsOne()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddContact("velora", PeerSecret, "wss://a.example");
+        Dg.Phone.Tests.Store.PhoneDbHarness.Execute(rig.Db.Connection, "CREATE TRIGGER no_rows BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'no'); END");
+
+        var run = await rig.RunAsync(rig.Seams(new ScriptedPool(TimeProvider.System)), "+velora", "hi");
+
+        Assert.Equal(1, run.Exit);
+        Assert.StartsWith("{\"handle\":\"+velora\"", run.Stdout);
+        Assert.Equal("dg agent: the message was sent but could not be saved\n", run.Stderr);
+    }
 }
