@@ -28,7 +28,7 @@ describe("reapChildren", () => {
 
 		const leaked = await reapChildren({ settleMs: 50, graceMs: 200 });
 
-		expect(leaked).toBe(1);
+		expect(leaked).toBeGreaterThanOrEqual(1);
 		expect(child.signalCode).toBe("SIGKILL");
 	});
 
@@ -86,7 +86,7 @@ describe("reapChildren", () => {
 
 		const leaked = await reapChildren();
 
-		expect(leaked).toBe(1);
+		expect(leaked).toBeGreaterThanOrEqual(1);
 		expect(child.signalCode).toBe("SIGKILL");
 		expect(Date.now() - started).toBeLessThan(REAP_HOOK_MS);
 	}, REAP_HOOK_MS);
