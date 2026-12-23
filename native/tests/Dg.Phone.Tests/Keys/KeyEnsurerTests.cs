@@ -359,14 +359,29 @@ public sealed class KeyEnsurerTests : IDisposable
     }
 
     [Fact]
-    public async Task EnsureAsync_NoSessionAndTheKeyLockIsHeld_MakesAFileKeyWithoutWaiting()
+    public async Task EnsureAsync_NoSessionNoKeyAndTheKeyLockIsHeld_FailsWithTheBusyText()
     {
+        using var held = FileLock.TryAcquire(_harness.Dir, "number-key.lock");
+        Assert.NotNull(held);
+
+        var thrown = await Assert.ThrowsAsync<IOException>(async () =>
+            await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("another dg process is making or moving the phone key; try again", thrown.Message);
+        Assert.Null(_db.GetKey(Id));
+    }
+
+    [Fact]
+    public async Task EnsureAsync_NoSessionFileKeyAndTheKeyLockIsHeld_ReturnsWithoutWaiting()
+    {
+        var file = await FileKeyAsync();
         using var held = FileLock.TryAcquire(_harness.Dir, "number-key.lock");
         Assert.NotNull(held);
 
         await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
 
-        Assert.NotNull(_db.GetKey(Id)!.Nsec);
+        Assert.Equal(file, _db.GetKey(Id)!.Nsec);
     }
 
     [Fact]

@@ -23,19 +23,16 @@ internal sealed class KeyEnsurer(
         var existing = await keys.LoadAsync(id, cancellationToken);
         if (existing is { Mode: KeyStoreMode.Store })
             return;
-        if (!await vault.HasSessionAsync(cancellationToken))
-        {
-            if (existing is null)
-                await MakeFileKeyAsync(id, NewSecret(), cancellationToken);
+        var session = await vault.HasSessionAsync(cancellationToken);
+        if (existing is not null && !session)
             return;
-        }
         await FileLock.WithAsync(
             phoneRoot,
             LockFile,
             LockBusy,
             async () =>
             {
-                await MakeOrMoveAsync(id, cancellationToken);
+                await MakeOrMoveAsync(id, session, cancellationToken);
                 return 0;
             },
             cancellationToken,
@@ -43,18 +40,19 @@ internal sealed class KeyEnsurer(
         );
     }
 
-    private async ValueTask MakeOrMoveAsync(string id, CancellationToken cancellationToken)
+    private async ValueTask MakeOrMoveAsync(string id, bool session, CancellationToken cancellationToken)
     {
         var existing = await keys.LoadAsync(id, cancellationToken);
         if (existing is { Mode: KeyStoreMode.Store })
             return;
         if (existing is not null)
         {
-            await PutInStoreAsync(id, existing.Secret, created: false, cancellationToken);
+            if (session)
+                await PutInStoreAsync(id, existing.Secret, created: false, cancellationToken);
             return;
         }
         var secret = NewSecret();
-        if (!await PutInStoreAsync(id, secret, created: true, cancellationToken))
+        if (!session || !await PutInStoreAsync(id, secret, created: true, cancellationToken))
             await MakeFileKeyAsync(id, secret, cancellationToken);
     }
 
