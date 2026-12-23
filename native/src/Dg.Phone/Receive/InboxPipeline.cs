@@ -135,6 +135,11 @@ public sealed partial class InboxPipeline : IInboxPipeline
         }
         RememberAdmission();
         _options.OnMail?.Invoke();
-        return stored == AdmitStore.Rejected ? LiveVerdict.Rejected : LiveVerdict.Admitted;
+        return stored switch
+        {
+            AdmitStore.Rejected => LiveVerdict.Rejected,
+            AdmitStore.Held => LiveVerdict.Known,
+            _ => LiveVerdict.Admitted,
+        };
     }
 }

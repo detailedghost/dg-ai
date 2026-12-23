@@ -146,7 +146,11 @@ internal sealed class LinkAttempt : IAsyncDisposable
         }
         ClosePorts();
         await linked.CancelAsync().ConfigureAwait(false);
-        await Task.WhenAll(work).ConfigureAwait(false);
+        try
+        {
+            await Task.WhenAll(work).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
         return Stack;
     }
 

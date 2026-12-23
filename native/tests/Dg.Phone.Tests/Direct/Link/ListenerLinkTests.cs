@@ -166,6 +166,20 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await LinkedAsync();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Run_OneSideDialFaultsWithAnIoError_ReachesLiveFromTheOtherSideAndFreesTheSlot(bool blocksA)
+    {
+        (blocksA ? _a : _b).Network.FaultsDials = true;
+
+        await LinkedAsync();
+        await _a.StopAsync();
+        await _b.StopAsync();
+
+        Assert.Equal(0, _a.Network.Open + _b.Network.Open);
+    }
+
     [Fact]
     public async Task Run_LiveLink_IsReportedByTheLocalSocket()
     {

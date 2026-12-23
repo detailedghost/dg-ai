@@ -72,6 +72,8 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
 
     public bool RefusesDials { get; set; }
 
+    public bool FaultsDials { get; set; }
+
     public bool IsBroken { get; set; }
 
     public IReadOnlyList<IPAddress> Addresses()
@@ -93,6 +95,8 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
     {
         lock (_gate)
             _dials.Add(endpoint);
+        if (FaultsDials)
+            throw new IOException("the socket closed after the dial");
         if (RefusesDials)
             throw new SocketException((int)SocketError.ConnectionRefused);
         return LoopbackDial.DialAsync(Addresses()[0], endpoint.Port, cancellationToken);
