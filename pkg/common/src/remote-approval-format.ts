@@ -191,6 +191,14 @@ function validSafeInteger(value: unknown): value is number {
 	return typeof value === "number" && Number.isSafeInteger(value);
 }
 
+function isCanonicalOrigin(site: string): boolean {
+	try {
+		return new URL(site).origin === site;
+	} catch {
+		return false;
+	}
+}
+
 function parseRequestItems(items: unknown): RemoteRequest | undefined {
 	if (!Array.isArray(items) || items.length !== REQUEST_ITEM_COUNT) {
 		return undefined;
@@ -213,6 +221,7 @@ function parseRequestItems(items: unknown): RemoteRequest | undefined {
 		typeof site !== "string" ||
 		site.length > SITE_MAX_CHARS ||
 		!SITE_PATTERN.test(site) ||
+		!isCanonicalOrigin(site) ||
 		typeof named !== "string" ||
 		named.length > NAMED_MAX_CHARS ||
 		!ASCII_PATTERN.test(named) ||

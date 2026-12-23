@@ -361,6 +361,19 @@ describe("remote approval field limits", () => {
 		refusedBoth({ site: "example.org" });
 	});
 
+	test("a site that is not a canonical origin is refused", () => {
+		for (const site of [
+			"https://example.org:99999",
+			"https://[",
+			"https://127.1",
+			"https://example.org:443",
+		]) {
+			refusedBoth({ site });
+		}
+		const ok = request({ site: "http://localhost:8080" });
+		expect(decodeRequest(encodeRequest(ok) as Uint8Array)).toEqual(ok);
+	});
+
 	test("a site above 270 characters is refused and 270 is allowed", () => {
 		refusedBoth({ site: "https://" + "a".repeat(263) });
 		const ok = request({ site: "https://" + "a".repeat(262) });
