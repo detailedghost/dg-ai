@@ -462,6 +462,30 @@ describe("passkey expiry and recovery", () => {
 		await page.click(TEXT.existingPasskey);
 		expect(mock.creates).toHaveLength(1);
 		expect(field(page, "pin-token").value.startsWith("dgp1.")).toBe(true);
+		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
+	});
+
+	test("an enroll link that ends during the first prompt keeps the card and opens no second prompt", async () => {
+		const mock = await createMock();
+		const issuedAt = Date.now();
+		const page = await openPage(
+			enrollFragment(enrollBytes({ issuedAt, expiresAt: issuedAt + 500 })),
+			{ mock },
+		);
+		await page.render();
+		const credentials = page.win.navigator.credentials as unknown as {
+			create(options: unknown): Promise<unknown>;
+		};
+		const create = credentials.create.bind(credentials);
+		credentials.create = async (options) => {
+			await new Promise((resolve) => setTimeout(resolve, 700));
+			return create(options);
+		};
+		await page.click(TEXT.newPasskey);
+		await new Promise((resolve) => setTimeout(resolve, 900));
+		expect(mock.gets).toHaveLength(0);
+		expect(page.text()).toContain(TEXT.ended);
+		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
 	});
 
 	test("a new link in the same page replaces the view and an older prompt shows nothing in it", async () => {

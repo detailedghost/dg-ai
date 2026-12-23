@@ -68,7 +68,7 @@ const VERB_PATTERN = /^[a-z-]{1,24}$/;
 const LINK_PATTERN = /^#?([ve])1\.(.+)$/i;
 
 const encoder = new TextEncoder();
-const strictDecoder = new TextDecoder("utf-8", { fatal: true });
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function utf8(text: string): Uint8Array {
 	return encoder.encode(text);

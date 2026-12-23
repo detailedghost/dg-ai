@@ -401,6 +401,15 @@ describe("remote approval field limits", () => {
 		expect(decodeRequest(spaced)).toBeUndefined();
 	});
 
+	test("a byte order mark before a valid request or enroll record is refused", () => {
+		const bom = Uint8Array.from([0xef, 0xbb, 0xbf]);
+		const withBom = (bytes: Uint8Array) => Uint8Array.from([...bom, ...bytes]);
+		expect(decodeRequest(withBom(encodeRequest(request()) as Uint8Array))).toBeUndefined();
+		const enroll = encodeEnroll({ rid: RID, issuedAt: 1, expiresAt: 2 }) as Uint8Array;
+		expect(decodeEnroll(enroll)).toBeDefined();
+		expect(decodeEnroll(withBom(enroll))).toBeUndefined();
+	});
+
 	test("invalid UTF-8 after a valid prefix is refused", () => {
 		const bytes = Uint8Array.from([...utf8(REMOTE_REQUEST_PREFIX), 0xff, 0xfe]);
 		expect(decodeRequest(bytes)).toBeUndefined();

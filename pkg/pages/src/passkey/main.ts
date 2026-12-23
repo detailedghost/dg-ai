@@ -232,23 +232,21 @@ async function showRequest(
 	if (!hasWebAuthn(ui.win)) ui.say(TEXT.noWebAuthn);
 }
 
-async function showPinResult(
-	ui: Ui,
-	pin: string,
-	spki: Uint8Array,
-	withCard: boolean,
-): Promise<void> {
+async function showPinResult(ui: Ui, pin: string, spki: Uint8Array): Promise<void> {
 	const { doc } = ui;
-	const nodes: Node[] = [];
 	const print = await fingerprintOf(spki);
-	nodes.push(element(doc, "p", `${TEXT.fingerprint}: ${print}`, "fingerprint"));
-	if (withCard) {
-		const card = field(ui, "device-card", TEXT.cardLabel, encodeDeviceCard(spki), true);
-		nodes.push(element(doc, "p", TEXT.saveCard), card.wrap, copyButton(ui, card));
-	}
+	const card = field(ui, "device-card", TEXT.cardLabel, encodeDeviceCard(spki), true);
 	const token = field(ui, "pin-token", TEXT.pinLabel, pin, true);
-	nodes.push(element(doc, "p", TEXT.pinHint), token.wrap, copyButton(ui, token));
-	ui.show(TEXT.enrollTitle, ...nodes);
+	ui.show(
+		TEXT.enrollTitle,
+		element(doc, "p", `${TEXT.fingerprint}: ${print}`, "fingerprint"),
+		element(doc, "p", TEXT.saveCard),
+		card.wrap,
+		copyButton(ui, card),
+		element(doc, "p", TEXT.pinHint),
+		token.wrap,
+		copyButton(ui, token),
+	);
 	ui.focus(token.box);
 }
 
@@ -287,11 +285,13 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	if (key === null || key === undefined) throw new Notice(TEXT.noPublicKey);
 	const spki = bytesOf(key);
 	if (!decodeDeviceCard(encodeDeviceCard(spki))) throw new Notice(TEXT.wrongKeyType);
+	const card = encodeDeviceCard(spki);
+	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
 	ui.say(TEXT.saved);
 	try {
 		await confirmNew(ui, enroll, bytes, spki, credential.rawId);
 	} catch (error) {
-		showEnroll(ui, enroll, bytes, encodeDeviceCard(spki));
+		showEnroll(ui, enroll, bytes, card);
 		ui.say(failureText(error));
 	}
 }
@@ -311,9 +311,11 @@ async function confirmNew(
 		...assertion,
 	});
 	if (!verdict.ok) throw new Notice(TEXT.failed);
-	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
+	if (Date.now() >= enroll.expiresAt) {
+		return showEnroll(ui, enroll, bytes, encodeDeviceCard(spki));
+	}
 	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
-	await showPinResult(ui, pin, spki, true);
+	await showPinResult(ui, pin, spki);
 }
 
 async function enrollExisting(
@@ -335,7 +337,7 @@ async function enrollExisting(
 	if (!verdict.ok) throw new Notice(TEXT.cardMismatch);
 	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
 	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
-	await showPinResult(ui, pin, spki, false);
+	await showPinResult(ui, pin, spki);
 }
 
 function showEnroll(
@@ -350,7 +352,12 @@ function showEnroll(
 		element(doc, "p", TEXT.enrollSite),
 	];
 	if (Date.now() >= enroll.expiresAt) {
-		ui.show(TEXT.enrollTitle, ...intro, element(doc, "p", TEXT.ended));
+		const kept = field(ui, "device-card", TEXT.cardLabel, savedCard, true);
+		const saved =
+			savedCard === ""
+				? []
+				: [element(doc, "p", TEXT.saveCard), kept.wrap, copyButton(ui, kept)];
+		ui.show(TEXT.enrollTitle, ...intro, element(doc, "p", TEXT.ended), ...saved);
 		return;
 	}
 	const card = field(ui, "existing-card", TEXT.cardInput, savedCard, false);
