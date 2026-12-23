@@ -9,7 +9,7 @@ describe("ScenarioClock", () => {
 		let now = 1000;
 		const clock = new ScenarioClock(() => now);
 		clock.note(arm);
-		now = 1299;
+		now = 1150;
 		clock.note(progress);
 		now = 1400;
 
@@ -21,6 +21,16 @@ describe("ScenarioClock", () => {
 		const clock = new ScenarioClock(() => now);
 		clock.note(arm);
 		now = 1300;
+		clock.note(progress);
+
+		expect(() => clock.check({ op: "advance", ms: 300 })).toThrow(ClockOverrun);
+	});
+
+	it("leaves room for the daemon to read the racing frame before the timer", () => {
+		let now = 1000;
+		const clock = new ScenarioClock(() => now);
+		clock.note(arm);
+		now = 1250;
 		clock.note(progress);
 
 		expect(() => clock.check({ op: "advance", ms: 300 })).toThrow(ClockOverrun);

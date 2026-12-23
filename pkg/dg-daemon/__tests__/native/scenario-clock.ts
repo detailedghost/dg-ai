@@ -5,6 +5,8 @@ export class ClockOverrun extends Error {
 	}
 }
 
+const DELIVERY_MARGIN_MS = 100;
+
 type ClockStep = { op: string; ms?: number; frame?: Record<string, unknown> };
 
 export class ScenarioClock {
@@ -28,8 +30,8 @@ export class ScenarioClock {
 	check(step: ClockStep): void {
 		if (step.op !== "advance" || step.ms === undefined || this.armedAt === undefined || this.lastSendAt === undefined) return;
 		const late = this.lastSendAt - this.armedAt;
-		if (late >= step.ms) {
-			throw new ClockOverrun(`a frame went out ${late} ms after the timer was armed, past its ${step.ms} ms, so the daemon timer fired first`);
+		if (late + DELIVERY_MARGIN_MS >= step.ms) {
+			throw new ClockOverrun(`a frame went out ${late} ms after the timer was armed, too close to its ${step.ms} ms for the daemon to read it before the timer`);
 		}
 	}
 }
