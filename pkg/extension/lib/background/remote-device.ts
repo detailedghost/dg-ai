@@ -191,7 +191,8 @@ export function createRemoteDevice({
 		const challenge = await readChallenge();
 		if (!challenge) return fail(ENDED);
 		const tries = challenge.tries + 1;
-		await session.set({ [ENROLL_KEY]: { ...challenge, tries } satisfies Challenge });
+		const { candidate: _earlier, ...open } = challenge;
+		await session.set({ [ENROLL_KEY]: { ...open, tries } satisfies Challenge });
 		const refuse = async (): Promise<Failure> => {
 			if (tries >= MAX_TRIES) await session.remove(ENROLL_KEY);
 			return fail(NOT_VALID);
@@ -211,7 +212,7 @@ export function createRemoteDevice({
 		});
 		if (!verdict.ok) return refuse();
 		await session.set({
-			[ENROLL_KEY]: { ...challenge, candidate: base64urlEncode(decoded.spki) } satisfies Challenge,
+			[ENROLL_KEY]: { ...open, candidate: base64urlEncode(decoded.spki) } satisfies Challenge,
 		});
 		return { ok: true, fingerprint: await fingerprintOf(decoded.spki) };
 	}

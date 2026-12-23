@@ -381,6 +381,15 @@ describe("remote device confirmation", () => {
 		expect(state.ok && state.enroll?.link).toBe(next.link);
 	});
 
+	it("drops the checked key when a later check fails", async () => {
+		const rig = await createRig();
+		const { link } = await started(rig);
+		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
+		expect((await rig.device.enrollCheck("dgp1.junk")).ok).toBe(false);
+		expect((await rig.device.pin(await fingerprintOf(rig.auth.spki))).ok).toBe(false);
+		expect(await pinnedDevice(rig.factory)).toBeUndefined();
+	});
+
 	it.each([[undefined], [42], [""]])("refuses a pin with the fingerprint %p", async (shown) => {
 		const rig = await createRig();
 		const { link } = await started(rig);
