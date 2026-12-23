@@ -56,6 +56,14 @@ public sealed class PhoneListenEligibilityTests : IDisposable
     }
 
     [Fact]
+    public void Eligible_NumberKeyJsonIsMalformed_IsFalse()
+    {
+        _db.SetJson("number_key", "{not json");
+
+        Assert.False(PhoneListenCommand.Eligible(_db, _paths));
+    }
+
+    [Fact]
     public void Eligible_NumberKeyIdUnset_IsFalse()
     {
         PhoneDbHarness.Seed(_db, "DELETE FROM settings WHERE key = 'number_key'");

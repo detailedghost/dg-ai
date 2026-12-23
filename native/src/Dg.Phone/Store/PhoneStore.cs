@@ -129,19 +129,21 @@ public static class PhoneStore
                 return false;
             cleared = existing?.Nsec is not null;
             db.PutKey(new KeyWrite(id, null, 1));
+            if (cleared)
+                db.SetJson(KeyCheckpointPendingSetting, "true");
             return true;
         });
-        if (moved && cleared && !db.CheckpointTruncate())
-            db.SetJson(KeyCheckpointPendingSetting, "true");
+        if (moved && cleared)
+            RetryPendingCheckpoint(db, wait: true);
         return moved;
     }
 
-    public static bool RetryPendingCheckpoint(PhoneDb db)
+    public static bool RetryPendingCheckpoint(PhoneDb db, bool wait = false)
     {
         ArgumentNullException.ThrowIfNull(db);
         if (db.GetJson(KeyCheckpointPendingSetting) is null)
             return true;
-        if (!db.CheckpointTruncate(wait: false))
+        if (!db.CheckpointTruncate(wait))
             return false;
         db.DeleteJson(KeyCheckpointPendingSetting);
         return true;

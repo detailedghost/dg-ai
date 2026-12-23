@@ -395,6 +395,7 @@ public sealed class PhoneStoreTests : IDisposable
         Assert.True(PhoneStore.MarkKeyInStore(_db, "moved", secret));
 
         Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
+        Assert.Null(_db.GetKey("moved")!.Nsec);
         Assert.False(PhoneStore.RetryPendingCheckpoint(_db));
         Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
         PhoneDbHarness.Execute(reader, "COMMIT");

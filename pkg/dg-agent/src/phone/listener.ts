@@ -32,7 +32,7 @@ import {
 } from "./chat";
 import { resolvePublishConfirmMs, PUBLISH_CONFIRM_ENV } from "./delivery";
 import { createHookRunner, type Cancel, type HookRunner, type Schedule } from "./hook";
-import { type KeyDeps, ensureNumberKey, loadAllKeys } from "./keys";
+import { type KeyDeps, ensureNumberKey, loadAllKeys, retryPendingCheckpoint } from "./keys";
 import { type ImageFetchRow, MESSAGE_TTL_SECONDS, PHI_TTL_SECONDS, type PhoneDb } from "./db";
 import { IMAGE_PENDING_TEXT, imageUnavailableText } from "./image";
 import type { CommandPushTarget } from "./push";
@@ -1163,6 +1163,7 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 			try {
 				await flushRosterPush(deps).catch(() => undefined);
 				if (stopped) return;
+				retryPendingCheckpoint(deps.db);
 				const loaded = await loadAllKeys(deps);
 				if (stopped) return;
 				const merged = mergeHeldKeys(loaded, keys);

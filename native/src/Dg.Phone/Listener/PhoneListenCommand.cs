@@ -137,10 +137,17 @@ public sealed class PhoneListenCommand : IPhoneVerb
     {
         if (AnotherListenerLive(paths))
             return false;
-        return db.GetJson("number_key") is not null
-            && PhoneStore.NumberKeyId(db) is { } id
-            && db.GetKey(id) is { } row
-            && (row.Nsec is not null || row.InStore == 1);
+        try
+        {
+            return db.GetJson("number_key") is not null
+                && PhoneStore.NumberKeyId(db) is { } id
+                && db.GetKey(id) is { } row
+                && (row.Nsec is not null || row.InStore == 1);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     private sealed class Signals : IDisposable
