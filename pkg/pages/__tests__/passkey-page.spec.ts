@@ -1,0 +1,419 @@
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import {
+	REMOTE_APPROVAL_HOST,
+	answerChallenge,
+	base64urlEncode,
+	decodeAnswerToken,
+	decodeDeviceCard,
+	decodePinToken,
+	encodeDeviceCard,
+	encodeRequest,
+	enrollChallenge,
+	fingerprintOf,
+	requestCode,
+	verifyRemoteAnswer,
+} from "@dg/common/remote-approval-format";
+import { createTestAuthenticator } from "../../common/__tests__/utils/remote-approval-authenticator";
+import { buildSite } from "../build-site";
+import { TEXT } from "../src/passkey/text";
+import {
+	RID,
+	closeWindows,
+	createMock,
+	enrollBytes,
+	enrollFragment,
+	field,
+	makeRequest,
+	openPage,
+	requestFragment,
+} from "./utils/passkey-harness";
+
+beforeAll(async () => {
+	await buildSite(undefined, () => {});
+});
+
+afterEach(closeWindows);
+
+describe("passkey page routes", () => {
+	test("no fragment shows the steps and the reload line", async () => {
+		const page = await openPage("");
+		await page.render();
+		expect(page.text()).toContain(TEXT.reload);
+		expect(page.replaceState.calls).toHaveLength(0);
+	});
+
+	test.each(["v1.", "v1.MFRGG===", "x1.MFRGG", "garbage", "v1.NOTVALID1"])(
+		"the fragment %s shows the invalid text and nothing else to do",
+		async (fragment) => {
+			const page = await openPage(fragment);
+			await page.render();
+			expect(page.text()).toContain(TEXT.invalid);
+			expect(page.doc.querySelectorAll("button")).toHaveLength(0);
+			expect(page.doc.location.hash).toBe("");
+		},
+	);
+
+	test("a link of valid base32 that is not a request shows the invalid text", async () => {
+		const bad = base32Of("not a request");
+		const page = await openPage(`v1.${bad}`);
+		await page.render();
+		expect(page.text()).toContain(TEXT.invalid);
+	});
+
+	test("each view shows the note word for word and links the source", async () => {
+		const note = (await Bun.file(`${import.meta.dir}/../dist/site/index.html`).text())
+			.match(/<p id="note">([^<]*)<\/p>/)?.[1];
+		const views = [
+			"",
+			"garbage",
+			requestFragment(makeRequest()),
+			enrollFragment(enrollBytes()),
+		];
+		for (const fragment of views) {
+			const page = await openPage(fragment);
+			await page.render();
+			expect(page.text()).toContain(note ?? "missing");
+			const link = page.doc.querySelector("a") as HTMLAnchorElement;
+			expect(link.textContent).toBe(TEXT.sourceCode);
+			expect(link.href).toBe(
+				"https://github.com/detailedghost/dg-ai/tree/master/pkg/pages/src/passkey",
+			);
+		}
+	});
+});
+
+function base32Of(value: string): string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+	let bits = "";
+	for (const byte of new TextEncoder().encode(value)) bits += byte.toString(2).padStart(8, "0");
+	let out = "";
+	for (let i = 0; i < bits.length; i += 5) {
+		out += alphabet[Number.parseInt(bits.slice(i, i + 5).padEnd(5, "0"), 2)];
+	}
+	return out;
+}
+
+describe("passkey page fragment handling", () => {
+	test("the fragment is read once and cleared before any await", async () => {
+		const mock = await createMock();
+		const page = await openPage(requestFragment(makeRequest()), {
+			mock,
+			search: "?a=1",
+		});
+		const pending = page.render();
+		expect(page.replaceState.calls).toHaveLength(1);
+		expect(page.doc.location.hash).toBe("");
+		expect(String(page.doc.location.href)).toBe(
+			"https://passkey.thundermane.io/?a=1",
+		);
+		const [, , url] = page.replaceState.calls[0] as unknown[];
+		expect(url).toBe("/?a=1");
+		await pending;
+		expect(page.replaceState.calls).toHaveLength(1);
+	});
+});
+
+describe("passkey request view", () => {
+	test("shows the site, reach, access, verbs, session, code and end time", async () => {
+		const request = makeRequest();
+		const page = await openPage(requestFragment(request), { mock: await createMock() });
+		await page.render();
+		const text = page.text();
+		expect(text).toContain("https://example.org");
+		expect(text).toContain("example.org and its subdomains");
+		expect(text).toContain("Read-only for 15 minutes");
+		expect(text).toContain("ab12cd34");
+		expect(text).toContain(TEXT.reach);
+		expect(text).toContain(await requestCode(encodeRequest(request) as Uint8Array));
+		expect(text).toContain(new Date(request.expiresAt).toLocaleString());
+		const verbs = [...page.doc.querySelectorAll("#request-verbs li")].map(
+			(node) => node.textContent,
+		);
+		expect(verbs).toEqual(["open", "snapshot", "console"]);
+	});
+
+	test("shows the agent name and the reason under the agent label and as text", async () => {
+		const request = makeRequest({
+			agent: "<b>bot</b>",
+			reason: "<img src=x onerror=1>",
+		});
+		const page = await openPage(requestFragment(request), { mock: await createMock() });
+		await page.render();
+		expect(page.doc.querySelectorAll("img")).toHaveLength(0);
+		expect(page.doc.querySelectorAll("b")).toHaveLength(0);
+		expect(page.text()).toContain("<img src=x onerror=1>");
+		const labels = [...page.doc.querySelectorAll(".label")].filter(
+			(node) => node.textContent === TEXT.fromAgent,
+		);
+		expect(labels).toHaveLength(2);
+	});
+
+	test("a request past its end time shows no Approve button", async () => {
+		const issuedAt = Date.now() - 700000;
+		const page = await openPage(
+			requestFragment(makeRequest({ issuedAt, expiresAt: issuedAt + 600000 })),
+			{ mock: await createMock() },
+		);
+		await page.render();
+		expect(page.text()).toContain(TEXT.ended);
+		expect(page.doc.querySelectorAll("button")).toHaveLength(0);
+	});
+
+	test("Approve asks the passkey for the answer challenge and shows one valid token", async () => {
+		const mock = await createMock();
+		const request = makeRequest();
+		const bytes = encodeRequest(request) as Uint8Array;
+		const page = await openPage(requestFragment(request), { mock });
+		await page.render();
+		await page.click(TEXT.approve);
+		expect(mock.gets).toHaveLength(1);
+		const options = mock.gets[0]?.publicKey as Record<string, unknown>;
+		expect(options.rpId).toBe(REMOTE_APPROVAL_HOST);
+		expect(options.userVerification).toBe("required");
+		expect(base64urlEncode(options.challenge as Uint8Array)).toBe(
+			base64urlEncode(await answerChallenge(bytes)),
+		);
+		const box = field(page, "answer-token");
+		const token = decodeAnswerToken(box.value);
+		expect(token?.rid).toBe(RID);
+		const verdict = await verifyRemoteAnswer({
+			purpose: "answer",
+			spki: mock.auth.spki,
+			bytes,
+			...(token as NonNullable<typeof token>),
+		});
+		expect(verdict).toEqual({ ok: true });
+		const other = encodeRequest(makeRequest({ rid: "AAECAwQFBgcICQoLDA0OCw" })) as Uint8Array;
+		expect(
+			await verifyRemoteAnswer({
+				purpose: "answer",
+				spki: mock.auth.spki,
+				bytes: other,
+				...(token as NonNullable<typeof token>),
+			}),
+		).toEqual({ ok: false });
+	});
+
+	test("after an approval the token is in a labeled read-only textarea and has focus", async () => {
+		const mock = await createMock();
+		const page = await openPage(requestFragment(makeRequest()), { mock });
+		await page.render();
+		await page.click(TEXT.approve);
+		const box = field(page, "answer-token");
+		expect(box.readOnly).toBe(true);
+		const label = page.doc.querySelector(`label[for="answer-token"]`);
+		expect(label?.textContent).toBe(TEXT.answerLabel);
+		expect(page.doc.activeElement).toBe(box);
+	});
+
+	test("the status text sits in an aria-live region", async () => {
+		const page = await openPage(requestFragment(makeRequest()), { mock: await createMock() });
+		await page.render();
+		const status = page.doc.getElementById("status") as HTMLElement;
+		expect(status.getAttribute("aria-live")).toBe("polite");
+		expect(status.getAttribute("role")).toBe("status");
+	});
+
+	test("the heading takes focus when a view shows", async () => {
+		const page = await openPage(requestFragment(makeRequest()), { mock: await createMock() });
+		await page.render();
+		expect(page.doc.activeElement?.tagName).toBe("H1");
+	});
+});
+
+describe("passkey errors", () => {
+	async function approveWith(setup: (mock: Awaited<ReturnType<typeof createMock>>) => void) {
+		const mock = await createMock();
+		setup(mock);
+		const page = await openPage(requestFragment(makeRequest()), { mock });
+		await page.render();
+		await page.click(TEXT.approve);
+		return page;
+	}
+
+	test("a browser without WebAuthn shows its text and no token", async () => {
+		const mock = await createMock();
+		const page = await openPage(requestFragment(makeRequest()), {
+			mock,
+			webauthn: false,
+		});
+		await page.render();
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.noWebAuthn);
+		await page.click(TEXT.approve);
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.noWebAuthn);
+		expect(page.doc.getElementById("answer-token")).toBeNull();
+	});
+
+	test("NotAllowedError shows the no-passkey text", async () => {
+		const page = await approveWith((mock) => {
+			mock.failGet = Object.assign(new Error("x"), { name: "NotAllowedError" });
+		});
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.notAllowed);
+		expect(page.doc.getElementById("answer-token")).toBeNull();
+	});
+
+	test("another error shows the general text", async () => {
+		const page = await approveWith((mock) => {
+			mock.failGet = new Error("boom");
+		});
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.failed);
+		expect(page.doc.getElementById("answer-token")).toBeNull();
+	});
+
+	test("a null public key shows its text and no token", async () => {
+		const mock = await createMock();
+		mock.publicKey = "null";
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.noPublicKey);
+		expect(page.doc.getElementById("pin-token")).toBeNull();
+		expect(mock.gets).toHaveLength(0);
+	});
+
+	test("an algorithm other than -7 shows its text and no token", async () => {
+		const mock = await createMock();
+		mock.algorithm = -257;
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.wrongKeyType);
+		expect(page.doc.getElementById("pin-token")).toBeNull();
+	});
+});
+
+describe("passkey enrollment", () => {
+	test("shows the where-to-save and other-site texts", async () => {
+		const page = await openPage(enrollFragment(enrollBytes()), { mock: await createMock() });
+		await page.render();
+		expect(page.text()).toContain(TEXT.enrollWhere);
+		expect(page.text()).toContain(TEXT.enrollSite);
+	});
+
+	test("a new passkey calls create, getPublicKey and get in order with the fixed options", async () => {
+		const mock = await createMock();
+		const bytes = enrollBytes();
+		const page = await openPage(enrollFragment(bytes), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		expect(mock.order).toEqual(["create", "getPublicKey", "get"]);
+		const create = mock.creates[0]?.publicKey as Record<string, any>;
+		expect(create.pubKeyCredParams).toEqual([{ type: "public-key", alg: -7 }]);
+		expect(create.authenticatorSelection).toEqual({
+			residentKey: "required",
+			userVerification: "required",
+		});
+		expect(create.attestation).toBe("none");
+		expect(create.rp.id).toBe(REMOTE_APPROVAL_HOST);
+		expect(create.user.name).toBe("dg approval");
+		expect(create.user.displayName).toBe("dg approval");
+		expect((create.user.id as Uint8Array).length).toBe(16);
+		const get = mock.gets[0]?.publicKey as Record<string, any>;
+		expect(get.allowCredentials).toHaveLength(1);
+		expect(new Uint8Array(get.allowCredentials[0].id)).toEqual(Uint8Array.from([9, 9, 9]));
+		expect(get.userVerification).toBe("required");
+		expect(base64urlEncode(get.challenge)).toBe(base64urlEncode(await enrollChallenge(bytes)));
+		const pin = decodePinToken(field(page, "pin-token").value);
+		expect(pin?.rid).toBe(RID);
+		expect(pin?.spki).toEqual(mock.auth.spki);
+		expect(
+			await verifyRemoteAnswer({
+				purpose: "enroll",
+				bytes,
+				...(pin as NonNullable<typeof pin>),
+			}),
+		).toEqual({ ok: true });
+	});
+
+	test("a new passkey shows the card, the fingerprint and the save text", async () => {
+		const mock = await createMock();
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
+		expect(page.text()).toContain(await fingerprintOf(mock.auth.spki));
+		expect(page.text()).toContain(TEXT.saveCard);
+		expect(page.doc.activeElement).toBe(field(page, "pin-token"));
+	});
+
+	test("two runs use two different user ids", async () => {
+		const mock = await createMock();
+		for (let run = 0; run < 2; run++) {
+			const page = await openPage(enrollFragment(enrollBytes()), { mock });
+			await page.render();
+			await page.click(TEXT.newPasskey);
+		}
+		const ids = mock.creates.map((call) =>
+			base64urlEncode((call.publicKey.user as { id: Uint8Array }).id),
+		);
+		expect(new Set(ids).size).toBe(2);
+	});
+
+	test("the text between the two prompts shows while the second prompt is open", async () => {
+		const mock = await createMock();
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		let seen = "";
+		const credentials = page.win.navigator.credentials as unknown as {
+			get(options: unknown): Promise<unknown>;
+		};
+		const get = credentials.get.bind(credentials);
+		credentials.get = (options) => {
+			seen = page.doc.getElementById("status")?.textContent ?? "";
+			return get(options);
+		};
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		expect(seen).toBe(TEXT.saved);
+	});
+
+	test("the existing passkey path gives a pin token and no new passkey", async () => {
+		const mock = await createMock();
+		const bytes = enrollBytes();
+		const page = await openPage(enrollFragment(bytes), { mock });
+		await page.render();
+		field(page, "existing-card").value = encodeDeviceCard(mock.auth.spki);
+		await page.click(TEXT.existingPasskey);
+		expect(mock.creates).toHaveLength(0);
+		const pin = decodePinToken(field(page, "pin-token").value);
+		expect(
+			await verifyRemoteAnswer({
+				purpose: "enroll",
+				bytes,
+				...(pin as NonNullable<typeof pin>),
+			}),
+		).toEqual({ ok: true });
+		expect(page.text()).toContain(await fingerprintOf(mock.auth.spki));
+	});
+
+	test("a card of another key shows the mismatch text and no pin token", async () => {
+		const mock = await createMock();
+		const other = await createTestAuthenticator();
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		field(page, "existing-card").value = encodeDeviceCard(other.spki);
+		await page.click(TEXT.existingPasskey);
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.cardMismatch);
+		expect(page.doc.getElementById("pin-token")).toBeNull();
+	});
+
+	test("a card that is not a card shows the mismatch text and asks for no passkey", async () => {
+		const mock = await createMock();
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		field(page, "existing-card").value = "dgdev1.AAAA";
+		await page.click(TEXT.existingPasskey);
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.cardMismatch);
+		expect(mock.gets).toHaveLength(0);
+	});
+
+	test("an enroll link past its end shows no buttons", async () => {
+		const page = await openPage(
+			enrollFragment(enrollBytes({ issuedAt: 1000, expiresAt: 2000 })),
+			{ mock: await createMock() },
+		);
+		await page.render();
+		expect(page.text()).toContain(TEXT.ended);
+		expect(page.doc.querySelectorAll("button")).toHaveLength(0);
+	});
+});
+

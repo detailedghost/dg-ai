@@ -1,0 +1,386 @@
+import {
+	REMOTE_APPROVAL_HOST,
+	type RemoteEnroll,
+	type RemoteRequest,
+	answerChallenge,
+	decodeDeviceCard,
+	decodeEnroll,
+	decodeLink,
+	decodeRequest,
+	encodeAnswerToken,
+	encodeDeviceCard,
+	encodePinToken,
+	enrollChallenge,
+	fingerprintOf,
+	requestCode,
+	verifyRemoteAnswer,
+} from "@dg/common/remote-approval-format";
+import { TEXT } from "./text";
+
+const PASSKEY_TIMEOUT_MS = 120000;
+
+class Notice extends Error {}
+
+type Assertion = {
+	authenticatorData: Uint8Array;
+	clientDataJSON: Uint8Array;
+	signature: Uint8Array;
+};
+
+type Ui = {
+	doc: Document;
+	win: Window;
+	show(title: string, ...nodes: Node[]): void;
+	say(text: string): void;
+	focus(node: HTMLElement): void;
+};
+
+function element<K extends keyof HTMLElementTagNameMap>(
+	doc: Document,
+	tag: K,
+	text?: string,
+	className?: string,
+): HTMLElementTagNameMap[K] {
+	const node = doc.createElement(tag);
+	if (text !== undefined) node.textContent = text;
+	if (className !== undefined) node.className = className;
+	return node;
+}
+
+function button(
+	ui: Ui,
+	label: string,
+	onClick: () => Promise<void>,
+	className = "button",
+): HTMLButtonElement {
+	const node = element(ui.doc, "button", label, className);
+	node.type = "button";
+	node.addEventListener("click", () => {
+		node.disabled = true;
+		void guarded(ui, onClick).finally(() => {
+			node.disabled = false;
+		});
+	});
+	return node;
+}
+
+async function guarded(ui: Ui, action: () => Promise<void>): Promise<void> {
+	try {
+		await action();
+	} catch (error) {
+		ui.say(failureText(error));
+	}
+}
+
+function failureText(error: unknown): string {
+	if (error instanceof Notice) return error.message;
+	const name = (error as { name?: unknown } | null)?.name;
+	return name === "NotAllowedError" ? TEXT.notAllowed : TEXT.failed;
+}
+
+function hasWebAuthn(win: Window): boolean {
+	return "PublicKeyCredential" in win;
+}
+
+function credentialsOf(win: Window): CredentialsContainer {
+	const credentials = hasWebAuthn(win) ? win.navigator.credentials : undefined;
+	if (!credentials) throw new Notice(TEXT.noWebAuthn);
+	return credentials;
+}
+
+type Field = { box: HTMLTextAreaElement; wrap: HTMLElement };
+
+function field(
+	ui: Ui,
+	id: string,
+	label: string,
+	value: string,
+	readOnly: boolean,
+): Field {
+	const box = element(ui.doc, "textarea", undefined, "field");
+	box.id = id;
+	box.readOnly = readOnly;
+	box.rows = 4;
+	box.value = value;
+	box.spellcheck = false;
+	box.setAttribute("autocomplete", "off");
+	const caption = element(ui.doc, "label", label, "label");
+	caption.htmlFor = id;
+	const wrap = element(ui.doc, "div", undefined, "group");
+	wrap.append(caption, box);
+	return { box, wrap };
+}
+
+function copyButton(ui: Ui, { box }: Field): HTMLButtonElement {
+	return button(ui, TEXT.copy, async () => {
+		try {
+			await ui.win.navigator.clipboard.writeText(box.value);
+			ui.say(TEXT.copied);
+		} catch {
+			box.select();
+			ui.say(TEXT.copyFailed);
+		}
+	}, "button button--quiet");
+}
+
+function row(ui: Ui, label: string, value: string): HTMLElement {
+	const wrap = element(ui.doc, "div", undefined, "row");
+	wrap.append(element(ui.doc, "dt", label), element(ui.doc, "dd", value));
+	return wrap;
+}
+
+function agentText(ui: Ui, heading: string, value: string): HTMLElement {
+	const wrap = element(ui.doc, "section", undefined, "agent-text");
+	wrap.append(
+		element(ui.doc, "h2", heading),
+		element(ui.doc, "p", TEXT.fromAgent, "label"),
+		element(ui.doc, "p", value === "" ? "(none)" : value, "agent-text__value"),
+	);
+	return wrap;
+}
+
+function bytesOf(buffer: ArrayBuffer): Uint8Array {
+	return new Uint8Array(buffer);
+}
+
+function assertionOf(credential: Credential | null): Assertion {
+	const response = (credential as PublicKeyCredential | null)?.response;
+	if (!response || !("signature" in response)) throw new Notice(TEXT.failed);
+	const assertion = response as AuthenticatorAssertionResponse;
+	return {
+		authenticatorData: bytesOf(assertion.authenticatorData),
+		clientDataJSON: bytesOf(assertion.clientDataJSON),
+		signature: bytesOf(assertion.signature),
+	};
+}
+
+async function sign(
+	ui: Ui,
+	challenge: Uint8Array,
+	allow?: ArrayBuffer,
+): Promise<Assertion> {
+	const credential = await credentialsOf(ui.win).get({
+		publicKey: {
+			challenge: new Uint8Array(challenge),
+			rpId: REMOTE_APPROVAL_HOST,
+			userVerification: "required",
+			timeout: PASSKEY_TIMEOUT_MS,
+			...(allow ? { allowCredentials: [{ type: "public-key", id: allow }] } : {}),
+		},
+	});
+	return assertionOf(credential);
+}
+
+function endedView(ui: Ui, title: string): void {
+	ui.show(title, element(ui.doc, "p", TEXT.ended));
+}
+
+async function showRequest(
+	ui: Ui,
+	request: RemoteRequest,
+	bytes: Uint8Array,
+): Promise<void> {
+	const { doc } = ui;
+	const code = await requestCode(bytes);
+	const facts = element(doc, "dl", undefined, "facts");
+	facts.append(
+		row(ui, "Site", request.site),
+		row(ui, "Reach", request.named),
+		row(ui, "Access", TEXT.readOnly),
+		row(ui, "Session", request.session),
+		row(ui, "Code", code),
+		row(ui, "Ends at", new Date(request.expiresAt).toLocaleString()),
+	);
+	const verbs = element(doc, "ul", undefined, "verbs");
+	verbs.id = "request-verbs";
+	for (const verb of request.verbs) verbs.append(element(doc, "li", verb));
+	const nodes: Node[] = [
+		facts,
+		element(doc, "h2", "What the agent can do"),
+		verbs,
+		element(doc, "p", TEXT.reach),
+		agentText(ui, "Agent name", request.agent),
+		agentText(ui, "Reason", request.reason),
+	];
+	if (Date.now() >= request.expiresAt) {
+		nodes.push(element(doc, "p", TEXT.ended));
+		ui.show(TEXT.requestTitle, ...nodes);
+		return;
+	}
+	const approve = button(ui, TEXT.approve, async () => {
+		if (Date.now() >= request.expiresAt) {
+			endedView(ui, TEXT.requestTitle);
+			return;
+		}
+		const assertion = await sign(ui, await answerChallenge(bytes));
+		const token = encodeAnswerToken({ rid: request.rid, ...assertion });
+		const answer = field(ui, "answer-token", TEXT.answerLabel, token, true);
+		ui.show(
+			TEXT.requestTitle,
+			element(doc, "p", TEXT.answerHint),
+			answer.wrap,
+			copyButton(ui, answer),
+		);
+		ui.focus(answer.box);
+	});
+	nodes.push(approve);
+	ui.show(TEXT.requestTitle, ...nodes);
+	if (!hasWebAuthn(ui.win)) ui.say(TEXT.noWebAuthn);
+}
+
+async function showPinResult(
+	ui: Ui,
+	pin: string,
+	spki: Uint8Array,
+	withCard: boolean,
+): Promise<void> {
+	const { doc } = ui;
+	const nodes: Node[] = [];
+	const print = await fingerprintOf(spki);
+	nodes.push(element(doc, "p", `${TEXT.fingerprint}: ${print}`, "fingerprint"));
+	if (withCard) {
+		const card = field(ui, "device-card", TEXT.cardLabel, encodeDeviceCard(spki), true);
+		nodes.push(element(doc, "p", TEXT.saveCard), card.wrap, copyButton(ui, card));
+	}
+	const token = field(ui, "pin-token", TEXT.pinLabel, pin, true);
+	nodes.push(element(doc, "p", TEXT.pinHint), token.wrap, copyButton(ui, token));
+	ui.show(TEXT.enrollTitle, ...nodes);
+	ui.focus(token.box);
+}
+
+async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
+	const credentials = credentialsOf(ui.win);
+	const created = await credentials.create({
+		publicKey: {
+			rp: { id: REMOTE_APPROVAL_HOST, name: TEXT.relyingPartyName },
+			user: {
+				id: crypto.getRandomValues(new Uint8Array(16)),
+				name: TEXT.passkeyName,
+				displayName: TEXT.passkeyName,
+			},
+			challenge: crypto.getRandomValues(new Uint8Array(32)),
+			pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+			authenticatorSelection: {
+				residentKey: "required",
+				userVerification: "required",
+			},
+			attestation: "none",
+			timeout: PASSKEY_TIMEOUT_MS,
+		},
+	});
+	const credential = created as PublicKeyCredential | null;
+	const response = credential?.response as
+		| AuthenticatorAttestationResponse
+		| undefined;
+	if (!credential || !response) throw new Notice(TEXT.failed);
+	const algorithm =
+		typeof response.getPublicKeyAlgorithm === "function"
+			? response.getPublicKeyAlgorithm()
+			: -7;
+	if (algorithm !== -7) throw new Notice(TEXT.wrongKeyType);
+	const key = response.getPublicKey();
+	if (key === null || key === undefined) throw new Notice(TEXT.noPublicKey);
+	const spki = bytesOf(key);
+	if (!decodeDeviceCard(encodeDeviceCard(spki))) throw new Notice(TEXT.wrongKeyType);
+	ui.say(TEXT.saved);
+	const assertion = await sign(ui, await enrollChallenge(bytes), credential.rawId);
+	const verdict = await verifyRemoteAnswer({
+		purpose: "enroll",
+		spki,
+		bytes,
+		...assertion,
+	});
+	if (!verdict.ok) throw new Notice(TEXT.failed);
+	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
+	await showPinResult(ui, pin, spki, true);
+}
+
+async function enrollExisting(
+	ui: Ui,
+	enroll: RemoteEnroll,
+	bytes: Uint8Array,
+	cardText: string,
+) {
+	const spki = decodeDeviceCard(cardText);
+	if (!spki) throw new Notice(TEXT.cardMismatch);
+	const assertion = await sign(ui, await enrollChallenge(bytes));
+	const verdict = await verifyRemoteAnswer({
+		purpose: "enroll",
+		spki,
+		bytes,
+		...assertion,
+	});
+	if (!verdict.ok) throw new Notice(TEXT.cardMismatch);
+	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
+	await showPinResult(ui, pin, spki, false);
+}
+
+function showEnroll(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array): void {
+	const { doc } = ui;
+	const intro = [
+		element(doc, "p", TEXT.enrollWhere),
+		element(doc, "p", TEXT.enrollSite),
+	];
+	if (Date.now() >= enroll.expiresAt) {
+		ui.show(TEXT.enrollTitle, ...intro, element(doc, "p", TEXT.ended));
+		return;
+	}
+	const card = field(ui, "existing-card", TEXT.cardInput, "", false);
+	const fresh = button(ui, TEXT.newPasskey, () => enrollNew(ui, enroll, bytes));
+	const existing = button(ui, TEXT.existingPasskey, () =>
+		enrollExisting(ui, enroll, bytes, card.box.value),
+	);
+	ui.show(TEXT.enrollTitle, ...intro, fresh, card.wrap, existing);
+	if (!hasWebAuthn(ui.win)) ui.say(TEXT.noWebAuthn);
+}
+
+function createUi(win: Window, root: HTMLElement): Ui {
+	const doc = win.document;
+	const view = element(doc, "div", undefined, "view");
+	const status = element(doc, "p", undefined, "status");
+	status.id = "status";
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+	root.replaceChildren(view, status);
+	return {
+		doc,
+		win,
+		show(title, ...nodes) {
+			const heading = element(doc, "h1", title);
+			heading.tabIndex = -1;
+			view.replaceChildren(heading, ...nodes);
+			status.textContent = "";
+			heading.focus();
+		},
+		say(text) {
+			status.textContent = text;
+		},
+		focus(node) {
+			node.focus();
+		},
+	};
+}
+
+export async function renderPasskeyPage(win: Window): Promise<void> {
+	const hash = win.location.hash;
+	if (hash !== "") {
+		win.history.replaceState(
+			win.history.state,
+			"",
+			win.location.pathname + win.location.search,
+		);
+	}
+	const root = win.document.getElementById("app");
+	if (!root) return;
+	const ui = createUi(win, root);
+	if (hash === "") {
+		ui.show(TEXT.homeTitle, element(ui.doc, "p", TEXT.homeSteps), element(ui.doc, "p", TEXT.reload));
+		return;
+	}
+	const link = decodeLink(hash);
+	const request = link?.kind === "request" ? decodeRequest(link.bytes) : undefined;
+	const enroll = link?.kind === "enroll" ? decodeEnroll(link.bytes) : undefined;
+	if (link && request) await showRequest(ui, request, link.bytes);
+	else if (link && enroll) showEnroll(ui, enroll, link.bytes);
+	else ui.show(TEXT.homeTitle, element(ui.doc, "p", TEXT.invalid));
+}
