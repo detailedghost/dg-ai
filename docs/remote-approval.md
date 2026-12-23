@@ -9,7 +9,7 @@ The approval page is `https://passkey.thundermane.io`. It stores nothing. It onl
 1. Open the extension Options, then the Agents tab, then Remote approval.
 2. Select `Add device`. The section shows an enroll link and its end time. The link works for 10 minutes.
 3. Open the link on your phone.
-4. Make a new passkey, or sign with a passkey that you already have (see below).
+4. Make a new passkey, or sign with a passkey that you already have (see below). A new passkey is named `dg approval` plus the local date and time, for example `dg approval 2026-12-23 14:05`. The page tells you the name after it makes the passkey. Pick that name in the passkey list of your phone when you approve. The name stays in the passkey on your phone. The page does not send it anywhere.
 5. The page shows a device card, a fingerprint and a pin token. Copy the pin token.
 6. Paste the pin token into `Paste the pin token` in Options and select `Check token`.
 7. Options shows a fingerprint. Compare it with the fingerprint on your phone. If both match, select `Pin this device`.

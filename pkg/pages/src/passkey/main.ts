@@ -94,6 +94,12 @@ function failureText(error: unknown): string {
 	return name === "NotAllowedError" ? TEXT.notAllowed : TEXT.failed;
 }
 
+function passkeyLabel(): string {
+	const at = new Date(Date.now());
+	const two = (value: number) => String(value).padStart(2, "0");
+	return `${TEXT.passkeyName} ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 function hasWebAuthn(win: Window): boolean {
 	return "PublicKeyCredential" in win;
 }
@@ -288,14 +294,15 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	}
 	const credentials = credentialsOf(ui.win);
 	if (!canReadPublicKey(ui.win)) throw new Notice(TEXT.noPublicKey);
+	const label = passkeyLabel();
 	const created = await credentials.create({
 		signal: nextPromptSignal(),
 		publicKey: {
 			rp: { id: REMOTE_APPROVAL_HOST, name: TEXT.relyingPartyName },
 			user: {
 				id: crypto.getRandomValues(new Uint8Array(16)),
-				name: TEXT.passkeyName,
-				displayName: TEXT.passkeyName,
+				name: label,
+				displayName: label,
 			},
 			challenge: crypto.getRandomValues(new Uint8Array(32)),
 			pubKeyCredParams: [{ type: "public-key", alg: -7 }],
@@ -324,7 +331,7 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	const card = encodeDeviceCard(spki);
 	if (!ui.active()) return;
 	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
-	ui.say(TEXT.saved);
+	ui.say(`${TEXT.saved} ${TEXT.savedName} ${label}.`);
 	try {
 		await confirmNew(ui, enroll, bytes, spki, credential.rawId);
 	} catch (error) {

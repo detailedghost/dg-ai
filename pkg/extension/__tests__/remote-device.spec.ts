@@ -11,6 +11,7 @@ import {
 import { IDBFactory } from "fake-indexeddb";
 import { createTestAuthenticator } from "../../common/__tests__/utils/remote-approval-authenticator";
 import {
+	ENDED,
 	NOT_VALID,
 	PIN_FIRST,
 	REMOTE_DEVICE_MSG,
@@ -266,9 +267,25 @@ describe("remote device attacks", () => {
 		await rig.session.set({ pwExtRemoteEnroll: { ...record, tries: 5 } });
 		expect(await rig.device.enrollCheck(await pinTokenFor(rig.auth, link))).toEqual({
 			ok: false,
-			error: NOT_VALID,
+			error: ENDED,
 		});
 		expect(rig.session.data.has("pwExtRemoteEnroll")).toBe(false);
+	});
+
+	it("treats a challenge with five tries as ended on every read, and pin keeps no candidate", async () => {
+		const rig = await createRig();
+		const { link } = await started(rig);
+		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
+		const record = JSON.parse(rig.session.data.get("pwExtRemoteEnroll") ?? "{}");
+		await rig.session.set({ pwExtRemoteEnroll: { ...record, tries: 5 } });
+		const pinned = await rig.device.pin(await fingerprintOf(rig.auth.spki));
+		expect(pinned).toEqual({ ok: false, error: ENDED });
+		expect(await pinnedDevice(rig.factory)).toBeUndefined();
+		await rig.session.set({ pwExtRemoteEnroll: { ...record, tries: 5 } });
+		expect(await rig.device.state()).toEqual({ ok: true });
+		await rig.session.set({ pwExtRemoteEnroll: { ...record, tries: 5 } });
+		const next = await started(rig);
+		expect(next.link).not.toBe(link);
 	});
 
 	it("lets a self-made token with a key that has no passkey pass the check and pins only on pin", async () => {

@@ -325,8 +325,8 @@ describe("passkey enrollment", () => {
 		});
 		expect(create.attestation).toBe("none");
 		expect(create.rp.id).toBe(REMOTE_APPROVAL_HOST);
-		expect(create.user.name).toBe("dg approval");
-		expect(create.user.displayName).toBe("dg approval");
+		expect(create.user.name).toMatch(/^dg approval \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+		expect(create.user.displayName).toBe(create.user.name);
 		expect((create.user.id as Uint8Array).length).toBe(16);
 		const get = mock.gets[0]?.publicKey as Record<string, any>;
 		expect(get.allowCredentials).toHaveLength(1);
@@ -383,7 +383,7 @@ describe("passkey enrollment", () => {
 		};
 		await page.render();
 		await page.click(TEXT.newPasskey);
-		expect(seen).toBe(TEXT.saved);
+		expect(seen).toContain(TEXT.saved);
 	});
 
 	test("the existing passkey path gives a pin token and no new passkey", async () => {
@@ -535,6 +535,25 @@ describe("passkey expiry and recovery", () => {
 		expect(mock.creates).toHaveLength(1);
 		expect(mock.gets).toHaveLength(0);
 		expect(page.text()).toContain(TEXT.approve);
+	});
+
+	test("the new passkey is named with the local creation time and the page says the name", async () => {
+		const mock = await createMock();
+		let release: () => void = () => {};
+		mock.holdGet = new Promise((resolve) => {
+			release = resolve;
+		});
+		Date.now = () => new Date(2026, 11, 23, 14, 5).getTime();
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		const pending = page.click(TEXT.newPasskey);
+		await settle();
+		const create = mock.creates[0]?.publicKey as Record<string, any>;
+		expect(create.user.name).toBe("dg approval 2026-12-23 14:05");
+		expect(create.user.displayName).toBe("dg approval 2026-12-23 14:05");
+		expect(page.doc.getElementById("status")?.textContent).toContain("dg approval 2026-12-23 14:05");
+		release();
+		await pending;
 	});
 
 	test("a retry that ends keeps the card on screen", async () => {

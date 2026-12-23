@@ -52,5 +52,6 @@ export const TEXT = {
 		"This passkey has a key type that dg cannot check. Use the passkey store of your phone.",
 	sourceCode: "Source code",
 	passkeyName: "dg approval",
+	savedName: "Your passkey is named",
 	relyingPartyName: "dg remote approval",
 } as const;
