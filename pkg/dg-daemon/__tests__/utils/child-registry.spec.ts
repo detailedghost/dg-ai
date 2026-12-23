@@ -1,7 +1,21 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 import { REAP_GRACE_MS, REAP_HOOK_MS, REAP_SETTLE_MS, reapChildren, trackChild } from "./child-registry";
 
 const IGNORES_SIGTERM = `process.on("SIGTERM", () => {}); console.log("ready"); setTimeout(() => process.exit(0), 60000);`;
+
+function running(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+	} catch {
+		return false;
+	}
+	try {
+		return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+	} catch {
+		return true;
+	}
+}
 
 async function ready(proc: ReturnType<typeof Bun.spawn>): Promise<void> {
 	await (proc.stdout as ReadableStream<Uint8Array>).getReader().read();
@@ -47,11 +61,13 @@ describe("reapChildren", () => {
 		const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
 		const pid = Number(new TextDecoder().decode((await reader.read()).value).trim());
 
+		expect(Number.isInteger(pid) && pid > 1).toBe(true);
 		try {
 			await reapChildren({ settleMs: 50, graceMs: 200 });
 
-			await Bun.sleep(100);
-			expect(() => process.kill(pid, 0)).toThrow();
+			const deadline = Date.now() + 2000;
+			while (running(pid) && Date.now() < deadline) await Bun.sleep(20);
+			expect(running(pid)).toBe(false);
 		} finally {
 			try {
 				process.kill(pid, "SIGKILL");
