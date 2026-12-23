@@ -360,6 +360,29 @@ describe("ensureKey", () => {
 		expect(calls.filter((call) => call.startsWith("set"))).toHaveLength(1);
 	});
 
+	it("gives two first-use calls at the same moment one key, and writes it once", async () => {
+		const other = PhoneDb.open(paths);
+		const slow: Partial<KeyClient> = {
+			async set(name, value) {
+				calls.push(`set ${name}`);
+				await Bun.sleep(20);
+				store.set(name, value);
+			},
+		};
+		try {
+			const [first, second] = await Promise.all([
+				ensureKey(deps({ session: true, client: slow }), "default"),
+				ensureKey({ ...deps({ session: true, client: slow }), db: other }, "default"),
+			]);
+
+			expect(Buffer.from(second.sk).equals(Buffer.from(first.sk))).toBe(true);
+			expect(store.get(KEY_NAME)).toBe(nip19.nsecEncode(first.sk));
+			expect(calls.filter((call) => call.startsWith("set"))).toHaveLength(1);
+		} finally {
+			other.close();
+		}
+	});
+
 	it("fails in store mode with the daemon down, and makes no new key", async () => {
 		await ensureKey(deps({ session: true }), "default");
 		daemonUp = false;

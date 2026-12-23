@@ -4,6 +4,7 @@ import * as nip19 from "nostr-tools/nip19";
 import { generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import type { KeyEntry } from "./chat";
 import type { PhoneDb } from "./db";
+import { withFileLock } from "./file-lock";
 import { numberKeyId } from "./store";
 
 export type KeyClient = Pick<CredentialClient, "get" | "set" | "grant" | "close" | "delete">;
@@ -23,6 +24,7 @@ export function keyName(id: string): string {
 	return `phone-friend/${id}/nostr-key`;
 }
 export const GRANT_PREFIX = "phone-friend";
+const KEY_LOCK_FILE = "number-key.lock";
 
 export function defaultKeyClients(paths: DgPaths, session?: string): Omit<KeyDeps, "paths" | "db"> {
 	return {
@@ -161,23 +163,35 @@ async function putInStore(
 	}
 }
 
+async function makeOrMoveKey(deps: KeyDeps, id: string, client: KeyClient | undefined): Promise<LoadedKey> {
+	const existing = await loadKey(deps, id);
+	if (existing?.mode === "store") return existing;
+	if (existing) {
+		if (client && (await putInStore(deps, id, client, existing.sk, false))) return { sk: existing.sk, mode: "store" };
+		return existing;
+	}
+	if (client) {
+		const sk = generateSecretKey();
+		if (await putInStore(deps, id, client, sk, true)) return { sk, mode: "store" };
+	}
+	const created = createFileKey(deps.db, id);
+	if (created) return { sk: created, mode: "file" };
+	return { sk: await readStore(deps, id), mode: "store" };
+}
+
 /** Loads the key, makes it on first use, and moves a file key into the store when a session allows. */
 export async function ensureKey(deps: KeyDeps, id: string): Promise<LoadedKey> {
 	const existing = await loadKey(deps, id);
 	if (existing?.mode === "store") return existing;
 	const client = await deps.sessionClient();
 	try {
-		if (existing) {
-			if (client && (await putInStore(deps, id, client, existing.sk, false))) return { sk: existing.sk, mode: "store" };
-			return existing;
-		}
-		if (client) {
-			const sk = generateSecretKey();
-			if (await putInStore(deps, id, client, sk, true)) return { sk, mode: "store" };
-		}
-		const created = createFileKey(deps.db, id);
-		if (created) return { sk: created, mode: "file" };
-		return { sk: await readStore(deps, id), mode: "store" };
+		if (existing && !client) return existing;
+		return await withFileLock(
+			deps.paths.phoneRoot,
+			KEY_LOCK_FILE,
+			"another dg process is making or moving the phone key; try again",
+			() => makeOrMoveKey(deps, id, client),
+		);
 	} finally {
 		client?.close();
 	}
