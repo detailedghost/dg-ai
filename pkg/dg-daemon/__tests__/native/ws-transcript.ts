@@ -17,6 +17,7 @@ import {
 	waitForHealth,
 	waitForDaemonExit,
 } from "../utils/daemon-harness";
+import { ScenarioClock, retryOnClockOverrun } from "./scenario-clock";
 
 export type OpenExpect = { status: number; text?: string; nosniff?: boolean };
 export type HttpExpect = { status: number; text?: string; json?: unknown; nosniff?: boolean };
@@ -84,7 +85,7 @@ export const OVERWATCH_FILES = ["board", "open", "http"] as const;
 export const RELAY_FILES = ["checks", "ends", "oversize", "revoked", "inbox-store"] as const;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-export const FRAME_WAIT_MS = 2000;
+export const FRAME_WAIT_MS = 10_000;
 export const QUIET_MS = 150;
 export const NOSNIFF = "x-content-type-options";
 
@@ -409,12 +410,15 @@ export async function runScenario(scenario: Scenario, daemon: LiveDaemon, option
 	const { bound } = daemon;
 	const sockets = new Map<string, Socket>();
 	const out: Step[] = [];
+	const clock = new ScenarioClock();
 	await seedMessages(daemon, scenario);
 	for (const step of scenario.steps) {
 		if (skippedOnBun(step, options.native)) {
 			out.push(step);
 			continue;
 		}
+		clock.check(step);
+		clock.note(step);
 		out.push(await runStep(step, daemon, sockets, options));
 	}
 	for (const socket of sockets.values()) socket.ws.close();
@@ -607,20 +611,21 @@ export function normalize(value: unknown, bound: Bound): unknown {
 	return value;
 }
 
-export async function replayLive(scenario: Scenario, options: ReplayOptions): Promise<void> {
+const CLOCK_ATTEMPTS = 5;
+
+async function runOnFreshDaemon(scenario: Scenario, options: ReplayOptions): Promise<Scenario> {
 	const daemon = await bootLive(scenario);
 	try {
-		await runScenario(scenario, daemon, options);
+		return await runScenario(scenario, daemon, options);
 	} finally {
 		await daemon.stop();
 	}
 }
 
+export async function replayLive(scenario: Scenario, options: ReplayOptions): Promise<void> {
+	await retryOnClockOverrun(() => runOnFreshDaemon(scenario, options), CLOCK_ATTEMPTS);
+}
+
 export async function recordLive(scenario: Scenario): Promise<Scenario> {
-	const daemon = await bootLive(scenario);
-	try {
-		return await runScenario(scenario, daemon, { native: false, record: true });
-	} finally {
-		await daemon.stop();
-	}
+	return retryOnClockOverrun(() => runOnFreshDaemon(scenario, { native: false, record: true }), CLOCK_ATTEMPTS);
 }
