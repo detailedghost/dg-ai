@@ -1551,7 +1551,7 @@ function bootWithStored(
 		sockets.push(socket);
 		return socket;
 	});
-	registerDaemonLink({
+	const link = registerDaemonLink({
 		browserApi: harness.api,
 		openSocket,
 		relayHandlers: options.relayHandlers as never,
@@ -1571,7 +1571,7 @@ function bootWithStored(
 		(socket?.send.mock.calls ?? []).map(
 			([raw]) => JSON.parse(raw as string) as Record<string, unknown>,
 		);
-	return { ...harness, local, sockets, openSocket, ask, sentTypes };
+	return { ...harness, link, local, sockets, openSocket, ask, sentTypes };
 }
 
 function sessionIdsOf(reply: Record<string, unknown> | undefined): string[] {
@@ -1880,6 +1880,15 @@ test("a Stop click from this extension's ghost in a tab reaches the pw --ext han
 	listener?.({ type: PW_EXT_STOP_MESSAGE }, { id: api.runtime.id, tab: { id: 7 }, url: "https://app.example.test/" }, () => undefined);
 	await settle();
 	expect(stopTab.mock.calls).toEqual([[7]]);
+});
+
+test("a session whose last agent tab closed ends through the pw --ext handler", async () => {
+	const endForLastTab = mock(async (_sessionId: string) => undefined);
+	const handler = Object.assign(async () => ({ ok: true, data: { text: "" } }), { stop: async () => undefined, stopTab: async () => undefined, endForLastTab });
+	const { link } = bootWithStored([], { relayHandlers: { "pw-ext": handler } });
+	await settle();
+	link.lastTabClosed(FIRST.sessionId);
+	expect(endForLastTab.mock.calls).toEqual([[FIRST.sessionId]]);	link.lastTabClosed(FIRST.sessionId);
 });
 
 test("a popup Stop reaches the pw --ext stop path only from this extension's popup page and only for a session that holds an agent group", async () => {

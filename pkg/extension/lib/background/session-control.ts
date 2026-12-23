@@ -9,6 +9,8 @@ export const STOP_TTL_MS = 24 * 60 * 60 * 1000;
 export const stopExpired = (stoppedAt: number): boolean => Date.now() - stoppedAt > STOP_TTL_MS;
 
 const STOPPED_PREFIX = "pwExtStopped:";
+const ENDED_PREFIX = "pwExtEnded:";
+const endedKey = (sessionId: string) => `${ENDED_PREFIX}${sessionId}`;
 const SITES_PREFIX = "pwExtSites:";
 const sitesKey = (sessionId: string) => `${SITES_PREFIX}${sessionId}`;
 const stoppedKey = (sessionId: string) => `${STOPPED_PREFIX}${sessionId}`;
@@ -22,9 +24,32 @@ export const MAX_GROUP_SITE_LISTS = 50;
 
 type KeptSites = { sites: string[]; at: number };
 
+export type EndedBy = "stop" | "last-tab";
+
+export const ENDED_MESSAGE: Record<EndedBy, string> = {
+	stop: "The person clicked Stop in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.",
+	"last-tab":
+		"The last tab of this agent's group was closed in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.",
+};
+
+const endedByOf = (held: unknown): EndedBy => ((held as { by?: unknown } | null)?.by === "last-tab" ? "last-tab" : "stop");
+
+const stoppedAtOf = (held: unknown): number | undefined => {
+	if (typeof held === "number") return held;
+	const at = (held as { at?: unknown } | null | undefined)?.at;
+	return typeof at === "number" ? at : undefined;
+};
+
+const queues = new WeakMap<object, ReturnType<typeof createSerialQueue>>();
+const queueOf = (storage: object | undefined) => {
+	const held = (storage && queues.get(storage)) || createSerialQueue();
+	if (storage) queues.set(storage, held);
+	return held;
+};
+
 /** Per-session site allowlist, values grants and Stop state; the site list is also kept per group key. */
 export function createSessionControl({ storage }: { storage: AgentTabsStorage }) {
-	const enqueue = createSerialQueue();
+	const enqueue = queueOf(storage);
 
 	function exclusive<T>(task: () => Promise<T>): Promise<T> {
 		let outcome: { value: T } | { error: unknown } | undefined;
@@ -57,15 +82,31 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			await storage.session.set({ [key]: Date.now() });
 			return true;
 		}
-		return typeof held === "number";
+		if (held === undefined) return restoreEnded(sessionId);
+		return stoppedAtOf(held) !== undefined;
 	}
 
-	async function scanStopped(): Promise<Array<{ sessionId: string; stoppedAt: number }>> {
-		return Object.entries(await storage.session.get(null)).flatMap(([key, held]) =>
-			key.startsWith(STOPPED_PREFIX) && typeof held === "number"
-				? [{ sessionId: key.slice(STOPPED_PREFIX.length), stoppedAt: held }]
-				: [],
-		);
+	async function pruneEnded(listed: ReadonlySet<string>): Promise<void> {
+		for (const [key, at] of Object.entries((await storage.local?.get(null)) ?? {}))
+			if (key.startsWith(ENDED_PREFIX) && typeof at === "number" && stopExpired(at) && !listed.has(key.slice(ENDED_PREFIX.length)))
+				await storage.local?.remove(key);
+	}
+
+	async function scanStopped() {
+		return Object.entries(await storage.session.get(null)).flatMap(([key, held]) => {
+			const stoppedAt = stoppedAtOf(held);
+			return key.startsWith(STOPPED_PREFIX) && stoppedAt !== undefined
+				? [{ sessionId: key.slice(STOPPED_PREFIX.length), stoppedAt, endedBy: endedByOf(held) }]
+				: [];
+		});
+	}
+
+	async function restoreEnded(sessionId: string): Promise<boolean> {
+		const at = ((await storage.local?.get(endedKey(sessionId))) ?? {})[endedKey(sessionId)];
+		if (typeof at !== "number") return false;
+		if ((await storage.session.get(stoppedKey(sessionId)))[stoppedKey(sessionId)] !== undefined) return true;
+		await storage.session.set({ [stoppedKey(sessionId)]: { at, by: "last-tab" } });
+		return true;
 	}
 
 	return {
@@ -73,13 +114,17 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		async stopped(sessionId: string): Promise<boolean> {
 			const key = stoppedKey(sessionId);
 			const held = (await storage.session.get(key))[key];
-			if (held === undefined) return false;
-			if (typeof held === "number") return true;
+			if (held !== undefined && stoppedAtOf(held) !== undefined) return true;
 			return exclusive(() => readStopped(sessionId));
 		},
 
 		async stoppedIds(): Promise<string[]> {
-			return (await scanStopped()).map(({ sessionId }) => sessionId);
+			return (await scanStopped()).filter(({ endedBy }) => endedBy === "stop").map(({ sessionId }) => sessionId);
+		},
+
+		async endedBy(sessionId: string): Promise<EndedBy> {
+			const key = stoppedKey(sessionId);
+			return endedByOf((await storage.session.get(key))[key]);
 		},
 
 		/** Frees Stops older than the TTL whose session the daemon no longer lists; a listed session keeps its Stop. */
@@ -87,6 +132,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return exclusive(async () => {
 				const gone = (await scanStopped()).filter(({ sessionId, stoppedAt }) => stopExpired(stoppedAt) && !listed.has(sessionId));
 				await Promise.all(gone.map(({ sessionId }) => storage.session.remove(stoppedKey(sessionId))));
+				await pruneEnded(listed);
 			});
 		},
 
@@ -131,14 +177,17 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Marks the session stopped by the person and drops its allowed sites and values grants. */
-		stop(sessionId: string): Promise<void> {
+		/** Marks the session ended and drops its allowed sites and values grants. */
+		stop(sessionId: string, by: EndedBy = "stop"): Promise<void> {
 			return enqueue(async () => {
-				await storage.session.set({ [stoppedKey(sessionId)]: Date.now() });
+				if (by === "last-tab" && (await storage.session.get(stoppedKey(sessionId)))[stoppedKey(sessionId)] !== undefined) return;
+				await storage.session.set({ [stoppedKey(sessionId)]: by === "stop" ? Date.now() : { at: Date.now(), by } });
 				await storage.session.remove(sitesKey(sessionId));
 				await storage.session.remove(valuesKey(sessionId));
 				const groupKey = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
 				if (typeof groupKey === "string") await storage.local?.remove(groupSitesKey(groupKey));
+				if (by === "last-tab") await storage.local?.set({ [endedKey(sessionId)]: Date.now() });
+				else await storage.local?.remove(endedKey(sessionId));
 			});
 		},
 

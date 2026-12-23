@@ -104,6 +104,7 @@ const DAEMON_ID_KEY = "daemon:id";
 const DAEMON_UNREACHABLE =
 	"Daemon unreachable. Start it with dg agent start, then retry.";
 
+
 export type ChatBrowserApi = PagesBrowserApi & {
 	runtime: {
 		onMessage: {
@@ -211,6 +212,7 @@ export function registerDaemonLink(
 	daemonPort(): Promise<number | undefined>;
 	pending(sessionId?: string): RelayRun[];
 	siteAllow: SiteAllow;
+	lastTabClosed(sessionId: string): void;
 } {
 	const api = options.browserApi ?? (browser as unknown as ChatBrowserApi);
 	const openSocket = options.openSocket ?? defaultOpenSocket;
@@ -806,10 +808,13 @@ export function registerDaemonLink(
 		adoptingSessions.add(sessionId);
 		try {
 			if (await pairingStore.isDismissed({ sessionId })) return;
-			const bound = await bindGroup(bootstrap).catch((error: unknown) => {
-				logStoreError(error);
-				return true;
-			});
+			const ended = (await sessionControl.stopped(sessionId)) && (await sessionControl.endedBy(sessionId)) === "last-tab";
+			const bound =
+				!ended &&
+				(await bindGroup(bootstrap).catch((error: unknown) => {
+					logStoreError(error);
+					return true;
+				}));
 			try {
 				await adopt(withoutPin(bootstrap));
 			} catch (error) {
@@ -1268,5 +1273,12 @@ export function registerDaemonLink(
 		return undefined;
 	});
 
-	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow };
+	function lastTabClosed(sessionId: string): void {
+		const ender = relayHandlers["pw-ext"] as Partial<Pick<typeof pwExtRelay, "endForLastTab">>;
+		void ender.endForLastTab?.(sessionId).catch((error: unknown) =>
+			emitRedacted((line) => console.warn(line), `[dg-chat] pw --ext last-tab end failed: ${describeError(error)}`),
+		);
+	}
+
+	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, lastTabClosed };
 }

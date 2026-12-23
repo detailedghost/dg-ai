@@ -252,3 +252,14 @@ Stop no longer holds until the browser ends. Stop now sends `pw-ext-stop` to the
 later `pw --ext` request of that session. The extension keeps its Stop record until it is older than 24 hours and the
 daemon no longer lists the session. See [ADR 0061](0061-dg-plugin-admission-is-signed-and-transport-bound.md) and
 `docs/relay-protocol.md`.
+
+## Amended 2026-12-23: closing the last tab
+
+A closed agent tab ends the session's control only when it is the last tab of
+the agent's group. Its refusal says the last tab was closed and does not say
+the person clicked Stop. The extension does not send `pw-ext-stop` for it, so
+the daemon does not refuse the session as a Stop. The agent's own `close` of
+its last tab ends nothing: the extension marks that close before it removes the
+tab. A group that goes with no tab of it closing, as when its tabs are ungrouped
+or moved, ends nothing. An earlier Stop keeps its Stop message. The Stop button
+still ends everything at once.

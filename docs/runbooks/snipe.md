@@ -163,7 +163,7 @@ The site is allowed as PHI. dg snipe does not run there.
 
 ### `stopped-by-human`
 
-The human clicked Stop. A new run needs a new dg session.
+The human clicked Stop, or closed the last tab of the agent's group. A new run needs a new dg session.
 
 ### `no-session`
 

@@ -270,7 +270,7 @@ Drive your real browser through the paired dg-ai-extension.
 Passing --ext gives the CLI control of the tabs in the agent's own tab group.
 The browser asks the user once per site in each session, on the first verb there (open and new too).
 tools and call are the Web MCP bridge: they skip that site question and use Web MCP approvals instead.
-An "Agent is driving" banner on each agent tab has a Stop button. Stop ends the session's control: every later verb fails until a new dg session starts.
+An "Agent is driving" banner on each agent tab has a Stop button. Stop ends the session's control: every later verb fails until a new dg session starts. Closing the last tab of the group ends control the same way, with an error that says so; closing any other tab ends nothing.
 Every verb acts on the agent's selected tab. --tab <id> targets one tab of the group once, without changing the selection.
 
 Session: each dg session has its own tab group. The CLI picks the session from --session <id>,

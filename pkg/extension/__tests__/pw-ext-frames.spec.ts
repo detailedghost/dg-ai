@@ -24,6 +24,7 @@ const allowAllSites: SessionControl = {
 	allowValues: async () => undefined,
 	stopped: async () => false,
 	stoppedIds: async () => [],
+	endedBy: async () => "stop" as const,
 	releaseGone: async () => undefined,
 	stop: async () => undefined,
 	forget: async () => undefined,

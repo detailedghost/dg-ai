@@ -44,6 +44,29 @@ describe("agent tab group across sessions", () => {
 		expect(fake.tabs.get(tabId)?.groupId).toBeDefined();
 	});
 
+	it("ends only the session that holds an adopted group when the person closes its last tab", async () => {
+		const fake = createFakeBrowser({ windows: [windowOf({ id: 1 })], lastFocusedWindowId: 1 });
+		const gone: string[] = [];
+		const agentTabs = createAgentTabs({
+			browserApi: fake.api,
+			storage: fake.api.storage,
+			lock: createLock(),
+			graceMs: 20,
+			onGroupGone: (sessionId) => void gone.push(sessionId),
+		});
+		await agentTabs.bind({ sessionId: "s1", agentIdentity: "claude", groupKey: KEY, groupLabel: LABEL });
+		const { tabId } = await agentTabs.open({ sessionId: "s1", agentIdentity: "claude", url: URL_A });
+		const groupId = fake.tabs.get(tabId)?.groupId as number;
+		await agentTabs.forget({ sessionId: "s1" });
+		await agentTabs.bind({ sessionId: "s2", agentIdentity: "claude", groupKey: KEY, groupLabel: LABEL });
+
+		await agentTabs.tabMoved({ tabId, groupId: -1 });
+		fake.removeTab(tabId);
+		await agentTabs.groupRemoved({ groupId });
+
+		expect(gone).toEqual(["s2"]);
+	});
+
 	it("retitles an adopted group with the new session's label", async () => {
 		const { fake, agentTabs, bind, open } = setup();
 		await bind("s1");

@@ -22,6 +22,7 @@ const allowAllSites: SessionControl = {
 	allowValues: async () => undefined,
 	stopped: async () => false,
 	stoppedIds: async () => [],
+	endedBy: async () => "stop" as const,
 	releaseGone: async () => undefined,
 	stop: async () => undefined,
 	forget: async () => undefined,
@@ -96,6 +97,7 @@ type Options = {
 	captureDeadlineMs?: number;
 	sites?: "ask";
 	onStop?: (sessionId: string) => void;
+	onSiteForget?: (sessionId: string) => void;
 	closeGroupOnStop?: boolean;
 	cookies?: Record<string, { value: string; expirationDate?: number }>;
 	store?: (entry: { site: string; name: string; value: string; meta: Record<string, unknown> }) => Promise<string>;
@@ -206,6 +208,9 @@ function harness(options: Options = {}) {
 		lock: agentTabsLock,
 		control,
 		...(options.onStop ? { onStop: options.onStop } : {}),
+		...(options.onSiteForget
+			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: async () => undefined, forget: async (id: string) => options.onSiteForget?.(id) } }
+			: {}),
 		closeGroupOnStop: async () => options.closeGroupOnStop === true,
 	});
 	const call = (
@@ -3436,6 +3441,77 @@ describe("pw --ext Stop", () => {
 		expect(h.fake.record(SESSION)).toBeUndefined();
 		expect([...h.fake.session.keys()].filter((key) => key.endsWith(SESSION))).toEqual([`pwExtStopped:${SESSION}`]);
 		expect((await h.runAs(OTHER_SESSION, { verb: "tabs" })).ok).toBe(true);
+	});
+
+	it("ends control with a last-tab reason, not a Stop claim, and tells the daemon nothing", async () => {
+		const stops: string[] = [];
+		const h = harness({ sites: "ask", approval: "allow", onStop: (id) => void stops.push(id) });
+		await h.handler.endForLastTab(SESSION);
+		const refused = await h.run({ verb: "tabs" });
+		expect(refused).toEqual({ ok: false, error: expect.stringContaining("last tab") });
+		expect((refused as { error: string }).error).not.toContain("clicked Stop");
+		expect(stops).toEqual([]);
+		expect((await h.runAs(OTHER_SESSION, { verb: "tabs" })).ok).toBe(true);
+		await h.handler.stop(SESSION);
+		expect(await h.run({ verb: "tabs" })).toEqual({ ok: false, error: STOPPED });
+	});
+
+	it("halts at once when the storage read of a last-tab end fails, and leaves the tabs of a new group alone", async () => {
+		const h = harness({ sites: "ask", approval: "allow", closeGroupOnStop: true, tabs: [WEB_TAB, groupTab(8)] });
+		const stopped = h.control.stopped.bind(h.control);
+		h.control.stopped = async (sessionId) => {
+			if (sessionId === SESSION) throw new Error("storage unavailable");
+			return stopped(sessionId);
+		};
+		await h.handler.endForLastTab(SESSION).catch(() => undefined);
+		h.control.stopped = stopped;
+
+		expect(await h.run({ verb: "tabs" })).toEqual({ ok: false, error: expect.stringContaining("last tab") });
+		expect(h.fake.tabs.has(8)).toBe(true);
+	});
+
+	it("refuses the verbs that open or take a tab for a session that ended by its last tab", async () => {
+		const h = harness({ sites: "ask", approval: "allow" });
+		await h.handler.endForLastTab(SESSION);
+
+		for (const request of [{ verb: "open", url: "https://app.example.test/" }, { verb: "new" }, { verb: "select", tabId: 7 }, { verb: "close" }])
+			expect(await h.run(request as never)).toEqual({ ok: false, error: expect.stringContaining("last tab") });
+		expect(h.fake.record(SESSION)).toBeUndefined();
+	});
+
+	it("keeps an explicit Stop when a last-tab end comes after it", async () => {
+		const h = harness({ sites: "ask", approval: "allow" });
+		await h.handler.stop(SESSION);
+		await h.handler.endForLastTab(SESSION);
+		expect(await h.run({ verb: "tabs" })).toEqual({ ok: false, error: STOPPED });
+		expect(await h.control.stoppedIds()).toEqual([SESSION]);
+	});
+
+	describe("the three ends run one end-of-session path", () => {
+		const ends: Array<{ by: "stop" | "last-tab"; text: string; daemon: boolean; saved: boolean }> = [
+			{ by: "stop", text: "clicked Stop", daemon: true, saved: true },
+			{ by: "last-tab", text: "last tab", daemon: false, saved: true },
+		];
+		for (const { by, text, daemon, saved } of ends)
+			it(`ends by ${by}: record, shim, grants, site prompts, daemon message, text and saved end`, async () => {
+				const told: string[] = [];
+				const forgotten: string[] = [];
+				const h = harness({ sites: "ask", approval: "allow", onStop: (id) => void told.push(id), onSiteForget: (id) => void forgotten.push(id) });
+				h.fake.fireUpdated(7, { status: "loading" });
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				await h.control.allow(SESSION, "app.example.test");
+
+				await h.handler.stop(SESSION, by);
+
+				const reply = (await h.run({ verb: "tabs" })) as { ok: false; error: string };
+				expect(reply.error).toContain(text);
+				expect(h.fake.record(SESSION)).toBeUndefined();
+				expect(h.executed().filter((call) => (call as { func?: { name?: string } }).func?.name === "pwExtDialogs").map((call) => call.args[0])).toContainEqual({ kind: "remove" });
+				expect(await h.control.allowed(SESSION, "app.example.test")).toBe(false);
+				expect(forgotten).toEqual([SESSION]);
+				expect(told).toEqual(daemon ? [SESSION] : []);
+				expect(await h.control.stopped(SESSION)).toBe(saved);
+			});
 	});
 
 	describe("closing the group", () => {

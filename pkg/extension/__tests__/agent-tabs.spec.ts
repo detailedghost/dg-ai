@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import { CHAT_DEFAULT_PORT } from "@dg/common";
 import { MSG } from "@dg/pages/chat-messages";
+import recordedOrders from "./fixtures/tab-event-order.json";
 import {
 	AgentGroupFullError,
+	type AgentTabsBrowserApi,
 	agentGroupIds,
 	agentSessionIds,
 	createAgentTabs,
@@ -19,6 +21,7 @@ import {
 	tabOf,
 	windowOf,
 } from "./utils/fake-browser";
+import { createSessionControl } from "@/lib/background/session-control";
 import { makeLocalArea } from "./utils/relay-harness";
 
 type Listener = (
@@ -118,6 +121,265 @@ describe("groupTitle", () => {
 		expect(title).toHaveLength(40);
 		expect(title.endsWith(" · ab12")).toBe(true);
 	});
+});
+
+function watch(graceMs: number) {
+	const fake = createFakeBrowser();
+	const gone: string[] = [];
+	const agentTabs = createAgentTabs({
+		browserApi: fake.api,
+		storage: fake.api.storage,
+		lock: createLock(),
+		graceMs,
+		onGroupGone: (sessionId) => void gone.push(sessionId),
+	});
+	return { fake, agentTabs, gone };
+}
+
+type Recorded = (typeof recordedOrders.scenarios)[keyof typeof recordedOrders.scenarios];
+
+async function replay(scenario: Recorded, { agentClose = false }: { agentClose?: boolean } = {}) {
+	const fake = createFakeBrowser();
+	const gone: string[] = [];
+	const agentTabs = createAgentTabs({
+		browserApi: fake.api,
+		storage: fake.api.storage,
+		lock: createLock(),
+		graceMs: 60,
+		onGroupGone: (sessionId) => void gone.push(sessionId),
+	});
+	const ids: Record<string, number> = {};
+	for (const name of scenario.tabs)
+		ids[name] = (await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A })).tabId;
+	const group = groupOf(fake, ids[scenario.tabs[0]]);
+	const groupOfEvent = (value: string | number) => (value === "G" ? group : (value as number));
+	const pending: Promise<unknown>[] = [];
+	if (agentClose)
+		for (const [tab, state] of Object.entries(scenario.atGroupRemoved))
+			if (state === "gone") await agentTabs.close({ sessionId: SESSION_A, tabId: ids[tab] });
+	for (const [type, name, groupId] of scenario.events as [string, string, string | number][]) {
+		if (type === "groupRemoved") {
+			for (const [tab, state] of Object.entries(scenario.atGroupRemoved)) {
+				if (state === "gone") {
+					if (!agentClose) fake.removeTab(ids[tab]);
+				} else if (state === -1) fake.tabs.get(ids[tab])!.groupId = -1;
+			}
+			pending.push(agentTabs.groupRemoved({ groupId: group }));
+			await new Promise((resolve) => setTimeout(resolve, 15));
+		} else if (type === "updated") pending.push(agentTabs.tabMoved({ tabId: ids[name], groupId: groupOfEvent(groupId) }));
+		else if (type === "removed") {
+			if (fake.tabs.has(ids[name])) fake.removeTab(ids[name]);
+			pending.push(agentTabs.tabRemoved({ tabId: ids[name] }));
+		}
+		else if (type === "groupCreated") agentTabs.groupCreated({ groupId: group });
+	}
+	await Promise.all(pending);
+	return { fake, gone, group };
+}
+
+describe("last tab of an agent group, in the event order Brave sent", () => {
+	for (const [name, scenario] of Object.entries(recordedOrders.scenarios)) {
+		it(`${scenario.ends ? "ends" : "keeps"} the session: ${name}`, async () => {
+			const { gone } = await replay(scenario);
+
+			expect(gone).toEqual(scenario.ends ? [SESSION_A] : []);
+		});
+	}
+
+	it("keeps the record of a group that came back after a move to another window", async () => {
+		const { fake, group } = await replay(recordedOrders.scenarios["move whole group to a window"]);
+
+		expect(fake.record(SESSION_A)?.groupId).toBe(group);
+	});
+
+	it("drops the record of a group that did not come back", async () => {
+		const { fake } = await replay(recordedOrders.scenarios["close last tab"]);
+
+		expect(fake.record(SESSION_A)).toBeUndefined();
+	});
+
+	it("keeps the session when one tab closed earlier and the remaining group then moved to another window", async () => {
+		const fake = createFakeBrowser();
+		const gone: string[] = [];
+		const agentTabs = createAgentTabs({
+			browserApi: fake.api,
+			storage: fake.api.storage,
+			lock: createLock(),
+			graceMs: 20,
+			onGroupGone: (sessionId) => void gone.push(sessionId),
+		});
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const second = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: "https://b.example.test/" });
+		const group = groupOf(fake, first.tabId);
+
+		await agentTabs.tabMoved({ tabId: second.tabId, groupId: -1 });
+		fake.removeTab(second.tabId);
+		await agentTabs.tabRemoved({ tabId: second.tabId });
+		const removed = agentTabs.groupRemoved({ groupId: group });
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: group });
+		agentTabs.groupCreated({ groupId: group });
+		await removed;
+
+		expect(gone).toEqual([]);
+	});
+
+	it("ends nothing when the agent closed its tab after the person closed the other one", async () => {
+		const fake = createFakeBrowser();
+		const gone: string[] = [];
+		const agentTabs = createAgentTabs({
+			browserApi: fake.api,
+			storage: fake.api.storage,
+			lock: createLock(),
+			graceMs: 20,
+			onGroupGone: (sessionId) => void gone.push(sessionId),
+		});
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const second = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: "https://b.example.test/" });
+		const group = groupOf(fake, first.tabId);
+
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		fake.removeTab(first.tabId);
+		await agentTabs.close({ sessionId: SESSION_A, tabId: second.tabId });
+		await agentTabs.tabMoved({ tabId: second.tabId, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: group });
+
+		expect(gone).toEqual([]);
+	});
+
+	it("ends nothing for a group whose last tab another agent adopted, after the person closed an earlier tab", async () => {
+		const fake = createFakeBrowser();
+		const gone: string[] = [];
+		const agentTabs = createAgentTabs({
+			browserApi: fake.api,
+			storage: fake.api.storage,
+			lock: createLock(),
+			graceMs: 20,
+			onGroupGone: (sessionId) => void gone.push(sessionId),
+		});
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const second = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: "https://b.example.test/" });
+		const group = groupOf(fake, first.tabId);
+
+		await agentTabs.tabMoved({ tabId: second.tabId, groupId: -1 });
+		fake.removeTab(second.tabId);
+		await agentTabs.adopt({ sessionId: SESSION_B, agentIdentity: "other", tabId: first.tabId });
+		await agentTabs.groupRemoved({ groupId: group });
+
+		expect(gone).toEqual([]);
+	});
+
+	it("ends the session when an open replaced its group before the close of the last tab was heard, and the open's tab stays", async () => {
+		const fake = createFakeBrowser();
+		const gone: string[] = [];
+		const agentTabs = createAgentTabs({
+			browserApi: fake.api,
+			storage: fake.api.storage,
+			lock: createLock(),
+			graceMs: 20,
+			onGroupGone: (sessionId) => void gone.push(sessionId),
+		});
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+
+		fake.removeTab(first.tabId);
+		const second = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: "https://b.example.test/" });
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: group });
+
+		expect(gone).toEqual([SESSION_A]);
+		expect(fake.tabs.has(second.tabId)).toBe(true);
+	});
+
+	it("ends nothing when the extension closed the group at the end of a session", async () => {
+		const { fake, agentTabs, gone } = watch(20);
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+
+		await agentTabs.closeGroup({ sessionId: SESSION_A });
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: group });
+
+		expect(gone).toEqual([]);
+	});
+
+	it("does no storage write between the last cancel check and the removal of a tab", async () => {
+		const fake = createFakeBrowser();
+		const calls: string[] = [];
+		const storage = {
+			...fake.api.storage,
+			session: {
+				...fake.api.storage.session,
+				set: async (items: Record<string, unknown>) => {
+					calls.push("write");
+					return fake.api.storage.session.set(items);
+				},
+			},
+		};
+		const browserApi = {
+			...fake.api,
+			tabs: {
+				...fake.api.tabs,
+				remove: async (tabId: number) => {
+					calls.push("remove");
+					return fake.api.tabs.remove(tabId);
+				},
+			},
+		};
+		const agentTabs = createAgentTabs({ browserApi, storage, lock: createLock() });
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		calls.length = 0;
+
+		await agentTabs.close({
+			sessionId: SESSION_A,
+			tabId: first.tabId,
+			canceled: () => {
+				calls.push("canceled");
+				return false;
+			},
+		});
+
+		const removal = calls.indexOf("remove");
+		expect(calls.slice(calls.lastIndexOf("canceled"), removal)).toEqual(["canceled"]);
+	});
+
+	it("ends nothing for a session that gave up its group before the person closed the last tab", async () => {
+		const { fake, agentTabs, gone } = watch(20);
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+
+		await agentTabs.forget({ sessionId: SESSION_A });
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		fake.removeTab(first.tabId);
+		await agentTabs.groupRemoved({ groupId: group });
+
+		expect(gone).toEqual([]);
+	});
+
+	it("refuses an adopt when the session ended while the adopt waited for the lock", async () => {
+		const fake = createFakeBrowser({ tabs: [tabOf({ id: 5, url: "https://page-5.example.test/" })] });
+		let ended = false;
+		const agentTabs = createAgentTabs({
+			browserApi: fake.api,
+			storage: fake.api.storage,
+			lock: createLock(),
+			refuse: async () => (ended ? "ended" : undefined),
+		});
+
+		const adopting = agentTabs.adopt({ sessionId: SESSION_A, agentIdentity: "agent", tabId: 5 });
+		ended = true;
+
+		await expect(adopting).rejects.toThrow("ended");
+		expect(fake.record(SESSION_A)).toBeUndefined();
+		expect(groupOf(fake, 5)).toBe(-1);
+	});
+
+	it("ends nothing when the agent closed the last tab itself", async () => {
+		const { gone } = await replay(recordedOrders.scenarios["close last tab"], { agentClose: true });
+
+		expect(gone).toEqual([]);
+	});
+
 });
 
 describe("agent tabs open", () => {
@@ -880,8 +1142,189 @@ describe("agent tabs browser removals", () => {
 
 		await agentTabs.groupRemoved({ groupId: 10 });
 
-		expect(request).toHaveBeenCalledTimes(1);
+		expect(request).toHaveBeenCalledTimes(2);
 		expect(fake.record(SESSION_A)).toBeUndefined();
+	});
+});
+
+describe("a request that waits in the lock queue while the person closes the last tab", () => {
+	async function closeWithWaiters() {
+		const fake = createFakeBrowser();
+		const gone: string[] = [];
+		let release: () => void = () => undefined;
+		let gated = false;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const browserApi: AgentTabsBrowserApi = {
+			...fake.api,
+			tabs: {
+				...fake.api.tabs,
+				query: async (query) => {
+					const result = await fake.api.tabs.query(query);
+					if (gated) await gate;
+					return result;
+				},
+			},
+		};
+		const agentTabs = createAgentTabs({
+			browserApi,
+			storage: fake.api.storage,
+			lock: createLock(),
+			graceMs: 20,
+			onGroupGone: (sessionId) => void gone.push(sessionId),
+		});
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+		fake.removeTab(first.tabId);
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		gated = true;
+		const removing = agentTabs.groupRemoved({ groupId: group });
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		return { fake, agentTabs, gone, removing, release: () => release() };
+	}
+
+	it("refuses an open and leaves no agent group", async () => {
+		const { fake, agentTabs, removing, release } = await closeWithWaiters();
+		const waiting = agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const outcome = waiting.then(() => "opened", (error: Error) => error.message);
+		release();
+		await removing;
+
+		expect(await outcome).toContain("last tab");
+		expect(fake.record(SESSION_A)).toBeUndefined();
+		expect([...fake.groups.keys()]).toEqual([]);
+	});
+
+	it("refuses an adopt from the popup and groups nothing", async () => {
+		const { fake, agentTabs, removing, release } = await closeWithWaiters();
+		const { id: tabId } = fake.addTab({ id: 900, url: "https://page.example.test/" });
+		const waiting = agentTabs.adopt({ sessionId: SESSION_A, agentIdentity: "agent", tabId });
+		const outcome = waiting.then(() => "adopted", (error: Error) => error.message);
+		release();
+		await removing;
+
+		expect(await outcome).toContain("last tab");
+		expect(fake.record(SESSION_A)).toBeUndefined();
+		expect(groupOf(fake, tabId)).toBe(-1);
+	});
+
+	it("refuses a group rebind and stores no binding", async () => {
+		const { fake, agentTabs, removing, release } = await closeWithWaiters();
+		const waiting = agentTabs.bind({ sessionId: SESSION_A, agentIdentity: "agent", groupKey: "0123456789abcdef", groupLabel: "agent" });
+		const outcome = waiting.then(() => "bound", (error: Error) => error.message);
+		release();
+		await removing;
+
+		expect(await outcome).toContain("last tab");
+		expect([...fake.session.keys()].filter((key) => key.includes("binding"))).toEqual([]);
+	});
+
+	it("refuses an open that goes through a second instance on the same storage", async () => {
+		const { fake, removing, release } = await closeWithWaiters();
+		const relay = createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock: createLock() });
+		release();
+		await removing;
+
+		await expect(relay.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A })).rejects.toThrow("last tab");
+	});
+
+	it("ends nothing when the person closes a tab of a group the session gave up", async () => {
+		const { fake, agentTabs, gone } = watch(20);
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const oldGroup = groupOf(fake, first.tabId);
+		await agentTabs.forget({ sessionId: SESSION_A, keep: false });
+		await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: "https://b.example.test/" });
+		fake.removeTab(first.tabId);
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: oldGroup });
+
+		expect(gone).toEqual([]);
+	});
+
+	it("forgets the departure history of a group the session gave up", async () => {
+		const { fake, agentTabs, gone } = watch(20);
+		const a = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const b = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: "https://b.example.test/" });
+		const oldGroup = groupOf(fake, a.tabId);
+		fake.removeTab(a.tabId);
+		await agentTabs.tabMoved({ tabId: a.tabId, groupId: -1 });
+		await agentTabs.forget({ sessionId: SESSION_A, keep: false });
+		await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: "https://c.example.test/" });
+		fake.removeTab(b.tabId);
+		await agentTabs.tabMoved({ tabId: b.tabId, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: oldGroup });
+
+		expect(gone).toEqual([]);
+	});
+
+	it("follows a replaced tab, so closing its replacement ends the session", async () => {
+		const { fake, agentTabs, gone } = watch(20);
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+		const added = fake.addTab({ id: 777, groupId: group });
+		await agentTabs.tabReplaced({ addedTabId: added.id, removedTabId: first.tabId });
+		fake.removeTab(first.tabId);
+		fake.removeTab(added.id);
+		await agentTabs.tabMoved({ tabId: added.id, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: group });
+
+		expect(gone).toEqual([SESSION_A]);
+	});
+
+	it("lets an open through again once the ended guard has expired", async () => {
+		const { fake, agentTabs, gone } = watch(20);
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+		fake.removeTab(first.tabId);
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: group });
+		const now = Date.now;
+		Date.now = () => now() + 8 * 24 * 3600 * 1000;
+		try {
+			await expect(agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A })).resolves.toBeDefined();
+		} finally {
+			Date.now = now;
+		}
+		expect(gone).toEqual([SESSION_A]);
+	});
+
+	it("keeps the agent's close mark for the departure when an earlier group event arrives first", async () => {
+		const { fake, agentTabs, gone } = watch(20);
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+		await agentTabs.close({ sessionId: SESSION_A, tabId: first.tabId });
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: group });
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: group });
+
+		expect(gone).toEqual([]);
+	});
+
+	it("ends the session when the last of two tabs closes, one of them created inside the group", async () => {
+		const { fake, agentTabs, gone } = watch(20);
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+		const created = fake.addTab({ id: 800, groupId: group });
+		await agentTabs.tabMoved({ tabId: created.id, groupId: group });
+		fake.removeTab(first.tabId);
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		fake.removeTab(created.id);
+		await agentTabs.tabMoved({ tabId: created.id, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: group });
+
+		expect(gone).toEqual([SESSION_A]);
+	});
+
+	it("does not halt a session whose group only moved", async () => {
+		const fake = createFakeBrowser();
+		const agentTabs = createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock: createLock(), graceMs: 20 });
+		const first = await agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A });
+		const group = groupOf(fake, first.tabId);
+		await agentTabs.tabMoved({ tabId: first.tabId, groupId: -1 });
+		await agentTabs.groupRemoved({ groupId: group });
+
+		await expect(agentTabs.open({ sessionId: SESSION_A, agentIdentity: "agent", url: URL_A })).resolves.toBeDefined();
 	});
 });
 
@@ -1127,7 +1570,7 @@ describe("agent tabs messages", () => {
 		it("returns an empty list when no agent has a record", async () => {
 			const { list } = boot();
 
-			expect((await list()).reply).toEqual({ groups: [], parked: [] });
+			expect((await list()).reply).toEqual({ groups: [], parked: [], ended: [] });
 		});
 	});
 
@@ -1151,6 +1594,43 @@ describe("agent tabs messages", () => {
 			});
 			expect(groupOf(fake, 5)).toBe(record?.groupId as number);
 			expect(fake.groups.get(record?.groupId as number)?.title).toBe(record?.title as string);
+		});
+
+		it("refuses a tab for a session that ended by its last tab, and groups nothing", async () => {
+			const { fake, adopt, list } = boot({ tabs: [plain(5)] });
+			holdPairing(SESSION_A, "claude");
+			await createSessionControl({ storage: fake.api.storage }).stop(SESSION_A, "last-tab");
+
+			const { reply } = await adopt(SESSION_A, 5, "claude");
+
+			expect(reply).toEqual({ ok: false, error: expect.stringContaining("last tab") });
+			expect(fake.record(SESSION_A)).toBeUndefined();
+			expect(groupOf(fake, 5)).toBe(-1);
+			expect(((await list()).reply as { ended?: string[] }).ended).toEqual([SESSION_A]);
+		});
+
+		it("refuses a tab for a session that the person stopped, with the Stop text", async () => {
+			const { fake, adopt } = boot({ tabs: [plain(5)] });
+			holdPairing(SESSION_A, "claude");
+			await createSessionControl({ storage: fake.api.storage }).stop(SESSION_A);
+
+			const { reply } = await adopt(SESSION_A, 5, "claude");
+
+			expect(reply).toEqual({ ok: false, error: expect.stringContaining("clicked Stop") });
+		});
+
+		it("refuses an adopt that comes from the settings page", async () => {
+			const { fake, adopt } = boot({ tabs: [plain(5)] });
+			holdPairing(SESSION_A, "claude");
+
+			const { reply } = await adopt(SESSION_A, 5, "claude", {
+				id: EXTENSION_ID,
+				tab: { id: 1 },
+				url: `chrome-extension://${EXTENSION_ID}/options.html#agents`,
+			});
+
+			expect(reply).toEqual({ ok: false, error: "not allowed" });
+			expect(fake.record(SESSION_A)).toBeUndefined();
 		});
 
 		it("reports the adopted tab once its record is saved", async () => {

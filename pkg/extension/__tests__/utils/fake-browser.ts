@@ -320,6 +320,8 @@ export function createFakeBrowser(
 				removeListener: (fn: Listeners["updated"] extends Set<infer F> ? F : never) =>
 					listeners.updated.delete(fn),
 			},
+			onCreated: { addListener: () => undefined, removeListener: () => undefined },
+			onReplaced: { addListener: () => undefined, removeListener: () => undefined },
 			onRemoved: {
 				addListener: (fn: (tabId: number) => void) => listeners.removed.add(fn),
 				removeListener: (fn: (tabId: number) => void) =>
