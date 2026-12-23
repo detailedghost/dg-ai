@@ -46,9 +46,9 @@ internal sealed class AgeKey : IDisposable
     {
         if (!PqIdentity.Is(line))
             return null;
-        var seed = new byte[SeedBytes];
-        var expanded = new byte[ExpandedBytes];
-        var mlKemSeed = new byte[MlKemSeedBytes];
+        var seed = GC.AllocateArray<byte>(SeedBytes, pinned: true);
+        var expanded = GC.AllocateArray<byte>(ExpandedBytes, pinned: true);
+        var mlKemSeed = GC.AllocateArray<byte>(MlKemSeedBytes, pinned: true);
         var shake = new ShakeDigest(256);
         try
         {
@@ -59,7 +59,8 @@ internal sealed class AgeKey : IDisposable
             var decapsulator = new MLKemDecapsulator(MLKemParameters.ml_kem_768);
             expanded.AsSpan(0, MlKemSeedBytes).CopyTo(mlKemSeed);
             decapsulator.Init(MLKemPrivateKeyParameters.FromSeed(MLKemParameters.ml_kem_768, mlKemSeed));
-            var secret = expanded[MlKemSeedBytes..];
+            var secret = GC.AllocateArray<byte>(KeyBytes, pinned: true);
+            expanded.AsSpan(MlKemSeedBytes).CopyTo(secret);
             var open = new byte[KeyBytes];
             X25519.ScalarMultBase(secret, 0, open, 0);
             return new AgeKey(secret, open, decapsulator);
