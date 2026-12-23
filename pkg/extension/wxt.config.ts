@@ -24,6 +24,7 @@ export default defineConfig({
 			conditions: ["onnxruntime-web-use-extern-wasm"],
 			alias: {
 				"@dg/common/pw-ext-verbs": resolve(__dirname, "../common/src/pw-ext-verbs"),
+				"@dg/common/remote-approval-format": resolve(__dirname, "../common/src/remote-approval-format"),
 				"@dg/common": resolve(__dirname, "../common/src/index.ts"),
 				"@dg/pages": resolve(__dirname, "../pages/src"),
 				"@dg/tour-ui": resolve(__dirname, "../tour-ui/src/index.ts"),
