@@ -36,6 +36,23 @@ describe("reapChildren", () => {
 		expect(child.signalCode).toBe("SIGTERM");
 	});
 
+	it("kills the descendants of a child that it has to SIGKILL", async () => {
+		const grandchild = `setInterval(() => {}, 1000); process.on("SIGTERM", () => {});`;
+		const parent = `
+			const child = Bun.spawn([process.execPath, "-e", ${JSON.stringify(grandchild)}], { detached: true, stdout: "ignore" });
+			console.log(child.pid);
+			process.on("SIGTERM", () => {});
+			setInterval(() => {}, 1000);`;
+		const child = trackChild(Bun.spawn([process.execPath, "-e", parent], { stdout: "pipe" }));
+		const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
+		const pid = Number(new TextDecoder().decode((await reader.read()).value).trim());
+
+		await reapChildren({ settleMs: 50, graceMs: 200 });
+
+		await Bun.sleep(100);
+		expect(() => process.kill(pid, 0)).toThrow();
+	});
+
 	it("fits inside its hook timeout with room to spare", () => {
 		expect(REAP_HOOK_MS).toBeGreaterThan(REAP_SETTLE_MS + REAP_GRACE_MS);
 	});
