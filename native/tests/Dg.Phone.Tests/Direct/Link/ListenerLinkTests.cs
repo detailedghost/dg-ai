@@ -237,7 +237,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
 
         _a.Tick();
 
-        await _a.UntilStateAsync(_b.Me, "closed");
+        await LinkHost.UntilAsync(() => _a.Changes.Any(static c => c.Phase == LinkPhase.Closed), "the close change");
         await _b.UntilStateAsync(_a.Me, "closed");
         await LinkHost.UntilAsync(
             () => LinkWire.Bodies(_pool, _a.Me, _b.Me).Exists(static body => body.Op == DirectOp.Close),
@@ -246,7 +246,42 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
         Assert.Equal(LinkPhase.Closed, _a.Changes[^1].Phase);
         Assert.False(_a.Links.IsLive(_b.Me.Npub));
+        Assert.Empty(_a.Links.States());
     }
+
+    [Fact]
+    public async Task Run_OfferEndsAsNoAnswer_IsOfferedAgainAfterTheBackoffAndNotBefore()
+    {
+        _a.OptIn(_b.Me);
+        _a.Rig.Db.SetJson("presence", "false");
+        _b.Rig.Db.SetJson("presence", "false");
+        await _b.StartAsync();
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+        int Offers() => LinkWire.Bodies(_pool, _a.Me, _b.Me).Count(static b => b.Op == DirectOp.Offer);
+        _a.Rig.Time.Advance(LinkAttempt.OfferLife);
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+        Assert.Equal(1, Offers());
+
+        _a.Tick();
+        await Task.Delay(150, Token);
+        Assert.Equal(1, Offers());
+
+        _a.Rig.Time.Advance(DirectLinks.RetryBase);
+        _a.Tick();
+
+        await LinkHost.UntilAsync(() => Offers() == 2, "the second offer");
+        await _a.UntilStateAsync(_b.Me, "offered");
+    }
+
+    [Theory]
+    [InlineData(1, 10)]
+    [InlineData(2, 20)]
+    [InlineData(3, 40)]
+    [InlineData(6, 300)]
+    [InlineData(40, 300)]
+    public void RetryDelay_FailuresGrow_DoubleAndStopAtTheCap(int failures, int seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), DirectLinks.RetryDelay(failures));
 
     [Fact]
     public async Task Run_NpubAddedToTheList_IsOfferedAtTheNextTick()
@@ -622,7 +657,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
 
         Assert.Single(LinkWire.Bodies(_pool, _a.Me, peer));
         _a.Tick();
-        await _a.UntilStateAsync(peer, "closed");
+        await LinkHost.UntilAsync(() => _a.StateOf(peer) is null, "the entry to go");
         await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
     }
 

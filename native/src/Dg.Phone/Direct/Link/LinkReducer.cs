@@ -54,14 +54,24 @@ internal static class LinkReducer
             return Stay(state);
         if (state.Phase == LinkPhase.Connecting && offer.Terms.Exp <= state.Exp)
             return Stay(state);
-        var crossing = state is { OwnOffer: true, Phase: LinkPhase.Offered or LinkPhase.Connecting };
-        if (crossing && offer.IsLower)
+        if (IsCrossing(state) && offer.IsLower)
             return offer.Replacement is { } again ? Offer(state, again) : Stay(state);
         return new(
             new DirectLinkState(LinkPhase.Connecting, offer.Terms.Sid, offer.Terms.Exp),
             [.. Release(state), new SendAnswer(offer.Terms, offer.Peer)]
         );
     }
+
+    /// <summary>True when an offer from the peer replaces the own offer, so the caller needs fresh terms.</summary>
+    public static bool Replaces(DirectLinkState state, OfferTerms peerTerms, bool isLower, bool hasRoom) =>
+        hasRoom
+        && isLower
+        && state.Phase != LinkPhase.Live
+        && !(state.Phase == LinkPhase.Connecting && peerTerms.Exp <= state.Exp)
+        && IsCrossing(state);
+
+    private static bool IsCrossing(DirectLinkState state) =>
+        state is { OwnOffer: true, Phase: LinkPhase.Offered or LinkPhase.Connecting };
 
     private static LinkStep OnAnswer(DirectLinkState state, PeerAnswered answer) =>
         answer.HasRoom

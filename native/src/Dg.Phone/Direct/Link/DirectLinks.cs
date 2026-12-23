@@ -32,6 +32,10 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
     private const int SidBytes = 16;
 
+    internal static readonly TimeSpan RetryBase = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan RetryCap = TimeSpan.FromMinutes(5);
+    private static readonly long StableSeconds = 60;
+
     private static readonly long OfferSeconds = (long)LinkAttempt.OfferLife.TotalSeconds;
     private static readonly long CloseSeconds = OfferSeconds + DirectOfferGuard.SkewSeconds;
 
@@ -212,13 +216,43 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         }
     }
 
+    internal static TimeSpan RetryDelay(int failures)
+    {
+        var doubled = RetryBase * Math.Pow(2, Math.Clamp(failures - 1, 0, 16));
+        return doubled < RetryCap ? doubled : RetryCap;
+    }
+
+    private void NotePhase(Entry entry, LinkPhase phase)
+    {
+        switch (phase)
+        {
+            case LinkPhase.Live:
+                entry.LiveAt = Now();
+                break;
+            case LinkPhase.Reset or LinkPhase.Unreachable or LinkPhase.NoAnswer:
+                if (phase == LinkPhase.Reset && Now() - entry.LiveAt >= StableSeconds)
+                    entry.Failures = 0;
+                entry.Failures++;
+                entry.RetryAt = Now() + (long)RetryDelay(entry.Failures).TotalSeconds;
+                _offered.Remove(entry.Npub);
+                break;
+        }
+    }
+
+    private bool IsDue(string npub) =>
+        !_entries.TryGetValue(npub, out var entry) || Now() >= entry.RetryAt;
+
     private void Apply(IReadOnlySet<string> optedIn, bool isAdmissionChanged)
     {
         _offered.IntersectWith(optedIn);
-        foreach (var entry in _entries.Values)
+        foreach (var entry in _entries.Values.ToArray())
         {
             if (!optedIn.Contains(entry.Npub))
+            {
                 Step(entry, new OptedOut());
+                lock (_gate)
+                    _entries.Remove(entry.Npub);
+            }
             else if (entry.Attempt is not null && !HoldsKey(entry.Peer!.Key))
             {
                 Step(entry, new OptedOut());
@@ -226,10 +260,17 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             }
         }
         if (isAdmissionChanged)
+        {
             _offered.Clear();
+            foreach (var entry in _entries.Values)
+            {
+                entry.Failures = 0;
+                entry.RetryAt = 0;
+            }
+        }
         foreach (var npub in optedIn)
         {
-            if (!_offered.Contains(npub) && TryOffer(npub))
+            if (!_offered.Contains(npub) && IsDue(npub) && TryOffer(npub))
                 _offered.Add(npub);
         }
     }
@@ -278,7 +319,10 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                         new OfferTerms(body.Sid, body.Exp),
                         terms,
                         peer.IsLower,
-                        peer.IsLower && HasOfferRoom(entry) ? NextOffer(entry) : null,
+                        LinkReducer.Replaces(entry.State, new OfferTerms(body.Sid, body.Exp), peer.IsLower, HasRoom(entry))
+                        && HasOfferRoom(entry)
+                            ? NextOffer(entry)
+                            : null,
                         HasRoom(entry)
                     ),
                     peer
@@ -296,8 +340,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private void Step(Entry entry, ALinkInput input, LinkPeer? peer = null)
     {
         var step = LinkReducer.Reduce(entry.State, input);
+        var before = entry.State.Phase;
         lock (_gate)
             entry.State = step.State;
+        if (before != step.State.Phase)
+            NotePhase(entry, step.State.Phase);
         foreach (var effect in step.Effects)
         {
             if (Guarded(() => Run(entry, effect, peer)))
@@ -469,5 +516,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         public RateWindow Sent { get; } = RateWindow.OfOneMinute();
 
         public long LastExp { get; set; }
+
+        public int Failures { get; set; }
+
+        public long RetryAt { get; set; }
+
+        public long LiveAt { get; set; }
     }
 }

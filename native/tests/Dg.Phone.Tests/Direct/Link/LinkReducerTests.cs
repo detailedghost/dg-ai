@@ -223,4 +223,41 @@ public sealed class LinkReducerTests
     [InlineData("NoAnswer", "no-answer")]
     public void Word_EachState_IsTheReportedWord(string phase, string expected) =>
         Assert.Equal(expected, LinkPhases.Word(Enum.Parse<LinkPhase>(phase)));
+
+    [Theory]
+    [InlineData("Idle", true, true, 101)]
+    [InlineData("Offered", true, true, 101)]
+    [InlineData("Offered", true, false, 101)]
+    [InlineData("Offered", false, true, 101)]
+    [InlineData("Connecting", true, true, 101)]
+    [InlineData("Connecting", true, true, 100)]
+    [InlineData("Connecting", false, true, 101)]
+    [InlineData("Live", true, true, 101)]
+    [InlineData("Reset", true, true, 101)]
+    [InlineData("Closed", true, true, 101)]
+    [InlineData("NoAnswer", true, true, 101)]
+    public void Replaces_AgreesWithTheReducerOnWhetherANewOfferIsSent(
+        string phase,
+        bool own,
+        bool isLower,
+        long exp
+    )
+    {
+        var state = In(phase, own);
+        var terms = new OfferTerms(Other, exp);
+
+        var step = LinkReducer.Reduce(
+            state,
+            new PeerOffered(terms, Peer, isLower, new(Next, 200), HasRoom: true)
+        );
+
+        Assert.Equal(
+            step.Effects.OfType<SendOffer>().Any(),
+            LinkReducer.Replaces(state, terms, isLower, hasRoom: true)
+        );
+    }
+
+    [Fact]
+    public void Replaces_NoRoom_IsFalse() =>
+        Assert.False(LinkReducer.Replaces(In("Offered"), new(Other, 101), isLower: true, hasRoom: false));
 }
