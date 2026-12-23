@@ -1,5 +1,6 @@
 import {
 	REMOTE_APPROVAL_HOST,
+	REMOTE_TOKEN_MAX_CHARS,
 	type RemoteEnroll,
 	type RemoteRequest,
 	answerChallenge,
@@ -178,6 +179,11 @@ async function sign(
 	return assertionOf(credential);
 }
 
+function fitToken(token: string): string {
+	if (token.length > REMOTE_TOKEN_MAX_CHARS) throw new Notice(TEXT.failed);
+	return token;
+}
+
 function endedView(ui: Ui, title: string): void {
 	ui.show(title, element(ui.doc, "p", TEXT.ended));
 }
@@ -224,7 +230,7 @@ async function showRequest(
 			endedView(ui, TEXT.requestTitle);
 			return;
 		}
-		const token = encodeAnswerToken({ rid: request.rid, ...assertion });
+		const token = fitToken(encodeAnswerToken({ rid: request.rid, ...assertion }));
 		const answer = field(ui, "answer-token", TEXT.answerLabel, token, true);
 		ui.show(
 			TEXT.requestTitle,
@@ -258,7 +264,11 @@ async function showPinResult(ui: Ui, pin: string, spki: Uint8Array): Promise<voi
 }
 
 async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
-	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
+	if (Date.now() >= enroll.expiresAt) {
+		const typed = ui.doc.getElementById("existing-card");
+		const kept = decodeDeviceCard((typed as HTMLTextAreaElement | null)?.value ?? "");
+		return showEnroll(ui, enroll, bytes, kept ? encodeDeviceCard(kept) : "");
+	}
 	const credentials = credentialsOf(ui.win);
 	if (!canReadPublicKey(ui.win)) throw new Notice(TEXT.noPublicKey);
 	const created = await credentials.create({
@@ -323,7 +333,7 @@ async function confirmNew(
 	if (Date.now() >= enroll.expiresAt) {
 		return showEnroll(ui, enroll, bytes, encodeDeviceCard(spki));
 	}
-	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
+	const pin = fitToken(encodePinToken({ rid: enroll.rid, spki, ...assertion }));
 	await showPinResult(ui, pin, spki);
 }
 
@@ -346,7 +356,7 @@ async function enrollExisting(
 	});
 	if (!verdict.ok) throw new Notice(TEXT.cardMismatch);
 	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
-	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
+	const pin = fitToken(encodePinToken({ rid: enroll.rid, spki, ...assertion }));
 	await showPinResult(ui, pin, spki);
 }
 

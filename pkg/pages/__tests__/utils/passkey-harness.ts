@@ -70,6 +70,7 @@ export type Mock = {
 	failGet?: unknown;
 	failCreate?: unknown;
 	holdGet?: Promise<void>;
+	authenticatorDataBytes?: number;
 	afterGet?: () => void;
 	publicKey: "spki" | "null" | "unsupported";
 	algorithm: number;
@@ -165,6 +166,7 @@ function credentialsFor(mock: Mock) {
 			await mock.holdGet;
 			const assertion = await mock.auth.assert({
 				challenge: options.publicKey.challenge as Uint8Array,
+				authenticatorDataBytes: mock.authenticatorDataBytes,
 			});
 			mock.afterGet?.();
 			return {

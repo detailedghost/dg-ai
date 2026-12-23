@@ -548,4 +548,28 @@ describe("passkey expiry and recovery", () => {
 		expect(page.text()).toContain(TEXT.ended);
 		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
 	});
+
+	test("an answer token above the size limit shows the failure text and no token", async () => {
+		const mock = await createMock();
+		mock.authenticatorDataBytes = 2000;
+		const page = await openPage(requestFragment(makeRequest()), { mock });
+		await page.render();
+		await page.click(TEXT.approve);
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.failed);
+		expect(page.doc.getElementById("answer-token")).toBeNull();
+	});
+
+	test("a new-passkey retry that starts after the end keeps the card on screen", async () => {
+		const mock = await createMock();
+		mock.failGet = Object.assign(new Error("x"), { name: "NotAllowedError" });
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		skewClock(700000);
+		await page.click(TEXT.newPasskey);
+		expect(mock.creates).toHaveLength(1);
+		expect(page.text()).toContain(TEXT.ended);
+		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
+	});
 });
+
