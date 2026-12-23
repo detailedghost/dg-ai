@@ -405,6 +405,42 @@ public sealed class PhoneStoreTests : IDisposable
     }
 
     [Fact]
+    public void DeleteJson_ValueDiffers_KeepsTheRow()
+    {
+        _db.SetJson("key_checkpoint_pending", "\"b\"");
+
+        _db.DeleteJson("key_checkpoint_pending", "\"a\"");
+
+        Assert.Equal("\"b\"", _db.GetJson("key_checkpoint_pending"));
+        _db.DeleteJson("key_checkpoint_pending", "\"b\"");
+        Assert.Null(_db.GetJson("key_checkpoint_pending"));
+    }
+
+    [Fact]
+    public void MarkKeyInStore_TwoMoves_SaveDifferentGenerations()
+    {
+        var first = Person.New().Secret;
+        var second = Person.New().Secret;
+        _db.PutKey(new KeyWrite("one", Nip19.EncodeNsec(first), 0));
+        _db.PutKey(new KeyWrite("two", Nip19.EncodeNsec(second), 0));
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM keys";
+            read.ExecuteScalar();
+        }
+
+        PhoneStore.MarkKeyInStore(_db, "one", first);
+        var generation = _db.GetJson("key_checkpoint_pending");
+        PhoneStore.MarkKeyInStore(_db, "two", second);
+
+        Assert.NotEqual(generation, _db.GetJson("key_checkpoint_pending"));
+        PhoneDbHarness.Execute(reader, "COMMIT");
+    }
+
+    [Fact]
     public void RetryPendingCheckpoint_NothingPending_ReportsTrueAndDoesNotTouchTheWal()
     {
         Assert.True(PhoneStore.RetryPendingCheckpoint(_db));

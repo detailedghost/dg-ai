@@ -21,8 +21,17 @@ public sealed partial class PhoneDb
         );
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public void DeleteJson(string key) =>
-        Run("DELETE FROM settings WHERE key = $key", ("$key", key));
+    public void DeleteJson(string key, string? onlyIfValue = null)
+    {
+        if (onlyIfValue is null)
+            Run("DELETE FROM settings WHERE key = $key", ("$key", key));
+        else
+            Run(
+                "DELETE FROM settings WHERE key = $key AND value = $value",
+                ("$key", key),
+                ("$value", onlyIfValue)
+            );
+    }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public string SetOnce(string key, string json)

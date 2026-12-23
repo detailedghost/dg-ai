@@ -1257,8 +1257,12 @@ export class PhoneDb {
 		return this.get<T>(key) as T;
 	}
 
-	unset(key: string): void {
-		this.db.query("DELETE FROM settings WHERE key = $key").run({ key });
+	unset(key: string, onlyIfValue?: unknown): void {
+		if (onlyIfValue === undefined) this.db.query("DELETE FROM settings WHERE key = $key").run({ key });
+		else
+			this.db
+				.query("DELETE FROM settings WHERE key = $key AND value = $value")
+				.run({ key, value: JSON.stringify(onlyIfValue) });
 	}
 
 	transaction<T>(work: () => T): T {

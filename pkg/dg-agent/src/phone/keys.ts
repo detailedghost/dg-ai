@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DgCliError, describeError } from "@dg/common";
 import { type CredentialClient, createCredentialClient, type DgPaths, resolveCliSession } from "@dg/common/node";
 import * as nip19 from "nostr-tools/nip19";
@@ -99,18 +100,23 @@ export function markKeyInStore(db: PhoneDb, id: string, sk: Uint8Array): boolean
 		if (existing && existing.nsec !== null && existing.nsec !== nsec) return false;
 		cleared = existing?.nsec != null;
 		db.putKey({ id, nsec: null, in_store: 1 });
-		if (cleared) db.set(KEY_CHECKPOINT_PENDING, true);
+		if (cleared) db.set(KEY_CHECKPOINT_PENDING, randomUUID());
 		return true;
 	});
-	if (moved && cleared) retryPendingCheckpoint(db, true);
+	if (moved && cleared) {
+		try {
+			retryPendingCheckpoint(db, true);
+		} catch {}
+	}
 	return moved;
 }
 
 /** Retries the WAL truncate that a blocked key move left pending, so the old plaintext key leaves the WAL file. */
 export function retryPendingCheckpoint(db: PhoneDb, wait = false): boolean {
-	if (db.get(KEY_CHECKPOINT_PENDING) === undefined) return true;
+	const generation = db.get<string>(KEY_CHECKPOINT_PENDING);
+	if (generation === undefined) return true;
 	if (!db.checkpointTruncate(wait)) return false;
-	db.unset(KEY_CHECKPOINT_PENDING);
+	db.unset(KEY_CHECKPOINT_PENDING, generation);
 	return true;
 }
 

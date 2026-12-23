@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
 using Dg.Phone.Crypto;
 
@@ -130,22 +131,28 @@ public static class PhoneStore
             cleared = existing?.Nsec is not null;
             db.PutKey(new KeyWrite(id, null, 1));
             if (cleared)
-                db.SetJson(KeyCheckpointPendingSetting, "true");
+                db.SetJson(KeyCheckpointPendingSetting, SettingsJson.Quote(Guid.NewGuid().ToString("N")));
             return true;
         });
         if (moved && cleared)
-            RetryPendingCheckpoint(db, wait: true);
+        {
+            try
+            {
+                RetryPendingCheckpoint(db, wait: true);
+            }
+            catch (SqliteException) { }
+        }
         return moved;
     }
 
     public static bool RetryPendingCheckpoint(PhoneDb db, bool wait = false)
     {
         ArgumentNullException.ThrowIfNull(db);
-        if (db.GetJson(KeyCheckpointPendingSetting) is null)
+        if (db.GetJson(KeyCheckpointPendingSetting) is not { } generation)
             return true;
         if (!db.CheckpointTruncate(wait))
             return false;
-        db.DeleteJson(KeyCheckpointPendingSetting);
+        db.DeleteJson(KeyCheckpointPendingSetting, generation);
         return true;
     }
 

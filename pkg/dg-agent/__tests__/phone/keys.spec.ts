@@ -312,14 +312,22 @@ describe("ensureKey", () => {
 		reader.query("SELECT COUNT(*) FROM keys").get();
 		try {
 			expect(markKeyInStore(db, "default", sk)).toBe(true);
-			expect(db.get("key_checkpoint_pending")).toBe(true);
+			expect(typeof db.get("key_checkpoint_pending")).toBe("string");
 			expect(retryPendingCheckpoint(db)).toBe(false);
-			expect(db.get("key_checkpoint_pending")).toBe(true);
+			expect(typeof db.get("key_checkpoint_pending")).toBe("string");
 		} finally {
 			reader.run("COMMIT");
 			reader.close();
 		}
 		expect(retryPendingCheckpoint(db)).toBe(true);
+		expect(db.get("key_checkpoint_pending")).toBeUndefined();
+	});
+
+	it("keeps a newer pending generation when an older retry finishes", () => {
+		db.set("key_checkpoint_pending", "first");
+		db.unset("key_checkpoint_pending", "other");
+		expect(db.get("key_checkpoint_pending")).toBe("first");
+		db.unset("key_checkpoint_pending", "first");
 		expect(db.get("key_checkpoint_pending")).toBeUndefined();
 	});
 
