@@ -554,6 +554,7 @@ describe("passkey expiry and recovery", () => {
 		expect(page.doc.getElementById("status")?.textContent).toContain("dg approval 2026-12-23 14:05");
 		release();
 		await pending;
+		expect(page.text()).toContain("Your passkey is named dg approval 2026-12-23 14:05.");
 	});
 
 	test("a retry that ends keeps the card on screen", async () => {

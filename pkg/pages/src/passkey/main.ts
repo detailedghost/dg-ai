@@ -268,7 +268,12 @@ async function showRequest(
 	if (!hasWebAuthn(ui.win)) ui.say(TEXT.noWebAuthn);
 }
 
-async function showPinResult(ui: Ui, pin: string, spki: Uint8Array): Promise<void> {
+async function showPinResult(
+	ui: Ui,
+	pin: string,
+	spki: Uint8Array,
+	name?: string,
+): Promise<void> {
 	const { doc } = ui;
 	const print = await fingerprintOf(spki);
 	const card = field(ui, "device-card", TEXT.cardLabel, encodeDeviceCard(spki), true);
@@ -276,6 +281,9 @@ async function showPinResult(ui: Ui, pin: string, spki: Uint8Array): Promise<voi
 	ui.show(
 		TEXT.enrollTitle,
 		element(doc, "p", `${TEXT.fingerprint}: ${print}`, "fingerprint"),
+		...(name === undefined
+			? []
+			: [element(doc, "p", `${TEXT.savedName} ${name}.`, "passkey-name")]),
 		element(doc, "p", TEXT.saveCard),
 		card.wrap,
 		copyButton(ui, card),
@@ -333,7 +341,7 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
 	ui.say(`${TEXT.saved} ${TEXT.savedName} ${label}.`);
 	try {
-		await confirmNew(ui, enroll, bytes, spki, credential.rawId);
+		await confirmNew(ui, enroll, bytes, spki, credential.rawId, label);
 	} catch (error) {
 		showEnroll(ui, enroll, bytes, card);
 		ui.say(failureText(error));
@@ -346,6 +354,7 @@ async function confirmNew(
 	bytes: Uint8Array,
 	spki: Uint8Array,
 	rawId: ArrayBuffer,
+	name: string,
 ) {
 	const assertion = await sign(ui, await enrollChallenge(bytes), rawId);
 	const verdict = await verifyRemoteAnswer({
@@ -359,7 +368,7 @@ async function confirmNew(
 		return showEnroll(ui, enroll, bytes, encodeDeviceCard(spki));
 	}
 	const pin = fitToken(encodePinToken({ rid: enroll.rid, spki, ...assertion }));
-	await showPinResult(ui, pin, spki);
+	await showPinResult(ui, pin, spki, name);
 }
 
 async function enrollExisting(
