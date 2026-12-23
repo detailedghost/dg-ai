@@ -14,18 +14,21 @@ const LIBRARIES = [
 		name: "BouncyCastle.Cryptography",
 		license: "MIT",
 		source: "https://github.com/bcgit/bc-csharp",
+		fromNuGet: true,
 		installed: (version: string) => join(process.env["NUGET_PACKAGES"] ?? join(homedir(), ".nuget", "packages"), "bouncycastle.cryptography", version, "LICENSE.md"),
 	},
 	{
 		name: "age-encryption",
 		license: "BSD-3-Clause",
 		source: "https://github.com/FiloSottile/typage",
+		fromNuGet: false,
 		installed: () => join(REPO_ROOT, "node_modules", "age-encryption", "LICENSE"),
 	},
 	{
 		name: "@noble/post-quantum",
 		license: "MIT",
 		source: "https://github.com/paulmillr/noble-post-quantum",
+		fromNuGet: false,
 		installed: () => join(REPO_ROOT, "node_modules", "@noble", "post-quantum", "LICENSE"),
 	},
 ] as const;
@@ -64,11 +67,16 @@ describe("THIRD_PARTY_NOTICES.md linked libraries", () => {
 		for (const pin of versions) expect([library.name, pin]).toEqual([library.name, version]);
 	});
 
-	test.each(LIBRARIES)("$name carries the license text of the installed package without change", (library) => {
+	for (const library of LIBRARIES) {
 		const file = library.installed(versionOf(library.name));
-		expect([file, existsSync(file)]).toEqual([file, true]);
-		const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/\n+$/, "");
+		const absentOutsideCi = library.fromNuGet && !existsSync(file) && process.env["CI"] === undefined;
+		const title = `${library.name} carries the license text of the installed package without change`;
 
-		expect(sectionOf(library.name)).toContain(`\`\`\`text\n${text}\n\`\`\``);
-	});
+		test.skipIf(absentOutsideCi)(absentOutsideCi ? `${title} (skipped: ${file} is not in the local NuGet cache; CI requires it)` : title, () => {
+			expect([file, existsSync(file)]).toEqual([file, true]);
+			const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/\n+$/, "");
+
+			expect(sectionOf(library.name)).toContain(`\`\`\`text\n${text}\n\`\`\``);
+		});
+	}
 });
