@@ -15,5 +15,5 @@
 			"@dg/common/*": ["../common/src/*"]
 		}
 	},
-	"include": ["build.ts", "src/**/*", "__tests__/**/*"]
+	"include": ["build.ts", "build-site.ts", "src/**/*", "__tests__/**/*"]
 }

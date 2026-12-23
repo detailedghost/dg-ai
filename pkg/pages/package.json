@@ -10,7 +10,7 @@
 		"./*": "./src/*.ts"
 	},
 	"scripts": {
-		"build": "bun build.ts",
+		"build": "bun build.ts && bun build-site.ts",
 		"prelint": "bun build.ts",
 		"lint": "tsc --noEmit",
 		"test": "bun test"
