@@ -6,6 +6,7 @@ import type { ProcessIdentity } from "@dg/common/node/process-identity";
 import { type AutostartDeps, resolveDgPaths, writePidFileAtomic } from "@dg/common/node";
 import { stopDaemon } from "../src/commands/stop";
 import { daemonIdentity, isDaemonServeArgs, isOurDaemon } from "../src/legacy-daemon-identity";
+import { trackChild } from "./utils/child-registry";
 
 const WRITTEN_MS = 1_800_000_000_000;
 const found = (args: string[], startMs: number): ProcessIdentity => ({ kind: "found", args, startMs });
@@ -121,7 +122,7 @@ describe("dg daemon stop --force on a native daemon that does not answer", () =>
 		const program = join(dir, "dg");
 		writeFileSync(program, "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
 		const paths = resolveDgPaths({ env: { DG_HOME: join(dir, "home") } });
-		const child = Bun.spawn([program, "daemon", "serve"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+		const child = trackChild(Bun.spawn([program, "daemon", "serve"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }));
 		const inert: AutostartDeps = {
 			platform: "linux",
 			homeDir: join(dir, "user"),
