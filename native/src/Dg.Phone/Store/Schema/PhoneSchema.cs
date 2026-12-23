@@ -20,6 +20,8 @@ internal static class PhoneSchema
     {
         ArgumentNullException.ThrowIfNull(dbPath);
         ArgumentNullException.ThrowIfNull(dir);
+        if (File.Exists(dbPath) && ProbeVersion(dbPath) is > Latest and var newer)
+            return new NewerSchema(newer);
         EnsurePrivate(dbPath, dir);
         var from = ProbeVersion(dbPath);
         if (from > Latest)
