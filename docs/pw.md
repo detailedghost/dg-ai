@@ -154,7 +154,7 @@ kept group:
 |---|---|---|
 | `current` | read | URL and title of the agent's selected tab |
 | `tabs` | read | The tabs in the agent's group, the selected one marked |
-| `snapshot` | read | Accessibility tree with refs, and the visible text, on stdout |
+| `snapshot` | read | Accessibility tree with refs, and the visible text, on stdout. `--depth N` keeps the first N levels of the tree (0 keeps all) |
 | `screenshot` | read | Visible part of the tab, saved to `dg stash pw`; brings the tab to the front first |
 | `selection` | read | Selected text |
 | `console` | read | Errors, and console warnings and errors after the first call |

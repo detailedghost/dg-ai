@@ -969,6 +969,65 @@ describe("pw --ext unmask and secret fill", () => {
 	});
 });
 
+describe("pw --ext snapshot --depth", () => {
+	const tree = [
+		"### Page",
+		"- Page URL: https://x.test/",
+		"### Snapshot",
+		'- main [ref=e1]',
+		'  - navigation',
+		'    - link "Home" [ref=e2]',
+		'      - text: deep',
+		'- footer',
+		"### Visible text",
+		"  indented page text",
+	].join("\n");
+	const reply = () => ({ ok: true, data: { text: tree } });
+
+	test("keeps only the first N levels of the tree and leaves the request and the other sections alone", async () => {
+		const env = clientEnv();
+		const d = deps(reply);
+		expect(await runExt(["--ext", "snapshot", "--depth", "2"], env, d.value)).toBe(0);
+		expect(d.sent[0]?.request).toEqual({ verb: "snapshot" });
+		expect(env.stdout).toEqual([
+			["### Page", "- Page URL: https://x.test/", "### Snapshot", "- main [ref=e1]", "  - navigation", "- footer", "### Visible text", "  indented page text"].join("\n"),
+		]);
+	});
+
+	test("trims only the tree, even when the visible text holds a heading line", async () => {
+		const text = ["### Snapshot", "- main", "  - deep", "### Visible text", "    deep text", "### Snapshot", "      still text"].join("\n");
+		const env = clientEnv();
+		expect(await runExt(["--ext", "snapshot", "--depth", "1"], env, deps(() => ({ ok: true, data: { text } })).value)).toBe(0);
+		expect(env.stdout).toEqual([["### Snapshot", "- main", "### Visible text", "    deep text", "### Snapshot", "      still text"].join("\n")]);
+	});
+
+	test("takes --depth before the verb and treats 0 as no limit", async () => {
+		const env = clientEnv();
+		expect(await runExt(["--ext", "--depth", "0", "snapshot"], env, deps(reply).value)).toBe(0);
+		expect(env.stdout).toEqual([tree]);
+	});
+
+	test.each([["abc"], ["1.5"]])("refuses --depth %s", async (value) => {
+		const env = clientEnv();
+		const d = deps(reply);
+		expect(await runExt(["--ext", "snapshot", "--depth", value], env, d.value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("--depth takes a non-negative integer");
+		expect(d.sent).toHaveLength(0);
+	});
+
+	test("refuses --depth on another verb", async () => {
+		const env = clientEnv();
+		expect(await runExt(["--ext", "tabs", "--depth", "2"], env, deps(reply).value)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("--depth works only with pw --ext snapshot");
+	});
+
+	test("documents --depth in help", async () => {
+		const env = clientEnv();
+		expect(await runExt(["--ext", "--help"], env, deps(reply).value)).toBe(0);
+		expect(env.stdout.join("\n")).toContain("snapshot [--depth N]");
+	});
+});
+
 describe("pw --ext --raw", () => {
 	const reply = (text: string) => () => ({ ok: true, data: { text } });
 

@@ -244,6 +244,7 @@ const OPTIONS = {
 	since: { type: "string" },
 	values: { type: "boolean" },
 	raw: { type: "boolean" },
+	depth: { type: "string" },
 	method: { type: "string" },
 	json: { type: "string" },
 	"body-stdin": { type: "boolean" },
@@ -280,7 +281,7 @@ Under --ext, --session takes a dg session id, not a pw browser session name.
 Read verbs (they never change the page):
   current                 the agent's selected tab URL and title
   tabs                    tabs in the agent's group, the selected one marked
-  snapshot                accessibility tree with refs, and visible text
+  snapshot [--depth N]    accessibility tree with refs, and visible text; --depth keeps the first N levels of the tree (0 keeps all)
   screenshot              visible part of the agent's selected tab, saved to scratch; brings the tab to the front
   selection               selected text
   console                 errors and console warnings since the first call
@@ -390,6 +391,8 @@ type Parsed = {
 	secret?: string;
 	/** Print only the ### Result body. Stays on the CLI; the extension request is unchanged. */
 	raw?: boolean;
+	/** Snapshot tree levels to keep; 0 keeps all. */
+	depth?: number;
 };
 
 type SecretSource = Pick<ExtDeps, "env" | "readStdin">;
@@ -473,6 +476,12 @@ function parseRequest(
 		throw new ExtUsageError(
 			`Unknown pw --ext verb: ${verb ?? "(none)"}. Use one of: ${[...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS].join(", ")}.`,
 		);
+	const depthText = parsed.values.depth;
+	if (depthText !== undefined && verb !== "snapshot")
+		throw new ExtUsageError("--depth works only with pw --ext snapshot.");
+	if (depthText !== undefined && !/^\d+$/.test(depthText))
+		throw new ExtUsageError("--depth takes a non-negative integer; 0 keeps every level.");
+	const depth = depthText === undefined ? undefined : Number(depthText);
 	const secretFill =
 		parsed.values["value-env"] !== undefined || parsed.values["value-stdin"] === true;
 	const credential = parsed.values.credential;
@@ -678,6 +687,7 @@ function parseRequest(
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
 			...(secret === undefined ? {} : { secret }),
 			...(raw ? { raw: true } : {}),
+			...(depth === undefined ? {} : { depth }),
 		};
 	} catch (error) {
 		throw new ExtUsageError(
@@ -770,6 +780,19 @@ function rawResult(text: string): string {
 	return lines.slice(start + 1, closes ? page : undefined).join("\n");
 }
 
+const treeLevel = (line: string) => (line.length - line.trimStart().length) / 2;
+
+/** Drops snapshot tree lines nested `depth` levels deep or more. */
+function trimTree(text: string, depth: number): string {
+	if (depth === 0) return text;
+	const lines = text.split("\n");
+	const start = lines.indexOf("### Snapshot");
+	if (start < 0) return text;
+	const next = lines.indexOf("### Visible text", start + 1);
+	const end = next < 0 ? lines.length : next;
+	return lines.filter((line, index) => index <= start || index >= end || treeLevel(line) < depth).join("\n");
+}
+
 /** Runs `dg pw --ext <verb>` through the dg daemon relay to the paired extension. */
 export async function runExt(
 	argv: readonly string[],
@@ -852,7 +875,8 @@ export async function runExt(
 				"### Result",
 				`- [Screenshot of visible tab](${await saveImage(data.image)})`,
 			);
-		const printed = lines.join("\n");
+		const joined = lines.join("\n");
+		const printed = parsed.depth === undefined ? joined : trimTree(joined, parsed.depth);
 		env.out(parsed.raw ? rawResult(printed) : printed);
 		return 0;
 	} catch (error) {
