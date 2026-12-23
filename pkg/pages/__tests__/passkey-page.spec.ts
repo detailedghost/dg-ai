@@ -26,6 +26,7 @@ import {
 	makeRequest,
 	openPage,
 	requestFragment,
+	settle,
 } from "./utils/passkey-harness";
 
 beforeAll(async () => {
@@ -584,6 +585,49 @@ describe("passkey expiry and recovery", () => {
 		await page.render();
 		await new Promise((resolve) => setTimeout(resolve, 60));
 		expect(mock.gets).toHaveLength(0);
+	});
+
+	test("a pending approval prompt is aborted when a new link replaces its view", async () => {
+		const mock = await createMock();
+		mock.holdGet = new Promise<void>(() => {});
+		const page = await openPage(requestFragment(makeRequest({ session: "11111111" })), { mock });
+		await page.render();
+		void page.click(TEXT.approve);
+		await settle();
+		expect(mock.gets).toHaveLength(1);
+		const first = (mock.gets[0] as unknown as { signal: AbortSignal }).signal;
+		expect(first.aborted).toBe(false);
+		page.win.location.hash = requestFragment(makeRequest({ session: "22222222" }));
+		await page.render();
+		expect(first.aborted).toBe(true);
+	});
+
+	test("a pending enrollment prompt is aborted when the link changes", async () => {
+		const mock = await createMock();
+		mock.holdGet = new Promise<void>(() => {});
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		field(page, "existing-card").value = encodeDeviceCard(mock.auth.spki);
+		void page.click(TEXT.existingPasskey);
+		await settle();
+		const first = (mock.gets[0] as unknown as { signal: AbortSignal }).signal;
+		page.win.location.hash = "garbage";
+		await page.render();
+		expect(first.aborted).toBe(true);
+	});
+
+	test("each prompt gets its own signal and the earlier one ends first", async () => {
+		const mock = await createMock();
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		const signals = [...mock.creates, ...mock.gets].map(
+			(call) => (call as unknown as { signal: AbortSignal }).signal,
+		);
+		expect(signals).toHaveLength(2);
+		expect(signals[0]).not.toBe(signals[1]);
+		expect(signals[0]?.aborted).toBe(true);
+		expect(signals[1]?.aborted).toBe(false);
 	});
 
 	test("both enrollment buttons stay disabled while one passkey action is pending", async () => {

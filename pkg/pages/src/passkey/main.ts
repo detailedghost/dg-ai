@@ -22,6 +22,19 @@ const PASSKEY_TIMEOUT_MS = 120000;
 
 class Notice extends Error {}
 
+let pendingPrompt: AbortController | undefined;
+
+function endPendingPrompt(): void {
+	pendingPrompt?.abort();
+	pendingPrompt = undefined;
+}
+
+function nextPromptSignal(): AbortSignal {
+	endPendingPrompt();
+	pendingPrompt = new AbortController();
+	return pendingPrompt.signal;
+}
+
 type Assertion = {
 	authenticatorData: Uint8Array;
 	clientDataJSON: Uint8Array;
@@ -171,6 +184,7 @@ async function sign(
 	const credentials = credentialsOf(ui.win);
 	if (!ui.active()) throw new Notice("");
 	const credential = await credentials.get({
+		signal: nextPromptSignal(),
 		publicKey: {
 			challenge: new Uint8Array(challenge),
 			rpId: REMOTE_APPROVAL_HOST,
@@ -275,6 +289,7 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	const credentials = credentialsOf(ui.win);
 	if (!canReadPublicKey(ui.win)) throw new Notice(TEXT.noPublicKey);
 	const created = await credentials.create({
+		signal: nextPromptSignal(),
 		publicKey: {
 			rp: { id: REMOTE_APPROVAL_HOST, name: TEXT.relyingPartyName },
 			user: {
@@ -421,6 +436,7 @@ function createUi(win: Window, root: HTMLElement): Ui {
 }
 
 export async function renderPasskeyPage(win: Window): Promise<void> {
+	endPendingPrompt();
 	const hash = win.location.hash;
 	if (hash !== "") {
 		win.history.replaceState(
