@@ -110,7 +110,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     public void Offer(string npub)
     {
         if (IsOptedIn(npub))
-            Post(() => TryOffer(npub));
+            Post(() =>
+            {
+                if (!_entries.TryGetValue(npub, out var entry) || entry.RetryAt != long.MaxValue)
+                    TryOffer(npub);
+            });
     }
 
     public void Offered(DirectOffer offer)
@@ -333,8 +337,9 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 Step(entry, new PeerAnswered(body.Sid, terms, HasRoom(entry)));
                 break;
             case DirectOp.Close:
+                var wasClosed = entry.State.Phase == LinkPhase.Closed;
                 Step(entry, new PeerClosed(body.Sid));
-                if (entry.State.Phase == LinkPhase.Closed)
+                if (!wasClosed && entry.State.Phase == LinkPhase.Closed)
                     entry.RetryAt = long.MaxValue;
                 break;
         }

@@ -879,6 +879,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             LinkWire.Send(_pool, _b.Me, _a.Me, Body(DirectOp.Close, sid, Certificate().Fingerprint) with { Candidates = [] }, ListenerRig.Start);
         await _a.UntilStateAsync(_b.Me, "closed");
         PhoneStore.BumpAdmissionEpoch(_a.Rig.Db);
+        _a.Links.Offer(_b.Me.Npub);
         _a.Rig.Time.Advance(DirectLinks.RetryCap);
         _a.Tick();
         await Task.Delay(300, Token);
