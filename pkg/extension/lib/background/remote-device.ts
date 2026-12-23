@@ -190,6 +190,10 @@ export function createRemoteDevice({
 	async function enrollCheck(token: unknown): Promise<Reply<{ fingerprint: string }>> {
 		const challenge = await readChallenge();
 		if (!challenge) return fail(ENDED);
+		if (challenge.tries >= MAX_TRIES) {
+			await session.remove(ENROLL_KEY);
+			return fail(NOT_VALID);
+		}
 		const tries = challenge.tries + 1;
 		await session.set({ [ENROLL_KEY]: { ...challenge, tries } satisfies Challenge });
 		const refuse = async (): Promise<Failure> => {

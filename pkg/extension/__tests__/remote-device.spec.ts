@@ -259,6 +259,18 @@ describe("remote device attacks", () => {
 		expect((await rig.device.enrollCheck(good)).ok).toBe(false);
 	});
 
+	it("ends a challenge whose fifth check never finished", async () => {
+		const rig = await createRig();
+		const { link } = await started(rig);
+		const record = JSON.parse(rig.session.data.get("pwExtRemoteEnroll") ?? "{}");
+		await rig.session.set({ pwExtRemoteEnroll: { ...record, tries: 5 } });
+		expect(await rig.device.enrollCheck(await pinTokenFor(rig.auth, link))).toEqual({
+			ok: false,
+			error: NOT_VALID,
+		});
+		expect(rig.session.data.has("pwExtRemoteEnroll")).toBe(false);
+	});
+
 	it("lets a self-made token with a key that has no passkey pass the check and pins only on pin", async () => {
 		const rig = await createRig();
 		const { link } = await started(rig);
