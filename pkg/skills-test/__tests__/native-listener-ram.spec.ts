@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { X509Certificate } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:net";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
 import { PhoneDb } from "../../dg-agent/src/phone/db";
-import { checkFallbacks, FALLBACK_SCENARIOS, linkNetwork, makeRelayCert, readLinkStates, seedLinkedHome, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
+import { checkFallbacks, FALLBACK_SCENARIOS, linkNetwork, makeRelayCert, readLinkStates, shortLinkEnv, shortLinkRoot, seedLinkedHome, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
 import { makeTempDir, removeTempDirs } from "./test-support";
 
 afterEach(removeTempDirs);
@@ -229,6 +229,23 @@ describe("native listener ram gate", () => {
 			"phone-friend/extra-3/nostr-key",
 		]);
 		expect(seeded.wraps(3, 0)).toHaveLength(3);
+	});
+
+	test.skipIf(process.platform === "win32")("keeps the linked listener socket path inside the 104 byte limit under a long temp folder", () => {
+		const root = shortLinkRoot();
+		try {
+			const long = makeTempDir(`native-listener-ram-${"x".repeat(80)}-`);
+			const env = shortLinkEnv({ PATH: "/usr/bin", TMPDIR: long, DG_HOME: join(long, "dg"), DG_PATH_FENCE: long }, root);
+			for (const index of [0, 1]) {
+				const phoneRoot = resolveDgPaths({ env: { ...env, DG_HOME: `${env.DG_HOME}${index}` } }).phoneRoot;
+				expect(phoneRoot.startsWith(root)).toBe(true);
+				expect(Buffer.byteLength(join(phoneRoot, "listener.sock"))).toBeLessThanOrEqual(104);
+			}
+			expect(env.DG_PATH_FENCE).toBe(root);
+			expect(env.HOME.startsWith(root)).toBe(true);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	test.skipIf(process.platform === "win32")("serves a TLS relay with a generated certificate", async () => {

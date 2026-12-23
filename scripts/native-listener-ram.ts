@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
-import { userInfo } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { basename, join } from "node:path";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
@@ -549,13 +549,38 @@ async function onceLinked(options: ListenerOptions, tls: { cert: string; key: st
 	}
 }
 
+export function shortLinkRoot(): string {
+	return mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "dgl-"));
+}
+
+/** Moves every fenced path under `root`, so the listener socket stays inside the 104 byte limit of macOS. */
+export function shortLinkEnv(env: Record<string, string>, root: string): Record<string, string> {
+	const home = join(root, "h");
+	mkdirSync(home, { recursive: true });
+	return {
+		...env,
+		HOME: home,
+		USERPROFILE: home,
+		DG_HOME: join(root, "d"),
+		XDG_CONFIG_HOME: join(home, ".config"),
+		XDG_DATA_HOME: join(home, ".local", "share"),
+		XDG_STATE_HOME: join(home, ".local", "state"),
+		XDG_CACHE_HOME: join(home, ".cache"),
+		AI_SCRATCH_DIR: join(root, "s"),
+		AI_STATE_DIR: join(root, "t"),
+		DG_PATH_FENCE: root,
+	};
+}
+
 export async function measureLinkedListener(options: ListenerOptions): Promise<ListenerMeasurement | undefined> {
 	const tls = makeRelayCert(join(options.root, "linked-tls"), HOST_ADDRESS);
 	if (!tls || !options.helper) return undefined;
 	const network = linkNetwork();
 	const samples: ListenerSample[] = [];
+	const shortRoot = shortLinkRoot();
 	const taken = asRoot(network.add);
 	if (taken) {
+		rmSync(shortRoot, { recursive: true, force: true });
 		console.error(`the link namespace was not made: ${taken}`);
 		return undefined;
 	}
@@ -566,12 +591,13 @@ export async function measureLinkedListener(options: ListenerOptions): Promise<L
 			return undefined;
 		}
 		for (let i = 0; i < options.runs; i++) {
-			const sample = await onceLinked({ ...options, env: { ...options.env, DG_HOME: join(options.root, `linked-${i}-`) } }, tls);
+			const sample = await onceLinked({ ...options, env: shortLinkEnv(options.env, join(shortRoot, String(i))) }, tls);
 			if (!sample) return undefined;
 			samples.push(sample);
 		}
 	} finally {
 		asRoot(network.down);
+		rmSync(shortRoot, { recursive: true, force: true });
 	}
 	return {
 		peakRssBytes: median(samples.map((s) => s.peak as number)),

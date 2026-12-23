@@ -39,6 +39,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private readonly GiftWrapper _wrapper;
     private readonly HandshakeGate _handshakes = new(HandshakeGate.Total);
     private readonly LinkSeen _seen = new();
+    private readonly InboundOfferRate _inbound = new();
     private readonly BackgroundWork _work = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _gate = new();
@@ -111,8 +112,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(offer);
         var npub = NpubCodec.FromHex(offer.From);
-        if (IsOptedIn(npub))
-            Post(() => Receive(npub, offer));
+        if (!IsOptedIn(npub))
+            return;
+        if (offer.Body.Op == DirectOp.Offer && !_inbound.TryTake(npub, Now()))
+            return;
+        Post(() => Receive(npub, offer));
     }
 
     /// <summary>The wraps that the links handled, or null with nothing opted in.</summary>
@@ -264,11 +268,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         switch (body.Op)
         {
             case DirectOp.Offer:
-                if (
-                    !entry.Received.TryTake(Now())
-                    || !entry.ReceivedInHour.TryTake(Now())
-                    || LinkPeer.Find(_o.Db, _o.Keys(), npub, offer.KeyId) is not { } peer
-                )
+                if (LinkPeer.Find(_o.Db, _o.Keys(), npub, offer.KeyId) is not { } peer)
                     return;
                 Step(
                     entry,
@@ -465,10 +465,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         public LinkPeer? Peer { get; set; }
 
         public RateWindow Sent { get; } = RateWindow.OfOneMinute();
-
-        public RateWindow Received { get; } = RateWindow.OfOneMinute();
-
-        public RateWindow ReceivedInHour { get; } = RateWindow.OfOneHour();
 
         public long LastExp { get; set; }
     }
