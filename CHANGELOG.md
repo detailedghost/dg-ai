@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.20.4 (2026-12-23)
+
+### Fixes
+
+- fix(native): build the linux-x64 front door on ubuntu-24.04 and gate its ISA level ([#342](https://github.com/detailedghost/dg-ai/pull/342))
+
 ## v9.20.3 (2026-12-23)
 
 ### Fixes
