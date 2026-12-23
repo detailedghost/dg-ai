@@ -37,7 +37,7 @@ describe("reapChildren", () => {
 	});
 
 	it("kills the descendants of a child that it has to SIGKILL", async () => {
-		const grandchild = `setInterval(() => {}, 1000); process.on("SIGTERM", () => {});`;
+		const grandchild = `setTimeout(() => process.exit(0), 20000); process.on("SIGTERM", () => {});`;
 		const parent = `
 			const child = Bun.spawn([process.execPath, "-e", ${JSON.stringify(grandchild)}], { detached: true, stdout: "ignore" });
 			console.log(child.pid);
@@ -47,10 +47,16 @@ describe("reapChildren", () => {
 		const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
 		const pid = Number(new TextDecoder().decode((await reader.read()).value).trim());
 
-		await reapChildren({ settleMs: 50, graceMs: 200 });
+		try {
+			await reapChildren({ settleMs: 50, graceMs: 200 });
 
-		await Bun.sleep(100);
-		expect(() => process.kill(pid, 0)).toThrow();
+			await Bun.sleep(100);
+			expect(() => process.kill(pid, 0)).toThrow();
+		} finally {
+			try {
+				process.kill(pid, "SIGKILL");
+			} catch {}
+		}
 	});
 
 	it("fits inside its hook timeout with room to spare", () => {
