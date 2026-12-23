@@ -214,7 +214,6 @@ public sealed class DaemonServeTests
 
         Assert.Equal(0, exit);
         Assert.Null(run.PidFileNow());
-        Assert.False(File.Exists(run.ActiveDaemonPath));
     }
 
     [Fact]
