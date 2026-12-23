@@ -441,6 +441,17 @@ public sealed class PhoneStoreTests : IDisposable
     }
 
     [Fact]
+    public void MarkKeyInStore_FileKeyInUpperCaseBech32_ClearsTheFileCopy()
+    {
+        var secret = Person.New().Secret;
+        _db.PutKey(new KeyWrite("moved", Nip19.EncodeNsec(secret).ToUpperInvariant(), 0));
+
+        Assert.True(PhoneStore.MarkKeyInStore(_db, "moved", secret));
+
+        Assert.Null(_db.GetKey("moved")!.Nsec);
+    }
+
+    [Fact]
     public void RetryPendingCheckpoint_NothingPending_ReportsTrueAndDoesNotTouchTheWal()
     {
         Assert.True(PhoneStore.RetryPendingCheckpoint(_db));

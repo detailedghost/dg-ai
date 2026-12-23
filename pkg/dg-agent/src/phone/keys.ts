@@ -93,11 +93,10 @@ export function createFileKey(db: PhoneDb, id: string, sk = generateSecretKey())
 
 /** Marks the key as moved to the store and drops the file copy; refuses when a different file key exists. */
 export function markKeyInStore(db: PhoneDb, id: string, sk: Uint8Array): boolean {
-	const nsec = nip19.nsecEncode(sk);
 	let cleared = false;
 	const moved = db.transaction(() => {
 		const existing = db.getKey(id);
-		if (existing && existing.nsec !== null && existing.nsec !== nsec) return false;
+		if (existing && existing.nsec !== null && !holdsSameKey(existing.nsec, sk)) return false;
 		cleared = existing?.nsec != null;
 		db.putKey({ id, nsec: null, in_store: 1 });
 		if (cleared) db.set(KEY_CHECKPOINT_PENDING, randomUUID());

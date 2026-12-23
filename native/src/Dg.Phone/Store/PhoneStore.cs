@@ -121,12 +121,12 @@ public static class PhoneStore
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(id);
-        var nsec = Nip19.EncodeNsec(secret);
+        var key = secret.ToArray();
         var cleared = false;
         var moved = db.Transaction(() =>
         {
             var existing = db.GetKey(id);
-            if (existing is { Nsec: { } held } && held != nsec)
+            if (existing is { Nsec: { } held } && !SameKey(held, key))
                 return false;
             cleared = existing?.Nsec is not null;
             db.PutKey(new KeyWrite(id, null, 1));
@@ -143,6 +143,18 @@ public static class PhoneStore
             catch (SqliteException) { }
         }
         return moved;
+    }
+
+    private static bool SameKey(string held, ReadOnlySpan<byte> secret)
+    {
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(Nip19.DecodeNsec(held.Trim()), secret);
+        }
+        catch (NostrCryptoException)
+        {
+            return false;
+        }
     }
 
     public static bool RetryPendingCheckpoint(PhoneDb db, bool wait = false)

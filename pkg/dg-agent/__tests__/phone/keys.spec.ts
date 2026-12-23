@@ -331,6 +331,13 @@ describe("ensureKey", () => {
 		expect(db.get("key_checkpoint_pending")).toBeUndefined();
 	});
 
+	it("clears a file key that is stored in upper case bech32", () => {
+		const sk = generateSecretKey();
+		db.putKey({ id: "default", nsec: nip19.nsecEncode(sk).toUpperCase(), in_store: 0 });
+		expect(markKeyInStore(db, "default", sk)).toBe(true);
+		expect(db.getKey("default")?.nsec).toBeNull();
+	});
+
 	it("only marks the row when the store already holds the same key", async () => {
 		const original = createFileKey(db, "default") as Uint8Array;
 		store.set(KEY_NAME, nip19.nsecEncode(original));
