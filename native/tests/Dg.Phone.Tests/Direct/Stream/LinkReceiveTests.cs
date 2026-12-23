@@ -138,7 +138,7 @@ public sealed class LinkReceiveTests : IDisposable
     }
 
     [Fact]
-    public async Task Link_OpenAndUsed_LeavesTheCertificateKeyInNoFileAndNoLog()
+    public async Task Link_OpenAndUsed_LeavesTheCertificateKeyInNoPhoneFileAndNoLog()
     {
         var (client, server) = await LinkRig.OpenAsync(_client, _server);
         await client.SendAsync(

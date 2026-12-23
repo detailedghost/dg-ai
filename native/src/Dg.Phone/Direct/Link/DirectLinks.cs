@@ -66,7 +66,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     /// <summary>Raised in order for live, reset and closed. A handler must not block.</summary>
     public event Action<LinkChange>? Changed;
 
-    /// <summary>Windows keeps relay delivery only until its certificate key store is decided.</summary>
+    /// <summary>Windows has no direct link for now and keeps relay delivery.</summary>
     public static bool IsSupported => !OperatingSystem.IsWindows();
 
     /// <summary>Reads the opt-in list and the admission epoch, then offers or closes to match.</summary>
