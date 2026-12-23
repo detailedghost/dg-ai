@@ -12,7 +12,7 @@ First match wins:
 4. `pw.mode` in `config.toml`: `ext`, `local` or `auto` (default).
 5. `auto`: ext when the extension is paired and connected and the call fits it, else local with no error.
 
-A call fits the extension when its verb has an ext verb, it has no options and no session, and the positional count matches. `type --submit` is the one option that fits. The pw name maps to the ext name: `goto` to `open`, `tab-list` to `tabs`, `tab-new` to `new`, `tab-close` to `close`.
+A call fits the extension when its verb has an ext verb, it has no options and no session, and the positional count matches. `type --submit` is the one option that fits. The pw name maps to the ext name: `goto` to `open`, `tab-list` to `tabs`, `tab-new` to `new`, `tab-close` to `close`. With `--ext` the list verb is `tabs`; `dg pw --ext tab-list` is an unknown verb.
 
 `pw select`, `close`, `tab-select`, `upload` and `tab-close <index>` stay local in auto mode: their pw meaning (option, browser session, tab index, local path) differs from the ext verb of the same name. Use the ext verb with `--ext`, for example `dg pw --ext select <tabId>`.
 

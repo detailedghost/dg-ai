@@ -71,7 +71,8 @@ Auto sends a call to the extension only when all of these hold:
   with no error.
 - The verb has an ext verb. The pw name maps to the ext name: `goto` to `open`,
   `tab-list` to `tabs`, `tab-new` to `new`, `tab-close` to `close`. Every other
-  ext verb keeps its name.
+  ext verb keeps its name. With `--ext` you type the ext name: `dg pw --ext tabs`,
+  never `tab-list`.
 - The call has no options and no session. `-s=<name>`, `--headless`,
   `--browser`, `--depth` and any other option keep the call local. The one
   option auto accepts is `type --submit`.
@@ -180,6 +181,7 @@ kept group:
 | `click`, `dblclick`, `hover <ref or selector>`, `mousewheel <dx> <dy> [--on <ref or selector>]`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session for real mouse input (click, dblclick, hover, wheel) and once for real keyboard input (type, press); Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
 | `click`, `dblclick`, `hover` with `--trusted --at <x>,<y>`; `mousewheel <dx> <dy> --trusted --at <x>,<y>` | write | Aims real input at a point instead of an element, in CSS pixels of the top viewport, for a control the page draws with no addressable element. `--at` needs `--trusted` and takes no ref or selector. The reply names what is at the point (tag, id, role and label only). A point outside the viewport, or over an iframe, frame, object or embed, is refused, and so is the untargeted wheel when its point is over one. The point is tested again before every command. `screenshot` prints the scale between its image pixels and these CSS pixels |
 | `trusted --off` | write | Ends the trusted-input approvals of the tab group |
+| `pick <ref or selector> <option text> [--trusted]` | write | Chooses an option of an ARIA combobox (types the text, opens the list, clicks the option; exact name first, then case-insensitive) or of a native `<select>` |
 | `unmask [--minutes N]` | write | Asks you for a time-boxed unmask of the selected tab's origin. `N` is 1 to 60, default 15. `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input. On a drop zone or a text field it drops or pastes the file instead |
 | `call <tool> <json-args>` | write | Web MCP bridge: runs one WebMCP tool of the page under Web MCP approvals |
