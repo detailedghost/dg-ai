@@ -82,8 +82,8 @@ export function isKeyInStore(db: PhoneDb, id: string): boolean {
 }
 
 /** Makes the file-mode key once, unless the key already lives in the store; a racing writer gets the first key. */
-export function createFileKey(db: PhoneDb, id: string): Uint8Array | undefined {
-	const row = db.ensureKeyRow(id, () => ({ nsec: nip19.nsecEncode(generateSecretKey()), in_store: 0 }));
+export function createFileKey(db: PhoneDb, id: string, sk = generateSecretKey()): Uint8Array | undefined {
+	const row = db.ensureKeyRow(id, () => ({ nsec: nip19.nsecEncode(sk), in_store: 0 }));
 	if (row.in_store) return undefined;
 	return row.nsec === null ? undefined : decodeFileKey(id, row.nsec);
 }
@@ -170,11 +170,9 @@ async function makeOrMoveKey(deps: KeyDeps, id: string, client: KeyClient | unde
 		if (client && (await putInStore(deps, id, client, existing.sk, false))) return { sk: existing.sk, mode: "store" };
 		return existing;
 	}
-	if (client) {
-		const sk = generateSecretKey();
-		if (await putInStore(deps, id, client, sk, true)) return { sk, mode: "store" };
-	}
-	const created = createFileKey(deps.db, id);
+	const sk = generateSecretKey();
+	if (client && (await putInStore(deps, id, client, sk, true))) return { sk, mode: "store" };
+	const created = createFileKey(deps.db, id, sk);
 	if (created) return { sk: created, mode: "file" };
 	return { sk: await readStore(deps, id), mode: "store" };
 }

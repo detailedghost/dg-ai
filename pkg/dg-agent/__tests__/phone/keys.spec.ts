@@ -383,6 +383,34 @@ describe("ensureKey", () => {
 		}
 	});
 
+	it("keeps the same new key when the store write lost its reply and cleanup fails, so a later run can move it", async () => {
+		const errors = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const first = await ensureKey(
+				deps({
+					session: true,
+					client: {
+						async set(name, value) {
+							store.set(name, value);
+							daemonUp = false;
+							throw new Error("connection lost");
+						},
+					},
+				}),
+				"default",
+			);
+			daemonUp = true;
+			const second = await ensureKey(deps({ session: true }), "default");
+
+			expect(first.mode).toBe("file");
+			expect(store.get(KEY_NAME)).toBe(nip19.nsecEncode(first.sk));
+			expect(second.mode).toBe("store");
+			expect(Buffer.from(second.sk).equals(Buffer.from(first.sk))).toBe(true);
+		} finally {
+			errors.mockRestore();
+		}
+	});
+
 	it("fails in store mode with the daemon down, and makes no new key", async () => {
 		await ensureKey(deps({ session: true }), "default");
 		daemonUp = false;
