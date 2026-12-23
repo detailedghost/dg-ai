@@ -2,6 +2,7 @@ import { CHAT_MAX_PAYLOAD_BYTES } from "../pkg/common/src/chat-format";
 import { DG_CHROME_EXTENSION_ORIGIN } from "../pkg/common/src/extension-id";
 import { WS_PAYLOAD_HEADROOM_BYTES } from "../pkg/dg-daemon/src/server/http";
 import { type CliOpen, recordLive, RELAY_FILES, type Scenario, type Step } from "../pkg/dg-daemon/__tests__/native/ws-transcript";
+import { runPool } from "./record-pool";
 import type { FixtureArea } from "./daemon-fixtures";
 
 type RelayFile = (typeof RELAY_FILES)[number];
@@ -468,21 +469,15 @@ function abbreviate(value: unknown): unknown {
 }
 
 async function recordAll(): Promise<Map<string, Scenario>> {
-	const queue = Object.values(DEFS).flat();
 	const done = new Map<string, Scenario>();
-	let next = 0;
-	const worker = async (): Promise<void> => {
-		while (next < queue.length) {
-			const def = queue[next++] as Scenario;
-			try {
-				const recorded = await recordLive(def);
-				done.set(def.name, abbreviate(recorded) as Scenario);
-			} catch (error) {
-				throw new Error(`recording ${def.name} failed: ${error instanceof Error ? error.message : String(error)}`);
-			}
+	await runPool(Object.values(DEFS).flat() as Scenario[], RECORD_CONCURRENCY, async (def) => {
+		try {
+			const recorded = await recordLive(def);
+			done.set(def.name, abbreviate(recorded) as Scenario);
+		} catch (error) {
+			throw new Error(`recording ${def.name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
-	};
-	await Promise.all(Array.from({ length: RECORD_CONCURRENCY }, worker));
+	});
 	return done;
 }
 
