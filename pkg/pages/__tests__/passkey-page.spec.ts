@@ -280,6 +280,16 @@ describe("passkey errors", () => {
 		expect(mock.gets).toHaveLength(0);
 	});
 
+	test("a browser that cannot read the public key creates no passkey", async () => {
+		const mock = await createMock();
+		mock.publicKey = "unsupported";
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		expect(mock.creates).toHaveLength(0);
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.noPublicKey);
+	});
+
 	test("an algorithm other than -7 shows its text and no token", async () => {
 		const mock = await createMock();
 		mock.algorithm = -257;

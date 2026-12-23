@@ -71,7 +71,7 @@ export type Mock = {
 	failCreate?: unknown;
 	holdGet?: Promise<void>;
 	afterGet?: () => void;
-	publicKey: "spki" | "null";
+	publicKey: "spki" | "null" | "unsupported";
 	algorithm: number;
 };
 
@@ -120,6 +120,15 @@ export async function openPage(
 	const { mock } = options;
 	if (options.webauthn !== false && mock) {
 		Object.defineProperty(win, "PublicKeyCredential", { value: class {} });
+		if (mock.publicKey !== "unsupported") {
+			Object.defineProperty(win, "AuthenticatorAttestationResponse", {
+				value: class {
+					getPublicKey() {
+						return null;
+					}
+				},
+			});
+		}
 		Object.defineProperty(win.navigator, "credentials", {
 			configurable: true,
 			value: credentialsFor(mock),

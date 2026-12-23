@@ -12,6 +12,19 @@ export const REMOTE_AGENT_MAX_CHARS = 64;
 export const REMOTE_TOKEN_MAX_CHARS = 2048;
 export const REMOTE_LINK_MAX_CHARS = 4096;
 
+export const REMOTE_READ_VERBS = [
+	"open",
+	"new",
+	"current",
+	"snapshot",
+	"screenshot",
+	"selection",
+	"console",
+	"count",
+	"network",
+	"storage",
+] as const;
+
 export type RemoteRequest = {
 	rid: string;
 	site: string;
@@ -64,8 +77,9 @@ const BASE32_PATTERN = /^[A-Za-z2-7]*$/;
 const SITE_PATTERN = /^https?:\/\/[a-z0-9.[\]:-]+$/;
 const ASCII_PATTERN = /^[\x20-\x7e]*$/;
 const SESSION_PATTERN = /^[\x20-\x7e]{8}$/;
-const VERB_PATTERN = /^[a-z-]{1,24}$/;
 const LINK_PATTERN = /^#?([ve])1\.(.+)$/i;
+
+const READ_VERBS: ReadonlySet<unknown> = new Set(REMOTE_READ_VERBS);
 
 const encoder = new TextEncoder();
 const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -205,7 +219,8 @@ function parseRequestItems(items: unknown): RemoteRequest | undefined {
 		access !== "read" ||
 		!Array.isArray(verbs) ||
 		verbs.length > MAX_VERBS ||
-		!verbs.every((verb) => typeof verb === "string" && VERB_PATTERN.test(verb)) ||
+		!verbs.every((verb) => READ_VERBS.has(verb)) ||
+		new Set(verbs).size !== verbs.length ||
 		grantSeconds !== REMOTE_GRANT_SECONDS ||
 		typeof session !== "string" ||
 		!SESSION_PATTERN.test(session) ||
@@ -307,6 +322,8 @@ function parseEnrollItems(items: unknown): RemoteEnroll | undefined {
 	if (!validRid(rid) || !validSafeInteger(issuedAt) || !validSafeInteger(expiresAt)) {
 		return undefined;
 	}
+	const window = expiresAt - issuedAt;
+	if (window <= 0 || window > REMOTE_REQUEST_TTL_MS) return undefined;
 	return { rid, issuedAt, expiresAt };
 }
 

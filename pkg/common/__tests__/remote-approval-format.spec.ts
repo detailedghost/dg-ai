@@ -10,6 +10,7 @@ import {
 	REMOTE_ENROLL_PREFIX,
 	REMOTE_GRANT_SECONDS,
 	REMOTE_LINK_MAX_CHARS,
+	REMOTE_READ_VERBS,
 	REMOTE_REASON_MAX_CHARS,
 	REMOTE_REQUEST_PREFIX,
 	REMOTE_REQUEST_TTL_MS,
@@ -188,6 +189,20 @@ describe("remote approval round trips", () => {
 		const link = decodeLink(fragment);
 		expect(link?.kind).toBe("request");
 		expect(decodeRequest(link?.bytes as Uint8Array)).toEqual(request());
+	});
+
+	test("an enroll window must be positive and at most the request lifetime", () => {
+		const make = (issuedAt: number, expiresAt: number) =>
+			encodeEnroll({ rid: RID, issuedAt, expiresAt });
+		expect(make(100, 100)).toBeUndefined();
+		expect(make(200, 100)).toBeUndefined();
+		expect(make(0, REMOTE_REQUEST_TTL_MS + 1)).toBeUndefined();
+		expect(make(0, REMOTE_REQUEST_TTL_MS)).toBeDefined();
+		const raw = (a: number, b: number) =>
+			utf8(REMOTE_ENROLL_PREFIX + JSON.stringify([RID, a, b]));
+		expect(decodeEnroll(raw(200, 100))).toBeUndefined();
+		expect(decodeEnroll(raw(0, REMOTE_REQUEST_TTL_MS + 1))).toBeUndefined();
+		expect(decodeEnroll(raw(1, 2))).toEqual({ rid: RID, issuedAt: 1, expiresAt: 2 });
 	});
 
 	test("an enroll record round trips through bytes and link", () => {
@@ -375,6 +390,30 @@ describe("remote approval field limits", () => {
 		refusedBoth({ issuedAt: 1.5, expiresAt: 600001.5 });
 	});
 
+	test("the read verbs are the ten names of the read grant, in order", () => {
+		expect([...REMOTE_READ_VERBS]).toEqual([
+			"open",
+			"new",
+			"current",
+			"snapshot",
+			"screenshot",
+			"selection",
+			"console",
+			"count",
+			"network",
+			"storage",
+		]);
+	});
+
+	test("every read verb is accepted and each other verb is refused", () => {
+		const ok = request({ verbs: [...REMOTE_READ_VERBS] });
+		expect(decodeRequest(encodeRequest(ok) as Uint8Array)).toEqual(ok);
+		for (const verb of ["click", "fill", "upload", "reload", "go-back", "go-forward", "values", "eval"]) {
+			refusedBoth({ verbs: ["open", verb] });
+		}
+		refusedBoth({ verbs: ["open", "open"] });
+	});
+
 	test("an agent above 64 characters is refused", () => {
 		refusedBoth({ agent: "a".repeat(65) });
 	});
@@ -419,7 +458,7 @@ describe("remote approval field limits", () => {
 		const worst = request({
 			site: "https://" + "a".repeat(262),
 			named: '"'.repeat(300),
-			verbs: Array.from({ length: 32 }, () => "a".repeat(24)),
+			verbs: [...REMOTE_READ_VERBS],
 			session: '""""""""',
 			agent: "\u0001".repeat(64),
 			reason: "",
@@ -448,7 +487,7 @@ describe("remote approval field limits", () => {
 	test("a reason cut by the encoder never splits a surrogate pair", () => {
 		const worst = request({
 			named: '"'.repeat(300),
-			verbs: Array.from({ length: 32 }, () => "a".repeat(24)),
+			verbs: [...REMOTE_READ_VERBS],
 			agent: "\u0001".repeat(64),
 			reason: "😀".repeat(100),
 		});

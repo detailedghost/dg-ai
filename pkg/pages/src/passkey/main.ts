@@ -83,6 +83,12 @@ function hasWebAuthn(win: Window): boolean {
 	return "PublicKeyCredential" in win;
 }
 
+function canReadPublicKey(win: Window): boolean {
+	const response: unknown = Reflect.get(win, "AuthenticatorAttestationResponse");
+	const prototype = (response as { prototype?: object } | undefined)?.prototype;
+	return typeof (prototype as { getPublicKey?: unknown } | undefined)?.getPublicKey === "function";
+}
+
 function credentialsOf(win: Window): CredentialsContainer {
 	const credentials = hasWebAuthn(win) ? win.navigator.credentials : undefined;
 	if (!credentials) throw new Notice(TEXT.noWebAuthn);
@@ -254,6 +260,7 @@ async function showPinResult(ui: Ui, pin: string, spki: Uint8Array): Promise<voi
 async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
 	const credentials = credentialsOf(ui.win);
+	if (!canReadPublicKey(ui.win)) throw new Notice(TEXT.noPublicKey);
 	const created = await credentials.create({
 		publicKey: {
 			rp: { id: REMOTE_APPROVAL_HOST, name: TEXT.relyingPartyName },
