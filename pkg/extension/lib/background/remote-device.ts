@@ -237,7 +237,7 @@ export function createRemoteDevice({
 	async function remove(shown: unknown): Promise<Reply<unknown>> {
 		const current = await pinnedDevice(factory);
 		const spki = current ? base64urlDecode(current.spki) : undefined;
-		if (spki && (await fingerprintOf(spki)) !== shown) return fail(STALE_DEVICE);
+		if (spki ? (await fingerprintOf(spki)) !== shown : shown !== undefined) return fail(STALE_DEVICE);
 		await withSettings(factory, "readwrite", (store) => settled(store.delete(DEVICE_KEY)));
 		await session.remove(ENROLL_KEY);
 		return { ok: true };

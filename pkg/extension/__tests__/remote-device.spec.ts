@@ -337,6 +337,21 @@ describe("remote device confirmation", () => {
 		expect(await pinnedDevice(rig.factory)).toBeDefined();
 	});
 
+	it("keeps a new enrollment when a stale tab removes a device that is gone", async () => {
+		const rig = await createRig();
+		const { link } = await started(rig);
+		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
+		await rig.device.remove(await fingerprintOf(rig.auth.spki));
+		const next = await started(rig);
+		expect(await rig.device.remove(await fingerprintOf(rig.auth.spki))).toEqual({
+			ok: false,
+			error: STALE_DEVICE,
+		});
+		const state = await rig.device.state();
+		expect(state.ok && state.enroll?.link).toBe(next.link);
+	});
+
 	it.each([[undefined], [42], [""]])("refuses a pin with the fingerprint %p", async (shown) => {
 		const rig = await createRig();
 		const { link } = await started(rig);

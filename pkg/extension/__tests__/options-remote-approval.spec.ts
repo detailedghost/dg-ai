@@ -321,6 +321,19 @@ describe("options remote approval section", () => {
 		expect(status(container)).toBe(PIN_FIRST);
 	});
 
+	it("shows the unanswered text when the background cannot be reached", async () => {
+		const window = new Window();
+		windows.add(window);
+		const host = window.document.createElement("div") as unknown as HTMLElement;
+		const { ready } = mountRemoteApprovalSection(host, {
+			request: async () => {
+				throw new Error("Extension context invalidated.");
+			},
+		});
+		await ready;
+		expect(status(host)).toBe(REMOTE_APPROVAL_TEXT.unanswered);
+	});
+
 	it("shows a failed request as text and never as markup", async () => {
 		const rig = await createRig();
 		const window = new Window();

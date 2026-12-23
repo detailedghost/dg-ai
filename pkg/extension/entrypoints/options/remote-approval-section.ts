@@ -49,7 +49,7 @@ export function mountRemoteApprovalSection(
 	let checked: { fingerprint: string; link: string } | undefined;
 
 	async function call<T extends { ok: boolean }>(message: Message): Promise<Exclude<T, Failed> | Failed> {
-		const reply = (await request(message)) as T | Failed | undefined;
+		const reply = (await request(message).catch(() => undefined)) as T | Failed | undefined;
 		if (!reply) return { ok: false, error: REMOTE_APPROVAL_TEXT.unanswered };
 		return reply as Exclude<T, Failed> | Failed;
 	}
