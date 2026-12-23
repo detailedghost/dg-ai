@@ -227,7 +227,7 @@ and the runbooks [Snipe](runbooks/snipe.md) and [Snipe final check](runbooks/sni
 
 | Verb | What it does |
 | --- | --- |
-| `recipe save <file>` | Checks a recipe file and stores it for its shop. Prints `shop`, `hash`, `pages`, `steps`, `proven` and `proof`. |
+| `recipe save <file>` | Checks a recipe file and stores it for its shop. Prints `shop`, `hash`, `pages`, `steps`, `proven`, `proof` and `checkout`. |
 | `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof. |
 | `run <shop> --item <url> --ext` | Runs a recipe. `--ext` is required. |
 
@@ -244,13 +244,13 @@ A recipe is one JSON file for each shop, in `<data>/snipe/recipes/<shop>.json`. 
 or `stopped`, and the exit code is 0, 3, 0, 0, 4 and 3. The reasons are in `plugins/dg/skills/snipe/references/run.md`.
 A refusal before any request exits 1, and a held run lock exits 2.
 
-The state file `<state>/snipe/state.json` holds `proofs`, one for each shop with the recipe hash, `shopPayProofs`, one for each Shop Pay review hash and valid for 24 hours, and `orders`, the last
+The state file `<state>/snipe/state.json` holds `proofs`, one for each shop with the recipe hash and valid for 7 days, `shopPayProofs`, one for each Shop Pay review hash and valid for 24 hours, `checkouts`, what a test drive saw at the checkout of each shop, and `orders`, the last
 200 order records. An order record has the state `buy-sent`, `bought`, `unknown` or `not-sent`. It is written before the
 buy click. Only a `--stop-at-review` run, or a run with no `--max-total`, that reached the review page proves a recipe.
 
 `bun scripts/snipe-fake-shop.ts` serves the fake shop on `127.0.0.1:4173`. It takes `--port`, `--release-in`, `--list`,
 `--no-payment`, `--qty`, `--no-confirmation` and `--recipe`, and `GET /__state` prints its counts. The specs call the same
-`shopFetch` in process. `--pay <mode>` adds a payment page on the next port. `bun scripts/snipe-fake-run.ts` runs the recipe with
+`shopFetch` in process. `--pay <mode>` adds a payment page on the next port, and `--own-checkout` keeps the checkout on the shop. `bun scripts/snipe-fake-run.ts` runs the recipe with
 that page in the place of Shop Pay; the shipped program has no switch for it.
 
 `sendDesktopNotice` in `pkg/common/src/node/notice.ts` shows a desktop notice with the tool of the platform and never

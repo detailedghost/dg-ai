@@ -18,7 +18,7 @@ const TEN_MINUTES = 600_000;
 const KEY = orderKey("fake-shop", new URL(ITEM));
 const BOUGHT_TEXT = "snipe fake-shop: bought, total 123.45";
 const UNKNOWN_TEXT = "snipe fake-shop: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.";
-const NOT_PROVEN = "The fake-shop recipe is not proven. Run dg snipe run fake-shop --item <url> --ext --stop-at-review on a normal item first.";
+const NOT_PROVEN = "The fake-shop recipe is not proven for this time. Run dg snipe run fake-shop --item <url> --ext --stop-at-review on an item in stock at this shop first. A test drive counts for 7 days.";
 const ORDER_RECORD = (state: string) =>
 	`An order record exists for this item (${state}, 2027-01-15). Check your orders in the shop. Pass --allow-repeat only when you want one more.`;
 
@@ -69,9 +69,9 @@ function setAlertTo(value: string): void {
 	writeFileSync(home.paths.configTomlPath, `[plugins.snipe.settings]\nalert_to = "${value}"\n`);
 }
 
-async function prove(recipe: Recipe = validRecipe()): Promise<void> {
+async function prove(recipe: Recipe = validRecipe(), provenAt = "2027-01-14T12:00:00.000Z"): Promise<void> {
 	await updateState(home.paths, (state) => {
-		state.proofs[recipe.shop] = { hash: recipeHash(recipe), provenAt: "2027-01-14T12:00:00.000Z", run: "earlier-run" };
+		state.proofs[recipe.shop] = { hash: recipeHash(recipe), provenAt, run: "earlier-run" };
 	});
 }
 
@@ -235,11 +235,44 @@ describe("a buy run under the limit", () => {
 });
 
 describe("refusals before any request", () => {
+	test("--find with a product address needs an item target", async () => {
+		await prove();
+		const message = await refused(() => runSnipe("run", ["fake-shop"], flags({ item: `${FAKE_ORIGIN}/products/item-a`, find: "Item A" }), deps()));
+		expect(message).toContain("needs review.item");
+		const named = { ...validRecipe(), review: { ...validRecipe().review, item: { target: ".line" } } };
+		saveRecipe(home.paths, named);
+		await prove(named);
+		expect(await refused(() => runSnipe("run", ["fake-shop"], flags({ item: `${FAKE_ORIGIN}/products/item-a`, find: ".." }), deps()))).toContain("a name with letters or digits");
+		expect(fake.requests()).toEqual([]);
+	});
+
 	test("a recipe with no proof exits 1 with the not proven message and zero requests", async () => {
 		const message = await refused(() => runSnipe("run", ["fake-shop"], flags(), deps()));
 
 		expect(message).toBe(NOT_PROVEN);
 		expect(fake.requests()).toHaveLength(0);
+	});
+
+	test.each<[string, string | undefined, Record<string, unknown>]>([
+		["is 7 days old", "2027-01-08T12:00:00Z", {}],
+		["is 7 days old at the start time", "2027-01-08T14:00:00Z", { at: "2027-01-15T14:00:00Z" }],
+		["is from the future", "2027-01-15T12:30:00Z", {}],
+		["has no date", undefined, {}],
+		["has a bad date", "no date", {}],
+	])("a click recipe is refused when its proof %s", async (_, provenAt, extra) => {
+		await prove(validRecipe(), "2027-01-15T11:00:00Z");
+		await updateState(home.paths, (state) => {
+			(state.proofs["fake-shop"] as { provenAt: string | undefined }).provenAt = provenAt;
+		});
+		expect(await refused(() => runSnipe("run", ["fake-shop"], flags(extra), deps()))).toBe(NOT_PROVEN);
+		expect(fake.requests()).toHaveLength(0);
+		await runSnipe("recipe-show", ["fake-shop"], {}, deps());
+		if (!extra.at) expect(JSON.parse(out.at(-1) as string)).toMatchObject({ recipe: { shop: "fake-shop" }, proven: false, proof: null });
+	});
+
+	test("a click recipe buys with a proof that is almost 7 days old", async () => {
+		await prove(validRecipe(), "2027-01-08T12:01:00Z");
+		expect((await run()).result.status).toBe("bought");
 	});
 
 	test("a recipe that changed after its proof exits 1 with the not proven message", async () => {

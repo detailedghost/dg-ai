@@ -12,13 +12,14 @@
 | human limit | `--max-total <amount>`, only from the human |
 | test drive | `--dry-run` or `--stop-at-review`, not both |
 | list page | `--item <list-url> --find <name>` |
+| known product address | `--item <product-url> --find <name>`: the run watches that page and uses the name only to check the order |
 | one more order | `--allow-repeat`, only when the human asked |
 
-A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe (for Shop Pay, also through an equal review proven on another shop within 24 hours), a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`, or a desktop notice that works.
+A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe (a test drive on this shop in the 7 days before the start; for Shop Pay, another shop can prove the review), a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`, or a desktop notice that works. `checkout.md` has the alert texts.
 
 ## Result
 
-Keys: `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`, `total`, `maxTotal`, `at`, `startsIn`, `leadOk`, `startedAt`, `firedAt`, `endedAt`, `alert`, `notice`. A key with no value is `null`.
+Keys: `checkout`, `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`, `total`, `maxTotal`, `at`, `startsIn`, `leadOk`, `startedAt`, `firedAt`, `endedAt`, `alert`, `notice`. A key with no value is `null`.
 
 | Status | Reasons | Exit |
 |---|---|---|
@@ -27,7 +28,7 @@ Keys: `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`
 | `at-review` | `stop-at-review`, `no-max-total`, `over-max-total`, `total-unreadable`, `total-changed`, `page-changed`, `checkout-not-ready`, `quantity-not-one`, `item-not-confirmed`, `payment-page` | 0 |
 | `bought` | none | 0 |
 | `unknown` | `buy-reply-lost`, `no-confirmation`, `challenge-after-buy` | 4 |
-| `stopped` | `challenge`, `blocked`, `off-site`, `origin-changed`, `stuck`, `buy-target`, `page-changed`, `not-released`, `sign-in-needed`, `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`, `already-ordered`, `buy-not-ready`, `alert-failed`, `state-error`, `unmask-not-ended` | 3 |
+| `stopped` | `cart-not-empty`, `cart-not-known`, `no-tab`, `challenge`, `blocked`, `off-site`, `origin-changed`, `stuck`, `buy-target`, `page-changed`, `not-released`, `sign-in-needed`, `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`, `already-ordered`, `buy-not-ready`, `alert-failed`, `state-error`, `unmask-not-ended` | 3 |
 
 A refusal before any request prints one error line and exits 1. A held run lock exits 2.
 
@@ -47,20 +48,13 @@ A refusal before any request prints one error line and exits 1. A held run lock 
 - `buy-not-ready`: the buy control was not ready. No click happened. The order record is `not-sent`.
 - `alert-failed`, `state-error`, `unmask-not-ended`: dg could not alert, write its state or end a grant.
 - `checkout-not-ready`, `quantity-not-one`: a `review.ready` target or the quantity target is missing. `step` names it. The step `sign-in or code` is a password or code field on Shop Pay: only the human answers it.
+- `cart-not-empty`: the cart held an item before the run. dg never empties it. The human does, then start a new run.
+- `cart-not-known`: a buy run could not read the cart. The human checks it.
+- `no-tab`: the agent tab went away after the start time. Before that time the run opens its own tab again.
 - `item-not-confirmed`: the order does not show exactly one line with the `--find` text and each word of `review.item`. No click happened. The human checks the page and decides.
 - `over-max-total`, `total-unreadable`, `no-max-total`, `stop-at-review`: stopped on the review page by design.
-- `payment-page`: the checkout is open on Shop Pay, PayPal or, with the plain checkout link, on the shop. dg did not pay there. Tell the human to check the item, the quantity and the total, and to pay by hand. Start no new run.
+- `payment-page`: the checkout is open on Shop Pay, PayPal or, with the plain checkout link, on the shop. dg did not pay there. `checkout.md` explains the key `checkout`. Tell the human to check the item, the quantity and the total, and to pay by hand. Start no new run.
 - `buy-reply-lost`, `no-confirmation`, `challenge-after-buy`: the buy click was sent. Tell the human to check the orders in the shop.
-
-## Alerts
-
-One alert goes on two channels at once: a phone text to `plugins.snipe.settings.alert_to`, and a desktop notice with the title `dg snipe`. The result key `alert` is the phone result and `notice` is the desktop result. Each is `sent`, `failed` or `off`. With `alert_to` set, only the phone result can stop a timed run, before the wait. With no `alert_to`, the desktop result does. A dry run sends no alert.
-
-- Armed: `snipe <shop>: armed for <time>`
-- Bought: `snipe <shop>: bought, total <total>`
-- Unknown: `snipe <shop>: the buy click was sent and no confirmation was seen. Check your orders in the shop. Do not run again before you check.`
-- Payment page: `snipe <shop>: at-review (payment-page) The checkout is open in your browser. Check the item, the quantity and the total, then pay by hand. Do not run again.`
-- Other: `snipe <shop>: <status> (<reason>)`, then the total, then `Check: <step>.` for `checkout-not-ready`, `quantity-not-one` and `item-not-confirmed`.
 
 ## Browser questions
 

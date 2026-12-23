@@ -59,7 +59,7 @@ A recipe holds no password, no card and no code. The human saves the name, the s
 ### Record
 
 1. Run `/dg:snipe record <shop>`. The human does each action in the page. The agent reads the page and writes the draft.
-2. Run `dg snipe recipe save <file>`. It prints `shop`, `hash`, `pages`, `steps`, `proven` and `proof`.
+2. Run `dg snipe recipe save <file>`. It prints `shop`, `hash`, `pages`, `steps`, `proven`, `proof` and `checkout`.
 
 ### Test drive
 
@@ -94,7 +94,9 @@ A refusal prints one error line and exits 1. The run sent no request. A held run
 | `--max-total needs a plain amount such as 250 or 249.99.` | Give digits and an optional decimal part. |
 | `--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.` | Shorten or simplify the name. |
 | `plugins.snipe.settings.alert_to must be a phone target such as +<handle>.` | Fix the value. |
-| `The <shop> recipe is not proven. Run dg snipe run <shop> --item <url> --ext --stop-at-review on a normal item first.` | Test drive the saved recipe. A change to the recipe needs a new test drive. A recipe that pays on Shop Pay can also use the proof of another shop: `direct` and `review` must be equal, except `review.item.words`, and the proof must be less than 24 hours old at the start time. |
+| `The <shop> recipe is not proven for this time. Run dg snipe run <shop> --item <url> --ext --stop-at-review on an item in stock at this shop first. A test drive counts for 7 days.` | Test drive the saved recipe. A change to the recipe needs a new test drive. So does a proof that is 7 days old at the start time or has no date. A recipe that pays on Shop Pay can also use the proof of another shop: `direct` and `review` must be equal, except `review.item.words`, and the proof must be less than 24 hours old at the start time. |
+| `The checkout of <origin> is not proven for this time. Run dg snipe run <shop> --item <url> --ext --stop-at-review first, on an item in stock at this shop. A test drive counts for 7 days.` | Do a `--stop-at-review` run on this shop with an item in stock, less than 7 days before the start time. A proof from another shop does not show which checkout page this shop has. |
+| `The last test drive on <origin> ended on the checkout page of the shop, and dg does not pay there. Run dg snipe run <shop> --item <url> --ext without --max-total and pay by hand.` | A click recipe reached the own checkout page of the shop. Start the run with no `--max-total`; it stops there and you pay. After a repair of the recipe, a new `--stop-at-review` run that ends as `stop-at-review` allows a buy again. |
 | `An order record exists for this item (<state>, <date>). Check your orders in the shop. Pass --allow-repeat only when you want one more.` | Check the orders in the shop first. |
 | `<origin> is in pw.phi_sites. dg snipe does not run on a PHI site.` | None. Use another shop. |
 | `Another dg snipe run is active.` | Wait for the other run, or find the process. |
@@ -227,13 +229,25 @@ The total is above `--max-total`. The agent never raises the limit. The human de
 
 The test drive reached the review page. The recipe is proven for its current hash.
 
+### `cart-not-empty`
+
+The cart held an item before the run, and the checkout link adds one more. Empty the cart by hand and start again.
+
+### `cart-not-known`
+
+A buy run could not read `/cart.js` of the shop, or the values question had no Allow. Check the cart by hand and allow the values question.
+
+### `no-tab`
+
+The agent tab was closed after the start time. The run does not start again by itself, because that could buy twice. Look at the browser first.
+
 ### `item-not-confirmed`
 
 The order must show exactly one line, and its name must contain the `--find` text and each word of `review.item`. It did not, so no click happened. Another product of the same name family, or an old cart item, gives this. Check the page. Pay by hand if the order is right.
 
 ### `payment-page`
 
-The checkout is open on `https://shop.app`, on `https://www.paypal.com` or, with the plain checkout link, on the shop. This is a good end with exit 0, also with `--max-total`. With `https://shop.app` in `origins` and `"direct": "shopify-cart-link"`, dg reads the order on Shop Pay and can pay there under `--max-total`; this end then means that the total did not show. dg accepted no total there, saved no order record and did not prove the recipe. Check the item, the quantity and the total, then pay by hand. Do not run again, because the item can be in the cart.
+The checkout is open on `https://shop.app`, on `https://www.paypal.com` or, with the plain checkout link, on the shop. This is a good end with exit 0, also with `--max-total`. With `https://shop.app` in `origins` and `"direct": "shopify-cart-link"`, dg reads the order on Shop Pay and can pay there under `--max-total`; this end then means that the total did not show, or that the shop kept its own checkout page. The result key `checkout` tells which. dg accepted no total there, saved no order record and did not prove the recipe. Check the item, the quantity and the total, then pay by hand. Do not run again, because the item can be in the cart.
 
 ### `missing-target`
 

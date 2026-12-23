@@ -214,7 +214,7 @@ describe("dg snipe run --stop-at-review", () => {
 	test("a run with --max-total and no test flag and no proof is refused with no request", async () => {
 		const message = await refused(() => runSnipe("run", ["fake-shop"], flags({ stopAtReview: undefined, maxTotal: "500" }), deps()));
 
-		expect(message).toBe("The fake-shop recipe is not proven. Run dg snipe run fake-shop --item <url> --ext --stop-at-review on a normal item first.");
+		expect(message).toBe("The fake-shop recipe is not proven for this time. Run dg snipe run fake-shop --item <url> --ext --stop-at-review on an item in stock at this shop first. A test drive counts for 7 days.");
 		expect(fake.requests()).toHaveLength(0);
 	});
 

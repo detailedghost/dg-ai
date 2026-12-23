@@ -8,7 +8,7 @@ import type { ExtClient, ExtDeps } from "../src/pw/ext";
 import { DRIVER_VERBS } from "../src/snipe/driver";
 import type { Recipe } from "../src/snipe/recipe";
 import { fenceEnv } from "./fence-env";
-import { SHOP_ORIGIN, type ShopState, payFetch, shopFetch } from "./snipe-shop";
+import { OTHER_ORIGIN, SHOP_ORIGIN, type ShopState, payFetch, shopFetch } from "./snipe-shop";
 
 export const FAKE_ORIGIN = "http://127.0.0.1:4173";
 export const PAY_ORIGIN = "https://shop.app";
@@ -19,9 +19,15 @@ export const PAY_REVIEW: Recipe["review"] = {
 		{ name: "address", target: "#pay-address" },
 	],
 	quantity: '.pay-qty[data-count="1"]',
-	item: { target: ".pay-line", words: ["full tang"] },
+	item: { target: ".pay-line", words: ["extra large"] },
 	buy: "#pay-now",
 	confirmation: "#confirmation",
+};
+export const OWN_CHECKOUT: NonNullable<Recipe["checkout"]> = {
+	total: { target: "#own-total", currency: "$", decimal: "." },
+	item: { target: ".own-line", words: ["extra large"] },
+	quantity: ".own-qty",
+	pending: [".own-pending"],
 };
 export const FAKE_PASSWORD = "not-a-real-password";
 export const FAKE_PROFILE_VALUE = "Example Profile Text";
@@ -130,6 +136,8 @@ export function fakeClock(start = "2027-01-15T12:00:00Z"): FakeClock {
 export const REQUEST_MS = 50;
 export const STOPPED_TEXT =
 	"The person clicked Stop in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.";
+export const NO_TAB_TEXT = "This agent has no tab yet. Run pw --ext new <url> first.";
+export const TAB_GONE_TEXT = "This agent's selected tab was closed or moved out of its group. Run pw --ext tabs, then pw --ext select <id>.";
 export const DENIED_TEXT = `The user clicked Deny in the browser; the agent may not use 127.0.0.1:4173. Nothing ran.`;
 export const PHI_TEXT =
 	"127.0.0.1:4173 is flagged as PHI for this session; page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, tools, eval) are refused there.";
@@ -156,6 +164,7 @@ export type FakeExt = {
 	slowLoads(ms: number): void;
 	oldPageClicks(): string[];
 	redraw(): void;
+	loseTab(how: "group" | "selected"): void;
 	stop(): void;
 	denySite(): void;
 	phi(): void;
@@ -247,6 +256,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let doc: Document = new window.DOMParser().parseFromString("<!doctype html><title></title>", "text/html") as unknown as Document;
 	let buys = 0;
 	let stopped = false;
+	let lost: "group" | "selected" | undefined;
 	let denied = false;
 	let phiFlagged = false;
 	let lagReplies = 0;
@@ -280,7 +290,11 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		for (let hops = 0; hops < 10; hops++) {
 			const next = new URL(location);
 			const paying = next.origin === PAY_ORIGIN && state.pay !== undefined;
-			if (next.origin !== SHOP_ORIGIN && !paying) {
+			if (state.movedToOther && next.origin === SHOP_ORIGIN && next.pathname.startsWith("/products/")) {
+				location = `${OTHER_ORIGIN}${next.pathname}`;
+				continue;
+			}
+			if (next.origin !== SHOP_ORIGIN && !paying && !(state.movedToOther && next.origin === OTHER_ORIGIN)) {
 				url = location;
 				doc = parse('<!doctype html><title>Elsewhere</title><input id="other-field" type="text">');
 				return;
@@ -421,9 +435,15 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			later = undefined;
 			navigate(target);
 		}
-		if (request.verb !== "tabs" && request.verb !== "open" && url.startsWith("http") && new URL(url).origin !== SHOP_ORIGIN) asked.push(new URL(url).origin);
+		if (!["tabs", "open", "new"].includes(request.verb) && url.startsWith("http") && new URL(url).origin !== SHOP_ORIGIN) asked.push(new URL(url).origin);
+		if (lost && (request.verb === "new" || (request.verb === "open" && lost === "group"))) lost = undefined;
+		if (lost && !(request.verb === "tabs" && lost === "selected")) return bad(lost === "group" ? NO_TAB_TEXT : TAB_GONE_TEXT);
 		switch (request.verb) {
+			case "new":
+				navigate(request.url as string);
+				return good(`### Result\nOpened ${request.url} in tab 2`);
 			case "tabs": {
+				if (lost) return good("### Tabs\n- 9: Notes — https://notes.example.test/");
 				const shown = stale && stale.left > 0 ? stale : { url, title: doc.title };
 				return good(["### Tabs", "- 9: Notes — https://notes.example.test/", `- [selected] 1: ${shown.title ? `${shown.title} — ` : ""}${shown.url.startsWith("http") ? shown.url : "(browser page)"}`].join("\n"));
 			}
@@ -570,6 +590,10 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		},
 		swallowNext(verb) {
 			swallowed.add(verb);
+		},
+		loseTab(how) {
+			lost = how;
+			if (how === "group") grants.clear();
 		},
 		stop() {
 			stopped = true;

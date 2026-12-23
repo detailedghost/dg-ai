@@ -189,6 +189,7 @@ export const INSTALLED_SKILL_FILES = [
 	"sniff/SKILL.md",
 	"sniff/references/detection.md",
 	"snipe/SKILL.md",
+	"snipe/references/checkout.md",
 	"snipe/references/recipe.md",
 	"snipe/references/run.md",
 	"spec/SKILL.md",

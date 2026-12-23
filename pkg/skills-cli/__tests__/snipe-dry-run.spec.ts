@@ -32,6 +32,7 @@ const KEYS = [
 	"steps",
 	"total",
 	"maxTotal",
+	"checkout",
 	"at",
 	"startsIn",
 	"leadOk",

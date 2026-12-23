@@ -1,6 +1,6 @@
 import type { Direct } from "./recipe";
 
-export type ProductRead = { kind: "variant"; id: number } | { kind: "sold-out" } | { kind: "rate-limited" } | { kind: "unusable"; why: string } | { kind: "unreadable"; why: string };
+export type ProductRead = { kind: "variant"; id: number } | { kind: "sold-out" } | { kind: "missing" } | { kind: "rate-limited" } | { kind: "unusable"; why: string } | { kind: "unreadable"; why: string };
 
 type Variant = { id: number; available: boolean };
 
@@ -19,32 +19,35 @@ export function productHandle(url: string): string | undefined {
 
 const LIST_KEY = '"variants":[';
 
-/** The variant list at the top level of a product object, also when the object was cut after that list. */
-function topLevelList(text: string): string | undefined {
-	if (!text.startsWith("{")) return undefined;
+/** The characters outside of strings, and each opening quote, with the depth before the character. */
+function* structure(text: string): Generator<{ index: number; char: string; depth: number }> {
 	let depth = 0;
 	let quoted = false;
-	let start = -1;
 	for (let index = 0; index < text.length; index++) {
-		const char = text[index];
+		const char = text[index] as string;
 		if (quoted) {
 			if (char === "\\") index += 1;
 			else if (char === '"') quoted = false;
 			continue;
 		}
-		if (start < 0 && depth === 1 && text.startsWith(LIST_KEY, index)) {
-			start = index + LIST_KEY.length - 1;
-			index = start;
-			depth = 2;
-			continue;
-		}
+		yield { index, char, depth };
 		if (char === '"') quoted = true;
 		else if (char === "[" || char === "{") depth += 1;
-		else if (char === "]" || char === "}") {
-			depth -= 1;
-			if (start >= 0 && depth === 1) return text.slice(start, index + 1);
-		}
+		else if (char === "]" || char === "}") depth -= 1;
 	}
+}
+
+/** The index of a `"name":` key at the top level of an object, also when the object was cut later. */
+function topLevelKey(text: string, key: string): number {
+	if (text.startsWith("{")) for (const { index, depth } of structure(text)) if (depth === 1 && text.startsWith(key, index)) return index;
+	return -1;
+}
+
+/** The variant list at the top level of a product object, also when the object was cut after that list. */
+function topLevelList(text: string): string | undefined {
+	const start = topLevelKey(text, LIST_KEY) + LIST_KEY.length - 1;
+	if (start < LIST_KEY.length - 1) return undefined;
+	for (const { index, char, depth } of structure(text)) if (index > start && char === "]" && depth === 2) return text.slice(start, index + 1);
 	return undefined;
 }
 
@@ -111,6 +114,7 @@ function statusRead(text: string): ProductRead | undefined {
 	const status = fetchStatus(text);
 	if (status === undefined) return { kind: "unusable", why: "the reply cannot be read" };
 	if (status === "429" || status === "430") return { kind: "rate-limited" };
+	if (status === "404") return { kind: "missing" };
 	return status === "200" ? undefined : { kind: "unusable", why: `the shop answered ${status}` };
 }
 
@@ -143,6 +147,22 @@ export function parseStorefront(text: string, addresses: readonly string[]): Pro
 		available: node?.availableForSale,
 	}));
 	return variants.every(isVariant) ? choose(variants, addresses, !more) : UNREADABLE;
+}
+
+/** The cart address that dg reads before a run. */
+export const CART_PATH = "/cart.js";
+const COUNT_KEY = '"item_count":';
+
+export type CartRead = { kind: "count"; items: number } | { kind: "rate-limited" } | { kind: "not-known" };
+
+/** Reads the number of items in a `fetch --values` reply of the cart. The text of the items is not used. */
+export function parseCart(text: string): CartRead {
+	const bad = statusRead(text);
+	if (bad) return { kind: bad.kind === "rate-limited" ? "rate-limited" : "not-known" };
+	const body = bodyOf(text) ?? "";
+	const key = topLevelKey(body, COUNT_KEY);
+	const found = key < 0 ? undefined : /^(\d+)[,}]/.exec(body.slice(key + COUNT_KEY.length))?.[1];
+	return found === undefined ? { kind: "not-known" } : { kind: "count", items: Number(found) };
 }
 
 /** Reads a `fetch --values` reply for a product address. A body that was cut still counts when its whole variant list is there. */

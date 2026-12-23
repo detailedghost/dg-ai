@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { formatNetwork, redactSecrets, redactText } from "@dg/common";
 import type { DesktopNotice } from "@dg/common/node";
 import { runSnipe } from "../src/snipe";
-import { parseProduct, parseStorefront, productHandle, storefrontBody } from "../src/snipe/direct";
+import { parseCart, parseProduct, parseStorefront, productHandle, storefrontBody } from "../src/snipe/direct";
 import { type Recipe, parseRecipe, recipeHash } from "../src/snipe/recipe";
+import { MAX_RELOADS } from "../src/snipe/run";
 import { saveRecipe } from "../src/snipe/store";
 import { FAKE_ORIGIN, type FakeClock, type FakeExt, STOPPED_TEXT, type TempHome, checkFlow, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
 import { type ShopState, newShopState } from "./snipe-shop";
@@ -60,9 +61,9 @@ afterEach(() => {
 
 const opened = () => fake.requests().filter((entry) => entry.verb === "open" && String(entry.request.url).includes("/cart/"));
 const clicked = (target: string) => fake.requests().filter((entry) => entry.verb === "click" && entry.request.target === target).length;
-const reads = () => fake.requests().filter((entry) => entry.verb === "fetch" && entry.request.method !== "HEAD");
+const reads = () => fake.requests().filter((entry) => entry.verb === "fetch" && entry.request.method !== "HEAD" && entry.request.url !== "/cart.js");
 
-async function run(extra: Record<string, unknown> = {}) {
+async function run(extra: Record<string, unknown> = {}, random: () => number = () => 0.5) {
 	const out: string[] = [];
 	const code = await runSnipe(
 		"run",
@@ -75,7 +76,7 @@ async function run(extra: Record<string, unknown> = {}) {
 			log: (line) => void log.push(line),
 			now: clock.now,
 			sleep: clock.sleep,
-			random: () => 0.5,
+			random,
 			assertExtension: () => {},
 			ext: { ...fake.deps },
 			notice: async (notice) => {
@@ -246,6 +247,93 @@ describe("the wait for stock", () => {
 	});
 });
 
+describe("the cart before a run", () => {
+	test("an old item stops the run before the time and stays in the cart", async () => {
+		arm({ cart: 2 });
+		const { result, code } = await run(timed);
+		expect(result).toMatchObject({ status: "stopped", reason: "cart-not-empty", step: "cart" });
+		expect(code).toBe(3);
+		expect(Date.parse(result.endedAt)).toBeLessThan(START + AT);
+		expect(fake.state.cart).toBe(2);
+		expect(fake.verbs()).not.toContain("click");
+		expect(opened()).toHaveLength(0);
+	});
+
+	test("an item that comes during the wait stops the run before the time", async () => {
+		const connect = fake.deps.connect;
+		fake.deps.connect = async (...args) => {
+			if (clock.elapsed() > AT - 125_000 && clock.elapsed() < AT) fake.state.cart = 1;
+			return connect(...args);
+		};
+		expect((await run(timed)).result).toMatchObject({ status: "stopped", reason: "cart-not-empty" });
+		expect(opened()).toHaveLength(0);
+	});
+
+	test("a cart that cannot be read is only a note in a test drive", async () => {
+		arm({ cartFile: "none" });
+		expect((await run()).result).toMatchObject({ status: "at-review" });
+		expect(log).toContain("snipe: the cart cannot be read. Check that it is empty.");
+	});
+
+	test("a 429 stops the run", async () => {
+		arm({ cartFile: "limited" });
+		expect((await run()).result).toMatchObject({ status: "stopped", reason: "challenge" });
+	});
+
+	test("the count comes from the cart, not from a note or an item", () => {
+		const reply = (body: string) => ["### Fetch", "- 12:00:00 fetch GET https://shop.example.test/cart.js → 200", "  response body: application/json, 9 bytes", `    ${body}`].join("\n");
+		expect(parseCart(reply(JSON.stringify({ note: '"item_count":0', item_count: 3, items: [] })))).toEqual({ kind: "count", items: 3 });
+		expect(parseCart(reply('{"items":[{"item_count":0}]}'))).toEqual({ kind: "not-known" });
+		expect(parseCart(reply('{"attributes":{"item_count":0},"item_count":2,"items":[]}'))).toEqual({ kind: "count", items: 2 });
+		expect(parseCart(reply('{"items":[{"item_count":0}],"item_count":4}'))).toEqual({ kind: "count", items: 4 });
+		expect(parseCart(reply('{"item_count":1…'))).toEqual({ kind: "not-known" });
+		expect(parseCart(reply("<html>"))).toEqual({ kind: "not-known" });
+	});
+});
+
+test.each([0, 1])("a tab that goes away at read %d of the preparation is opened again", async (skip) => {
+	fake.failNext("fetch", "This agent has no tab yet. Run pw --ext new <url> first.", skip);
+	const { link } = await run(timed);
+	expect(link).toBe("done");
+	expect(log.some((line) => line.includes("not used"))).toBe(false);
+});
+
+describe("a known product address", () => {
+	const reloads = () => fake.requests().filter((entry) => entry.verb === "reload");
+
+	test("with --find the run stays on the product and uses no list", async () => {
+		arm({ releaseAt: START + AT, variantsAt: START + AT + 900 });
+		const { result, link } = await run({ item: PRODUCT, ...timed });
+		expect(link).toBe("done");
+		expect(result.steps.some((step: { page: string }) => step.page === "find")).toBe(false);
+		expect(fake.verbs()).not.toContain("click");
+		expect(reads().map((entry) => entry.at).filter((at) => at >= AT).length).toBe(2);
+		expect(opened()[0]?.at).toBeLessThan(AT + 3_000);
+	});
+
+	test("a product page that does not exist before the time is waited for", async () => {
+		arm({ releaseAt: START + AT + 2_500, hiddenUntilRelease: true });
+		const { link } = await run({ item: PRODUCT, ...timed });
+		expect(link).toBe("done");
+		expect(opened()[0]?.at).toBeLessThan(AT + 5_000);
+	});
+
+	test("one that never comes ends not-released with a bounded number of reads", async () => {
+		arm({ releaseAt: START + AT + 900_000, hiddenUntilRelease: true });
+		expect((await run({ item: PRODUCT, ...timed }, () => 0)).result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(reads().length).toBeLessThanOrEqual(35);
+		expect(reloads().length).toBe(MAX_RELOADS);
+	});
+
+	test("a shop with no product file goes to the clicks when the button shows", async () => {
+		arm({ releaseAt: START + AT + 2_000, productStatus: 404 });
+		const { result, link } = await run({ item: PRODUCT, ...timed });
+		expect(link).toBe("not-reached");
+		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		expect(clicked("#add-to-cart")).toBe(1);
+	});
+});
+
 describe("the limits of the direct path", () => {
 	test("--max-total is refused before any request", async () => {
 		await expect(run({ stopAtReview: undefined, maxTotal: "500" })).rejects.toThrow("A recipe with direct never buys.");
@@ -350,7 +438,7 @@ describe("a product file that is cut", () => {
 	test("the preparation on a list page reads no product", async () => {
 		arm({ ...long, releaseAt: START + AT });
 		await run(timed);
-		expect(fake.requests().filter((entry) => entry.verb === "fetch" && entry.request.method !== "HEAD" && entry.at < AT)).toEqual([]);
+		expect(reads().filter((entry) => entry.at < AT)).toEqual([]);
 	});
 
 	test.each(["limited", "refused", "throttled"] as const)("an API that answers %s stops the run", async (answer) => {
@@ -386,12 +474,33 @@ describe("the stops", () => {
 	});
 
 	test("a page that changes during the product read is checked again before the link", async () => {
-		fake.failNext("fetch", "The page changed; nothing was read. Retry.", 1);
+		fake.failNext("fetch", "The page changed; nothing was read. Retry.", 2);
 		await run();
 		const all = fake.requests();
 		const read = all.findLastIndex((entry) => entry.verb === "fetch");
 		const link = all.findIndex((entry) => String(entry.request.url).includes("/cart/"));
 		expect(all.slice(read, link).filter((entry) => entry.verb === "count").map((entry) => entry.request.target)).toContain("#security-code");
+	});
+
+	test.each([
+		["item", "blocked", 0, {}],
+		["item-captcha", "challenge", 0, {}],
+		["item", "blocked", AT, timed],
+		["item-captcha", "challenge", AT, timed],
+	])("%s that comes on the same page during the product read stops the run as %s before the link, with a start at %d ms", async (promptOn, reason, start, extra) => {
+		const lastReads = () => reads().filter((entry) => entry.at >= start);
+		arm({ selfUpdating: true });
+		const connect = fake.deps.connect;
+		fake.deps.connect = async (...args) => {
+			if (lastReads().length > 0) fake.state.promptOn = promptOn;
+			return connect(...args);
+		};
+		const { result, link } = await run({ item: PRODUCT, ...extra });
+		expect(lastReads()).toHaveLength(1);
+		expect(result).toMatchObject({ status: "stopped", reason });
+		expect(link).toBe("not-reached");
+		expect(opened()).toHaveLength(0);
+		expect(fake.state.cart).toBe(0);
 	});
 
 	test("a 429 stops the run with no cart action", async () => {

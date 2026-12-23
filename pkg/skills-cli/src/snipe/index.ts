@@ -6,8 +6,9 @@ import { readDgToml } from "@dg/common/node/dg-toml";
 import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
 import { LOOPBACK_HOSTS, type Recipe, parseRecipe, plainWord, recipeHash } from "./recipe";
-import { reviewsOnShopPay } from "./payment";
-import { type SnipeState, listRecipes, orderKey, proofFor, readRecipe, readState, saveOrder, saveProof, saveRecipe, standingOrder, withRunLock } from "./store";
+import { productHandle } from "./direct";
+import { SHOP_PAY_ORIGIN, reviewsOnShopPay } from "./payment";
+import { type SnipeState, listRecipes, checkoutFor, endedOnShopPage, orderKey, proofFor, readRecipe, readState, saveCheckout, saveOrder, saveProof, saveRecipe, standingOrder, withRunLock } from "./store";
 import { amountToMinor } from "./total";
 
 export type SnipeSubcommand = "recipe-save" | "recipe-show" | "run";
@@ -91,17 +92,19 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 		throw new DgCliError("--find takes 2 to 80 letters, digits, spaces, dots, apostrophes or hyphens.");
 	const recipe = readRecipe(paths, shop ?? "");
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
+	const item = itemUrl(options.item, recipe);
+	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
 	const onShopPay = reviewsOnShopPay(recipe, deps.shopPay);
 	if (onShopPay && options.dryRun !== true && !(recipe.review.ready && recipe.review.quantity && recipe.review.item))
 		throw new DgCliError("A recipe that reviews the order on Shop Pay needs review.ready, review.quantity and review.item.");
 	if (onShopPay && options.maxTotal !== undefined && ![options.find, ...(recipe.review.item?.words ?? [])].some((word) => typeof word === "string" && plainWord(word) !== ""))
 		throw new DgCliError("A buy on Shop Pay needs --find or review.item.words, so that dg can check the item there.");
+	if (mode === "buy" && options.maxTotal !== undefined && options.find !== undefined && productHandle(item.href) !== undefined && (!recipe.review.item || plainWord(options.find) === ""))
+		throw new DgCliError("A buy with a product address and --find needs review.item in the recipe and a name with letters or digits, so that dg can check the name.");
 	if (recipe.direct && !onShopPay && options.maxTotal !== undefined && options.stopAtReview !== true && options.dryRun !== true)
 		throw new DgCliError("A recipe with direct never buys. Leave out --max-total and pay by hand on the review page.");
-	const item = itemUrl(options.item, recipe);
 	const phiSites = readDgToml(env).pw.phi_sites;
 	refusePhiOrigins(recipe, phiSites);
-	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
 	const key = orderKey(recipe.shop, item);
 	const allowRepeat = options.allowRepeat === true;
 
@@ -117,19 +120,28 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 		? (text: string) => alerts.sendAlert(text, { alertTo, runPhone: deps.phone ?? alerts.defaultAlertDeps.runPhone, notice: deps.notice ?? alerts.defaultAlertDeps.notice })
 		: undefined;
 	return withRunLock(paths, async () => {
+		let payByHand = false;
 		if (mode === "buy" && options.maxTotal !== undefined) {
 			const state = readState(paths);
-			const proven = proofFor(state, recipe, at ? [now(), at] : [now()], deps.shopPay);
+			const times = at ? [now(), at] : [now()];
+			const seen = checkoutFor(state, recipe, item.origin, times);
+			if (onShopPay && !seen)
+				throw new DgCliError(`The checkout of ${item.origin} is not proven for this time. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review first, on an item in stock at this shop. A test drive counts for 7 days.`);
+			const proven = proofFor(state, recipe, times, deps.shopPay);
+			if (!onShopPay && endedOnShopPage(seen, proven?.proof))
+				throw new DgCliError(`The last test drive on ${item.origin} ended on the checkout page of the shop, and dg does not pay there. Run dg snipe run ${recipe.shop} --item <url> --ext without --max-total and pay by hand.`);
+			payByHand = onShopPay && seen?.type === "shop-page";
+			if (payByHand) log(`snipe: this shop keeps its own checkout page, so the run ends there and the human pays. Payment methods seen: ${seen?.methods.join(", ") || "none"}`);
 			if (proven?.kind === "shop-pay") log(`snipe: the Shop Pay review was proven at ${proven.proof.provenAt} by run ${proven.proof.run}`);
-			if (!proven)
-				throw new DgCliError(`The ${recipe.shop} recipe is not proven. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on a normal item first.`);
-			const standing = options.find !== undefined || allowRepeat ? undefined : standingOrder(state, key);
+			if (!proven && !payByHand)
+				throw new DgCliError(`The ${recipe.shop} recipe is not proven for this time. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on an item in stock at this shop first. A test drive counts for 7 days.`);
+			const standing = (options.find !== undefined && productHandle(item.href) === undefined) || allowRepeat ? undefined : standingOrder(state, key);
 			if (standing)
 				throw new DgCliError(`An order record exists for this item (${standing.state}, ${standing.at.slice(0, 10)}). Check your orders in the shop. Pass --allow-repeat only when you want one more.`);
 		}
 		const result = await runRecipe(
 			recipe,
-			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, allowRepeat, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.find === "string" ? { find: options.find.trim() } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
+			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, allowRepeat, payByHand, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.find === "string" ? { find: options.find.trim() } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
 			{
 				driver,
 				now,
@@ -140,6 +152,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 				...(alert ? { alert } : {}),
 				saveOrder: (...records) => saveOrder(paths, ...records),
 				standingOrder: (itemKey) => standingOrder(readState(paths), itemKey),
+				saveCheckout: (origin, seen) => saveCheckout(paths, recipe, origin, seen),
 				saveProof: (proof) => saveProof(paths, recipe, proof, deps.shopPay),
 			},
 		);
@@ -159,8 +172,18 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 	};
 
 	const proofOf = (state: SnipeState, recipe: Recipe) => {
-		const found = proofFor(state, recipe, [(deps.now ?? (() => new Date()))()], deps.shopPay);
-		return { hash: recipeHash(recipe), proven: found !== undefined, proof: found?.kind ?? null, provenAt: found?.proof.provenAt ?? null };
+		const times = [(deps.now ?? (() => new Date()))()];
+		const found = proofFor(state, recipe, times, deps.shopPay);
+		const shops = recipe.origins.filter((origin) => origin !== (deps.shopPay ?? SHOP_PAY_ORIGIN));
+		const checkout = shops.flatMap((origin) => {
+			const seen = checkoutFor(state, recipe, origin, times);
+			return seen ? [{ origin, type: seen.type, methods: seen.methods, provenAt: seen.provenAt }] : [];
+		});
+		const payable = reviewsOnShopPay(recipe, deps.shopPay)
+			? checkout.filter((entry) => entry.type === "shop-pay").length === shops.length
+			: !checkout.some((entry) => endedOnShopPage(entry, found?.proof));
+		const proven = found !== undefined && payable;
+		return { hash: recipeHash(recipe), proven, proof: found?.kind ?? null, provenAt: found?.proof.provenAt ?? null, checkout };
 	};
 
 	if (sub === "run") return runShop(args[0], options, deps, env, paths, write);
@@ -168,10 +191,10 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 	if (sub === "recipe-save") {
 		const recipe = parseRecipe(readRecipeFile(args[0]));
 		refusePhiOrigins(recipe, readDgToml(env).pw.phi_sites);
-		const { hash, proven, proof } = proofOf(readState(paths), recipe);
+		const { hash, proven, proof, checkout } = proofOf(readState(paths), recipe);
 		saveRecipe(paths, recipe);
 		if (!recipe.review.ready) (deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`)))("no review.ready: payment and shipping are not checked");
-		return print({ shop: recipe.shop, hash, pages: recipe.pages.length, steps: stepCount(recipe), proven, proof });
+		return print({ shop: recipe.shop, hash, pages: recipe.pages.length, steps: stepCount(recipe), proven, proof, checkout });
 	}
 
 	const state = readState(paths);

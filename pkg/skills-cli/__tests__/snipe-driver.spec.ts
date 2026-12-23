@@ -39,10 +39,10 @@ const driver = (ext: Partial<FakeExt["deps"]> = {}) => createDriver({ ext: { ...
 
 describe("snipe driver verb list", () => {
 	test("allows exactly the listed verbs", () => {
-		expect([...DRIVER_VERBS].sort()).toEqual(["check", "click", "count", "current", "fetch", "fill", "open", "reload", "selection", "snapshot", "tabs", "unmask"]);
+		expect([...DRIVER_VERBS].sort()).toEqual(["check", "click", "count", "current", "fetch", "fill", "new", "open", "reload", "selection", "snapshot", "tabs", "unmask"]);
 	});
 
-	test.each(["eval", "press", "type", "upload", "call", "screenshot", "network", "storage", "close", "new", "mousemove", "localstorage-set"])(
+	test.each(["eval", "press", "type", "upload", "call", "screenshot", "network", "storage", "close", "mousemove", "localstorage-set"])(
 		"refuses %p before any request",
 		async (verb) => {
 			await expect(driver().send(verb as DriverVerb, [], 5000)).rejects.toThrow(`does not send ${verb}`);
@@ -207,6 +207,7 @@ describe("snipe driver deadline", () => {
 			check: 15_000,
 			reload: 30_000,
 			open: 75_000,
+			new: 75_000,
 			unmask: 75_000,
 		});
 	});

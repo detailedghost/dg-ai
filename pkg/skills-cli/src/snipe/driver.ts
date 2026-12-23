@@ -3,7 +3,7 @@ import { DEFAULT_EXT_DEPS, type ExtDeps, runExt } from "../pw/ext";
 
 export type { ExtDeps };
 
-export const DRIVER_VERBS = ["open", "reload", "current", "selection", "count", "click", "fill", "check", "unmask", "fetch", "tabs", "snapshot"] as const;
+export const DRIVER_VERBS = ["open", "reload", "current", "selection", "count", "click", "fill", "check", "unmask", "fetch", "tabs", "snapshot", "new"] as const;
 export type DriverVerb = (typeof DRIVER_VERBS)[number];
 
 export const DEADLINE_MS: Record<DriverVerb, number> = {
@@ -15,6 +15,7 @@ export const DEADLINE_MS: Record<DriverVerb, number> = {
 	check: 15_000,
 	reload: 30_000,
 	open: 75_000,
+	new: 75_000,
 	unmask: 75_000,
 	fetch: 5000,
 	tabs: 5000,
@@ -32,6 +33,7 @@ export type ReplyClass =
 	| "phi-site"
 	| "site-not-allowed"
 	| "no-session"
+	| "no-tab"
 	| "timeout"
 	| "browser-error";
 
@@ -61,6 +63,7 @@ const ERROR_CLASSES: readonly [RegExp, ReplyClass][] = [
 	[/is flagged as PHI for this session|is listed in \[pw\] phi_sites/, "phi-site"],
 	[/\bthe agent may not use .* Nothing ran\./s, "site-not-allowed"],
 	[/^pw --ext needs (a dg daemon session|a paired session)/, "no-session"],
+	[/^This agent(?: has no tab yet|'s selected tab was closed or moved out of its group)\./, "no-tab"],
 	[/^No element matches /, "not-found"],
 	[/ matches \d+ elements; use a ref/, "ambiguous"],
 	[/ is disabled\.$/m, "disabled"],

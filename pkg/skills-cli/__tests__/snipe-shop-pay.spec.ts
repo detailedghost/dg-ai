@@ -8,7 +8,7 @@ import { resetBuyGuard } from "../src/snipe/buy";
 import { type Recipe, parseRecipe, recipeHash } from "../src/snipe/recipe";
 import { type Proof, readState, saveProof, saveRecipe, updateState } from "../src/snipe/store";
 import { FAKE_ORIGIN, type FakeClock, type FakeExt, PAY_ORIGIN, PAY_REVIEW, type TempHome, checkFlow, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
-import { type ShopState, newShopState, payFetch } from "./snipe-shop";
+import { type ShopState, newShopState, OTHER_ORIGIN, ownCheckout, payFetch } from "./snipe-shop";
 
 const LIST = `${FAKE_ORIGIN}/new`;
 const PAY_PAGE = `${PAY_ORIGIN}/checkout/example`;
@@ -32,6 +32,7 @@ async function use(value: Recipe, proven = true): Promise<void> {
 	await updateState(home.paths, (state) => {
 		state.proofs = {};
 		state.shopPayProofs = {};
+		state.checkouts = { [`${FAKE_ORIGIN}|shopify-cart-link`]: { type: "shop-pay", methods: ["shop-pay"], direct: "shopify-cart-link", provenAt: "2027-01-15T11:00:00Z", run: "r" } };
 		if (proven) state.proofs["fake-shop"] = { hash: recipeHash(value), provenAt: "2027-01-15T11:00:00Z", run: "r" };
 	});
 }
@@ -142,12 +143,12 @@ test.each([
 	expect(readState(home.paths).orders).toEqual([]);
 });
 
-test.each(["Item A FULLTANG", "item a full-tang", "Item A - Full Tang, 1 of 9", "Item A Full\u2011Tang"])("the item line %s has the required word", async (payItem) => {
+test.each(["Item A EXTRALARGE", "item a extra-large", "Item A - Extra Large, 1 of 9", "Item A Extra\u2011Large"])("the item line %s has the required word", async (payItem) => {
 	arm({ payItem });
 	expect((await run()).result).toMatchObject({ status: "bought" });
 });
 
-test.each(["Item A FT", "Item A Full", "Item A"])("the item line %s lacks the required word", async (payItem) => {
+test.each(["Item A XL", "Item A Extra", "Item A"])("the item line %s lacks the required word", async (payItem) => {
 	arm({ payItem });
 	expect((await run()).result).toMatchObject({ status: "at-review", reason: "item-not-confirmed" });
 	expectNoClick();
@@ -281,6 +282,7 @@ test("a declined payment ends as unknown and blocks the next run", async () => {
 	expect(code).toBe(4);
 	expect(payClicks()).toBe(1);
 	resetBuyGuard();
+	fake.state.cart = 0;
 	expect((await run()).result).toMatchObject({ status: "stopped", reason: "already-ordered" });
 	expect(payClicks()).toBe(1);
 });
@@ -343,6 +345,16 @@ test("a lost reply to the checkout link goes on to the review", async () => {
 	expect(fake.buyPosts()).toBe(1);
 });
 
+test.each([
+	["cart-not-empty", { cart: 1 }],
+	["cart-not-known", { cartFile: "none" }],
+] as const)("a buy stops as %s before the checkout link", async (reason, state) => {
+	arm(state);
+	expect((await run()).result).toMatchObject({ status: "stopped", reason });
+	expect(fake.requests().some((entry) => String(entry.request.url).includes("/cart/"))).toBe(false);
+	expect(fake.buyPosts()).toBe(0);
+});
+
 describe("the warm-up visit", () => {
 	test("opens Shop Pay before the item", async () => {
 		await run();
@@ -355,6 +367,13 @@ describe("the warm-up visit", () => {
 		const { result } = await run();
 		expect(result).toMatchObject({ status: "bought" });
 		expect(fake.askedOn()).not.toContain("https://elsewhere.example.test");
+	});
+
+	test("opens the item once after the start page went to another site", async () => {
+		arm({ payHome: "https://elsewhere.example.test/start" });
+		await run({ stopAtReview: true, maxTotal: undefined });
+		const opens = fake.requests().filter((entry) => entry.verb === "open").map((entry) => entry.request.url);
+		expect(opens.slice(0, 4)).toEqual([LIST, `${PAY_ORIGIN}/`, LIST, `${FAKE_ORIGIN}/cart/1004522:1?payment=shop_pay`]);
 	});
 
 	test("reads nothing on the other site while the item page still loads", async () => {
@@ -416,9 +435,95 @@ describe("refusals before the browser", () => {
 	});
 });
 
+describe("the checkout proof of this shop", () => {
+	const KEY = `${FAKE_ORIGIN}|shopify-cart-link`;
+	const drive = async (state: Partial<ShopState> = {}) => {
+		arm(state);
+		await updateState(home.paths, (value) => void delete value.checkouts);
+		const { result } = await run({ stopAtReview: true, maxTotal: undefined });
+		fake.state.cart = 0;
+		return result;
+	};
+
+	test("a test drive that reaches Shop Pay saves it, also when the item is another one", async () => {
+		expect(await drive({ pay: "wrong-item" })).toMatchObject({ reason: "item-not-confirmed", checkout: { type: "shop-pay" } });
+		expect(readState(home.paths).checkouts?.[KEY]).toMatchObject({ type: "shop-pay", methods: ["shop-pay"], direct: "shopify-cart-link" });
+		fake.state.pay = "ok";
+		expect((await run()).result).toMatchObject({ status: "bought" });
+	});
+
+	test("a test drive on a shop with its own checkout saves the methods, and a buy run then ends there", async () => {
+		await use(recipe(), false);
+		await drive({ checkoutTo: "/checkouts/cn/example", own: ownCheckout() });
+		expect(readState(home.paths).checkouts?.[KEY]).toMatchObject({ type: "shop-page", methods: ["card", "paypal"] });
+		expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page", checkout: { type: "shop-page" } });
+		expect(fake.buyPosts()).toBe(0);
+	});
+
+	test.each([true, false])("a shop that kept its own page and now goes to Shop Pay is left to the human, with review proof %p", async (proven) => {
+		await use(recipe(), proven);
+		await drive({ checkoutTo: "/checkouts/cn/example", own: ownCheckout() });
+		fake.state.checkoutTo = PAY_PAGE;
+		expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
+		expectNoClick();
+	});
+
+	test("it does not count for another shop that the item address goes to", async () => {
+		const both = recipe({ origins: [FAKE_ORIGIN, OTHER_ORIGIN, PAY_ORIGIN] });
+		await use(both);
+		arm({ movedToOther: true });
+		const { result } = await run({ item: `${FAKE_ORIGIN}/products/item-a` });
+		expect(result.status).not.toBe("bought");
+		expect(fake.requests().some((entry) => String(entry.request.url).includes("/cart/"))).toBe(false);
+		expectNoClick();
+	});
+
+	test("a buy run saves none", async () => {
+		await updateState(home.paths, (state) => {
+			(state.checkouts?.[KEY] as { run: string }).run = "earlier";
+		});
+		await run();
+		expect(readState(home.paths).checkouts?.[KEY]?.run).toBe("earlier");
+	});
+
+	test.each([
+		["is 7 days old", KEY, "2027-01-08T12:00:00Z"],
+		["is from the future", KEY, "2027-01-15T12:30:00Z"],
+		["is from another shop", "https://shop.example.test|shopify-cart-link", "2027-01-15T11:00:00Z"],
+		["is from another link kind", `${FAKE_ORIGIN}|clicks`, "2027-01-15T11:00:00Z"],
+	])("a buy is refused before the browser when the proof %s", async (_, key, provenAt) => {
+		await updateState(home.paths, (state) => {
+			state.checkouts = { [key]: { type: "shop-pay", methods: [], direct: "shopify-cart-link", provenAt, run: "r" } };
+		});
+		await expect(run()).rejects.toThrow("is not proven for this time");
+		expect(fake.requests()).toEqual([]);
+	});
+
+	test("it must be fresh at the time of a timed run", async () => {
+		await updateState(home.paths, (state) => {
+			(state.checkouts?.[KEY] as { provenAt: string }).provenAt = "2027-01-08T14:00:00Z";
+		});
+		await expect(run({ at: "2027-01-15T15:00:00Z" })).rejects.toThrow("is not proven for this time");
+	});
+
+	test("a test drive of almost 7 days ago is enough for both proofs", async () => {
+		await updateState(home.paths, (state) => {
+			for (const kept of [state.checkouts?.[KEY], state.proofs["fake-shop"]]) (kept as { provenAt: string }).provenAt = "2027-01-08T12:01:00Z";
+		});
+		expect((await run()).result).toMatchObject({ status: "bought" });
+	});
+
+	test("an own review proof of 7 days ago is too old", async () => {
+		await updateState(home.paths, (state) => {
+			(state.proofs["fake-shop"] as { provenAt: string }).provenAt = "2027-01-08T12:00:00Z";
+		});
+		await expect(run()).rejects.toThrow("recipe is not proven for this time");
+	});
+});
+
 describe("the Shop Pay proof of another shop", () => {
 	const words = (list: string[]): Recipe["review"] => ({ ...PAY_REVIEW, item: { target: ".pay-line", words: list } });
-	const other = (change: Partial<Recipe> = {}): Recipe => recipe({ shop: "other-shop", signedIn: "#user", review: words(["stand"]), ...change });
+	const other = (change: Partial<Recipe> = {}): Recipe => recipe({ shop: "other-shop", signedIn: "#user", review: words(["lid"]), ...change });
 	const proof = (value: Recipe, provenAt = "2027-01-15T11:00:00Z"): Proof => ({ hash: recipeHash(value), provenAt, run: "other-run" });
 	const show = async (): Promise<Record<string, any>> => {
 		const out: string[] = [];
@@ -436,6 +541,7 @@ describe("the Shop Pay proof of another shop", () => {
 		expect((await run({ stopAtReview: true, maxTotal: undefined })).result).toMatchObject({ reason: "stop-at-review" });
 		expect(await show()).toMatchObject({ proven: true, proof: "recipe" });
 		saveRecipe(home.paths, recipe());
+		fake.state.cart = 0;
 		expect(await show()).toMatchObject({ proven: true, proof: "shop-pay" });
 		expect((await run()).result).toMatchObject({ status: "bought" });
 	});
@@ -452,7 +558,7 @@ describe("the Shop Pay proof of another shop", () => {
 		["total currency", { ...PAY_REVIEW, total: { ...PAY_REVIEW.total, currency: "€" } }],
 		["ready", { ...PAY_REVIEW, ready: PAY_REVIEW.ready?.slice(1) as NonNullable<Recipe["review"]["ready"]> }],
 		["quantity", { ...PAY_REVIEW, quantity: ".pay-qty" }],
-		["item target", { ...PAY_REVIEW, item: { target: "p.pay-line", words: ["full tang"] } }],
+		["item target", { ...PAY_REVIEW, item: { target: "p.pay-line", words: ["extra large"] } }],
 		["buy", { ...PAY_REVIEW, buy: "button#pay-now" }],
 		["confirmation", { ...PAY_REVIEW, confirmation: "#order-number" }],
 	];
@@ -468,10 +574,29 @@ describe("the Shop Pay proof of another shop", () => {
 		await buyRefused();
 	});
 
+	test("a recipe with two shops shows the checkout of each one and is proven only with both", async () => {
+		const both = recipe({ origins: [FAKE_ORIGIN, OTHER_ORIGIN, PAY_ORIGIN] });
+		await use(both);
+		expect(await show()).toMatchObject({ proven: false, checkout: [{ origin: FAKE_ORIGIN, type: "shop-pay" }] });
+		await updateState(home.paths, (state) => {
+			state.checkouts = { ...state.checkouts, [`${OTHER_ORIGIN}|shopify-cart-link`]: { type: "shop-pay", methods: ["shop-pay"], direct: "shopify-cart-link", provenAt: "2027-01-15T11:00:00Z", run: "r" } };
+		});
+		expect(await show()).toMatchObject({ proven: true, checkout: [{ origin: FAKE_ORIGIN }, { origin: OTHER_ORIGIN }] });
+	});
+
+	test("is not enough without a test drive on this shop", async () => {
+		await use(recipe(), false);
+		await saveProof(home.paths, other(), proof(other()));
+		await updateState(home.paths, (state) => void delete state.checkouts);
+		await expect(run()).rejects.toThrow(`The checkout of ${FAKE_ORIGIN} is not proven for this time.`);
+		expect(fake.requests()).toEqual([]);
+		expect(await show()).toMatchObject({ proven: false, proof: "shop-pay", checkout: [] });
+	});
+
 	test("must still be fresh at the start time of a timed run", async () => {
 		await use(recipe(), false);
 		await saveProof(home.paths, other(), proof(other(), "2027-01-14T14:00:00Z"));
-		expect(await show()).toMatchObject({ proven: true });
+		expect(await show()).toMatchObject({ proven: true, checkout: [{ origin: FAKE_ORIGIN, type: "shop-pay" }] });
 		await expect(run({ at: "2027-01-15T15:00:00Z" })).rejects.toThrow("is not proven");
 	});
 

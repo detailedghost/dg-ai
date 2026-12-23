@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
-import { PAY_REVIEW, validRecipe } from "../pkg/skills-cli/__tests__/snipe-fixtures";
-import { PAY_MODES, type ShopState, newShopState, payFetch, shopFetch } from "../pkg/skills-cli/__tests__/snipe-shop";
+import { OWN_CHECKOUT, PAY_REVIEW, validRecipe } from "../pkg/skills-cli/__tests__/snipe-fixtures";
+import { PAY_MODES, type ShopState, newShopState, ownCheckout, payFetch, shopFetch } from "../pkg/skills-cli/__tests__/snipe-shop";
 import type { Recipe } from "../pkg/skills-cli/src/snipe/recipe";
 
 export const HOST = "127.0.0.1";
@@ -11,7 +11,7 @@ export const payOrigin = (port: number): string => `http://${HOST}:${port + 1}`;
 
 export function recipeFor(port: number, direct = false, pay = false): Recipe {
 	const recipe = validRecipe();
-	if (pay) return { ...recipe, origins: [`http://${HOST}:${port}`, payOrigin(port)], direct: "shopify-cart-link", review: PAY_REVIEW };
+	if (pay) return { ...recipe, origins: [`http://${HOST}:${port}`, payOrigin(port)], direct: "shopify-cart-link", checkout: OWN_CHECKOUT, review: PAY_REVIEW };
 	return {
 		...recipe,
 		origins: [`http://${HOST}:${port}`],
@@ -68,6 +68,7 @@ if (import.meta.main) {
 			qty: { type: "string" },
 			"no-confirmation": { type: "boolean" },
 			pay: { type: "string" },
+			"own-checkout": { type: "boolean" },
 		},
 		strict: true,
 	});
@@ -87,6 +88,7 @@ if (import.meta.main) {
 		const release = Date.now() + seconds * 1000;
 		const timing = values.list ? { releaseAt: release } : { releaseAt: 0, disabledUntil: release };
 		const state = newShopState({ ...timing, ...(pay ? { pay, checkoutTo: `${payOrigin(port)}/checkout/example`, shopUrl: `http://${HOST}:${port}` } : {}), payment: values["no-payment"] !== true, qty, noConfirmation: values["no-confirmation"] === true, productLinks: values.direct === true || pay !== undefined, drawer: values.drawer === true, productNote: values["long-note"] === true ? "Long text. ".repeat(12_000) : "" });
+		if (values["own-checkout"]) Object.assign(state, { own: ownCheckout(), checkoutTo: "/checkouts/cn/example" });
 		const server = serveShop(port, state, delay);
 		if (pay) serveShop(port + 1, state, delay, payFetch);
 		process.stderr.write(`fake shop on http://${HOST}:${server.port}\n`);

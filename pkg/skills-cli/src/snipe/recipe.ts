@@ -10,8 +10,11 @@ export type Page = { name: string; steps: Step[] };
 export type StopIf = { name: string; target: string };
 export type ReadyCheck = { name: string; target: string };
 export type ItemCheck = { target: string; words?: string[] };
+export type TotalFormat = { target: string; currency: string; decimal: "." | "," };
+/** The order on the checkout page of the shop. `pending` names what shows while shipping or tax is not in the total yet. */
+export type CheckoutTargets = { total: TotalFormat; item?: ItemCheck; quantity?: string; pending?: string[] };
 export type Review = {
-	total: { target: string; currency: string; decimal: "." | "," };
+	total: TotalFormat;
 	buy: string;
 	confirmation: string;
 	ready?: ReadyCheck[];
@@ -30,12 +33,13 @@ export type Recipe = {
 	direct?: Direct;
 	pages: Page[];
 	stopIf?: StopIf[];
+	checkout?: CheckoutTargets;
 	review: Review;
 };
 
 export const SHOP_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, ready: 6, words: 4, value: 200 };
+const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, ready: 6, words: 4, pending: 4, value: 200 };
 const CARD_FIELD = /card|cvv|cvc|security.?code|expir/i;
 const SNAPSHOT_REF = /^(f\d+)?e\d+$/;
 const SECRET_FIELD = /pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i;
@@ -153,27 +157,40 @@ function steps(value: unknown, path: string, origins: string[], inSignIn: boolea
 /** The letters and digits of a text in lowercase, so that one word, a hyphen and a space compare as equal. */
 export const plainWord = (value: string): string => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-function itemCheck(value: unknown): ItemCheck {
-	const raw = object(value, "review.item", ["target", "words"]);
-	const goal = target(raw.target, "review.item.target");
-	actsOnBotCheck("review.item.target", goal);
+function itemCheck(value: unknown, path: string): ItemCheck {
+	const raw = object(value, path, ["target", "words"]);
+	const goal = target(raw.target, at(path, "target"));
+	actsOnBotCheck(at(path, "target"), goal);
 	if (raw.words === undefined) return { target: goal };
-	const words = array(raw.words, "review.item.words", 1, LIMITS.words).map((item, index) => {
-		const path = at("review.item.words", index);
-		const word = text(item, path);
-		if (plainWord(word).length < 3) fail(path, "needs 3 letters or digits or more");
+	const words = array(raw.words, at(path, "words"), 1, LIMITS.words).map((item, index) => {
+		const where = at(at(path, "words"), index);
+		const word = text(item, where);
+		if (plainWord(word).length < 3) fail(where, "needs 3 letters or digits or more");
 		return word;
 	});
 	return { target: goal, words };
 }
 
+function totalFormat(value: unknown, path: string): TotalFormat {
+	const total = object(value, path, ["target", "currency", "decimal"]);
+	const currency = text(total.currency, at(path, "currency"));
+	if (currency.length > 5) fail(at(path, "currency"), "has more than 5 characters");
+	if (/[\d.,]/.test(currency)) fail(at(path, "currency"), "has a digit, a dot or a comma in it");
+	if (total.decimal !== "." && total.decimal !== ",") return fail(at(path, "decimal"), 'must be "." or ","');
+	return { target: target(total.target, at(path, "target")), currency, decimal: total.decimal };
+}
+
+function checkoutTargets(value: unknown): CheckoutTargets {
+	const raw = object(value, "checkout", ["total", "item", "quantity", "pending"]);
+	const quantity = target(raw.quantity, "checkout.quantity");
+	actsOnBotCheck("checkout.quantity", quantity);
+	const pending = array(raw.pending, "checkout.pending", 1, LIMITS.pending).map((item, index) => target(item, at("checkout.pending", index)));
+	return { total: totalFormat(raw.total, "checkout.total"), item: itemCheck(raw.item, "checkout.item"), quantity, pending };
+}
+
 function review(value: unknown): Review {
 	const raw = object(value, "review", ["total", "buy", "confirmation", "ready", "quantity", "item"]);
-	const total = object(raw.total, "review.total", ["target", "currency", "decimal"]);
-	const currency = text(total.currency, "review.total.currency");
-	if (currency.length > 5) fail("review.total.currency", "has more than 5 characters");
-	if (/[\d.,]/.test(currency)) fail("review.total.currency", "has a digit, a dot or a comma in it");
-	if (total.decimal !== "." && total.decimal !== ",") fail("review.total.decimal", 'must be "." or ","');
+	const total = totalFormat(raw.total, "review.total");
 	const buy = target(raw.buy, "review.buy");
 	actsOnBotCheck("review.buy", buy);
 	const ready =
@@ -190,9 +207,9 @@ function review(value: unknown): Review {
 				});
 	const quantity = raw.quantity === undefined ? undefined : target(raw.quantity, "review.quantity");
 	if (quantity !== undefined) actsOnBotCheck("review.quantity", quantity);
-	const item = raw.item === undefined ? undefined : itemCheck(raw.item);
+	const item = raw.item === undefined ? undefined : itemCheck(raw.item, "review.item");
 	return {
-		total: { target: target(total.target, "review.total.target"), currency, decimal: total.decimal },
+		total,
 		buy,
 		confirmation: target(raw.confirmation, "review.confirmation"),
 		...(ready ? { ready } : {}),
@@ -221,7 +238,7 @@ function refuseBuyTarget(items: Step[], path: string, buy: string): void {
 
 /** Checks a recipe value and returns it with defaults applied; throws a DgCliError that names the failing path. */
 export function parseRecipe(value: unknown): Recipe {
-	const raw = object(value, "", ["version", "shop", "origins", "signedIn", "signIn", "drop", "direct", "pages", "stopIf", "review"]);
+	const raw = object(value, "", ["version", "shop", "origins", "signedIn", "signIn", "drop", "direct", "pages", "stopIf", "checkout", "review"]);
 	if (raw.version !== 1) fail("version", "must be 1");
 	const shop = text(raw.shop, "shop");
 	if (!SHOP_NAME.test(shop)) fail("shop", "must be lowercase letters, digits and hyphens, at most 40 characters");
@@ -256,6 +273,7 @@ export function parseRecipe(value: unknown): Recipe {
 		...(raw.direct === undefined ? {} : { direct: direct(raw.direct) }),
 		pages: pageList,
 		...(stopIf ? { stopIf } : {}),
+		...(raw.checkout === undefined ? {} : { checkout: checkoutTargets(raw.checkout) }),
 		review: checked,
 	};
 }

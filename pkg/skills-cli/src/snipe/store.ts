@@ -3,18 +3,25 @@ import { join } from "node:path";
 import { DgCliError } from "@dg/common";
 import { ensurePrivateDir, withFileLock, writeFileAtomic } from "@dg/common/node";
 import type { DgPaths } from "@dg/common/node/dg-paths";
+import type { CheckoutReport } from "./checkout";
 import { SHOP_PAY_ORIGIN, reviewsOnShopPay } from "./payment";
 import { type Recipe, SHOP_NAME, parseRecipe, recipeHash, shopPayHash } from "./recipe";
 
 export type Proof = { hash: string; provenAt: string; run: string };
 export type OrderState = "buy-sent" | "bought" | "unknown" | "not-sent";
 export type OrderRecord = { key: string; run: string; state: OrderState; at: string };
-export type SnipeState = { version: 1; proofs: Record<string, Proof>; shopPayProofs?: Record<string, Proof>; orders: OrderRecord[] };
+export type SnipeState = { version: 1; proofs: Record<string, Proof>; shopPayProofs?: Record<string, Proof>; checkouts?: Record<string, CheckoutProof>; orders: OrderRecord[] };
+/** What a test drive saw after the checkout link of a shop. `direct` is the link kind, or `clicks`. */
+export type CheckoutProof = { type: CheckoutReport["type"]; methods: string[]; direct: string; provenAt: string; run: string };
 export type ProofKind = "recipe" | "shop-pay";
 
 const PRIVATE_FILE = 0o600;
 const MAX_ORDERS = 200;
-export const SHOP_PAY_PROOF_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long a test drive on the same shop counts. */
+export const TEST_DRIVE_MS = 7 * DAY_MS;
+/** How long a Shop Pay review from another shop counts. */
+export const SHOP_PAY_PROOF_MS = DAY_MS;
 
 const snipeDir = (paths: DgPaths) => join(paths.dataDir, "snipe");
 const recipesDir = (paths: DgPaths) => join(snipeDir(paths), "recipes");
@@ -63,8 +70,8 @@ function parseState(raw: string): SnipeState {
 	if (state.version !== 1) throw new DgCliError(`The snipe state file has version ${String(state.version)}. This dg reads version 1.`);
 	if (typeof state.proofs !== "object" || state.proofs === null || Array.isArray(state.proofs) || !Array.isArray(state.orders))
 		throw new DgCliError("The snipe state file is not valid. Fix it or delete it.");
-	const shared = state.shopPayProofs;
-	if (shared !== undefined && (typeof shared !== "object" || shared === null || Array.isArray(shared))) throw new DgCliError("The snipe state file is not valid. Fix it or delete it.");
+	for (const shared of [state.shopPayProofs, state.checkouts])
+		if (shared !== undefined && (typeof shared !== "object" || shared === null || Array.isArray(shared))) throw new DgCliError("The snipe state file is not valid. Fix it or delete it.");
 	return state as SnipeState;
 }
 
@@ -84,19 +91,37 @@ export async function updateState(paths: DgPaths, change: (state: SnipeState) =>
 	});
 }
 
-const isFresh = (proof: Proof, at: Date): boolean => {
+const isFresh = (proof: Pick<Proof, "provenAt">, at: Date, maxAge: number): boolean => {
 	const age = at.getTime() - Date.parse(proof.provenAt);
-	return age >= 0 && age < SHOP_PAY_PROOF_MS;
+	return age >= 0 && age < maxAge;
 };
 
-/** The proof that counts for a recipe: its own, or one of the same Shop Pay review from any shop that is fresh at each of the times. */
+/** The proof that counts for a recipe at each of the times: its own, or one of the same Shop Pay review from any shop. */
 export function proofFor(state: SnipeState, recipe: Recipe, times: readonly Date[], shopPay: string = SHOP_PAY_ORIGIN): { kind: ProofKind; proof: Proof } | undefined {
 	const own = state.proofs[recipe.shop];
-	if (own?.hash === recipeHash(recipe)) return { kind: "recipe", proof: own };
+	if (own?.hash === recipeHash(recipe) && times.every((at) => isFresh(own, at, TEST_DRIVE_MS))) return { kind: "recipe", proof: own };
 	if (!reviewsOnShopPay(recipe, shopPay)) return undefined;
 	const hash = shopPayHash(recipe, shopPay);
 	const shared = state.shopPayProofs?.[hash];
-	return shared?.hash === hash && times.every((at) => isFresh(shared, at)) ? { kind: "shop-pay", proof: shared } : undefined;
+	return shared?.hash === hash && times.every((at) => isFresh(shared, at, SHOP_PAY_PROOF_MS)) ? { kind: "shop-pay", proof: shared } : undefined;
+}
+
+const checkoutKey = (recipe: Recipe, origin: string): string => `${origin}|${recipe.direct ?? "clicks"}`;
+
+/** The checkout that a test drive saw on this shop with the same link kind, when it is fresh at each of the times. */
+export function checkoutFor(state: SnipeState, recipe: Recipe, origin: string, times: readonly Date[]): CheckoutProof | undefined {
+	const seen = state.checkouts?.[checkoutKey(recipe, origin)];
+	return seen !== undefined && (seen.type === "shop-page" || seen.type === "shop-pay") && times.every((at) => isFresh(seen, at, TEST_DRIVE_MS)) ? seen : undefined;
+}
+
+/** True when the last test drive of a click recipe ended on the checkout page of the shop, where dg does not pay. */
+export const endedOnShopPage = (seen: Pick<CheckoutProof, "type" | "provenAt"> | undefined, proof: Proof | undefined): boolean =>
+	seen?.type === "shop-page" && !(proof !== undefined && Date.parse(proof.provenAt) > Date.parse(seen.provenAt));
+
+export function saveCheckout(paths: DgPaths, recipe: Recipe, origin: string, seen: Omit<CheckoutProof, "direct">): Promise<void> {
+	return updateState(paths, (state) => {
+		state.checkouts = { ...state.checkouts, [checkoutKey(recipe, origin)]: { ...seen, direct: recipe.direct ?? "clicks" } };
+	});
 }
 
 /** Saves the proof of a recipe and, when its review page is Shop Pay, the shared proof of that review. */
@@ -105,7 +130,7 @@ export function saveProof(paths: DgPaths, recipe: Recipe, proof: Proof, shopPay:
 		state.proofs[recipe.shop] = proof;
 		if (!reviewsOnShopPay(recipe, shopPay)) return;
 		const hash = shopPayHash(recipe, shopPay);
-		const fresh = Object.entries(state.shopPayProofs ?? {}).filter(([, old]) => isFresh(old, new Date(proof.provenAt)));
+		const fresh = Object.entries(state.shopPayProofs ?? {}).filter(([, old]) => isFresh(old, new Date(proof.provenAt), SHOP_PAY_PROOF_MS));
 		state.shopPayProofs = { ...Object.fromEntries(fresh), [hash]: { ...proof, hash } };
 	});
 }

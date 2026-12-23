@@ -486,6 +486,27 @@ describe("timed unmask", () => {
 		expect(grants.at(-1)?.request).toMatchObject({ off: true });
 	});
 
+	test.each([
+		["group", false],
+		["selected", false],
+		["selected", true],
+	] as const)("a %s that goes away during the sign-in ends the grant before the next try, signed in by then: %p", async (how, signedIn) => {
+		const connect = fake.deps.connect;
+		let lost = false;
+		fake.deps.connect = async (...args) => {
+			if (!lost && requestsOf("fill").length === 1) {
+				lost = true;
+				fake.loseTab(how);
+				fake.state.signedIn = signedIn;
+			}
+			return connect(...args);
+		};
+		const { result } = await run();
+		expect(lost).toBe(true);
+		expect(result).toMatchObject({ status: "at-review" });
+		expect(requestsOf("unmask").map((entry) => (entry.request as { off?: boolean }).off === true)).toEqual(signedIn ? [false, true] : [false, true, false, true]);
+	});
+
 	test("a denied unmask stops with sign-in-needed before the time and alerts the human", async () => {
 		fake.failNext("unmask", DENY_UNMASK);
 		const { result } = await run();
@@ -501,6 +522,48 @@ describe("timed unmask", () => {
 
 		expect(result).toMatchObject({ status: "stopped", reason: "site-not-allowed" });
 		expect(DENIED_TEXT).toContain("Deny");
+	});
+});
+
+describe("a tab that goes away", () => {
+	const loseAt = (offsetMs: number, how: "group" | "selected") => {
+		let lost = false;
+		hooks.push((elapsed) => {
+			if (lost || elapsed < offsetMs) return;
+			lost = true;
+			fake.loseTab(how);
+		});
+	};
+
+	test.each([
+		["group", 300_000],
+		["selected", 300_000],
+		["group", 60_000],
+		["selected", 60_000],
+		["group", 4_700],
+		["selected", 2_000],
+	] as const)("the %s that closes %d ms before the time is opened again before the time", async (how, before) => {
+		recipeWith(addToCartFirst);
+		loseAt(TEN_MINUTES - before, how);
+		const { code, result } = await run();
+		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review" });
+		expect(code).toBe(0);
+		expect(fake.state.cart).toBe(1);
+		expect(requestsOf("click").every((entry) => entry.at >= TEN_MINUTES)).toBe(true);
+	});
+
+	test("a tab that is gone at the start is opened by the run", async () => {
+		fake.loseTab("selected");
+		expect((await run()).code).toBe(0);
+		expect(requestsOf("new")).toHaveLength(1);
+	});
+
+	test("a tab that goes away after the time stops the run with no more action", async () => {
+		arm({ releaseAt: abs(TEN_MINUTES + 20_000) });
+		loseAt(TEN_MINUTES + 8_000, "group");
+		expect((await run()).result).toMatchObject({ status: "stopped", reason: "no-tab" });
+		expect(fake.state.cart).toBe(0);
+		expect(requestsOf("new")).toHaveLength(0);
 	});
 });
 

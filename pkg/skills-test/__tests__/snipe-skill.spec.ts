@@ -8,6 +8,7 @@ const SNIPE_SRC = join(REPO_ROOT, "pkg", "skills-cli", "src", "snipe");
 const skill = readRepoFile(...SKILL_DIR, "SKILL.md");
 const recipeRef = readRepoFile(...SKILL_DIR, "references", "recipe.md");
 const runRef = readRepoFile(...SKILL_DIR, "references", "run.md");
+const checkoutRef = readRepoFile(...SKILL_DIR, "references", "checkout.md");
 const runbook = readRepoFile("docs", "runbooks", "snipe.md");
 const runSource = readFileSync(join(SNIPE_SRC, "run.ts"), "utf8");
 const indexSource = readFileSync(join(SNIPE_SRC, "index.ts"), "utf8");
@@ -200,9 +201,9 @@ describe("snipe skill", () => {
 		}
 	});
 
-	test("the skill folder holds exactly three files and no home path or email", () => {
+	test("the skill folder holds exactly four files and no home path or email", () => {
 		const files = skillFiles(join(REPO_ROOT, ...SKILL_DIR));
-		expect(files.length).toBe(3);
+		expect(files.length).toBe(4);
 		for (const file of files) {
 			const text = readFileSync(file, "utf8");
 			expect([file, /\/home\/|\/Users\/|~\//.test(text)]).toEqual([file, false]);
@@ -214,6 +215,11 @@ describe("snipe skill", () => {
 		expect(Buffer.byteLength(skill)).toBeLessThanOrEqual(7000);
 		expect(Buffer.byteLength(recipeRef)).toBeLessThanOrEqual(5000);
 		expect(Buffer.byteLength(runRef)).toBeLessThanOrEqual(5000);
+		expect(Buffer.byteLength(checkoutRef)).toBeLessThanOrEqual(5000);
+	});
+
+	test("the skill links each reference file", () => {
+		for (const name of ["recipe", "run", "checkout"]) expect(skill).toContain(`references/${name}.md`);
 	});
 });
 

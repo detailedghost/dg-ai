@@ -4,7 +4,16 @@ export const OTHER_ORIGIN = "https://other.example.test";
 export const PAY_MODES = ["ok", "over-limit", "quantity", "wrong-item", "twin", "two-items", "code", "sold-out", "slow", "declined", "late"] as const;
 export type PayMode = (typeof PAY_MODES)[number];
 
+export type OwnCheckout = { item: string; quantity: number; early: string; total: string; settledAt: number; methods: string[]; methodsAt: number };
+export const ownCheckout = (change: Partial<OwnCheckout> = {}): OwnCheckout => ({ item: "Item A Extra-Large", quantity: 1, early: "$123.45", total: "$131.20", settledAt: 0, methods: ["card", "paypal"], methodsAt: 0, ...change });
+const METHOD_HTML: Record<string, string> = {
+	card: '<iframe name="card-fields-number"></iframe>',
+	paypal: '<div id="paypal-express"></div>',
+	"shop-pay": "<shop-pay-wallet-button></shop-pay-wallet-button>",
+};
+
 export type ShopState = {
+	own: OwnCheckout | undefined;
 	pay: PayMode | undefined;
 	payItem: string;
 	payBlocker: string | undefined;
@@ -49,6 +58,9 @@ export type ShopState = {
 	variantRedirect: string | undefined;
 	productNote: string;
 	variantsAt: number;
+	cartFile: "ok" | "none" | "limited";
+	hiddenUntilRelease: boolean;
+	movedToOther: boolean;
 };
 
 export type ShopRequest = {
@@ -62,8 +74,9 @@ export type ShopResponse = { status: number; location?: string; html?: string; j
 
 export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 	return {
+		own: undefined,
 		pay: undefined,
-		payItem: "Item A Full-Tang",
+		payItem: "Item A Extra-Large",
 		payHome: undefined,
 		payBlocker: undefined,
 		shopUrl: SHOP_ORIGIN,
@@ -106,6 +119,9 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		variantRedirect: undefined,
 		productNote: "",
 		variantsAt: 0,
+		cartFile: "ok",
+		hiddenUntilRelease: false,
+		movedToOther: false,
 		...overrides,
 	};
 }
@@ -126,7 +142,7 @@ function listPage(request: ShopRequest, state: ShopState): ShopResponse {
 		? '<a id="account-menu" href="/account">Account</a>'
 		: '<a id="sign-in-link" href="/sign-in">Sign in</a>';
 	const link = request.now >= state.releaseAt ? `<a href="${state.listOffSite ? `${OTHER_ORIGIN}/item` : state.productLinks ? `/products/item-a${state.linkVariant ? `?variant=${state.linkVariant}` : ""}` : "/item"}">Item A</a>` : "";
-	return page("New arrivals", `<h1>New arrivals</h1>${account}${state.listDecoy && link ? '<a href="/wait">Item A Accessories</a>' : ""}${state.pay === "twin" ? link.replace("Item A", "Item A Slip Joint") + link.replace("Item A", "Item A Full Tang") : link}`);
+	return page("New arrivals", `<h1>New arrivals</h1>${account}${state.listDecoy && link ? '<a href="/wait">Item A Accessories</a>' : ""}${state.pay === "twin" ? link.replace("Item A", "Item A Small") + link.replace("Item A", "Item A Extra Large") : link}`);
 }
 
 const DRAWER = `<template id="drawer">${form("/to-checkout", "", '<button id="checkout" type="submit">Checkout</button>')}</template>`;
@@ -154,7 +170,7 @@ function itemPage(request: ShopRequest, state: ShopState): ShopResponse {
 				'<button id="add-to-cart" type="submit">Add to cart</button>',
 			)
 		: `<p>${live ? "Sold out" : "Not released"}</p>`;
-	return page("Item A", `<h1>Item A</h1>${account}<a href="/item?product=2">Item B</a>${controls}${state.promptOn === "item" ? PROMPT : ""}`);
+	return page("Item A", `<h1>Item A</h1>${account}<a href="/item?product=2">Item B</a>${controls}${state.promptOn === "item" ? PROMPT : ""}${state.promptOn === "item-captcha" ? '<div class="g-recaptcha"></div>' : ""}`);
 }
 
 function guarded(name: string, state: ShopState, render: () => ShopResponse): ShopResponse {
@@ -202,6 +218,16 @@ function apiReply(request: ShopRequest, state: ShopState): ShopResponse {
 	}
 }
 
+/** A checkout page that stays on the shop: the tax and the shipping come at `settledAt` and the payment methods at `methodsAt`. */
+function ownPage(own: OwnCheckout, now: number): ShopResponse {
+	const settled = now >= own.settledAt;
+	const methods = now >= own.methodsAt ? own.methods.map((method) => METHOD_HTML[method] ?? "").join("") : "";
+	return page(
+		"Checkout",
+		`<h1>Checkout</h1><input name="email" type="email"><input type="radio" name="payment-method" checked><p class="own-line">${own.item}</p><span class="own-qty">${own.quantity}</span>${settled ? "" : '<p class="own-pending">Enter shipping address</p>'}<p id="own-total">${settled ? own.total : own.early}</p>${methods}${form("/buy", "", '<button id="checkout-pay-button" type="submit">Pay now</button>')}`,
+	);
+}
+
 /** The fake payment page on its own origin: the specs call it for the Shop Pay origin and scripts/snipe-fake-shop.ts serves it on a second port. */
 export function payFetch(request: ShopRequest, state: ShopState): ShopResponse {
 	const { method, path } = request;
@@ -218,13 +244,13 @@ export function payFetch(request: ShopRequest, state: ShopState): ShopResponse {
 	if (path !== "/checkout/example") return { ...page("Not found", "<p>Not found.</p>"), status: 404 };
 	if (mode === "sold-out") return page("Pay", "<p>This item is sold out.</p>");
 	const line = (name: string) => `<p class="pay-line">${name}</p>`;
-	const shown = mode === "wrong-item" ? "Item B Full-Tang" : mode === "twin" ? "Item A Slip Joint" : state.payItem;
+	const shown = mode === "wrong-item" ? "Item B Extra-Large" : mode === "twin" ? "Item A Small" : state.payItem;
 	const count = mode === "quantity" ? 3 : 1;
 	const code = mode === "code" ? '<label>Code <input id="code" autocomplete="one-time-code"></label>' : state.payBlocker ? `<input id="${state.payBlocker}">` : "";
 	const total = mode === "over-limit" ? "$999.00" : "$123.45";
 	return page(
 		"Pay",
-		`${code}${line(shown)}${mode === "two-items" ? line("Item A Stand") : ""}<span class="pay-qty" data-count="${count}">${count}</span><p id="pay-total">${total}</p><p id="pay-card">Saved card</p><p id="pay-address">Saved address</p>${mode === "late" ? "" : form("/pay", "", '<button id="pay-now" type="submit">Pay now</button>')}`,
+		`${code}${line(shown)}${mode === "two-items" ? line("Item A Lid") : ""}<span class="pay-qty" data-count="${count}">${count}</span><p id="pay-total">${total}</p><p id="pay-card">Saved card</p><p id="pay-address">Saved address</p>${mode === "late" ? "" : form("/pay", "", '<button id="pay-now" type="submit">Pay now</button>')}`,
 	);
 }
 
@@ -232,6 +258,7 @@ export function payFetch(request: ShopRequest, state: ShopState): ShopResponse {
 export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse {
 	const { method, path } = request;
 	if (method === "GET") {
+		if (state.hiddenUntilRelease && request.now < state.releaseAt && path.startsWith("/products/")) return { ...page("Not found", `<a id="account-menu" href="/account">Account</a><p>Not found.</p>`), status: 404 };
 		const link = /^\/cart\/(\d+):(\d+)$/.exec(path);
 		if (link) {
 			const wanted = state.variants.find((variant) => variant.id === Number(link[1]) && variant.available);
@@ -245,6 +272,10 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 				state.variantRedirect = undefined;
 				return target ? redirect(target) : itemPage(request, state);
 			}
+			case "/cart.js":
+				return state.cartFile === "ok"
+					? { status: 200, json: JSON.stringify({ token: "example", note: '"item_count":0', attributes: {}, total_price: 0, item_count: state.cart, items: state.cart > 0 ? [{ id: 1, title: "Old item" }] : [] }) }
+					: { ...page("Cart", "<p>No data.</p>"), status: state.cartFile === "limited" ? 429 : 404 };
 			case "/products/item-a.js":
 				state.fileReads += 1;
 				return {
@@ -290,6 +321,13 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 					page("Review", reviewBody(state)),
 				);
 			case "/checkouts/cn/example":
+				if (state.promptOn === "own-bare") return page("Checkout", '<h1>Checkout</h1><p id="order-total">$131.20</p>');
+				if (state.promptOn === "own-done") return page("Thank you", '<p id="confirmation">Order placed</p>');
+				if (state.own) {
+					const own = ownPage(state.own, request.now);
+					if (state.promptOn === "own-ordered") return { ...own, html: own.html?.replace("</body>", '<p id="confirmation">Order placed</p></body>') };
+					return state.promptOn === "own-captcha" ? { ...own, html: own.html?.replace("</body>", '<div class="g-recaptcha"></div></body>') } : own;
+				}
 				return page("Checkout", `<h1>Checkout</h1><button>PayPal</button>${state.promptOn === "checkouts" ? PROMPT : ""}`);
 			case "/slow-checkout":
 				return page("Checkout", "<p>One moment.</p>");

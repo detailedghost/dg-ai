@@ -3,10 +3,11 @@ import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
 import { DEADLINE_MS, type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, isRefGone, markerRefs, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
-import { type ProductRead, STOREFRONT_PATH, checkoutLink, fetchStatus, fitsVariant, isCheckoutPage, parseProduct, parseStorefront, productHandle } from "./direct";
+import { CART_PATH, type ProductRead, STOREFRONT_PATH, checkoutLink, fetchStatus, fitsVariant, isCheckoutPage, parseCart, parseProduct, parseStorefront, productHandle } from "./direct";
+import { CHECKOUT_FORM, type CheckoutReport, checkShopOrder, readMethods } from "./checkout";
 import { SHOP_PAY_ORIGIN, isPaymentOrigin, reviewsOnShopPay, selectedAddress } from "./payment";
 import { type Direct, type Recipe, type Step, plainWord, recipeHash } from "./recipe";
-import { type OrderRecord, type Proof, orderKey } from "./store";
+import { type CheckoutProof, type OrderRecord, type Proof, orderKey } from "./store";
 import { amountToMinor, formatAmount, parseTotal } from "./total";
 
 export const LEAD_MS = 120_000;
@@ -37,6 +38,8 @@ const CONFIRM_WAIT_MS = 30_000;
 const CONFIRM_POLL_MS = 500;
 const PAY_VISIT_POLL_MS = 500;
 const PAY_DRAW_MS = 8_000;
+const SHOP_PAGE_READ_MS = 8_000;
+const SHOP_PAGE_BUY_MS = 2_000;
 
 const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
 const CHALLENGE_PATH = /\/(checkpoint|challenge|captcha)(\/|$)/i;
@@ -46,7 +49,7 @@ const CHALLENGE_SELECTORS =
 const PROMPT_SELECTORS = 'input[type="password"], input[autocomplete="one-time-code"], input[name*="otp" i], input[id*="otp" i]';
 
 export type RunMode = "dry-run" | "stop-at-review" | "buy";
-export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string; orderKey?: string; allowRepeat?: boolean };
+export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string; orderKey?: string; allowRepeat?: boolean; payByHand?: boolean };
 export type RunDeps = {
 	driver: Driver;
 	now: () => Date;
@@ -56,6 +59,7 @@ export type RunDeps = {
 	log: (line: string) => void;
 	alert?: (text: string) => Promise<AlertResult>;
 	saveProof?: (proof: Proof) => Promise<void>;
+	saveCheckout?: (origin: string, seen: Omit<CheckoutProof, "direct">) => Promise<void>;
 	saveOrder?: (...records: OrderRecord[]) => Promise<void>;
 	standingOrder?: (key: string) => OrderRecord | undefined;
 };
@@ -78,6 +82,7 @@ export type RunResult = {
 	steps: StepResult[];
 	total: string | null;
 	maxTotal: string | null;
+	checkout: CheckoutReport | null;
 	at: string | null;
 	startsIn: number | null;
 	leadOk: boolean | null;
@@ -98,6 +103,13 @@ class Stop extends Error {
 	}
 }
 
+/** The tab of the run or its group is gone. Before the time, the run opens its own tab again. */
+class NoTab extends Stop {
+	constructor() {
+		super("no-tab");
+	}
+}
+
 /** Ends the run at a payment page, where only the human acts. */
 class AtPayment extends Error {}
 
@@ -106,6 +118,7 @@ const STOP_REASON: Record<Exclude<ReplyClass, "ok">, string> = {
 	"phi-site": "phi-site",
 	"site-not-allowed": "site-not-allowed",
 	"no-session": "no-session",
+	"no-tab": "no-tab",
 	timeout: "browser-timeout",
 	"browser-error": "browser-error",
 	"not-found": "browser-error",
@@ -219,12 +232,17 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	if (recipe.review.item) reviewStep("item");
 	const shopPay = deps.shopPay ?? SHOP_PAY_ORIGIN;
 	const onShopPay = reviewsOnShopPay(recipe, shopPay);
-	const findStep: StepResult | undefined = options.find === undefined ? undefined : { page: "find", name: options.find, verb: "click", result: "not-reached" };
+	/** The name to look for on a list page. With a product address the run stays on that page, and the name is only a check of the order. */
+	const listed = productHandle(options.item) === undefined ? options.find : undefined;
+	const findStep: StepResult | undefined = listed === undefined ? undefined : { page: "find", name: listed, verb: "click", result: "not-reached" };
 	if (findStep) steps.push(findStep);
 	const directStep: StepResult = { page: "direct", name: "checkout link", verb: "open", result: "not-reached" };
 	if (recipe.direct) steps.push(directStep);
 	let directOn = recipe.direct !== undefined;
 	let checkout: CheckoutLink = "closed";
+	let checkoutReport: CheckoutReport | null = null;
+	let linkOrigin: string | undefined;
+	let reloads = 0;
 
 	const first = recipe.pages[0] as Recipe["pages"][number];
 	let where: Where = { page: null, step: null };
@@ -239,6 +257,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	let pageChanges = 0;
 	const stopFor = (reply: DriverReply): Stop => {
 		const reason = STOP_REASON[reply.class as Exclude<ReplyClass, "ok">];
+		if (reason === "no-tab") return new NoTab();
 		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
 		return new Stop(reason);
 	};
@@ -251,8 +270,8 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (ENDS_RUN.has(reply.class)) throw stopFor(reply);
 		return reply.class === "ok" ? selectedAddress(reply.text) : undefined;
 	};
-	/** True on the Shop Pay page that the checkout link of this run opened. */
-	const paysAt = (origin: string): boolean => onShopPay && checkout === "opened" && origin === shopPay;
+	/** True on the Shop Pay page that the checkout link of this run opened, when its review is proven. */
+	const paysAt = (origin: string): boolean => onShopPay && options.payByHand !== true && checkout === "opened" && origin === shopPay;
 	const stopAtPayment = (address: string | undefined): void => {
 		if (address === undefined) return;
 		const origin = originOf(address);
@@ -358,7 +377,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const mark = async (limitMs?: number): Promise<string[] | undefined> => {
 		await paymentCheck();
 		const reply = await deps.driver.send("snapshot", [], limitMs);
-		if (SESSION_ENDED.has(reply.class)) throw stopFor(reply);
+		if (SESSION_ENDED.has(reply.class) || reply.class === "no-tab") throw stopFor(reply);
 		const refs = reply.class === "ok" ? markerRefs(reply.text) : [];
 		if (refs.length > 0) return refs;
 		deps.log("snipe: the page cannot be marked, so the run cannot tell when its next load is done");
@@ -371,7 +390,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			const left = until - deps.now().getTime();
 			if (left <= 0) return false;
 			const reply = await deps.driver.send("count", [ref], Math.min(DEADLINE_MS.count, left));
-			if (ENDS_RUN.has(reply.class)) throw stopFor(reply);
+			if (ENDS_RUN.has(reply.class) || reply.class === "no-tab") throw stopFor(reply);
 			if (!isRefGone(reply, ref)) return false;
 		}
 		return true;
@@ -394,10 +413,20 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (shown === undefined || (addressOf(shown) !== addressOf(url) && !(url === options.item && shown === itemLanded))) return undefined;
 		return mark();
 	};
+	/** Opens an address, in a new tab when the tab of the run is gone. */
+	const openPage = async (url: string): Promise<void> => {
+		try {
+			await send("open", [url]);
+		} catch (error) {
+			if (!(error instanceof NoTab)) throw error;
+			deps.log("snipe: the agent tab is gone, so the run opens its own tab");
+			await send("new", [url]);
+		}
+	};
 	const visit = async (url: string): Promise<string | undefined> => {
 		const before = lastUrl;
 		const marker = await markSame(url);
-		await send("open", [url]);
+		await openPage(url);
 		await newDocument(marker);
 		return settle(url, before);
 	};
@@ -407,12 +436,14 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 	/** Opens the item. A tab that already shows the page of a redirected item gives no change, so the run then goes through the start page of the shop. */
 	const visitItem = async (): Promise<void> => {
-		const landed = (await visit(options.item)) ?? ((await visit(`${originOf(options.item)}/`)) === undefined ? undefined : await visit(options.item));
+		arriveAt((await visit(options.item)) ?? ((await visit(`${originOf(options.item)}/`)) === undefined ? undefined : await visit(options.item)));
+	};
+	const arriveAt = (landed: string | undefined): void => {
 		if (!recipe.origins.includes(originOf(landed ?? lastUrl ?? ""))) throw new Stop("off-site");
 		if (landed === undefined) throw new Stop("stuck");
 		itemLanded = landed;
 		itemPage = landed;
-		if (options.find === undefined) useItemKey(landed);
+		if (listed === undefined) useItemKey(landed);
 	};
 
 	const challenged = async (known?: { url: string; title: string }): Promise<boolean> => {
@@ -582,7 +613,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const deadline = deps.now().getTime() + PAGE_CHANGE_MS;
 		for (;;) {
 			const reply = await deps.driver.send("fetch", args, timeoutMs, extra);
-			if (ENDS_RUN.has(reply.class)) throw stopFor(reply);
+			if (ENDS_RUN.has(reply.class) || reply.class === "no-tab") throw stopFor(reply);
 			if ((reply.class !== "page-changed" && reply.class !== "reply-lost") || deps.now().getTime() >= deadline) return reply;
 			pageChanges += 1;
 			await deps.sleep(POLL_MS);
@@ -607,8 +638,26 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		fromApi = product.kind !== "unreadable";
 		return product;
 	};
+	/** Stops when the cart holds an item, because the checkout link adds one more. It never empties the cart. A buy also needs a cart that can be read. */
+	const cartCheck = async (): Promise<void> => {
+		where = { page: first.name, step: "cart" };
+		const reply = directOn ? await directRead([CART_PATH], undefined, { values: true }) : undefined;
+		const cart = reply?.class === "ok" ? parseCart(reply.text) : undefined;
+		if (cart?.kind === "rate-limited") throw new Stop("challenge");
+		if (cart?.kind === "count") {
+			if (cart.items > 0) throw new Stop("cart-not-empty");
+			return deps.log("snipe: the cart is empty");
+		}
+		if (buying) throw new Stop("cart-not-known");
+		deps.log("snipe: the cart cannot be read. Check that it is empty.");
+	};
 	/** Asks for the values approval of the browser before the drop, so the question does not cost time at the drop. */
 	const prepareDirect = async (): Promise<void> => {
+		if (recipe.direct === undefined) return;
+		await askValues();
+		await cartCheck();
+	};
+	const askValues = async (): Promise<void> => {
 		if (!directOn) return;
 		const reply = await directRead([pathOf(lastUrl ?? options.item)], VALUES_ASK_MS, { values: true, head: true });
 		if (reply.class !== "ok") return void directOff("the browser did not allow the product data");
@@ -618,6 +667,57 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		productTested = true;
 		await readProduct(handle, [options.item, lastUrl ?? options.item]);
 	};
+	const onShopPage = (url: string): boolean => isCheckoutPage(url) && !paysAt(originOf(url));
+	const shopTargets = recipe.checkout ?? (onShopPay ? undefined : recipe.review);
+	const shopMarks = [CHECKOUT_FORM, ...(shopTargets ? [shopTargets.total.target] : []), ...(onShopPay || !recipe.checkout ? [] : [recipe.review.total.target])];
+	/** True when the checkout page of the shop shows its own form or a total, so no hand-over to Shop Pay comes. */
+	const shopFormShown = async (): Promise<boolean> => {
+		for (const mark of shopMarks) if ((await count(mark)).matches > 0) return true;
+		return false;
+	};
+	/** Stops when the confirmation shows already, so that the human is not asked to pay again. */
+	const notOrdered = async (): Promise<void> => {
+		if ((await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
+	};
+	/** A test drive saves which checkout the shop has. With `direct`, only the page behind the checkout link counts. */
+	const keepCheckout = async ({ type, methods }: Pick<CheckoutReport, "type" | "methods">): Promise<void> => {
+		if (options.mode !== "stop-at-review") return;
+		if (recipe.direct && linkOrigin === undefined) return deps.log("snipe: the checkout link was not used, so this run does not prove the checkout of the shop");
+		try {
+			await deps.saveCheckout?.(linkOrigin ?? originOf(options.item), { type, methods: [...methods], provenAt: deps.now().toISOString(), run });
+		} catch {
+			throw new Stop("state-error");
+		}
+	};
+	/** Reads the order and the payment methods on the checkout page of the shop. dg never pays there. False when the tab went on to Shop Pay. */
+	const readShopPage = async (): Promise<boolean> => {
+		deps.log("snipe: the checkout stays on the page of the shop, so the run reads the order there and does not pay");
+		await stopIfCheck();
+		const page = { count, now: deps.now, sleep: deps.sleep };
+		const quick = options.mode === "buy";
+		const started = deps.now().getTime();
+		const words = [...(options.find === undefined ? [] : [options.find]), ...(shopTargets?.item?.words ?? [])];
+		const maxMinor = options.maxTotal === undefined ? undefined : amountToMinor(options.maxTotal);
+		const want = { words, maxMinor };
+		const early = shopTargets && (await checkShopOrder(page, shopTargets, want, { ms: quick ? SHOP_PAGE_BUY_MS : SHOP_PAGE_READ_MS, endOnPending: quick }));
+		const methods = await readMethods(page, quick ? 0 : Math.max(0, started + SHOP_PAGE_READ_MS - deps.now().getTime()));
+		const settled = early?.order.totalFinal === true;
+		const read = shopTargets && (await checkShopOrder(page, shopTargets, want, { ms: settled && !quick ? SHOP_PAGE_BUY_MS : 0, ...(settled && early?.minor !== undefined ? { known: early.minor } : {}) }));
+		await notOrdered();
+		const address = await tabAddress();
+		stopAtPayment(address);
+		if (address !== undefined && !onShopPage(address)) return false;
+		checkoutReport = { type: "shop-page", ...(read?.order ?? { item: null, quantity: null, total: null, totalFinal: false }), ...methods, fault: read ? read.fault : "no-checkout-targets" };
+		await keepCheckout(checkoutReport);
+		return true;
+	};
+	/** Hands the checkout page of the shop to the human once it shows its form, or at once with `now`. False means that the run goes on. */
+	const shopPageEnds = async (now = false): Promise<boolean> => {
+		await notOrdered();
+		if (!now && !(await shopFormShown())) return false;
+		await noChallenge();
+		return readShopPage();
+	};
 	/** Opens the checkout link of the one available variant. False means that nothing was opened and the click flow can go on. */
 	const goDirect = async (until?: number): Promise<boolean> => {
 		if (!directOn) return false;
@@ -626,12 +726,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		const { url } = await current();
 		const handle = productHandle(url);
 		if (handle === undefined) return directOff("the item address has no product name");
-		const intended = productHandle((options.find === undefined ? itemLanded : itemPage) ?? url);
+		const intended = productHandle((listed === undefined ? itemLanded : itemPage) ?? url);
 		if (onShopPay && intended !== handle) return directOff("the page shows another product than the item");
 		if (stillGuarded(url)) await stopIfCheck();
 		else await preAct();
 		let variant: number | undefined;
-		for (;;) {
+		const lead = first.steps.find(hasTarget);
+		for (let reads = 1; ; reads++) {
 			const started = deps.now().getTime();
 			if (until !== undefined && started >= until) throw new Stop("not-released");
 			const product = await readProduct(handle, [options.item, itemPage ?? url, url]);
@@ -642,17 +743,30 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				variant = product.id;
 				break;
 			}
-			if (until === undefined) return directOff("no variant is available");
-			const next = started + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
+			if (until === undefined) return directOff(product.kind === "missing" ? "the shop has no product file" : "no variant is available");
+			if (product.kind === "missing") {
+				if (listed !== undefined) return directOff("the shop has no product file");
+				if (recipe.drop.reload && reads > 1 && reloads < MAX_RELOADS) {
+					const marker = await mark();
+					reloads += 1;
+					await send("reload", []);
+					await newDocument(marker);
+				}
+				if (lead && (await count(lead.target)).matches === 1) return directOff("the shop has no product file");
+			}
+			const next = listed === undefined ? reloadAfter(until - WATCH_WINDOW_MS, started, reads) : started + RELOAD_GAP_MS + (2 * random() - 1) * RELOAD_JITTER_MS;
 			await deps.sleep(Math.max(0, Math.min(next, until) - deps.now().getTime()));
 			await preAct();
 		}
+		await preAct();
 		const from = await tabAddress();
 		const before = await readyToAct("item", { name: directStep.name, verb: "open", url });
 		if (!fitsVariant(before, variant)) return directOff("the page changed to another variant");
+		if (onShopPay && originOf(before) !== originOf(options.item)) return directOff("the item is on another site than its address, so use the address of that site");
 		if (until !== undefined && deps.now().getTime() >= until) throw new Stop("not-released");
 		deps.log("snipe: opening the checkout link");
 		checkout = "opened";
+		linkOrigin = originOf(before);
 		directStep.result = "done";
 		const reply = await sendCheckout("open", [checkoutLink(recipe.direct as Direct, originOf(before), variant)], from);
 		if (reply.class !== "ok") {
@@ -668,36 +782,44 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (addressOf(here.url) !== addressOf(before)) {
 				if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
 				if (await challenged(here)) throw new Stop("challenge");
-				const there = originOf(here.url) === shopPay;
-				if ((isCheckoutPage(here.url) && (recipe.direct === "shopify-cart-link-any-payment" || last)) || (onShopPay && there && last)) {
+				const there = paysAt(originOf(here.url));
+				if (there && last) {
 					await stopIfCheck();
 					throw new AtPayment();
 				}
-				if ((!onShopPay || there) && (await count(recipe.review.total.target)).matches >= 1) return true;
+				if (onShopPage(here.url)) {
+					if (await shopPageEnds(recipe.direct === "shopify-cart-link-any-payment" || last)) throw new AtPayment();
+				} else if ((!onShopPay || there) && (await count(recipe.review.total.target)).matches >= 1) {
+					if (there) {
+						checkoutReport = { type: "shop-pay", item: null, quantity: null, total: null, totalFinal: false, methods: ["shop-pay"], notKnown: [], fault: null };
+						await keepCheckout(checkoutReport);
+					}
+					return true;
+				}
 			}
 			if (last) return stuck();
 			await deps.sleep(POLL_MS);
 		}
 	};
 
-	/** Leaves another site for the item and reads only the tab list until the shop shows, since any other read raises a site question there. */
+	/** Leaves another site for the item. It reads only the tab list until the shop shows, since any other read raises a site question there. */
 	const backToShop = async (): Promise<void> => {
-		await send("open", [options.item]);
+		await openPage(options.item);
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		for (;;) {
 			const address = await tabAddress();
 			if (address !== undefined && originOf(address) === originOf(options.item)) {
 				lastUrl = address;
-				return;
+				return arriveAt(await settle(options.item, undefined));
 			}
 			if (deps.now().getTime() >= deadline) throw new Stop("stuck");
 			await deps.sleep(POLL_MS);
 		}
 	};
 
-	/** Opens the start page of Shop Pay, so that its site question comes before the drop. A tab that ends on another site is only left again. */
+	/** Opens the start page of Shop Pay, so that its site question comes before the drop, and goes back to the item. A tab that ends on another site is only left again. */
 	const visitShopPay = async (): Promise<void> => {
-		await send("open", [`${shopPay}/`]);
+		await openPage(`${shopPay}/`);
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
 		let seen: string | undefined;
 		for (;;) {
@@ -708,7 +830,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			await deps.sleep(PAY_VISIT_POLL_MS);
 		}
 		lastUrl = seen;
-		if (originOf(seen as string) === shopPay) return guard();
+		if (originOf(seen as string) === shopPay) {
+			await guard();
+			return visitItem();
+		}
 		deps.log("snipe: the start page of Shop Pay went to another site");
 		await backToShop();
 	};
@@ -716,19 +841,14 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	const prepare = async (): Promise<void> => {
 		deps.log("snipe: preparing");
 		await openItem();
-		const others = recipe.origins.filter((origin) => origin !== originOf(options.item));
+		const others = recipe.origins.filter((origin) => origin !== originOf(options.item) && !(onShopPay && origin === shopPay));
 		for (const origin of others) {
-			if (onShopPay && origin === shopPay) {
-				await visitShopPay();
-				continue;
-			}
 			if ((await visit(`${origin}/`)) === undefined) return stuck();
 			await guard();
 		}
-		if (others.length > 0) {
-			await visitItem();
-			await noChallenge();
-		}
+		if (onShopPay) await visitShopPay();
+		else if (others.length > 0) await visitItem();
+		if (onShopPay || others.length > 0) await noChallenge();
 		where = { page: first.name, step: "signedIn" };
 		deps.log("snipe: checking the sign-in");
 		if ((await count(recipe.signedIn)).matches === 1) return prepareDirect();
@@ -745,7 +865,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		});
 
 	const tryFind = async (target: string, until?: number): Promise<boolean> => {
-		const exact = linkTarget(options.find as string, true);
+		const exact = linkTarget(listed as string, true);
 		const link = (await count(exact)).matches >= 1 ? exact : target;
 		await refuseBuyControl(LINKS);
 		const before = await current();
@@ -780,7 +900,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const findNow = async (): Promise<void> => {
-		const find = options.find as string;
+		const find = listed as string;
 		const target = linkTarget(find);
 		where = { page: "find", step: find };
 		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
@@ -795,7 +915,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const leadingOpens = async (): Promise<void> => {
-		if (options.find !== undefined) return;
+		if (listed !== undefined) return;
 		const lead = first.steps.findIndex(hasTarget);
 		for (let index = 0; index < (lead < 0 ? first.steps.length : lead); index++) await act("item", first.name, first.steps[index] as Step, steps[index], false);
 	};
@@ -863,20 +983,37 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 
 	const reviewAgain = async (tries: number): Promise<Outcome> => (tries < REVIEW_TRIES ? review(tries + 1) : { status: "at-review", reason: "page-changed" });
 
+	/** Waits for the total of the review. The click flow can also end on the checkout page of the shop, which is then read at once. */
+	const reviewOpens = async (): Promise<void> => {
+		const deadline = deps.now().getTime() + TARGET_WAIT_MS;
+		for (;;) {
+			const url = await tabAddress();
+			stopAtPayment(url);
+			if (url !== undefined && onShopPage(url)) {
+				if (await shopPageEnds()) throw new AtPayment();
+			} else if ((await count(recipe.review.total.target)).matches === 1) return;
+			if (deps.now().getTime() >= deadline) return stuck();
+			await deps.sleep(POLL_MS);
+		}
+	};
+
 	const review = async (tries = 0): Promise<Outcome> => {
 		const seen = pageChanges;
 		deps.log("snipe: reading the review page");
 		where = { page: "review", step: null };
-		await targetWait(recipe.review.total.target);
+		await reviewOpens();
 		if (onShopPay) {
-			if (!paysAt(originOf((await originCheck()).url))) throw new AtPayment();
+			if (!paysAt(originOf((await originCheck()).url))) {
+				await notOrdered();
+				throw new AtPayment();
+			}
 			await shopPayDrawn();
 		}
 		await noChallenge();
 		await stopIfCheck();
 		const reviewed = (await originCheck()).url;
 		if (onShopPay && !paysAt(originOf(reviewed))) throw new AtPayment();
-		if (buying && (await count(recipe.review.confirmation)).matches >= 1) throw new Stop("already-ordered");
+		if (buying) await notOrdered();
 
 		const fault = await orderFault();
 		if (pageChanges !== seen) return reviewAgain(tries);
@@ -888,6 +1025,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (pageChanges !== seen) return reviewAgain(tries);
 		if (minor === undefined) return { status: "at-review", reason: "total-unreadable" };
 		total = formatAmount(minor);
+		if (onShopPage(reviewed)) {
+			await readShopPage();
+			throw new AtPayment();
+		}
 		if (buy.matches === 1 && !buying) {
 			try {
 				await deps.saveProof?.({ hash: recipeHash(recipe), provenAt: deps.now().toISOString(), run });
@@ -934,7 +1075,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (!deps.saveOrder || itemKey === undefined) throw new Stop("state-error");
 		await paymentCheck();
 		const entry: OrderRecord = { key: itemKey, run, state: "buy-sent", at: deps.now().toISOString() };
-		const keys = [...new Set([itemKey, ...(options.find === undefined && options.orderKey !== undefined ? [options.orderKey] : [])])];
+		const keys = [...new Set([itemKey, ...(listed === undefined && options.orderKey !== undefined ? [options.orderKey] : [])])];
 		try {
 			await deps.saveOrder(...keys.map((key) => ({ ...entry, key })));
 		} catch {
@@ -992,13 +1133,13 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const dryRun = async (): Promise<Outcome> => {
-		await openItem();
+		await withTab(openItem);
 		deps.log("snipe: checking the sign-in and the steps of the first page");
 		where = { page: first.name, step: "signedIn" };
 		const signedIn = await probe(recipe.signedIn);
-		if (findStep && options.find !== undefined) {
-			where = { page: "find", step: options.find };
-			findStep.result = (await count(linkTarget(options.find))).matches >= 1 ? "found" : "missing";
+		if (findStep && listed !== undefined) {
+			where = { page: "find", step: listed };
+			findStep.result = (await count(linkTarget(listed))).matches >= 1 ? "found" : "missing";
 			where = { page: first.name, step: "signedIn" };
 			if (signedIn !== "found") return { status: "dry-run-failed", reason: "sign-in-needed" };
 			where = { page: null, step: null };
@@ -1039,17 +1180,16 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	};
 
 	const watch = async (at: Date, firstMark: Mark | undefined): Promise<number> => {
-		const watchedIndex = options.find === undefined ? first.steps.findIndex(hasTarget) : -1;
+		const watchedIndex = listed === undefined ? first.steps.findIndex(hasTarget) : -1;
 		const watched = watchedIndex >= 0 ? (first.steps[watchedIndex] as Exclude<Step, { verb: "open" }>) : undefined;
-		if (options.find === undefined && !watched) {
+		if (listed === undefined && !watched) {
 			firedAt = deps.now();
 			return first.steps.length;
 		}
-		const name = options.find ?? (watched as Step).name;
-		const target = options.find === undefined ? (watched as Exclude<Step, { verb: "open" }>).target : linkTarget(options.find);
+		const name = listed ?? (watched as Step).name;
+		const target = listed === undefined ? (watched as Exclude<Step, { verb: "open" }>).target : linkTarget(listed);
 		const end = at.getTime() + WATCH_WINDOW_MS;
 		let marked = firstMark;
-		let reloads = 0;
 		let nextReload = at.getTime();
 		let nextGuard = at.getTime() + WATCH_GUARD_MS;
 		deps.log("snipe: watching");
@@ -1071,11 +1211,11 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 				nextGuard = deps.now().getTime() + WATCH_GUARD_MS;
 			}
 			const { matches } = await count(target);
-			const ready = options.find !== undefined ? matches >= 1 : watched !== undefined && matches === 1;
+			const ready = listed !== undefined ? matches >= 1 : watched !== undefined && matches === 1;
 			if (ready) {
 				await preAct();
 				if (deps.now().getTime() >= end) throw new Stop("not-released");
-				if (options.find !== undefined) {
+				if (listed !== undefined) {
 					if (await tryFind(target, end)) return 0;
 				} else if (watched) {
 					const slot = steps[watchedIndex];
@@ -1091,9 +1231,36 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 	};
 
+	/** Ends each grant that a lost tab left. A grant can end only from a page of its own site. */
+	const endGrants = async (): Promise<void> => {
+		for (const origin of [...granted]) {
+			const landed = await visit(`${origin}/`);
+			if (landed === undefined || originOf(landed) !== origin) throw new Stop("unmask-not-ended");
+			await endUnmask();
+		}
+	};
+
+	/** Runs a step before the time. When the tab goes away during it, the run opens its own tab one time and does the step again. */
+	const withTab = async (step: () => Promise<void>, reopen: () => Promise<void> = visitItem): Promise<void> => {
+		try {
+			await step();
+		} catch (error) {
+			if (!(error instanceof NoTab)) throw error;
+			lastUrl = undefined;
+			await endGrants();
+			await reopen();
+			await step();
+		}
+	};
+
+	const itemAgain = async (): Promise<void> => {
+		await visitItem();
+		await leadingOpens();
+	};
+
 	const timed = async (at: Date): Promise<Outcome> => {
 		const clockDeps = { now: deps.now, sleep: deps.sleep };
-		await prepare();
+		await withTab(prepare);
 		const second = at.getTime() - deps.now().getTime() > LEAD_MS;
 		const armed = (await deps.alert?.(`snipe ${recipe.shop}: armed for ${options.atText ?? at.toISOString()}`)) ?? { alert: "off", notice: "off" };
 		if (armed.alert !== "sent" && !(armed.alert === "off" && armed.notice === "sent")) throw new Stop("alert-failed");
@@ -1101,29 +1268,32 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		if (second) {
 			deps.log(`snipe: waiting until ${new Date(at.getTime() - LEAD_MS).toISOString()}`);
 			await sleepUntil(new Date(at.getTime() - LEAD_MS), clockDeps);
-			await prepare();
+			await withTab(prepare);
 		}
-		await leadingOpens();
+		await withTab(leadingOpens);
 		deps.log(`snipe: waiting until ${at.toISOString()}`);
 		if (at.getTime() - deps.now().getTime() > LAST_GUARD_MS) {
 			await sleepUntil(new Date(at.getTime() - LAST_GUARD_MS), clockDeps);
-			await guard();
+			await withTab(guard, itemAgain);
 		}
-		const marked = await markBefore(at, clockDeps);
+		let marked: Mark | undefined;
+		await withTab(async () => {
+			marked = await markBefore(at, clockDeps);
+		}, itemAgain);
 		await sleepUntil(at, clockDeps);
 		if (deps.now().getTime() - at.getTime() > WATCH_WINDOW_MS) throw new Stop("not-released");
 		const end = at.getTime() + WATCH_WINDOW_MS;
-		if (options.find === undefined && (await goDirect(end))) return review();
+		if (listed === undefined && (await goDirect(end))) return review();
 		const skip = await watch(at, marked);
-		if (options.find !== undefined && (await goDirect(end))) return review();
+		if (listed !== undefined && (await goDirect(end))) return review();
 		await pages(skip);
 		return review();
 	};
 
 	const live = async (): Promise<Outcome> => {
 		if (options.at) return timed(options.at);
-		await prepare();
-		if (options.find !== undefined) await findNow();
+		await withTab(prepare);
+		if (listed !== undefined) await findNow();
 		if (await goDirect()) return review();
 		await pages();
 		return review();
@@ -1174,6 +1344,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		steps,
 		total,
 		maxTotal: options.maxTotal ?? null,
+		checkout: checkoutReport,
 		at: options.at?.toISOString() ?? null,
 		startsIn,
 		leadOk: startsIn === null ? null : startsIn >= LEAD_MS / 1000,

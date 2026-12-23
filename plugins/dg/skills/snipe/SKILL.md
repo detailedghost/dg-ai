@@ -46,18 +46,18 @@ The allow rule of this skill covers only `dg snipe`. `dg bg run`, `dg pw` and `d
 
 ## Record
 
-Read `references/recipe.md`. The human does each action in the page. The agent only reads with `dg pw --ext snapshot`, `count` and `current`. Save with `dg snipe recipe save <file>`. List with `dg snipe recipe show`.
+Read `references/recipe.md`. For Shop Pay or a shop with its own checkout page, read `references/checkout.md` too. The human does each action in the page. The agent only reads with `dg pw --ext snapshot`, `count` and `current`. Save with `dg snipe recipe save <file>`. List with `dg snipe recipe show`.
 
 ## Test drive
 
 1. Run `dg snipe run <shop> --item <url> --ext --dry-run`. It proves nothing alone.
-2. Run `dg snipe run <shop> --item <url> --ext --stop-at-review` on a normal item. Only `--stop-at-review` proves a recipe. A changed recipe needs it again.
+2. Run `dg snipe run <shop> --item <url> --ext --stop-at-review` on a normal item. Only `--stop-at-review` proves a recipe. It counts for 7 days. A changed recipe needs it again.
 3. Show the printed `total`. Ask the human to confirm that it equals the order total on the review page. If it differs, repair the total target before any buy run.
 4. Tell the human to empty the cart. A `--stop-at-review` run leaves the item in the cart, and a live run adds one more, so quantity 2 stops it. Wait for the human to confirm that the cart is empty before any live purchase run.
 
 ## Run
 
-Read `references/run.md`.
+Read `references/run.md`. The proofs, the `checkout` result and the alert texts are in `references/checkout.md`.
 
 - An untimed run: start it in the foreground.
 - A timed run: start it with `dg bg run`, so the wait does not hold the agent turn.
