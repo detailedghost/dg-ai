@@ -153,8 +153,8 @@ public sealed class LinkReducerTests
     [InlineData("Live", "Closed:aa drop raise(Closed)")]
     [InlineData("Reset", "Closed:aa raise(Closed)")]
     [InlineData("Closed", "Closed:aa")]
-    [InlineData("Unreachable", "Unreachable:aa")]
-    [InlineData("NoAnswer", "NoAnswer:aa")]
+    [InlineData("Unreachable", "Closed:aa raise(Closed)")]
+    [InlineData("NoAnswer", "Closed:aa raise(Closed)")]
     public void Reduce_PeerClosed_GivesOneStateAndEffects(string phase, string expected) =>
         Assert.Equal(expected, Describe(LinkReducer.Reduce(In(phase), new PeerClosed(Sid))));
 
@@ -260,4 +260,14 @@ public sealed class LinkReducerTests
     [Fact]
     public void Replaces_NoRoom_IsFalse() =>
         Assert.False(LinkReducer.Replaces(In("Offered"), new(Other, 101), isLower: true, hasRoom: false));
+
+    [Theory]
+    [InlineData("Unreachable")]
+    [InlineData("NoAnswer")]
+    [InlineData("Reset")]
+    public void Reduce_PeerClosesAfterTheAttemptFailed_EndsClosed(string phase) =>
+        Assert.Equal(
+            "Closed:aa raise(Closed)",
+            Describe(LinkReducer.Reduce(In(phase), new PeerClosed(Sid)))
+        );
 }

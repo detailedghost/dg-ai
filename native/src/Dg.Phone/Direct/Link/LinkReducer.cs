@@ -90,6 +90,8 @@ internal static class LinkReducer
                 or LinkPhase.Connecting
                 or LinkPhase.Live
                 or LinkPhase.Reset
+                or LinkPhase.Unreachable
+                or LinkPhase.NoAnswer
             ? new(
                 state with
                 {

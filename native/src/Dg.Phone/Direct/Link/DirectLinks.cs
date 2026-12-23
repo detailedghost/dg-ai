@@ -263,7 +263,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         if (isAdmissionChanged)
         {
             _offered.Clear();
-            foreach (var entry in _entries.Values)
+            foreach (var entry in _entries.Values.Where(static entry => entry.RetryAt != long.MaxValue))
             {
                 entry.Failures = 0;
                 entry.RetryAt = 0;
