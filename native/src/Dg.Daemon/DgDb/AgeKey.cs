@@ -10,7 +10,7 @@ using Org.BouncyCastle.Math.EC.Rfc7748;
 
 namespace Dg.Daemon.DgDb;
 
-/// <summary>The post-quantum age identity expanded for opening <c>mlkem768x25519</c> stanzas; <see cref="Dispose"/> clears every copy this type holds.</summary>
+/// <summary>The post-quantum age identity expanded for opening <c>mlkem768x25519</c> stanzas; <see cref="Dispose"/> clears the X25519 scalar but cannot clear the BouncyCastle ML-KEM key.</summary>
 internal sealed class AgeKey : IDisposable
 {
     public const int FileKeyBytes = 16;
