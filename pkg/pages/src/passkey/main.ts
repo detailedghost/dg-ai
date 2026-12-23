@@ -58,9 +58,10 @@ function button(
 	const node = element(ui.doc, "button", label, className);
 	node.type = "button";
 	node.addEventListener("click", () => {
-		node.disabled = true;
+		const peers = [...ui.doc.querySelectorAll("#app button")] as HTMLButtonElement[];
+		for (const peer of peers) peer.disabled = true;
 		void guarded(ui, onClick).finally(() => {
-			node.disabled = false;
+			for (const peer of peers) peer.disabled = false;
 		});
 	});
 	return node;
@@ -167,7 +168,9 @@ async function sign(
 	challenge: Uint8Array,
 	allow?: ArrayBuffer,
 ): Promise<Assertion> {
-	const credential = await credentialsOf(ui.win).get({
+	const credentials = credentialsOf(ui.win);
+	if (!ui.active()) throw new Notice("");
+	const credential = await credentials.get({
 		publicKey: {
 			challenge: new Uint8Array(challenge),
 			rpId: REMOTE_APPROVAL_HOST,

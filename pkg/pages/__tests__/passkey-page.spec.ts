@@ -571,5 +571,36 @@ describe("passkey expiry and recovery", () => {
 		expect(page.text()).toContain(TEXT.ended);
 		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
 	});
+
+	test("an approval whose view was replaced before the prompt opens no prompt", async () => {
+		const mock = await createMock();
+		const page = await openPage(requestFragment(makeRequest({ session: "11111111" })), { mock });
+		await page.render();
+		const approve = [...page.doc.querySelectorAll("button")].find(
+			(node) => node.textContent === TEXT.approve,
+		) as HTMLButtonElement;
+		approve.dispatchEvent(new page.win.Event("click") as unknown as Event);
+		page.win.location.hash = requestFragment(makeRequest({ session: "22222222" }));
+		await page.render();
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		expect(mock.gets).toHaveLength(0);
+	});
+
+	test("both enrollment buttons stay disabled while one passkey action is pending", async () => {
+		const mock = await createMock();
+		let release: () => void = () => {};
+		mock.holdGet = new Promise((resolve) => {
+			release = resolve;
+		});
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		field(page, "existing-card").value = encodeDeviceCard(mock.auth.spki);
+		const pending = page.click(TEXT.existingPasskey);
+		const buttons = [...page.doc.querySelectorAll("#app button")] as HTMLButtonElement[];
+		expect(buttons).toHaveLength(2);
+		expect(buttons.every((node) => node.disabled)).toBe(true);
+		release();
+		await pending;
+	});
 });
 
