@@ -558,6 +558,26 @@ describe("passkey expiry and recovery", () => {
 		expect(page.text()).toContain(`Your passkey is named ${name}.`);
 	});
 
+	test("the name shows with the card when the link ends while the passkey is being made", async () => {
+		const mock = await createMock();
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		const credentials = page.win.navigator.credentials as unknown as {
+			create(options: unknown): Promise<unknown>;
+		};
+		const create = credentials.create.bind(credentials);
+		credentials.create = async (options) => {
+			const made = await create(options);
+			skewClock(700000);
+			return made;
+		};
+		await page.click(TEXT.newPasskey);
+		const name = (mock.creates[0]?.publicKey as Record<string, any>).user.name as string;
+		expect(page.text()).toContain(TEXT.ended);
+		expect(page.text()).toContain(`Your passkey is named ${name}.`);
+		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
+	});
+
 	test("two passkeys made in the same minute get different names", async () => {
 		const names = new Set<string>();
 		for (let run = 0; run < 6; run++) {

@@ -344,8 +344,8 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	if (!decodeDeviceCard(encodeDeviceCard(spki))) throw new Notice(TEXT.wrongKeyType);
 	const card = encodeDeviceCard(spki);
 	if (!ui.active()) return;
-	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
 	ui.made = { card, name: label };
+	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
 	ui.say(`${TEXT.saved} ${TEXT.savedName} ${label}.`);
 	try {
 		await confirmNew(ui, enroll, bytes, spki, credential.rawId, label);
