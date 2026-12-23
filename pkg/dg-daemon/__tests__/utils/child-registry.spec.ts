@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { REAP_GRACE_MS, REAP_HOOK_MS, REAP_SETTLE_MS, reapChildren, trackChild } from "./child-registry";
+import { REAP_HOOK_MS, reapChildren, trackChild } from "./child-registry";
 
 const IGNORES_SIGTERM = `process.on("SIGTERM", () => {}); console.log("ready"); setTimeout(() => process.exit(0), 60000);`;
 
@@ -75,7 +75,15 @@ describe("reapChildren", () => {
 		}
 	});
 
-	it("fits inside its hook timeout with room to spare", () => {
-		expect(REAP_HOOK_MS).toBeGreaterThan(REAP_SETTLE_MS + REAP_GRACE_MS);
-	});
+	it("finishes a default reap of a child that ignores SIGTERM inside its hook timeout", async () => {
+		const child = trackChild(Bun.spawn([process.execPath, "-e", IGNORES_SIGTERM], { stdout: "pipe" }));
+		await ready(child);
+		const started = Date.now();
+
+		const leaked = await reapChildren();
+
+		expect(leaked).toBe(1);
+		expect(child.signalCode).toBe("SIGKILL");
+		expect(Date.now() - started).toBeLessThan(REAP_HOOK_MS);
+	}, REAP_HOOK_MS);
 });
