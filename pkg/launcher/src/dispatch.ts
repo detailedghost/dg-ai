@@ -25,7 +25,7 @@ const KEEP_JIT = "DG_JIT";
 type Execve = (file: string, args: string[], env: Record<string, string | undefined>) => void;
 
 const FFI_COMMANDS: ReadonlySet<string> = new Set(["jot", "snipe", "install", "update", "upgrade", "extension"]);
-const BULK_AGE_COMMANDS: ReadonlySet<string> = new Set(["backup"]);
+const BULK_AGE_COMMANDS: ReadonlySet<string> = new Set(["backup", "__prestart"]);
 const GROUP_WORDS: ReadonlySet<string> = new Set(["dg", "skills", "dg-skills"]);
 
 function commandWords(argv: readonly string[]): string[] {
@@ -38,9 +38,10 @@ function needsFfi(argv: readonly string[]): boolean {
 	return command !== undefined && FFI_COMMANDS.has(command);
 }
 
-/** True for a command that runs age over whole database files, where JIT-off JavaScript takes minutes. */
+/** True for a command that runs age over whole database files (backup, the first-start credential move), where JIT-off JavaScript takes minutes. */
 function runsBulkAge(argv: readonly string[]): boolean {
-	const command = commandWords(argv)[0];
+	const words = commandWords(argv);
+	const command = words[0] === "daemon" || words[0] === "dg-daemon" ? words[1] : words[0];
 	return command !== undefined && BULK_AGE_COMMANDS.has(command);
 }
 

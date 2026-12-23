@@ -128,6 +128,16 @@ describe("reexecWithoutJit", () => {
 		expect(calls).toHaveLength(0);
 	});
 
+	test.each([
+		[["daemon", "__prestart"]],
+		[["dg", "daemon", "__prestart"]],
+		[["dg-daemon", "__prestart"]],
+	])("keeps the JIT for dg %p, which encrypts the credential store on the first start", async (argv) => {
+		const { calls, execve } = recorder();
+		await reexecWithoutJit(argv, {}, execve);
+		expect(calls).toHaveLength(0);
+	});
+
 	test("DG_JIT=1 keeps the JIT for a heavy one-off run", async () => {
 		const { calls, execve } = recorder();
 		await reexecWithoutJit(["adr", "lint", "--all"], { DG_JIT: "1" }, execve);
