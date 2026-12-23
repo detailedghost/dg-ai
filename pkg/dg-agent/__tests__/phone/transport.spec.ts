@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import type { ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -278,7 +280,15 @@ describe("createFileRequestHandler", () => {
 	});
 
 	it("evicts the oldest remembered request once the replay cache is full", async () => {
-		const fake = fakeWormhole(root);
+		const sent: string[][] = [];
+		const fake = fakeWormhole(root, {
+			spawn: (_command, args) => {
+				sent.push([...args]);
+				const child = new EventEmitter() as ChildProcess;
+				setImmediate(() => child.emit("close", 0));
+				return child;
+			},
+		});
 		const requesters = Array.from({ length: Math.ceil(SEEN_LIMIT / 2 / DAILY_REQUEST_CAP) + 1 }, (_, index) => {
 			const pub = getPublicKey(generateSecretKey());
 			addContact(senderDb, { npub: nip19.npubEncode(pub), handle: `r${index}`, relays: RELAYS, keyId: numberKeyId(senderDb), addedAt: NOW, via: "number" });
@@ -291,14 +301,14 @@ describe("createFileRequestHandler", () => {
 		await files.settle();
 		files.handle(first);
 		await files.settle();
-		expect(sends(fake)).toHaveLength(1);
+		expect(sent).toHaveLength(1);
 		for (let index = 0; index < SEEN_LIMIT / 2; index += 1) {
 			files.handle(request({ from: requesters[Math.floor(index / DAILY_REQUEST_CAP)] }));
 			await files.settle();
 		}
 		files.handle(first);
 		await files.settle();
-		expect(sends(fake)).toHaveLength(SEEN_LIMIT / 2 + 2);
+		expect(sent).toHaveLength(SEEN_LIMIT / 2 + 2);
 	});
 
 	it("keeps one open request per requester and x", async () => {
