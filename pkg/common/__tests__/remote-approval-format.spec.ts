@@ -361,6 +361,19 @@ describe("remote approval field limits", () => {
 		refusedBoth({ site: "example.org" });
 	});
 
+	test("a site key with an underscore in its host round-trips", () => {
+		for (const site of [
+			"https://my_site.com",
+			"https://foo_bar.co.uk",
+			"http://my_host",
+			"http://my_host:8080",
+			"https://my_host.github.io",
+		]) {
+			const ok = request({ site });
+			expect(decodeRequest(encodeRequest(ok) as Uint8Array)).toEqual(ok);
+		}
+	});
+
 	test("a site that is not a canonical origin is refused", () => {
 		for (const site of [
 			"https://example.org:99999",
