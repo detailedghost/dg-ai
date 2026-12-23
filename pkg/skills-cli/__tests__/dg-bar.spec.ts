@@ -53,12 +53,11 @@ type Rig = {
 
 const roots: string[] = [];
 
-function resolveTool(name: string): string {
-	for (const dir of ["/usr/bin", "/bin"]) {
-		if (existsSync(join(dir, name))) return join(dir, name);
-	}
-	throw new Error(`missing tool ${name}`);
+function resolveTool(name: string): string | null {
+	return Bun.which(name);
 }
+
+const HAS_TOOLS = TOOLS.every((tool) => resolveTool(tool) !== null);
 
 function rig(options: { dg?: boolean; menu?: "env" | "dmenu" | "none" } = {}): Rig {
 	const root = mkdtempSync(join(tmpdir(), "dg-bar-"));
@@ -67,7 +66,7 @@ function rig(options: { dg?: boolean; menu?: "env" | "dmenu" | "none" } = {}): R
 	const bin = join(root, "bin");
 	mkdirSync(dir);
 	mkdirSync(bin);
-	for (const tool of TOOLS) symlinkSync(resolveTool(tool), join(bin, tool));
+	for (const tool of TOOLS) symlinkSync(resolveTool(tool) as string, join(bin, tool));
 	const put = (path: string, body: string): void => {
 		writeFileSync(path, body);
 		chmodSync(path, 0o755);
@@ -117,7 +116,7 @@ afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const posix = describe.skipIf(process.platform === "win32");
+const posix = describe.skipIf(process.platform === "win32" || !HAS_TOOLS);
 
 posix("dg-bar.sh label (polybar)", () => {
 	test("prints on with the job count and runs status then job list", () => {
