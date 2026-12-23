@@ -206,6 +206,18 @@ public sealed class DaemonServeTests
     }
 
     [Fact]
+    public async Task Serve_SigtermBeforeTheRuntimeRuns_ExitsZeroAndRemovesItsOwnPidFile()
+    {
+        await using var run = new ServeRun(signalOnSubscribe: "SIGTERM");
+
+        var exit = await run.Exit.WaitAsync(Limit, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exit);
+        Assert.Null(run.PidFileNow());
+        Assert.False(File.Exists(run.ActiveDaemonPath));
+    }
+
+    [Fact]
     public async Task Serve_PidFileNamesAnotherInstance_StaysAfterSigint()
     {
         await using var run = new ServeRun();

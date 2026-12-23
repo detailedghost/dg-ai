@@ -367,27 +367,27 @@ public static class DaemonServe
         var runtime = new DaemonRuntime(initial, RootReducer.Reduce, interpreters, time, logger, new FactSources(paths));
         bridge.Attach(runtime);
         bridge.AttachSockets(sends, identity.Port);
-        using var hostStop = new CancellationTokenSource();
-        control.Attach(runtime, hostStop);
-        using var signals = (options.Signals ?? new PosixShutdownSignals()).Subscribe(name =>
-            runtime.Post(new ShutdownRequested(name))
-        );
-        using var cancel = ct.Register(() => runtime.Post(new ShutdownRequested("cancel")));
-        using var heapProbe = HeapProbe.Install(options.Env);
-        var handle = new DaemonHandle(
-            Environment.ProcessId,
-            identity.Port,
-            identity.InstanceId,
-            new DaemonVersions(DaemonBuild.PackageVersion, ChatFormat.ProtocolVersion)
-        );
-        PidFile.Write(paths.PidPath, handle);
-        DaemonStartFailure.Clear(paths);
-        await ClearBreakerAsync(paths, logger).ConfigureAwait(false);
         try
         {
-            var running = runtime.RunAsync(CancellationToken.None);
             runtime.Post(store.Run(new LoadSessions(), runtime) ?? throw new InvalidOperationException("the session load gave no result"));
             runtime.Post(new Started());
+            using var hostStop = new CancellationTokenSource();
+            control.Attach(runtime, hostStop);
+            using var signals = (options.Signals ?? new PosixShutdownSignals()).Subscribe(name =>
+                runtime.Post(new ShutdownRequested(name))
+            );
+            using var cancel = ct.Register(() => runtime.Post(new ShutdownRequested("cancel")));
+            using var heapProbe = HeapProbe.Install(options.Env);
+            var handle = new DaemonHandle(
+                Environment.ProcessId,
+                identity.Port,
+                identity.InstanceId,
+                new DaemonVersions(DaemonBuild.PackageVersion, ChatFormat.ProtocolVersion)
+            );
+            PidFile.Write(paths.PidPath, handle);
+            DaemonStartFailure.Clear(paths);
+            await ClearBreakerAsync(paths, logger).ConfigureAwait(false);
+            var running = runtime.RunAsync(CancellationToken.None);
             var serving = ObserveHostAsync(host, bridge, hostStop, runtime, control, logger);
             await running.ConfigureAwait(false);
             await WaitForHostAsync(serving, logger).ConfigureAwait(false);
