@@ -28,6 +28,7 @@ type Assertion = {
 };
 
 type Ui = {
+	active(): boolean;
 	doc: Document;
 	win: Window;
 	show(title: string, ...nodes: Node[]): void;
@@ -286,6 +287,7 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	const spki = bytesOf(key);
 	if (!decodeDeviceCard(encodeDeviceCard(spki))) throw new Notice(TEXT.wrongKeyType);
 	const card = encodeDeviceCard(spki);
+	if (!ui.active()) return;
 	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
 	ui.say(TEXT.saved);
 	try {
@@ -324,8 +326,9 @@ async function enrollExisting(
 	bytes: Uint8Array,
 	cardText: string,
 ) {
-	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
 	const spki = decodeDeviceCard(cardText);
+	const card = spki ? encodeDeviceCard(spki) : "";
+	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
 	if (!spki) throw new Notice(TEXT.cardMismatch);
 	const assertion = await sign(ui, await enrollChallenge(bytes));
 	const verdict = await verifyRemoteAnswer({
@@ -335,7 +338,7 @@ async function enrollExisting(
 		...assertion,
 	});
 	if (!verdict.ok) throw new Notice(TEXT.cardMismatch);
-	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
+	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
 	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
 	await showPinResult(ui, pin, spki);
 }
@@ -378,6 +381,7 @@ function createUi(win: Window, root: HTMLElement): Ui {
 	status.setAttribute("aria-live", "polite");
 	root.replaceChildren(view, status);
 	return {
+		active: () => view.isConnected,
 		doc,
 		win,
 		show(title, ...nodes) {

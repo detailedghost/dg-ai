@@ -32,7 +32,16 @@ beforeAll(async () => {
 	await buildSite(undefined, () => {});
 });
 
-afterEach(closeWindows);
+const realNow = Date.now;
+
+function skewClock(ms: number): void {
+	Date.now = () => realNow() + ms;
+}
+
+afterEach(async () => {
+	Date.now = realNow;
+	await closeWindows();
+});
 
 describe("passkey page routes", () => {
 	test("no fragment shows the steps and the reload line", async () => {
@@ -422,28 +431,17 @@ describe("passkey expiry and recovery", () => {
 		const mock = await createMock();
 		const page = await openPage(requestFragment(makeRequest()), { mock });
 		await page.render();
-		const realNow = Date.now;
-		mock.afterGet = () => {
-			Date.now = () => realNow() + 700000;
-		};
-		try {
-			await page.click(TEXT.approve);
-		} finally {
-			Date.now = realNow;
-		}
+		mock.afterGet = () => skewClock(700000);
+		await page.click(TEXT.approve);
 		expect(page.text()).toContain(TEXT.ended);
 		expect(page.doc.getElementById("answer-token")).toBeNull();
 	});
 
 	test("an enroll link that ends while the tab is open starts no passkey", async () => {
 		const mock = await createMock();
-		const issuedAt = Date.now();
-		const page = await openPage(
-			enrollFragment(enrollBytes({ issuedAt, expiresAt: issuedAt + 150 })),
-			{ mock },
-		);
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
 		await page.render();
-		await new Promise((resolve) => setTimeout(resolve, 200));
+		skewClock(700000);
 		await page.click(TEXT.newPasskey);
 		expect(mock.creates).toHaveLength(0);
 		expect(page.text()).toContain(TEXT.ended);
@@ -467,22 +465,17 @@ describe("passkey expiry and recovery", () => {
 
 	test("an enroll link that ends during the first prompt keeps the card and opens no second prompt", async () => {
 		const mock = await createMock();
-		const issuedAt = Date.now();
-		const page = await openPage(
-			enrollFragment(enrollBytes({ issuedAt, expiresAt: issuedAt + 500 })),
-			{ mock },
-		);
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
 		await page.render();
 		const credentials = page.win.navigator.credentials as unknown as {
 			create(options: unknown): Promise<unknown>;
 		};
 		const create = credentials.create.bind(credentials);
 		credentials.create = async (options) => {
-			await new Promise((resolve) => setTimeout(resolve, 700));
+			skewClock(700000);
 			return create(options);
 		};
 		await page.click(TEXT.newPasskey);
-		await new Promise((resolve) => setTimeout(resolve, 900));
 		expect(mock.gets).toHaveLength(0);
 		expect(page.text()).toContain(TEXT.ended);
 		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
@@ -510,5 +503,39 @@ describe("passkey expiry and recovery", () => {
 		expect(page.text()).toContain("22222222");
 		expect(page.text()).not.toContain("11111111");
 	});
-});
 
+	test("an old enrollment opens no second prompt after a new link replaced its view", async () => {
+		const mock = await createMock();
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		const credentials = page.win.navigator.credentials as unknown as {
+			create(options: unknown): Promise<unknown>;
+		};
+		const create = credentials.create.bind(credentials);
+		credentials.create = async (options) => {
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			return create(options);
+		};
+		const clicked = page.click(TEXT.newPasskey);
+		page.win.location.hash = requestFragment(makeRequest());
+		await page.render();
+		await clicked;
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		expect(mock.creates).toHaveLength(1);
+		expect(mock.gets).toHaveLength(0);
+		expect(page.text()).toContain(TEXT.approve);
+	});
+
+	test("a retry that ends keeps the card on screen", async () => {
+		const mock = await createMock();
+		mock.failGet = Object.assign(new Error("x"), { name: "NotAllowedError" });
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		mock.failGet = undefined;
+		skewClock(700000);
+		await page.click(TEXT.existingPasskey);
+		expect(page.text()).toContain(TEXT.ended);
+		expect(decodeDeviceCard(field(page, "device-card").value)).toEqual(mock.auth.spki);
+	});
+});
