@@ -157,6 +157,7 @@ public sealed class ListenerRunner(ListenerOptions options)
 
         private async Task<LoadedKeys> LoadInitialKeysAsync()
         {
+            PhoneStore.RetryPendingCheckpoint(_o.Db);
             if (
                 _o.EnsureNumberKey is { } ensure
                 && PhoneStore.NumberKeyId(_o.Db) is { } numberKey
@@ -341,6 +342,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         {
             try
             {
+                PhoneStore.RetryPendingCheckpoint(_o.Db);
                 if (_rosters is { } rosters)
                 {
                     try

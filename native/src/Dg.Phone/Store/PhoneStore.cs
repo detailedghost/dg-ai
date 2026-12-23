@@ -32,6 +32,8 @@ public static class PhoneStore
     public const string DefaultNumberKeyId = "default";
     public const string PublishConfirmSetting = "publish_confirm_ms";
 
+    private const string KeyConflictWarnedSetting = "key_conflict_warned";
+    private const string KeyCheckpointPendingSetting = "key_checkpoint_pending";
     private const string NumberSetting = "number";
     private const string RelaysSetting = "relays";
     private const string NumberKeySetting = "number_key";
@@ -129,9 +131,30 @@ public static class PhoneStore
             db.PutKey(new KeyWrite(id, null, 1));
             return true;
         });
-        if (moved && cleared)
-            db.CheckpointTruncate();
+        if (moved && cleared && !db.CheckpointTruncate())
+            db.SetJson(KeyCheckpointPendingSetting, "true");
         return moved;
+    }
+
+    public static bool RetryPendingCheckpoint(PhoneDb db)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        if (db.GetJson(KeyCheckpointPendingSetting) is null)
+            return true;
+        if (!db.CheckpointTruncate(wait: false))
+            return false;
+        db.DeleteJson(KeyCheckpointPendingSetting);
+        return true;
+    }
+
+    public static bool TakeKeyConflictWarning(PhoneDb db, string id)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(id);
+        if (db.GetJson(KeyConflictWarnedSetting) is not null)
+            return false;
+        db.SetJson(KeyConflictWarnedSetting, SettingsJson.Quote(id));
+        return true;
     }
 
     public static long ReadCursor(PhoneDb db) =>

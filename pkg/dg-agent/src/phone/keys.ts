@@ -25,6 +25,8 @@ export function keyName(id: string): string {
 }
 export const GRANT_PREFIX = "phone-friend";
 const KEY_LOCK_FILE = "number-key.lock";
+const KEY_CONFLICT_WARNED = "key_conflict_warned";
+const KEY_CHECKPOINT_PENDING = "key_checkpoint_pending";
 
 export function defaultKeyClients(paths: DgPaths, session?: string): Omit<KeyDeps, "paths" | "db"> {
 	return {
@@ -91,12 +93,30 @@ export function createFileKey(db: PhoneDb, id: string, sk = generateSecretKey())
 /** Marks the key as moved to the store and drops the file copy; refuses when a different file key exists. */
 export function markKeyInStore(db: PhoneDb, id: string, sk: Uint8Array): boolean {
 	const nsec = nip19.nsecEncode(sk);
-	return db.transaction(() => {
+	let cleared = false;
+	const moved = db.transaction(() => {
 		const existing = db.getKey(id);
 		if (existing && existing.nsec !== null && existing.nsec !== nsec) return false;
+		cleared = existing?.nsec != null;
 		db.putKey({ id, nsec: null, in_store: 1 });
 		return true;
 	});
+	if (moved && cleared && !db.checkpointTruncate()) db.set(KEY_CHECKPOINT_PENDING, true);
+	return moved;
+}
+
+/** Retries the WAL truncate that a blocked key move left pending, so the old plaintext key leaves the WAL file. */
+export function retryPendingCheckpoint(db: PhoneDb): boolean {
+	if (db.get(KEY_CHECKPOINT_PENDING) === undefined) return true;
+	if (!db.checkpointTruncate(false)) return false;
+	db.unset(KEY_CHECKPOINT_PENDING);
+	return true;
+}
+
+function takeKeyConflictWarning(db: PhoneDb, id: string): boolean {
+	if (db.get(KEY_CONFLICT_WARNED) !== undefined) return false;
+	db.set(KEY_CONFLICT_WARNED, id);
+	return true;
 }
 
 /** Reads the key without making one; store mode never falls back to a new file key. */
@@ -140,9 +160,11 @@ async function putInStore(
 	try {
 		const held = await client.get(name);
 		if (held && !holdsSameKey(held.value, sk)) {
-			process.stderr.write(
-				"phone: the dg credential store already holds a different key for this number, so the key stays in the phone database\n",
-			);
+			if (takeKeyConflictWarning(deps.db, id)) {
+				process.stderr.write(
+					"phone: the dg credential store already holds a different key for this number, so the key stays in the phone database\n",
+				);
+			}
 			return false;
 		}
 		if (!held) {
@@ -179,6 +201,7 @@ async function makeOrMoveKey(deps: KeyDeps, id: string, client: KeyClient | unde
 
 /** Loads the key, makes it on first use, and moves a file key into the store when a session allows. */
 export async function ensureKey(deps: KeyDeps, id: string): Promise<LoadedKey> {
+	retryPendingCheckpoint(deps.db);
 	const existing = await loadKey(deps, id);
 	if (existing?.mode === "store") return existing;
 	const client = await deps.sessionClient();

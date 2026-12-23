@@ -959,6 +959,23 @@ export class PhoneDb {
 		return (this.db.query("PRAGMA data_version").get() as { data_version: number }).data_version;
 	}
 
+	/** True when the WAL was emptied; false when a reader still holds a snapshot past the busy timeout. */
+	checkpointTruncate(wait = true): boolean {
+		let saved: number | undefined;
+		try {
+			if (!wait) {
+				saved = (this.db.query("PRAGMA busy_timeout").get() as { timeout: number }).timeout;
+				this.db.run("PRAGMA busy_timeout = 0");
+			}
+			const row = this.db.query("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number } | null;
+			return row?.busy === 0;
+		} catch {
+			return false;
+		} finally {
+			if (saved !== undefined) this.db.run(`PRAGMA busy_timeout = ${saved}`);
+		}
+	}
+
 	markRead(ids: string[]): void {
 		this.transaction(() => {
 			const mark = this.db.query("UPDATE messages SET read_at = $now WHERE id = $id");

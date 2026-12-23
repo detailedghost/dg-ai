@@ -70,10 +70,17 @@ public sealed partial class PhoneDb : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public bool CheckpointTruncate()
+    public bool CheckpointTruncate(bool wait = true)
     {
+        long? saved = null;
         try
         {
+            if (!wait)
+            {
+                using var read = Command("PRAGMA busy_timeout");
+                saved = Convert.ToInt64(read.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+                Run("PRAGMA busy_timeout = 0");
+            }
             using var command = Command("PRAGMA wal_checkpoint(TRUNCATE)");
             using var reader = command.ExecuteReader();
             return reader.Read() && reader.GetInt64(0) == 0;
@@ -81,6 +88,11 @@ public sealed partial class PhoneDb : IDisposable
         catch (SqliteException)
         {
             return false;
+        }
+        finally
+        {
+            if (saved is { } timeout)
+                Run($"PRAGMA busy_timeout = {timeout}");
         }
     }
 

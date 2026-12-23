@@ -341,6 +341,11 @@ public sealed class PhoneStoreTests : IDisposable
 
         Assert.True(PhoneStore.MarkKeyInStore(_db, "moved", secret));
 
+        AssertNoBytes(nsec);
+    }
+
+    private void AssertNoBytes(string text)
+    {
         foreach (var path in new[] { _harness.DbPath, _harness.DbPath + "-wal" })
         {
             if (!File.Exists(path))
@@ -348,7 +353,7 @@ public sealed class PhoneStoreTests : IDisposable
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var copy = new MemoryStream();
             stream.CopyTo(copy);
-            Assert.Equal(-1, copy.GetBuffer().AsSpan(0, (int)copy.Length).IndexOf(System.Text.Encoding.ASCII.GetBytes(nsec)));
+            Assert.Equal(-1, copy.GetBuffer().AsSpan(0, (int)copy.Length).IndexOf(System.Text.Encoding.ASCII.GetBytes(text)));
         }
     }
 
@@ -370,5 +375,38 @@ public sealed class PhoneStoreTests : IDisposable
 
         PhoneDbHarness.Execute(reader, "COMMIT");
         Assert.True(_db.CheckpointTruncate());
+    }
+
+    [Fact]
+    public void MarkKeyInStore_CheckpointIsBusy_SavesAPendingMarkAndTheRetryClearsTheWal()
+    {
+        var secret = Person.New().Secret;
+        var nsec = Nip19.EncodeNsec(secret);
+        _db.PutKey(new KeyWrite("moved", nsec, 0));
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM keys";
+            read.ExecuteScalar();
+        }
+
+        Assert.True(PhoneStore.MarkKeyInStore(_db, "moved", secret));
+
+        Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
+        Assert.False(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
+        PhoneDbHarness.Execute(reader, "COMMIT");
+        Assert.True(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.Null(_db.GetJson("key_checkpoint_pending"));
+        AssertNoBytes(nsec);
+    }
+
+    [Fact]
+    public void RetryPendingCheckpoint_NothingPending_ReportsTrueAndDoesNotTouchTheWal()
+    {
+        Assert.True(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.Null(_db.GetJson("key_checkpoint_pending"));
     }
 }

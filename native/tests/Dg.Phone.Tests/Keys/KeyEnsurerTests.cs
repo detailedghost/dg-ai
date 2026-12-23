@@ -252,6 +252,7 @@ public sealed class KeyEnsurerTests : IDisposable
         _vault.Session = true;
 
         await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain(_vault.Calls, call => call.StartsWith("set", StringComparison.Ordinal));
         Assert.Equal(other, _vault.Values[Name]);
@@ -260,6 +261,32 @@ public sealed class KeyEnsurerTests : IDisposable
         var warning = Assert.Single(_errors);
         Assert.DoesNotContain(file, warning, StringComparison.Ordinal);
         Assert.DoesNotContain(other, warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_StoreHoldsAnotherKeyAndBunWarnedBefore_PrintsNoLine()
+    {
+        await FileKeyAsync();
+        _vault.Values[Name] = Nip19.EncodeNsec(RandomNumberGenerator.GetBytes(32));
+        _vault.Session = true;
+        _db.SetJson("key_conflict_warned", $"\"{Id}\"");
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Empty(_errors);
+        Assert.Equal(0, _db.GetKey(Id)!.InStore);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_StoreHoldsAnotherKey_SavesTheKeyIdAsAJsonStringAndNoKeyMaterial()
+    {
+        await FileKeyAsync();
+        _vault.Values[Name] = Nip19.EncodeNsec(RandomNumberGenerator.GetBytes(32));
+        _vault.Session = true;
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal($"\"{Id}\"", _db.GetJson("key_conflict_warned"));
     }
 
     [Fact]

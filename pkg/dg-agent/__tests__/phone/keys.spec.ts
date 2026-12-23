@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,7 @@ import {
 	loadKey,
 	markKeyInStore,
 	readFileKey,
+	retryPendingCheckpoint,
 } from "../../src/phone/keys";
 
 let home: string;
@@ -269,6 +271,56 @@ describe("ensureKey", () => {
 		expect(calls.some((call) => call.startsWith("set"))).toBe(false);
 		expect(store.get(KEY_NAME)).toBe(other);
 		expect(readFileKey(db, "default")).toBeDefined();
+	});
+
+	it("prints the key conflict line once for each home across two calls", async () => {
+		createFileKey(db, "default");
+		store.set(KEY_NAME, nip19.nsecEncode(generateSecretKey()));
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			await ensureKey(deps({ session: true }), "default");
+			await ensureKey(deps({ session: true }), "default");
+			expect(stderr.mock.calls.length).toBe(1);
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(db.get("key_conflict_warned")).toBe("default");
+	});
+
+	it("prints nothing when the native listener already wrote the warned row", async () => {
+		createFileKey(db, "default");
+		store.set(KEY_NAME, nip19.nsecEncode(generateSecretKey()));
+		db.set("key_conflict_warned", "default");
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const { mode } = await ensureKey(deps({ session: true }), "default");
+			expect(mode).toBe("file");
+			expect(stderr.mock.calls.length).toBe(0);
+		} finally {
+			stderr.mockRestore();
+		}
+	});
+
+	it("saves a pending mark when the checkpoint is blocked and a later call finishes it", () => {
+		const sk = generateSecretKey();
+		createFileKey(db, "default", sk);
+		(db as unknown as { db: Database }).db.run("PRAGMA busy_timeout = 50");
+		const reader = new Database(join(paths.phoneRoot, "phone.db"), { readonly: true });
+		reader.run("BEGIN");
+		reader.query("SELECT COUNT(*) FROM keys").get();
+		try {
+			expect(markKeyInStore(db, "default", sk)).toBe(true);
+			expect(db.get("key_checkpoint_pending")).toBe(true);
+			expect(retryPendingCheckpoint(db)).toBe(false);
+			expect(db.get("key_checkpoint_pending")).toBe(true);
+		} finally {
+			reader.run("COMMIT");
+			reader.close();
+		}
+		expect(retryPendingCheckpoint(db)).toBe(true);
+		expect(db.get("key_checkpoint_pending")).toBeUndefined();
 	});
 
 	it("only marks the row when the store already holds the same key", async () => {

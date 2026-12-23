@@ -20,6 +20,7 @@ internal sealed class KeyEnsurer(
     public async ValueTask EnsureAsync(string id, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(id);
+        PhoneStore.RetryPendingCheckpoint(db);
         var existing = await keys.LoadAsync(id, cancellationToken);
         if (existing is { Mode: KeyStoreMode.Store })
             return;
@@ -79,9 +80,10 @@ internal sealed class KeyEnsurer(
             var held = await vault.GetAsync(name, cancellationToken);
             if (held is not null && !HoldsSameKey(held, secret))
             {
-                writeErr?.Invoke(
-                    "phone: the dg credential store already holds a different key for this number, so the key stays in the phone database"
-                );
+                if (PhoneStore.TakeKeyConflictWarning(db, id))
+                    writeErr?.Invoke(
+                        "phone: the dg credential store already holds a different key for this number, so the key stays in the phone database"
+                    );
                 return false;
             }
             if (held is null)
