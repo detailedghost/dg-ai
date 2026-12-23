@@ -164,7 +164,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             rid: linux-x64
             ext: ""
             sqlite: libe_sqlite3.so
@@ -248,6 +248,12 @@ jobs:
           -p:EnableTrimAnalyzer=true
           -p:EnableAotAnalyzer=true
           -p:EnableSingleFileAnalyzer=true
+
+      - name: Check that the linux-x64 front door runs on an x86-64-v2 CPU
+        if: matrix.rid == 'linux-x64'
+        uses: ./.github/actions/check-isa-level
+        with:
+          binary: native/publish/linux-x64/dg
 
       - name: Name the front door asset and check that it reports the release version
         run: |
