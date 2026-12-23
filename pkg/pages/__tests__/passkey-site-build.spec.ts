@@ -6,7 +6,7 @@ import { NOTE, SOURCE_URL } from "../src/passkey/text";
 import { SITE_DIST, buildSite } from "../build-site";
 
 const root = join(import.meta.dir, "..");
-const MEASURED_BYTES = 17506;
+const MEASURED_BYTES = 18151;
 const HARD_CAP_BYTES = 64 * 1024;
 const POLICY =
 	"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'";

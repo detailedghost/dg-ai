@@ -575,7 +575,7 @@ describe("remote approval redaction", () => {
 			const bytes = encodeRequest(
 				request({
 					rid,
-					site: `https://${random(12, alphabet)}.org`,
+					site: `https://${random(12, "abcdefghijklmnopqrstuvwxyz0123456789")}.org`,
 					session: random(8, alphabet),
 					agent: random(20, alphabet),
 					reason: random(60, alphabet),
