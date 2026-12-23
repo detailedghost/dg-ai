@@ -14,6 +14,7 @@ import {
 	NOT_VALID,
 	PIN_FIRST,
 	REMOTE_DEVICE_MSG,
+	STALE_CHECK,
 	createRemoteDevice,
 	pinnedDevice,
 } from "@/lib/background/remote-device";
@@ -56,7 +57,7 @@ describe("remote device contract", () => {
 		const token = await pinTokenFor(rig.auth, link);
 		const checked = await rig.device.enrollCheck(token);
 		expect(checked).toEqual({ ok: true, fingerprint: await fingerprintOf(rig.auth.spki) });
-		const pinned = await rig.device.pin();
+		const pinned = await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		expect(pinned).toEqual({
 			ok: true,
 			fingerprint: await fingerprintOf(rig.auth.spki),
@@ -82,7 +83,7 @@ describe("remote device contract", () => {
 		expect(await pinnedDevice(rig.factory)).toBeUndefined();
 		const { link } = await started(rig);
 		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
-		await rig.device.pin();
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		const pinned = await pinnedDevice(rig.factory);
 		expect(pinned?.addedAt).toBe(rig.clock.now);
 		expect(base64urlDecode(pinned?.spki ?? "")).toEqual(rig.auth.spki);
@@ -95,7 +96,7 @@ describe("remote device enrollment", () => {
 		const rig = await createRig();
 		const { link } = await started(rig);
 		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
-		await rig.device.pin();
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		const state = await rig.device.state();
 		expect(state.ok && state.device?.fingerprint).toBe(await fingerprintOf(rig.auth.spki));
 	});
@@ -104,14 +105,14 @@ describe("remote device enrollment", () => {
 		const first = await createRig();
 		const open = await started(first);
 		await first.device.enrollCheck(await pinTokenFor(first.auth, open.link));
-		await first.device.pin();
+		await first.device.pin(await fingerprintOf(first.auth.spki));
 		const saved = await first.device.state();
 		const card = saved.ok ? (saved.device?.card ?? "") : "";
 		const second = await createRig(first.auth);
 		const link = (await started(second)).link;
 		expect(decodeDeviceCard(card)).toEqual(first.auth.spki);
 		await second.device.enrollCheck(await pinTokenFor(first.auth, link));
-		await second.device.pin();
+		await second.device.pin(await fingerprintOf(first.auth.spki));
 		const other = await second.device.state();
 		expect(other.ok && other.device?.fingerprint).toBe(await fingerprintOf(first.auth.spki));
 	});
@@ -120,7 +121,7 @@ describe("remote device enrollment", () => {
 		const rig = await createRig();
 		const { link } = await started(rig);
 		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
-		await rig.device.pin();
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		expect(await rig.device.enrollStart()).toEqual({ ok: false, error: PIN_FIRST });
 	});
 
@@ -153,7 +154,7 @@ describe("remote device enrollment", () => {
 		});
 		const state = await revived.state();
 		expect(state.ok && state.enroll?.link).toBe(link);
-		expect((await revived.pin()).ok).toBe(true);
+		expect((await revived.pin(await fingerprintOf(rig.auth.spki))).ok).toBe(true);
 	});
 
 	it("stores the enroll bytes as text in session storage", async () => {
@@ -170,7 +171,7 @@ describe("remote device enrollment", () => {
 		const { link } = await started(rig);
 		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
 		rig.clock.now += TEN_MINUTES;
-		const reply = await rig.device.pin();
+		const reply = await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		expect(reply.ok).toBe(false);
 		expect(await pinnedDevice(rig.factory)).toBeUndefined();
 	});
@@ -186,7 +187,7 @@ describe("remote device attacks", () => {
 		const rid = decodeEnroll(bytes)?.rid as string;
 		const token = encodePinToken({ rid, spki: rig.auth.spki, ...assertion });
 		expect(await rig.device.enrollCheck(token)).toEqual({ ok: false, error: NOT_VALID });
-		expect((await rig.device.pin()).ok).toBe(false);
+		expect((await rig.device.pin(await fingerprintOf(rig.auth.spki))).ok).toBe(false);
 	});
 
 	it("refuses a token for a challenge that this extension did not make", async () => {
@@ -212,7 +213,7 @@ describe("remote device attacks", () => {
 		const { link } = await started(rig);
 		const token = await pinTokenFor(rig.auth, link);
 		await rig.device.enrollCheck(token);
-		await rig.device.pin();
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		expect((await rig.device.enrollCheck(token)).ok).toBe(false);
 	});
 
@@ -242,7 +243,7 @@ describe("remote device attacks", () => {
 	it("stores nothing for a pin with no checked candidate", async () => {
 		const rig = await createRig();
 		await started(rig);
-		expect((await rig.device.pin()).ok).toBe(false);
+		expect((await rig.device.pin(await fingerprintOf(rig.auth.spki))).ok).toBe(false);
 		expect(await pinnedDevice(rig.factory)).toBeUndefined();
 	});
 
@@ -302,9 +303,31 @@ describe("remote device attacks", () => {
 			factory: rig.factory,
 			now: () => rig.clock.now,
 		});
-		const replies = await Promise.all([rig.device.pin(), twin.pin()]);
+		const replies = await Promise.all([rig.device.pin(await fingerprintOf(rig.auth.spki)), twin.pin(await fingerprintOf(rig.auth.spki))]);
 		expect(replies.filter((reply) => reply.ok)).toHaveLength(1);
 		expect(await pinnedDevice(rig.factory)).toBeDefined();
+	});
+});
+
+describe("remote device confirmation", () => {
+	it("refuses a pin for a fingerprint other than the one checked last", async () => {
+		const rig = await createRig();
+		const other = await createTestAuthenticator();
+		const { link } = await started(rig);
+		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
+		await rig.device.enrollCheck(await pinTokenFor(other, link));
+		const stale = await rig.device.pin(await fingerprintOf(rig.auth.spki));
+		expect(stale).toEqual({ ok: false, error: STALE_CHECK });
+		expect(await pinnedDevice(rig.factory)).toBeUndefined();
+		expect((await rig.device.pin(await fingerprintOf(other.spki))).ok).toBe(true);
+	});
+
+	it.each([[undefined], [42], [""]])("refuses a pin with the fingerprint %p", async (shown) => {
+		const rig = await createRig();
+		const { link } = await started(rig);
+		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
+		expect((await rig.device.pin(shown)).ok).toBe(false);
+		expect(await pinnedDevice(rig.factory)).toBeUndefined();
 	});
 });
 
@@ -313,7 +336,7 @@ describe("remote device storage", () => {
 		const rig = await createRig();
 		const { link } = await started(rig);
 		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
-		await rig.device.pin();
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		expect([...rig.session.data.values()].join("")).not.toContain("spki");
 		expect(rig.session.data.size).toBe(0);
 	});
@@ -334,7 +357,7 @@ describe("remote device storage", () => {
 		await rig.device.remove();
 		expect(rig.session.data.size).toBe(0);
 		await rig.device.enrollCheck(await pinTokenFor(rig.auth, (await started(rig)).link));
-		await rig.device.pin();
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		await rig.device.remove();
 		expect(await pinnedDevice(rig.factory)).toBeUndefined();
 	});
@@ -344,7 +367,7 @@ describe("remote device storage", () => {
 		const rig = await createRig(undefined, { factory, session: fakeSession() });
 		const { link } = await started(rig);
 		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
-		await rig.device.pin();
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
 		expect(await pinnedDevice(factory)).toBeDefined();
 	});
 });
@@ -369,7 +392,10 @@ describe("remote device senders", () => {
 		);
 		const checked = await bus.send({ type: REMOTE_DEVICE_MSG.enrollCheck, token });
 		expect((checked.reply as { ok: boolean }).ok).toBe(true);
-		const pinned = await bus.send({ type: REMOTE_DEVICE_MSG.pin });
+		const pinned = await bus.send({
+			type: REMOTE_DEVICE_MSG.pin,
+			fingerprint: await fingerprintOf(rig.auth.spki),
+		});
 		expect((pinned.reply as { ok: boolean }).ok).toBe(true);
 		const removed = await bus.send({ type: REMOTE_DEVICE_MSG.remove });
 		expect(removed.reply).toEqual({ ok: true });
@@ -400,7 +426,11 @@ describe("remote device senders", () => {
 			type: REMOTE_DEVICE_MSG.enrollCheck,
 			token: await pinTokenFor(rig.auth, (open.reply as { link: string }).link),
 		});
-		const pinned = await bus.send({ type: REMOTE_DEVICE_MSG.pin, spki: "AAAA" });
+		const pinned = await bus.send({
+			type: REMOTE_DEVICE_MSG.pin,
+			fingerprint: await fingerprintOf(rig.auth.spki),
+			spki: "AAAA",
+		});
 		expect((pinned.reply as { ok: boolean }).ok).toBe(false);
 		expect(await pinnedDevice(rig.factory)).toBeUndefined();
 	});

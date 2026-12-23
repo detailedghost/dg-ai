@@ -30,10 +30,11 @@ type Mounted = {
 	container: HTMLElement;
 	copied: string[];
 	sent: string[];
+	messages: Array<{ type: string; [key: string]: unknown }>;
 	ready: Promise<void>;
 };
 
-function mount(rig: Rig, container?: HTMLElement): Mounted {
+function mount(rig: Rig, container?: HTMLElement, options: { refuseCopy?: boolean } = {}): Mounted {
 	const window = new Window();
 	windows.add(window);
 	const host =
@@ -41,10 +42,15 @@ function mount(rig: Rig, container?: HTMLElement): Mounted {
 	if (!container) window.document.body.append(host as never);
 	const copied: string[] = [];
 	const sent: string[] = [];
+	const messages: Mounted["messages"] = [];
 	const { ready } = mountRemoteApprovalSection(host, {
-		writeText: async (text) => void copied.push(text),
+		writeText: async (text) => {
+			if (options.refuseCopy) throw new Error("denied");
+			copied.push(text);
+		},
 		request: async (message) => {
 			sent.push(message.type);
+			messages.push(message);
 			switch (message.type) {
 				case REMOTE_DEVICE_MSG.state:
 					return rig.device.state();
@@ -53,13 +59,13 @@ function mount(rig: Rig, container?: HTMLElement): Mounted {
 				case REMOTE_DEVICE_MSG.enrollCheck:
 					return rig.device.enrollCheck(message.token);
 				case REMOTE_DEVICE_MSG.pin:
-					return rig.device.pin();
+					return rig.device.pin(message.fingerprint);
 				default:
 					return rig.device.remove();
 			}
 		},
 	});
-	return { container: host, copied, sent, ready };
+	return { container: host, copied, sent, messages, ready };
 }
 
 async function settle(container: HTMLElement): Promise<void> {
@@ -179,6 +185,35 @@ describe("options remote approval section", () => {
 		expect(decodeDeviceCard(copied[0] ?? "")).toEqual(rig.auth.spki);
 		expect(text).toContain("A passkey of another site does not work here.");
 		expect(text).toContain("Do not save the passkey in a password manager");
+	});
+
+	it("shows a selectable device card when the clipboard refuses", async () => {
+		const rig = await createRig();
+		const { container, ready } = mount(rig, undefined, { refuseCopy: true });
+		await ready;
+		await click(container, REMOTE_APPROVAL_TEXT.add);
+		const link = (container.querySelector("#remote-enroll-link") as HTMLTextAreaElement).value;
+		await paste(container, await pinTokenFor(rig.auth, link));
+		await click(container, REMOTE_APPROVAL_TEXT.pin);
+		expect(container.querySelector("#remote-device-card")).toBeNull();
+		await click(container, REMOTE_APPROVAL_TEXT.copyCard);
+		const card = container.querySelector("#remote-device-card") as HTMLTextAreaElement;
+		expect(card.readOnly).toBe(true);
+		expect(decodeDeviceCard(card.value)).toEqual(rig.auth.spki);
+		await click(container, REMOTE_APPROVAL_TEXT.copyCard);
+		expect(container.querySelectorAll("#remote-device-card")).toHaveLength(1);
+	});
+
+	it("sends the fingerprint that it showed with the pin message", async () => {
+		const rig = await createRig();
+		const { container, ready, messages } = mount(rig);
+		await ready;
+		await click(container, REMOTE_APPROVAL_TEXT.add);
+		const link = (container.querySelector("#remote-enroll-link") as HTMLTextAreaElement).value;
+		await paste(container, await pinTokenFor(rig.auth, link));
+		await click(container, REMOTE_APPROVAL_TEXT.pin);
+		const pin = messages.find((message) => message.type === REMOTE_DEVICE_MSG.pin);
+		expect(pin).toEqual({ type: REMOTE_DEVICE_MSG.pin, fingerprint: await fingerprintOf(rig.auth.spki) });
 	});
 
 	it("removes the device and offers Add device again", async () => {

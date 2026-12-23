@@ -28,6 +28,7 @@ export const PIN_FIRST = "Remove the pinned device first.";
 export const ENDED = "The enroll link ended. Add the device again.";
 export const NO_CANDIDATE = "Check a pin token first.";
 export const PIN_MESSAGE_FIELDS = "The pin message takes no key.";
+export const STALE_CHECK = "A newer token was checked. Check the pin token again.";
 
 export const REMOTE_DEVICE_MSG = {
 	state: "dg-remote-device:state",
@@ -64,7 +65,7 @@ export type RemoteDevice = {
 	state(): Promise<RemoteDeviceState>;
 	enrollStart(): Promise<Reply<{ link: string; expiresAt: number }>>;
 	enrollCheck(token: unknown): Promise<Reply<{ fingerprint: string }>>;
-	pin(): Promise<Reply<{ fingerprint: string; addedAt: number }>>;
+	pin(fingerprint: unknown): Promise<Reply<{ fingerprint: string; addedAt: number }>>;
 	remove(): Promise<Reply<unknown>>;
 };
 
@@ -214,11 +215,13 @@ export function createRemoteDevice({
 		return { ok: true, fingerprint: await fingerprintOf(decoded.spki) };
 	}
 
-	async function pin(): Promise<Reply<{ fingerprint: string; addedAt: number }>> {
+	async function pin(shown: unknown): Promise<Reply<{ fingerprint: string; addedAt: number }>> {
 		const challenge = await readChallenge();
 		if (!challenge) return fail(ENDED);
 		const spki = challenge.candidate ? base64urlDecode(challenge.candidate) : undefined;
 		if (!challenge.candidate || !spki || !decodeDeviceCard(encodeDeviceCard(spki))) return fail(NO_CANDIDATE);
+		const fingerprint = await fingerprintOf(spki);
+		if (shown !== fingerprint) return fail(STALE_CHECK);
 		const record: PinnedDevice = { spki: challenge.candidate, addedAt: now() };
 		const stored = await withSettings(factory, "readwrite", async (store) => {
 			if (isPinned(await settled(store.get(DEVICE_KEY)))) return false;
@@ -227,7 +230,7 @@ export function createRemoteDevice({
 		});
 		if (!stored) return fail(PIN_FIRST);
 		await session.remove(ENROLL_KEY);
-		return { ok: true, fingerprint: await fingerprintOf(spki), addedAt: record.addedAt };
+		return { ok: true, fingerprint, addedAt: record.addedAt };
 	}
 
 	async function remove(): Promise<Reply<unknown>> {
@@ -240,7 +243,7 @@ export function createRemoteDevice({
 		state: () => serial(state),
 		enrollStart: () => serial(enrollStart),
 		enrollCheck: (token) => serial(() => enrollCheck(token)),
-		pin: () => serial(pin),
+		pin: (fingerprint) => serial(() => pin(fingerprint)),
 		remove: () => serial(remove),
 	};
 }
@@ -283,7 +286,9 @@ export function registerRemoteDevice({
 				case REMOTE_DEVICE_MSG.enrollCheck:
 					return device.enrollCheck(fields.token);
 				case REMOTE_DEVICE_MSG.pin:
-					return Object.keys(fields).length === 1 ? device.pin() : Promise.resolve(fail(PIN_MESSAGE_FIELDS));
+					return Object.keys(fields).every((key) => key === "type" || key === "fingerprint")
+						? device.pin(fields.fingerprint)
+						: Promise.resolve(fail(PIN_MESSAGE_FIELDS));
 				default:
 					return device.remove();
 			}

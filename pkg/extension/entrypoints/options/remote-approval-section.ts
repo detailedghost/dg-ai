@@ -15,6 +15,7 @@ export const REMOTE_APPROVAL_TEXT = {
 	compare: "Compare this with the fingerprint on your phone.",
 	pin: "Pin this device",
 	copyCard: "Copy device card",
+	cardLabel: "Device card",
 	remove: "Remove",
 	otherSite: "A passkey of another site does not work here. A passkey is tied to its site.",
 	noManager: "Do not save the passkey in a password manager that this computer can unlock.",
@@ -68,12 +69,13 @@ export function mountRemoteApprovalSection(
 		await done(reply as Exclude<T, Failed>);
 	}
 
-	async function copy(text: string): Promise<void> {
+	async function copy(text: string, onFail?: () => void): Promise<void> {
 		try {
 			await writeText(text);
 			flashStatus(status, "Copied ✓");
 		} catch {
 			failStatus(status, "Copy failed. Select the text and copy it.");
+			onFail?.();
 		}
 	}
 
@@ -105,7 +107,14 @@ export function mountRemoteApprovalSection(
 		);
 		const row = element(doc, "div", "row");
 		row.append(
-			button(doc, "btn", REMOTE_APPROVAL_TEXT.copyCard, () => void copy(device.card)),
+			button(doc, "btn", REMOTE_APPROVAL_TEXT.copyCard, () => {
+				void copy(device.card, () => {
+					if (!body.querySelector("#remote-device-card")) {
+						const card = textField("remote-device-card", REMOTE_APPROVAL_TEXT.cardLabel, device.card, true);
+						card.select();
+					}
+				});
+			}),
 			button(doc, "btn", REMOTE_APPROVAL_TEXT.remove, () => {
 				void act({ type: REMOTE_DEVICE_MSG.remove }, () => render());
 			}),
@@ -146,7 +155,7 @@ export function mountRemoteApprovalSection(
 				element(doc, "p", "mono rd-print", checked),
 				element(doc, "p", "note", REMOTE_APPROVAL_TEXT.compare),
 				button(doc, "btn", REMOTE_APPROVAL_TEXT.pin, () => {
-					void act({ type: REMOTE_DEVICE_MSG.pin }, async () => {
+					void act({ type: REMOTE_DEVICE_MSG.pin, fingerprint: checked }, async () => {
 						checked = undefined;
 						await render();
 					});
