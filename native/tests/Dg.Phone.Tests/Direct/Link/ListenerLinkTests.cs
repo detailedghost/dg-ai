@@ -831,6 +831,62 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_SetupFailsAndTheNetworkReturns_IsOfferedAgainAtAWatchTickAfterTheBackoff()
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        _a.Befriend(peer, "raw");
+        _a.OptIn(peer);
+        _a.Network.IsBroken = true;
+        await _a.StartAsync();
+        await _a.UntilStateAsync(peer, "no-answer");
+        _a.Network.IsBroken = false;
+
+        _a.Rig.Time.Advance(DirectLinks.RetryBase);
+        _a.Tick();
+
+        await _a.UntilStateAsync(peer, "offered");
+    }
+
+    [Fact]
+    public async Task Run_FirstDialFailsWithAnIoError_TheNextRoundStillReachesThePeer()
+    {
+        _a.Network.FaultNextDials(1);
+        _b.Network.RefusesDials = true;
+        _a.OptIn(_b.Me);
+        _b.OptIn(_a.Me);
+        await _a.StartAsync();
+        await _b.StartAsync();
+
+        for (var i = 0; i < 60 && _a.StateOf(_b.Me) != "live"; i++)
+        {
+            _a.Rig.Time.Advance(LinkAttempt.DialGap);
+            await Task.Delay(20, Token);
+        }
+
+        await _a.UntilStateAsync(_b.Me, "live");
+    }
+
+    [Fact]
+    public async Task Run_PeerClosesAfterTheSocketEnded_IsNotOfferedAgain()
+    {
+        await LinkedAsync();
+        await _b.StopAsync();
+        await _a.UntilStateAsync(_b.Me, "reset");
+        var offers = LinkWire.Bodies(_pool, _a.Me, _b.Me).Count(static b => b.Op == DirectOp.Offer);
+        var sids = LinkWire.Bodies(_pool, _a.Me, _b.Me).Concat(LinkWire.Bodies(_pool, _b.Me, _a.Me)).Select(static b => b.Sid).Distinct();
+
+        foreach (var sid in sids)
+            LinkWire.Send(_pool, _b.Me, _a.Me, Body(DirectOp.Close, sid, Certificate().Fingerprint) with { Candidates = [] }, ListenerRig.Start);
+        await _a.UntilStateAsync(_b.Me, "closed");
+        _a.Rig.Time.Advance(DirectLinks.RetryCap);
+        _a.Tick();
+        await Task.Delay(300, Token);
+
+        Assert.Equal(offers, LinkWire.Bodies(_pool, _a.Me, _b.Me).Count(static b => b.Op == DirectOp.Offer));
+        Assert.Equal("closed", _a.StateOf(_b.Me));
+    }
+
+    [Fact]
     public async Task Run_ManyOffersFromOneContact_AnswersTenInOneMinute()
     {
         var peer = Low(wantLower: true, _a.Me);

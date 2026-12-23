@@ -228,6 +228,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         {
             case LinkPhase.Live:
                 entry.LiveAt = Now();
+                entry.RetryAt = 0;
                 break;
             case LinkPhase.Reset or LinkPhase.Unreachable or LinkPhase.NoAnswer:
                 if (phase == LinkPhase.Reset && Now() - entry.LiveAt >= StableSeconds)
@@ -296,7 +297,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         if (!HasRoom(entry) || !HasOfferRoom(entry) || NextOffer(entry) is not { } terms)
             return false;
         Step(entry, new OfferDue(terms, HasRoom: true), peer);
-        return true;
+        return entry.State.Phase == LinkPhase.Offered;
     }
 
     private void Receive(string npub, DirectOffer offer)
@@ -333,6 +334,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 break;
             case DirectOp.Close:
                 Step(entry, new PeerClosed(body.Sid));
+                if (entry.State.Phase == LinkPhase.Closed)
+                    entry.RetryAt = long.MaxValue;
                 break;
         }
     }

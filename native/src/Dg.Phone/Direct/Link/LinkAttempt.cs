@@ -221,7 +221,7 @@ internal sealed class LinkAttempt : IAsyncDisposable
                 .Network.ConnectAsync(target, linked.Token)
                 .ConfigureAwait(false);
         }
-        catch (Exception e) when (e is SocketException or OperationCanceledException)
+        catch (Exception e) when (e is SocketException or IOException or OperationCanceledException)
         {
             return null;
         }
