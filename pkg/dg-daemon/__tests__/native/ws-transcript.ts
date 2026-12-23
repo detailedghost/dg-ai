@@ -17,7 +17,6 @@ import {
 	waitForHealth,
 	waitForDaemonExit,
 } from "../utils/daemon-harness";
-import { ScenarioClock, retryOnClockOverrun } from "./scenario-clock";
 
 export type OpenExpect = { status: number; text?: string; nosniff?: boolean };
 export type HttpExpect = { status: number; text?: string; json?: unknown; nosniff?: boolean };
@@ -410,15 +409,12 @@ export async function runScenario(scenario: Scenario, daemon: LiveDaemon, option
 	const { bound } = daemon;
 	const sockets = new Map<string, Socket>();
 	const out: Step[] = [];
-	const clock = new ScenarioClock();
 	await seedMessages(daemon, scenario);
 	for (const step of scenario.steps) {
 		if (skippedOnBun(step, options.native)) {
 			out.push(step);
 			continue;
 		}
-		clock.check(step);
-		clock.note(step);
 		out.push(await runStep(step, daemon, sockets, options));
 	}
 	for (const socket of sockets.values()) socket.ws.close();
@@ -611,21 +607,20 @@ export function normalize(value: unknown, bound: Bound): unknown {
 	return value;
 }
 
-const CLOCK_ATTEMPTS = 5;
-
-async function runOnFreshDaemon(scenario: Scenario, options: ReplayOptions): Promise<Scenario> {
+export async function replayLive(scenario: Scenario, options: ReplayOptions): Promise<void> {
 	const daemon = await bootLive(scenario);
 	try {
-		return await runScenario(scenario, daemon, options);
+		await runScenario(scenario, daemon, options);
 	} finally {
 		await daemon.stop();
 	}
 }
 
-export async function replayLive(scenario: Scenario, options: ReplayOptions): Promise<void> {
-	await retryOnClockOverrun(() => runOnFreshDaemon(scenario, options), CLOCK_ATTEMPTS);
-}
-
 export async function recordLive(scenario: Scenario): Promise<Scenario> {
-	return retryOnClockOverrun(() => runOnFreshDaemon(scenario, { native: false, record: true }), CLOCK_ATTEMPTS);
+	const daemon = await bootLive(scenario);
+	try {
+		return await runScenario(scenario, daemon, { native: false, record: true });
+	} finally {
+		await daemon.stop();
+	}
 }

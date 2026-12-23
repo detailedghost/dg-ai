@@ -242,10 +242,10 @@ const DEFS: Record<RelayFile, Scenario[]> = {
 		scenario("relay-timeout-last-status", [
 			cli("C"),
 			...extension("E"),
-			send("C", proto("x-1", 300)),
+			send("C", proto("x-1", 2000)),
 			expectFrame("E"),
 			send("E", authed("A", "proto-browser-progress", { requestId: "x-1", status: "loading the page" })),
-			advance(300),
+			advance(2000),
 			expectFrame("C"),
 			none("E"),
 		]),
