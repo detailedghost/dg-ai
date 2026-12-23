@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CURRENT_SCHEMA_VERSION } from "@dg/common/daemon-db";
 import { writePidFileAtomic } from "@dg/common/node";
@@ -100,6 +100,18 @@ describe("runPrestart and the credential move", () => {
 		const home = await legacyHome();
 		mkdirSync(home.paths.configDir, { recursive: true });
 		writeFileSync(home.paths.configTomlPath, "[db]\nmigrate = \"yes\"\n");
+
+		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
+
+		expect(home.lines).toHaveLength(1);
+		expect(home.lines[0]).toStartWith(PREFIX + "skipped: dg config: ");
+		expect(existsSync(dgDbPath(home.paths))).toBe(false);
+	});
+
+	it("skips with one line when the config.toml cannot be looked up and no gate is set", async () => {
+		const home = await legacyHome();
+		mkdirSync(home.paths.configDir, { recursive: true });
+		symlinkSync(home.paths.configTomlPath, home.paths.configTomlPath);
 
 		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
 

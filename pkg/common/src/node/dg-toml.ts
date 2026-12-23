@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse as parseStrict, stringify } from "smol-toml";
@@ -490,10 +490,22 @@ export function setting<T>(key: string, { flag, envVar, env = process.env }: Set
 
 export const DB_MIGRATE_ENV = "DG_DB_MIGRATE";
 
+function assertConfigLookup(file: string): void {
+	try {
+		statSync(file);
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code === "ENOENT" || code === "ENOTDIR") return;
+		throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions, or set ${DB_MIGRATE_ENV}.`);
+	}
+}
+
 /** The gate of the credential move into dg.db: DG_DB_MIGRATE, then `[db] migrate` of the config.toml of `paths`, then true. */
 export function dbMigrateEnabled(paths: DgPaths, env: Env = process.env): boolean {
 	const raw = env[DB_MIGRATE_ENV];
-	return raw === undefined ? readDgTomlFor(paths, { env }).db.migrate : (envValue(DB_MIGRATE_ENV, raw, true) as boolean);
+	if (raw !== undefined) return envValue(DB_MIGRATE_ENV, raw, true) as boolean;
+	assertConfigLookup(paths.configTomlPath);
+	return readDgTomlFor(paths, { env }).db.migrate;
 }
 
 /** The TOML text of `doc`. */

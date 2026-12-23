@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
@@ -468,6 +468,26 @@ describe("db.migrate key", () => {
 		expect(dbMigrateEnabled(paths, env)).toBe(false);
 		expect(dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "1" })).toBe(true);
 		expect(caught(() => dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "" })).message).toContain("DG_DB_MIGRATE must be true or false");
+	});
+
+	test("dbMigrateEnabled refuses a config.toml that cannot be looked up, as the C# gate turns the move off", () => {
+		const paths = resolveDgPaths({ env });
+		symlinkSync(file, file);
+
+		expect(caught(() => dbMigrateEnabled(paths, env)).message).toBe(
+			`dg config: ${file} cannot be read (ELOOP). Next: fix the link or the folder permissions, or set DG_DB_MIGRATE.`,
+		);
+		expect(dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "1" })).toBe(true);
+	});
+
+	test("dbMigrateEnabled keeps the move on for a dangling config.toml link and for a config folder that is a file", () => {
+		const paths = resolveDgPaths({ env });
+		symlinkSync(join(home, "missing.toml"), file);
+		expect(dbMigrateEnabled(paths, env)).toBe(true);
+
+		rmSync(join(home, "config"), { recursive: true });
+		writeFileSync(join(home, "config"), "");
+		expect(dbMigrateEnabled(paths, env)).toBe(true);
 	});
 
 	test("rejects a db.migrate that is not a boolean with the text the C# parser also prints", () => {
