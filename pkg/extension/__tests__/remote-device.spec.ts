@@ -15,6 +15,7 @@ import {
 	PIN_FIRST,
 	REMOTE_DEVICE_MSG,
 	STALE_CHECK,
+	STALE_DEVICE,
 	createRemoteDevice,
 	pinnedDevice,
 } from "@/lib/background/remote-device";
@@ -68,7 +69,7 @@ describe("remote device contract", () => {
 		expect(state.ok && state.device?.addedAt).toBe(rig.clock.now);
 		expect(state.ok && decodeDeviceCard(state.device?.card ?? "")).toEqual(rig.auth.spki);
 		expect(state.ok && state.enroll).toBeUndefined();
-		expect(await rig.device.remove()).toEqual({ ok: true });
+		expect(await rig.device.remove(await fingerprintOf(rig.auth.spki))).toEqual({ ok: true });
 	});
 
 	it("shows the open link in state", async () => {
@@ -322,6 +323,20 @@ describe("remote device confirmation", () => {
 		expect((await rig.device.pin(await fingerprintOf(other.spki))).ok).toBe(true);
 	});
 
+	it("refuses a removal for a device that is not the pinned one", async () => {
+		const rig = await createRig();
+		const other = await createTestAuthenticator();
+		const { link } = await started(rig);
+		await rig.device.enrollCheck(await pinTokenFor(rig.auth, link));
+		await rig.device.pin(await fingerprintOf(rig.auth.spki));
+		expect(await rig.device.remove(await fingerprintOf(other.spki))).toEqual({
+			ok: false,
+			error: STALE_DEVICE,
+		});
+		expect(await rig.device.remove(undefined)).toEqual({ ok: false, error: STALE_DEVICE });
+		expect(await pinnedDevice(rig.factory)).toBeDefined();
+	});
+
 	it.each([[undefined], [42], [""]])("refuses a pin with the fingerprint %p", async (shown) => {
 		const rig = await createRig();
 		const { link } = await started(rig);
@@ -358,7 +373,7 @@ describe("remote device storage", () => {
 		expect(rig.session.data.size).toBe(0);
 		await rig.device.enrollCheck(await pinTokenFor(rig.auth, (await started(rig)).link));
 		await rig.device.pin(await fingerprintOf(rig.auth.spki));
-		await rig.device.remove();
+		await rig.device.remove(await fingerprintOf(rig.auth.spki));
 		expect(await pinnedDevice(rig.factory)).toBeUndefined();
 	});
 
@@ -397,7 +412,10 @@ describe("remote device senders", () => {
 			fingerprint: await fingerprintOf(rig.auth.spki),
 		});
 		expect((pinned.reply as { ok: boolean }).ok).toBe(true);
-		const removed = await bus.send({ type: REMOTE_DEVICE_MSG.remove });
+		const removed = await bus.send({
+			type: REMOTE_DEVICE_MSG.remove,
+			fingerprint: await fingerprintOf(rig.auth.spki),
+		});
 		expect(removed.reply).toEqual({ ok: true });
 	});
 

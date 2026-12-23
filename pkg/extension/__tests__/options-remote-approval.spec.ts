@@ -9,6 +9,7 @@ import {
 	PIN_FIRST,
 	REMOTE_DEVICE_MSG,
 	STALE_CHECK,
+	STALE_DEVICE,
 } from "@/lib/background/remote-device";
 import {
 	REMOTE_APPROVAL_TEXT,
@@ -63,7 +64,7 @@ function mount(rig: Rig, container?: HTMLElement, options: { refuseCopy?: boolea
 				case REMOTE_DEVICE_MSG.pin:
 					return rig.device.pin(message.fingerprint);
 				default:
-					return rig.device.remove();
+					return rig.device.remove(message.fingerprint);
 			}
 		},
 	});
@@ -221,6 +222,41 @@ describe("options remote approval section", () => {
 		const state = await rig.device.state();
 		expect(state.ok && state.device).toBeUndefined();
 		expect(status(container)).toBe(STALE_CHECK);
+	});
+
+	it("drops a checked fingerprint when a new enroll link replaces the old one", async () => {
+		const rig = await createRig();
+		const { container, ready } = mount(rig);
+		await ready;
+		await click(container, REMOTE_APPROVAL_TEXT.add);
+		const link = (container.querySelector("#remote-enroll-link") as HTMLTextAreaElement).value;
+		await paste(container, await pinTokenFor(rig.auth, link));
+		expect(buttonOf(container, REMOTE_APPROVAL_TEXT.pin)).toBeDefined();
+		rig.clock.now += 600000;
+		await click(container, REMOTE_APPROVAL_TEXT.add);
+		expect((container.querySelector("#remote-enroll-link") as HTMLTextAreaElement).value).not.toBe(link);
+		expect(buttonOf(container, REMOTE_APPROVAL_TEXT.pin)).toBeUndefined();
+		expect(container.textContent).not.toContain(REMOTE_APPROVAL_TEXT.compare);
+	});
+
+	it("sends the shown fingerprint with the remove message and shows a stale device refusal", async () => {
+		const rig = await createRig();
+		const { container, ready, messages } = mount(rig);
+		await ready;
+		await click(container, REMOTE_APPROVAL_TEXT.add);
+		const link = (container.querySelector("#remote-enroll-link") as HTMLTextAreaElement).value;
+		await paste(container, await pinTokenFor(rig.auth, link));
+		await click(container, REMOTE_APPROVAL_TEXT.pin);
+		const fingerprint = await fingerprintOf(rig.auth.spki);
+		await rig.device.remove(fingerprint);
+		const again = await createRig(undefined, { session: rig.session, factory: rig.factory, clock: rig.clock });
+		const other = await createTestAuthenticator();
+		const open = await again.device.enrollStart();
+		await again.device.enrollCheck(await pinTokenFor(other, (open as { link: string }).link));
+		await again.device.pin(await fingerprintOf(other.spki));
+		await click(container, REMOTE_APPROVAL_TEXT.remove);
+		expect(messages.at(-2)).toEqual({ type: REMOTE_DEVICE_MSG.remove, fingerprint });
+		expect(status(container)).toBe(STALE_DEVICE);
 	});
 
 	it("sends the fingerprint that it showed with the pin message", async () => {

@@ -27,7 +27,8 @@ export const NOT_VALID = "The pin token is not valid for this request.";
 export const PIN_FIRST = "Remove the pinned device first.";
 export const ENDED = "The enroll link ended. Add the device again.";
 export const NO_CANDIDATE = "Check a pin token first.";
-export const PIN_MESSAGE_FIELDS = "The pin message takes no key.";
+export const PIN_MESSAGE_FIELDS = "This message takes no key.";
+export const STALE_DEVICE = "The pinned device changed. Reload Options.";
 export const STALE_CHECK = "A newer token was checked. Check the pin token again.";
 
 export const REMOTE_DEVICE_MSG = {
@@ -66,7 +67,7 @@ export type RemoteDevice = {
 	enrollStart(): Promise<Reply<{ link: string; expiresAt: number }>>;
 	enrollCheck(token: unknown): Promise<Reply<{ fingerprint: string }>>;
 	pin(fingerprint: unknown): Promise<Reply<{ fingerprint: string; addedAt: number }>>;
-	remove(): Promise<Reply<unknown>>;
+	remove(fingerprint?: unknown): Promise<Reply<unknown>>;
 };
 
 const fail = (error: string): Failure => ({ ok: false, error });
@@ -233,7 +234,10 @@ export function createRemoteDevice({
 		return { ok: true, fingerprint, addedAt: record.addedAt };
 	}
 
-	async function remove(): Promise<Reply<unknown>> {
+	async function remove(shown: unknown): Promise<Reply<unknown>> {
+		const current = await pinnedDevice(factory);
+		const spki = current ? base64urlDecode(current.spki) : undefined;
+		if (spki && (await fingerprintOf(spki)) !== shown) return fail(STALE_DEVICE);
 		await withSettings(factory, "readwrite", (store) => settled(store.delete(DEVICE_KEY)));
 		await session.remove(ENROLL_KEY);
 		return { ok: true };
@@ -244,7 +248,7 @@ export function createRemoteDevice({
 		enrollStart: () => serial(enrollStart),
 		enrollCheck: (token) => serial(() => enrollCheck(token)),
 		pin: (fingerprint) => serial(() => pin(fingerprint)),
-		remove: () => serial(remove),
+		remove: (fingerprint) => serial(() => remove(fingerprint)),
 	};
 }
 
@@ -290,7 +294,9 @@ export function registerRemoteDevice({
 						? device.pin(fields.fingerprint)
 						: Promise.resolve(fail(PIN_MESSAGE_FIELDS));
 				default:
-					return device.remove();
+					return Object.keys(fields).every((key) => key === "type" || key === "fingerprint")
+						? device.remove(fields.fingerprint)
+						: Promise.resolve(fail(PIN_MESSAGE_FIELDS));
 			}
 		};
 		answer().then(sendResponse, (error: unknown) =>

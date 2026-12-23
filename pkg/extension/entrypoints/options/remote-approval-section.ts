@@ -46,7 +46,7 @@ export function mountRemoteApprovalSection(
 	status.setAttribute("role", "status");
 	root.append(element(doc, "h2", "sec-h", REMOTE_APPROVAL_TEXT.heading), body, status);
 	container.append(root);
-	let checked: string | undefined;
+	let checked: { fingerprint: string; link: string } | undefined;
 
 	async function call<T extends { ok: boolean }>(message: Message): Promise<Exclude<T, Failed> | Failed> {
 		const reply = (await request(message)) as T | Failed | undefined;
@@ -116,7 +116,7 @@ export function mountRemoteApprovalSection(
 				});
 			}),
 			button(doc, "btn", REMOTE_APPROVAL_TEXT.remove, () => {
-				void act({ type: REMOTE_DEVICE_MSG.remove }, () => render());
+				void act({ type: REMOTE_DEVICE_MSG.remove, fingerprint: device.fingerprint }, () => render());
 			}),
 		);
 		body.append(row);
@@ -143,14 +143,14 @@ export function mountRemoteApprovalSection(
 					void act<{ ok: true; fingerprint: string }>(
 						{ type: REMOTE_DEVICE_MSG.enrollCheck, token: token.value },
 						async (reply) => {
-							checked = reply.fingerprint;
+							checked = { fingerprint: reply.fingerprint, link: open.link };
 							await render();
 						},
 					);
 				}),
 			);
 		}
-		const shown = checked;
+		const shown = open && checked?.link === open.link ? checked.fingerprint : undefined;
 		if (open && shown !== undefined) {
 			body.append(
 				element(doc, "p", "mono rd-print", shown),
