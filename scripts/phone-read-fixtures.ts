@@ -418,7 +418,7 @@ if (import.meta.main) {
 		if (mode === "--seed") seedDb(db, PARITY_SEED);
 		else {
 			const tables = dumpTables(db);
-			const messages = (tables.messages ?? []).map((row) => {
+			const messages = (tables.messages ?? []).map((row): Record<string, Json> => {
 				const { read_at, received_at, ...rest } = row as Record<string, Json>;
 				return { ...rest, read: read_at !== null };
 			});
