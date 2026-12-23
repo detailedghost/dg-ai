@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.21.0 (2026-12-23)
+
+### Features
+
+- feat(extension): add the passkey approval page and pin a device ([#343](https://github.com/detailedghost/dg-ai/pull/343))
+
 ## v9.20.4 (2026-12-23)
 
 ### Fixes
