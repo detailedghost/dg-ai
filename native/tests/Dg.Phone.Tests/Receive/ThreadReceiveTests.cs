@@ -86,7 +86,7 @@ public sealed class ThreadReceiveTests : IDisposable
 
         var verdict = _rig.Live(held);
 
-        Assert.Equal(LiveVerdict.Known, verdict);
+        Assert.Equal(LiveVerdict.Held, verdict);
         Assert.Empty(_rig.Rows("threads"));
         Assert.Empty(ThreadRows());
         var pending = _rig.Db.PendingByRumor(RumorIds.Of(held, _rig.Keys))!;

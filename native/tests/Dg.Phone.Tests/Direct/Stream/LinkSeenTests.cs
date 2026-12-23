@@ -52,4 +52,31 @@ public sealed class LinkSeenTests
         await catchUp;
         Assert.Equal(0, admitted);
     }
+
+    [Fact]
+    public void Admit_HeldWrapRetriedAfterItsPendingRowWasEvicted_IsJudgedAgainAndRefused()
+    {
+        var seen = new LinkSeen();
+        var calls = 0;
+
+        var first = seen.Admit("held", () => { calls++; return LiveVerdict.Held; });
+        var second = seen.Admit("held", () => { calls++; return LiveVerdict.Rejected; });
+
+        Assert.True(first.Accepted);
+        Assert.False(second.Accepted);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void Admit_KnownWrapRetried_IsSkippedWithoutAnotherJudgment()
+    {
+        var seen = new LinkSeen();
+        var calls = 0;
+
+        seen.Admit("control", () => { calls++; return LiveVerdict.Known; });
+        var second = seen.Admit("control", () => { calls++; return LiveVerdict.Rejected; });
+
+        Assert.True(second.Accepted);
+        Assert.Equal(1, calls);
+    }
 }

@@ -7,6 +7,7 @@ public readonly record struct OpenedWrap(NostrEvent Wrap, NostrEvent Rumor, KeyE
 public enum LiveVerdict
 {
     Known,
+    Held,
     Stranger,
     Admitted,
     Rejected,

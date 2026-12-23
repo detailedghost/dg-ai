@@ -56,11 +56,11 @@ internal sealed class LinkSeen
     }
 
     private static bool IsHandled(LiveVerdict verdict) =>
-        verdict is LiveVerdict.Known or LiveVerdict.Admitted;
+        verdict is LiveVerdict.Known or LiveVerdict.Held or LiveVerdict.Admitted;
 
     private LiveVerdict Record(string id, LiveVerdict verdict)
     {
-        if (IsHandled(verdict))
+        if (IsHandled(verdict) && verdict != LiveVerdict.Held)
             _ids.Add(id);
         if (verdict == LiveVerdict.Admitted)
             _admitted.Add(id);

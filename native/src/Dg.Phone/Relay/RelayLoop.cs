@@ -284,6 +284,7 @@ public sealed partial class RelayLoop : IAsyncDisposable
             switch (_options.Pipeline.AdmitLive(wrap, _keys, now))
             {
                 case LiveVerdict.Known:
+                case LiveVerdict.Held:
                     live.Known.Add(id);
                     break;
                 case LiveVerdict.Stranger:

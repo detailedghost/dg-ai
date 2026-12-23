@@ -57,7 +57,7 @@ public sealed partial class InboxPipeline : IInboxPipeline
                     return OnDirectOffer(direct.Offer, now);
                 case ClassifiedHeld held:
                     return HoldThread(held.Held, NowSeconds())
-                        ? LiveVerdict.Known
+                        ? LiveVerdict.Held
                         : LiveVerdict.Stranger;
                 case ClassifiedDropped dropped:
                     LogDrop(dropped.Drop);
@@ -138,7 +138,7 @@ public sealed partial class InboxPipeline : IInboxPipeline
         return stored switch
         {
             AdmitStore.Rejected => LiveVerdict.Rejected,
-            AdmitStore.Held => LiveVerdict.Known,
+            AdmitStore.Held => LiveVerdict.Held,
             _ => LiveVerdict.Admitted,
         };
     }
