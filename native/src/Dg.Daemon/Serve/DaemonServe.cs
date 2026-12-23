@@ -369,15 +369,15 @@ public static class DaemonServe
         bridge.AttachSockets(sends, identity.Port);
         try
         {
-            runtime.Post(store.Run(new LoadSessions(), runtime) ?? throw new InvalidOperationException("the session load gave no result"));
-            runtime.Post(new Started());
             using var hostStop = new CancellationTokenSource();
             control.Attach(runtime, hostStop);
-            using var signals = (options.Signals ?? new PosixShutdownSignals()).Subscribe(name =>
-                runtime.Post(new ShutdownRequested(name))
-            );
-            using var cancel = ct.Register(() => runtime.Post(new ShutdownRequested("cancel")));
+            var startup = new StartupGate(runtime);
+            using var signals = (options.Signals ?? new PosixShutdownSignals()).Subscribe(startup.Request);
+            using var cancel = ct.Register(() => startup.Request("cancel"));
             using var heapProbe = HeapProbe.Install(options.Env);
+            runtime.Post(store.Run(new LoadSessions(), runtime) ?? throw new InvalidOperationException("the session load gave no result"));
+            runtime.Post(new Started());
+            startup.Open();
             var handle = new DaemonHandle(
                 Environment.ProcessId,
                 identity.Port,
