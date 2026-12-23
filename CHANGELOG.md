@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.20.3 (2026-12-23)
+
+### Fixes
+
+- fix(phone): keep the number key safe when it moves to the credential store ([#340](https://github.com/detailedghost/dg-ai/pull/340))
+
 ## v9.20.2 (2026-12-22)
 
 ### Fixes
