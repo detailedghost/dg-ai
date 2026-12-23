@@ -8,11 +8,13 @@ import {
 	NOT_VALID,
 	PIN_FIRST,
 	REMOTE_DEVICE_MSG,
+	STALE_CHECK,
 } from "@/lib/background/remote-device";
 import {
 	REMOTE_APPROVAL_TEXT,
 	mountRemoteApprovalSection,
 } from "../entrypoints/options/remote-approval-section";
+import { createTestAuthenticator } from "../../common/__tests__/utils/remote-approval-authenticator";
 import {
 	type Rig,
 	createRig,
@@ -202,6 +204,23 @@ describe("options remote approval section", () => {
 		expect(decodeDeviceCard(card.value)).toEqual(rig.auth.spki);
 		await click(container, REMOTE_APPROVAL_TEXT.copyCard);
 		expect(container.querySelectorAll("#remote-device-card")).toHaveLength(1);
+	});
+
+	it("keeps an old Pin button bound to the fingerprint it showed", async () => {
+		const rig = await createRig();
+		const other = await createTestAuthenticator();
+		const { container, ready } = mount(rig);
+		await ready;
+		await click(container, REMOTE_APPROVAL_TEXT.add);
+		const link = (container.querySelector("#remote-enroll-link") as HTMLTextAreaElement).value;
+		await paste(container, await pinTokenFor(rig.auth, link));
+		const old = buttonOf(container, REMOTE_APPROVAL_TEXT.pin) as HTMLButtonElement;
+		await paste(container, await pinTokenFor(other, link));
+		old.click();
+		await settle(container);
+		const state = await rig.device.state();
+		expect(state.ok && state.device).toBeUndefined();
+		expect(status(container)).toBe(STALE_CHECK);
 	});
 
 	it("sends the fingerprint that it showed with the pin message", async () => {

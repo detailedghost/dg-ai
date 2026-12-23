@@ -150,12 +150,13 @@ export function mountRemoteApprovalSection(
 				}),
 			);
 		}
-		if (open && checked !== undefined) {
+		const shown = checked;
+		if (open && shown !== undefined) {
 			body.append(
-				element(doc, "p", "mono rd-print", checked),
+				element(doc, "p", "mono rd-print", shown),
 				element(doc, "p", "note", REMOTE_APPROVAL_TEXT.compare),
 				button(doc, "btn", REMOTE_APPROVAL_TEXT.pin, () => {
-					void act({ type: REMOTE_DEVICE_MSG.pin, fingerprint: checked }, async () => {
+					void act({ type: REMOTE_DEVICE_MSG.pin, fingerprint: shown }, async () => {
 						checked = undefined;
 						await render();
 					});
