@@ -12,8 +12,8 @@ function running(pid: number): boolean {
 	}
 	try {
 		return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
-	} catch {
-		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code !== "ENOENT";
 	}
 }
 
@@ -66,8 +66,12 @@ describe("reapChildren", () => {
 			await reapChildren({ settleMs: 50, graceMs: 200 });
 
 			const deadline = Date.now() + 2000;
-			while (running(pid) && Date.now() < deadline) await Bun.sleep(20);
-			expect(running(pid)).toBe(false);
+			let gone = !running(pid);
+			while (!gone && Date.now() < deadline) {
+				await Bun.sleep(20);
+				gone = !running(pid);
+			}
+			expect(gone).toBe(true);
 		} finally {
 			try {
 				process.kill(pid, "SIGKILL");
