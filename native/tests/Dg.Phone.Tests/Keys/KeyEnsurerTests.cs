@@ -3,6 +3,7 @@ using Dg.Core.Credentials;
 using Dg.Phone.Crypto;
 using Dg.Phone.Keys;
 using Dg.Phone.Store;
+using Dg.Phone.Vault;
 using Dg.Phone.Tests.Store;
 
 namespace Dg.Phone.Tests.Keys;
@@ -24,7 +25,7 @@ public sealed class KeyEnsurerTests : IDisposable
     {
         _db = _harness.Open();
         _keys = new KeyStore(_db, _vault);
-        _ensurer = new KeyEnsurer(_db, _keys, _vault, _errors.Add);
+        _ensurer = new KeyEnsurer(_db, _keys, _vault, _harness.Dir, _errors.Add, TimeSpan.FromMilliseconds(300));
     }
 
     public void Dispose()
@@ -51,6 +52,10 @@ public sealed class KeyEnsurerTests : IDisposable
 
         public Exception? GetFailure { get; set; }
 
+        public Exception? DeleteFailure { get; set; }
+
+        public TimeSpan SetDelay { get; set; }
+
         private bool _refuseRead;
 
         public ValueTask<bool> HasSessionAsync(CancellationToken cancellationToken) =>
@@ -68,16 +73,17 @@ public sealed class KeyEnsurerTests : IDisposable
             return ValueTask.FromResult(Values.TryGetValue(name, out var value) ? value : null);
         }
 
-        public ValueTask SetAsync(string name, string value, CancellationToken cancellationToken)
+        public async ValueTask SetAsync(string name, string value, CancellationToken cancellationToken)
         {
             Calls.Add($"set {name}");
+            if (SetDelay > TimeSpan.Zero)
+                await Task.Delay(SetDelay, cancellationToken);
             if (SetFailure is not null)
                 throw SetFailure;
             Values[name] = Rewrite?.Invoke(value) ?? value;
             if (SetFailsAfterWriting)
                 throw new IOException("timed out");
             _refuseRead = RefuseNextReadAfterSet;
-            return ValueTask.CompletedTask;
         }
 
         public ValueTask GrantAsync(string prefix, CancellationToken cancellationToken)
@@ -89,6 +95,8 @@ public sealed class KeyEnsurerTests : IDisposable
         public ValueTask<bool> DeleteAsync(string name, CancellationToken cancellationToken)
         {
             Calls.Add($"delete {name}");
+            if (DeleteFailure is not null)
+                throw DeleteFailure;
             return ValueTask.FromResult(Values.Remove(name));
         }
     }
@@ -292,5 +300,85 @@ public sealed class KeyEnsurerTests : IDisposable
 
         Assert.DoesNotContain(Name, _vault.Values.Keys);
         Assert.NotNull(_db.GetKey(Id)!.Nsec);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_StoreWriteLosesItsReplyAndTheCleanupFails_KeepsTheStoredKeyInTheFileAndTheNextCallMovesIt()
+    {
+        _vault.Session = true;
+        _vault.SetFailsAfterWriting = true;
+        _vault.DeleteFailure = new IOException("store down");
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(_vault.Values[Name], _db.GetKey(Id)!.Nsec);
+        _vault.SetFailsAfterWriting = false;
+        _vault.DeleteFailure = null;
+        _errors.Clear();
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Empty(_errors);
+        Assert.Null(_db.GetKey(Id)!.Nsec);
+        Assert.Equal(1, _db.GetKey(Id)!.InStore);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_TwoEnsurersOnOneHome_MakeOneKey()
+    {
+        _vault.Session = true;
+        _vault.SetDelay = TimeSpan.FromMilliseconds(40);
+        var other = new KeyEnsurer(_db, _keys, _vault, _harness.Dir, _errors.Add, TimeSpan.FromSeconds(10));
+        var token = TestContext.Current.CancellationToken;
+
+        await Task.WhenAll(
+            _ensurer.EnsureAsync(Id, token).AsTask(),
+            other.EnsureAsync(Id, token).AsTask()
+        );
+
+        Assert.Single(_vault.Calls, static call => call.StartsWith("set", StringComparison.Ordinal));
+        var loaded = await _keys.LoadAsync(Id, token);
+        Assert.Equal(Nip19.DecodeNsec(_vault.Values[Name]), loaded!.Secret);
+        Assert.Equal(1, _db.GetKey(Id)!.InStore);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_SessionAndAnotherProcessHoldsTheKeyLock_FailsWithTheBusyText()
+    {
+        _vault.Session = true;
+        using var held = FileLock.TryAcquire(_harness.Dir, "number-key.lock");
+        Assert.NotNull(held);
+
+        var thrown = await Assert.ThrowsAsync<IOException>(async () =>
+            await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("another dg process is making or moving the phone key; try again", thrown.Message);
+        Assert.Empty(_vault.Calls);
+        Assert.Null(_db.GetKey(Id));
+    }
+
+    [Fact]
+    public async Task EnsureAsync_NoSessionAndTheKeyLockIsHeld_MakesAFileKeyWithoutWaiting()
+    {
+        using var held = FileLock.TryAcquire(_harness.Dir, "number-key.lock");
+        Assert.NotNull(held);
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(_db.GetKey(Id)!.Nsec);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_KeyAlreadyInTheStoreAndTheKeyLockIsHeld_ReturnsWithoutWaiting()
+    {
+        _vault.Session = true;
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+        using var held = FileLock.TryAcquire(_harness.Dir, "number-key.lock");
+        Assert.NotNull(held);
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, _db.GetKey(Id)!.InStore);
     }
 }

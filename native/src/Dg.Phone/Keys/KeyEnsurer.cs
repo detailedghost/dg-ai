@@ -1,27 +1,66 @@
 using System.Security.Cryptography;
 using Dg.Phone.Crypto;
 using Dg.Phone.Store;
+using Dg.Phone.Vault;
 
 namespace Dg.Phone.Keys;
 
-internal sealed class KeyEnsurer(PhoneDb db, KeyStore keys, IKeyVault vault, Action<string>? writeErr)
+internal sealed class KeyEnsurer(
+    PhoneDb db,
+    KeyStore keys,
+    IKeyVault vault,
+    string phoneRoot,
+    Action<string>? writeErr,
+    TimeSpan? lockWait = null
+)
 {
+    private const string LockFile = "number-key.lock";
+    private const string LockBusy = "another dg process is making or moving the phone key; try again";
+
     public async ValueTask EnsureAsync(string id, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(id);
         var existing = await keys.LoadAsync(id, cancellationToken);
         if (existing is { Mode: KeyStoreMode.Store })
             return;
-        var session = await vault.HasSessionAsync(cancellationToken);
-        if (existing is not null)
+        if (!await vault.HasSessionAsync(cancellationToken))
         {
-            if (session)
-                await PutInStoreAsync(id, existing.Secret, created: false, cancellationToken);
+            if (existing is null)
+                await MakeFileKeyAsync(id, NewSecret(), cancellationToken);
             return;
         }
-        if (session && await PutInStoreAsync(id, NewSecret(), created: true, cancellationToken))
+        await FileLock.WithAsync(
+            phoneRoot,
+            LockFile,
+            LockBusy,
+            async () =>
+            {
+                await MakeOrMoveAsync(id, cancellationToken);
+                return 0;
+            },
+            cancellationToken,
+            lockWait
+        );
+    }
+
+    private async ValueTask MakeOrMoveAsync(string id, CancellationToken cancellationToken)
+    {
+        var existing = await keys.LoadAsync(id, cancellationToken);
+        if (existing is { Mode: KeyStoreMode.Store })
             return;
-        var row = db.EnsureKeyRow(id, static () => (Nip19.EncodeNsec(NewSecret()), 0));
+        if (existing is not null)
+        {
+            await PutInStoreAsync(id, existing.Secret, created: false, cancellationToken);
+            return;
+        }
+        var secret = NewSecret();
+        if (!await PutInStoreAsync(id, secret, created: true, cancellationToken))
+            await MakeFileKeyAsync(id, secret, cancellationToken);
+    }
+
+    private async ValueTask MakeFileKeyAsync(string id, byte[] secret, CancellationToken cancellationToken)
+    {
+        var row = db.EnsureKeyRow(id, () => (Nip19.EncodeNsec(secret), 0));
         if (row.InStore == 0)
             return;
         await keys.ReadStoreAsync(id, cancellationToken);

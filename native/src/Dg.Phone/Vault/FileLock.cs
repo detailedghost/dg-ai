@@ -62,10 +62,11 @@ internal static class FileLock
         string name,
         string busy,
         Func<ValueTask<T>> work,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        TimeSpan? wait = null
     )
     {
-        var giveUp = Environment.TickCount64 + (2 * StaleMs);
+        var giveUp = Environment.TickCount64 + (wait is { } limit ? (long)limit.TotalMilliseconds : 2 * StaleMs);
         while (true)
         {
             var release = TryAcquire(root, name);

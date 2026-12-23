@@ -8,6 +8,7 @@ using Dg.Phone.Tests.Files;
 using Dg.Phone.Tests.Keys;
 using Dg.Phone.Tests.Receive;
 using Dg.Phone.Tests.Store;
+using Dg.Phone.Vault;
 
 namespace Dg.Phone.Tests.Listener;
 
@@ -233,6 +234,28 @@ public sealed class FileKeyListenerTests : IDisposable
     }
 
     [Fact]
+    public async Task Listener_FileKeyASessionAndAnotherProcessHoldsTheKeyLock_FailsWithTheBusyTextAndMovesNothing()
+    {
+        var rig = NewRig();
+        ToFile(rig, "default", rig.Me.Secret);
+        var vault = new SessionVault { Session = true };
+        Directory.CreateDirectory(rig.Paths.PhoneRoot);
+        using var held = FileLock.TryAcquire(rig.Paths.PhoneRoot, "number-key.lock");
+        Assert.NotNull(held);
+        var keys = new KeyStore(rig.Db, vault);
+        var ensurer = new KeyEnsurer(rig.Db, keys, vault, rig.Paths.PhoneRoot, null, TimeSpan.FromMilliseconds(200));
+        _run = new ListenerRunner(rig.Options() with { Keys = keys, EnsureNumberKey = ensurer.EnsureAsync }).RunAsync(_stop.Token);
+
+        var thrown = await Assert.ThrowsAsync<IOException>(async () =>
+            await _run.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("another dg process is making or moving the phone key; try again", thrown.Message);
+        Assert.Empty(vault.Values);
+        Assert.Equal(Nip19.EncodeNsec(rig.Me.Secret), rig.Db.GetKey("default")!.Nsec);
+    }
+
+    [Fact]
     public async Task Listener_NumberKeyAlreadyInTheStore_DoesNotRunThePromotion()
     {
         var rig = NewRig();
@@ -257,7 +280,7 @@ public sealed class FileKeyListenerTests : IDisposable
     {
         var keys = new KeyStore(rig.Db, vault);
         _run = new ListenerRunner(
-            rig.Options() with { Keys = keys, EnsureNumberKey = new KeyEnsurer(rig.Db, keys, vault, null).EnsureAsync }
+            rig.Options() with { Keys = keys, EnsureNumberKey = new KeyEnsurer(rig.Db, keys, vault, rig.Paths.PhoneRoot, null).EnsureAsync }
         ).RunAsync(_stop.Token);
     }
 

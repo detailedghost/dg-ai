@@ -49,6 +49,7 @@ public sealed class PhoneListenCommand : IPhoneVerb
             db,
             keys,
             new SessionKeyVault(session),
+            paths.PhoneRoot,
             static line => OutputWriter.Err.WriteLine(line)
         );
         Action<string>? debug = NodeDebug.Enabled(env.GetValueOrDefault("NODE_DEBUG"), DebugSection)
