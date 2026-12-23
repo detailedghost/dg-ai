@@ -29,6 +29,9 @@ public sealed record FrameTouch(long SocketId, string SessionId, bool Failed = f
     public RelayState? RelayAfter { get; init; }
 }
 
+/// <summary>A /start answer held until the extension connects to the new session, or the wait runs out.</summary>
+public sealed record PendingLink(long RequestId, string SessionId);
+
 public readonly record struct GoneNote(string SessionId, long Seq);
 
 public sealed record SocketsState
@@ -42,6 +45,8 @@ public sealed record SocketsState
     public IReadOnlyList<PendingCreate> Creates { get; init; } = [];
 
     public IReadOnlyList<long> Awaited { get; init; } = [];
+
+    public IReadOnlyList<PendingLink> Links { get; init; } = [];
 
     public IReadOnlyList<GoneNote> Gone { get; init; } = [];
 
@@ -229,6 +234,17 @@ public sealed record SocketsState
                 next.Add(create);
         }
         return this with { Creates = next };
+    }
+
+    public SocketsState WithLink(PendingLink link) => this with { Links = [.. Links, link] };
+
+    public (SocketsState State, IReadOnlyList<PendingLink> Taken) TakeLinks(Func<PendingLink, bool> match)
+    {
+        List<PendingLink> kept = [];
+        List<PendingLink> taken = [];
+        foreach (var link in Links)
+            (match(link) ? taken : kept).Add(link);
+        return taken.Count == 0 ? (this, taken) : (this with { Links = kept }, taken);
     }
 
     public SocketsState WithGone(string sessionId, long seq) =>

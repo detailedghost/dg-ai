@@ -5,6 +5,7 @@ namespace Dg.Daemon.Sessions;
 public sealed record SessionConfig
 {
     public const long DefaultIdleTtlMs = 86_400_000;
+    public const long MaxExtensionLinkWaitMs = 60_000;
 
     public double MaxSessions { get; init; } = 256;
     public long SessionTtlMs { get; init; } = DefaultIdleTtlMs;
@@ -15,6 +16,7 @@ public sealed record SessionConfig
     public long IdleTtlMs { get; init; } = DefaultIdleTtlMs;
     public long RowPruneIntervalMs { get; init; } = 3_600_000;
     public long ClosedRetentionMs { get; init; } = 600_000;
+    public long ExtensionLinkWaitMs { get; init; } = 5_000;
 
     public static SessionConfig FromEnv(IReadOnlyDictionary<string, string?> env)
     {
@@ -29,6 +31,7 @@ public sealed record SessionConfig
             ArchiveMaxRows = Read(env, "DG_ARCHIVE_MAX_ROWS", defaults.ArchiveMaxRows),
             ArchiveTtlMs = Read(env, "DG_ARCHIVE_TTL_MS", defaults.ArchiveTtlMs),
             IdleTtlMs = Read(env, "DG_IDLE_TTL_MS", defaults.IdleTtlMs),
+            ExtensionLinkWaitMs = Math.Clamp(Read(env, "DG_EXTENSION_LINK_WAIT_MS", defaults.ExtensionLinkWaitMs), 0, MaxExtensionLinkWaitMs),
         };
     }
 

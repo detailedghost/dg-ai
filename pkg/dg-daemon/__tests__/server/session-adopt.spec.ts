@@ -32,7 +32,11 @@ afterEach(async () => {
 });
 
 async function boot() {
-	const running = await bootServe();
+	return bootWith({});
+}
+
+async function bootWith(env: Record<string, string>) {
+	const running = await bootServe(env);
 	cleanupSlot.set(async () => {
 		await stopServe(running.proc);
 		cleanupDgHome(running.dgHome);
@@ -52,7 +56,7 @@ function adoptFrames(frames: unknown[]) {
 	return frames.filter((frame) => frameType(frame) === "session-adopt");
 }
 
-async function postStart(port: number) {
+async function postStart(port: number, waitForExtension = false) {
 	return fetch(`http://127.0.0.1:${port}/start`, {
 		method: "POST",
 		headers: {
@@ -60,7 +64,7 @@ async function postStart(port: number) {
 			...ownerTokenHeader(port),
 			"Content-Type": "application/json",
 		},
-		body: JSON.stringify({ cwd: process.cwd(), role: "agent" }),
+		body: JSON.stringify({ cwd: process.cwd(), role: "agent", ...(waitForExtension ? { waitForExtension } : {}) }),
 	});
 }
 
@@ -165,7 +169,52 @@ describe("zero-touch extension link", () => {
 		expect(adoptFrames(frames)).toEqual([]);
 	});
 
-	it("replies extensionLinked true on /start while an extension socket is admitted", async () => {
+	it("replies extensionLinked true on /start only once the extension has connected to the new session", async () => {
+		const { port } = await bootWith({ DG_EXTENSION_LINK_WAIT_MS: "5000" });
+		const { socket, frames } = await linkExtension(port);
+
+		const started = postStart(port, true).then((reply) => reply.json());
+		const frame = await waitForValue(() => adoptFrames(frames)[0], 3000, "session-adopt after /start");
+		const { bootstrap } = validateSessionAdopt(frame);
+		const early = await Promise.race([started, Bun.sleep(300).then(() => "pending" as const)]);
+		expect(early).toBe("pending");
+
+		sendConnectHandshake(socket, bootstrap, CHAT_PROTOCOL_VERSION);
+
+		expect(await started).toMatchObject({ extensionLinked: true, sessionId: bootstrap.sessionId });
+	});
+
+	it("refuses /start when the session closes while it waits for the extension", async () => {
+		const { port, dgHome } = await bootWith({ DG_EXTENSION_LINK_WAIT_MS: "600" });
+		const { frames } = await linkExtension(port);
+
+		const started = postStart(port, true);
+		const frame = await waitForValue(() => adoptFrames(frames)[0], 3000, "session-adopt after /start");
+		await closeSession(dgHome, port, validateSessionAdopt(frame).bootstrap.sessionId);
+		const reply = await started;
+
+		expect(reply.status).toBe(409);
+	});
+
+	it("answers /start without a wait when DG_EXTENSION_LINK_WAIT_MS is negative", async () => {
+		const { port } = await bootWith({ DG_EXTENSION_LINK_WAIT_MS: "-1" });
+		await linkExtension(port);
+
+		const body = await (await postStart(port, true)).json();
+
+		expect(body).toMatchObject({ extensionLinked: false });
+	});
+
+	it("replies extensionLinked false on /start when the extension never connects to the session", async () => {
+		const { port } = await bootWith({ DG_EXTENSION_LINK_WAIT_MS: "200" });
+		await linkExtension(port);
+
+		const body = await (await postStart(port, true)).json();
+
+		expect(body).toMatchObject({ extensionLinked: false });
+	});
+
+	it("replies extensionLinked true at once on a plain /start while an extension socket is admitted", async () => {
 		const { port } = await boot();
 		await linkExtension(port);
 

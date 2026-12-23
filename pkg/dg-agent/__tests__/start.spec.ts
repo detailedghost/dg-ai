@@ -16,8 +16,11 @@ import {
 	readPidFile,
 	registerSession,
 	sessionCredentials,
+	sendConnectHandshake,
 	spawnServe,
 	waitForHealth,
+	waitForOpen,
+	wsExtensionSocket,
 	waitForPidFile,
 } from "@dg/dg-daemon/test-harness";
 import { cmdStart, type StartSeams } from "../src/start";
@@ -363,4 +366,35 @@ describe("a daemon of another protocol", () => {
 			cleanupDgHome(dgHome);
 		}
 	});
+});
+
+describe("dg agent start with a linked extension", () => {
+	it("prints extensionLinked true only after the extension has connected to the new session", async () => {
+		const dgHome = freshDgHome();
+		const port = allocatePort();
+		try {
+			await cmdStartFromSource(dgHome, port);
+			const socket = wsExtensionSocket(port);
+			let connected = false;
+			socket.addEventListener("message", (event) => {
+				const frame = JSON.parse(String(event.data)) as { type?: string; bootstrap?: { sessionId: string; token: string } };
+				if (frame.type !== "session-adopt" || !frame.bootstrap) return;
+				const credentials = frame.bootstrap;
+				setTimeout(() => {
+					sendConnectHandshake(socket, credentials, CHAT_PROTOCOL_VERSION);
+					connected = true;
+				}, 150);
+			});
+			await waitForOpen(socket);
+
+			const printed = JSON.parse(await cmdStartFromSource(dgHome, port)) as { extensionLinked: boolean };
+
+			expect(printed.extensionLinked).toBe(true);
+			expect(connected).toBe(true);
+			socket.close();
+		} finally {
+			killDaemonByPidFile(dgHome);
+			cleanupDgHome(dgHome);
+		}
+	}, 30_000);
 });

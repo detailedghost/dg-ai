@@ -336,9 +336,10 @@ public static class HttpReducer
         var role = TextOf(input, "role") == "orchestrator" ? "orchestrator" : "agent";
         var workset = TextOf(input, "workset") is { } rawWorkset && JsWhiteSpace.Trim(rawWorkset) is { Length: > 0 } trimmed ? trimmed : null;
         var identity = TextOf(input, "agentIdentity") is { } rawIdentity && JsWhiteSpace.Trim(rawIdentity) is { Length: > 0 } named ? named : "agent";
+        var wait = input.TryGetProperty("waitForExtension", out var waitValue) && waitValue is { Kind: JsKind.Boolean } && waitValue.AsBoolean();
         var request = new StartRequest(cwd, role, workset, identity);
         return new ReduceResult(
-            open with { Http = open.Http.With(pending with { Start = new PendingStart(request.Cwd, request.Role, request.Workset, request.AgentIdentity) }) },
+            open with { Http = open.Http.With(pending with { Start = new PendingStart(request.Cwd, request.Role, request.Workset, request.AgentIdentity, wait) }) },
             [new ResolveCwd(pending.RequestId, request.Cwd)]
         );
     }

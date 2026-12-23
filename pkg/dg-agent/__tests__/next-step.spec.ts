@@ -18,7 +18,7 @@ describe("startNotice", () => {
 
 	it("points at the installer when no extension is linked", () => {
 		expect(startNotice({ agentIdentity: "claude-js", sessionId: SESSION }, false)).toBe(
-			"No browser extension is connected. Install it with: dg install",
+			"No browser extension is connected. Install it with: dg install. If it is installed and slow to answer, try your command again; the session stays registered.",
 		);
 	});
 });

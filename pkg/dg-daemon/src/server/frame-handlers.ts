@@ -935,6 +935,7 @@ async function handleConnectHandshake(
 	if (handshake.pwExtVerbs) {
 		ws.data.pwExtVerbs = handshake.pwExtVerbs;
 	}
+	deps.connections.noteCapability(handshake.sessionId);
 	deps.noteActivity();
 	await sendFrame(ws, handshake.sessionId, {
 		type: "session-list",

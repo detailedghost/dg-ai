@@ -54,7 +54,7 @@ public static partial class SocketsReducer
                         or SaveCommandManifest
                         or LookupExecutables
                 }
-        || message is TimerFired timer && (timer.Key.StartsWith(SocketLimits.AgentGonePrefix, StringComparison.Ordinal) || IsCliTimer(timer.Key));
+        || message is TimerFired timer && (timer.Key.StartsWith(SocketLimits.AgentGonePrefix, StringComparison.Ordinal) || IsCliTimer(timer.Key) || IsLinkTimer(timer.Key));
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
         message switch
@@ -62,11 +62,12 @@ public static partial class SocketsReducer
             SocketOpened opened => Open(state, opened),
             SocketFrameReceived received => Frame(state, received, facts),
             SocketClosed closed => Close(state, closed),
-            HandshakeReceived handshake => Handshake(state, handshake),
+            HandshakeReceived handshake => Handshake(state, handshake, facts),
             SessionClosed closed => Announce(state, closed, facts),
             SessionsChanged changed => ListChanged(state, changed),
             AgentGone gone => Gone(state, gone, facts),
             TimerFired timer when IsCliTimer(timer.Key) => CliTimer(state, timer.Key),
+            TimerFired timer when IsLinkTimer(timer.Key) => LinkTimedOut(state, timer.Key),
             TimerFired timer => GoneFired(state, timer.Key),
             SessionCreated created => Created(state, created, facts),
             SendCompleted completed => Completed(state, completed),

@@ -159,6 +159,7 @@ export function registerInvalidFrame(state: SocketState): boolean {
 
 export class ConnectionManager {
 	private readonly sockets = new Set<ServerWebSocket<SocketState>>();
+	private readonly peerWaiters = new Map<string, Set<() => void>>();
 
 	add(ws: ServerWebSocket<SocketState>): void {
 		this.sockets.add(ws);
@@ -204,6 +205,38 @@ export class ConnectionManager {
 	pushSessionAdopt(record: AdoptableSession, link: DaemonLink): number {
 		const payload = sessionAdoptPayload(record, link);
 		return this.forEachExtension((ws) => void sendViaQueue(ws, payload));
+	}
+
+	hasExtensionPeer(sessionId: string): boolean {
+		let found = false;
+		this.forEachCapableOf(sessionId, (ws) => {
+			if (isExtensionPeer(ws)) found = true;
+		});
+		return found;
+	}
+
+	/** Resolves true once an extension holds the session, false after timeoutMs. */
+	awaitExtensionPeer(sessionId: string, timeoutMs: number): Promise<boolean> {
+		if (this.hasExtensionPeer(sessionId)) return Promise.resolve(true);
+		return new Promise((resolve) => {
+			const waiters = this.peerWaiters.get(sessionId) ?? new Set<() => void>();
+			this.peerWaiters.set(sessionId, waiters);
+			const settle = (linked: boolean) => {
+				clearTimeout(timer);
+				waiters.delete(check);
+				if (waiters.size === 0) this.peerWaiters.delete(sessionId);
+				resolve(linked);
+			};
+			const check = () => {
+				if (this.hasExtensionPeer(sessionId)) settle(true);
+			};
+			const timer = setTimeout(() => settle(false), timeoutMs);
+			waiters.add(check);
+		});
+	}
+
+	noteCapability(sessionId: string): void {
+		for (const check of [...(this.peerWaiters.get(sessionId) ?? [])]) check();
 	}
 
 	forEachCapableOf(

@@ -542,6 +542,13 @@ extension can pin again. `/start` also caps how many sessions can be active
 at once (`DG_MAX_SESSIONS`, default 256), so a runaway local caller cannot
 grow the session directory or the in-memory registry without limit.
 
+`/start` answers `extensionLinked: true` when it has pushed the session to an
+extension socket. With `"waitForExtension": true` in the body, it answers only
+after the extension has connected to the new session, so the first `dg pw --ext`
+call finds its peer. The answer is `false` when the extension does not connect
+within `DG_EXTENSION_LINK_WAIT_MS` (default 5000). `dg agent start` always asks
+for the wait.
+
 The dg state root separates daemon and agent data. On Linux it is
 `~/.local/state/dg`; `resolveDgPaths` gives the other OSes. `daemon/` holds `daemon.db`, with
 encrypted private fields and plaintext operational metadata.
