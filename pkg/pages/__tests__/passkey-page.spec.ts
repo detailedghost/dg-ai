@@ -325,7 +325,7 @@ describe("passkey enrollment", () => {
 		});
 		expect(create.attestation).toBe("none");
 		expect(create.rp.id).toBe(REMOTE_APPROVAL_HOST);
-		expect(create.user.name).toMatch(/^dg approval \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+		expect(create.user.name).toMatch(/^dg approval \d{4}-\d{2}-\d{2} \d{2}:\d{2} [A-HJKMNP-Z2-9]{4}$/);
 		expect(create.user.displayName).toBe(create.user.name);
 		expect((create.user.id as Uint8Array).length).toBe(16);
 		const get = mock.gets[0]?.publicKey as Record<string, any>;
@@ -549,12 +549,57 @@ describe("passkey expiry and recovery", () => {
 		const pending = page.click(TEXT.newPasskey);
 		await settle();
 		const create = mock.creates[0]?.publicKey as Record<string, any>;
-		expect(create.user.name).toBe("dg approval 2026-12-23 14:05");
-		expect(create.user.displayName).toBe("dg approval 2026-12-23 14:05");
-		expect(page.doc.getElementById("status")?.textContent).toContain("dg approval 2026-12-23 14:05");
+		const name = create.user.name as string;
+		expect(name).toMatch(/^dg approval 2026-12-23 14:05 [A-HJKMNP-Z2-9]{4}$/);
+		expect(create.user.displayName).toBe(name);
+		expect(page.doc.getElementById("status")?.textContent).toContain(name);
 		release();
 		await pending;
-		expect(page.text()).toContain("Your passkey is named dg approval 2026-12-23 14:05.");
+		expect(page.text()).toContain(`Your passkey is named ${name}.`);
+	});
+
+	test("two passkeys made in the same minute get different names", async () => {
+		const names = new Set<string>();
+		for (let run = 0; run < 6; run++) {
+			const mock = await createMock();
+			Date.now = () => new Date(2026, 11, 23, 14, 5).getTime();
+			const page = await openPage(enrollFragment(enrollBytes()), { mock });
+			await page.render();
+			await page.click(TEXT.newPasskey);
+			names.add((mock.creates[0]?.publicKey as Record<string, any>).user.name);
+		}
+		expect(names.size).toBeGreaterThan(1);
+	});
+
+	test("the name stays with the card after a failed confirmation and shows on the retry result", async () => {
+		const mock = await createMock();
+		mock.failGet = Object.assign(new Error("x"), { name: "NotAllowedError" });
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		const name = (mock.creates[0]?.publicKey as Record<string, any>).user.name as string;
+		expect(page.text()).toContain(`Your passkey is named ${name}.`);
+		mock.failGet = undefined;
+		await page.click(TEXT.existingPasskey);
+		expect(page.text()).toContain(`Your passkey is named ${name}.`);
+		expect(field(page, "pin-token").value.startsWith("dgp1.")).toBe(true);
+	});
+
+	test("a card of another key gives no token and the right card then shows the name", async () => {
+		const mock = await createMock();
+		mock.failGet = Object.assign(new Error("x"), { name: "NotAllowedError" });
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		mock.failGet = undefined;
+		const other = await createTestAuthenticator();
+		field(page, "existing-card").value = encodeDeviceCard(other.spki);
+		await page.click(TEXT.existingPasskey);
+		expect(page.text()).toContain(TEXT.cardMismatch);
+		expect(page.doc.getElementById("pin-token")).toBeNull();
+		field(page, "existing-card").value = encodeDeviceCard(mock.auth.spki);
+		await page.click(TEXT.existingPasskey);
+		expect(page.text()).toContain("Your passkey is named");
 	});
 
 	test("a retry that ends keeps the card on screen", async () => {

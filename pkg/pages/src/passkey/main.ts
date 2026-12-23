@@ -19,6 +19,7 @@ import {
 import { TEXT } from "./text";
 
 const PASSKEY_TIMEOUT_MS = 120000;
+const NAME_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 class Notice extends Error {}
 
@@ -48,6 +49,7 @@ type Ui = {
 	show(title: string, ...nodes: Node[]): void;
 	say(text: string): void;
 	focus(node: HTMLElement): void;
+	made?: { card: string; name: string };
 };
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -97,7 +99,11 @@ function failureText(error: unknown): string {
 function passkeyLabel(): string {
 	const at = new Date(Date.now());
 	const two = (value: number) => String(value).padStart(2, "0");
-	return `${TEXT.passkeyName} ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
+	const suffix = Array.from(
+		crypto.getRandomValues(new Uint8Array(4)),
+		(byte) => NAME_ALPHABET[byte % NAME_ALPHABET.length],
+	).join("");
+	return `${TEXT.passkeyName} ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())} ${suffix}`;
 }
 
 function hasWebAuthn(win: Window): boolean {
@@ -339,6 +345,7 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	const card = encodeDeviceCard(spki);
 	if (!ui.active()) return;
 	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
+	ui.made = { card, name: label };
 	ui.say(`${TEXT.saved} ${TEXT.savedName} ${label}.`);
 	try {
 		await confirmNew(ui, enroll, bytes, spki, credential.rawId, label);
@@ -391,7 +398,13 @@ async function enrollExisting(
 	if (!verdict.ok) throw new Notice(TEXT.cardMismatch);
 	if (Date.now() >= enroll.expiresAt) return showEnroll(ui, enroll, bytes, card);
 	const pin = fitToken(encodePinToken({ rid: enroll.rid, spki, ...assertion }));
-	await showPinResult(ui, pin, spki);
+	await showPinResult(ui, pin, spki, ui.made?.card === card ? ui.made.name : undefined);
+}
+
+function nameFor(ui: Ui, card: string): HTMLElement[] {
+	return ui.made && card !== "" && ui.made.card === card
+		? [element(ui.doc, "p", `${TEXT.savedName} ${ui.made.name}.`, "passkey-name")]
+		: [];
 }
 
 function showEnroll(
@@ -411,15 +424,16 @@ function showEnroll(
 			savedCard === ""
 				? []
 				: [element(doc, "p", TEXT.saveCard), kept.wrap, copyButton(ui, kept)];
-		ui.show(TEXT.enrollTitle, ...intro, element(doc, "p", TEXT.ended), ...saved);
+		ui.show(TEXT.enrollTitle, ...intro, element(doc, "p", TEXT.ended), ...nameFor(ui, savedCard), ...saved);
 		return;
 	}
 	const card = field(ui, "existing-card", TEXT.cardInput, savedCard, false);
+	const named = nameFor(ui, savedCard);
 	const fresh = button(ui, TEXT.newPasskey, () => enrollNew(ui, enroll, bytes));
 	const existing = button(ui, TEXT.existingPasskey, () =>
 		enrollExisting(ui, enroll, bytes, card.box.value),
 	);
-	ui.show(TEXT.enrollTitle, ...intro, fresh, card.wrap, existing);
+	ui.show(TEXT.enrollTitle, ...intro, ...named, fresh, card.wrap, existing);
 	if (!hasWebAuthn(ui.win)) ui.say(TEXT.noWebAuthn);
 }
 
