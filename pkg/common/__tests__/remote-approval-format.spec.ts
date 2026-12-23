@@ -427,6 +427,15 @@ describe("remote approval field limits", () => {
 		expect(decoded?.agent).toBe("\u0001".repeat(64));
 	});
 
+	test("a huge reason is cut in one bounded pass", () => {
+		const started = performance.now();
+		const decoded = decodeRequest(
+			encodeRequest(request({ reason: "r".repeat(3_000_000) })) as Uint8Array,
+		);
+		expect(decoded?.reason).toBe("r".repeat(200));
+		expect(performance.now() - started).toBeLessThan(2000);
+	});
+
 	test("a reason cut by the encoder never splits a surrogate pair", () => {
 		const worst = request({
 			named: '"'.repeat(300),

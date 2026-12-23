@@ -250,8 +250,15 @@ function requestItems(request: RemoteRequest): unknown[] {
 	];
 }
 
+function cutChars(text: string, max: number): string {
+	if (text.length <= max) return text;
+	const cut = text.slice(0, max);
+	const last = cut.charCodeAt(cut.length - 1);
+	return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
 function dropLastChar(text: string): string {
-	return Array.from(text).slice(0, -1).join("");
+	return cutChars(text, text.length - 1);
 }
 
 export function requestLink(bytes: Uint8Array): string {
@@ -263,8 +270,10 @@ export function enrollLink(bytes: Uint8Array): string {
 }
 
 export function encodeRequest(request: RemoteRequest): Uint8Array | undefined {
-	let reason = typeof request.reason === "string" ? request.reason : "";
-	while (reason.length > REMOTE_REASON_MAX_CHARS) reason = dropLastChar(reason);
+	let reason =
+		typeof request.reason === "string"
+			? cutChars(request.reason, REMOTE_REASON_MAX_CHARS)
+			: "";
 	for (;;) {
 		const items = requestItems({ ...request, reason });
 		if (!parseRequestItems(items)) return undefined;

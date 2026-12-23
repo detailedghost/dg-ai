@@ -69,6 +69,8 @@ export type Mock = {
 	order: string[];
 	failGet?: unknown;
 	failCreate?: unknown;
+	holdGet?: Promise<void>;
+	afterGet?: () => void;
 	publicKey: "spki" | "null";
 	algorithm: number;
 };
@@ -151,9 +153,11 @@ function credentialsFor(mock: Mock) {
 			mock.gets.push(options);
 			mock.order.push("get");
 			if (mock.failGet) throw mock.failGet;
+			await mock.holdGet;
 			const assertion = await mock.auth.assert({
 				challenge: options.publicKey.challenge as Uint8Array,
 			});
+			mock.afterGet?.();
 			return {
 				rawId: buffer(Uint8Array.from([9, 9, 9])),
 				response: {

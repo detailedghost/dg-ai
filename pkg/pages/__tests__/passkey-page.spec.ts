@@ -417,3 +417,74 @@ describe("passkey enrollment", () => {
 	});
 });
 
+describe("passkey expiry and recovery", () => {
+	test("an approval whose request ends during the prompt shows the ended text and no token", async () => {
+		const mock = await createMock();
+		const page = await openPage(requestFragment(makeRequest()), { mock });
+		await page.render();
+		const realNow = Date.now;
+		mock.afterGet = () => {
+			Date.now = () => realNow() + 700000;
+		};
+		try {
+			await page.click(TEXT.approve);
+		} finally {
+			Date.now = realNow;
+		}
+		expect(page.text()).toContain(TEXT.ended);
+		expect(page.doc.getElementById("answer-token")).toBeNull();
+	});
+
+	test("an enroll link that ends while the tab is open starts no passkey", async () => {
+		const mock = await createMock();
+		const issuedAt = Date.now();
+		const page = await openPage(
+			enrollFragment(enrollBytes({ issuedAt, expiresAt: issuedAt + 150 })),
+			{ mock },
+		);
+		await page.render();
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		await page.click(TEXT.newPasskey);
+		expect(mock.creates).toHaveLength(0);
+		expect(page.text()).toContain(TEXT.ended);
+	});
+
+	test("a failed confirmation keeps the card so the person can retry with the new passkey", async () => {
+		const mock = await createMock();
+		mock.failGet = Object.assign(new Error("x"), { name: "NotAllowedError" });
+		const page = await openPage(enrollFragment(enrollBytes()), { mock });
+		await page.render();
+		await page.click(TEXT.newPasskey);
+		expect(page.doc.getElementById("status")?.textContent).toBe(TEXT.notAllowed);
+		expect(decodeDeviceCard(field(page, "existing-card").value)).toEqual(mock.auth.spki);
+		expect(page.doc.getElementById("pin-token")).toBeNull();
+		mock.failGet = undefined;
+		await page.click(TEXT.existingPasskey);
+		expect(mock.creates).toHaveLength(1);
+		expect(field(page, "pin-token").value.startsWith("dgp1.")).toBe(true);
+	});
+
+	test("a new link in the same page replaces the view and an older prompt shows nothing in it", async () => {
+		const mock = await createMock();
+		let release: () => void = () => {};
+		mock.holdGet = new Promise((resolve) => {
+			release = resolve;
+		});
+		const first = makeRequest({ session: "11111111" });
+		const second = makeRequest({ session: "22222222", site: "https://example.com" });
+		const page = await openPage(requestFragment(first), { mock });
+		await page.render();
+		const clicked = page.click(TEXT.approve);
+		page.win.location.hash = requestFragment(second);
+		await page.render();
+		expect(page.doc.location.hash).toBe("");
+		expect(page.text()).toContain("22222222");
+		release();
+		await clicked;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(page.doc.getElementById("answer-token")).toBeNull();
+		expect(page.text()).toContain("22222222");
+		expect(page.text()).not.toContain("11111111");
+	});
+});
+

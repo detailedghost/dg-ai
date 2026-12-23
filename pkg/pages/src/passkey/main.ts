@@ -213,6 +213,10 @@ async function showRequest(
 			return;
 		}
 		const assertion = await sign(ui, await answerChallenge(bytes));
+		if (Date.now() >= request.expiresAt) {
+			endedView(ui, TEXT.requestTitle);
+			return;
+		}
 		const token = encodeAnswerToken({ rid: request.rid, ...assertion });
 		const answer = field(ui, "answer-token", TEXT.answerLabel, token, true);
 		ui.show(
@@ -249,6 +253,7 @@ async function showPinResult(
 }
 
 async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
+	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
 	const credentials = credentialsOf(ui.win);
 	const created = await credentials.create({
 		publicKey: {
@@ -283,7 +288,22 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 	const spki = bytesOf(key);
 	if (!decodeDeviceCard(encodeDeviceCard(spki))) throw new Notice(TEXT.wrongKeyType);
 	ui.say(TEXT.saved);
-	const assertion = await sign(ui, await enrollChallenge(bytes), credential.rawId);
+	try {
+		await confirmNew(ui, enroll, bytes, spki, credential.rawId);
+	} catch (error) {
+		showEnroll(ui, enroll, bytes, encodeDeviceCard(spki));
+		ui.say(failureText(error));
+	}
+}
+
+async function confirmNew(
+	ui: Ui,
+	enroll: RemoteEnroll,
+	bytes: Uint8Array,
+	spki: Uint8Array,
+	rawId: ArrayBuffer,
+) {
+	const assertion = await sign(ui, await enrollChallenge(bytes), rawId);
 	const verdict = await verifyRemoteAnswer({
 		purpose: "enroll",
 		spki,
@@ -291,6 +311,7 @@ async function enrollNew(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array) {
 		...assertion,
 	});
 	if (!verdict.ok) throw new Notice(TEXT.failed);
+	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
 	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
 	await showPinResult(ui, pin, spki, true);
 }
@@ -301,6 +322,7 @@ async function enrollExisting(
 	bytes: Uint8Array,
 	cardText: string,
 ) {
+	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
 	const spki = decodeDeviceCard(cardText);
 	if (!spki) throw new Notice(TEXT.cardMismatch);
 	const assertion = await sign(ui, await enrollChallenge(bytes));
@@ -311,11 +333,17 @@ async function enrollExisting(
 		...assertion,
 	});
 	if (!verdict.ok) throw new Notice(TEXT.cardMismatch);
+	if (Date.now() >= enroll.expiresAt) return endedView(ui, TEXT.enrollTitle);
 	const pin = encodePinToken({ rid: enroll.rid, spki, ...assertion });
 	await showPinResult(ui, pin, spki, false);
 }
 
-function showEnroll(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array): void {
+function showEnroll(
+	ui: Ui,
+	enroll: RemoteEnroll,
+	bytes: Uint8Array,
+	savedCard = "",
+): void {
 	const { doc } = ui;
 	const intro = [
 		element(doc, "p", TEXT.enrollWhere),
@@ -325,7 +353,7 @@ function showEnroll(ui: Ui, enroll: RemoteEnroll, bytes: Uint8Array): void {
 		ui.show(TEXT.enrollTitle, ...intro, element(doc, "p", TEXT.ended));
 		return;
 	}
-	const card = field(ui, "existing-card", TEXT.cardInput, "", false);
+	const card = field(ui, "existing-card", TEXT.cardInput, savedCard, false);
 	const fresh = button(ui, TEXT.newPasskey, () => enrollNew(ui, enroll, bytes));
 	const existing = button(ui, TEXT.existingPasskey, () =>
 		enrollExisting(ui, enroll, bytes, card.box.value),
