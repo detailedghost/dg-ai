@@ -20,9 +20,14 @@ export async function settleChildren(waitMs = REAP_SETTLE_MS): Promise<number> {
 }
 
 function descendantsOf(root: number): number[] {
-	const table = Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid="], { stdout: "pipe", stderr: "ignore" });
+	let text: string;
+	try {
+		text = Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid="], { stdout: "pipe", stderr: "ignore" }).stdout.toString();
+	} catch {
+		return [];
+	}
 	const children = new Map<number, number[]>();
-	for (const line of table.stdout.toString().split("\n")) {
+	for (const line of text.split("\n")) {
 		const [pid, parent] = line.trim().split(/\s+/).map(Number);
 		if (pid === undefined || parent === undefined || Number.isNaN(pid) || Number.isNaN(parent)) continue;
 		children.set(parent, [...(children.get(parent) ?? []), pid]);
@@ -49,11 +54,10 @@ function killTree(proc: Subprocess, descendants: number[]): void {
 /** Asks each tracked child to stop, kills the stragglers with their descendants, and returns how many were still alive. */
 export async function killTrackedChildren(graceMs = REAP_GRACE_MS): Promise<number> {
 	const procs = [...live];
-	const trees = new Map(procs.map((proc) => [proc, descendantsOf(proc.pid)]));
 	for (const proc of procs) proc.kill("SIGTERM");
 	const timer = setTimeout(() => {
 		for (const proc of procs) {
-			if (proc.exitCode === null && proc.signalCode === null) killTree(proc, [...new Set([...(trees.get(proc) ?? []), ...descendantsOf(proc.pid)])]);
+			if (proc.exitCode === null && proc.signalCode === null) killTree(proc, descendantsOf(proc.pid));
 		}
 	}, graceMs);
 	await Promise.all(procs.map((proc) => proc.exited));
