@@ -30,7 +30,7 @@ internal sealed partial class PwRemoteApproveHook(
     [GeneratedRegex(@"\\\r?\n")]
     private static partial Regex LineJoin();
 
-    [GeneratedRegex(@"remote-approve(?![A-Za-z0-9_-])")]
+    [GeneratedRegex(@"(?<![A-Za-z0-9_-])remote-approve(?![A-Za-z0-9_-])")]
     private static partial Regex Verb();
 
     public string Id => $"pw-remote-approve-{app}";

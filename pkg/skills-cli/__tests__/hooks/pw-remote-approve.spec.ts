@@ -168,6 +168,8 @@ describe("a command without the verb", () => {
 		"bash -lc 'ls && dg pw --ext snapshot'",
 		"dg pw --ext fill '#q' approve",
 		"dg hooks disable pw-remote-approve-claude",
+		"git switch feature-remote-approve",
+		"cat ~/.codex/rules/dg-pw-remote-approve.rules",
 		"dg hooks enable pw-remote-approve-codex pw-remote-approve-qwen",
 		"ls",
 	])("%s exits 0 with no output and no marker", async (command) => {

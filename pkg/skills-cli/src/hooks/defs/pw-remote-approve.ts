@@ -25,7 +25,7 @@ export const remoteApproveReason = (site: string, code: string): string =>
 export const markerName = (site: string, code: string): string =>
 	`${MARKER_PREFIX}${createHash("sha256").update(`${site}\n${code}`).digest("hex")}`;
 
-const VERB = /remote-approve(?![A-Za-z0-9_-])/;
+const VERB = /(?<![A-Za-z0-9_-])remote-approve(?![A-Za-z0-9_-])/;
 
 const holdsVerb = (command: string): boolean =>
 	VERB.test(command.replace(/\\\r?\n/g, "").replace(/['"\\]/g, ""));
