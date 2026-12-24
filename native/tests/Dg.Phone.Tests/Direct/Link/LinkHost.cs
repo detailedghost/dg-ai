@@ -30,6 +30,8 @@ internal sealed class LinkHost : IAsyncDisposable
 
     public Person Me => _rig.Me;
 
+    public Action<DirectLinks>? OnBuilt { get; set; }
+
     public LoopbackNetwork Network { get; }
 
     public DirectLinks Links =>
@@ -78,6 +80,7 @@ internal sealed class LinkHost : IAsyncDisposable
                 LinkNetwork = Network,
                 OnLinks = links =>
                 {
+                    OnBuilt?.Invoke(links);
                     links.Changed += change =>
                     {
                         lock (_changes)

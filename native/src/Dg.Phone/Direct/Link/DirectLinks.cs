@@ -55,7 +55,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         new UnboundedChannelOptions { SingleReader = true }
     );
     private readonly Task _loop;
-    private IReadOnlySet<string> _optedIn = new HashSet<string>();
+    private IReadOnlySet<string> _optedIn;
     private long? _epoch;
     private bool _isReadFailing;
     private bool _hasOptIn;
@@ -65,7 +65,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(options);
         _o = options;
         _wrapper = new GiftWrapper(options.Time);
-        _hasOptIn = HasOptInAtStart(options);
+        _optedIn = OptedInAtStart(options);
+        _hasOptIn = _optedIn.Count > 0;
         _loop = Task.Run(RunAsync);
     }
 
@@ -174,19 +175,19 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         await _work.SettleAsync().ConfigureAwait(false);
     }
 
-    private static bool HasOptInAtStart(DirectLinksOptions options)
+    private static IReadOnlySet<string> OptedInAtStart(DirectLinksOptions options)
     {
         try
         {
-            return DirectOptIn.Read(options.Db).Count > 0;
+            return DirectOptIn.Read(options.Db);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            return false;
+            return new HashSet<string>();
         }
     }
 
-    private bool IsOptedIn(string npub) => Volatile.Read(ref _optedIn).Contains(npub);
+    internal bool IsOptedIn(string npub) => Volatile.Read(ref _optedIn).Contains(npub);
 
     private LinkStack? LiveStack(string npub)
     {

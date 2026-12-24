@@ -181,6 +181,18 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_OptedInPeer_IsKnownBeforeTheLiveSubscriptionOpens()
+    {
+        _a.OptIn(_b.Me);
+        var known = false;
+        _a.OnBuilt = links => known = links.IsOptedIn(_b.Me.Npub);
+
+        await _a.StartAsync();
+
+        Assert.True(known);
+    }
+
+    [Fact]
     public async Task Run_LiveLink_IsReportedByTheLocalSocket()
     {
         await LinkedAsync();
