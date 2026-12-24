@@ -17,6 +17,8 @@ internal static class ReadHost
     {
         try
         {
+            if (!File.Exists(PhoneDb.PathIn(home.Paths)))
+                return null;
             return PhoneDb.Open(home.Paths, time) is Opened opened ? opened.Db : null;
         }
         catch (Exception e)

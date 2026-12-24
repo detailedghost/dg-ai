@@ -128,6 +128,22 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Theory]
+    [InlineData("messages")]
+    [InlineData("unread")]
+    public async Task Run_NoPhoneDatabase_IsNotNativeAndCreatesNothing(string verb)
+    {
+        var path = Path.Combine(_rig.Paths.PhoneRoot, "phone.db");
+        _rig.Db.Dispose();
+        foreach (var file in Directory.GetFiles(_rig.Paths.PhoneRoot, "phone.db*"))
+            File.Delete(file);
+
+        var result = await _rig.RunAsync(_rig.Seams(), [verb]);
+
+        Assert.Equal(ExitCodes.NotNative, result.Exit);
+        Assert.False(File.Exists(path));
+    }
+
+    [Theory]
     [InlineData("messages", "-n", "1e300")]
     public async Task Run_CountBeyondASafeInteger_IsNotNativeAndWritesNothing(params string[] argv)
     {
