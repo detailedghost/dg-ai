@@ -138,6 +138,9 @@ describe("blocked forms", () => {
 		["leading redirection", `>/tmp/result ${PLAIN}`],
 		["redirection after the program", `dg >/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
 		["redirection attached to the program", `dg>/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
+		["descriptor duplication before the verb", `dg 2>&1 pw --ext remote-approve ${SITE} ${CODE}`],
+		["ampersand redirect before the verb", `dg &>/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
+		["redirection inside a quoted script", `bash -c 'echo ok >/tmp/log && ${PLAIN}'`],
 		["trailing chain after newline", `${PLAIN}\nls`],
 	];
 

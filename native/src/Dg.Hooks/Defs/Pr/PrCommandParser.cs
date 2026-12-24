@@ -61,6 +61,12 @@ internal static partial class PrCommandParser
         return found;
     }
 
+    [GeneratedRegex(@"([0-9]?[<>])&(?=[0-9-])")]
+    private static partial Regex DescriptorDuplication();
+
+    [GeneratedRegex(@"(?<!&)&(?=>)")]
+    private static partial Regex AmpersandRedirect();
+
     [GeneratedRegex(@"\A[0-9]+\z|&\z")]
     private static partial Regex FdPrefix();
 
@@ -93,16 +99,19 @@ internal static partial class PrCommandParser
         List<List<string>> found = [];
         if (depth > MaxDepth)
             return found;
-        foreach (var item in CommandSegments(command))
+        var joined = DescriptorDuplication().Replace(command, "$1");
+        joined = AmpersandRedirect().Replace(joined, "");
+        foreach (var item in CommandSegments(joined))
         {
             if (item.Subshell)
             {
                 found.AddRange(SimpleCommands(item.Text, depth + 1));
                 continue;
             }
-            var words = WithoutRedirections(ShellWords(item.Text));
+            var all = ShellWords(item.Text);
+            var words = WithoutRedirections(all);
             found.Add(words.GetRange(CommandStart(words), words.Count - CommandStart(words)));
-            if (ShellScript(words) is { } inner)
+            if (ShellScript(all) is { } inner)
                 found.AddRange(SimpleCommands(inner, depth + 1));
             foreach (var script in item.Nested)
                 found.AddRange(SimpleCommands(script, depth + 1));

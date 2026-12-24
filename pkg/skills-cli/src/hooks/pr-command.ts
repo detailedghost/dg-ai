@@ -312,7 +312,10 @@ function withoutRedirections(words: string[]): string[] {
 export function simpleCommands(command: string, depth = 0): string[][] {
 	if (depth > 4) return [];
 	const found: string[][] = [];
-	for (const item of commandSegments(command)) {
+	const joined = command
+		.replace(/([0-9]?[<>])&(?=[0-9-])/g, "$1")
+		.replace(/(?<!&)&(?=>)/g, "");
+	for (const item of commandSegments(joined)) {
 		if (item.subshell) {
 			found.push(...simpleCommands(item.text, depth + 1));
 			continue;
@@ -320,7 +323,7 @@ export function simpleCommands(command: string, depth = 0): string[][] {
 		const words = shellWords(item.text);
 		const bare = withoutRedirections(words);
 		found.push(bare.slice(commandStart(bare)));
-		const inner = shellScript(bare);
+		const inner = shellScript(words);
 		if (inner !== undefined) found.push(...simpleCommands(inner, depth + 1));
 		for (const script of item.nested)
 			found.push(...simpleCommands(script, depth + 1));
