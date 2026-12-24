@@ -580,8 +580,11 @@ async function handleRegisterSession(
 		agentIdentity,
 		workset,
 		role,
-	});
+	}, input.waitForExtension === true);
 }
+
+const EXTENSION_LINK_WAIT_DEFAULT_MS = 5000;
+const EXTENSION_LINK_WAIT_MAX_MS = 60_000;
 
 function requireSessionCapacity(deps: HttpServerDeps): Response | undefined {
 	const maxSessions = readEnvNumber(
@@ -598,10 +601,11 @@ function requireSessionCapacity(deps: HttpServerDeps): Response | undefined {
 	return undefined;
 }
 
-function createSessionResponse(
+async function createSessionResponse(
 	deps: HttpServerDeps,
 	input: CreateSessionInput,
-): Response {
+	waitForExtension: boolean,
+): Promise<Response> {
 	let record: ReturnType<typeof deps.registry.create>;
 	try {
 		record = deps.registry.create(input);
@@ -609,11 +613,30 @@ function createSessionResponse(
 		return new Response(`cwd does not resolve: ${input.cwd}`, { status: 400 });
 	}
 	deps.noteActivity();
+	const pushed = deps.connections.pushSessionAdopt(record, {
+		port: deps.port,
+		daemonId: deps.daemonId,
+	});
 	const extensionLinked =
-		deps.connections.pushSessionAdopt(record, {
-			port: deps.port,
-			daemonId: deps.daemonId,
-		}) > 0;
+		pushed > 0 &&
+		(!waitForExtension ||
+			(await deps.connections.awaitExtensionPeer(
+				record.sessionId,
+				Math.min(
+					Math.max(
+						readEnvNumber(
+							process.env,
+							"DG_EXTENSION_LINK_WAIT_MS",
+							EXTENSION_LINK_WAIT_DEFAULT_MS,
+						),
+						0,
+					),
+					EXTENSION_LINK_WAIT_MAX_MS,
+				),
+			)));
+
+	if (deps.registry.get(record.sessionId)?.state !== "active")
+		return new Response("session closed while waiting for the extension", { status: 409 });
 
 	return json({
 		port: deps.port,

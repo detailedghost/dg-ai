@@ -20,6 +20,7 @@ public static class SocketLimits
     public const string RecvTimeoutPrefix = "cli-recv-timeout:";
     public const string RecvBackstopPrefix = "cli-recv-backstop:";
     public const string ManifestPrefix = "cli-manifest:";
+    public const string StartLinkPrefix = "start-link:";
 
     private const string MinimalPeekedMessage =
         "{\"seq\":1,\"id\":\"a\",\"role\":\"user\",\"body\":\"\",\"createdAt\":\"2024-01-01T00:00:00.000Z\"}";
@@ -34,6 +35,8 @@ public static class SocketLimits
     public static string RecvBackstopKey(long recvId) => $"{RecvBackstopPrefix}{recvId}";
 
     public static string ManifestKey(long seq) => $"{ManifestPrefix}{seq}";
+
+    public static string StartLinkKey(long requestId) => $"{StartLinkPrefix}{requestId}";
 
     public static bool TryParseKey(string key, string prefix, out long value)
     {

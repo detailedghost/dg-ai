@@ -106,7 +106,7 @@ describe("dg agent start output", () => {
 
 		expect(run.logs).toEqual([]);
 		expect(run.errors).toEqual([
-			"No browser extension is connected. Install it with: dg install",
+			"No browser extension is connected. Install it with: dg install. If it is installed and slow to answer, try your command again; the session stays registered.",
 		]);
 	});
 

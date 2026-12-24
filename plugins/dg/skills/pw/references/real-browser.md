@@ -28,14 +28,14 @@ group, until the human hands you a tab from the extension popup.
 |---|---|---|
 | `current` | read | URL and title of the agent's selected tab |
 | `tabs` | read | The tabs in the agent's group, the selected one marked |
-| `snapshot` | read | Accessibility tree with refs, and visible text, on stdout |
+| `snapshot` | read | Accessibility tree with refs, and visible text, on stdout. `--depth N` keeps the first N levels of the tree (0 keeps all) |
 | `screenshot` | read | Visible part of the tab, saved to `dg stash pw`; brings the tab to the front first |
 | `selection` | read | Selected text |
 | `console` | read | Errors and console warnings since the first `console` call |
 | `tools` | read | Web MCP bridge: WebMCP tools of the page: name, description, input schema |
 | `count <ref or selector>` | read | How many elements match, with tag, type, id and name for each. Test a selector with it before `click`, `fill` or `upload` |
 | `storage [local\|session] [--keys] [--key <k>] [--values]` | read | Storage keys with type, length and JSON shape. No values unless `--values` |
-| `fetch <path\|url> [--method M] [--json <body>] [--header N:V]... [--auth page] [--values]` | write | One same-origin request from the agent tab; `--auth page` uses the page's sign-in without showing it |
+| `fetch <path\|url> [--method M] [--json <body>\|--body-stdin] [--header N:V]... [--auth page] [--values]` | write | One same-origin request from the agent tab; `--auth page` uses the page's sign-in without showing it |
 | `credential save <name> --from cookie:<n>\|header:<n>\|local:<k>\|session:<k> [--path a.b]` | write | Saves a sign-in value to the credential store as `pw/<site>/<name>`, never shown |
 | `network [--filter <text>] [--limit N] [--since <ms>\|clear] [--values]` | read | The page's fetch and XHR calls: method, address with query values removed, status, header names, JSON key structure. No values unless `--values` |
 | `open <url>` | write | Opens an http or https URL in the selected tab, or in a new tab when the agent has none |
@@ -50,6 +50,11 @@ group, until the human hands you a tab from the extension popup.
 | `press <key>` | write | Presses a key on the focused element, or on the page when nothing has focus: `Enter`, `Escape`, `Tab`, `ArrowDown`, `Backspace`, a plain character such as `a`, or a chord such as `Shift+Tab` or `Control+a`. Enter in a form field submits the form when the page does not handle the key |
 | `fill <ref or selector> --value-env NAME` | write | Sets a password or secret field from your environment variable `NAME`. Needs an `unmask` grant |
 | `fill <ref or selector> --value-stdin` | write | Same, but reads the value from stdin. Needs an `unmask` grant |
+| `fill <ref or selector> --credential pw/<site>/<name>` | write | Fills a password from a stored credential. The agent sends only the name and never holds the value. The credential's site must equal the field's own site, and the field's page or iframe needs an unmask grant, which the browser asks for |
+| `click`, `dblclick`, `hover <ref or selector>`, `mousewheel <dx> <dy> [--on <ref or selector>]`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session for real mouse input (click, dblclick, hover, wheel) and once for real keyboard input (type, press); Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
+| `click`, `dblclick`, `hover` with `--trusted --at <x>,<y>`; `mousewheel <dx> <dy> --trusted --at <x>,<y>` | write | Aims real input at a point instead of an element, in CSS pixels of the top viewport, for a control the page draws with no addressable element. `--at` needs `--trusted` and takes no ref or selector. The reply names what is at the point (tag, id, role and label only). A point outside the viewport, or over an iframe, frame, object or embed, is refused, and so is the untargeted wheel when its point is over one. The point is tested again before every command. `screenshot` prints the scale between its image pixels and these CSS pixels |
+| `trusted --off` | write | Ends the trusted-input approvals of the tab group |
+| `pick <ref or selector> <option text> [--trusted]` | write | Chooses an option of an ARIA combobox (types the text, opens the list, clicks the option; exact name first, then case-insensitive) or of a native `<select>` |
 | `unmask [--minutes N]` | write | Asks the human, in a browser popup, to unmask the selected tab's origin for `N` minutes (1 to 60, default 15). `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input of an https page. On a drop zone or a text field it drops or pastes the file instead |
 | `call <tool> <json-args>` | write | Web MCP bridge: runs one WebMCP tool; `json-args` is a JSON object |
