@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.0.1 (2026-12-24)
+
+### Fixes
+
+- fix(extension): end agent control for a closed last tab without claiming a Stop ([#346](https://github.com/detailedghost/dg-ai/pull/346))
+
 ## v10.0.0 (2026-12-24)
 
 ### Breaking
