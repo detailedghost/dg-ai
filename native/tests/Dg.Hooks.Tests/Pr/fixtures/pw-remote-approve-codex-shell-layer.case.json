@@ -4,7 +4,7 @@
 		"hook_event_name": "PreToolUse",
 		"tool_name": "Bash",
 		"tool_input": {
-			"command": "true;/bin/bash -lc 'dg pw --ext remote-approve https://example.org ABCD-EFGH'"
+			"command": "bash -lc 'dg pw --ext remote-approve https://example.org ABCD-EFGH'"
 		},
 		"cwd": "$CWD/work"
 	}

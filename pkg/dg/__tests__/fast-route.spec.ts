@@ -93,7 +93,7 @@ const EVENTS: Record<string, unknown> = {
 	},
 	"pw-remote-approve-codex": {
 		tool_name: "Bash",
-		tool_input: { command: "bash -lc 'dg pw --ext remote-approve https://example.org ABCD-EFGH'" },
+		tool_input: { command: "dg pw --ext remote-approve https://example.org ABCD-EFGH" },
 	},
 	"pw-remote-approve-qwen": {
 		tool_name: "run_shell_command",

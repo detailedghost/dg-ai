@@ -51,16 +51,14 @@ Each adapter writes the rule first and the hook second. If the second write
 fails, the command still gets a prompt. An adapter changes only what dg owns:
 the exact ask string, the owned hook commands and the two dg-named files.
 
-The hook accepts one form only: `dg pw --ext remote-approve <site> <code>` with single spaces,
-no quote, a site like `https://example.org` and a code like `ABCD-EFGH`. Any other
-command that calls `remote-approve` exits with 2. On Codex, one
-`<shell> -lc '<command>'` layer is removed first. A plain command writes a marker file
+The hook does not parse shell. It strips quotes, backslashes and line joins from the command text. If the text then holds the word `remote-approve`, the whole command must be the one plain form: `dg pw --ext remote-approve <site> <code>` with single spaces, no quote, a site like `https://example.org` and a code like `ABCD-EFGH`. Anything else that holds the word exits with 2. That includes a chain, a pipe, a redirection, a wrapper, a shell layer such as `bash -lc '...'`, a variable and a substitution. It also includes a harmless command that only mentions the word, such as `grep remote-approve docs`. A command that does not hold the word is not the hook's business. A plain command writes a marker file
 `pw-remote-approve.<sha256 of site, newline, code>` in the hooks scratch folder, mode `0600`, with
 the app, site and code.
 
 Limits:
 
 - A Claude Code or Codex rule matches a command prefix, so the hook is what blocks a longer command.
+- An agent can still hide the word by building it at run time from parts. The hook does not stop that. The daemon still asks for the code.
 - A Codex hook cannot ask. The Codex rule asks, and an AI reviewer can answer it. `enable` and the approval
   check refuse Codex when `approvals_reviewer` is set to anything but `user`. Otherwise Codex gets a warning,
   because a flag, a profile or the desktop app can change the reviewer.

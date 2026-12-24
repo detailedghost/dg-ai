@@ -22,47 +22,22 @@ internal sealed partial class PwRemoteApproveHook(
     public const string ExactFormText =
         "Run exactly: dg pw --ext remote-approve <site> <code>, with nothing else in the command.";
 
-    private static readonly HashSet<string> ValueFlags =
-    [
-        "--tab",
-        "--session",
-        "--minutes",
-        "--value-env",
-        "--credential",
-        "--text",
-        "--filter",
-        "--limit",
-        "--since",
-        "--depth",
-        "--method",
-        "--json",
-        "--header",
-        "--auth",
-        "--key",
-        "--from",
-        "--path",
-        "--on",
-        "--at",
-    ];
-
     private const string MarkerPrefix = "pw-remote-approve.";
 
     [GeneratedRegex(@"\Adg pw --ext remote-approve (https?://[A-Za-z0-9.\[\]:-]+) ([A-Z2-7]{4}-[A-Z2-7]{4})\z")]
     private static partial Regex PlainForm();
 
-    [GeneratedRegex(@"\A(?:[A-Za-z0-9_./-]*/)?(?:bash|zsh|sh) -lc (?:'([^']*)'|""([^""$`\\]*)"")\z")]
-    private static partial Regex CodexLayer();
+    [GeneratedRegex(@"\\\r?\n")]
+    private static partial Regex LineJoin();
 
     public string Id => $"pw-remote-approve-{app}";
 
     public ValueTask<int> RunAsync(HookEvent ev, CancellationToken ct)
     {
         var command = ev.Command ?? "";
-        if (!CallsRemoteApprove(command))
+        if (!HoldsVerb(command))
             return ValueTask.FromResult(0);
-        var trimmed = JsText.Trim(command);
-        var plain = app == "codex" ? JsText.Trim(WithoutCodexLayer(trimmed)) : trimmed;
-        var match = PlainForm().Match(plain);
+        var match = PlainForm().Match(JsText.Trim(command));
         if (!match.Success)
         {
             host.Error.Write($"{ExactFormText}\n");
@@ -89,42 +64,13 @@ internal sealed partial class PwRemoteApproveHook(
     private static string Reason(string site, string code) =>
         $"dg remote approval: read-only on {site} for 15 minutes, for one dg session. A remote read approval also covers pop-up windows of the same site. Code {code}. Approve only if you asked for this.";
 
-    private static string WithoutCodexLayer(string command)
-    {
-        var layer = CodexLayer().Match(command);
-        if (!layer.Success)
-            return command;
-        return layer.Groups[1].Success ? layer.Groups[1].Value : layer.Groups[2].Value;
-    }
-
-    private static bool CallsRemoteApprove(string command)
-    {
-        foreach (var words in PrCommandParser.SimpleCommands(command))
-        {
-            if (words.Count == 0)
-                continue;
-            var program = words[0][(words[0].LastIndexOf('/') + 1)..];
-            if (program == "dg" && VerbOf(words) == "remote-approve")
-                return true;
-        }
-        return false;
-    }
-
-    private static string? VerbOf(List<string> words)
-    {
-        var pw = words.IndexOf("pw");
-        if (pw < 0)
-            return null;
-        for (var i = pw + 1; i < words.Count; i++)
-        {
-            var word = words[i];
-            if (!word.StartsWith('-'))
-                return word;
-            if (ValueFlags.Contains(word))
-                i++;
-        }
-        return null;
-    }
+    private static bool HoldsVerb(string command) =>
+        LineJoin()
+            .Replace(command, "")
+            .Replace("'", "", StringComparison.Ordinal)
+            .Replace("\"", "", StringComparison.Ordinal)
+            .Replace("\\", "", StringComparison.Ordinal)
+            .Contains("remote-approve", StringComparison.Ordinal);
 
     private void WriteMarker(string site, string code)
     {

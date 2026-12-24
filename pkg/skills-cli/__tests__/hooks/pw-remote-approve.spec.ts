@@ -119,7 +119,7 @@ describe("plain form output", () => {
 	});
 });
 
-describe("blocked forms", () => {
+describe("a command that holds the verb", () => {
 	const FORMS: [string, string][] = [
 		["&& chain", `${PLAIN} && ls`],
 		["; chain", `${PLAIN}; ls`],
@@ -129,19 +129,28 @@ describe("blocked forms", () => {
 		["backticks", `echo \`${PLAIN}\``],
 		["$VAR argument", `dg pw --ext remote-approve $SITE ${CODE}`],
 		["bash -c", `bash -c '${PLAIN}'`],
+		["bash -lc", `bash -lc "${PLAIN}"`],
+		["zsh -lc with a path", `/bin/zsh -lc '${PLAIN}'`],
 		["env assignment", `FOO=1 ${PLAIN}`],
 		["dg path", `/usr/bin/${PLAIN}`],
 		["session before verb", `dg pw --ext --session x remote-approve ${SITE} ${CODE}`],
 		["quoted site", `dg pw --ext remote-approve '${SITE}' ${CODE}`],
 		["two spaces", `dg pw --ext  remote-approve ${SITE} ${CODE}`],
 		["lower-case code", `dg pw --ext remote-approve ${SITE} abcd-efgh`],
+		["newline then a second command", `${PLAIN}\nls`],
 		["leading redirection", `>/tmp/result ${PLAIN}`],
-		["redirection after the program", `dg >/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
 		["redirection attached to the program", `dg>/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
-		["descriptor duplication before the verb", `dg 2>&1 pw --ext remote-approve ${SITE} ${CODE}`],
-		["ampersand redirect before the verb", `dg &>/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
-		["redirection inside a quoted script", `bash -c 'echo ok >/tmp/log && ${PLAIN}'`],
-		["trailing chain after newline", `${PLAIN}\nls`],
+		["wrapper", `sudo ${PLAIN}`],
+		["subshell", `(${PLAIN})`],
+		["quoted verb", `dg pw --ext remote-'approve' ${SITE} ${CODE}`],
+		["double-quoted verb", `dg pw --ext "remote-approve" ${SITE} ${CODE}`],
+		["backslash in the verb", `dg pw --ext remote\\-approve ${SITE} ${CODE}`],
+		["line join in the verb", `dg pw --ext remote-\\\napprove ${SITE} ${CODE}`],
+		["verb after another verb", "dg pw --ext fill '#q' remote-approve"],
+		["verb after a flag", "dg pw --ext --raw fill remote-approve"],
+		["verb after a value option", "dg pw --ext --text remote-approve dialog accept"],
+		["a mention in echo", 'echo "dg pw --ext remote-approve"'],
+		["a mention in grep", "grep -rn remote-approve docs"],
 	];
 
 	describe.each(APPS)("%s", (app) => {
@@ -149,46 +158,14 @@ describe("blocked forms", () => {
 			await blocked(app, command);
 		});
 	});
-
-	test("bash -lc is blocked for claude and qwen", async () => {
-		await blocked("claude", `bash -lc "${PLAIN}"`);
-		await blocked("qwen", `/bin/zsh -lc '${PLAIN}'`);
-	});
 });
 
-describe("codex harness layer [ASSUMED]", () => {
-	test.each([`bash -lc "${PLAIN}"`, `/bin/zsh -lc '${PLAIN}'`, `sh -lc '${PLAIN}'`])(
-		"%s is the plain form",
-		async (command) => {
-			expect(await world.run(ID("codex"), bashInput(command))).toEqual({
-				code: 0,
-				stdout: "",
-				stderr: "",
-			});
-			expect(markers()).toHaveLength(1);
-		},
-	);
-
-	test.each([
-		`bash -lc "bash -lc '${PLAIN}'"`,
-		`bash -lc "${PLAIN} && ls"`,
-		`bash -lc '${PLAIN}';ls`,
-		`bash -lc "$(${PLAIN})"`,
-		`true;/bin/bash -lc '${PLAIN}'`,
-		`true&&bash -lc '${PLAIN}'`,
-	])("%s exits 2", async (command) => {
-		await blocked("codex", command);
-	});
-});
-
-describe("no call", () => {
+describe("a command without the verb", () => {
 	test.each([
 		"dg pw --ext snapshot",
 		"gh pr create",
-		'echo "dg pw --ext remote-approve"',
-		"dg pw --ext fill '#q' remote-approve",
-		"dg pw --ext --raw fill remote-approve",
-		"dg pw --ext --text remote-approve dialog accept",
+		"bash -lc 'ls && dg pw --ext snapshot'",
+		"dg pw --ext fill '#q' approve",
 		"ls",
 	])("%s exits 0 with no output and no marker", async (command) => {
 		for (const app of APPS)
@@ -202,20 +179,6 @@ describe("no call", () => {
 
 	test("an event with no command exits 0", async () => {
 		expect((await world.run(ID("claude"), {})).code).toBe(0);
-	});
-});
-
-describe("verb word", () => {
-	test("--session and --tab values are skipped", async () => {
-		await blocked("claude", "dg pw --ext --tab 3 --session x remote-approve");
-	});
-
-	test("a call inside a subshell is found", async () => {
-		await blocked("claude", `(${PLAIN})`);
-	});
-
-	test("a call behind a wrapper is found", async () => {
-		await blocked("claude", `sudo ${PLAIN}`);
 	});
 });
 

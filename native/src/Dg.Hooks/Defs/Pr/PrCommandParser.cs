@@ -61,64 +61,6 @@ internal static partial class PrCommandParser
         return found;
     }
 
-    [GeneratedRegex(@"([0-9]?[<>])&(?=[0-9-])")]
-    private static partial Regex DescriptorDuplication();
-
-    [GeneratedRegex(@"(?<!&)&(?=>)")]
-    private static partial Regex AmpersandRedirect();
-
-    [GeneratedRegex(@"\A[0-9]+\z|&\z")]
-    private static partial Regex FdPrefix();
-
-    [GeneratedRegex(@"\A(?:>>?|<<?<?|<>)&?")]
-    private static partial Regex RedirectionOperator();
-
-    private static List<string> WithoutRedirections(List<string> words)
-    {
-        List<string> kept = [];
-        for (var i = 0; i < words.Count; i++)
-        {
-            var word = words[i];
-            var at = word.AsSpan().IndexOfAny('<', '>');
-            if (at < 0)
-            {
-                kept.Add(word);
-                continue;
-            }
-            var prefix = FdPrefix().Replace(word[..at], "", 1);
-            if (prefix != "")
-                kept.Add(prefix);
-            if (RedirectionOperator().Replace(word[at..], "", 1) == "")
-                i++;
-        }
-        return kept;
-    }
-
-    public static List<List<string>> SimpleCommands(string command, int depth = 0)
-    {
-        List<List<string>> found = [];
-        if (depth > MaxDepth)
-            return found;
-        var joined = DescriptorDuplication().Replace(command, "$1");
-        joined = AmpersandRedirect().Replace(joined, "");
-        foreach (var item in CommandSegments(joined))
-        {
-            if (item.Subshell)
-            {
-                found.AddRange(SimpleCommands(item.Text, depth + 1));
-                continue;
-            }
-            var all = ShellWords(item.Text);
-            var words = WithoutRedirections(all);
-            found.Add(words.GetRange(CommandStart(words), words.Count - CommandStart(words)));
-            if (ShellScript(all) is { } inner)
-                found.AddRange(SimpleCommands(inner, depth + 1));
-            foreach (var script in item.Nested)
-                found.AddRange(SimpleCommands(script, depth + 1));
-        }
-        return found;
-    }
-
     public static List<ShellItem> CommandSegments(string script)
     {
         var src = script.Replace("\\\n", "", StringComparison.Ordinal);

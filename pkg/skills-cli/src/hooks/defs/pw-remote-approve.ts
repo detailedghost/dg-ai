@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { writeFileAtomic } from "@dg/common/node";
 import { askJson, bashCommand } from "../io";
-import { simpleCommands } from "../pr-command";
 import type { HookHandler } from "../types";
 
 export type RemoteApproveOutput = "none" | "decision" | "permission";
@@ -18,29 +17,6 @@ export const REMOTE_APPROVE_CODE_PATTERN = new RegExp(`^${CODE_SOURCE}$`);
 const PLAIN_FORM = new RegExp(
 	`^dg pw --ext remote-approve (${SITE_SOURCE}) (${CODE_SOURCE})$`,
 );
-const CODEX_LAYER =
-	/^(?:[\w.\/-]*\/)?(?:bash|zsh|sh) -lc (?:'([^']*)'|"([^"$`\\]*)")$/;
-const VALUE_FLAGS = new Set([
-	"--tab",
-	"--session",
-	"--minutes",
-	"--value-env",
-	"--credential",
-	"--text",
-	"--filter",
-	"--limit",
-	"--since",
-	"--depth",
-	"--method",
-	"--json",
-	"--header",
-	"--auth",
-	"--key",
-	"--from",
-	"--path",
-	"--on",
-	"--at",
-]);
 const MARKER_MODE = 0o600;
 
 export const remoteApproveReason = (site: string, code: string): string =>
@@ -49,27 +25,10 @@ export const remoteApproveReason = (site: string, code: string): string =>
 export const markerName = (site: string, code: string): string =>
 	`${MARKER_PREFIX}${createHash("sha256").update(`${site}\n${code}`).digest("hex")}`;
 
-function verbOf(words: string[]): string | undefined {
-	const pw = words.indexOf("pw");
-	if (pw < 0) return undefined;
-	for (let i = pw + 1; i < words.length; i++) {
-		const word = words[i] as string;
-		if (!word.startsWith("-")) return word;
-		if (VALUE_FLAGS.has(word)) i++;
-	}
-	return undefined;
-}
+const VERB = "remote-approve";
 
-const callsRemoteApprove = (command: string): boolean =>
-	simpleCommands(command).some(
-		(words) =>
-			words[0]?.split("/").pop() === "dg" && verbOf(words) === "remote-approve",
-	);
-
-function withoutCodexLayer(command: string): string {
-	const layer = CODEX_LAYER.exec(command);
-	return layer ? (layer[1] ?? layer[2] ?? "") : command;
-}
+const holdsVerb = (command: string): boolean =>
+	command.replace(/\\\r?\n/g, "").replace(/['"\\]/g, "").includes(VERB);
 
 export function remoteApproveHook(
 	app: string,
@@ -77,10 +36,8 @@ export function remoteApproveHook(
 ): HookHandler {
 	return async (input, ctx) => {
 		const command = bashCommand(input);
-		if (!callsRemoteApprove(command)) return { exitCode: 0 };
-		const trimmed = command.trim();
-		const plain = app === "codex" ? withoutCodexLayer(trimmed).trim() : trimmed;
-		const match = PLAIN_FORM.exec(plain);
+		if (!holdsVerb(command)) return { exitCode: 0 };
+		const match = PLAIN_FORM.exec(command.trim());
 		const site = match?.[1];
 		const code = match?.[2];
 		if (site === undefined || code === undefined)
