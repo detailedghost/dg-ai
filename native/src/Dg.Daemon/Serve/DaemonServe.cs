@@ -375,9 +375,6 @@ public static class DaemonServe
             using var signals = (options.Signals ?? new PosixShutdownSignals()).Subscribe(startup.Request);
             using var cancel = ct.Register(() => startup.Request("cancel"));
             using var heapProbe = HeapProbe.Install(options.Env);
-            runtime.Post(store.Run(new LoadSessions(), runtime) ?? throw new InvalidOperationException("the session load gave no result"));
-            runtime.Post(new Started());
-            startup.Open();
             var handle = new DaemonHandle(
                 Environment.ProcessId,
                 identity.Port,
@@ -387,6 +384,9 @@ public static class DaemonServe
             PidFile.Write(paths.PidPath, handle);
             DaemonStartFailure.Clear(paths);
             await ClearBreakerAsync(paths, logger).ConfigureAwait(false);
+            runtime.Post(store.Run(new LoadSessions(), runtime) ?? throw new InvalidOperationException("the session load gave no result"));
+            runtime.Post(new Started());
+            startup.Open();
             var running = runtime.RunAsync(CancellationToken.None);
             var serving = ObserveHostAsync(host, bridge, hostStop, runtime, control, logger);
             await running.ConfigureAwait(false);

@@ -54,9 +54,9 @@ describe("reapChildren", () => {
 	it("kills the descendants of a child that it has to SIGKILL", async () => {
 		const grandchild = `setTimeout(() => process.exit(0), 20000); process.on("SIGTERM", () => {});`;
 		const parent = `
+			process.on("SIGTERM", () => {});
 			const child = Bun.spawn([process.execPath, "-e", ${JSON.stringify(grandchild)}], { detached: true, stdout: "ignore" });
 			console.log(child.pid);
-			process.on("SIGTERM", () => {});
 			setInterval(() => {}, 1000);`;
 		const child = trackChild(Bun.spawn([process.execPath, "-e", parent], { stdout: "pipe" }));
 		const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
@@ -72,6 +72,7 @@ describe("reapChildren", () => {
 				await Bun.sleep(20);
 				gone = !running(pid);
 			}
+			expect(child.signalCode).toBe("SIGKILL");
 			expect(gone).toBe(true);
 		} finally {
 			try {
