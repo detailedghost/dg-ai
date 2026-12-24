@@ -45,6 +45,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         private bool _pidWritten;
         private bool _stopping;
         private IRelayPool? _pool;
+        private IRelayPool? _publishPool;
         private LocalServer? _local;
         private RelayLoop? _loop;
         private Presence? _presence;
@@ -104,12 +105,13 @@ public sealed class ListenerRunner(ListenerOptions options)
             }
             WritePid();
             Build(liveness);
+            _publishPool = _o.CreatePool();
             _local = LocalServer.Start(
                 new LocalServerOptions
                 {
                     PhoneRoot = _o.Paths.PhoneRoot,
                     Db = _o.Db,
-                    Pool = _pool,
+                    Pool = _publishPool,
                     OwnRelays = () => PhoneStore.ReadRelays(_o.Db),
                     Time = _o.Time,
                     ConfirmMs = () => PublishConfirm.Resolve(_o.ConfirmEnv, PhoneStore.ReadPublishConfirm(_o.Db)),
@@ -469,6 +471,8 @@ public sealed class ListenerRunner(ListenerOptions options)
             }
             if (_local is not null)
                 await _local.DisposeAsync();
+            if (_publishPool is IAsyncDisposable publishPool)
+                await publishPool.DisposeAsync();
             if (_links is not null)
                 await _links.DisposeAsync();
             if (_loop is not null)

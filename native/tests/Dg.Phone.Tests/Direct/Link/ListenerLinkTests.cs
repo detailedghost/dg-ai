@@ -6,6 +6,7 @@ using Dg.Phone.Direct.Link;
 using Dg.Phone.Direct.Offer;
 using Dg.Phone.Local;
 using Dg.Phone.Nostr;
+using Dg.Phone.Receive;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Listener;
@@ -190,6 +191,23 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await _a.StartAsync();
 
         Assert.True(known);
+    }
+
+    [Fact]
+    public async Task Run_LocalPublish_UsesItsOwnPoolSoARelayResetOfTheSubscriptionCannotCutIt()
+    {
+        var publishPool = new SwitchPool();
+        _a.PublishPool = publishPool;
+        await _a.StartAsync();
+        var to = TestKeys.New("publish-to");
+        var wrap = TestKeys.Wrap(to, "hello", ListenerRig.Start);
+        await using var client = await LocalClient.ConnectAsync(_a.Rig.Paths.PhoneRoot, Token);
+
+        var reply = await client!.PublishAsync(wrap, NpubCodec.FromHex(to.Pub), [ListenerRig.RelayUrl], LocalProtocol.Full, 10_000, Token);
+
+        Assert.True(reply!.Ok);
+        Assert.Contains(publishPool.Events, e => e.Id == wrap.Id);
+        Assert.DoesNotContain(_pool.Events, e => e.Id == wrap.Id);
     }
 
     [Fact]

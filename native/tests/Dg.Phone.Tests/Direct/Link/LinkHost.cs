@@ -32,6 +32,8 @@ internal sealed class LinkHost : IAsyncDisposable
 
     public Action<DirectLinks>? OnBuilt { get; set; }
 
+    public SwitchPool? PublishPool { get; set; }
+
     public LoopbackNetwork Network { get; }
 
     public DirectLinks Links =>
@@ -73,10 +75,11 @@ internal sealed class LinkHost : IAsyncDisposable
 
     public async Task StartAsync()
     {
+        var created = 0;
         _run = new ListenerRunner(
             _rig.Options() with
             {
-                CreatePool = () => _pool,
+                CreatePool = () => created++ == 0 ? _pool : PublishPool ?? _pool,
                 LinkNetwork = Network,
                 OnLinks = links =>
                 {
