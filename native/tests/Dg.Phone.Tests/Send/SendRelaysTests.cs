@@ -121,6 +121,31 @@ public sealed class SendRelaysTests
         Assert.Equal(row.GetProperty("cacheAfter").GetString(), db.GetJson("inbox_relays"));
     }
 
+    [Fact]
+    public async Task LookupInboxAsync_EveryRelayUnreachable_DoesNotCacheTheEmptyAnswer()
+    {
+        var dead = new FakeRelay();
+        var deadUrl = dead.Url;
+        await dead.DisposeAsync();
+        await using var pool = new Dg.Phone.Relay.RelayPool(TimeProvider.System);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+
+        var actual = await SendRelays.LookupInboxAsync(
+            pool,
+            [deadUrl],
+            new string('a', 64),
+            db,
+            PhoneFixtureNow(),
+            TimeSpan.FromSeconds(2),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Empty(actual);
+        Assert.Null(db.GetJson("inbox_relays"));
+    }
+
     private static long PhoneFixtureNow()
     {
         using var document = PhoneFixtures.Load(SendFixtures.Lookup);

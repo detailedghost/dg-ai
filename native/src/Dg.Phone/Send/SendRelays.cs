@@ -89,7 +89,7 @@ internal static class SendRelays
         using var query = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
-            var events = await pool.QueryAsync(
+            var answer = await pool.QueryAnsweredAsync(
                     relays,
                     new RelayFilter
                     {
@@ -104,7 +104,7 @@ internal static class SendRelays
                 .WaitAsync(timeout, time, query.Token)
                 .ConfigureAwait(false);
             NostrEvent? newest = null;
-            foreach (var found in events)
+            foreach (var found in answer.Events)
             {
                 if (
                     found.Kind == InboxKind
@@ -115,7 +115,8 @@ internal static class SendRelays
                     newest = found;
             }
             var list = newest is null ? [] : RelaysFromInboxEvent(newest);
-            db.WriteInboxRelayCache(pubkey, list, now);
+            if (answer.Answered)
+                db.WriteInboxRelayCache(pubkey, list, now);
             return list;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

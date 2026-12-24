@@ -22,6 +22,13 @@ public interface IRelayPool
         CancellationToken cancellationToken
     );
 
+    async ValueTask<RelayAnswer> QueryAnsweredAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
+    ) => new(await QueryAsync(relays, filter, maxWait, cancellationToken), true);
+
     ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
         IReadOnlyList<string> relays,
         NostrEvent value,
@@ -31,3 +38,5 @@ public interface IRelayPool
 
     void Close(IReadOnlyList<string> relays);
 }
+
+public sealed record RelayAnswer(IReadOnlyList<NostrEvent> Events, bool Answered);

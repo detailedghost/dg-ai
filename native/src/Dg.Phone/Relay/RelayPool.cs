@@ -53,6 +53,13 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         RelayFilter filter,
         TimeSpan maxWait,
         CancellationToken cancellationToken
+    ) => (await QueryAnsweredAsync(relays, filter, maxWait, cancellationToken)).Events;
+
+    public async ValueTask<RelayAnswer> QueryAnsweredAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(relays);
@@ -66,12 +73,12 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
             },
             int.MaxValue
         );
-        List<Task> queries = [];
+        List<Task<bool>> queries = [];
         foreach (var key in UniqueKeys(relays))
             queries.Add(QueryRelayAsync(key, filter, sink, maxWait, cancellationToken));
-        await Task.WhenAll(queries);
+        var ended = await Task.WhenAll(queries);
         lock (found)
-            return [.. found];
+            return new RelayAnswer([.. found], ended.Contains(true));
     }
 
     public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
@@ -184,7 +191,7 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         return (null, failure);
     }
 
-    private async Task QueryRelayAsync(
+    private async Task<bool> QueryRelayAsync(
         string key,
         RelayFilter filter,
         EventSink sink,
@@ -198,17 +205,22 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
             cancellationToken
         );
         if (connection is null)
-            return;
+            return false;
+        var answered = false;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var sub = connection.Subscribe(
             filter,
             sink,
-            () => finished.TrySetResult(),
+            () =>
+            {
+                answered = true;
+                finished.TrySetResult();
+            },
             _ => finished.TrySetResult(),
             dialIfClosed: false
         );
         if (sub is null)
-            return;
+            return false;
         try
         {
             await finished.Task.WaitAsync(maxWait, time, cancellationToken);
@@ -218,6 +230,7 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         {
             connection.CloseSub(sub);
         }
+        return answered;
     }
 
     private async Task<PublishAck> PublishRelayAsync(
