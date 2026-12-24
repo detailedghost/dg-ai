@@ -1613,7 +1613,7 @@ test("a link client with no session sends link-ping on every keepalive interval"
 	await flushMicrotasks();
 
 	const pingCount = () => sentTypes(sockets[0]).filter((type) => type === "link-ping").length;
-	const deadline = Date.now() + 10_000;
+	const deadline = Date.now() + 4000;
 	while (pingCount() < 3 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
 
 	expect(pingCount()).toBeGreaterThanOrEqual(3);

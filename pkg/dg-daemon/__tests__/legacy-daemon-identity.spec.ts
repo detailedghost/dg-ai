@@ -10,11 +10,14 @@ import { trackChild } from "./utils/child-registry";
 
 const WRITTEN_MS = 1_800_000_000_000;
 async function execed(pid: number, ready: (args: readonly string[]) => boolean): Promise<void> {
-	for (;;) {
+	const deadline = Date.now() + 8000;
+	while (Date.now() < deadline) {
 		const identity = readProcessIdentity(pid);
+		if (identity.kind === "dead") break;
 		if (identity.kind === "found" && ready(identity.args)) return;
 		await Bun.sleep(10);
 	}
+	throw new Error(`process ${pid} never showed the expected command line`);
 }
 
 const found = (args: string[], startMs: number): ProcessIdentity => ({ kind: "found", args, startMs });

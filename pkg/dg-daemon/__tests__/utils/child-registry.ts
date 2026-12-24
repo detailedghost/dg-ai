@@ -54,6 +54,7 @@ function killTree(proc: Subprocess, descendants: number[]): void {
 /** Asks each tracked child to stop, kills the stragglers with their descendants, and returns how many were still alive. */
 export async function killTrackedChildren(graceMs = REAP_GRACE_MS): Promise<number> {
 	const procs = [...live];
+	const trees = procs.map((proc) => descendantsOf(proc.pid));
 	for (const proc of procs) proc.kill("SIGTERM");
 	const timer = setTimeout(() => {
 		for (const proc of procs) {
@@ -62,6 +63,11 @@ export async function killTrackedChildren(graceMs = REAP_GRACE_MS): Promise<numb
 	}, graceMs);
 	await Promise.all(procs.map((proc) => proc.exited));
 	clearTimeout(timer);
+	for (const pid of trees.flat()) {
+		try {
+			process.kill(pid, "SIGKILL");
+		} catch {}
+	}
 	return procs.length;
 }
 

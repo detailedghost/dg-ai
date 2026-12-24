@@ -79,6 +79,31 @@ describe("reapChildren", () => {
 		}
 	});
 
+	it("kills the descendant of a child that exits on SIGTERM", async () => {
+		const parent = `
+			const child = Bun.spawn([process.execPath, "-e", 'process.on("SIGTERM", () => {}); setTimeout(() => process.exit(0), 20000);'], { detached: true, stdout: "ignore" });
+			console.log(child.pid);
+			setInterval(() => {}, 1000);`;
+		const child = trackChild(Bun.spawn([process.execPath, "-e", parent], { stdout: "pipe" }));
+		const pid = Number(new TextDecoder().decode((await (child.stdout as ReadableStream<Uint8Array>).getReader().read()).value).trim());
+		try {
+			await reapChildren({ settleMs: 50, graceMs: 2000 });
+
+			const deadline = Date.now() + 2000;
+			let gone = !running(pid);
+			while (!gone && Date.now() < deadline) {
+				await Bun.sleep(20);
+				gone = !running(pid);
+			}
+			expect(child.signalCode).toBe("SIGTERM");
+			expect(gone).toBe(true);
+		} finally {
+			try {
+				process.kill(pid, "SIGKILL");
+			} catch {}
+		}
+	});
+
 	it("finishes a default reap of a child that ignores SIGTERM inside its hook timeout", async () => {
 		const child = trackChild(Bun.spawn([process.execPath, "-e", IGNORES_SIGTERM], { stdout: "pipe" }));
 		await ready(child);
