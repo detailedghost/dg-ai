@@ -10,8 +10,8 @@
 		"test": "bun test"
 	},
 	"devDependencies": {
-		"@hughescr/stryker-bun-runner": "^1.8.2",
-		"@stryker-mutator/core": "^10.1.1"
+		"@hughescr/stryker-bun-runner": "^1.8.3",
+		"@stryker-mutator/core": "^10.2.0"
 	},
 	"overrides": {
 		"tldts-core": "7.6.4"
