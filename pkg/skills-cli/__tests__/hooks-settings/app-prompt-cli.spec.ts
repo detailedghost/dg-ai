@@ -86,6 +86,14 @@ describe("enable", () => {
 		expect(result.stderr).toContain("claude config folder");
 	});
 
+	test("claude with all hooks disabled reports settings that are not active", async () => {
+		world.seed(world.paths.claude, { disableAllHooks: true });
+		const result = await world.cli(["enable", "pw-remote-approve-claude"]);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("written but not active");
+		expect(result.stdout).not.toContain("enabled");
+	});
+
 	test("--set gives the ids nothing", async () => {
 		seedAll();
 		const result = await world.cli(["enable", "pw-remote-approve-qwen", "--set", "locale=en-GB"]);

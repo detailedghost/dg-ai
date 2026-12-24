@@ -348,8 +348,15 @@ async function enableAppPrompts(
 			return false;
 		}
 		changed.push(`app prompt ${adapter.app}`);
-		io.seams.stdout(`app prompt ${adapter.app}: enabled ${def.id} ${NOTICE}\n`);
 		const state = adapter.state();
+		if (state.kind === "missing") {
+			io.seams.stderr(
+				`app prompt ${adapter.app}: settings written but not active; check that hooks are not turned off in the app settings\n`,
+			);
+			io.seams.stderr(summary());
+			return false;
+		}
+		io.seams.stdout(`app prompt ${adapter.app}: enabled ${def.id} ${NOTICE}\n`);
 		if (state.kind === "unverified") io.seams.stdout(`${state.warning}\n`);
 	}
 	return true;

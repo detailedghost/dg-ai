@@ -80,7 +80,9 @@ describe("claude adapter", () => {
 	test("disableAllHooks gives missing", async () => {
 		world.seed(paths().claude, {});
 		await adapter("claude").add(world.launcher);
-		world.seed(paths().claude, { ...world.readJson(paths().claude), disableAllHooks: true });
+		const doc = world.readJson(paths().claude);
+		doc.disableAllHooks = true;
+		world.seed(paths().claude, doc);
 		expect(adapter("claude").state()).toEqual({ kind: "missing" });
 	});
 
