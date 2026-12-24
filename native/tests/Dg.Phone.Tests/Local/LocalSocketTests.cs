@@ -113,6 +113,38 @@ public sealed class LocalSocketTests
         Assert.Empty(pool.Published);
     }
 
+    [Fact]
+    public async Task PublishAsync_WrapAddressedToSomeoneElse_IsRefusedAndNothingIsSent()
+    {
+        var pool = new FakePool();
+        var (wrap, _) = Wrap();
+        var (_, other) = Wrap();
+        await using var rig = LocalRig.With(pool);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await PublishAsync(client, wrap, other, "wss://relay.example");
+
+        Assert.False(reply!.Ok);
+        Assert.Equal("bad-recipient", reply.Error);
+        Assert.Empty(pool.Published);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ConfiguredConfirmWindow_ReachesThePool()
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        var handler = new PublishHandler(pool, () => [], 30_000, TimeProvider.System);
+
+        var reply = await handler.HandleAsync(
+            new LocalRequest { Op = LocalProtocol.PublishOp, Event = wrap, To = to, Relays = ["wss://relay.example"], Mode = LocalProtocol.Full },
+            Ct
+        );
+
+        Assert.True(reply.Ok);
+        Assert.Equal([TimeSpan.FromSeconds(30)], pool.Confirms.ToArray());
+    }
+
     [Theory]
     [InlineData("not-an-npub", "wss://relay.example", "full", "bad-recipient")]
     [InlineData("npub", "ws://relay.example", "full", "bad-relays")]

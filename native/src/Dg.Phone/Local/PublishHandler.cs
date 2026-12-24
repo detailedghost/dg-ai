@@ -4,7 +4,7 @@ using Dg.Phone.Relay;
 
 namespace Dg.Phone.Local;
 
-internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>> ownRelays, TimeProvider time)
+internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>> ownRelays, long confirmMs, TimeProvider time)
 {
     public async ValueTask<LocalReply> HandleAsync(LocalRequest request, CancellationToken ct)
     {
@@ -12,7 +12,7 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
         {
             if (Refusal(request, out var relays) is { } refusal)
                 return Refuse(refusal);
-            var report = await RelayPublisher.PublishAsync(pool, relays, request.Event!, null, time, ct).ConfigureAwait(false);
+            var report = await RelayPublisher.PublishAsync(pool, relays, request.Event!, new PublishOptions { ConfirmMs = confirmMs }, time, ct).ConfigureAwait(false);
             List<RelayOutcome> results = new(report.Results.Count);
             foreach (var result in report.Results)
                 results.Add(new RelayOutcome(result.Relay, Status(result.Status), result.Reason.Length == 0 ? null : result.Reason));
@@ -41,6 +41,8 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
             return "bad-signature";
         if (request.To is not { } to || !NpubCodec.IsNpub(to))
             return "bad-recipient";
+        if (AddressedTo(value.Tags) != NpubCodec.ToHex(to))
+            return "bad-recipient";
         if (request.Mode is not (LocalProtocol.FirstOk or LocalProtocol.Full))
             return "bad-mode";
         if (request.Relays is not { Count: <= LocalProtocol.MaxRelays } card)
@@ -59,6 +61,16 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
                 relays.Add(normalized);
         }
         return relays.Count == 0 ? "bad-relays" : null;
+    }
+
+    private static string? AddressedTo(IReadOnlyList<IReadOnlyList<string>> tags)
+    {
+        foreach (var tag in tags)
+        {
+            if (tag is { Count: > 0 } && tag[0] == "p")
+                return tag.Count > 1 ? tag[1] : null;
+        }
+        return null;
     }
 
     private static LocalReply Refuse(string error) =>

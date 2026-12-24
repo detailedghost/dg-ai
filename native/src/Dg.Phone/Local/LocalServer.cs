@@ -17,6 +17,8 @@ internal sealed record LocalServerOptions
 
     public required TimeProvider Time { get; init; }
 
+    public long ConfirmMs { get; init; } = RelayPublisher.DefaultConfirmMs;
+
     public required Action<string> Log { get; init; }
 }
 
@@ -38,7 +40,7 @@ internal sealed class LocalServer : IAsyncDisposable
     {
         _acceptor = acceptor;
         _o = options;
-        _publish = new PublishHandler(options.Pool, options.OwnRelays, options.Time);
+        _publish = new PublishHandler(options.Pool, options.OwnRelays, options.ConfirmMs, options.Time);
         _onInsert = _hub.Publish;
         options.Db.MessageCommitted += _onInsert;
         _loop = Task.Run(AcceptLoopAsync);

@@ -108,6 +108,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     Pool = _pool,
                     OwnRelays = () => PhoneStore.ReadRelays(_o.Db),
                     Time = _o.Time,
+                    ConfirmMs = PublishConfirm.Resolve(_o.ConfirmEnv, PhoneStore.ReadPublishConfirm(_o.Db)),
                     Log = _log,
                 }
             );

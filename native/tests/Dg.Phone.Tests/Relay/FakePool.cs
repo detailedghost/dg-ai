@@ -19,6 +19,8 @@ internal sealed class FakePool : IRelayPool
 
     public ConcurrentLog<TimeSpan> Waits { get; } = [];
 
+    public ConcurrentLog<TimeSpan> Confirms { get; } = [];
+
     public int SubscriptionCloses { get; private set; }
 
     public bool Deaf { get; set; }
@@ -93,6 +95,7 @@ internal sealed class FakePool : IRelayPool
     )
     {
         Published.Add(relays);
+        Confirms.Add(confirm);
         if (PublishFault?.Invoke() is { } fault)
             throw fault;
         List<PublishAck> acks = [];
