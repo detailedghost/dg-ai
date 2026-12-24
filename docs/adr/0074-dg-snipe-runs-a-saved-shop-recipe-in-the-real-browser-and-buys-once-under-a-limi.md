@@ -4,6 +4,8 @@ Status: Accepted
 Date: 2026-12-20
 Topic: Skills
 
+Superseded in part by [ADR 0075](0075-pw-ext-refuses-count-and-a-framed-phi-screenshot-and-revoke-drops-values-approva.md): `count` is a page data verb, so consequence L11 no longer holds.
+
 Related: [ADR 0028](0028-local-default-extension-opt-in.md), [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0072](0072-pw-ext-closes-an-agent-tab-group-at-session-end-and-after-an-hour-idle.md).
 
 ## Context

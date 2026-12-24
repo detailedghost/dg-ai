@@ -138,3 +138,4 @@ belong with their owning private tooling repository.
 - [0066 — The stat ledger is one SQLite file per user](0066-the-stat-ledger-is-one-sqlite-file-per-user.md)
 - [0072 — pw --ext closes an agent tab group at session end and after an hour idle](0072-pw-ext-closes-an-agent-tab-group-at-session-end-and-after-an-hour-idle.md)
 - [0074 — dg snipe runs a saved shop recipe in the real browser and buys once under a limit](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-and-buys-once-under-a-limi.md)
+- [0075 — pw --ext refuses count and a framed PHI screenshot, and Revoke drops values approvals](0075-pw-ext-refuses-count-and-a-framed-phi-screenshot-and-revoke-drops-values-approva.md)
