@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { runHook } from "../../src/hooks/run";
+import type { HookContext } from "../../src/hooks/types";
 import { scratchFixtures } from "../git-repo-fixtures";
 
 export interface CommandReply {
@@ -64,6 +65,25 @@ export function bashInput(
 		session_id: SESSION,
 		tool_name: "Bash",
 		tool_input: { [field]: command },
+	};
+}
+
+export function stubContext(scratchDir: string): HookContext {
+	return {
+		env: {},
+		seams: {
+			run: async () => ({ status: 0, stdout: "", stderr: "" }),
+			which: () => undefined,
+			spawnDetached: () => {},
+			stdout: () => {},
+			stderr: () => {},
+		},
+		sessionId: "TEST",
+		scratchDir,
+		stateDir: scratchDir,
+		setting: () => "",
+		number: (_name, fallback) => fallback,
+		bypassed: () => false,
 	};
 }
 

@@ -9,33 +9,13 @@ import {
 	remoteApproveReason,
 } from "../../src/hooks/defs/pw-remote-approve";
 import { HOOKS } from "../../src/hooks/manifest";
-import type { HookContext } from "../../src/hooks/types";
-import { bashInput, hookWorld } from "./hook-fixtures";
+import { bashInput, hookWorld, stubContext } from "./hook-fixtures";
 
 const SITE = "https://example.org";
 const CODE = "ABCD-EFGH";
 const PLAIN = `dg pw --ext remote-approve ${SITE} ${CODE}`;
 const APPS = ["claude", "codex", "qwen"] as const;
 const ID = (app: string) => `pw-remote-approve-${app}`;
-
-export function stubContext(scratchDir: string): HookContext {
-	return {
-		env: {},
-		seams: {
-			run: async () => ({ status: 0, stdout: "", stderr: "" }),
-			which: () => undefined,
-			spawnDetached: () => {},
-			stdout: () => {},
-			stderr: () => {},
-		},
-		sessionId: "TEST",
-		scratchDir,
-		stateDir: scratchDir,
-		setting: () => "",
-		number: (_name, fallback) => fallback,
-		bypassed: () => false,
-	};
-}
 
 let world: ReturnType<typeof hookWorld>;
 beforeEach(() => {
@@ -170,7 +150,7 @@ describe("blocked forms", () => {
 	});
 });
 
-describe("codex harness layer", () => {
+describe("codex harness layer [ASSUMED]", () => {
 	test.each([`bash -lc "${PLAIN}"`, `/bin/zsh -lc '${PLAIN}'`, `sh -lc '${PLAIN}'`])(
 		"%s is the plain form",
 		async (command) => {

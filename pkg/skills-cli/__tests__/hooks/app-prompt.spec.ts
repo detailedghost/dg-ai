@@ -19,7 +19,7 @@ import {
 import { remoteApproveHook } from "../../src/hooks/defs/pw-remote-approve";
 import { hooksScratchDir } from "../../src/hooks/run";
 import { scratchFixtures } from "../git-repo-fixtures";
-import { stubContext } from "./pw-remote-approve.spec";
+import { stubContext } from "./hook-fixtures";
 
 const SITE = "https://example.org";
 const CODE = "ABCD-EFGH";
