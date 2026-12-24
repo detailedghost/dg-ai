@@ -1,5 +1,11 @@
 # Changelog
 
+## v9.21.1 (2026-12-24)
+
+### Fixes
+
+- fix(pw): accept snapshot --depth, wait for the extension on start, list every ext verb ([#344](https://github.com/detailedghost/dg-ai/pull/344))
+
 ## v9.21.0 (2026-12-23)
 
 ### Features
