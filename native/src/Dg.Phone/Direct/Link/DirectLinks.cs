@@ -59,6 +59,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private long? _epoch;
     private bool _isReadFailing;
     private bool _hasOptIn;
+    private volatile bool _applied;
 
     public DirectLinks(DirectLinksOptions options)
     {
@@ -104,13 +105,14 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         }
         Volatile.Write(ref _optedIn, optedIn);
         Volatile.Write(ref _hasOptIn, optedIn.Count > 0);
+        _applied = true;
         Post(() => Apply(optedIn, isAdmissionChanged));
     }
 
     /// <summary>Sends an offer to an opted-in machine that has no link.</summary>
     public void Offer(string npub)
     {
-        if (IsOptedIn(npub))
+        if (_applied && IsOptedIn(npub))
             Post(() =>
             {
                 if (
