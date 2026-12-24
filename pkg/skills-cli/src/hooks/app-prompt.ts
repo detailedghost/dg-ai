@@ -7,13 +7,14 @@ import {
 	statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "@dg/common/node";
 import { markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
 import { hooksScratchDir } from "./run";
 import { claudeWriter, hookGroupsWriter, ownedHookEntries } from "./settings/claude";
 import { codexDir, codexWriter } from "./settings/codex";
+import { ownedLauncher } from "./settings/marker";
 import {
 	type JsonObject,
 	readJsonObject,
@@ -72,12 +73,18 @@ function requireFolder(app: string, dir: string): void {
 		throw new Error(`${app} config folder ${dir} does not exist`);
 }
 
+const launcherLives = (command: unknown): boolean => {
+	const launcher = typeof command === "string" ? ownedLauncher(command) : undefined;
+	return launcher !== undefined && (!isAbsolute(launcher) || existsSync(launcher));
+};
+
 const hasEntry = (file: string, def: HookDefinition, fields: JsonObject = {}) =>
 	ownedHookEntries(file, def.id).some(
 		(found) =>
 			found.event === def.event &&
 			found.entry.type === "command" &&
 			found.entry.async !== true &&
+			launcherLives(found.entry.command) &&
 			found.matcher === def.matcher &&
 			Object.entries(fields).every(([key, value]) => found.entry[key] === value),
 	);

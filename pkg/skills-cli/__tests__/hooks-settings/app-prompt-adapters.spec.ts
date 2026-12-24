@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
 	type AppPromptAdapter,
 	appPromptAdapters,
@@ -18,6 +18,9 @@ let codexHome: string;
 beforeEach(() => {
 	world = settingsWorld();
 	codexHome = join(world.home, ".codex");
+
+	mkdirSync(dirname(world.launcher), { recursive: true });
+	writeFileSync(world.launcher, "");
 });
 afterEach(() => world.cleanup());
 
@@ -92,6 +95,13 @@ describe("claude adapter", () => {
 		const doc = world.readJson(paths().claude);
 		for (const g of doc.hooks?.PreToolUse ?? []) for (const h of g.hooks) h.async = true;
 		world.seed(paths().claude, doc);
+		expect(adapter("claude").state()).toEqual({ kind: "missing" });
+	});
+
+	test("a launcher that no longer exists gives missing", async () => {
+		world.seed(paths().claude, {});
+		await adapter("claude").add(world.launcher);
+		await Bun.file(world.launcher).delete();
 		expect(adapter("claude").state()).toEqual({ kind: "missing" });
 	});
 

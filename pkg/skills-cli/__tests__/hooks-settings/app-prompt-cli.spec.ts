@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { DoctorContext } from "../../src/doctor/types";
 import { hooksChecks } from "../../src/hooks/doctor";
 import { HOOKS } from "../../src/hooks/manifest";
@@ -20,6 +20,9 @@ beforeEach(() => {
 	codexHome = join(world.home, ".codex");
 	qwenFile = join(world.home, ".qwen", "settings.json");
 	rules = join(codexHome, "rules", "dg-pw-remote-approve.rules");
+
+	mkdirSync(dirname(world.launcher), { recursive: true });
+	writeFileSync(world.launcher, "");
 });
 afterEach(() => world.cleanup());
 
