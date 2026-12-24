@@ -93,6 +93,24 @@ public sealed class KeyStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadAllAsync_FileAndStoreKeys_CarryThePublicKeyOfTheirSecret()
+    {
+        var fileSecret = Secret("file-pub");
+        var storeSecret = Secret("store-pub");
+        FileKey("a", fileSecret);
+        StoreKey("b");
+        _credentials.Values[KeyStore.CredentialName("b")] = Nip19.EncodeNsec(storeSecret);
+
+        var all = await _keys.LoadAllAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [Convert.ToHexStringLower(Schnorr.GetPublicKey(fileSecret)), Convert.ToHexStringLower(Schnorr.GetPublicKey(storeSecret))],
+            all.Keys.OrderBy(k => k.Id, StringComparer.Ordinal).Select(k => k.Pub)
+        );
+        Assert.All(all.Keys, k => Assert.Equal(k.Pub, Convert.ToHexStringLower(Schnorr.GetPublicKey(k.Secret))));
+    }
+
+    [Fact]
     public async Task LoadAsync_StoreKey_ReadsThroughTheCredentialStoreByItsName()
     {
         var secret = Secret("store");
