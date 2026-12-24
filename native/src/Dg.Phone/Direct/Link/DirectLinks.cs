@@ -112,8 +112,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         if (IsOptedIn(npub))
             Post(() =>
             {
-                if (!_entries.TryGetValue(npub, out var entry) || entry.RetryAt != long.MaxValue)
-                    TryOffer(npub);
+                if (
+                    (!_entries.TryGetValue(npub, out var entry) || entry.RetryAt != long.MaxValue)
+                    && TryOffer(npub)
+                )
+                    _offered.Add(npub);
             });
     }
 
