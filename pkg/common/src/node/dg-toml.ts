@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse as parseStrict, stringify } from "smol-toml";
@@ -490,13 +490,28 @@ export function setting<T>(key: string, { flag, envVar, env = process.env }: Set
 
 export const DB_MIGRATE_ENV = "DG_DB_MIGRATE";
 
-function assertConfigLookup(file: string): void {
+function isLink(path: string): boolean {
 	try {
-		statSync(file);
-	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		if (code === "ENOENT" || code === "ENOTDIR") return;
-		throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions, or set ${DB_MIGRATE_ENV}.`);
+		return lstatSync(path).isSymbolicLink();
+	} catch {
+		return false;
+	}
+}
+
+function assertConfigLookup(file: string): void {
+	for (let probe = file; ; probe = dirname(probe)) {
+		try {
+			statSync(probe);
+			return;
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code === "ENOTDIR") return;
+			if (code === "ENOENT" && !isLink(probe)) {
+				if (dirname(probe) === probe) return;
+				continue;
+			}
+			throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions, or set ${DB_MIGRATE_ENV}.`);
+		}
 	}
 }
 

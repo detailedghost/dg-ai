@@ -108,10 +108,13 @@ describe("runPrestart and the credential move", () => {
 		expect(existsSync(dgDbPath(home.paths))).toBe(false);
 	});
 
-	it("skips with one line when the config.toml cannot be looked up and no gate is set", async () => {
+	it.each([
+		["a link to itself", (file: string) => file],
+		["a link to nothing", (file: string) => `${file}.missing`],
+	])("skips with one line when the config.toml is %s and no gate is set", async (_name, target) => {
 		const home = await legacyHome();
 		mkdirSync(home.paths.configDir, { recursive: true });
-		symlinkSync(home.paths.configTomlPath, home.paths.configTomlPath);
+		symlinkSync(target(home.paths.configTomlPath), home.paths.configTomlPath);
 
 		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
 

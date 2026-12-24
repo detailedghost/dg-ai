@@ -55,6 +55,36 @@ public sealed class DbMigrateGateTests : IDisposable
     }
 
     [Fact]
+    public void IsOn_ConfigFolderIsAFile_IsOn()
+    {
+        File.WriteAllText(Path.GetDirectoryName(Paths.ConfigTomlPath)!, "");
+
+        Assert.True(DbMigrateGate.IsOn(Paths, With(null)));
+    }
+
+    [Fact]
+    public void IsOn_ConfigIsALinkToNothing_IsOff()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "symbolic links need a privilege on Windows");
+        Directory.CreateDirectory(Path.GetDirectoryName(Paths.ConfigTomlPath)!);
+        File.CreateSymbolicLink(Paths.ConfigTomlPath, Path.Combine(_root, "missing.toml"));
+
+        Assert.False(DbMigrateGate.IsOn(Paths, With(null)));
+        Assert.True(DbMigrateGate.IsOn(Paths, With("1")));
+    }
+
+    [Fact]
+    public void IsOn_ConfigFolderIsALinkToNothing_IsOff()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "symbolic links need a privilege on Windows");
+        var folder = Path.GetDirectoryName(Paths.ConfigTomlPath)!;
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        Directory.CreateSymbolicLink(folder, Path.Combine(_root, "missing-config"));
+
+        Assert.False(DbMigrateGate.IsOn(Paths, With(null)));
+    }
+
+    [Fact]
     public void IsOn_ConfigWithNoDbSection_IsOn()
     {
         Config("[daemon]\nnative = true\n");

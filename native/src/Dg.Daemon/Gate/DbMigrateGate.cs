@@ -3,7 +3,7 @@ using Dg.Core.Paths;
 
 namespace Dg.Daemon.Gate;
 
-/// <summary>Decides whether the credential move into dg.db may run: DG_DB_MIGRATE, then [db] migrate, then on. A value or file that does not parse is off.</summary>
+/// <summary>Decides whether the credential move into dg.db may run: DG_DB_MIGRATE, then [db] migrate, then on. A value or file that does not parse, or a config.toml that cannot be read or that sits behind a link to nothing, is off.</summary>
 public static class DbMigrateGate
 {
     public const string Variable = "DG_DB_MIGRATE";
@@ -27,7 +27,7 @@ public static class DbMigrateGate
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return true;
+            return !HasLinkToNothing(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -35,5 +35,18 @@ public static class DbMigrateGate
         }
         var loaded = DgConfig.Parse(text, file);
         return loaded.IsOk && loaded.Value!.DbMigrate;
+    }
+
+    private static bool HasLinkToNothing(string file)
+    {
+        for (var probe = file; probe is not null; probe = Path.GetDirectoryName(probe))
+        {
+            var info = new FileInfo(probe);
+            if (info.LinkTarget is not null)
+                return !Directory.Exists(probe) && info.ResolveLinkTarget(returnFinalTarget: true) is not { Exists: true };
+            if (info.Exists || Directory.Exists(probe))
+                return false;
+        }
+        return false;
     }
 }

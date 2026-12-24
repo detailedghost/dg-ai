@@ -480,12 +480,27 @@ describe("db.migrate key", () => {
 		expect(dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "1" })).toBe(true);
 	});
 
-	test("dbMigrateEnabled keeps the move on for a dangling config.toml link and for a config folder that is a file", () => {
+	test("dbMigrateEnabled refuses a config.toml link that points to nothing, and a linked config folder that points to nothing", () => {
 		const paths = resolveDgPaths({ env });
+		const refusal = `dg config: ${file} cannot be read (ENOENT). Next: fix the link or the folder permissions, or set DG_DB_MIGRATE.`;
 		symlinkSync(join(home, "missing.toml"), file);
+
+		expect(caught(() => dbMigrateEnabled(paths, env)).message).toBe(refusal);
+		expect(dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "1" })).toBe(true);
+
+		rmSync(join(home, "config"), { recursive: true });
+		symlinkSync(join(home, "missing-config"), join(home, "config"));
+
+		expect(caught(() => dbMigrateEnabled(paths, env)).message).toBe(refusal);
+	});
+
+	test("dbMigrateEnabled keeps the move on when nothing links to the config.toml, and for a config folder that is a file", () => {
+		const paths = resolveDgPaths({ env });
 		expect(dbMigrateEnabled(paths, env)).toBe(true);
 
 		rmSync(join(home, "config"), { recursive: true });
+		expect(dbMigrateEnabled(paths, env)).toBe(true);
+
 		writeFileSync(join(home, "config"), "");
 		expect(dbMigrateEnabled(paths, env)).toBe(true);
 	});
