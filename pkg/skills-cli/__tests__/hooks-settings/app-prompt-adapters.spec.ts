@@ -198,11 +198,28 @@ describe("codex adapter", () => {
 	test.each([
 		['approvals_reviewer = "user"\n'],
 		["# nothing\n"],
-		["= not toml ["],
 		[null],
 	])("installed with config %p is unverified with the warning", async (config) => {
 		await adapter("codex").add(world.launcher);
 		if (config !== null) world.seed(paths().codexConfig, config);
+		expect(adapter("codex").state()).toEqual({ kind: "unverified", warning: WARNING });
+	});
+
+	test.each([
+		["= not toml ["],
+		["[features]\nhooks = false\n"],
+		["[features]\ncodex_hooks = false\n"],
+		["allow_managed_hooks_only = true\n"],
+		["[profiles.x.features]\nhooks = false\n"],
+	])("installed with config %p is missing", async (config) => {
+		await adapter("codex").add(world.launcher);
+		world.seed(paths().codexConfig, config);
+		expect(adapter("codex").state()).toEqual({ kind: "missing" });
+	});
+
+	test("hooks turned on explicitly stay unverified", async () => {
+		await adapter("codex").add(world.launcher);
+		world.seed(paths().codexConfig, "[features]\nhooks = true\n");
 		expect(adapter("codex").state()).toEqual({ kind: "unverified", warning: WARNING });
 	});
 

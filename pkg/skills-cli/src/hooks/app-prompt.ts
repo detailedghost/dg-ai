@@ -150,25 +150,46 @@ function codexRefusal(value: string): string {
 	return `Codex lets an AI reviewer answer approval prompts (approvals_reviewer = "${value}"). Approval in the agent app is off for Codex. Use the link from remote-ask.`;
 }
 
-function reviewerSetting(configFile: string): string | undefined {
-	const config = Bun.TOML.parse(readFileSync(configFile, "utf8")) as JsonObject;
+function readCodexConfig(configFile: string): JsonObject | "absent" | "unreadable" {
+	try {
+		return Bun.TOML.parse(readFileSync(configFile, "utf8")) as JsonObject;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unreadable";
+	}
+}
+
+const tables = (config: JsonObject): JsonObject[] => {
 	const profiles = config.profiles;
 	const nested =
 		typeof profiles === "object" && profiles !== null
-			? Object.values(profiles).map((p) => (p as JsonObject | null)?.approvals_reviewer)
+			? Object.values(profiles).filter(
+					(p): p is JsonObject => typeof p === "object" && p !== null,
+				)
 			: [];
-	const set = [config.approvals_reviewer, ...nested].find(
-		(value) => value !== undefined && value !== "user",
-	);
+	return [config, ...nested];
+};
+
+function codexHooksOff(config: JsonObject): boolean {
+	return tables(config).some((table) => {
+		const features = table.features as JsonObject | undefined;
+		return (
+			features?.hooks === false ||
+			features?.codex_hooks === false ||
+			table.allow_managed_hooks_only === true
+		);
+	});
+}
+
+function reviewerSetting(config: JsonObject): string | undefined {
+	const set = tables(config)
+		.map((table) => table.approvals_reviewer)
+		.find((value) => value !== undefined && value !== "user");
 	return set === undefined ? undefined : String(set);
 }
 
 function configuredReviewer(configFile: string): string | undefined {
-	try {
-		return reviewerSetting(configFile);
-	} catch {
-		return undefined;
-	}
+	const config = readCodexConfig(configFile);
+	return typeof config === "string" ? undefined : reviewerSetting(config);
 }
 
 function codexAdapter(home: string, env: HookEnv): AppPromptAdapter {
@@ -201,16 +222,14 @@ function codexAdapter(home: string, env: HookEnv): AppPromptAdapter {
 		},
 		state() {
 			if (!installed()) return { kind: "missing" };
-			try {
-				const value = reviewerSetting(join(dir, "config.toml"));
-				if (value !== undefined)
-					return {
-						kind: "refused",
-						text: codexRefusal(value),
-					};
-			} catch {
+			const config = readCodexConfig(join(dir, "config.toml"));
+			if (config === "unreadable") return { kind: "missing" };
+			if (config === "absent")
 				return { kind: "unverified", warning: CODEX_UNVERIFIED_WARNING };
-			}
+			if (codexHooksOff(config)) return { kind: "missing" };
+			const value = reviewerSetting(config);
+			if (value !== undefined)
+				return { kind: "refused", text: codexRefusal(value) };
 			return { kind: "unverified", warning: CODEX_UNVERIFIED_WARNING };
 		},
 	};

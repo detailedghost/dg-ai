@@ -62,6 +62,8 @@ Limits:
 - A Codex hook cannot ask. The Codex rule asks, and an AI reviewer can answer it. `enable` and the approval
   check refuse Codex when `approvals_reviewer` is set to anything but `user`. Otherwise Codex gets a warning,
   because a flag, a profile or the desktop app can change the reviewer.
+- Codex shows as not active when `config.toml` turns hooks off (`[features] hooks = false`, the old `codex_hooks = false`, or `allow_managed_hooks_only = true`, also in a profile) or cannot be parsed. `enable` then exits 1.
+- `disable` removes the exact ask rule `Bash(dg pw --ext remote-approve:*)` from Claude Code settings, even if you added the same rule yourself.
 - A hook that fails does not block on Claude Code. The ask rule is what asks there.
 - Grok Build is not covered. Its hook documentation says a failed hook lets the command run and sends the
   command in camelCase fields, so it needs a separate decision.

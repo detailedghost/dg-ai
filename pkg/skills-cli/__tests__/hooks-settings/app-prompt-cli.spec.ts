@@ -94,6 +94,14 @@ describe("enable", () => {
 		expect(result.stdout).not.toContain("enabled");
 	});
 
+	test("codex with hooks turned off reports settings that are not active", async () => {
+		seedAll();
+		world.seed(join(codexHome, "config.toml"), "[features]\nhooks = false\n");
+		const result = await world.cli(["enable", "pw-remote-approve-codex"]);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("written but not active");
+	});
+
 	test("--set gives the ids nothing", async () => {
 		seedAll();
 		const result = await world.cli(["enable", "pw-remote-approve-qwen", "--set", "locale=en-GB"]);
