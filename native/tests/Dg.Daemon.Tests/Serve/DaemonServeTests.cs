@@ -219,14 +219,26 @@ public sealed class DaemonServeTests
     [Fact]
     public async Task Serve_SigtermBeforeTheRuntimeRuns_StartsNoAutostartService()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the service is a POSIX shell command");
         var marker = Path.Combine(Path.GetTempPath(), $"dg-autostart-{Guid.NewGuid():N}");
         await using var run = new ServeRun(start: false, signalOnSubscribe: "SIGTERM");
         var paths = FakeCoreRunner.PathsOf(run.Env);
         Directory.CreateDirectory(Path.GetDirectoryName(paths.DaemonConfigPath)!);
-        File.WriteAllText(
-            paths.DaemonConfigPath,
-            $$$$"""{"jobsVersion":2,"jobs":{"svc":{"continuous":true,"argv":["/bin/sh","-c","touch {{{{marker}}}}; sleep 30"],"cwd":"{{{{Path.GetTempPath()}}}}","enabled":true}}}"""
-        );
+        var config = new System.Text.Json.Nodes.JsonObject
+        {
+            ["jobsVersion"] = 2,
+            ["jobs"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["svc"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["continuous"] = true,
+                    ["argv"] = new System.Text.Json.Nodes.JsonArray("/bin/sh", "-c", $"touch '{marker}'; sleep 30"),
+                    ["cwd"] = Path.GetTempPath(),
+                    ["enabled"] = true,
+                },
+            },
+        };
+        File.WriteAllText(paths.DaemonConfigPath, config.ToJsonString());
         run.Start();
 
         var exit = await run.Exit.WaitAsync(Limit, TestContext.Current.CancellationToken);
