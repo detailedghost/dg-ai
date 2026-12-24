@@ -83,7 +83,7 @@ export function siteCoversPattern(site: string, pattern: string): boolean {
 
 /** The tool or area key a grant names; a site grant names none. */
 export function grantTool(grant: WebMcpGrantView): string | undefined {
-	return grant.kind === "site" || (grant.kind === "shared" && grant.target === "site") ? undefined : grant.tool;
+	return grant.kind === "site" || grant.kind === "scoped" || (grant.kind === "shared" && grant.target === "site") ? undefined : grant.tool;
 }
 
 export function grantsOf(matches: readonly string[], tools: readonly WebMcpToolView[], grants: readonly WebMcpGrantView[]): WebMcpGrantView[] {
@@ -102,6 +102,8 @@ const SITE_WHO = { group: "this folder and agent group", all: "every agent sessi
 
 /** Plain words for what a grant lets an agent do, and when it ends. */
 export function describeGrant(grant: WebMcpGrantView, tools: readonly WebMcpToolView[]): string {
+	if (grant.kind === "scoped")
+		return "Lets the agent open pages and read them on this site (read-only) until this dg session ends. No clicks, typing, uploads, eval or fetch.";
 	const key = grantTool(grant);
 	if (key === undefined) {
 		const phi = grant.kind === "site" ? grant.phi : grant.kind === "shared" && grant.phi === true;
