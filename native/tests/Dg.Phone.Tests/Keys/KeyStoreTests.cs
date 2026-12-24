@@ -166,7 +166,7 @@ public sealed class KeyStoreTests : IDisposable
             File.WriteAllText(Path.Combine(paths.GrantsDir, "phone-friend.token"), "grant-token\n");
             File.WriteAllText(
                 paths.PidPath,
-                $$$"""{"pid":1,"port":{{{port}}},"instanceId":"x","versions":{"package":"9.7.0","protocol":1}}"""
+                $$$"""{"pid":{{{Environment.ProcessId}}},"port":{{{port}}},"instanceId":"x","versions":{"package":"9.7.0","protocol":1}}"""
             );
             StoreKey("default");
             var keys = new KeyStore(_db, new GrantCredentialStore(paths));

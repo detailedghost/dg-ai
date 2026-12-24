@@ -255,7 +255,7 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
     {
         WriteGrant();
         WritePid(
-            raw: $$$"""{"pid":1,"port":{{{port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
+            raw: $$$"""{"pid":{{{Environment.ProcessId}}},"port":{{{port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
         );
 
         Assert.Equal("dg daemon is not running; start it with dg agent start", await Failure());
@@ -266,7 +266,7 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
     {
         WriteGrant();
         WritePid(
-            raw: $$$"""{"pid":1,"port":{{{_daemon.Port}}}.5,"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
+            raw: $$$"""{"pid":{{{Environment.ProcessId}}},"port":{{{_daemon.Port}}}.5,"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
         );
         _daemon.Replies = frame =>
             [Ok(frame, """{"value":"nsec1abc","meta":{},"updatedAt":"now"}""")];
