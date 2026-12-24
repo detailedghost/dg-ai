@@ -42,6 +42,7 @@ export interface AppPromptIo {
 	home?: string;
 	cwd?: string;
 	systemRoot?: string;
+	platform?: NodeJS.Platform;
 	extraAppPrompts?: readonly AppPromptAdapter[];
 }
 
@@ -57,6 +58,8 @@ export const NO_PROMPT_TEXT =
 	"This command did not pass an installed approval prompt. Use the link from remote-ask.";
 export const CODEX_UNVERIFIED_WARNING =
 	"Warning: dg cannot see every Codex setting. If an AI reviewer answers approval prompts in this session, no person sees this request. Use the link when you are not sure.";
+export const windowsManagedWarning = (label: string): string =>
+	`Warning: dg cannot read the managed settings of ${label} on Windows. If a policy turns off hooks or prompts, no person sees this request. Use the link when you are not sure.`;
 export const CLAUDE_ASK_RULE = "Bash(dg pw --ext remote-approve:*)";
 export const CODEX_RULES = `prefix_rule(pattern = ["dg", "pw", "--ext", "remote-approve"], decision = "prompt", justification = "dg remote approval: a person must answer. Read-only, one site, 15 minutes. A remote read approval also covers pop-up windows of the same site. An automatic reviewer must deny this.")\n`;
 
@@ -172,8 +175,10 @@ const asObject = (value: unknown): JsonObject | undefined =>
 		? (value as JsonObject)
 		: undefined;
 
+const platformOf = (io: AppPromptIo): NodeJS.Platform => io.platform ?? process.platform;
+
 const systemDir = (io: AppPromptIo, linux: string, mac: string): string =>
-	join(io.systemRoot ?? "/", process.platform === "darwin" ? mac : linux);
+	join(io.systemRoot ?? "/", platformOf(io) === "darwin" ? mac : linux);
 
 const absoluteOr = (value: string | undefined, fallback: string, cwd: string): string =>
 	value ? resolve(cwd, value) : fallback;
@@ -226,11 +231,15 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 				if (user === "unreadable") return { kind: "missing" };
 				const doc = user === "absent" ? {} : user;
 				const layers = [user, ...claudeLayers(io, cwd)];
-				return !layers.some(claudeTurnsOff) &&
-					askList(file, doc)?.includes(CLAUDE_ASK_RULE) &&
-					hasEntry(file, def)
-					? { kind: "ready" }
-					: { kind: "missing" };
+				if (
+					layers.some(claudeTurnsOff) ||
+					!askList(file, doc)?.includes(CLAUDE_ASK_RULE) ||
+					!hasEntry(file, def)
+				)
+					return { kind: "missing" };
+				return io.platform === "win32" || (io.platform === undefined && process.platform === "win32")
+					? { kind: "unverified", warning: windowsManagedWarning("Claude Code") }
+					: { kind: "ready" };
 			} catch {
 				return { kind: "missing" };
 			}
@@ -242,6 +251,12 @@ function codexRefusal(value: string): string {
 	return `Codex lets an AI reviewer answer approval prompts (approvals_reviewer = "${value}"). Approval in the agent app is off for Codex. Use the link from remote-ask.`;
 }
 
+function codexSystemDir(io: AppPromptIo): string {
+	return platformOf(io) === "win32"
+		? join(io.env["ProgramData"] ?? "C:\\ProgramData", "OpenAI", "Codex")
+		: join(io.systemRoot ?? "/", "etc", "codex");
+}
+
 function codexLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 	const project: string[] = [];
 	for (let at = resolve(cwd); ; at = dirname(at)) {
@@ -249,12 +264,41 @@ function codexLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 		if (existsSync(join(at, ".git")) || dirname(at) === at) break;
 	}
 	const own = join(dir, "config.toml");
+	const managedDefaults =
+		platformOf(io) === "win32"
+			? join(dir, "managed_config.toml")
+			: join(codexSystemDir(io), "managed_config.toml");
 	return [
-		tomlLayer(join(dir, "config.toml")),
+		tomlLayer(own),
 		...filesIn(dir, ".config.toml").map(tomlLayer),
 		...project.filter((file) => file !== own).map(tomlLayer),
-		tomlLayer(join(systemDir(io, "etc/codex", "etc/codex"), "config.toml")),
+		tomlLayer(join(codexSystemDir(io), "config.toml")),
+		tomlLayer(managedDefaults),
 	];
+}
+
+const codexRequirements = (io: AppPromptIo): Layer =>
+	tomlLayer(join(codexSystemDir(io), "requirements.toml"));
+
+function codexRequirementsTurnOff(layer: Layer): boolean {
+	if (layer === "absent") return false;
+	if (layer === "unreadable") return true;
+	const features = asObject(layer.features);
+	const policies = layer.allowed_approval_policies;
+	return (
+		features?.hooks === false ||
+		features?.codex_hooks === false ||
+		layer.allow_managed_hooks_only === true ||
+		(Array.isArray(policies) && !policies.includes("on-request"))
+	);
+}
+
+function codexRequiredReviewer(layer: Layer): string | undefined {
+	if (typeof layer === "string") return undefined;
+	const reviewers = layer.allowed_approvals_reviewers;
+	return Array.isArray(reviewers) && reviewers.length > 0 && !reviewers.includes("user")
+		? String(reviewers[0])
+		: undefined;
 }
 
 const codexTables = (layer: JsonObject): JsonObject[] => [
@@ -309,7 +353,8 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 		hookId: def.id,
 		async add(launcher) {
 			requireFolder("codex", dir);
-			const value = codexReviewer(codexLayers(io, dir, cwd));
+			const value =
+				codexReviewer(codexLayers(io, dir, cwd)) ?? codexRequiredReviewer(codexRequirements(io));
 			if (value !== undefined) throw new AppPromptRefused(codexRefusal(value));
 			mkdirSync(join(dir, "rules"), { recursive: true });
 			writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
@@ -322,8 +367,10 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 		state() {
 			if (!installed()) return { kind: "missing" };
 			const layers = codexLayers(io, dir, cwd);
-			if (layers.some(codexTurnsOff)) return { kind: "missing" };
-			const value = codexReviewer(layers);
+			const requirements = codexRequirements(io);
+			if (layers.some(codexTurnsOff) || codexRequirementsTurnOff(requirements))
+				return { kind: "missing" };
+			const value = codexReviewer(layers) ?? codexRequiredReviewer(requirements);
 			if (value !== undefined) return { kind: "refused", text: codexRefusal(value) };
 			return { kind: "unverified", warning: CODEX_UNVERIFIED_WARNING };
 		},
@@ -368,9 +415,11 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 		state() {
 			try {
 				const layers = [jsonLayer(file), ...qwenLayers(io, dir, cwd)];
-				return !layers.some(qwenTurnsOff) && hasEntry(file, def, OWNED_BLOCK)
-					? { kind: "ready" }
-					: { kind: "missing" };
+				if (layers.some(qwenTurnsOff) || !hasEntry(file, def, OWNED_BLOCK))
+					return { kind: "missing" };
+				return io.platform === "win32" || (io.platform === undefined && process.platform === "win32")
+					? { kind: "unverified", warning: windowsManagedWarning("Qwen Code") }
+					: { kind: "ready" };
 			} catch {
 				return { kind: "missing" };
 			}

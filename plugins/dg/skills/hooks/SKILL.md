@@ -30,7 +30,7 @@ If a step fails, run dg doctor hooks.
 - `spec-plan-lint`: validate a spec `plan.md` after it is written.
 - `strip-ai-coauthors`: remove AI `Co-Authored-By` trailers from commit messages. `enable` installs a git `commit-msg` hook in the current repo, chains any existing one, and turns the setting on; `disable` restores the old hook and turns it off. Also read by `meaningful apply-json`. `DG_STRIP_AI_COAUTHORS=1` or `0` overrides the setting.
 - `daily-prune`: once a day, remove scratch and state past TTL and merged clean worktrees. Claude and Codex only.
-- `pw-remote-approve-claude`, `pw-remote-approve-codex`, `pw-remote-approve-qwen`: ask the person before `dg pw --ext remote-approve` runs. Each writes that app's own settings, not `--runtime`.
+- `pw-remote-approve-claude`, `pw-remote-approve-codex`, `pw-remote-approve-qwen`: ask the person before `dg pw --ext remote-approve` runs. Each writes that app's own settings, not `--runtime`. Grok Build is not supported: its hooks fail open. Use the passkey page when it is available.
 
 ## Commands
 

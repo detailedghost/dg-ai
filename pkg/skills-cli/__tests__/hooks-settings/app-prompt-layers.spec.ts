@@ -23,12 +23,17 @@ beforeEach(() => {
 });
 afterEach(() => world.cleanup());
 
-function adapter(app: string, env: Record<string, string | undefined> = {}): AppPromptAdapter {
+function adapter(
+	app: string,
+	env: Record<string, string | undefined> = {},
+	platform: NodeJS.Platform = "linux",
+): AppPromptAdapter {
 	const found = appPromptAdapters({
 		env: { HOME: world.home, ...env },
 		home: world.home,
 		cwd: project,
 		systemRoot: root,
+		platform,
 	}).find((a) => a.app === app);
 	if (!found) throw new Error(`no adapter ${app}`);
 	return found;
@@ -36,8 +41,11 @@ function adapter(app: string, env: Record<string, string | undefined> = {}): App
 
 const put = (file: string, content: string | object) =>
 	world.seed(file, content);
-const kindOf = (app: string, env: Record<string, string | undefined> = {}) =>
-	adapter(app, env).state().kind;
+const kindOf = (
+	app: string,
+	env: Record<string, string | undefined> = {},
+	platform: NodeJS.Platform = "linux",
+) => adapter(app, env, platform).state().kind;
 
 describe("claude layers", () => {
 	beforeEach(async () => {
@@ -233,5 +241,85 @@ describe("hooks status", () => {
 		expect(parsed.appPrompt.find((e: { app: string }) => e.app === "claude").kind).toBeString();
 		const text = await world.cli(["status"], { cwd: project });
 		expect(text.stdout).not.toMatch(/^claude: .*pw-remote-approve/m);
+	});
+});
+
+describe("codex requirements and managed defaults", () => {
+	const requirements = join("sysroot", "etc", "codex", "requirements.toml");
+
+	beforeEach(async () => {
+		await adapter("codex").add(world.launcher);
+	});
+
+	test.each([
+		["policies without on-request", 'allowed_approval_policies = ["never"]\n'],
+		["hooks pinned off", "[features]\nhooks = false\n"],
+		["managed hooks only", "allow_managed_hooks_only = true\n"],
+	])("requirements with %s give missing", (_name, toml) => {
+		put(join(world.home, requirements), toml);
+		expect(kindOf("codex")).toBe("missing");
+	});
+
+	test("requirements that still allow on-request stay unverified", () => {
+		put(join(world.home, requirements), 'allowed_approval_policies = ["on-request", "never"]\n');
+		expect(kindOf("codex")).toBe("unverified");
+	});
+
+	test("requirements that allow only an AI reviewer are refused", () => {
+		put(join(world.home, requirements), 'allowed_approvals_reviewers = ["auto_review"]\n');
+		const state = adapter("codex").state();
+		expect(state.kind).toBe("refused");
+		expect(state.kind === "refused" && state.text).toContain('approvals_reviewer = "auto_review"');
+	});
+
+	test("requirements that allow the user as reviewer stay unverified", () => {
+		put(join(world.home, requirements), 'allowed_approvals_reviewers = ["user", "auto_review"]\n');
+		expect(kindOf("codex")).toBe("unverified");
+	});
+
+	test("managed defaults that set never give missing", () => {
+		put(join(world.home, "sysroot", "etc", "codex", "managed_config.toml"), 'approval_policy = "never"\n');
+		expect(kindOf("codex")).toBe("missing");
+	});
+
+	test("requirements that cannot be parsed give missing", () => {
+		put(join(world.home, requirements), "= not toml [");
+		expect(kindOf("codex")).toBe("missing");
+	});
+
+	test("on Windows the ProgramData requirements file is read", () => {
+		const programData = join(world.home, "ProgramData");
+		put(join(programData, "OpenAI", "Codex", "requirements.toml"), "[features]\nhooks = false\n");
+		expect(kindOf("codex", { ProgramData: programData }, "win32")).toBe("missing");
+	});
+});
+
+describe("windows managed settings", () => {
+	const WARNING = (app: string) =>
+		`Warning: dg cannot read the managed settings of ${app} on Windows. If a policy turns off hooks or prompts, no person sees this request. Use the link when you are not sure.`;
+
+	test.each([
+		["claude", "Claude Code"],
+		["qwen", "Qwen Code"],
+	])("%s is unverified, not ready, on Windows", async (app, label) => {
+		await adapter(app).add(world.launcher);
+		expect(kindOf(app)).toBe("ready");
+		expect(adapter(app, {}, "win32").state()).toEqual({ kind: "unverified", warning: WARNING(label) });
+	});
+
+	test("a file layer that turns hooks off still gives missing on Windows", async () => {
+		await adapter("claude").add(world.launcher);
+		put(join(project, ".claude", "settings.json"), { disableAllHooks: true });
+		expect(kindOf("claude", {}, "win32")).toBe("missing");
+	});
+
+	test("an adapter that is not installed stays missing on Windows", () => {
+		expect(kindOf("claude", {}, "win32")).toBe("missing");
+	});
+});
+
+describe("grok", () => {
+	test("has no adapter", () => {
+		expect(appPromptAdapters({ env: {}, home: world.home, cwd: project, systemRoot: root }).map((a) => a.app)).not.toContain("grok");
 	});
 });
