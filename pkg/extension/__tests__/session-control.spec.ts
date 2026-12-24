@@ -331,17 +331,16 @@ describe("session control stop expiry", () => {
 		expect(Object.keys(storage.kept)).toEqual([]);
 	});
 
-	it("keeps stops, values grants, session keys, PHI flags and remembered grants when it drops every site", async () => {
+	it("keeps stops, session keys, PHI flags and remembered grants, and drops values approvals, when it drops every site", async () => {
 		const storage = memoryStorage();
 		const control = createSessionControl({ storage });
 		const survivors = {
 			"pwExtStopped:s1": 1,
-			"pwExtValues:s1": ["https://a.test"],
 			"pwExtSessionKey:s1": "g1",
 			"agentWindowPhi:s1:https://a.test": true,
 		};
 		const remembered = { siteRemembered: [{ site: "https://a.test" }], webmcpRemembered: [{ site: "https://a.test", tool: "t" }] };
-		Object.assign(storage.data, survivors);
+		Object.assign(storage.data, survivors, { "pwExtValues:s1": ["https://a.test"] });
 		Object.assign(storage.kept, remembered);
 		await control.allow("s1", "https://a.test");
 		await control.parkSites("s1", "g1", []);
@@ -358,5 +357,45 @@ describe("session control stop expiry", () => {
 		expect(await control.allowed("s1", "https://a.test")).toBe(false);
 		expect(await control.allowed("s1", "https://b.test")).toBe(true);
 		expect(await control.allowed("s2", "https://a.test")).toBe(true);
+	});
+
+	it("drops every values approval when all sites are dropped", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.allowValues("s1", "https://example.test");
+		await control.allowValues("s2", "https://other.test");
+
+		await control.dropAllSites();
+
+		expect(await control.valuesAllowed("s1", "https://example.test")).toBe(false);
+		expect(await control.valuesAllowed("s2", "https://other.test")).toBe(false);
+	});
+
+	it("drops the values approval of one site and keeps the others", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.allowValues("s1", "https://example.test");
+		await control.allowValues("s1", "https://other.test");
+		await control.allowValues("s2", "https://example.test");
+
+		await control.dropSite("https://example.test");
+
+		expect(await control.valuesAllowed("s1", "https://example.test")).toBe(false);
+		expect(await control.valuesAllowed("s2", "https://example.test")).toBe(false);
+		expect(await control.valuesAllowed("s1", "https://other.test")).toBe(true);
+	});
+
+	it("limits a values drop to the sessions of the given group key", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.adoptSites("s1", "key-1");
+		await control.adoptSites("s2", "key-2");
+		await control.allowValues("s1", "https://example.test");
+		await control.allowValues("s2", "https://example.test");
+
+		await control.dropSite("https://example.test", "key-1");
+
+		expect(await control.valuesAllowed("s1", "https://example.test")).toBe(false);
+		expect(await control.valuesAllowed("s2", "https://example.test")).toBe(true);
 	});
 });

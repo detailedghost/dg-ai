@@ -1,0 +1,158 @@
+import { describe, expect, it } from "bun:test";
+import { createAgentTabs } from "@/lib/background/agent-tabs";
+import { createPwExtHandler } from "@/lib/background/pw-ext";
+import { createSessionControl } from "@/lib/background/session-control";
+import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
+import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
+
+const SESSION = "session-1";
+const SITE = "https://example.test";
+const PHI = "https://chart.phi.test";
+const WINDOW = 3;
+const GROUP = 10;
+const TAB = 7;
+
+function harness({ flagged = [] as string[], frames }: { flagged?: string[]; frames?: { frameId: number; parentFrameId: number; url?: string }[] } = {}) {
+	const fake = createFakeBrowser({
+		windows: [windowOf({ id: WINDOW })],
+		lastFocusedWindowId: WINDOW,
+		tabs: [tabOf({ id: TAB, windowId: WINDOW, groupId: GROUP, url: `${SITE}/home`, active: true })],
+		groups: [{ id: GROUP, windowId: WINDOW, title: "agent · sess" }],
+	});
+	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
+	if (frames) fake.state.frames = frames;
+	const kinds: string[] = [];
+	fake.state.script = (details) => {
+		const raw = details as { func: { name: string }; args: [{ kind?: string }] };
+		if (raw.func.name !== "pwExtPageAction") return undefined;
+		const kind = raw.args[0].kind ?? "";
+		kinds.push(kind);
+		return kind === "count" ? { detail: 'button matches 1 element\n1. <button> button "Jane Doe"' } : { tree: "t", text: "x" };
+	};
+	const lock = createLock();
+	const control = createSessionControl({ storage: fake.api.storage });
+	const handler = createPwExtHandler({
+		browserApi: fake.api,
+		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
+		isChromium: () => true,
+		now: () => Date.UTC(2026, 10, 9, 15, 0),
+		runningThirdParty: async () => [],
+		lock,
+		control,
+		siteAllow: {
+			requestSiteAllow: async () => ({ answer: "allow" }),
+			assertCaptureAllowed: async (_session, url) => {
+				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
+			},
+		},
+	});
+	const run = (request: Record<string, unknown>, phiSites: string[] = []) =>
+		handler({
+			request: phiSites.length ? { ...request, phiSites } : request,
+			timeoutMs: 60_000,
+			signal: new AbortController().signal,
+			progress: () => undefined,
+			context: { sessionId: SESSION, agentIdentity: "claude" },
+		} as never);
+	return { fake, control, run, kinds };
+}
+
+const errorOf = (result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => (result.ok ? "" : result.error);
+
+describe("count on a PHI site", () => {
+	it("is refused for a site in phi_sites and reads no page", async () => {
+		const h = harness();
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "count", target: "button" }, [SITE]);
+
+		expect(errorOf(result)).toContain("phi_sites");
+		expect(h.kinds).toEqual([]);
+	});
+
+	it("is refused for a site the person flagged as PHI for the session", async () => {
+		const h = harness({ flagged: [SITE] });
+		await h.control.allow(SESSION, SITE);
+
+		expect(errorOf(await h.run({ verb: "count", target: "button" }))).toContain("flagged as PHI");
+		expect(h.kinds).toEqual([]);
+	});
+
+	it("still counts on a site that is not PHI", async () => {
+		const h = harness();
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "count", target: "button" }, [PHI]);
+
+		expect(result.ok).toBe(true);
+		expect(h.kinds).toEqual(["count"]);
+	});
+});
+
+describe("screenshot with a PHI frame", () => {
+	const frames = (nested: string) => [
+		{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` },
+		{ frameId: 4, parentFrameId: 0, url: nested },
+	];
+
+	it("is refused when a frame is on a site in phi_sites, and nothing is captured", async () => {
+		const h = harness({ frames: frames(`${PHI}/chart`) });
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(errorOf(result)).toContain("phi_sites");
+		expect(errorOf(result)).toContain("frame");
+		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("is refused when a frame is on a site the person flagged for the session", async () => {
+		const h = harness({ flagged: [PHI], frames: frames(`${PHI}/chart`) });
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "screenshot" });
+
+		expect(errorOf(result)).toContain("flagged as PHI");
+		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("is refused when a blank frame inherits a PHI parent address", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, { frameId: 4, parentFrameId: 0, url: `${PHI}/chart` }, { frameId: 5, parentFrameId: 4, url: "about:blank" }] });
+		await h.control.allow(SESSION, SITE);
+
+		expect(errorOf(await h.run({ verb: "screenshot" }, [PHI]))).toContain("phi_sites");
+	});
+
+	it("discards the image when a PHI frame appears during the capture", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
+		await h.control.allow(SESSION, SITE);
+		h.fake.state.duringCapture = () => {
+			h.fake.state.frames = frames(`${PHI}/chart`);
+		};
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(result.ok).toBe(false);
+		expect(errorOf(result)).toContain("phi_sites");
+		expect(result.ok === false && "image" in result).toBe(false);
+	});
+
+	it("still captures a frame that is only not approved (product decision, kept as before)", async () => {
+		const h = harness({ frames: frames("https://other.test/x") });
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(h.fake.raw.tabs.captureVisibleTab).toHaveBeenCalled();
+		expect(errorOf(result)).not.toContain("phi_sites");
+	});
+
+	it("still captures a page with no frames", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
+		await h.control.allow(SESSION, SITE);
+
+		await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(h.fake.raw.tabs.captureVisibleTab).toHaveBeenCalled();
+	});
+});

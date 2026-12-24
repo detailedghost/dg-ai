@@ -14,7 +14,8 @@ const endedKey = (sessionId: string) => `${ENDED_PREFIX}${sessionId}`;
 const SITES_PREFIX = "pwExtSites:";
 const sitesKey = (sessionId: string) => `${SITES_PREFIX}${sessionId}`;
 const stoppedKey = (sessionId: string) => `${STOPPED_PREFIX}${sessionId}`;
-const valuesKey = (sessionId: string) => `pwExtValues:${sessionId}`;
+const VALUES_PREFIX = "pwExtValues:";
+const valuesKey = (sessionId: string) => `${VALUES_PREFIX}${sessionId}`;
 const GROUP_SITES_PREFIX = "pwExtGroupSites:";
 const groupSitesKey = (groupKey: string) => `${GROUP_SITES_PREFIX}${groupKey}`;
 const sessionKeyKey = (sessionId: string) => `pwExtSessionKey:${sessionId}`;
@@ -215,7 +216,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists of the live sessions under it. */
+		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists and values approvals of the live sessions under it. */
 		dropSite(site: string, groupKey?: string): Promise<void> {
 			return enqueue(async () => {
 				const drop = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
@@ -234,6 +235,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
 					await storage.session.set({ [key]: drop(listed) });
 				}
+				for (const [key, listed] of Object.entries(all)) {
+					if (!key.startsWith(VALUES_PREFIX)) continue;
+					const sessionId = key.slice(VALUES_PREFIX.length);
+					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
+					await storage.session.set({ [key]: drop(listed) });
+				}
 			});
 		},
 
@@ -243,7 +250,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				for (const key of Object.keys((await storage.local?.get(null)) ?? {}))
 					if (key.startsWith(GROUP_SITES_PREFIX)) await storage.local?.remove(key);
 				for (const key of Object.keys(await storage.session.get(null)))
-					if (key.startsWith(SITES_PREFIX)) await storage.session.remove(key);
+					if (key.startsWith(SITES_PREFIX) || key.startsWith(VALUES_PREFIX)) await storage.session.remove(key);
 			});
 		},
 

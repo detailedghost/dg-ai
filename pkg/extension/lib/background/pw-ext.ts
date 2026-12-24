@@ -290,6 +290,7 @@ const PAGE_DATA_VERBS: ReadonlySet<PwExtVerb> = new Set([
 	"screenshot",
 	"selection",
 	"console",
+	"count",
 	"network",
 	"storage",
 	"fetch",
@@ -1280,6 +1281,32 @@ export function createPwExtHandler({
 				throw error;
 			}
 		if (!(await control.allowed(sessionId, siteOf(url).key))) return "site not allowed for this session";
+		return undefined;
+	}
+
+	/** Why a screenshot must not be taken because a frame of the tab is on a PHI site, or undefined when none is. */
+	async function phiFrameRefusal(tab: LiveTab, context: PhiScoped<PwExtContext>): Promise<string | undefined> {
+		const listed = await listFrames(api, tab.id);
+		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
+		for (const frame of listed) {
+			const url = effectiveFrameUrl(frame, byId, tab.url);
+			let site: string;
+			try {
+				site = siteOf(url).key;
+			} catch {
+				continue;
+			}
+			let refusal: string | undefined;
+			if (isPhiSite(url, context.phiSites)) refusal = new PhiCaptureRefusedError(site, "config").message;
+			else
+				try {
+					await siteAllow?.assertCaptureAllowed(context.sessionId, url);
+				} catch (error) {
+					if (!(error instanceof PhiCaptureRefusedError)) throw error;
+					refusal = error.message;
+				}
+			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
+		}
 		return undefined;
 	}
 
@@ -2478,6 +2505,8 @@ export function createPwExtHandler({
 			case "screenshot": {
 				if (signal?.aborted) return CANCELED;
 				const windowId = tab.windowId as number;
+				const phiBefore = await phiFrameRefusal(tab, context);
+				if (phiBefore) return { ok: false, error: phiBefore };
 				await api.tabs.update(tab.id, { active: true });
 				const { state } = await api.windows.get(windowId);
 				if (signal?.aborted) return CANCELED;
@@ -2522,6 +2551,8 @@ export function createPwExtHandler({
 							ok: false,
 							error: "The tab changed during the screenshot; it was discarded.",
 						};
+					const phiAfter = await phiFrameRefusal(tab, context);
+					if (phiAfter) return { ok: false, error: phiAfter };
 				} finally {
 					watch.stop();
 				}
