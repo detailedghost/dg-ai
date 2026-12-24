@@ -95,6 +95,36 @@ public sealed class PhoneProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_SelectedDgHomeHasNativeFalse_IsNotNativeEvenWhenTheAmbientHomeAllowsIt()
+    {
+        using var selected = new PhoneHomeRig();
+        Directory.CreateDirectory(selected.Paths.ConfigDir);
+        File.WriteAllText(selected.Paths.ConfigTomlPath, "[phone]\nnative = false\n");
+
+        var table = new PhoneVerbTable();
+        table.Add("listen", _text);
+        var env = new Dictionary<string, string?>(_rig.Env, StringComparer.Ordinal);
+        env.Remove("DG_PATH_FENCE");
+        var program = new PhoneProgram(
+            PhoneCommands.LoadTree,
+            table,
+            env,
+            TerminalWidths.Default,
+            new OutputWriter(_stdout),
+            new OutputWriter(_stderr),
+            "9.9.9"
+        );
+
+        var exit = await program.RunAsync(
+            ["phone", "listen", "--dg-home", selected.Env["DG_HOME"]!],
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(ExitCodes.NotNative, exit);
+        Assert.Equal(0, _text.Calls);
+    }
+
+    [Fact]
     public async Task Run_IneligibleHome_IsNotNativeAndNeverRunsTheHandler()
     {
         using var old = new PhoneHomeRig(userVersion: 9);
