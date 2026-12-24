@@ -505,12 +505,10 @@ function assertConfigLookup(file: string): void {
 			return;
 		} catch (error) {
 			const code = (error as NodeJS.ErrnoException).code;
-			if (code === "ENOTDIR") return;
-			if (code === "ENOENT" && !isLink(probe)) {
-				if (dirname(probe) === probe) return;
-				continue;
+			if ((code !== "ENOENT" && code !== "ENOTDIR") || isLink(probe)) {
+				throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions, or set ${DB_MIGRATE_ENV}.`);
 			}
-			throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions, or set ${DB_MIGRATE_ENV}.`);
+			if (dirname(probe) === probe) return;
 		}
 	}
 }

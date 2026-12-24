@@ -494,6 +494,20 @@ describe("db.migrate key", () => {
 		expect(caught(() => dbMigrateEnabled(paths, env)).message).toBe(refusal);
 	});
 
+	test("dbMigrateEnabled refuses a link that runs through a file, as the C# gate does", () => {
+		const paths = resolveDgPaths({ env });
+		const refusal = `dg config: ${file} cannot be read (ENOTDIR). Next: fix the link or the folder permissions, or set DG_DB_MIGRATE.`;
+		writeFileSync(join(home, "plain"), "");
+		symlinkSync(join(home, "plain", "missing.toml"), file);
+
+		expect(caught(() => dbMigrateEnabled(paths, env)).message).toBe(refusal);
+
+		rmSync(join(home, "config"), { recursive: true });
+		symlinkSync(join(home, "plain", "missing-config"), join(home, "config"));
+
+		expect(caught(() => dbMigrateEnabled(paths, env)).message).toBe(refusal);
+	});
+
 	test("dbMigrateEnabled keeps the move on when nothing links to the config.toml, and for a config folder that is a file", () => {
 		const paths = resolveDgPaths({ env });
 		expect(dbMigrateEnabled(paths, env)).toBe(true);
