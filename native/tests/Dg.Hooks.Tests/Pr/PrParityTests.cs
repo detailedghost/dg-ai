@@ -36,4 +36,46 @@ public sealed class PrParityTests
         var ids = PrHooksRegistration.Create().Select(static hook => hook.Id).Order().ToArray();
         Assert.Equal(["pr-confirm", "pr-prose", "strip-ai-coauthors"], ids);
     }
+
+    [Fact]
+    public void Create_AppPromptHooks_HaveManifestIds()
+    {
+        var ids = PwRemoteApproveRegistration.Create().Select(static hook => hook.Id).Order().ToArray();
+        Assert.Equal(["pw-remote-approve-claude", "pw-remote-approve-codex", "pw-remote-approve-qwen"], ids);
+    }
+
+    [Fact]
+    public async Task Run_PlainForm_WritesMarkerWithMode0600()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Directory.CreateTempSubdirectory("dg-hooks-marker-").FullName;
+        try
+        {
+            var scratch = Path.Combine(root, "scratch");
+            Dictionary<string, string?> env = new(StringComparer.Ordinal)
+            {
+                ["HOME"] = root,
+                ["AI_SCRATCH_DIR"] = scratch,
+                ["DG_PATH_FENCE"] = root,
+            };
+            var host = new PrHookHost(env, new StringWriter(), new StringWriter());
+            var engine = new HookEngine(PwRemoteApproveRegistration.Create(host), new StringWriter(), new StringWriter());
+            using var stdin = new MemoryStream(
+                System.Text.Encoding.UTF8.GetBytes(
+                    """{"tool_name":"Bash","tool_input":{"command":"dg pw --ext remote-approve https://example.org ABCD-EFGH"}}"""
+                )
+            );
+
+            var exit = await engine.RunAsync("pw-remote-approve-claude", [], stdin, CancellationToken.None);
+
+            Assert.Equal(0, exit);
+            var marker = Assert.Single(Directory.GetFiles(Path.Combine(scratch, "hooks")));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(marker));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

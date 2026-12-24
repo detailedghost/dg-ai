@@ -291,3 +291,22 @@ export function invokesPrCommand(
 ): boolean {
 	return prInvocations(command, actions).length > 0;
 }
+
+/** Words of every simple command at each shell depth, with leading assignments and wrappers removed. */
+export function simpleCommands(command: string, depth = 0): string[][] {
+	if (depth > 4) return [];
+	const found: string[][] = [];
+	for (const item of commandSegments(command)) {
+		if (item.subshell) {
+			found.push(...simpleCommands(item.text, depth + 1));
+			continue;
+		}
+		const words = shellWords(item.text);
+		found.push(words.slice(commandStart(words)));
+		const inner = shellScript(words);
+		if (inner !== undefined) found.push(...simpleCommands(inner, depth + 1));
+		for (const script of item.nested)
+			found.push(...simpleCommands(script, depth + 1));
+	}
+	return found;
+}

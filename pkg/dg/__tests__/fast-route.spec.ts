@@ -87,6 +87,18 @@ const EVENTS: Record<string, unknown> = {
 	spelling: { tool_name: "Write", tool_input: { file_path: "a.md", content: "the colour of the neighbour" } },
 	"pr-prose": { tool_name: "Bash", tool_input: { command: "gh pr create --title t --body 'x'" } },
 	"pr-confirm": { tool_name: "Bash", tool_input: { command: "gh pr create --title t --body b" } },
+	"pw-remote-approve-claude": {
+		tool_name: "Bash",
+		tool_input: { command: "dg pw --ext remote-approve https://example.org ABCD-EFGH" },
+	},
+	"pw-remote-approve-codex": {
+		tool_name: "Bash",
+		tool_input: { command: "bash -lc 'dg pw --ext remote-approve https://example.org ABCD-EFGH'" },
+	},
+	"pw-remote-approve-qwen": {
+		tool_name: "run_shell_command",
+		tool_input: { command: "dg pw --ext remote-approve https://example.org ABCD-EFGH" },
+	},
 };
 
 function both(args: (root: string) => string[], stdin: string): { fast: Result; full: Result } {
@@ -120,5 +132,20 @@ describe("hooks run parity", () => {
 		const { fast } = both(() => ["hooks", "run", "pr-confirm"], JSON.stringify(EVENTS["pr-confirm"]));
 		expect(fast.exitCode).toBe(0);
 		expect(JSON.parse(fast.stdout).hookSpecificOutput.permissionDecision).toBe("ask");
+	});
+
+	test("pw-remote-approve-qwen gives the permission ask output through the fast route", () => {
+		const { fast } = both(() => ["hooks", "run", "pw-remote-approve-qwen"], JSON.stringify(EVENTS["pw-remote-approve-qwen"]));
+		expect(fast.exitCode).toBe(0);
+		expect(JSON.parse(fast.stdout).hookSpecificOutput.permissionDecision).toBe("ask");
+	});
+
+	test("pw-remote-approve-claude blocks a chained command through the fast route", () => {
+		const { fast, full } = both(
+			() => ["hooks", "run", "pw-remote-approve-claude"],
+			JSON.stringify({ tool_name: "Bash", tool_input: { command: "dg pw --ext remote-approve https://example.org ABCD-EFGH && ls" } }),
+		);
+		expect(fast.exitCode).toBe(2);
+		expect(fast).toEqual(full);
 	});
 });

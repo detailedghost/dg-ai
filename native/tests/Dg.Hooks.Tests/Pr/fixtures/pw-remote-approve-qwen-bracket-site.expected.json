@@ -1,0 +1,8 @@
+{
+	"exit": 0,
+	"stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"dg remote approval: read-only on http://[::1]:8080 for 15 minutes, for one dg session. A remote read approval also covers pop-up windows of the same site. Code ABCD-EFGH. Approve only if you asked for this.\"}}",
+	"stderr": "",
+	"after": {
+		"scratch/hooks/pw-remote-approve.2f8e6f6238025f41bc087bbe541ef4a1af43a5406dbe0fda884ff86a2ce9d62f": "{\"app\":\"qwen\",\"site\":\"http://[::1]:8080\",\"code\":\"ABCD-EFGH\"}"
+	}
+}

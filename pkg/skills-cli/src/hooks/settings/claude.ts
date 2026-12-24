@@ -45,13 +45,16 @@ function withHook(
 	def: HookDefinition,
 	launcher: string,
 	matcher: string | undefined,
+	extra: HookEntry,
 ): JsonObject {
 	const hooks = hooksOf(file, doc);
 	if (Object.hasOwn(hooks, def.event) && !Array.isArray(hooks[def.event]))
 		throw new Error(`${file}: "hooks.${def.event}" must be an array`);
 	const groups = groupsOf(hooks, def.event);
 	const command = ownedCommand(launcher, def.id);
-	const entry: HookEntry = { type: "command", command };
+	const entry: HookEntry = { type: "command", command, ...extra };
+	const current = (h: HookEntry) =>
+		Object.entries(entry).every(([key, value]) => h[key] === value);
 	let present = false;
 	const refreshed = groups.flatMap((g) => {
 		if (!isGroup(g) || !g.hooks.some((h) => idOf(h) === def.id)) return [g];
@@ -60,13 +63,12 @@ function withHook(
 			return rest.length > 0 ? [{ ...g, hooks: rest }] : [];
 		}
 		present = true;
-		if (g.hooks.every((h) => idOf(h) !== def.id || h.command === command))
-			return [g];
+		if (g.hooks.every((h) => idOf(h) !== def.id || current(h))) return [g];
 		return [
 			{
 				...g,
 				hooks: g.hooks.map((h) =>
-					idOf(h) === def.id && h.command !== command ? { ...h, command } : h,
+					idOf(h) === def.id && !current(h) ? { ...h, ...entry } : h,
 				),
 			},
 		];
@@ -123,11 +125,12 @@ function withoutHooks(
 	return next;
 }
 
-/** Writer for a hooks JSON file shaped like Claude settings; matcherOf maps a hook to the runtime's tool matcher. */
+/** Writer for a hooks JSON file shaped like Claude settings; matcherOf maps a hook to the runtime's tool matcher, extra adds fields to each entry it writes. */
 export function hookGroupsWriter(
 	dir: string,
 	file: string,
 	matcherOf: (def: HookDefinition) => string | undefined = (def) => def.matcher,
+	extra: HookEntry = {},
 ): SettingsWriter {
 	return {
 		dir,
@@ -138,7 +141,7 @@ export function hookGroupsWriter(
 		async enable(defs, launcher) {
 			await updateJsonFile(file, (doc) =>
 				defs.reduce(
-					(acc, def) => withHook(file, acc, def, launcher, matcherOf(def)),
+					(acc, def) => withHook(file, acc, def, launcher, matcherOf(def), extra),
 					doc,
 				),
 			);
@@ -167,6 +170,26 @@ export function hookGroupsWriter(
 			return [...ids];
 		},
 	};
+}
+
+export interface OwnedHookEntry {
+	matcher: string | undefined;
+	entry: HookEntry;
+}
+
+/** Every entry of one owned hook id in a hooks JSON file, with the matcher of its group. */
+export function ownedHookEntries(file: string, id: string): OwnedHookEntry[] {
+	if (!existsSync(file)) return [];
+	const hooks = hooksOf(file, readJsonObject(file));
+	return Object.keys(hooks).flatMap((event) =>
+		groupsOf(hooks, event).flatMap((g) =>
+			isGroup(g)
+				? g.hooks
+						.filter((h) => idOf(h) === id)
+						.map((entry) => ({ matcher: g.matcher, entry }))
+				: [],
+		),
+	);
 }
 
 export const claudeWriter = (home: string): SettingsWriter =>

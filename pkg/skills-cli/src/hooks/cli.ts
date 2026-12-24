@@ -10,7 +10,8 @@ import {
 	stripCommitMessageFile,
 } from "./defs/strip-ai-coauthors";
 import { bunStdin } from "./io";
-import { HOOKS } from "./manifest";
+import type { AppPromptAdapter } from "./app-prompt";
+import { HOOKS, isAppPromptHook } from "./manifest";
 import { defaultSeams, runHook } from "./run";
 import { claudeWriter } from "./settings/claude";
 import { codexWriter } from "./settings/codex";
@@ -37,6 +38,7 @@ export interface HooksIo {
 	cwd?: string;
 	launcher?: string;
 	platform?: NodeJS.Platform;
+	extraAppPrompts?: readonly AppPromptAdapter[];
 }
 
 const USAGE = `usage: hooks <command>
@@ -149,11 +151,15 @@ function selectRuntimes(
 	return RUNTIMES.filter((r) => existsSync(all[r].dir));
 }
 
-function list(io: HooksIo): number {
-	for (const hook of HOOKS)
+async function list(io: HooksIo): Promise<number> {
+	const { appPromptAdapters } = await import("./app-prompt");
+	const adapters = appPromptAdapters(io);
+	for (const hook of HOOKS) {
+		const app = adapters.find((a) => a.hookId === hook.id)?.app;
 		io.seams.stdout(
-			`${hook.id}\t${hook.summary}\t${isGit(hook) ? "git" : hook.runtimes.join(",")}\n`,
+			`${hook.id}\t${hook.summary}\t${isGit(hook) ? "git" : (app ?? hook.runtimes.join(","))}\n`,
 		);
+	}
 	return 0;
 }
 
@@ -194,9 +200,13 @@ async function status(
 	);
 	const failed = Object.values(runtimes).some((info) => "error" in info);
 	const git = await gitState(io);
+	const { appPromptStatus } = await import("./app-prompt");
+	const appPrompt = appPromptStatus(io);
 	if (parsed.json) {
 		const stripAiCoauthors = resolveStripAiCoauthors(io.env);
-		io.seams.stdout(`${JSON.stringify({ runtimes, git, stripAiCoauthors }, null, 2)}\n`);
+		io.seams.stdout(
+			`${JSON.stringify({ runtimes, git, appPrompt, stripAiCoauthors }, null, 2)}\n`,
+		);
 		return failed ? 1 : 0;
 	}
 	for (const [runtime, info] of Object.entries(runtimes))
@@ -209,6 +219,8 @@ async function status(
 		io.seams.stdout(
 			`git: ${git.enabled.length > 0 ? git.enabled.join(", ") : "none"} (${git.hookFile})\n`,
 		);
+	for (const entry of appPrompt)
+		io.seams.stdout(`app prompt ${entry.app}: ${entry.kind}\n`);
 	for (const line of configValues(io)) io.seams.stdout(`${line}\n`);
 	return failed ? 1 : 0;
 }
@@ -236,7 +248,8 @@ async function enable(
 	if (parsed.positional.length === 0)
 		throw new UsageError("enable needs a hook id");
 	const requested = parsed.positional.map(definition);
-	const defs = requested.filter((d) => !isGit(d));
+	const appDefs = requested.filter(isAppPromptHook);
+	const defs = requested.filter((d) => !isGit(d) && !isAppPromptHook(d));
 	const gitDefs = requested.filter(isGit);
 	const patch: Record<string, Record<string, string>> = {};
 	for (const def of gitDefs) patch[def.id] = { enabled: "on" };
@@ -287,6 +300,8 @@ async function enable(
 			return 1;
 		}
 	}
+	if (appDefs.length > 0 && !(await enableAppPrompts(appDefs, io, launcher, summary)))
+		return 1;
 	if (gitHook)
 		for (const def of gitDefs)
 			try {
@@ -310,6 +325,53 @@ async function enable(
 	return 0;
 }
 
+async function enableAppPrompts(
+	defs: readonly HookDefinition[],
+	io: HooksIo,
+	launcher: string,
+	summary: () => string,
+): Promise<boolean> {
+	const { appPromptAdapters } = await import("./app-prompt");
+	const adapters = appPromptAdapters(io);
+	for (const def of defs) {
+		const adapter = adapters.find((a) => a.hookId === def.id);
+		if (!adapter) continue;
+		try {
+			await adapter.add(launcher);
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			io.seams.stderr(`app prompt ${adapter.app}: ${reason}\n`);
+			io.seams.stderr(summary());
+			return false;
+		}
+		io.seams.stdout(`app prompt ${adapter.app}: enabled ${def.id} ${NOTICE}\n`);
+		const state = adapter.state();
+		if (state.kind === "refused") io.seams.stdout(`${state.text}\n`);
+		if (state.kind === "unverified") io.seams.stdout(`${state.warning}\n`);
+	}
+	return true;
+}
+
+async function disableAppPrompts(
+	io: HooksIo,
+	ids: readonly string[] | undefined,
+	runtimes: readonly HookRuntime[],
+): Promise<void> {
+	const { appPromptAdapters } = await import("./app-prompt");
+	const chosen = appPromptAdapters(io).filter((adapter) =>
+		ids
+			? ids.includes(adapter.hookId)
+			: runtimes.length === 0 ||
+				(runtimes as readonly string[]).includes(adapter.app),
+	);
+	for (const adapter of chosen) {
+		const installed = adapter.state().kind !== "missing";
+		await adapter.remove();
+		if (installed)
+			io.seams.stdout(`app prompt ${adapter.app}: disabled ${adapter.hookId} ${NOTICE}\n`);
+	}
+}
+
 async function disable(
 	parsed: Parsed,
 	io: HooksIo,
@@ -320,7 +382,10 @@ async function disable(
 	const ids = parsed.all
 		? undefined
 		: parsed.positional.map((id) => definition(id).id);
-	const agentIds = ids?.filter((id) => id !== STRIP_ID);
+	const appIds = ids?.filter((id) => isAppPromptHook(definition(id)));
+	const agentIds = ids?.filter(
+		(id) => id !== STRIP_ID && !appIds?.includes(id),
+	);
 	const touchesAgents = agentIds === undefined || agentIds.length > 0;
 	const touchesGit =
 		(ids === undefined && parsed.runtimes.length === 0) ||
@@ -330,6 +395,8 @@ async function disable(
 	for (const runtime of runtimes)
 		for (const id of await all[runtime].disable(agentIds))
 			io.seams.stdout(`${runtime}: disabled ${id} ${NOTICE}\n`);
+	if (appIds === undefined || appIds.length > 0)
+		await disableAppPrompts(io, appIds, parsed.runtimes);
 	if (!touchesGit) return 0;
 	let located: Awaited<ReturnType<typeof commitMsgHook>> | undefined;
 	try {
@@ -393,7 +460,7 @@ export async function main(
 		);
 		switch (command) {
 			case "list":
-				return list(io);
+				return await list(io);
 			case "status":
 				return await status(parsed, io, all);
 			case "enable":

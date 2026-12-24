@@ -33,6 +33,46 @@ exists.
 opencode has no session start event, so `daily-prune` is skipped there. `enable`
 prints `<runtime>: skipped <id> (not supported)` for a hook a runtime cannot run.
 
+## App prompt hooks
+
+`pw-remote-approve-claude`, `pw-remote-approve-codex` and
+`pw-remote-approve-qwen` ask a person before `dg pw --ext remote-approve <site> <code>` runs. They are off by default. Each
+`enable` calls the adapter of one agent app and does not use `--runtime`, so
+`disable --all --runtime claude` or `codex` removes only that adapter and
+`disable --all` removes all of them. The command needs `dg` on the PATH.
+
+| Id | Writes | Shell tool |
+| --- | --- | --- |
+| `pw-remote-approve-claude` | The ask rule `Bash(dg pw --ext remote-approve:*)` in `permissions.ask` of `~/.claude/settings.json`, then the hook entry | `Bash` |
+| `pw-remote-approve-codex` | `$CODEX_HOME/rules/dg-pw-remote-approve.rules` (a `prompt` rule), then the hook entry in `hooks.json` | `Bash` |
+| `pw-remote-approve-qwen` | A `PreToolUse` group in `~/.qwen/settings.json` with `onFailure` of `block` | `run_shell_command` |
+
+Each adapter writes the rule first and the hook second. If the second write
+fails, the command still gets a prompt. An adapter changes only what dg owns:
+the exact ask string, the owned hook commands and the two dg-named files.
+
+The hook accepts one form only: `dg pw --ext remote-approve <site> <code>` with single spaces,
+no quote, a site like `https://example.org` and a code like `ABCD-EFGH`. Any other
+command that calls `remote-approve` exits with 2. On Codex, one
+`<shell> -lc '<command>'` layer is removed first. A plain command writes a marker file
+`pw-remote-approve.<sha256 of site, newline, code>` in the hooks scratch folder, mode `0600`, with
+the app, site and code.
+
+Limits:
+
+- A Claude Code or Codex rule matches a command prefix, so the hook is what blocks a longer command.
+- A Codex hook cannot ask. The Codex rule asks, and an AI reviewer can answer it. `enable` and the approval
+  check refuse Codex when `approvals_reviewer` is set to anything but `user`. Otherwise Codex gets a warning,
+  because a flag, a profile or the desktop app can change the reviewer.
+- A hook that fails does not block on Claude Code. The ask rule is what asks there.
+- Grok Build is not covered. Its hook documentation says a failed hook lets the command run and sends the
+  command in camelCase fields, so it needs a separate decision.
+
+What the marker proves: the hook saw this exact command. It does not prove that the person approved it.
+The hook runs before the app asks, so a No at the prompt leaves a marker that stays valid for 10
+minutes (`APP_PROMPT_MARKER_MAX_AGE_MS`). The same command in a form that no hook sees passes the check in
+that time. So this method does not stop an agent that works against the person. It is off by default.
+
 ## Strip AI co-authors
 
 `dg hooks enable strip-ai-coauthors` runs in a git repo. It writes

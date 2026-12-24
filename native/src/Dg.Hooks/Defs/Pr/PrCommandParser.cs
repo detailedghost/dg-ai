@@ -61,6 +61,28 @@ internal static partial class PrCommandParser
         return found;
     }
 
+    public static List<List<string>> SimpleCommands(string command, int depth = 0)
+    {
+        List<List<string>> found = [];
+        if (depth > MaxDepth)
+            return found;
+        foreach (var item in CommandSegments(command))
+        {
+            if (item.Subshell)
+            {
+                found.AddRange(SimpleCommands(item.Text, depth + 1));
+                continue;
+            }
+            var words = ShellWords(item.Text);
+            found.Add(words.GetRange(CommandStart(words), words.Count - CommandStart(words)));
+            if (ShellScript(words) is { } inner)
+                found.AddRange(SimpleCommands(inner, depth + 1));
+            foreach (var script in item.Nested)
+                found.AddRange(SimpleCommands(script, depth + 1));
+        }
+        return found;
+    }
+
     public static List<ShellItem> CommandSegments(string script)
     {
         var src = script.Replace("\\\n", "", StringComparison.Ordinal);

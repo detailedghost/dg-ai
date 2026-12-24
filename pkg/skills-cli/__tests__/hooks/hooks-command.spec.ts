@@ -62,12 +62,15 @@ describe("hooks command", () => {
 		expect(out.stderr).toContain("usage");
 	});
 
-	test("the manifest holds the seven hooks with unique ids", () => {
+	test("the manifest holds the ten hooks with unique ids", () => {
 		expect(HOOKS.map((h) => h.id).sort()).toEqual([
 			"daily-prune",
 			"format",
 			"pr-confirm",
 			"pr-prose",
+			"pw-remote-approve-claude",
+			"pw-remote-approve-codex",
+			"pw-remote-approve-qwen",
 			"spec-plan-lint",
 			"spelling",
 			"strip-ai-coauthors",

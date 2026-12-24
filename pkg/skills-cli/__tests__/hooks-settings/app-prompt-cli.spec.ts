@@ -1,0 +1,224 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { DoctorContext } from "../../src/doctor/types";
+import { hooksChecks } from "../../src/hooks/doctor";
+import { HOOKS } from "../../src/hooks/manifest";
+import { settingsWorld } from "./settings-fixtures";
+
+const IDS = ["claude", "codex", "qwen"].map((app) => `pw-remote-approve-${app}`);
+const ASK = "Bash(dg pw --ext remote-approve:*)";
+const WARNING =
+	"Warning: dg cannot see every Codex setting. If an AI reviewer answers approval prompts in this session, no person sees this request. Use the link when you are not sure.";
+
+let world: ReturnType<typeof settingsWorld>;
+let codexHome: string;
+let qwenFile: string;
+let rules: string;
+beforeEach(() => {
+	world = settingsWorld();
+	codexHome = join(world.home, ".codex");
+	qwenFile = join(world.home, ".qwen", "settings.json");
+	rules = join(codexHome, "rules", "dg-pw-remote-approve.rules");
+});
+afterEach(() => world.cleanup());
+
+const seedAll = () => {
+	world.seed(world.paths.claude, { permissions: { ask: ["Bash(git push:*)"] } });
+	mkdirSync(codexHome, { recursive: true });
+	mkdirSync(join(world.home, ".qwen"), { recursive: true });
+};
+
+describe("enable", () => {
+	test("with no runtime installed calls the adapter and prints no skip or no-runtime text", async () => {
+		mkdirSync(join(world.home, ".qwen"), { recursive: true });
+		const result = await world.cli(["enable", "pw-remote-approve-qwen"]);
+		expect(result.code).toBe(0);
+		expect(result.stdout + result.stderr).not.toContain("skipped (not supported)");
+		expect(result.stdout + result.stderr).not.toContain("no supported runtime found");
+		expect(world.has(qwenFile)).toBe(true);
+	});
+
+	test("ignores --runtime for an app prompt id", async () => {
+		seedAll();
+		const result = await world.cli(["enable", "pw-remote-approve-qwen", "--runtime", "claude"]);
+		expect(result.code).toBe(0);
+		expect(world.has(qwenFile)).toBe(true);
+		expect(world.readJson(world.paths.claude).permissions).toEqual({ ask: ["Bash(git push:*)"] });
+	});
+
+	test("claude writes the ask string and the hook", async () => {
+		seedAll();
+		const result = await world.cli(["enable", "pw-remote-approve-claude"]);
+		expect(result.code).toBe(0);
+		expect(JSON.stringify(world.readJson(world.paths.claude))).toContain(ASK);
+		expect(JSON.stringify(world.readJson(world.paths.claude))).toContain("hooks run pw-remote-approve-claude");
+	});
+
+	test("codex prints the warning", async () => {
+		seedAll();
+		const result = await world.cli(["enable", "pw-remote-approve-codex"]);
+		expect(result.code).toBe(0);
+		expect(result.stdout).toContain(WARNING);
+	});
+
+	test("codex with a refused state prints the refuse text", async () => {
+		seedAll();
+		world.seed(join(codexHome, "config.toml"), 'approvals_reviewer = "auto_review"\n');
+		const result = await world.cli(["enable", "pw-remote-approve-codex"]);
+		expect(result.stdout).toContain('approvals_reviewer = "auto_review"');
+		expect(result.stdout).toContain("Approval in the agent app is off for Codex.");
+	});
+
+	test("an adapter failure prints the reason and exits 1", async () => {
+		const result = await world.cli(["enable", "pw-remote-approve-claude"]);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("claude config folder");
+	});
+
+	test("--set gives the ids nothing", async () => {
+		seedAll();
+		const result = await world.cli(["enable", "pw-remote-approve-qwen", "--set", "locale=en-GB"]);
+		expect(result.code).toBe(2);
+		expect(result.stderr).toContain("no enabled hook has that setting");
+	});
+
+	test("does not touch the runtime writers for these ids", async () => {
+		seedAll();
+		await world.cli(["enable", "pw-remote-approve-qwen"]);
+		expect(world.has(join(codexHome, "hooks.json"))).toBe(false);
+	});
+});
+
+describe("disable", () => {
+	test("an id removes only that adapter", async () => {
+		seedAll();
+		await world.cli(["enable", ...IDS]);
+		const result = await world.cli(["disable", "pw-remote-approve-qwen", "--runtime", "claude"]);
+		expect(result.code).toBe(0);
+		expect(JSON.stringify(world.readJson(qwenFile))).not.toContain("pw-remote-approve-qwen");
+		expect(JSON.stringify(world.readJson(world.paths.claude))).toContain(ASK);
+		expect(existsSync(rules)).toBe(true);
+	});
+
+	test("--all removes the ask string, the rules file and the hook entries", async () => {
+		seedAll();
+		await world.cli(["enable", ...IDS]);
+		const result = await world.cli(["disable", "--all"]);
+		expect(result.code).toBe(0);
+		const claude = JSON.stringify(world.readJson(world.paths.claude));
+		expect(claude).not.toContain(ASK);
+		expect(claude).toContain("Bash(git push:*)");
+		expect(claude).not.toContain("pw-remote-approve");
+		expect(existsSync(rules)).toBe(false);
+		expect(JSON.stringify(world.readJson(join(codexHome, "hooks.json")))).not.toContain("pw-remote-approve");
+		expect(JSON.stringify(world.readJson(qwenFile))).not.toContain("pw-remote-approve");
+	});
+
+	test("--all --runtime claude leaves the codex and qwen adapters", async () => {
+		seedAll();
+		await world.cli(["enable", ...IDS]);
+		await world.cli(["disable", "--all", "--runtime", "claude"]);
+		expect(JSON.stringify(world.readJson(world.paths.claude))).not.toContain(ASK);
+		expect(existsSync(rules)).toBe(true);
+		expect(JSON.stringify(world.readJson(qwenFile))).toContain("pw-remote-approve-qwen");
+	});
+
+	test("--all --runtime codex calls only the codex adapter", async () => {
+		seedAll();
+		await world.cli(["enable", ...IDS]);
+		await world.cli(["disable", "--all", "--runtime", "codex"]);
+		expect(existsSync(rules)).toBe(false);
+		expect(JSON.stringify(world.readJson(world.paths.claude))).toContain(ASK);
+		expect(JSON.stringify(world.readJson(qwenFile))).toContain("pw-remote-approve-qwen");
+	});
+
+	test("--all --runtime opencode calls no adapter", async () => {
+		seedAll();
+		await world.cli(["enable", ...IDS]);
+		await world.cli(["disable", "--all", "--runtime", "opencode"]);
+		expect(existsSync(rules)).toBe(true);
+		expect(JSON.stringify(world.readJson(world.paths.claude))).toContain(ASK);
+	});
+
+	test("an id with no config folder is a no-op", async () => {
+		const result = await world.cli(["disable", "pw-remote-approve-qwen"]);
+		expect(result.code).toBe(0);
+		expect(world.has(qwenFile)).toBe(false);
+	});
+});
+
+describe("status", () => {
+	test("prints one app prompt line for each adapter", async () => {
+		seedAll();
+		await world.cli(["enable", "pw-remote-approve-claude"]);
+		const result = await world.cli(["status"]);
+		const lines = result.stdout.split("\n").filter((l) => l.startsWith("app prompt "));
+		expect(lines).toEqual([
+			"app prompt claude: ready",
+			"app prompt codex: missing",
+			"app prompt qwen: missing",
+		]);
+	});
+
+	test("--json gets the appPrompt key", async () => {
+		seedAll();
+		const result = await world.cli(["status", "--json"]);
+		expect(JSON.parse(result.stdout).appPrompt).toEqual([
+			{ app: "claude", kind: "missing" },
+			{ app: "codex", kind: "missing" },
+			{ app: "qwen", kind: "missing" },
+		]);
+	});
+
+	test("a bare status leaves the entries in place", async () => {
+		seedAll();
+		await world.cli(["enable", ...IDS]);
+		const before = JSON.stringify(world.readJson(world.paths.claude));
+		await world.cli(["status"]);
+		expect(JSON.stringify(world.readJson(world.paths.claude))).toBe(before);
+	});
+});
+
+describe("other commands leave the entries", () => {
+	test("enable pr-confirm keeps the claude entries", async () => {
+		seedAll();
+		await world.cli(["enable", "pw-remote-approve-claude"]);
+		await world.cli(["enable", "pr-confirm", "--runtime", "claude"]);
+		const text = JSON.stringify(world.readJson(world.paths.claude));
+		expect(text).toContain(ASK);
+		expect(text).toContain("pw-remote-approve-claude");
+	});
+
+	test("the doctor hooks checks report no stale entry", async () => {
+		seedAll();
+		mkdirSync(join(world.dgHome, "bin"), { recursive: true });
+		await Bun.write(world.launcher, "");
+		await world.cli(["enable", ...IDS]);
+		const stale = hooksChecks.find((c) => c.id === "stale-entries");
+		const ctx = {
+			home: world.home,
+			env: { DG_HOME: world.dgHome, PATH: "" },
+			paths: {},
+			installedVersion: "0.0.0",
+			memo: <T>(_key: string, make: () => T) => make(),
+		} as unknown as DoctorContext;
+		const result = await stale?.run(ctx);
+		expect(result?.status).toBe("ok");
+	});
+});
+
+describe("list", () => {
+	test("shows the app name in the third column of the rows", async () => {
+		const result = await world.cli(["list"]);
+		const rows = new Map(result.stdout.split("\n").filter(Boolean).map((l) => [l.split("\t")[0], l.split("\t")]));
+		for (const app of ["claude", "codex", "qwen"])
+			expect(rows.get(`pw-remote-approve-${app}`)?.[2]).toBe(app);
+		expect(rows.get("strip-ai-coauthors")?.[2]).toBe("git");
+		expect(rows.get("spelling")?.[2]).toBe("claude,codex,opencode");
+	});
+
+	test("the manifest holds the three rows", () => {
+		expect(HOOKS.filter((h) => h.id.startsWith("pw-remote-approve-")).map((h) => h.id)).toEqual(IDS);
+	});
+});
