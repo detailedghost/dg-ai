@@ -147,7 +147,7 @@ public sealed class IpcUnixServer : IAsyncDisposable
             return null;
         if (!File.Exists(Path) && !Directory.Exists(Path) && new FileInfo(Path).LinkTarget is null)
             return null;
-        var aside = $"{Path}.keep.{Environment.ProcessId}";
+        var aside = $"{Path}.keep.{Guid.NewGuid():N}";
         try
         {
             if (Directory.Exists(Path))

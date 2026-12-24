@@ -94,18 +94,27 @@ internal static class LocalEndpoint
 
         public async ValueTask<Stream> AcceptAsync(CancellationToken ct)
         {
-            var pipe = _next ?? throw new ObjectDisposedException(nameof(PipeAcceptor));
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var pipe = _next ?? IpcPipeServer.CreateNamed(_name);
+            _next = pipe;
             try
             {
                 await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
             }
             catch
             {
+                _next = null;
                 await pipe.DisposeAsync().ConfigureAwait(false);
-                _next = _disposed ? null : IpcPipeServer.CreateNamed(_name);
                 throw;
             }
-            _next = _disposed ? null : IpcPipeServer.CreateNamed(_name);
+            _next = null;
+            if (_disposed)
+                return pipe;
+            try
+            {
+                _next = IpcPipeServer.CreateNamed(_name);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return pipe;
         }
 
