@@ -1,8 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { PW_EXT_READ_GRANT_VERBS, PW_EXT_READ_ONLY_LEAD, PW_EXT_READ_ONLY_TAIL, type PwExtVerb } from "@dg/common";
-import { ENDED_MESSAGE } from "@/lib/background/session-control";
+import { PW_EXT_READ_GRANT_VERBS, type PwExtVerb } from "@dg/common";
 import { ALL_VERBS, REQUESTS } from "./utils/scoped-grant-requests";
-import { errorOf, type Gate, gateOf, NOW, OTHER, SESSION, scopedHarness, SITE } from "./utils/scoped-grant-harness";
+import { type Gate, gateOf, SESSION, scopedHarness, SITE } from "./utils/scoped-grant-harness";
 
 const COVERED: readonly string[] = ["open", "new", "current", "snapshot", "screenshot", "selection", "console", "count", "network", "storage"];
 

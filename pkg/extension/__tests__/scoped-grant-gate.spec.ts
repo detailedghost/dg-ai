@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { PW_EXT_READ_ONLY_LEAD, PW_EXT_READ_ONLY_TAIL } from "@dg/common";
 import { ENDED_MESSAGE } from "@/lib/background/session-control";
 import { REQUESTS } from "./utils/scoped-grant-requests";
-import { errorOf, NOW, OTHER, PAGE, SESSION, SITE, scopedHarness } from "./utils/scoped-grant-harness";
+import { errorOf, NOW, OTHER, SESSION, SITE, scopedHarness } from "./utils/scoped-grant-harness";
 
 const NAMED = "example.test and its subdomains";
 const SNIPE = /\bthe agent may not use .* Nothing ran\./s;
@@ -166,6 +166,56 @@ describe("a read grant lets read verbs run and nothing else", () => {
 	});
 });
 
+describe("a read grant with a real PHI flag and after a worker restart", () => {
+	const FLAG = `agentWindowPhi:${SESSION}:${SITE}`;
+
+	it("refuses page reads on a site the person flagged, lets open and current through, and keeps the flag", async () => {
+		const h = scopedHarness({ real: true });
+		h.fake.session.set(FLAG, true);
+		await h.grantRead();
+
+		for (const verb of ["snapshot", "screenshot", "selection", "console"] as const)
+			expect(errorOf(await h.run(REQUESTS[verb]))).toContain("flagged as PHI");
+		expect((await h.run(REQUESTS.current)).ok).toBe(true);
+		expect((await h.run(REQUESTS.open)).ok).toBe(true);
+
+		expect(h.fake.session.get(FLAG)).toBe(true);
+		expect(await h.control.readAllowed(SESSION, SITE, NOW)).toBe(true);
+	});
+
+	it("sets no flag when the read-only card is chosen", async () => {
+		const h = scopedHarness({ real: true });
+		const pending = h.run(REQUESTS.snapshot);
+		await tick();
+		await tick();
+		h.prompted.answer("id1", READ);
+		await pending;
+
+		expect(h.fake.session.get(FLAG)).toBeUndefined();
+	});
+
+	it("keeps the grant for a new control and handler on the same browser session storage", async () => {
+		const h = scopedHarness({ answers: [{ answer: "timeout" }] });
+		await h.grantRead();
+
+		h.restart();
+		const result = await h.run(REQUESTS.snapshot);
+
+		expect(result.ok).toBe(true);
+		expect(h.asked).toEqual([]);
+	});
+
+	it("still refuses a click after the restart", async () => {
+		const h = scopedHarness({ answers: [{ answer: "timeout" }] });
+		await h.grantRead();
+
+		h.restart();
+		await h.run(REQUESTS.click);
+
+		expect(h.asked).toHaveLength(1);
+	});
+});
+
 describe("network and storage with values under a read grant", () => {
 	it.each(["network", "storage"] as const)("%s --values opens the values popup only, and its Allow adds no site grant", async (verb) => {
 		const h = scopedHarness({ valuesAnswer: { answer: "allow", remember: false, scope: "session" } });
@@ -304,6 +354,5 @@ describe("revoke and Revoke all", () => {
 		await h.run(REQUESTS.snapshot);
 
 		expect(h.asked).toHaveLength(1);
-		expect(PAGE).toContain("example.test");
 	});
 });

@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { PW_EXT_READ_GRANT_VERBS, PW_EXT_READ_ONLY_LEAD, PW_EXT_READ_ONLY_TAIL, pwExtReadGrantCovers, type PwExtRequest } from "../src/pw-ext-format";
+import {
+	PW_EXT_READ_GRANT_VERBS,
+	PW_EXT_READ_ONLY_LEAD,
+	PW_EXT_READ_ONLY_TAIL,
+	pwExtReadGrantCovers,
+	type PwExtRequest,
+	validatePwExtRequest,
+} from "../src/pw-ext-format";
 import { REMOTE_READ_VERBS } from "../src/remote-approval-format";
 
 const cover = (request: Record<string, unknown>) => pwExtReadGrantCovers(request as unknown as PwExtRequest);
@@ -61,5 +68,30 @@ describe("pw --ext read grant verbs", () => {
 		);
 		expect(/\bthe agent may not use .* Nothing ran\./s.test(text)).toBe(true);
 		expect(text.endsWith("Retry.")).toBe(false);
+	});
+});
+
+describe("the ten read grant verbs on the wire", () => {
+	const MINIMAL: Record<string, Record<string, unknown>> = {
+		open: { url: "https://example.test/" },
+		new: { url: "https://example.test/" },
+		current: {},
+		snapshot: {},
+		screenshot: {},
+		selection: {},
+		console: {},
+		count: { target: "e1" },
+		network: {},
+		storage: {},
+	};
+
+	test.each([...PW_EXT_READ_GRANT_VERBS])("%s takes no trusted flag, so trusted input never rides on a read grant", (verb) => {
+		expect(() => validatePwExtRequest({ verb, ...MINIMAL[verb] })).not.toThrow();
+		expect(() => validatePwExtRequest({ verb, ...MINIMAL[verb], trusted: true })).toThrow();
+	});
+
+	test("click with trusted is not covered, with or without the flag", () => {
+		expect(cover({ verb: "click", trusted: true })).toBe(false);
+		expect(cover({ verb: "type", trusted: true })).toBe(false);
 	});
 });

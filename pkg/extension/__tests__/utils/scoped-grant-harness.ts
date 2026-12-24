@@ -34,43 +34,47 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
 	fake.state.script = () => ({ tree: "t", text: "x" });
 	const lock = createLock();
-	const control = createSessionControl({ storage: fake.api.storage });
 	const asked: SiteAllowRequest[] = [];
 	const valuesAsked: ApprovalRequest[] = [];
-	const prompted = createSiteAllow({
-		control,
-		storage: fake.api.storage,
-		windows: { open: async () => 700, close: async () => undefined, onRemoved: () => undefined },
-		pageUrl: (path) => `chrome-extension://dg${path}`,
-		newId: () => `id${++prompted.opened}`,
-	}) as ReturnType<typeof createSiteAllow> & { opened: number };
-	prompted.opened = 0;
-	const handler = createPwExtHandler({
-		browserApi: fake.api,
-		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
-		isChromium: () => true,
-		now: () => NOW,
-		runningThirdParty: async () => [],
-		lock,
-		control,
-		approvals: {
-			ask: async (request) => {
-				valuesAsked.push(request);
-				return valuesAnswer ?? { answer: "deny", remember: false, scope: "session" };
-			},
-		},
-		siteAllow: real
-			? prompted
-			: {
-					requestSiteAllow: async (request) => {
-						asked.push(request);
-						return answers.shift() ?? { answer: "deny" };
-					},
-					assertCaptureAllowed: async () => undefined,
+	const build = () => {
+		const control = createSessionControl({ storage: fake.api.storage });
+		const prompted = createSiteAllow({
+			control,
+			storage: fake.api.storage,
+			windows: { open: async () => 700, close: async () => undefined, onRemoved: () => undefined },
+			pageUrl: (path) => `chrome-extension://dg${path}`,
+			newId: () => `id${++prompted.opened}`,
+		}) as ReturnType<typeof createSiteAllow> & { opened: number };
+		prompted.opened = 0;
+		const handler = createPwExtHandler({
+			browserApi: fake.api,
+			agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
+			isChromium: () => true,
+			now: () => NOW,
+			runningThirdParty: async () => [],
+			lock,
+			control,
+			approvals: {
+				ask: async (request) => {
+					valuesAsked.push(request);
+					return valuesAnswer ?? { answer: "deny", remember: false, scope: "session" };
 				},
-	});
+			},
+			siteAllow: real
+				? prompted
+				: {
+						requestSiteAllow: async (request) => {
+							asked.push(request);
+							return answers.shift() ?? { answer: "deny" };
+						},
+						assertCaptureAllowed: async () => undefined,
+					},
+		});
+		return { control, prompted, handler };
+	};
+	let current = build();
 	const run = (request: Record<string, unknown>, phi = false) =>
-		handler({
+		current.handler({
 			request: phi ? { ...request, phiSites: [SITE] } : request,
 			timeoutMs: 60_000,
 			signal: new AbortController().signal,
@@ -78,16 +82,23 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 			context: { sessionId: SESSION, agentIdentity: "claude" },
 		} as never);
 	const grantRead = (site = SITE, extra: { expiresAt?: number } = {}) =>
-		control.grantScoped(SESSION, { site, access: "read", source: "prompt", ...extra });
+		current.control.grantScoped(SESSION, { site, access: "read", source: "prompt", ...extra });
 	return {
 		fake,
-		control,
-		handler,
-		prompted,
 		run,
 		asked,
 		valuesAsked,
 		grantRead,
+		restart: () => void (current = build()),
+		get control() {
+			return current.control;
+		},
+		get handler() {
+			return current.handler;
+		},
+		get prompted() {
+			return current.prompted;
+		},
 		storedKeys: () => [...fake.session.keys()],
 	};
 }
