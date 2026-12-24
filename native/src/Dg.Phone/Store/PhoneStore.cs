@@ -135,13 +135,7 @@ public static class PhoneStore
             return true;
         });
         if (moved && cleared)
-        {
-            try
-            {
-                RetryPendingCheckpoint(db, wait: true);
-            }
-            catch (SqliteException) { }
-        }
+            RetryPendingCheckpoint(db, wait: true);
         return moved;
     }
 
@@ -160,12 +154,19 @@ public static class PhoneStore
     public static bool RetryPendingCheckpoint(PhoneDb db, bool wait = false)
     {
         ArgumentNullException.ThrowIfNull(db);
-        if (db.GetJson(KeyCheckpointPendingSetting) is not { } generation)
+        try
+        {
+            if (db.GetJson(KeyCheckpointPendingSetting) is not { } generation)
+                return true;
+            if (!db.CheckpointTruncate(wait))
+                return false;
+            db.DeleteJson(KeyCheckpointPendingSetting, generation);
             return true;
-        if (!db.CheckpointTruncate(wait))
+        }
+        catch (SqliteException)
+        {
             return false;
-        db.DeleteJson(KeyCheckpointPendingSetting, generation);
-        return true;
+        }
     }
 
     public static bool TakeKeyConflictWarning(PhoneDb db, string id)

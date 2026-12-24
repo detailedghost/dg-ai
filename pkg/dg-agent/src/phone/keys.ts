@@ -102,21 +102,21 @@ export function markKeyInStore(db: PhoneDb, id: string, sk: Uint8Array): boolean
 		if (cleared) db.set(KEY_CHECKPOINT_PENDING, randomUUID());
 		return true;
 	});
-	if (moved && cleared) {
-		try {
-			retryPendingCheckpoint(db, true);
-		} catch {}
-	}
+	if (moved && cleared) retryPendingCheckpoint(db, true);
 	return moved;
 }
 
 /** Retries the WAL truncate that a blocked key move left pending, so the old plaintext key leaves the WAL file. */
 export function retryPendingCheckpoint(db: PhoneDb, wait = false): boolean {
-	const generation = db.get<string>(KEY_CHECKPOINT_PENDING);
-	if (generation === undefined) return true;
-	if (!db.checkpointTruncate(wait)) return false;
-	db.unset(KEY_CHECKPOINT_PENDING, generation);
-	return true;
+	try {
+		const generation = db.get<string>(KEY_CHECKPOINT_PENDING);
+		if (generation === undefined) return true;
+		if (!db.checkpointTruncate(wait)) return false;
+		db.unset(KEY_CHECKPOINT_PENDING, generation);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 function takeKeyConflictWarning(db: PhoneDb, id: string): boolean {
