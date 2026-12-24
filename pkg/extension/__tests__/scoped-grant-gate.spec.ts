@@ -194,6 +194,18 @@ describe("a read grant with a real PHI flag and after a worker restart", () => {
 		expect(h.fake.session.get(FLAG)).toBeUndefined();
 	});
 
+	it("tells the agent about the Stop, not a Deny, when Stop lands while a read prompt is open", async () => {
+		const h = scopedHarness({ real: true });
+		const pending = h.run(REQUESTS.snapshot);
+		await tick();
+		await tick();
+		await h.handler.stop(SESSION);
+		h.prompted.answer("id1", READ);
+
+		expect(errorOf(await pending)).toBe(ENDED_MESSAGE.stop);
+		expect(await h.control.readAllowed(SESSION, SITE, NOW)).toBe(false);
+	});
+
 	it("keeps the grant for a new control and handler on the same browser session storage", async () => {
 		const h = scopedHarness({ answers: [{ answer: "timeout" }] });
 		await h.grantRead();
@@ -319,6 +331,26 @@ describe("one prompt for two verbs of a new site", () => {
 
 			expect(errorOf(await h.run(REQUESTS.click))).toMatch(SNIPE);
 		}
+	});
+});
+
+describe("revoking a site grant that shares the site with a read grant", () => {
+	it("keeps page reads refused under a shared PHI grant and asks again once that grant is revoked", async () => {
+		const h = scopedHarness({ real: true });
+		await h.grantRead();
+		await h.shared.add("session-b", { kind: "site", site: SITE, phi: true });
+
+		expect(errorOf(await h.run(REQUESTS.snapshot))).toContain("flagged as PHI");
+
+		await h.shared.remove({ kind: "site", site: SITE });
+		await h.control.dropSite(SITE);
+		const pending = h.run(REQUESTS.snapshot);
+		await tick();
+		await tick();
+
+		expect(h.prompted.show("id1")).toMatchObject({ siteKey: SITE });
+		h.prompted.answer("id1", { choice: "deny", scope: "session", remember: "session" });
+		expect((await pending).ok).toBe(false);
 	});
 });
 

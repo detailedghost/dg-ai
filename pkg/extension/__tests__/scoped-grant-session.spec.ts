@@ -278,6 +278,40 @@ describe("scoped read grant life cycle", () => {
 	});
 });
 
+describe("dropSite and scoped grants", () => {
+	it("removes the read entry of that site from every session, also one that has no site list", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.grantScoped("s1", grant());
+		await control.grantScoped("s1", grant({ site: OTHER }));
+		await control.allow("s2", SITE);
+		await control.grantScoped("s3", grant());
+
+		await control.dropSite(SITE);
+
+		expect(await control.readAllowed("s1", SITE, 0)).toBe(false);
+		expect(await control.readAllowed("s1", OTHER, 0)).toBe(true);
+		expect(await control.readAllowed("s3", SITE, 0)).toBe(false);
+		expect(await control.allowed("s2", SITE)).toBe(false);
+	});
+
+	it("limits the removal to the sessions of the given group key", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.adoptSites("s1", "key-1");
+		await control.adoptSites("s2", "key-2");
+		await control.grantScoped("s1", grant());
+		await control.grantScoped("s2", grant());
+		await control.grantScoped("s3", grant());
+
+		await control.dropSite(SITE, "key-1");
+
+		expect(await control.readAllowed("s1", SITE, 0)).toBe(false);
+		expect(await control.readAllowed("s2", SITE, 0)).toBe(true);
+		expect(await control.readAllowed("s3", SITE, 0)).toBe(true);
+	});
+});
+
 describe("listing scoped grants", () => {
 	it("returns each live entry with its sessionId", async () => {
 		const control = createSessionControl({ storage: memoryStorage() });

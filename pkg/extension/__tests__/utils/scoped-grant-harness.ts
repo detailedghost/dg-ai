@@ -1,5 +1,6 @@
 import type { PwExtRequest } from "@dg/common";
 import type { ApprovalChoice, ApprovalRequest } from "@/lib/background/approval";
+import { createSharedGrants, type GrantStore } from "@/lib/background/grant-store";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import { createSessionControl } from "@/lib/background/session-control";
@@ -36,6 +37,8 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 	const lock = createLock();
 	const asked: SiteAllowRequest[] = [];
 	const valuesAsked: ApprovalRequest[] = [];
+	const shared = createSharedGrants({ storage: fake.api.storage });
+	const remembered = { find: async () => undefined, add: async () => undefined, list: async () => [] } as unknown as GrantStore;
 	const build = () => {
 		const control = createSessionControl({ storage: fake.api.storage });
 		const prompted = createSiteAllow({
@@ -43,6 +46,7 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 			storage: fake.api.storage,
 			windows: { open: async () => 700, close: async () => undefined, onRemoved: () => undefined },
 			pageUrl: (path) => `chrome-extension://dg${path}`,
+			grants: { shared, remembered, groupKeyOf: async (sessionId: string) => control.groupKey(sessionId) },
 			newId: () => `id${++prompted.opened}`,
 		}) as ReturnType<typeof createSiteAllow> & { opened: number };
 		prompted.opened = 0;
@@ -88,6 +92,7 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 		run,
 		asked,
 		valuesAsked,
+		shared,
 		grantRead,
 		restart: () => void (current = build()),
 		get control() {

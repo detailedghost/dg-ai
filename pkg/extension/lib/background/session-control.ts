@@ -296,7 +296,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists of the live sessions under it. */
+		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the full and read-only grants of the live sessions under it. */
 		dropSite(site: string, groupKey?: string): Promise<void> {
 			return enqueue(async () => {
 				const drop = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
@@ -314,6 +314,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 					const sessionId = key.slice(SITES_PREFIX.length);
 					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
 					await storage.session.set({ [key]: drop(listed) });
+				}
+				for (const key of Object.keys(all)) {
+					if (!key.startsWith(SCOPED_PREFIX)) continue;
+					const sessionId = key.slice(SCOPED_PREFIX.length);
+					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
+					await dropScoped(sessionId, site);
 				}
 			});
 		},
