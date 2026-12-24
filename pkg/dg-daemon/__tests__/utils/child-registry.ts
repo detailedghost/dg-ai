@@ -43,39 +43,40 @@ function descendantsOf(root: number): number[] {
 	return found;
 }
 
-function killTree(proc: Subprocess, descendants: number[]): void {
-	for (const pid of descendants) {
-		try {
-			process.kill(pid, "SIGKILL");
-		} catch {}
-	}
-	proc.kill("SIGKILL");
+type Target = { pid: number; startMs: number };
+
+function targetsOf(root: number): Target[] {
+	return descendantsOf(root).flatMap((pid) => {
+		const identity = readProcessIdentity(pid);
+		return identity.kind === "found" ? [{ pid, startMs: identity.startMs }] : [];
+	});
 }
 
-/** Asks each tracked child to stop, kills the stragglers with their descendants, and returns how many were still alive. */
-export async function killTrackedChildren(graceMs = REAP_GRACE_MS): Promise<number> {
-	const procs = [...live];
-	const trees = procs.flatMap((proc) =>
-		descendantsOf(proc.pid).flatMap((pid) => {
-			const identity = readProcessIdentity(pid);
-			return identity.kind === "found" ? [{ pid, startMs: identity.startMs }] : [];
-		}),
-	);
-	for (const proc of procs) proc.kill("SIGTERM");
-	const timer = setTimeout(() => {
-		for (const proc of procs) {
-			if (proc.exitCode === null && proc.signalCode === null) killTree(proc, descendantsOf(proc.pid));
-		}
-	}, graceMs);
-	await Promise.all(procs.map((proc) => proc.exited));
-	clearTimeout(timer);
-	for (const { pid, startMs } of trees) {
+function endTargets(targets: readonly Target[]): void {
+	for (const { pid, startMs } of targets) {
 		const identity = readProcessIdentity(pid);
 		if (identity.kind !== "found" || identity.startMs !== startMs) continue;
 		try {
 			process.kill(pid, "SIGKILL");
 		} catch {}
 	}
+}
+
+/** Asks each tracked child to stop, kills the stragglers with their descendants, and returns how many were still alive. */
+export async function killTrackedChildren(graceMs = REAP_GRACE_MS): Promise<number> {
+	const procs = [...live];
+	const trees = procs.flatMap((proc) => targetsOf(proc.pid));
+	for (const proc of procs) proc.kill("SIGTERM");
+	const timer = setTimeout(() => {
+		for (const proc of procs) {
+			if (proc.exitCode !== null || proc.signalCode !== null) continue;
+			endTargets(targetsOf(proc.pid));
+			proc.kill("SIGKILL");
+		}
+	}, graceMs);
+	await Promise.all(procs.map((proc) => proc.exited));
+	clearTimeout(timer);
+	endTargets(trees);
 	return procs.length;
 }
 
