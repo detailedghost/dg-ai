@@ -34,6 +34,32 @@ public sealed class FileLockTests : IDisposable
     }
 
     [Fact]
+    public void TryAcquire_LockIsReplacedWhileItIsJudgedStale_KeepsTheNewLockAndLeavesNoStrayFile()
+    {
+        var path = Plant(Holder(), ageSeconds: 0);
+        var replacement = Holder(start: "start-b");
+        var replaced = false;
+
+        var first = FileLock.TryAcquire(
+            _root,
+            Name,
+            _ =>
+            {
+                if (!replaced)
+                {
+                    replaced = true;
+                    File.WriteAllText(path, replacement);
+                }
+                return "start-b";
+            }
+        );
+
+        Assert.Null(first);
+        Assert.Equal(replacement, File.ReadAllText(path));
+        Assert.Equal([path], Directory.GetFiles(_root));
+    }
+
+    [Fact]
     public void TryAcquire_LivePidWithUnreadableStartTime_KeepsTheLock()
     {
         var path = Plant(Holder(), ageSeconds: 11 * 60);

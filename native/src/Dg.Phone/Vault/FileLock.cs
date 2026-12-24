@@ -35,8 +35,8 @@ internal static class FileLock
             }
             catch (IOException) when (File.Exists(path))
             {
-                if (Stale(path, readStart))
-                    BreakStale(path, readStart);
+                if (Stale(path, readStart) is { } stale)
+                    BreakStale(path, stale);
                 return null;
             }
             catch (IOException) when (attempt == 0) { }
@@ -176,26 +176,35 @@ internal static class FileLock
         }
     }
 
-    private static bool Stale(string path, Func<int, string?> readStart)
+    private readonly record struct LockSeen(string Content, DateTime WrittenUtc);
+
+    private static LockSeen See(string path) =>
+        new(File.ReadAllText(path), File.GetLastWriteTimeUtc(path));
+
+    private static LockSeen? Stale(string path, Func<int, string?> readStart)
     {
         try
         {
-            var alive = HolderAlive(File.ReadAllText(path), readStart);
-            if (alive is { } known)
-                return !known;
-            return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) >= TimeSpan.FromMilliseconds(StaleMs);
+            var seen = See(path);
+            var alive = HolderAlive(seen.Content, readStart);
+            var isStale = alive is { } known
+                ? !known
+                : DateTime.UtcNow - seen.WrittenUtc >= TimeSpan.FromMilliseconds(StaleMs);
+            return isStale ? seen : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 
-    private static void BreakStale(string path, Func<int, string?> readStart)
+    private static void BreakStale(string path, LockSeen stale)
     {
         var aside = $"{path}.{Environment.ProcessId}.{Interlocked.Increment(ref s_breaks)}";
         try
         {
+            if (See(path) != stale)
+                return;
             File.Move(path, aside);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -204,16 +213,18 @@ internal static class FileLock
         }
         try
         {
-            if (!Stale(aside, readStart))
+            var moved = See(aside);
+            if (moved != stale)
             {
                 try
                 {
                     using var restored = new FileStream(path, PrivateFile.Options(FileMode.CreateNew));
-                    restored.Write(File.ReadAllBytes(aside));
+                    restored.Write(Encoding.UTF8.GetBytes(moved.Content));
                 }
                 catch (IOException) { }
             }
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         finally
         {
             File.Delete(aside);
