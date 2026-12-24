@@ -48,6 +48,19 @@ public sealed class TextVerbTests
         Assert.Contains("\"text\":\"from stdin\\n\"", Assert.Single(rig.Rows()));
     }
 
+    [Fact]
+    public async Task Run_PendingKeyCheckpoint_IsRetriedBeforeTheKeyLoads()
+    {
+        using var rig = Rig();
+        rig.Db.SetJson("key_checkpoint_pending", "\"g1\"");
+        var pool = new ScriptedPool(TimeProvider.System);
+
+        var run = await rig.RunAsync(rig.Seams(pool), "+velora", "hi");
+
+        Assert.Equal(0, run.Exit);
+        Assert.Null(rig.Db.GetJson("key_checkpoint_pending"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

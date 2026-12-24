@@ -54,6 +54,7 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
             return ExitCodes.NotNative;
         using (db)
         {
+            PhoneStore.RetryPendingCheckpoint(db);
             var keys = seams.Keys(paths, db);
             var (stale, loaded) = await StaleAsync(paths, keys, run.Version, ct).ConfigureAwait(false);
             if (stale)
