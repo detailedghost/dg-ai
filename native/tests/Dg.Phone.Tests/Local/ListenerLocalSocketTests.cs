@@ -136,7 +136,7 @@ public sealed class ListenerLocalSocketTests : IDisposable
         var to = TestKeys.New("to");
         _rig.Db.SetJson(PhoneStore.PublishConfirmSetting, "42000");
 
-        var reply = await client!.PublishAsync(TestKeys.Wrap(to, "hi", ListenerRig.Start), NpubCodec.FromHex(to.Pub), ["wss://relay.example"], LocalProtocol.Full, ct);
+        var reply = await client!.PublishAsync(TestKeys.Wrap(to, "hi", ListenerRig.Start), NpubCodec.FromHex(to.Pub), ["wss://relay.example"], LocalProtocol.Full, null, ct);
 
         Assert.True(reply!.Ok);
         Assert.Contains(TimeSpan.FromSeconds(42), _rig.Pool.Confirms);

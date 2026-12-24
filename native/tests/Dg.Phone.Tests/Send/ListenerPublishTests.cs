@@ -28,7 +28,7 @@ public sealed class ListenerPublishTests
         await using var rig = LocalRig.With(new RelayPool(TimeProvider.System), [relay.Url]);
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, to, [relay.Url], LocalProtocol.FirstOk, Ct);
+        var reply = await client.PublishAsync(wrap, to, [relay.Url], LocalProtocol.FirstOk, 10_000, Ct);
 
         Assert.True(reply!.Ok);
         Assert.Equal(RouteVia.Relay, reply.Via);
@@ -46,7 +46,7 @@ public sealed class ListenerPublishTests
         rig.Db.WriteInboxRelayCache(pub, [], DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, to, [relay.Url], LocalProtocol.Full, Ct);
+        var reply = await client.PublishAsync(wrap, to, [relay.Url], LocalProtocol.Full, 10_000, Ct);
 
         Assert.True(reply!.Ok);
         Assert.DoesNotContain(relay.Reqs, IsLookup);
@@ -63,7 +63,7 @@ public sealed class ListenerPublishTests
         await using var rig = LocalRig.With(pool, ["wss://own.example"]);
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, NpubCodec.FromHex(recipient.Pub), ["wss://card.example"], LocalProtocol.Full, Ct);
+        var reply = await client.PublishAsync(wrap, NpubCodec.FromHex(recipient.Pub), ["wss://card.example"], LocalProtocol.Full, 10_000, Ct);
 
         Assert.True(reply!.Ok);
         Assert.Equal(
@@ -82,7 +82,7 @@ public sealed class ListenerPublishTests
         await using var rig = LocalRig.With(pool, ["wss://own.example"]);
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, NpubCodec.FromHex(recipient.Pub), ["wss://card.example"], LocalProtocol.Full, Ct);
+        var reply = await client.PublishAsync(wrap, NpubCodec.FromHex(recipient.Pub), ["wss://card.example"], LocalProtocol.Full, 10_000, Ct);
 
         Assert.DoesNotContain("ws://127.0.0.1:9", reply!.Results!.Select(r => r.Relay));
         Assert.Contains("wss://inbox.example", reply.Results!.Select(r => r.Relay));
@@ -101,7 +101,7 @@ public sealed class ListenerPublishTests
         );
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, to, ["wss://card.example"], LocalProtocol.FirstOk, Ct);
+        var reply = await client.PublishAsync(wrap, to, ["wss://card.example"], LocalProtocol.FirstOk, 10_000, Ct);
 
         Assert.Equal("bad-relays", reply?.Error);
         Assert.Empty(pool.Published);
@@ -129,6 +129,35 @@ public sealed class ListenerPublishTests
         );
 
         Assert.Equal([expected], Assert.Single(seen).CardRelays);
+    }
+
+    [Theory]
+    [InlineData(null, 30_000L)]
+    [InlineData(0L, 30_000L)]
+    [InlineData(-5L, 30_000L)]
+    [InlineData(1L, 5_000L)]
+    [InlineData(20_000L, 20_000L)]
+    [InlineData(9_000_000L, 60_000L)]
+    public async Task HandleAsync_SenderConfirmWindow_IsPassedOnWithinTheFixedLimits(long? sent, long expected)
+    {
+        var (wrap, to, _) = Wrap();
+        List<WrapRequest> seen = [];
+        var handler = new PublishHandler(new WrapRouter([new Capture(seen)]), () => [], () => 30_000);
+
+        await handler.HandleAsync(
+            new LocalRequest
+            {
+                Op = LocalProtocol.PublishOp,
+                Event = wrap,
+                To = to,
+                Relays = ["wss://card.example"],
+                Mode = LocalProtocol.Full,
+                ConfirmMs = sent,
+            },
+            Ct
+        );
+
+        Assert.Equal(expected, Assert.Single(seen).ConfirmMs);
     }
 
     [Fact]

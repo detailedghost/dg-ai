@@ -100,7 +100,7 @@ public sealed class TextListenerTests
     }
 
     [Fact]
-    public async Task Run_SocketClosesBeforeTheAnswer_PublishesTheSameWrapOnceAndWritesOneOutRow()
+    public async Task Run_SocketClosesBeforeTheRequestIsWritten_PublishesTheSameWrapOnceAndWritesOneOutRow()
     {
         await using var relay = new FakeRelay();
         using var rig = new TextRig();
@@ -199,7 +199,7 @@ public sealed class TextListenerTests
     }
 
     [Fact]
-    public async Task Run_ListenerStallsAfterTheHandshake_PublishesTheSameWrapItself()
+    public async Task Run_ListenerStallsAfterTheHandshake_ReportsNotConfirmedAndDoesNotSendAgain()
     {
         await using var relay = new FakeRelay { Ok = OkMode.Silent };
         using var rig = new TextRig();
@@ -211,9 +211,46 @@ public sealed class TextListenerTests
         var run = await rig.RunAsync(rig.Seams(pool, host.ConnectAsync, listenerLimit: TimeSpan.FromMilliseconds(300)), "+velora", "hi");
 
         Assert.Equal(0, run.Exit);
-        var id = System.Text.Json.Nodes.JsonNode.Parse(run.Stdout)!["id"]!.GetValue<string>();
-        Assert.Contains(pool.Published, p => p.Id == id);
+        var report = System.Text.Json.Nodes.JsonNode.Parse(run.Stdout)!;
+        Assert.Equal([relay.Url], report["relays_unconfirmed"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Empty(report["relays_ok"]!.AsArray());
+        Assert.Empty(pool.Published);
         Assert.Single(rig.Rows());
+    }
+
+    private sealed class ConfirmPool : IRelayPool
+    {
+        public TimeSpan? Seen { get; private set; }
+
+        public IRelaySubscription Subscribe(IReadOnlyList<string> relays, RelayFilter filter, Action<Dg.Phone.Nostr.NostrEvent> onEvent) =>
+            throw new NotSupportedException();
+
+        public ValueTask<IReadOnlyList<Dg.Phone.Nostr.NostrEvent>> QueryAsync(IReadOnlyList<string> relays, RelayFilter filter, TimeSpan maxWait, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<Dg.Phone.Nostr.NostrEvent>>([]);
+
+        public ValueTask<IReadOnlyList<PublishAck>> PublishAsync(IReadOnlyList<string> relays, Dg.Phone.Nostr.NostrEvent value, TimeSpan confirm, CancellationToken cancellationToken)
+        {
+            Seen = confirm;
+            return ValueTask.FromResult<IReadOnlyList<PublishAck>>([.. relays.Select(_ => new PublishAck(true))]);
+        }
+
+        public void Close(IReadOnlyList<string> relays) { }
+    }
+
+    [Fact]
+    public async Task Run_SenderHasAConfirmSetting_TheListenerPublishesWithThatWindow()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddContact("velora", PeerSecret, "wss://a.example");
+        rig.Db.SetJson(PhoneStore.PublishConfirmSetting, "23000");
+        var confirm = new ConfirmPool();
+        await using var host = new Host(rig, "wss://own.example", confirm);
+
+        var run = await rig.RunAsync(rig.Seams(new UnusedPool(), host.ConnectAsync), "+velora", "hi");
+
+        Assert.Equal(0, run.Exit);
+        Assert.Equal(TimeSpan.FromMilliseconds(23_000), confirm.Seen);
     }
 
     [Fact]
@@ -283,7 +320,7 @@ public sealed class TextListenerTests
             "hello"
         );
 
-        Assert.Equal(0, run.Exit);
+        Assert.Equal(1, run.Exit);
         Assert.True(stall.Publishes <= RoomFanoutWidth, $"{stall.Publishes} wraps reached the stalled listener");
     }
 

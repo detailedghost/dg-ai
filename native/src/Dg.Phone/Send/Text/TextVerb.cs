@@ -351,7 +351,8 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
             var pool = seams.CreatePool(seams.Time);
             var router = WrapRouter.Create(new RelayRoute(pool, db, () => PhoneStore.ReadRelays(db), seams.Time));
             var limit = seams.ListenerLimit ?? TimeSpan.FromMilliseconds(PublishConfirm.MaxMs + ListenerSlackMs);
-            return new Session(pool, new TextWrapSender(listener, token => seams.Connect(root, token), router, limit));
+            var confirm = PublishConfirm.Resolve(Environment.GetEnvironmentVariable(PublishConfirm.EnvName), PhoneStore.ReadPublishConfirm(db));
+            return new Session(pool, new TextWrapSender(listener, token => seams.Connect(root, token), router, limit, confirm));
         }
 
         public async ValueTask DisposeAsync()

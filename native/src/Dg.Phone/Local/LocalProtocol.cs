@@ -20,6 +20,7 @@ internal static class LocalProtocol
     public const string RowOp = "row";
     public const string FirstOk = "first-ok";
     public const string Full = "full";
+    public const string PublishFailed = "publish-failed";
     public static readonly TimeSpan HelloTimeout = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan AnswerLimit = TimeSpan.FromSeconds(5);
@@ -46,6 +47,8 @@ internal sealed record LocalRequest
     public List<string>? Relays { get; init; }
 
     public string? Mode { get; init; }
+
+    public long? ConfirmMs { get; init; }
 }
 
 internal sealed record RelayOutcome(string Relay, string Status, string? Reason);

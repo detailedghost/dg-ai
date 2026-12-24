@@ -47,6 +47,7 @@ public sealed class ListenerOwnRelaysTests : IDisposable
             NpubCodec.FromHex(recipient.Pub),
             ["wss://far-card.example"],
             LocalProtocol.Full,
+            10_000,
             TestContext.Current.CancellationToken
         );
 

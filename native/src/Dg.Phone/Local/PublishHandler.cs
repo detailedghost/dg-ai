@@ -16,7 +16,7 @@ internal sealed class PublishHandler(WrapRouter router, Func<IReadOnlyList<strin
         {
             if (Refusal(request, out var relays) is { } refusal)
                 return Refuse(refusal);
-            var wrap = new WrapRequest(request.Event!, request.To!, relays, request.Mode == LocalProtocol.FirstOk, confirmMs(), ReplyFits);
+            var wrap = new WrapRequest(request.Event!, request.To!, relays, request.Mode == LocalProtocol.FirstOk, ConfirmWindow(request.ConfirmMs) ?? confirmMs(), ReplyFits);
             if (await router.TrySendAsync(wrap, ct).ConfigureAwait(false) is not { } outcome)
                 return Refuse("bad-relays");
             var report = outcome.Report;
@@ -27,9 +27,12 @@ internal sealed class PublishHandler(WrapRouter router, Func<IReadOnlyList<strin
         }
         catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
         {
-            return Refuse("publish-failed");
+            return Refuse(LocalProtocol.PublishFailed);
         }
     }
+
+    private static long? ConfirmWindow(long? requested) =>
+        requested is > 0 ? Math.Clamp(requested.Value, PublishConfirm.MinMs, PublishConfirm.MaxMs) : null;
 
     private string? Refusal(LocalRequest request, out List<string> relays)
     {

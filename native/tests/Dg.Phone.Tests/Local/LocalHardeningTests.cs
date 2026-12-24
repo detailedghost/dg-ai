@@ -135,7 +135,7 @@ public sealed class LocalHardeningTests
         await using var rig = LocalRig.With(pool, ["wss://relay.example/"]);
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, Dg.Phone.Receive.NpubCodec.FromHex(to.Pub), ["wss://relay.example"], LocalProtocol.Full, Ct);
+        var reply = await client.PublishAsync(wrap, Dg.Phone.Receive.NpubCodec.FromHex(to.Pub), ["wss://relay.example"], LocalProtocol.Full, 10_000, Ct);
 
         Assert.Single(reply!.Results!);
         Assert.Equal(["wss://relay.example"], pool.Published.Single());
@@ -156,6 +156,7 @@ public sealed class LocalHardeningTests
             Dg.Phone.Receive.NpubCodec.FromHex(to.Pub),
             [.. Enumerable.Range(0, 8).Select(i => $"wss://relay.example/{i}{gap}end")],
             LocalProtocol.Full,
+            10_000,
             Ct
         );
 
@@ -417,7 +418,7 @@ public sealed class LocalHardeningTests
         var to = TestKeys.New("to");
         var wrap = TestKeys.Wrap(to, "hi", 1_800_000_000);
 
-        var reply = await client.PublishAsync(wrap, new string('n', LocalProtocol.MaxFrameBytes), [], LocalProtocol.Full, Ct);
+        var reply = await client.PublishAsync(wrap, new string('n', LocalProtocol.MaxFrameBytes), [], LocalProtocol.Full, 10_000, Ct);
 
         Assert.Null(reply);
         Assert.NotNull(await client.LinksAsync(Ct));
@@ -454,6 +455,7 @@ public sealed class LocalHardeningTests
                 Dg.Phone.Receive.NpubCodec.FromHex(to.Pub),
                 [],
                 LocalProtocol.Full,
+                10_000,
                 ct
             )
                 is not null,

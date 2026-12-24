@@ -25,7 +25,7 @@ public sealed class LocalSocketTests
     }
 
     private static async Task<LocalReply?> PublishAsync(LocalClient client, NostrEvent value, string to, params string[] relays) =>
-        await client.PublishAsync(value, to, relays, LocalProtocol.Full, Ct);
+        await client.PublishAsync(value, to, relays, LocalProtocol.Full, 10_000, Ct);
 
     [Fact]
     public async Task PublishAsync_ValidWrapAgainstFakeRelays_ReturnsTheSameResultsAsRelayPublisher()
@@ -162,7 +162,7 @@ public sealed class LocalSocketTests
         await using var rig = LocalRig.With(pool);
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, to == "npub" ? npub : to, [relay], mode, Ct);
+        var reply = await client.PublishAsync(wrap, to == "npub" ? npub : to, [relay], mode, 10_000, Ct);
 
         Assert.Equal(error, reply!.Error);
         Assert.Empty(pool.Published);
@@ -176,7 +176,7 @@ public sealed class LocalSocketTests
         await using var rig = LocalRig.With(pool, ["wss://own.example"]);
         await using var client = await rig.ClientAsync();
 
-        var reply = await client.PublishAsync(wrap, to, ["wss://card.example"], LocalProtocol.FirstOk, Ct);
+        var reply = await client.PublishAsync(wrap, to, ["wss://card.example"], LocalProtocol.FirstOk, 10_000, Ct);
 
         Assert.True(reply!.Ok);
         Assert.Equal(["wss://card.example", "wss://own.example"], reply.Results!.Select(r => r.Relay));
