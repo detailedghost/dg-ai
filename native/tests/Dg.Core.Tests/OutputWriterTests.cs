@@ -54,6 +54,42 @@ public sealed class OutputWriterTests
         Assert.Equal("hook output\n", Encoding.UTF8.GetString(stream.Bytes.ToArray()));
     }
 
+    [Fact]
+    public void OpenStrict_PipeWhoseReaderClosed_ThrowsOnWrite()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix pipe semantics");
+        using var reader = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.In, HandleInheritability.None);
+        using var writerHandle = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.Out, reader.ClientSafePipeHandle);
+        reader.Dispose();
+        var stream = OutputWriter.OpenStrict(
+            new Microsoft.Win32.SafeHandles.SafeFileHandle(writerHandle.SafePipeHandle.DangerousGetHandle(), false),
+            () => throw new InvalidOperationException("fallback used")
+        );
+
+        Assert.ThrowsAny<IOException>(() =>
+        {
+            stream.Write("hello"u8);
+            stream.Flush();
+        });
+    }
+
+    [Fact]
+    public void OpenStrict_RegularFile_UsesTheFallback()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Write);
+            using var fallback = new MemoryStream();
+
+            Assert.Same(fallback, OutputWriter.OpenStrict(file, () => fallback));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private sealed class CountingStream : MemoryStream
     {
         public int Writes { get; private set; }
