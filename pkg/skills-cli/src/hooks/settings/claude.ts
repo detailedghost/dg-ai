@@ -173,6 +173,7 @@ export function hookGroupsWriter(
 }
 
 export interface OwnedHookEntry {
+	event: string;
 	matcher: string | undefined;
 	entry: HookEntry;
 }
@@ -186,7 +187,7 @@ export function ownedHookEntries(file: string, id: string): OwnedHookEntry[] {
 			isGroup(g)
 				? g.hooks
 						.filter((h) => idOf(h) === id)
-						.map((entry) => ({ matcher: g.matcher, entry }))
+						.map((entry) => ({ event, matcher: g.matcher, entry }))
 				: [],
 		),
 	);

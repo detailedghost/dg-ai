@@ -168,6 +168,8 @@ describe("codex harness layer [ASSUMED]", () => {
 		`bash -lc "${PLAIN} && ls"`,
 		`bash -lc '${PLAIN}';ls`,
 		`bash -lc "$(${PLAIN})"`,
+		`true;/bin/bash -lc '${PLAIN}'`,
+		`true&&bash -lc '${PLAIN}'`,
 	])("%s exits 2", async (command) => {
 		await blocked("codex", command);
 	});

@@ -73,6 +73,8 @@ function requireFolder(app: string, dir: string): void {
 const hasEntry = (file: string, def: HookDefinition, fields: JsonObject = {}) =>
 	ownedHookEntries(file, def.id).some(
 		(found) =>
+			found.event === def.event &&
+			found.entry.type === "command" &&
 			found.matcher === def.matcher &&
 			Object.entries(fields).every(([key, value]) => found.entry[key] === value),
 	);

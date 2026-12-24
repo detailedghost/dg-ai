@@ -129,6 +129,17 @@ describe("claude adapter", () => {
 	});
 });
 
+describe("hook event", () => {
+	test("an entry under another event gives missing", async () => {
+		world.seed(paths().claude, {});
+		await adapter("claude").add(world.launcher);
+		const doc = world.readJson(paths().claude);
+		doc.hooks = { PostToolUse: doc.hooks?.PreToolUse ?? [] };
+		world.seed(paths().claude, doc);
+		expect(adapter("claude").state()).toEqual({ kind: "missing" });
+	});
+});
+
 describe("codex adapter", () => {
 	beforeEach(() => mkdirSync(codexHome, { recursive: true }));
 

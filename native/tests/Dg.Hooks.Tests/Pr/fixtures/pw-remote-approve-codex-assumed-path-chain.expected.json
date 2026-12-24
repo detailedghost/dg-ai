@@ -1,0 +1,6 @@
+{
+	"exit": 2,
+	"stdout": "",
+	"stderr": "Run exactly: dg pw --ext remote-approve <site> <code>, with nothing else in the command.\n",
+	"after": {}
+}

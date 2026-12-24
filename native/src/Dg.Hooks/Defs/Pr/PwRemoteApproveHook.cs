@@ -27,7 +27,7 @@ internal sealed partial class PwRemoteApproveHook(
     [GeneratedRegex(@"\Adg pw --ext remote-approve (https?://[A-Za-z0-9.\[\]:-]+) ([A-Z2-7]{4}-[A-Z2-7]{4})\z")]
     private static partial Regex PlainForm();
 
-    [GeneratedRegex(@"\A(?:[^\s'""]*/)?(?:bash|zsh|sh) -lc (?:'([^']*)'|""([^""$`\\]*)"")\z")]
+    [GeneratedRegex(@"\A(?:[A-Za-z0-9_./-]*/)?(?:bash|zsh|sh) -lc (?:'([^']*)'|""([^""$`\\]*)"")\z")]
     private static partial Regex CodexLayer();
 
     public string Id => $"pw-remote-approve-{app}";

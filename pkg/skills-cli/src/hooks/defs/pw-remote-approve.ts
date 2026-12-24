@@ -19,7 +19,7 @@ const PLAIN_FORM = new RegExp(
 	`^dg pw --ext remote-approve (${SITE_SOURCE}) (${CODE_SOURCE})$`,
 );
 const CODEX_LAYER =
-	/^(?:[^\s'"]*\/)?(?:bash|zsh|sh) -lc (?:'([^']*)'|"([^"$`\\]*)")$/;
+	/^(?:[\w.\/-]*\/)?(?:bash|zsh|sh) -lc (?:'([^']*)'|"([^"$`\\]*)")$/;
 const VALUE_FLAGS = new Set(["--session", "--tab"]);
 const MARKER_MODE = 0o600;
 
