@@ -28,11 +28,13 @@ public sealed class IpcUnixServer : IAsyncDisposable
     private readonly Func<Socket, bool> _authorize;
     private readonly CancellationTokenSource _stop = new();
     private static readonly Lock BindGate = new();
+    private readonly UnixFileType.SocketIdentity? _identity;
     private int _disposed;
 
     private IpcUnixServer(Socket listener, string path, Func<Socket, bool> authorize)
     {
         _listener = listener;
+        _identity = UnixFileType.TryIdentity(path, out var identity) ? identity : null;
         Path = path;
         _authorize = authorize;
     }
@@ -128,9 +130,48 @@ public sealed class IpcUnixServer : IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
         await _stop.CancelAsync().ConfigureAwait(false);
+        var aside = SetForeignAside();
         _listener.Dispose();
-        TryDelete(Path);
+        if (aside is not null)
+            TryRestore(aside);
+        else if (_identity is { } own && UnixFileType.TryIdentity(Path, out var now) && now == own)
+            TryDelete(Path);
         _stop.Dispose();
+    }
+
+    private string? SetForeignAside()
+    {
+        if (_identity is not { } own)
+            return null;
+        if (UnixFileType.TryIdentity(Path, out var now) && now == own)
+            return null;
+        if (!File.Exists(Path) && !Directory.Exists(Path) && new FileInfo(Path).LinkTarget is null)
+            return null;
+        var aside = $"{Path}.keep.{Environment.ProcessId}";
+        try
+        {
+            if (Directory.Exists(Path))
+                Directory.Move(Path, aside);
+            else
+                File.Move(Path, aside);
+            return aside;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private void TryRestore(string aside)
+    {
+        try
+        {
+            if (Directory.Exists(aside))
+                Directory.Move(aside, Path);
+            else
+                File.Move(aside, Path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private bool Authorized(Socket client)

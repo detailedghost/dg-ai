@@ -299,4 +299,84 @@ public sealed class IpcUnixServerTests : IDisposable
     {
         public string SocketPath(string plugin) => path;
     }
+
+    [Fact]
+    public async Task Dispose_PathNowHoldsAnotherServersSocket_LeavesThatSocketInPlace()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("replace");
+        var first = IpcUnixServer.Bind(path).Server!;
+        File.Delete(path);
+        await using var second = IpcUnixServer.Bind(path).Server!;
+
+        await first.DisposeAsync();
+
+        Assert.True(UnixFileType.IsSocket(path));
+    }
+
+    [Fact]
+    public async Task Dispose_PathNowHoldsARegularFile_LeavesTheFileInPlace()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("file");
+        var server = IpcUnixServer.Bind(path).Server!;
+        File.Delete(path);
+        File.WriteAllText(path, "keep");
+
+        await server.DisposeAsync();
+
+        Assert.Equal("keep", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Dispose_PathStillHoldsTheOwnSocket_RemovesIt()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("own");
+        var server = IpcUnixServer.Bind(path).Server!;
+
+        await server.DisposeAsync();
+
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void IsSocket_SocketFileAndRegularFileAndFolder_AreTold()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("kinds");
+        using var bound = IpcUnixServer.Bind(path).Server!.AsDisposable();
+        var file = Path.Combine(_root, "plain");
+        File.WriteAllText(file, "x");
+
+        Assert.True(UnixFileType.IsSocket(path));
+        Assert.False(UnixFileType.IsSocket(file));
+        Assert.False(UnixFileType.IsSocket(_root));
+    }
+
+    [Fact]
+    public void TryIdentity_SameSocketTwice_IsEqualAndAnotherSocketDiffers()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var first = SocketIn("id1");
+        var second = SocketIn("id2");
+        using var a = IpcUnixServer.Bind(first).Server!.AsDisposable();
+        using var b = IpcUnixServer.Bind(second).Server!.AsDisposable();
+
+        Assert.True(UnixFileType.TryIdentity(first, out var one));
+        Assert.True(UnixFileType.TryIdentity(first, out var again));
+        Assert.True(UnixFileType.TryIdentity(second, out var other));
+        Assert.Equal(one, again);
+        Assert.NotEqual(one, other);
+    }
+}
+
+file static class ServerDisposal
+{
+    public static IDisposable AsDisposable(this IpcUnixServer server) => new Wrapper(server);
+
+    private sealed class Wrapper(IpcUnixServer server) : IDisposable
+    {
+        public void Dispose() => server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
 }
