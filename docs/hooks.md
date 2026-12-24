@@ -62,11 +62,20 @@ Limits:
 - A Codex hook cannot ask. The Codex rule asks, and an AI reviewer can answer it. `enable` and the approval
   check refuse Codex when `approvals_reviewer` is set to anything but `user`. Otherwise Codex gets a warning,
   because a flag, a profile or the desktop app can change the reviewer.
-- Codex shows as not active when `config.toml` turns hooks off (`[features] hooks = false`, the old `codex_hooks = false`, or `allow_managed_hooks_only = true`, also in a profile) or cannot be parsed. `enable` then exits 1.
 - `disable` removes the exact ask rule `Bash(dg pw --ext remote-approve:*)` from Claude Code settings, even if you added the same rule yourself.
 - A hook that fails does not block on Claude Code. The ask rule is what asks there.
 - Grok Build is not covered. Its hook documentation says a failed hook lets the command run and sends the
   command in camelCase fields, so it needs a separate decision.
+
+## When an app prompt is active
+
+An adapter reports ready only when it can show that the app will run the hook and ask. A setting that turns off hooks or prompts gives `missing`. A layer that exists but cannot be read or parsed gives `missing`. A file that does not exist is fine, because hooks and prompts are on by default. `enable` exits 1 with "written but not active" when the state is `missing`. Layers that dg reads: the user folder, the project folder of the working directory, and the system or managed files.
+
+| App | Moves the folder | Layers read | Turns hooks off | Turns prompts off | Not read (named) |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code | `CLAUDE_CONFIG_DIR` | `~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`, `/etc/claude-code/managed-settings.json` and `managed-settings.d/*.json` (macOS: `/Library/Application Support/ClaudeCode`) | `disableAllHooks`, `allowManagedHooksOnly`; an async, disabled or non-command entry; a launcher that is gone or not executable | `permissions.denyInsteadOfPrompting`, `permissions.defaultMode: "dontAsk"` (`bypassPermissions` still honors an ask rule) | `--settings`, server-managed settings, MDM and registry policy |
+| Codex | `CODEX_HOME` | `config.toml`, `<profile>.config.toml`, `[profiles.*]`, `.codex/config.toml` from the working directory up to the git root, `/etc/codex/config.toml` | `features.hooks = false`, `features.codex_hooks = false`, `allow_managed_hooks_only = true` | `approval_policy` other than `on-request` (`never`, granular) | `-c` and `--profile` flags, `--yolo`, cloud-managed defaults, `requirements.toml`, the desktop app. This is why Codex is never ready. |
+| Qwen Code | `QWEN_HOME` | `~/.qwen/settings.json`, `.qwen/settings.json`, the system settings and system defaults files (`QWEN_CODE_SYSTEM_SETTINGS_PATH`, `QWEN_CODE_SYSTEM_DEFAULTS_PATH`) | `disableAllHooks`, `hooks.disabled` with any `PreToolUse` key, `enabled: false` on the entry | none: a hook `ask` prompts in every mode, including YOLO; headless runs deny | command-line flags |
 
 What the marker proves: the hook saw this exact command. It does not prove that the person approved it.
 The hook runs before the app asks, so a No at the prompt leaves a marker that stays valid for 10

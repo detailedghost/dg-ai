@@ -1,18 +1,19 @@
 import {
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
 	statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { writeFileAtomic } from "@dg/common/node";
 import { markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
 import { hooksScratchDir } from "./run";
-import { claudeWriter, hookGroupsWriter, ownedHookEntries } from "./settings/claude";
+import { hookGroupsWriter, ownedHookEntries } from "./settings/claude";
 import { codexDir, codexWriter } from "./settings/codex";
 import { ownedLauncher } from "./settings/marker";
 import {
@@ -39,6 +40,8 @@ export interface AppPromptAdapter {
 export interface AppPromptIo {
 	env: HookEnv;
 	home?: string;
+	cwd?: string;
+	systemRoot?: string;
 	extraAppPrompts?: readonly AppPromptAdapter[];
 }
 
@@ -93,6 +96,7 @@ const hasEntry = (file: string, def: HookDefinition, fields: JsonObject = {}) =>
 			found.event === def.event &&
 			found.entry.type === "command" &&
 			found.entry.async !== true &&
+			found.entry.enabled !== false &&
 			launcherLives(found.entry.command) &&
 			found.matcher === def.matcher &&
 			Object.entries(fields).every(([key, value]) => found.entry[key] === value),
@@ -129,11 +133,80 @@ function withoutAskRule(file: string, doc: JsonObject): JsonObject {
 	return Object.keys(permissions).length > 0 ? { ...others, permissions } : others;
 }
 
-function claudeAdapter(home: string): AppPromptAdapter {
-	const dir = join(home, ".claude");
+type Layer = JsonObject | "absent" | "unreadable";
+
+function readLayer(file: string, parse: (text: string) => unknown): Layer {
+	let text: string;
+	try {
+		text = readFileSync(file, "utf8");
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "unreadable";
+	}
+	try {
+		const parsed = parse(text.replace(/^\uFEFF/, ""));
+		return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+			? (parsed as JsonObject)
+			: "unreadable";
+	} catch {
+		return "unreadable";
+	}
+}
+
+const jsonLayer = (file: string): Layer => readLayer(file, JSON.parse);
+const tomlLayer = (file: string): Layer => readLayer(file, (text) => Bun.TOML.parse(text));
+
+function filesIn(dir: string, suffix: string): string[] {
+	try {
+		return readdirSync(dir)
+			.filter((name) => name.endsWith(suffix))
+			.sort()
+			.map((name) => join(dir, name));
+	} catch {
+		return [];
+	}
+}
+
+const asObject = (value: unknown): JsonObject | undefined =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+		? (value as JsonObject)
+		: undefined;
+
+const systemDir = (io: AppPromptIo, linux: string, mac: string): string =>
+	join(io.systemRoot ?? "/", process.platform === "darwin" ? mac : linux);
+
+const absoluteOr = (value: string | undefined, fallback: string, cwd: string): string =>
+	value ? resolve(cwd, value) : fallback;
+
+function claudeLayers(io: AppPromptIo, cwd: string): Layer[] {
+	const managed = systemDir(io, "etc/claude-code", "Library/Application Support/ClaudeCode");
+	return [
+		jsonLayer(join(cwd, ".claude", "settings.json")),
+		jsonLayer(join(cwd, ".claude", "settings.local.json")),
+		jsonLayer(join(managed, "managed-settings.json")),
+		...filesIn(join(managed, "managed-settings.d"), ".json").map(jsonLayer),
+	];
+}
+
+function claudeTurnsOff(layer: Layer): boolean {
+	if (layer === "absent") return false;
+	if (layer === "unreadable") return true;
+	const permissions = asObject(layer.permissions);
+	return (
+		layer.disableAllHooks === true ||
+		layer.allowManagedHooksOnly === true ||
+		permissions?.denyInsteadOfPrompting === true ||
+		permissions?.defaultMode === "dontAsk"
+	);
+}
+
+function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
+	const dir = io.env["CLAUDE_CONFIG_DIR"] && isAbsolute(io.env["CLAUDE_CONFIG_DIR"])
+		? io.env["CLAUDE_CONFIG_DIR"]
+		: join(home, ".claude");
 	const file = join(dir, "settings.json");
-	const writer = claudeWriter(home);
 	const def = definitionOf("claude");
+	const writer = hookGroupsWriter(dir, file);
 	return {
 		app: "claude",
 		hookId: def.id,
@@ -149,10 +222,12 @@ function claudeAdapter(home: string): AppPromptAdapter {
 		},
 		state() {
 			try {
-				const doc = existsSync(file) ? readJsonObject(file) : {};
-				const ask = askList(file, doc);
-				return doc.disableAllHooks !== true &&
-					ask?.includes(CLAUDE_ASK_RULE) &&
+				const user = jsonLayer(file);
+				if (user === "unreadable") return { kind: "missing" };
+				const doc = user === "absent" ? {} : user;
+				const layers = [user, ...claudeLayers(io, cwd)];
+				return !layers.some(claudeTurnsOff) &&
+					askList(file, doc)?.includes(CLAUDE_ASK_RULE) &&
 					hasEntry(file, def)
 					? { kind: "ready" }
 					: { kind: "missing" };
@@ -167,53 +242,60 @@ function codexRefusal(value: string): string {
 	return `Codex lets an AI reviewer answer approval prompts (approvals_reviewer = "${value}"). Approval in the agent app is off for Codex. Use the link from remote-ask.`;
 }
 
-function readCodexConfig(configFile: string): JsonObject | "absent" | "unreadable" {
-	try {
-		return Bun.TOML.parse(readFileSync(configFile, "utf8")) as JsonObject;
-	} catch (error) {
-		return (error as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unreadable";
+function codexLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
+	const project: string[] = [];
+	for (let at = resolve(cwd); ; at = dirname(at)) {
+		project.push(join(at, ".codex", "config.toml"));
+		if (existsSync(join(at, ".git")) || dirname(at) === at) break;
 	}
+	const own = join(dir, "config.toml");
+	return [
+		tomlLayer(join(dir, "config.toml")),
+		...filesIn(dir, ".config.toml").map(tomlLayer),
+		...project.filter((file) => file !== own).map(tomlLayer),
+		tomlLayer(join(systemDir(io, "etc/codex", "etc/codex"), "config.toml")),
+	];
 }
 
-const tables = (config: JsonObject): JsonObject[] => {
-	const profiles = config.profiles;
-	const nested =
-		typeof profiles === "object" && profiles !== null
-			? Object.values(profiles).filter(
-					(p): p is JsonObject => typeof p === "object" && p !== null,
-				)
-			: [];
-	return [config, ...nested];
-};
+const codexTables = (layer: JsonObject): JsonObject[] => [
+	layer,
+	...Object.values(asObject(layer.profiles) ?? {}).flatMap((p) => {
+		const table = asObject(p);
+		return table ? [table] : [];
+	}),
+];
 
-function codexHooksOff(config: JsonObject): boolean {
-	return tables(config).some((table) => {
-		const features = table.features as JsonObject | undefined;
+function codexTurnsOff(layer: Layer): boolean {
+	if (layer === "absent") return false;
+	if (layer === "unreadable") return true;
+	return codexTables(layer).some((table) => {
+		const features = asObject(table.features);
+		const policy = table.approval_policy;
 		return (
 			features?.hooks === false ||
 			features?.codex_hooks === false ||
-			table.allow_managed_hooks_only === true
+			table.allow_managed_hooks_only === true ||
+			(policy !== undefined && policy !== "on-request")
 		);
 	});
 }
 
-function reviewerSetting(config: JsonObject): string | undefined {
-	const set = tables(config)
-		.map((table) => table.approvals_reviewer)
-		.find((value) => value !== undefined && value !== "user");
-	return set === undefined ? undefined : String(set);
+function codexReviewer(layers: Layer[]): string | undefined {
+	for (const layer of layers) {
+		if (typeof layer === "string") continue;
+		for (const table of codexTables(layer)) {
+			const value = table.approvals_reviewer;
+			if (value !== undefined && value !== "user") return String(value);
+		}
+	}
+	return undefined;
 }
 
-function configuredReviewer(configFile: string): string | undefined {
-	const config = readCodexConfig(configFile);
-	return typeof config === "string" ? undefined : reviewerSetting(config);
-}
-
-function codexAdapter(home: string, env: HookEnv): AppPromptAdapter {
-	const dir = codexDir(home, env["CODEX_HOME"]);
+function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
+	const dir = codexDir(home, io.env["CODEX_HOME"]);
 	const rules = join(dir, "rules", "dg-pw-remote-approve.rules");
 	const hooksFile = join(dir, "hooks.json");
-	const writer = codexWriter(home, env["CODEX_HOME"]);
+	const writer = codexWriter(home, io.env["CODEX_HOME"]);
 	const def = definitionOf("codex");
 	const installed = () => {
 		try {
@@ -227,7 +309,7 @@ function codexAdapter(home: string, env: HookEnv): AppPromptAdapter {
 		hookId: def.id,
 		async add(launcher) {
 			requireFolder("codex", dir);
-			const value = configuredReviewer(join(dir, "config.toml"));
+			const value = codexReviewer(codexLayers(io, dir, cwd));
 			if (value !== undefined) throw new AppPromptRefused(codexRefusal(value));
 			mkdirSync(join(dir, "rules"), { recursive: true });
 			writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
@@ -239,29 +321,40 @@ function codexAdapter(home: string, env: HookEnv): AppPromptAdapter {
 		},
 		state() {
 			if (!installed()) return { kind: "missing" };
-			const config = readCodexConfig(join(dir, "config.toml"));
-			if (config === "unreadable") return { kind: "missing" };
-			if (config === "absent")
-				return { kind: "unverified", warning: CODEX_UNVERIFIED_WARNING };
-			if (codexHooksOff(config)) return { kind: "missing" };
-			const value = reviewerSetting(config);
-			if (value !== undefined)
-				return { kind: "refused", text: codexRefusal(value) };
+			const layers = codexLayers(io, dir, cwd);
+			if (layers.some(codexTurnsOff)) return { kind: "missing" };
+			const value = codexReviewer(layers);
+			if (value !== undefined) return { kind: "refused", text: codexRefusal(value) };
 			return { kind: "unverified", warning: CODEX_UNVERIFIED_WARNING };
 		},
 	};
 }
 
-function qwenAdapter(home: string): AppPromptAdapter {
-	const dir = join(home, ".qwen");
+function qwenLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
+	const system = systemDir(io, "etc/qwen-code", "Library/Application Support/QwenCode");
+	return [
+		jsonLayer(join(cwd, ".qwen", "settings.json")),
+		jsonLayer(io.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] ?? join(system, "settings.json")),
+		jsonLayer(io.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] ?? join(system, "system-defaults.json")),
+	];
+}
+
+function qwenTurnsOff(layer: Layer): boolean {
+	if (layer === "absent") return false;
+	if (layer === "unreadable") return true;
+	const disabled = asObject(layer.hooks)?.disabled;
+	return (
+		layer.disableAllHooks === true ||
+		(Array.isArray(disabled) &&
+			disabled.some((key) => typeof key === "string" && key.startsWith("v1:PreToolUse:")))
+	);
+}
+
+function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
+	const dir = absoluteOr(io.env["QWEN_HOME"], join(home, ".qwen"), cwd);
 	const file = join(dir, "settings.json");
 	const def = definitionOf("qwen");
-	const writer: SettingsWriter = hookGroupsWriter(
-		dir,
-		file,
-		(d) => d.matcher,
-		OWNED_BLOCK,
-	);
+	const writer: SettingsWriter = hookGroupsWriter(dir, file, (d) => d.matcher, OWNED_BLOCK);
 	return {
 		app: "qwen",
 		hookId: def.id,
@@ -274,7 +367,10 @@ function qwenAdapter(home: string): AppPromptAdapter {
 		},
 		state() {
 			try {
-				return hasEntry(file, def, OWNED_BLOCK) ? { kind: "ready" } : { kind: "missing" };
+				const layers = [jsonLayer(file), ...qwenLayers(io, dir, cwd)];
+				return !layers.some(qwenTurnsOff) && hasEntry(file, def, OWNED_BLOCK)
+					? { kind: "ready" }
+					: { kind: "missing" };
 			} catch {
 				return { kind: "missing" };
 			}
@@ -284,10 +380,11 @@ function qwenAdapter(home: string): AppPromptAdapter {
 
 export function appPromptAdapters(io: AppPromptIo): AppPromptAdapter[] {
 	const home = io.home ?? homedir();
+	const cwd = io.cwd ?? process.cwd();
 	return [
-		claudeAdapter(home),
-		codexAdapter(home, io.env),
-		qwenAdapter(home),
+		claudeAdapter(io, home, cwd),
+		codexAdapter(io, home, cwd),
+		qwenAdapter(io, home, cwd),
 		...(io.extraAppPrompts ?? []),
 	];
 }

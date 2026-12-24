@@ -39,6 +39,7 @@ export interface HooksIo {
 	launcher?: string;
 	platform?: NodeJS.Platform;
 	extraAppPrompts?: readonly AppPromptAdapter[];
+	systemRoot?: string;
 }
 
 const USAGE = `usage: hooks <command>
@@ -54,6 +55,7 @@ const RUNTIMES: readonly HookRuntime[] = ["claude", "codex", "opencode"];
 export const COMMANDS = ["list", "status", "enable", "disable", "set"];
 const NOTICE = "(takes effect in new sessions)";
 const isGit = (def: HookDefinition) => def.event === "commit-msg";
+const appPromptIds = new Set(HOOKS.filter(isAppPromptHook).map((d) => d.id));
 
 class UsageError extends Error {}
 
@@ -186,7 +188,15 @@ async function status(
 		RUNTIMES.map((r) => {
 			const info = { enabled: [] as string[], settingsFile: all[r].file };
 			try {
-				return [r, { ...info, enabled: all[r].enabled() }];
+				return [
+					r,
+					{
+						...info,
+						enabled: all[r]
+							.enabled()
+							.filter((id) => !appPromptIds.has(id)),
+					},
+				];
 			} catch (error) {
 				return [
 					r,
