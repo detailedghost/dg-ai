@@ -44,7 +44,7 @@ public static class PhoneEligibility
         if (!File.Exists(dbPath))
             return null;
         using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1 }.ToString()
+            new SqliteConnectionStringBuilder { DataSource = ProbeSource(dbPath), Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1 }.ToString()
         );
         connection.Open();
         using var version = connection.CreateCommand();
@@ -61,6 +61,12 @@ public static class PhoneEligibility
         key.Parameters.AddWithValue("$id", id);
         using var reader = key.ExecuteReader();
         return new DbFacts(found, reader.Read() && reader.IsDBNull(0) && reader.GetInt64(1) == 1);
+    }
+
+    private static string ProbeSource(string dbPath)
+    {
+        var wal = new FileInfo(dbPath + "-wal");
+        return wal.Exists && wal.Length > 0 ? dbPath : new Uri(Path.GetFullPath(dbPath)).AbsoluteUri + "?immutable=1";
     }
 
     private static bool LegacyFolderPresent(string legacyHome, string name, string target)

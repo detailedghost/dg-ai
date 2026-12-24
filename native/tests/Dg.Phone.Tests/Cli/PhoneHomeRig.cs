@@ -41,8 +41,6 @@ internal sealed class PhoneHomeRig : IDisposable
         List<string> lines = [];
         foreach (var file in Directory.EnumerateFileSystemEntries(Root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
-            if (Path.GetFileName(file) is "phone.db-shm" or "phone.db-wal")
-                continue;
             var relative = Path.GetRelativePath(Root, file);
             lines.Add(
                 File.Exists(file)
