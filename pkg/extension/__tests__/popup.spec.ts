@@ -1166,6 +1166,23 @@ describe("mountPopup agent tabs", () => {
 			harness.handle.destroy();
 		});
 
+		test("stays disabled with a reason for a session that ended", async () => {
+			const harness = await mounted(
+				{ ...withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]), agentTabs: { groups: [groupOf(ALPHA_ID, "blue", [])], ended: [ALPHA_ID] } },
+				{ tabId: 7 },
+			);
+
+			await openAgentMenu(harness, "alpha");
+			const item = menuItemOf(harness.root, "Add this tab");
+			item?.click();
+			await settle();
+
+			expect(item?.getAttribute("aria-disabled")).toBe("true");
+			expect(reasonOf(item)).toContain("no longer controls");
+			expect(harness.sent(MSG.agentTabAdopt)).toHaveLength(0);
+			harness.handle.destroy();
+		});
+
 		test("reads Select this tab for a tab already in the agent's group and sends the adopt message", async () => {
 			const harness = await mounted(
 				withTabs(

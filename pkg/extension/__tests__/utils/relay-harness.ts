@@ -91,6 +91,7 @@ export function makeStorage(local: LocalArea = makeLocalArea()) {
 	return {
 		local,
 		session: {
+			get: mock((_key?: string | string[] | null) => Promise.resolve({} as Record<string, unknown>)),
 			set: mock(() => Promise.resolve()),
 			remove: mock((_key: string) => Promise.resolve()),
 		},

@@ -9,6 +9,7 @@ import {
 	type FakeClock,
 	type FakeExt,
 	REQUEST_MS,
+	LAST_TAB_TEXT,
 	STOPPED_TEXT,
 	type TempHome,
 	checkFlow,
@@ -341,6 +342,14 @@ describe("dg snipe run --dry-run results", () => {
 		expect(printed).toMatchObject({ page: "item", step: "Quantity" });
 		expect(fake.verbs().filter((verb) => verb === "count")).toHaveLength(3);
 		expect(fake.verbs().at(-1)).toBe("count");
+	});
+
+	test("a closed last tab ends the run as stopped-by-human", async () => {
+		fake.failNext("count", LAST_TAB_TEXT, 2);
+		const { result: printed } = await dryRun();
+
+		expect(printed.reason).toBe("stopped-by-human");
+		expect(fake.verbs().filter((verb) => verb === "count")).toHaveLength(3);
 	});
 
 	test("a denied site is site-not-allowed", async () => {

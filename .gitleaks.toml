@@ -35,6 +35,7 @@ description = "Sequential hex tab-group keys in the group-key specs"
 condition = "AND"
 regexTarget = "secret"
 paths = [
+  '''(?:^|/)pkg/extension/__tests__/agent-tabs\.spec\.ts$''',
   '''(?:^|/)pkg/extension/__tests__/agent-tabs-group-key\.spec\.ts$''',
   '''(?:^|/)pkg/extension/__tests__/daemon-link-adopt\.spec\.ts$''',
   '''(?:^|/)pkg/common/__tests__/chat-format\.spec\.ts$''',
@@ -192,3 +193,10 @@ paths = [
   '''(?:^|/)scripts/phone-fixtures\.ts$''',
 ]
 regexes = ['''^[0-9a-f]{64}$''']
+
+[[allowlists]]
+description = "All-Q placeholder age identity in the unwrapper tests"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(?:^|/)native/tests/Dg\.Daemon\.Tests/DgDb/AgeUnwrapperTests\.cs$''']
+regexes = ['''^AGE-SECRET-KEY-1Q+$''']

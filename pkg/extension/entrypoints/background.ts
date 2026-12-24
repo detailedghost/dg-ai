@@ -33,6 +33,7 @@ export default defineBackground(() => {
 	});
 	registerAgentTabs({
 		busy: ({ sessionId }) => link.pending(sessionId).length > 0,
+		onGroupGone: (sessionId) => link.lastTabClosed(sessionId),
 		onAdopted: (tabId) =>
 			void syncDialogShim({
 				browserApi: browser as unknown as DialogShimApi,

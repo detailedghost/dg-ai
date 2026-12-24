@@ -67,6 +67,7 @@ export type KeptGroupView = { groupKey: string; title: string; tabs: number; par
 export type AgentTabsReply = {
 	groups: Array<{ sessionId: string; color: string; tabs: AgentTabView[] }>;
 	parked?: KeptGroupView[];
+	ended?: string[];
 };
 
 /** A Web MCP or site grant: session grants end with their MCP session, shared ones when the session that made them ends, remembered ones at expiresAt. */

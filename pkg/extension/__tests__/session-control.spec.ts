@@ -13,6 +13,109 @@ function memoryStorage() {
 }
 
 describe("session control", () => {
+	it("refuses new site grants for a session whose last-tab end survived a browser restart", async () => {
+		const storage = memoryStorage();
+		await createSessionControl({ storage }).stop("s1", "last-tab");
+		for (const key of Object.keys(storage.data)) delete storage.data[key];
+		const restarted = createSessionControl({ storage });
+
+		await restarted.allow("s1", "https://app.example.test");
+
+		expect(await restarted.allowed("s1", "https://app.example.test")).toBe(false);
+	});
+
+	it("refuses every grant of a session whose last-tab end survived a browser restart", async () => {
+		const storage = memoryStorage();
+		await createSessionControl({ storage }).stop("s1", "last-tab");
+		await createSessionControl({ storage }).parkSites("s2", "key-1");
+		for (const key of Object.keys(storage.data)) delete storage.data[key];
+		const restarted = createSessionControl({ storage });
+
+		await restarted.allowValues("s1", "https://app.example.test");
+		await restarted.adoptSites("s1", "key-1");
+
+		expect(await restarted.valuesAllowed("s1", "https://app.example.test")).toBe(false);
+		expect(await restarted.allowed("s1", "https://app.example.test")).toBe(false);
+	});
+
+	it("keeps a last-tab end when the background worker restarts and its memory goes", async () => {
+		const storage = memoryStorage();
+		await createSessionControl({ storage }).stop("s1", "last-tab");
+		const restarted = createSessionControl({ storage });
+
+		await restarted.allow("s1", "https://app.example.test");
+
+		expect(await restarted.stopped("s1")).toBe(true);
+		expect(await restarted.allowed("s1", "https://app.example.test")).toBe(false);
+	});
+
+	it("lets an explicit Stop win over a last-tab restore that runs at the same moment", async () => {
+		const storage = memoryStorage();
+		await createSessionControl({ storage }).stop("s1", "last-tab");
+		for (const key of Object.keys(storage.data)) delete storage.data[key];
+		const control = createSessionControl({ storage });
+
+		await Promise.all([control.stopped("s1"), control.stop("s1")]);
+
+		expect(await control.endedBy("s1")).toBe("stop");
+		expect(await control.stoppedIds()).toEqual(["s1"]);
+	});
+
+	it("lets a Stop win over a restore that a second control instance starts on the same storage", async () => {
+		const storage = memoryStorage();
+		await createSessionControl({ storage }).stop("s1", "last-tab");
+		for (const key of Object.keys(storage.data)) delete storage.data[key];
+		const popup = createSessionControl({ storage });
+		const link = createSessionControl({ storage });
+
+		await Promise.all([popup.stopped("s1"), link.stop("s1")]);
+
+		expect(await link.endedBy("s1")).toBe("stop");
+	});
+
+	it("frees a stored last-tab end after the time to live once the daemon no longer lists the session", async () => {
+		const storage = memoryStorage();
+		await createSessionControl({ storage }).stop("s1", "last-tab");
+		const key = "pwExtEnded:s1";
+		storage.kept[key] = Date.now() - 2 * STOP_TTL_MS;
+
+		await createSessionControl({ storage }).releaseGone(new Set());
+
+		expect(storage.kept[key]).toBeUndefined();
+	});
+
+	it("keeps the Stop reason across a browser restart when a Stop follows a last-tab end", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.stop("s1", "last-tab");
+		await control.stop("s1");
+		for (const key of Object.keys(storage.data)) delete storage.data[key];
+		const restarted = createSessionControl({ storage });
+
+		expect(await restarted.stopped("s1")).toBe(false);
+	});
+
+	it("keeps a last-tab end across a browser restart that clears the session storage", async () => {
+		const storage = memoryStorage();
+		await createSessionControl({ storage }).stop("s1", "last-tab");
+		for (const key of Object.keys(storage.data)) delete storage.data[key];
+		const restarted = createSessionControl({ storage });
+
+		expect(await restarted.stopped("s1")).toBe(true);
+		expect(await restarted.endedBy("s1")).toBe("last-tab");
+		expect(await restarted.stoppedIds()).toEqual([]);
+	});
+
+	it("keeps an explicit Stop when a last-tab end comes after it", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.stop("s1");
+
+		await control.stop("s1", "last-tab");
+
+		expect(await control.endedBy("s1")).toBe("stop");
+		expect(await control.stoppedIds()).toEqual(["s1"]);
+	});
+
 	it("allows an origin for one session only, and forgets it with the session", async () => {
 		const storage = memoryStorage();
 		const control = createSessionControl({ storage });
@@ -51,6 +154,20 @@ describe("session control", () => {
 		expect(await control.allowed("s1", "https://a.test")).toBe(false);
 		await control.forget("s1");
 		expect(await control.stopped("s1")).toBe(true);
+	});
+
+	it("ends a session for its last closed tab without reporting it as a Stop", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.allow("s1", "https://a.test");
+		await control.stop("s1");
+		await control.stop("s2", "last-tab");
+		expect(await control.stopped("s2")).toBe(true);
+		expect(await control.endedBy("s2")).toBe("last-tab");
+		expect(await control.endedBy("s1")).toBe("stop");
+		expect(await control.stoppedIds()).toEqual(["s1"]);
+		await control.allow("s2", "https://a.test");
+		expect(await control.allowed("s2", "https://a.test")).toBe(false);
 	});
 
 	it("keeps a network values grant for the session until it is forgotten", async () => {

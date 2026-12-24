@@ -57,6 +57,7 @@ import {
 } from "@/lib/features/pw-ext-page";
 import {
 	AgentGroupFullError,
+	AgentSessionEndedError,
 	AgentTabOpenCanceledError,
 	agentSessionOfGroup,
 	type AgentTab,
@@ -73,7 +74,7 @@ import { defaultIsChromium } from "@/lib/browser-call";
 import { type ApprovalAnswer, type ApprovalChoice, type Approvals, browserApprovals } from "./approval";
 import { readCloseGroupOnStop } from "@/lib/config";
 import { forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim } from "./dialog-shim";
-import { createSessionControl, stopExpired, type SessionControl } from "./session-control";
+import { createSessionControl, ENDED_MESSAGE, stopExpired, type EndedBy, type SessionControl } from "./session-control";
 import { fitPreviewDataUrl } from "./proto";
 import type { RelayHandler } from "./relay-dispatch";
 import {
@@ -204,11 +205,7 @@ const CANCELED: PwExtResult = {
 	error: "The request was canceled before it ran.",
 };
 const NO_SESSION = "pw --ext needs a paired session.";
-const STOPPED: PwExtResult = {
-	ok: false,
-	error:
-		"The person clicked Stop in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.",
-};
+const STOPPED: PwExtResult = { ok: false, error: ENDED_MESSAGE.stop };
 const SITE_REFUSED = {
 	deny: "The user clicked Deny in the browser",
 	closed: "The approval window was closed without an answer",
@@ -816,7 +813,7 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed">;
+	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget">>;
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
@@ -827,12 +824,15 @@ export function createPwExtHandler({
 	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control });
 	type Running = { controller: AbortController; stopped(): void };
 	const live = new Map<string, Set<Running>>();
-	const halted = new Map<string, number>();
+	const halted = new Map<string, { at: number; by: EndedBy }>();
 	const isHalted = (sessionId: string): boolean => {
-		const stoppedAt = halted.get(sessionId);
-		return stoppedAt !== undefined && !stopExpired(stoppedAt);
+		const held = halted.get(sessionId);
+		return held !== undefined && !stopExpired(held.at);
 	};
 	const isStopped = async (sessionId: string) => isHalted(sessionId) || (await control.stopped(sessionId));
+	const resultOfEnd = (by: EndedBy = "stop"): PwExtResult => ({ ok: false, error: ENDED_MESSAGE[by] });
+	const endedResult = async (sessionId: string): Promise<PwExtResult> =>
+		resultOfEnd(halted.get(sessionId)?.by ?? (await control.endedBy(sessionId)));
 	const asking = new Map<string, Promise<ApprovalChoice>>();
 	const deniedThrough = new Map<string, { verb: number; reason?: string }>();
 	let verbs = 0;
@@ -945,19 +945,25 @@ export function createPwExtHandler({
 	}
 
 	/** Ends a session's control at once: verbs in flight end, unmask and value grants and sites go, and its tabs return to the person; Web MCP grants stay. */
-	async function stop(sessionId: string): Promise<void> {
-		halted.set(sessionId, Date.now());
-		for (const [id, stoppedAt] of halted) if (stopExpired(stoppedAt)) halted.delete(id);
+	async function stop(sessionId: string, by: EndedBy = "stop"): Promise<void> {
+		if (by === "last-tab" && isHalted(sessionId)) return;
+		halted.set(sessionId, { at: Date.now(), by });
+		for (const [id, held] of halted) if (stopExpired(held.at)) halted.delete(id);
 		for (const run of live.get(sessionId) ?? []) {
 			run.controller.abort();
 			run.stopped();
 		}
-		try {
-			onStop?.(sessionId);
-		} catch {}
-		await control.stop(sessionId);
+		if (by === "last-tab" && (await control.stopped(sessionId))) {
+			halted.set(sessionId, { at: Date.now(), by: await control.endedBy(sessionId) });
+			return;
+		}
+		if (by === "stop")
+			try {
+				onStop?.(sessionId);
+			} catch {}
+		await control.stop(sessionId, by);
 		forget(sessionId);
-		if (await closeGroupOnStop().catch(() => true)) {
+		if (by === "stop" && (await closeGroupOnStop().catch(() => true))) {
 			try {
 				const { groupKey } = await agentTabs.closeGroup({ sessionId });
 				if (groupKey !== undefined) await control.dropKeptSites(groupKey);
@@ -965,9 +971,13 @@ export function createPwExtHandler({
 		}
 		await Promise.allSettled([
 			grants.forget(sessionId),
+			siteAllow?.forget?.(sessionId),
 			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, keep: false, ...(lock ? { lock } : {}) }),
 		]);
 	}
+
+	/** Ends a session whose agent group lost its last tab. */
+	const endForLastTab = (sessionId: string): Promise<void> => stop(sessionId, "last-tab");
 
 	/** Stops the session whose agent group holds this tab; a tab of no agent group stops nothing. */
 	async function stopTab(tabId: number): Promise<void> {
@@ -2007,7 +2017,7 @@ export function createPwExtHandler({
 			.open({ sessionId, agentIdentity, url, canceled: () => signal.aborted })
 			.catch((error: unknown) => {
 				if (error instanceof AgentGroupFullError) throw new Refusal(GROUP_FULL);
-				if (error instanceof AgentTabOpenCanceledError) throw new Refusal(error.message);
+				if (error instanceof AgentTabOpenCanceledError || error instanceof AgentSessionEndedError) throw new Refusal(error.message);
 				throw error;
 			});
 		await agentTabs.select({ sessionId, tabId });
@@ -2437,7 +2447,7 @@ export function createPwExtHandler({
 					...(expiresAt === undefined ? {} : { expiresAt }),
 				};
 				if (signal?.aborted) return CANCELED;
-				if (await isStopped(context.sessionId)) return STOPPED;
+				if (await isStopped(context.sessionId)) return await endedResult(context.sessionId);
 				const live = await api.tabs.get(tab.id).catch(() => undefined);
 				if (
 					!live ||
@@ -2449,7 +2459,7 @@ export function createPwExtHandler({
 				if ((await grants.reserve(context.sessionId, value)) === "full")
 					return failed(`This session already holds ${MAX_FILLED_SECRETS} secret values; start a new dg session to save more. ${NOT_SAVED}`);
 				if (signal?.aborted) return CANCELED;
-				if (await isStopped(context.sessionId)) return STOPPED;
+				if (await isStopped(context.sessionId)) return await endedResult(context.sessionId);
 				let stored: string;
 				try {
 					stored = await context.storeCredential({ site, name: request.name as string, value, meta });
@@ -2553,7 +2563,7 @@ export function createPwExtHandler({
 						}
 					}
 					if (signal?.aborted) return CANCELED;
-					if (await isStopped(context.sessionId)) return STOPPED;
+					if (await isStopped(context.sessionId)) return await endedResult(context.sessionId);
 					let value: string;
 					try {
 						value = await context.readCredential({ name: request.credential, site: targetSite });
@@ -3085,7 +3095,7 @@ export function createPwExtHandler({
 		if (request.verb === "fill" && request.secret && isPwExtSecretTooShort(request.value as string))
 			return { ok: false, error: SECRET_TOO_SHORT };
 		const { sessionId } = context;
-		if (isHalted(sessionId)) return STOPPED;
+		if (isHalted(sessionId)) return await endedResult(sessionId);
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];
 		const verb = ++verbs;
@@ -3105,13 +3115,13 @@ export function createPwExtHandler({
 		live.set(sessionId, running);
 		const outcome = await (async (): Promise<PwExtResult> => {
 			try {
-				if (await isStopped(sessionId)) return STOPPED;
+				if (await isStopped(sessionId)) return await endedResult(sessionId);
 				if (activeStep) beginStep(sessionId, activeStep, request.tabId);
 				const result = await Promise.race([execute(request, { ...context, phiSites }, controller.signal, verb), stopped]);
-				if (result === "stopped" || (await isStopped(sessionId))) return STOPPED;
+				if (result === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
 				return scrub(result, await held());
 			} catch (error) {
-				if (await isStopped(sessionId).catch(() => false)) return STOPPED;
+				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };
 				if (error instanceof PageError) return { ok: false, error: clean(error.message, { secrets: await held() }) };
 				return {
@@ -3127,12 +3137,12 @@ export function createPwExtHandler({
 		if (activeStep) endStep(sessionId, activeStep);
 		running.delete(run);
 		if (running.size === 0) live.delete(sessionId);
-		return isHalted(sessionId) ? STOPPED : outcome;
+		return isHalted(sessionId) ? resultOfEnd(halted.get(sessionId)?.by) : outcome;
 	};
 	/** Gives tabs a session took back from its parked group their dialog shim and ghost. */
 	function adopted(tabIds: readonly number[]): void {
 		for (const tabId of tabIds) void syncShim(tabId, true);
 	}
 
-	return Object.assign(handler, { stop, stopTab, forget, adopted });
+	return Object.assign(handler, { stop, stopTab, endForLastTab, forget, adopted });
 }

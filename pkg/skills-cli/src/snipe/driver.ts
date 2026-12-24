@@ -53,7 +53,7 @@ export const sleepFor: Sleep = (ms, signal) =>
 const FORBIDDEN_FLAG = /^--(trusted|value-env|value-stdin|values|session|tab)(?:=|$)/;
 
 const ERROR_CLASSES: readonly [RegExp, ReplyClass][] = [
-	[/The person clicked Stop in the browser/, "stopped-by-human"],
+	[/The person clicked Stop in the browser|The last tab of this agent's group was closed in the browser/, "stopped-by-human"],
 	[/is flagged as PHI for this session|is listed in \[pw\] phi_sites/, "phi-site"],
 	[/\bthe agent may not use .* Nothing ran\./s, "site-not-allowed"],
 	[/^pw --ext needs (a dg daemon session|a paired session)/, "no-session"],

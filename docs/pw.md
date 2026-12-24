@@ -326,6 +326,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   toolbar popup revokes those in Grants, under its "⋯" menu.
 - Each dg session has its own tab group. The CLI picks the session from
   `--session <id>`, then the `DG_SESSION_ID` environment variable, then the one
+  Closing the last tab of an agent's group also ends that session's control,
+  with an error that says the last tab was closed. Closing any other tab ends
+  nothing. The daemon is not told of a Stop for it.
   session registered for the working directory. Under `--ext`, `--session` takes
   a dg session id, not a pw browser session name.
 - Every verb acts on the agent's selected tab. `--tab <id>` targets one tab of

@@ -106,6 +106,9 @@ group, until the human hands you a tab from the extension popup.
   session registered for the working directory. Under `--ext`, `--session` takes
   a dg session id, not a pw browser session name.
 - Every verb acts on the agent's selected tab. `--tab <id>` targets one tab of
+  If the human closes the last tab of the agent's group, every verb fails the same way
+  with an error that says the last tab was closed. Treat it the same: do not retry.
+  Closing any other tab ends nothing.
   the group once and leaves the selection alone. It cannot go with `tabs`,
   `new` or `select`, and it cannot go with a tab id on `close`.
 - A tab outside the agent's group is refused, including the human's own tabs and

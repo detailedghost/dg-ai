@@ -118,6 +118,8 @@ export function fakeClock(start = "2027-01-15T12:00:00Z"): FakeClock {
 export const REQUEST_MS = 50;
 export const STOPPED_TEXT =
 	"The person clicked Stop in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.";
+export const LAST_TAB_TEXT =
+	"The last tab of this agent's group was closed in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.";
 export const DENIED_TEXT = `The user clicked Deny in the browser; the agent may not use 127.0.0.1:4173. Nothing ran.`;
 export const PHI_TEXT =
 	"127.0.0.1:4173 is flagged as PHI for this session; page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, tools, eval) are refused there.";
