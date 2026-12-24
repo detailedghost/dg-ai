@@ -61,18 +61,28 @@ internal static partial class PrCommandParser
         return found;
     }
 
-    [GeneratedRegex(@"\A(?:[0-9]*|&)(?:>>?|<<?<?|>&|<&|<>)(.*)\z", RegexOptions.Singleline)]
-    private static partial Regex Redirection();
+    [GeneratedRegex(@"\A[0-9]+\z|&\z")]
+    private static partial Regex FdPrefix();
+
+    [GeneratedRegex(@"\A(?:>>?|<<?<?|<>)&?")]
+    private static partial Regex RedirectionOperator();
 
     private static List<string> WithoutRedirections(List<string> words)
     {
         List<string> kept = [];
         for (var i = 0; i < words.Count; i++)
         {
-            var match = Redirection().Match(words[i]);
-            if (!match.Success)
-                kept.Add(words[i]);
-            else if (match.Groups[1].Value == "")
+            var word = words[i];
+            var at = word.AsSpan().IndexOfAny('<', '>');
+            if (at < 0)
+            {
+                kept.Add(word);
+                continue;
+            }
+            var prefix = FdPrefix().Replace(word[..at], "", 1);
+            if (prefix != "")
+                kept.Add(prefix);
+            if (RedirectionOperator().Replace(word[at..], "", 1) == "")
                 i++;
         }
         return kept;

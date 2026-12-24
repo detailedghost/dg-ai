@@ -22,6 +22,29 @@ internal sealed partial class PwRemoteApproveHook(
     public const string ExactFormText =
         "Run exactly: dg pw --ext remote-approve <site> <code>, with nothing else in the command.";
 
+    private static readonly HashSet<string> ValueFlags =
+    [
+        "--tab",
+        "--session",
+        "--minutes",
+        "--value-env",
+        "--credential",
+        "--text",
+        "--filter",
+        "--limit",
+        "--since",
+        "--depth",
+        "--method",
+        "--json",
+        "--header",
+        "--auth",
+        "--key",
+        "--from",
+        "--path",
+        "--on",
+        "--at",
+    ];
+
     private const string MarkerPrefix = "pw-remote-approve.";
 
     [GeneratedRegex(@"\Adg pw --ext remote-approve (https?://[A-Za-z0-9.\[\]:-]+) ([A-Z2-7]{4}-[A-Z2-7]{4})\z")]
@@ -97,7 +120,7 @@ internal sealed partial class PwRemoteApproveHook(
             var word = words[i];
             if (!word.StartsWith('-'))
                 return word;
-            if (word is "--session" or "--tab")
+            if (ValueFlags.Contains(word))
                 i++;
         }
         return null;

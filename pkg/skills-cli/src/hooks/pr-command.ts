@@ -292,14 +292,18 @@ export function invokesPrCommand(
 	return prInvocations(command, actions).length > 0;
 }
 
-const REDIRECTION = /^(?:\d*|&)(?:>>?|<<?<?|>&|<&|<>)([\s\S]*)$/;
-
 function withoutRedirections(words: string[]): string[] {
 	const kept: string[] = [];
 	for (let i = 0; i < words.length; i++) {
-		const match = REDIRECTION.exec(words[i] as string);
-		if (!match) kept.push(words[i] as string);
-		else if (match[1] === "") i++;
+		const word = words[i] as string;
+		const at = word.search(/[<>]/);
+		if (at < 0) {
+			kept.push(word);
+			continue;
+		}
+		const prefix = word.slice(0, at).replace(/^\d+$|&$/, "");
+		if (prefix !== "") kept.push(prefix);
+		if (word.slice(at).replace(/^(?:>>?|<<?<?|<>)&?/, "") === "") i++;
 	}
 	return kept;
 }

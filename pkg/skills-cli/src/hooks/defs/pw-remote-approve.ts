@@ -20,7 +20,27 @@ const PLAIN_FORM = new RegExp(
 );
 const CODEX_LAYER =
 	/^(?:[\w.\/-]*\/)?(?:bash|zsh|sh) -lc (?:'([^']*)'|"([^"$`\\]*)")$/;
-const VALUE_FLAGS = new Set(["--session", "--tab"]);
+const VALUE_FLAGS = new Set([
+	"--tab",
+	"--session",
+	"--minutes",
+	"--value-env",
+	"--credential",
+	"--text",
+	"--filter",
+	"--limit",
+	"--since",
+	"--depth",
+	"--method",
+	"--json",
+	"--header",
+	"--auth",
+	"--key",
+	"--from",
+	"--path",
+	"--on",
+	"--at",
+]);
 const MARKER_MODE = 0o600;
 
 export const remoteApproveReason = (site: string, code: string): string =>

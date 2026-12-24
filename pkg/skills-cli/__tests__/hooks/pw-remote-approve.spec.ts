@@ -137,6 +137,7 @@ describe("blocked forms", () => {
 		["lower-case code", `dg pw --ext remote-approve ${SITE} abcd-efgh`],
 		["leading redirection", `>/tmp/result ${PLAIN}`],
 		["redirection after the program", `dg >/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
+		["redirection attached to the program", `dg>/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
 		["trailing chain after newline", `${PLAIN}\nls`],
 	];
 
@@ -184,6 +185,7 @@ describe("no call", () => {
 		'echo "dg pw --ext remote-approve"',
 		"dg pw --ext fill '#q' remote-approve",
 		"dg pw --ext --raw fill remote-approve",
+		"dg pw --ext --text remote-approve dialog accept",
 		"ls",
 	])("%s exits 0 with no output and no marker", async (command) => {
 		for (const app of APPS)
