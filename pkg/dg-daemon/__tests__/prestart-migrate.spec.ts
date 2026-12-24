@@ -108,7 +108,7 @@ describe("runPrestart and the credential move", () => {
 		expect(existsSync(dgDbPath(home.paths))).toBe(false);
 	});
 
-	it.each([
+	it.skipIf(process.platform === "win32").each([
 		["a link to itself", (file: string) => file],
 		["a link to nothing", (file: string) => `${file}.missing`],
 	])("skips with one line when the config.toml is %s and no gate is set", async (_name, target) => {

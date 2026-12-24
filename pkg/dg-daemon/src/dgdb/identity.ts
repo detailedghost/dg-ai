@@ -96,9 +96,10 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 	const unreachable = (): IdentityError =>
 		new IdentityError("the OS keychain holds the age identity but cannot be reached now; unlock it and retry (dg will not make a new key)");
 	const dpapi = join(paths.stateDir, IDENTITY_DPAPI);
+	const windowsDpapiFile = (): boolean => platform === "win32" && existsSync(dpapi);
 	let built: { backend: KeychainBackend | undefined } | undefined;
 	const keychainBackend = (forRead: boolean): KeychainBackend | undefined => {
-		if (env.DG_KEY_SOURCE === "file" && (!forRead || (!existsSync(mark) && !(platform === "win32" && existsSync(dpapi))))) return undefined;
+		if (env.DG_KEY_SOURCE === "file" && (!forRead || (!existsSync(mark) && !windowsDpapiFile()))) return undefined;
 		built ??= { backend: seams.keychain === undefined ? defaultKeychain(paths, platform) : (seams.keychain ?? undefined) };
 		return built.backend;
 	};
@@ -113,7 +114,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 					throw error;
 				}
 			}
-			if (!existsSync(mark) && existsSync(file)) return { identity: readIdentityFile(file, platform), source: "file" };
+			if (!existsSync(mark) && !windowsDpapiFile() && existsSync(file)) return { identity: readIdentityFile(file, platform), source: "file" };
 			const found = await keychainBackend(true)?.lookup();
 			if (found?.status === "found") {
 				const identity = Buffer.from(found.keyBase64, "base64").toString("utf8").trim();

@@ -150,6 +150,21 @@ describe("identity store with DG_KEY_SOURCE=file", () => {
 		expect(await created.write(ID)).toBe("file");
 		expect(none.calls).toEqual([]);
 	});
+
+	it("reads an existing identity.dpapi before an identity file on Windows when there is no mark, and not elsewhere", async () => {
+		const stateDir = stateOf();
+		mkdirSync(stateDir, { recursive: true });
+		writeFileSync(join(stateDir, IDENTITY_DPAPI), "blob");
+		writeFileSync(join(stateDir, IDENTITY_FILE), OTHER + "\n", { mode: 0o600 });
+		const kc = fakeKeychain(Buffer.from(ID).toString("base64"));
+
+		for (const env of [{}, fileEnv]) {
+			const store = createIdentityStore({ stateDir }, { env, platform: "win32", keychain: kc.backend });
+			expect(await store.read()).toEqual({ identity: ID, source: "keychain" });
+		}
+		const elsewhere = createIdentityStore({ stateDir }, { env: {}, platform: "linux", keychain: kc.backend });
+		expect(await elsewhere.read()).toEqual({ identity: OTHER, source: "file" });
+	});
 });
 
 function ensureMarked(stateDir: string): void {

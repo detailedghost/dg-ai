@@ -57,7 +57,12 @@ public sealed class AgeIdentityReader
             return new AgeIdentity(new Secret(line), AgeIdentitySource.Env);
         }
         var filePath = Path.Combine(_stateDir, FileName);
-        if (!File.Exists(Path.Combine(_stateDir, KeychainMarkName)) && File.Exists(filePath) && ReadFile(filePath) is { } preferred)
+        if (
+            !File.Exists(Path.Combine(_stateDir, KeychainMarkName))
+            && !WindowsDpapiFile()
+            && File.Exists(filePath)
+            && ReadFile(filePath) is { } preferred
+        )
             return new AgeIdentity(new Secret(preferred), AgeIdentitySource.File);
         var found = Keychain()?.Lookup();
         if (found is { Status: KeychainStatus.Found, Key: { } stored })

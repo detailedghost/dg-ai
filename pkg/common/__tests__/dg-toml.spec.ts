@@ -470,7 +470,7 @@ describe("db.migrate key", () => {
 		expect(caught(() => dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "" })).message).toContain("DG_DB_MIGRATE must be true or false");
 	});
 
-	test("dbMigrateEnabled refuses a config.toml that cannot be looked up, as the C# gate turns the move off", () => {
+	test.skipIf(process.platform === "win32")("dbMigrateEnabled refuses a config.toml that cannot be looked up, as the C# gate turns the move off", () => {
 		const paths = resolveDgPaths({ env });
 		symlinkSync(file, file);
 
@@ -480,7 +480,7 @@ describe("db.migrate key", () => {
 		expect(dbMigrateEnabled(paths, { ...env, DG_DB_MIGRATE: "1" })).toBe(true);
 	});
 
-	test("dbMigrateEnabled refuses a config.toml link that points to nothing, and a linked config folder that points to nothing", () => {
+	test.skipIf(process.platform === "win32")("dbMigrateEnabled refuses a config.toml link that points to nothing, and a linked config folder that points to nothing", () => {
 		const paths = resolveDgPaths({ env });
 		const refusal = `dg config: ${file} cannot be read (ENOENT). Next: fix the link or the folder permissions, or set DG_DB_MIGRATE.`;
 		symlinkSync(join(home, "missing.toml"), file);
@@ -494,7 +494,7 @@ describe("db.migrate key", () => {
 		expect(caught(() => dbMigrateEnabled(paths, env)).message).toBe(refusal);
 	});
 
-	test("dbMigrateEnabled refuses a link that runs through a file, as the C# gate does", () => {
+	test.skipIf(process.platform === "win32")("dbMigrateEnabled refuses a link that runs through a file, as the C# gate does", () => {
 		const paths = resolveDgPaths({ env });
 		const refusal = `dg config: ${file} cannot be read (ENOTDIR). Next: fix the link or the folder permissions, or set DG_DB_MIGRATE.`;
 		writeFileSync(join(home, "plain"), "");

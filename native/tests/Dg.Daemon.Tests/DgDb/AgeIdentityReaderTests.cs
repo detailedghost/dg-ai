@@ -185,6 +185,40 @@ public sealed class AgeIdentityReaderTests : IDisposable
         Assert.Equal(1, keychain.Count("lookup"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_WindowsWithADpapiFileAndAnIdentityFileAndNoMark_ReadsTheKeychainFirst(bool fileKeySource)
+    {
+        var stored = AgeTestKit.IdentityLine('Z');
+        Write(Path.Combine(StateDir, "identity.dpapi"), "blob", OwnerOnly);
+        Write(IdentityFile, AgeTestKit.IdentityLine() + "\n", OwnerOnly);
+        var keychain = new FakeKeychain(Encoded(stored));
+        var seams = new KeychainSeams(DgPlatform.Windows, fileKeySource ? FileSource() : NoEnv(), AgeTestKit.Home) { BackendFor = _ => keychain };
+
+        var read = new AgeIdentityReader(StateDir, seams).Read();
+
+        Assert.Equal(AgeIdentitySource.Keychain, read!.Source);
+        Assert.Equal(stored, read.Value.Reveal());
+    }
+
+    [Fact]
+    public void Read_NotWindowsWithAStrayDpapiFileAndAnIdentityFileAndNoMark_ReadsTheIdentityFileFirst()
+    {
+        Posix();
+        var identity = AgeTestKit.IdentityLine();
+        Write(Path.Combine(StateDir, "identity.dpapi"), "blob", OwnerOnly);
+        Write(IdentityFile, identity + "\n", OwnerOnly);
+        var keychain = new FakeKeychain(Encoded(AgeTestKit.IdentityLine('Z')));
+        var seams = new KeychainSeams(DgPlatform.Linux, NoEnv(), AgeTestKit.Home) { BackendFor = _ => keychain };
+
+        var read = new AgeIdentityReader(StateDir, seams).Read();
+
+        Assert.Equal(AgeIdentitySource.File, read!.Source);
+        Assert.Equal(identity, read.Value.Reveal());
+        Assert.Empty(keychain.Calls);
+    }
+
     [Fact]
     public void Read_FileKeySourceOnWindowsWithNoDpapiFile_BuildsNoBackend()
     {
