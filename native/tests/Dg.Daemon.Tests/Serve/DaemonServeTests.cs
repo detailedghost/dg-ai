@@ -140,7 +140,8 @@ public sealed class DaemonServeTests
 
         Assert.Equal(DefaultPort + 1, host.BoundPort);
         Assert.Equal(DefaultPort + 1, handle.Port);
-        Assert.Equal(0, await run.SignalAndWaitAsync());
+        var exit = await run.SignalAndWaitAsync();
+        Assert.True(exit == 0, $"exit {exit}: {run.Stderr}");
     }
 
     [Fact]

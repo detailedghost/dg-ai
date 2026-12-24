@@ -2,18 +2,17 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
 import fixture from "../../../common/fixtures/dgdb/identity.json";
-import type { AgeRunner } from "../../src/dgdb/age";
+import type { AgeOps } from "../../src/dgdb/age";
 import { getMeta, openDgDb, putMeta } from "../../src/dgdb/db";
 import { ensureDek, readDek } from "../../src/dgdb/dek";
 import type { IdentityStore } from "../../src/dgdb/identity";
+import { unwrapOnly } from "./cred-home";
 
 afterEach(removeTempDirs);
 
 const identity: IdentityStore = { read: async () => ({ identity: "unused", source: "file" }), write: async () => "file" };
 const noIdentity: IdentityStore = { read: async () => undefined, write: async () => "file" };
-const returning =
-	(size: number): AgeRunner =>
-	async () => ({ code: 0, stdout: new Uint8Array(size).fill(7), stderr: "" });
+const returning = (size: number): AgeOps => unwrapOnly(async () => new Uint8Array(size).fill(7));
 const openHome = () => openDgDb(join(makeTempDir("dg-readdek-"), "dg.db"));
 const paths = { configDir: "/unused" };
 

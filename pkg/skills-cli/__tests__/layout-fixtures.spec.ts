@@ -79,6 +79,7 @@ describe("spawnEnv", () => {
 
 		expect(env.HOME).toBe("/tmp/some-home");
 		expect(env.DG_KEY_SOURCE).toBe("file");
+		expect(env.DG_DB_MIGRATE).toBe("0");
 		expect(Object.keys(env).filter((key) => key === "DG_HOME" || key.startsWith("XDG_"))).toEqual([]);
 	});
 

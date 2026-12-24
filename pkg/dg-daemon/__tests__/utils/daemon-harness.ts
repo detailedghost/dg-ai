@@ -176,6 +176,7 @@ export function subprocessEnv(
 	env.DG_IDLE_TTL_MS = String(LEAK_IDLE_TTL_MS);
 	env.DG_PORT = String(port);
 	env.DG_KEY_SOURCE = "file";
+	env.DG_DB_MIGRATE = process.env.DG_DB_MIGRATE === "1" ? "1" : "0";
 	Object.assign(env, extraEnv);
 	return env;
 }

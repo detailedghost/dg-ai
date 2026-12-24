@@ -1,7 +1,31 @@
-import { appendFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { Database } from "bun:sqlite";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 const [, , ...args] = process.argv;
+const calls = process.env.FAKE_DAEMON_CALLS;
+if (calls) {
+	const identity = process.env.DG_AGE_IDENTITY;
+	appendFileSync(
+		calls,
+		`${JSON.stringify({
+			args,
+			migrate: process.env.DG_DB_MIGRATE ?? null,
+			identity: identity ?? null,
+			mode: identity ? statSync(identity).mode & 0o777 : null,
+			pq: identity ? readFileSync(identity, "utf8").startsWith("AGE-SECRET-KEY-PQ-1") : null,
+		})}\n`,
+	);
+}
+if (args[0] === "daemon" && args[1] === "__prestart") {
+	const state = join(process.env.DG_HOME as string, "state");
+	mkdirSync(state, { recursive: true });
+	const db = new Database(join(state, "dg.db"));
+	db.run("CREATE TABLE core_meta (key TEXT PRIMARY KEY, value)");
+	if (process.env.FAKE_DAEMON_LIVE !== "0") db.run("INSERT INTO core_meta (key, value) VALUES ('cred_live', 1)");
+	db.close();
+	process.exit(0);
+}
 if (args[0] !== "daemon" || args[1] !== "serve") process.exit(1);
 
 const report = process.env.FAKE_DAEMON_REPORT;

@@ -21,6 +21,7 @@ public sealed record AgeIdentity(Secret Value, AgeIdentitySource Source);
 public sealed class AgeIdentityReader
 {
     public const string EnvVariable = "DG_AGE_IDENTITY";
+    public const string KeySourceVariable = "DG_KEY_SOURCE";
     public const string FileName = "identity.agekey";
     public const string DpapiFileName = "identity.dpapi";
     public const string KeychainMarkName = "identity.in-keychain";
@@ -55,10 +56,13 @@ public sealed class AgeIdentityReader
             var line = ReadFile(custom) ?? throw new AgeIdentityException($"age identity {custom} was not found");
             return new AgeIdentity(new Secret(line), AgeIdentitySource.Env);
         }
+        var filePath = Path.Combine(_stateDir, FileName);
+        if (!HasKeychainMark() && !WindowsDpapiFile() && File.Exists(filePath) && ReadFile(filePath) is { } preferred)
+            return new AgeIdentity(new Secret(preferred), AgeIdentitySource.File);
         var found = Keychain()?.Lookup();
         if (found is { Status: KeychainStatus.Found, Key: { } stored })
             return new AgeIdentity(new Secret(DecodeKeychain(stored)), AgeIdentitySource.Keychain);
-        if (found is { Status: KeychainStatus.Unreachable } && File.Exists(Path.Combine(_stateDir, KeychainMarkName)))
+        if (found is { Status: KeychainStatus.Unreachable } && (HasKeychainMark() || WindowsDpapiFile()))
             throw new AgeIdentityException(KeychainUnreachable, keychainUnreachable: true);
         return ReadFile(Path.Combine(_stateDir, FileName)) is { } fileLine
             ? new AgeIdentity(new Secret(fileLine), AgeIdentitySource.File)
@@ -69,6 +73,8 @@ public sealed class AgeIdentityReader
 
     private IKeychainBackend? Keychain()
     {
+        if (FileKeySource() && !HasKeychainMark() && !WindowsDpapiFile())
+            return null;
         var account = KeychainAccounts.For(_stateDir, _seams.HomeDir) + AccountSuffix;
         if (_seams.BackendFor is { } factory)
             return GuardedBackend.Wrap(factory(account));
@@ -80,6 +86,13 @@ public sealed class AgeIdentityReader
             _ => null,
         };
     }
+
+    private bool HasKeychainMark() => File.Exists(Path.Combine(_stateDir, KeychainMarkName));
+
+    private bool FileKeySource() => ProcessEnvironment.Get(_seams.Env, KeySourceVariable) == "file";
+
+    private bool WindowsDpapiFile() =>
+        _seams.Platform == DgPlatform.Windows && File.Exists(Path.Combine(_stateDir, DpapiFileName));
 
     private static string DecodeKeychain(Secret stored)
     {

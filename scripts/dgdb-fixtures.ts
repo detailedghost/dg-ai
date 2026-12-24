@@ -1,14 +1,19 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveDgPaths } from "../pkg/common/src/node/dg-paths";
-import { liveSeams, makeLiveHome } from "../pkg/dg-daemon/__tests__/dgdb/cred-home";
+import { liveSeams, makeLiveHome, unwrapOnly } from "../pkg/dg-daemon/__tests__/dgdb/cred-home";
 import { CredentialStore } from "../pkg/dg-daemon/src/store/credentials-store";
 import { createEmitter } from "../native/tests/fixture-support";
 import { keychainAccountFor } from "../pkg/dg-daemon/src/crypto/keychain-backends";
 import type { KeychainBackend } from "../pkg/dg-daemon/src/crypto/key-resolution";
-import { AGE_TIMEOUT_MS, decryptBytes, spawnAge, type AgeResult, type AgeRunner } from "../pkg/dg-daemon/src/dgdb/age";
+import { Encrypter, Stanza, type Recipient } from "age-encryption";
+import { base64nopad } from "@scure/base";
+import { AGE_TEXT, ageOps, type AgeOps } from "../pkg/dg-daemon/src/dgdb/age";
+import { bytesToHex, hexToBytes, pqIdentityLine, withBadChecksum } from "../pkg/dg-daemon/__tests__/dgdb/pq-line";
+import { findRealAge, type RealAge } from "../pkg/dg-daemon/__tests__/dgdb/real-age-bin";
 import { DgDbForwardOnlyError, getMeta, openDgDb, putMeta } from "../pkg/dg-daemon/src/dgdb/db";
 import { ensureDek, readDek, rewrapDek } from "../pkg/dg-daemon/src/dgdb/dek";
 import { createIdentityStore, IDENTITY_ENV, IDENTITY_FILE, KEYCHAIN_MARK, readIdentityFile, type IdentityStore } from "../pkg/dg-daemon/src/dgdb/identity";
@@ -67,47 +72,6 @@ async function messageOf(run: () => unknown): Promise<string> {
 	throw new Error("expected the call to throw");
 }
 
-async function withEnv<T>(vars: Record<string, string>, run: () => Promise<T>): Promise<T> {
-	const saved = Object.fromEntries(Object.keys(vars).map((name) => [name, process.env[name]]));
-	Object.assign(process.env, vars);
-	try {
-		return await run();
-	} finally {
-		for (const [name, value] of Object.entries(saved)) {
-			if (value === undefined) delete process.env[name];
-			else process.env[name] = value;
-		}
-	}
-}
-
-const ok = (stdout: Uint8Array): AgeResult => ({ code: 0, stdout, stderr: "" });
-
-function script(root: string, name: string, body: string, mode: number): string {
-	const dir = join(root, name);
-	mkdirSync(dir, { recursive: true });
-	writeFileSync(join(dir, "age"), body);
-	chmodSync(join(dir, "age"), mode);
-	return dir;
-}
-
-async function ageTexts(root: string): Promise<Record<string, unknown>> {
-	const argv = ["--version"];
-	const relativeDir = await withEnv({ DG_AGE_DIR: "relative/dir" }, () => messageOf(() => spawnAge("age", argv)));
-	const emptyDir = join(root, "empty");
-	mkdirSync(emptyDir);
-	const missingFile = place(await withEnv({ DG_AGE_DIR: emptyDir }, () => messageOf(() => spawnAge("age", argv))), join(emptyDir, "age"));
-	const cannotStart = await withEnv({ DG_AGE_DIR: script(root, "plain", "not a program\n", 0o644) }, () => messageOf(() => spawnAge("age", argv)));
-	const sleeper = script(root, "sleeper", "#!/bin/sh\nexec sleep 600\n", 0o755);
-	const timeouts: { ms: number; text: string }[] = [];
-	for (const ms of [200, 250]) {
-		const text = await withEnv({ DG_AGE_DIR: sleeper, DG_AGE_TIMEOUT_MS: String(ms) }, () => messageOf(() => spawnAge("age", argv)));
-		timeouts.push({ ms, text });
-	}
-	const failing: AgeRunner = async () => ({ code: 1, stdout: new Uint8Array(), stderr: "first line\nsecond line\n" });
-	const exitFailure = { stderr: "first line\nsecond line\n", text: await messageOf(() => decryptBytes(failing, new Uint8Array([1]), "unused")) };
-	return { relativeDir, missingFile, cannotStart, timeouts, defaultTimeoutSeconds: AGE_TIMEOUT_MS / 1000, exitFailure };
-}
-
 const fixedStore = (identity: string | undefined): IdentityStore => ({
 	read: async () => (identity === undefined ? undefined : { identity, source: "file" }),
 	write: async () => "file",
@@ -118,7 +82,7 @@ async function dekTexts(root: string): Promise<Record<string, unknown>> {
 	try {
 		putMeta(db, "dek_wrapped", new Uint8Array([1]));
 		const paths = { configDir: join(root, "config") };
-		const returning = (size: number): AgeRunner => async () => ok(new Uint8Array(size));
+		const returning = (size: number): AgeOps => unwrapOnly(async () => new Uint8Array(size));
 		const short = await messageOf(() => ensureDek(db, returning(31), paths, fixedStore("unused")));
 		const long = await messageOf(() => ensureDek(db, returning(33), paths, fixedStore("unused")));
 		if (short !== long) throw new Error("the wrong-length text differs by direction");
@@ -151,6 +115,7 @@ async function identityTexts(root: string): Promise<Record<string, unknown>> {
 	const mode = await refusal("filler\n", 0o644);
 	const plugin = await refusal("AGE-PLUGIN-" + "FILLER-1\n", 0o600);
 	const notPostQuantum = await refusal("AGE-SECRET-KEY-" + "1" + "Q".repeat(40) + "\n", 0o600);
+	rmSync(file, { force: true });
 	const keychainNotPostQuantum = await messageOf(() => read(keychain(async () => ({ status: "found", keyBase64: garbage }))));
 	writeFileSync(join(stateDir, KEYCHAIN_MARK), "marked\n");
 	const keychainUnreachable = await messageOf(() => read(keychain(async () => ({ status: "unreachable" }))));
@@ -246,8 +211,8 @@ async function keyIdFor(root: string, dek: Uint8Array, name: string): Promise<st
 	const db = openDgDb(join(root, "ids", name + ".db"), () => 0);
 	try {
 		putMeta(db, "dek_wrapped", new Uint8Array([1]));
-		const run: AgeRunner = async (_bin, args) => ok(args[0] === "-d" ? dek : new Uint8Array([2]));
-		await rewrapDek(db, run, { configDir: join(root, "config") }, fixedStore("unused"));
+		const ops: AgeOps = { ...unwrapOnly(async () => dek), wrap: async () => new Uint8Array([2]) };
+		await rewrapDek(db, ops, { configDir: join(root, "config") }, fixedStore("unused"));
 		return getMeta(db, "dek_id") as string;
 	} finally {
 		db.close();
@@ -265,7 +230,7 @@ export async function identityFixture(): Promise<string> {
 		}
 		return `${JSON.stringify(
 			{
-				age: { ...(await ageTexts(root)), ...(await dekTexts(root)) },
+				age: await dekTexts(root),
 				identity: await identityTexts(root),
 				accounts: ACCOUNT_SAMPLES.map((sample) => ({ ...sample, account: keychainAccountFor(sample.stateDir, sample.home) + ":age-identity" })),
 				keyIds,
@@ -276,6 +241,146 @@ export async function identityFixture(): Promise<string> {
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+}
+
+type AgeVector = {
+	name: string;
+	writer: string;
+	seed: string;
+	fileHex: string;
+	plainHex?: string;
+	error?: keyof typeof AGE_TEXT;
+	dekError?: string;
+};
+
+type AgeFixture = {
+	texts: Record<string, string>;
+	testOnlySeeds: Record<string, string>;
+	testOnlyKeyHex: string;
+	vectorsSha256: string;
+	vectors: AgeVector[];
+};
+
+const vectorsDigest = (vectors: readonly AgeVector[]): string => createHash("sha256").update(JSON.stringify(vectors)).digest("hex");
+
+const AGE_SEEDS = { a: "11".repeat(32), b: "22".repeat(32), c: "33".repeat(32) };
+const AGE_KEY_HEX = bytesToHex(Uint8Array.from({ length: 32 }, (_, index) => index));
+const TYPAGE = "typage-0.3.1";
+const patterned = (size: number): Uint8Array => Uint8Array.from({ length: size }, (_, index) => (index * 13 + 5) & 0xff);
+const swapChar = (byte: number): number => (byte === 0x41 ? 0x42 : 0x41);
+
+function ageVectorFailure(vector: AgeVector, fixture: AgeFixture): Promise<string | undefined> {
+	const line = pqIdentityLine(hexToBytes(vector.seed));
+	const identity = vector.name.startsWith("bad-checksum") ? withBadChecksum(line) : line;
+	return ageOps.unwrap(hexToBytes(vector.fileHex), identity).then(
+		(plain) => {
+			if (vector.plainHex === undefined) return `${vector.name} opened but expects ${vector.error}`;
+			return bytesToHex(plain) === vector.plainHex ? undefined : `${vector.name} opened to other bytes`;
+		},
+		(error: Error) => {
+			if (vector.error === undefined) return `${vector.name} failed with "${error.message}" but expects a plaintext`;
+			return error.message === fixture.texts[vector.error] ? undefined : `${vector.name} failed with "${error.message}"`;
+		},
+	);
+}
+
+async function verifyAge(fixture: AgeFixture): Promise<void> {
+	const problems: string[] = [];
+	if (JSON.stringify(fixture.texts) !== JSON.stringify(AGE_TEXT)) problems.push("texts differ from AGE_TEXT");
+	if (JSON.stringify(fixture.testOnlySeeds) !== JSON.stringify(AGE_SEEDS)) problems.push("testOnlySeeds differ from AGE_SEEDS");
+	if (fixture.testOnlyKeyHex !== AGE_KEY_HEX) problems.push("testOnlyKeyHex differs from AGE_KEY_HEX");
+	if (fixture.vectorsSha256 !== vectorsDigest(fixture.vectors)) problems.push("vectors differ from vectorsSha256");
+	for (const vector of fixture.vectors) {
+		const failure = await ageVectorFailure(vector, fixture);
+		if (failure) problems.push(failure);
+	}
+	if (problems.length) throw new Error(problems.join("; "));
+}
+
+const typageFile = async (plain: Uint8Array, recipients: (string | Recipient)[]): Promise<Uint8Array> => {
+	const encrypter = new Encrypter();
+	for (const recipient of recipients) encrypter.addRecipient(recipient);
+	return encrypter.encrypt(plain);
+};
+
+const stanzaRecipient = (args: string[], bodySize: number): Recipient => ({ wrapFileKey: () => [new Stanza(args, patterned(bodySize))] });
+
+function changeAt(file: Uint8Array, index: number, change: (byte: number) => number): Uint8Array {
+	const copy = Uint8Array.from(file);
+	copy[index] = change(copy[index]);
+	return copy;
+}
+
+function lineStart(file: Uint8Array, line: number): number {
+	let index = 0;
+	for (let seen = 0; seen < line; seen++) index = file.indexOf(0x0a, index) + 1;
+	return index;
+}
+
+function realAgeFile(real: RealAge, plain: Uint8Array, recipients: string[]): Uint8Array {
+	const root = mkdtempSync(join(tmpdir(), "dgdb-age-renew-"));
+	try {
+		writeFileSync(join(root, "plain"), plain);
+		writeFileSync(join(root, "recipients"), recipients.join("\n") + "\n");
+		real.run("age", ["-e", "-R", join(root, "recipients"), "-o", join(root, "sealed"), join(root, "plain")]);
+		return new Uint8Array(readFileSync(join(root, "sealed")));
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}
+
+async function renewAge(): Promise<AgeFixture> {
+	const real = findRealAge();
+	if (!real) throw new Error("--renew-age needs age 1.4.0 or later (see real-age-bin.ts)");
+	const realWriter = `age-${real.version}`;
+	const [a, b, c] = await Promise.all(Object.values(AGE_SEEDS).map((seed) => ageOps.recipientOf(pqIdentityLine(hexToBytes(seed)))));
+	const key = hexToBytes(AGE_KEY_HEX);
+	const made: AgeVector[] = [];
+	const add = (name: string, writer: string, file: Uint8Array, outcome: { plain: Uint8Array } | { error: keyof typeof AGE_TEXT }, dekError?: string): Uint8Array => {
+		const vector: AgeVector = { name, writer, seed: AGE_SEEDS.a, fileHex: bytesToHex(file) };
+		if ("plain" in outcome) vector.plainHex = bytesToHex(outcome.plain);
+		else vector.error = outcome.error;
+		if (dekError) vector.dekError = dekError;
+		made.push(vector);
+		return file;
+	};
+	const opens = { plain: key };
+	add("age-one", realWriter, realAgeFile(real, key, [a]), opens);
+	add("age-second", realWriter, realAgeFile(real, key, [b, a]), opens);
+	const one = add("typage-one", TYPAGE, await typageFile(key, [a]), opens);
+	const second = add("typage-second", TYPAGE, await typageFile(key, [b, a]), opens);
+	add("unknown-first", TYPAGE, await typageFile(key, [stanzaRecipient(["dg-test-unknown"], 10), a]), opens);
+	add("unknown-long-body", TYPAGE, await typageFile(key, [stanzaRecipient(["dg-test-unknown"], 100), a]), opens);
+	add("unknown-48-body", TYPAGE, await typageFile(key, [stanzaRecipient(["dg-test-unknown"], 48), a]), opens);
+	add("no-match", TYPAGE, await typageFile(key, [b]), { error: "noMatch" });
+	add("no-match-two", TYPAGE, await typageFile(key, [b, c]), { error: "noMatch" });
+	const shortShare = ["mlkem768x25519", base64nopad.encode(patterned(10))];
+	add("bad-pq-stanza", TYPAGE, await typageFile(key, [stanzaRecipient(shortShare, 32), a]), { error: "invalid" });
+	add("bad-pq-after-match", TYPAGE, await typageFile(key, [a, stanzaRecipient(shortShare, 32)]), opens);
+	add("first-stanza-changed", TYPAGE, changeAt(second, lineStart(second, 2) + 5, swapChar), { error: "invalid" });
+	const macAt = Buffer.from(one).indexOf("\n--- ") + 1;
+	add("mac-changed", TYPAGE, changeAt(one, macAt + 4 + 5, swapChar), { error: "invalid" });
+	add("payload-changed", TYPAGE, changeAt(one, one.length - 1, (byte) => byte ^ 1), { error: "invalid" });
+	add("payload-cut", TYPAGE, one.subarray(0, one.length - 1), { error: "invalid" });
+	add("bad-version", TYPAGE, changeAt(one, 20, () => 0x32), { error: "invalid" });
+	const notAge = add("not-age", "none", new Uint8Array(64), { error: "invalid" });
+	add("empty", "none", new Uint8Array(), { error: "invalid" });
+	for (const size of [31, 33, 4097]) {
+		const plain = patterned(size);
+		add(`plain-${size}`, TYPAGE, await typageFile(plain, [a]), { plain }, "wrongLength");
+	}
+	add("bad-checksum", TYPAGE, one, { error: "badIdentity" });
+	add("bad-checksum-not-age", "none", notAge, { error: "badIdentity" });
+	const fixture: AgeFixture = { texts: { ...AGE_TEXT }, testOnlySeeds: AGE_SEEDS, testOnlyKeyHex: AGE_KEY_HEX, vectorsSha256: vectorsDigest(made), vectors: made };
+	await verifyAge(fixture);
+	return fixture;
+}
+
+export async function ageFixture(dir: string, renew: boolean): Promise<string> {
+	const fixture = renew ? await renewAge() : (JSON.parse(readFileSync(join(dir, "age.json"), "utf8")) as AgeFixture);
+	if (!renew) await verifyAge(fixture);
+	if (JSON.stringify(fixture).includes("AGE-SECRET-KEY-")) throw new Error("age.json holds an identity line");
+	return `${JSON.stringify(fixture, null, "\t")}\n`;
 }
 
 if (import.meta.main) {
@@ -293,6 +398,17 @@ if (import.meta.main) {
 	emitter.emit("core.json", coreFixture());
 	emitter.emit("identity.json", await identityFixture());
 	emitter.emit("cred.json", await credFixture());
+	const ageDir = check || existsSync(join(dir, "age.json")) ? dir : DGDB_FIXTURE_DIR;
+	let ageFailed = false;
+	try {
+		emitter.emit("age.json", await ageFixture(ageDir, process.argv.includes("--renew-age")));
+	} catch (error) {
+		console.error(`age.json: ${(error as Error).message}; run bun scripts/dgdb-fixtures.ts --renew-age`);
+		if (!check) process.exit(1);
+		ageFailed = true;
+		emitter.emit("age.json", "");
+	}
 	emitter.finish("run bun scripts/dgdb-fixtures.ts");
+	if (ageFailed) process.exit(1);
 	if (check) console.log("dgdb fixtures up to date");
 }

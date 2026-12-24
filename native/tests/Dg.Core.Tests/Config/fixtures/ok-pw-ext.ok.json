@@ -1,1 +1,1 @@
-{"pw":{"mode":"ext","phi_sites":[]},"front":{"enabled":true},"phone":{"native":true},"daemon":{"native":true},"db":{"migrate":false},"hooks":{},"install":{"cli_only":false},"refs":{"aliases":{}},"inbox":{},"ssms":{},"plugins":{},"meta":{"migrated":{}}}
+{"pw":{"mode":"ext","phi_sites":[]},"front":{"enabled":true},"phone":{"native":true},"daemon":{"native":true},"db":{"migrate":true},"hooks":{},"install":{"cli_only":false},"refs":{"aliases":{}},"inbox":{},"ssms":{},"plugins":{},"meta":{"migrated":{}}}

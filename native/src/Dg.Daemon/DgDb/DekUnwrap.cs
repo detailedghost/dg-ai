@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using Dg.Core.Credentials;
-using Dg.Core.Files;
 
 namespace Dg.Daemon.DgDb;
 
@@ -24,24 +23,21 @@ public sealed class UnwrappedDek : IDisposable
     public override string ToString() => "[redacted]";
 }
 
-/// <summary>Unwraps <c>core_meta.dek_wrapped</c> with <c>age -d</c>; it never makes or wraps a key.</summary>
+/// <summary>Unwraps <c>core_meta.dek_wrapped</c> in process; it never makes or wraps a key.</summary>
 public sealed class DekUnwrap
 {
     public const int DekBytes = 32;
     public const string WrappedKey = "dek_wrapped";
 
-    private const string WrongLength = "the wrapped data key has the wrong length";
     private const string NoWrappedKey = "dg.db holds no wrapped data key; run the install step first";
-    private const string Redacted = "[redacted]";
     private const int KeyIdChars = 16;
-    private const int FolderNameBytes = 8;
 
-    private readonly IAgeRunner _runner;
+    private readonly IAgeUnwrapper _unwrapper;
 
-    public DekUnwrap(IAgeRunner runner)
+    public DekUnwrap(IAgeUnwrapper unwrapper)
     {
-        ArgumentNullException.ThrowIfNull(runner);
-        _runner = runner;
+        ArgumentNullException.ThrowIfNull(unwrapper);
+        _unwrapper = unwrapper;
     }
 
     /// <summary>Matches <c>dekId</c> in <c>dek.ts</c>: 16 hex characters of a keyed HMAC-SHA256.</summary>
@@ -58,32 +54,13 @@ public sealed class DekUnwrap
     public UnwrappedDek Unwrap(ReadOnlySpan<byte> wrapped, Secret identity)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        var name = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(FolderNameBytes));
-        var folder = Path.Combine(Path.GetTempPath(), $"dg-age-{name}");
-        PrivateFile.CreateNewDirectory(folder);
-        byte[]? output = null;
-        try
+        var output = _unwrapper.Unwrap(wrapped, identity);
+        if (output.Length != DekBytes)
         {
-            var file = Path.Combine(folder, "in.age");
-            PrivateFile.Create(file, wrapped);
-            var result = _runner.Run(["-d", "-i", "-", file], identity.Reveal() + "\n");
-            output = result.Stdout;
-            if (result.Overflowed)
-                throw new AgeException(WrongLength);
-            if (result.Code != 0)
-                throw new AgeException("age decrypt failed: " + FirstLine(result.Stderr, identity));
-            if (output.Length != DekBytes)
-                throw new AgeException(WrongLength);
-            var dek = new UnwrappedDek(output);
-            output = null;
-            return dek;
+            CryptographicOperations.ZeroMemory(output);
+            throw new AgeException(AgeTexts.WrongLength);
         }
-        finally
-        {
-            if (output is not null)
-                CryptographicOperations.ZeroMemory(output);
-            RemoveFolder(folder);
-        }
+        return new UnwrappedDek(output);
     }
 
     private static byte[]? StoredWrapped(DgDb db)
@@ -96,23 +73,5 @@ public sealed class DekUnwrap
         {
             return null;
         }
-    }
-
-    private static string FirstLine(string stderr, Secret identity)
-    {
-        var text = stderr.Trim();
-        var end = text.IndexOf('\n');
-        var line = end < 0 ? text : text[..end];
-        var secret = identity.Reveal();
-        return secret.Length == 0 ? line : line.Replace(secret, Redacted, StringComparison.Ordinal);
-    }
-
-    private static void RemoveFolder(string folder)
-    {
-        try
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

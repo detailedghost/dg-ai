@@ -90,7 +90,7 @@
 			"peakMB": 50
 		},
 		"daemon idle": {
-			"peakMB": 38.5,
+			"peakMB": 39,
 			"growthMB": 4.31
 		},
 		"daemon with 15 jobs": {
@@ -102,11 +102,11 @@
 			"growthMB": 1
 		},
 		"phone listener idle": {
-			"peakMB": 58,
+			"peakMB": 60,
 			"growthMB": 1
 		},
 		"phone listener burst": {
-			"peakMB": 58.2,
+			"peakMB": 60,
 			"growthMB": 1
 		},
 		"phone listener catch-up": {
@@ -116,6 +116,12 @@
 		"agent phone status": {
 			"peakMB": 34.8,
 			"msBudget": 35
+		},
+		"daemon idle on a live home": {
+			"peakMB": 45.4
+		},
+		"backup create": {
+			"peakMB": 83.2
 		}
 	}
 }

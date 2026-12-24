@@ -1,20 +1,12 @@
 import { existsSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { describeError } from "@dg/common";
 import { dbMigrateEnabled } from "@dg/common/node";
 import { allowRuleCheck } from "../doctor/checks";
-import { toolVersion, whichBinary } from "../doctor/probes";
 import type { CheckResult, DoctorCheck, DoctorContext } from "../doctor/types";
 import { ok, warn } from "../doctor/types";
 
-const AGE_HELP = "install age 1.4.0 or later, or set DG_AGE_DIR to an absolute folder that holds age and age-keygen";
 const IDENTITY_WORDS = { env: "DG_AGE_IDENTITY", keychain: "OS keychain", file: "file", none: "none" } as const;
-
-function ageBinary(ctx: DoctorContext): string | null {
-	const dir = ctx.env.DG_AGE_DIR;
-	if (dir && isAbsolute(dir)) return existsSync(join(dir, "age")) ? join(dir, "age") : null;
-	return dir ? null : whichBinary("age", ctx.env);
-}
 
 async function dbMigrationCheck(ctx: DoctorContext): Promise<CheckResult> {
 	let gate: boolean;
@@ -23,15 +15,10 @@ async function dbMigrationCheck(ctx: DoctorContext): Promise<CheckResult> {
 	} catch (error) {
 		return warn(`db.migrate cannot be read: ${describeError(error)}`, "fix or unset DG_DB_MIGRATE, or fix config.toml");
 	}
-	const { atLeastMin, credLiveAt, dgDbPath, identityLocation, parseAgeVersion } = await import("@dg/dg-daemon/dgdb");
+	const { credLiveAt, dgDbPath, identityLocation } = await import("@dg/dg-daemon/dgdb");
 	const live = credLiveAt(dgDbPath(ctx.paths));
-	const binary = ageBinary(ctx);
-	const found = binary === null ? null : toolVersion(binary);
-	const version = found === null ? undefined : parseAgeVersion(found);
-	const ageOk = version !== undefined && atLeastMin(version);
 	const where = IDENTITY_WORDS[identityLocation(ctx.paths, ctx.env)];
-	const detail = `db.migrate ${gate ? "on" : "off"}; cred_live ${live ? "yes" : "no"}; ${found === null ? "age not found" : `age ${found}`}; identity ${where}`;
-	return gate && !live && !ageOk ? warn(detail, AGE_HELP) : { status: "info", detail };
+	return { status: "info", detail: `db.migrate ${gate ? "on" : "off"}; cred_live ${live ? "yes" : "no"}; identity ${where}` };
 }
 
 async function ageRecipientsCheck(ctx: DoctorContext): Promise<CheckResult> {

@@ -129,7 +129,7 @@
 	},
 	{
 		"name": "db-migrate-default",
-		"value": false
+		"value": true
 	},
 	{
 		"name": "db-migrate-toml-true",

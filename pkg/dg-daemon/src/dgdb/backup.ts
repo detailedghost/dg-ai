@@ -20,7 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { ensurePrivateDir, stateRoot, type DgPaths } from "@dg/common/node";
-import { AgeError, decryptFile, encryptFile, type AgeRunner } from "./age";
+import { AgeError, type AgeOps } from "./age";
 import { dgDbPath } from "./db";
 import { readRecipients, recipientsPath } from "./dek";
 
@@ -121,7 +121,7 @@ function integrityOk(path: string): boolean {
 	}
 }
 
-export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Date = new Date(), only?: readonly string[]): Promise<BackupFile[]> {
+export async function createBackups(ops: AgeOps, paths: BackupPaths, now: Date = new Date(), only?: readonly string[]): Promise<BackupFile[]> {
 	const recipients = readRecipients(recipientsPath(paths));
 	if (recipients.length === 0) throw new AgeError("no age recipient; run the install step first");
 	const dir = backupDir(paths);
@@ -137,7 +137,7 @@ export async function createBackups(run: AgeRunner, paths: BackupPaths, now: Dat
 			try {
 				const plain = join(scratch, source.name + ".db");
 				snapshot(source.path, plain);
-				await encryptFile(run, plain, part, recipientsPath(paths));
+				await ops.encryptFile(plain, part, recipients);
 				chmodSync(part, 0o600);
 				try {
 					// link fails with EEXIST instead of replacing, so a second backup in the same second never removes the first.
@@ -198,13 +198,13 @@ function hasAgeHeader(file: string): boolean {
 }
 
 /** Without an identity: age header and size only. With one: a full decrypt and PRAGMA integrity_check. */
-export async function verifyBackup(run: AgeRunner, file: string, identity?: string): Promise<void> {
+export async function verifyBackup(ops: AgeOps, file: string, identity?: string): Promise<void> {
 	if (!hasAgeHeader(file) || statSync(file).size < 200) throw new AgeError(file + " is not an age file");
 	if (identity === undefined) return;
 	const scratch = mkdtempSync(join(tmpdir(), "dg-verify-"));
 	try {
 		const plain = join(scratch, "check.db");
-		await decryptFile(run, file, plain, identity);
+		await ops.decryptFile(file, plain, identity);
 		if (!integrityOk(plain)) throw new AgeError(file + " decrypts but fails integrity_check");
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
@@ -216,7 +216,7 @@ export async function verifyBackup(run: AgeRunner, file: string, identity?: stri
  * The backup is decrypted into a private scratch folder, checked with integrity_check, and only then linked into place,
  * so a failed or corrupt restore leaves nothing at the target.
  */
-export async function restoreBackup(run: AgeRunner, paths: BackupPaths, file: string, out: string, identity: string): Promise<void> {
+export async function restoreBackup(ops: AgeOps, paths: BackupPaths, file: string, out: string, identity: string): Promise<void> {
 	const target = resolve(out);
 	const stores = [
 		dgDbPath(paths),
@@ -231,12 +231,12 @@ export async function restoreBackup(run: AgeRunner, paths: BackupPaths, file: st
 	const realLive = stores.flatMap((path) => [path, path + "-wal", path + "-shm"]).map((path) => join(realOrSelf(dirname(path)), basename(path)));
 	if (live.includes(target) || realLive.includes(realTarget)) throw new AgeError(target + " is a live store file; restore to a new path");
 	if (present(target)) throw new AgeError(target + " already exists; restore never overwrites");
-	await verifyBackup(run, file);
+	await verifyBackup(ops, file);
 	ensurePrivateDir(backupDir(paths));
 	const scratch = scratchDir(paths, "restore-");
 	try {
 		const plain = join(scratch, "restored.db");
-		await decryptFile(run, file, plain, identity);
+		await ops.decryptFile(file, plain, identity);
 		chmodSync(plain, 0o600);
 		if (!integrityOk(plain)) throw new AgeError(file + " decrypts but fails integrity_check");
 		try {

@@ -75,6 +75,7 @@ export function inboxCliHarness() {
 					env: mergeEnv({
 						DG_HOME: dgHome,
 						DG_KEY_SOURCE: "file",
+						DG_DB_MIGRATE: "0",
 						DG_SESSION_TOKEN: undefined,
 						GOOGLE_ACCESS_TOKEN: undefined,
 						MS_ACCESS_TOKEN: undefined,

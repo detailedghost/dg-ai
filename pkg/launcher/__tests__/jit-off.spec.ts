@@ -49,6 +49,7 @@ async function envAfterStart(args: string[], jit?: string): Promise<string[]> {
 		DG_HOME: join(home, "dg"),
 		DG_PATH_FENCE: home,
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 		DG_PORT: String(await freePort()),
 	};
 	delete env[JIT_ENV];
@@ -111,6 +112,27 @@ describe("reexecWithoutJit", () => {
 		[["upgrade"]],
 		[["extension"]],
 	])("keeps the JIT for dg %p, which needs bun:ffi", async (argv) => {
+		const { calls, execve } = recorder();
+		await reexecWithoutJit(argv, {}, execve);
+		expect(calls).toHaveLength(0);
+	});
+
+	test.each([
+		[["backup", "create"]],
+		[["skills", "backup", "create"]],
+		[["dg-skills", "backup", "verify", "--full"]],
+		[["backup", "restore", "x", "--out", "y"]],
+	])("keeps the JIT for dg %p, which runs age in pure JavaScript", async (argv) => {
+		const { calls, execve } = recorder();
+		await reexecWithoutJit(argv, {}, execve);
+		expect(calls).toHaveLength(0);
+	});
+
+	test.each([
+		[["daemon", "__prestart"]],
+		[["dg", "daemon", "__prestart"]],
+		[["dg-daemon", "__prestart"]],
+	])("keeps the JIT for dg %p, which encrypts the credential store on the first start", async (argv) => {
 		const { calls, execve } = recorder();
 		await reexecWithoutJit(argv, {}, execve);
 		expect(calls).toHaveLength(0);

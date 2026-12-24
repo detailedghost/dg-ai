@@ -7,11 +7,11 @@ public sealed class DbMigrateConfigTests
     private static DgToml Parse(string text) => DgConfig.Parse(text, "config.toml").GetOrThrow();
 
     [Theory]
-    [InlineData("", false)]
-    [InlineData("[db]\n", false)]
+    [InlineData("", true)]
+    [InlineData("[db]\n", true)]
     [InlineData("[db]\nmigrate = false\n", false)]
     [InlineData("[db]\nmigrate = true\n", true)]
-    public void Parse_DbMigrate_ReadsTheBooleanWithADefaultOfFalse(string text, bool expected)
+    public void Parse_DbMigrate_ReadsTheBooleanWithADefaultOfTrue(string text, bool expected)
     {
         Assert.Equal(expected, Parse(text).DbMigrate);
     }
@@ -38,16 +38,17 @@ public sealed class DbMigrateConfigTests
     }
 
     [Fact]
-    public void Defaults_DbMigrate_IsFalseAndListedAmongTheDefaultKeys()
+    public void Defaults_DbMigrate_IsTrueAndListedAmongTheDefaultKeys()
     {
-        Assert.Equal(false, ConfigRules.Defaults["db.migrate"]);
+        Assert.Equal(true, ConfigRules.Defaults["db.migrate"]);
         Assert.Contains("db.migrate", ConfigRules.DefaultKeys);
     }
 
     [Theory]
-    [InlineData("", null, false)]
-    [InlineData("[db]\nmigrate = true\n", null, true)]
+    [InlineData("", null, true)]
+    [InlineData("[db]\nmigrate = false\n", null, false)]
     [InlineData("[db]\nmigrate = true\n", "0", false)]
+    [InlineData("", "0", false)]
     [InlineData("[db]\nmigrate = false\n", "1", true)]
     [InlineData("[db]\nmigrate = false\n", "TRUE", true)]
     [InlineData("[db]\nmigrate = true\n", "Off", false)]

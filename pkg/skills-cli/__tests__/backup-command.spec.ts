@@ -24,7 +24,7 @@ function setup() {
 	const errors: string[] = [];
 	const deps = {
 		paths,
-		run: fakeAge(),
+		ops: fakeAge(),
 		store: createIdentityStore(paths, { env: {}, keychain: null }),
 		out: (line: string) => void lines.push(line),
 		err: (line: string) => void errors.push(line),

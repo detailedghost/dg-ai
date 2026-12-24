@@ -85,7 +85,7 @@ Set `daemon.native = false` and run `dg daemon restart`. Bun still reads and wri
 
 ## FAQ
 
-**Does the native daemon change my data?** No. Both runtimes use the same `daemon.db`, `credentials.db` and config files. C# creates a new `daemon.db` at schema 16 from the same snapshot Bun uses. The one exception is the opt-in credential move into `dg.db` (`db.migrate`), which the one-shot runs; see the [dg.db runbook](dg-db.md).
+**Does the native daemon change my data?** No. Both runtimes use the same `daemon.db`, `credentials.db` and config files. C# creates a new `daemon.db` at schema 16 from the same snapshot Bun uses. The one exception is the credential move into `dg.db` (`db.migrate`, on by default), which the one-shot runs; see the [dg.db runbook](dg-db.md).
 
 **Why does a RAM gate measure Bun?** A `dg` copied alone has no `libe_sqlite3` and no `dg-core` beside it, so the daemon falls back. Measure the layout and check `/proc/<pid>/exe`.
 

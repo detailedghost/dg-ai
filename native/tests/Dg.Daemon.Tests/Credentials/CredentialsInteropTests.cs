@@ -54,10 +54,9 @@ public sealed class CredentialsInteropWriterTests
     }
 
     [Fact]
-    public async Task Write_DgDbMode_LeavesALiveHomeThatBunReadsWithTheRealAge()
+    public async Task Write_DgDbMode_LeavesALiveHomeThatBunReads()
     {
-        var ageDir = RealAge.Require();
-        var bun = RealAge.Bun();
+        var bun = Dg.Core.Paths.ExecutableLookup.Which("bun");
         Assert.SkipWhen(bun is null, "bun is not on PATH");
         var target = Environment.GetEnvironmentVariable(DirectoryVariable);
         var scratch = target is null ? Directory.CreateTempSubdirectory("dg-cred-interop-").FullName : null;
@@ -68,11 +67,11 @@ public sealed class CredentialsInteropWriterTests
             var made = await RealAge.RunBunAsync(
                 bun!,
                 ["run", RepoPaths.Combine("scripts", "dgdb-parity-home.ts"), "--live", home],
-                new Dictionary<string, string> { ["DG_HOME"] = home, ["DG_AGE_DIR"] = ageDir, ["HOME"] = Path.Combine(home, "user") },
+                new Dictionary<string, string> { ["DG_HOME"] = home, ["HOME"] = Path.Combine(home, "user") },
                 TestContext.Current.CancellationToken
             );
             Assert.Contains("\"live\":true", made, StringComparison.Ordinal);
-            var env = LiveEnv(home, ageDir);
+            var env = LiveEnv(home);
             var paths = Dg.Core.Paths.DgPaths.Resolve(Dg.Core.Paths.DgPathSeams.Current(env)).GetOrThrow();
             var seed = FixtureJson.Load("credentials", "interop-seed.json");
             string token;
@@ -95,13 +94,12 @@ public sealed class CredentialsInteropWriterTests
         }
     }
 
-    internal static Dictionary<string, string?> LiveEnv(string dgHome, string ageDir) =>
+    internal static Dictionary<string, string?> LiveEnv(string dgHome) =>
         new(StringComparer.Ordinal)
         {
             ["HOME"] = Path.Combine(dgHome, "user"),
             ["DG_HOME"] = dgHome,
             ["DG_KEY_SOURCE"] = "file",
-            ["DG_AGE_DIR"] = ageDir,
             ["DG_AGE_IDENTITY"] = Path.Combine(dgHome, "state", "identity.agekey"),
             ["PATH"] = $"/usr/bin{Path.PathSeparator}/bin",
         };
@@ -181,9 +179,8 @@ public sealed class CredentialsBunInteropTests
     }
 
     [Fact]
-    public async Task Open_DgDbHomeThatBunWrote_ReadsEveryCredentialAndTheGrantWithTheRealAge()
+    public async Task Open_DgDbHomeThatBunWrote_ReadsEveryCredentialAndTheGrant()
     {
-        var ageDir = RealAge.Require();
         var bun = Bun();
         Assert.SkipWhen(bun is null, "bun is not on PATH");
         using var home = new StoreHome();
@@ -192,10 +189,10 @@ public sealed class CredentialsBunInteropTests
         await RealAge.RunBunAsync(
             bun!,
             ["run", RepoPaths.Combine("pkg", "dg-daemon", "__tests__", "native", "credentials-interop-home.ts"), "write", dgHome, "dgdb"],
-            new Dictionary<string, string> { ["DG_HOME"] = dgHome, ["DG_AGE_DIR"] = ageDir, ["HOME"] = Path.Combine(dgHome, "user"), ["TMPDIR"] = Path.GetTempPath() },
+            new Dictionary<string, string> { ["DG_HOME"] = dgHome, ["HOME"] = Path.Combine(dgHome, "user"), ["TMPDIR"] = Path.GetTempPath() },
             TestContext.Current.CancellationToken
         );
-        var env = CredentialsInteropWriterTests.LiveEnv(dgHome, ageDir);
+        var env = CredentialsInteropWriterTests.LiveEnv(dgHome);
         var paths = Dg.Core.Paths.DgPaths.Resolve(Dg.Core.Paths.DgPathSeams.Current(env)).GetOrThrow();
 
         using var interpreter = CredentialsBootstrap.Open(paths, new CryptoMeta(1, "unused", "file", []), new StoreSeams(env)).Interpreter;

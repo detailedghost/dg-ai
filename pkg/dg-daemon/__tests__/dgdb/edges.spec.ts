@@ -3,72 +3,19 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RealKeychainInTestError } from "../../src/crypto/keychain-backends";
-import {
-	AgeError,
-	decryptBytes,
-	encryptBytes,
-	generateIdentity,
-	isPqIdentity,
-	isPqRecipient,
-	parseAgeVersion,
-	parseRecipients,
-	recipientOf,
-	spawnAge,
-	type AgeRunner,
-} from "../../src/dgdb/age";
+import { AgeError, isPqIdentity, isPqRecipient, parseRecipients } from "../../src/dgdb/age";
 import { backupSources, createBackups, listBackups, restoreBackup, verifyBackup } from "../../src/dgdb/backup";
 import { DgDbForwardOnlyError, openDgDb } from "../../src/dgdb/db";
-import { ensureAgeKey } from "../../src/dgdb/dek";
+import { ensureAgeKey, readRecipients } from "../../src/dgdb/dek";
 import { createIdentityStore, readIdentityFile } from "../../src/dgdb/identity";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
 import { fakeAge } from "./fake-age";
 
-const ORIGINAL_AGE_DIR = process.env.DG_AGE_DIR;
-
-afterEach(() => {
-	removeTempDirs();
-	if (ORIGINAL_AGE_DIR === undefined) delete process.env.DG_AGE_DIR;
-	else process.env.DG_AGE_DIR = ORIGINAL_AGE_DIR;
-});
+afterEach(removeTempDirs);
 
 const PQ = "age1pq1" + "q".repeat(60);
-const garbage = (stdout: string): AgeRunner => async () => ({ code: 0, stdout: new TextEncoder().encode(stdout), stderr: "" });
-
-describe("spawnAge", () => {
-	const posix = process.platform === "win32" ? it.skip : it;
-
-	posix("passes stdin and arguments, and returns stdout, stderr and the exit code", async () => {
-		const dir = makeTempDir("dg-spawn-");
-		const script = join(dir, "age");
-		writeFileSync(script, "#!/bin/sh\necho \"args:$*\"\ncat\necho oops >&2\nexit 3\n", { mode: 0o755 });
-		process.env.DG_AGE_DIR = dir;
-		const result = await spawnAge("age", ["-x", "y"], "from-stdin");
-		expect(result.code).toBe(3);
-		expect(new TextDecoder().decode(result.stdout)).toBe("args:-x y\nfrom-stdin");
-		expect(result.stderr).toBe("oops\n");
-		const bytes = await spawnAge("age", [], new Uint8Array([104, 105]));
-		expect(new TextDecoder().decode(bytes.stdout)).toContain("hi");
-	});
-
-	posix("runs with no stdin when none is given", async () => {
-		const dir = makeTempDir("dg-spawn-");
-		writeFileSync(join(dir, "age"), "#!/bin/sh\necho done\n", { mode: 0o755 });
-		process.env.DG_AGE_DIR = dir;
-		expect(new TextDecoder().decode((await spawnAge("age", [])).stdout)).toBe("done\n");
-	});
-
-	it("says how to install age when the program is missing", async () => {
-		process.env.DG_AGE_DIR = join(makeTempDir("dg-spawn-"), "nowhere");
-		await expect(spawnAge("age", ["--version"])).rejects.toThrow("is not a file; install age 1.4.0 or later");
-	});
-});
 
 describe("age edges", () => {
-	it("parses whole version numbers", () => {
-		expect(parseAgeVersion("v10.20.30")).toEqual([10, 20, 30]);
-		expect(parseAgeVersion("v1.2.34")).toEqual([1, 2, 34]);
-	});
-
 	it("matches keys whole, not as a part of a longer string", () => {
 		expect(isPqRecipient("x" + PQ)).toBe(false);
 		expect(isPqRecipient(PQ + "!")).toBe(false);
@@ -80,53 +27,6 @@ describe("age edges", () => {
 
 	it("trims recipient lines", () => {
 		expect(parseRecipients("  " + PQ + "  \n")).toEqual([PQ]);
-	});
-
-	it("names the failing step and the first line of age's complaint", async () => {
-		const run = fakeAge();
-		const made = await generateIdentity(run);
-		const other = await generateIdentity(run);
-		const dir = makeTempDir("dg-edge-");
-		writeFileSync(join(dir, "r"), made.recipient + "\n");
-		const sealed = await encryptBytes(run, new Uint8Array([1]), join(dir, "r"));
-		await expect(decryptBytes(run, sealed, other.identity)).rejects.toThrow("age decrypt failed: no identity matched any of the recipients");
-		const failing = async () => ({ code: 2, stdout: new Uint8Array(), stderr: "bad flag\nmore" });
-		await expect(generateIdentity(failing)).rejects.toThrow("age-keygen -pq failed: bad flag");
-	});
-
-	it("refuses output that is not a post-quantum pair", async () => {
-		await expect(generateIdentity(garbage("# public key: x\nAGE-SECRET-KEY-1ABC\n"))).rejects.toThrow("did not return a post-quantum identity");
-		await expect(recipientOf(garbage("age1" + "q".repeat(58)), "AGE-SECRET-KEY-PQ-1" + "Q".repeat(30))).rejects.toThrow("not a post-quantum key");
-		const first = "AGE-SECRET-KEY-PQ-1" + "Q".repeat(30);
-		const made = await generateIdentity(async (_bin, args) => ({
-			code: 0,
-			stdout: new TextEncoder().encode(args[0] === "-y" ? PQ + "\n" : "# c\n" + first + "\n"),
-			stderr: "",
-		}));
-		expect(made).toEqual({ identity: first, recipient: PQ });
-	});
-
-	it("decrypts from a private temp file that is gone afterwards, and sends the identity on stdin", async () => {
-		const inner = fakeAge();
-		const seen: { mode?: number; dirMode?: number; stdin?: string } = {};
-		const run: AgeRunner = async (bin, args, stdin) => {
-			if (args[0] === "-d") {
-				const file = args[args.length - 1];
-				seen.mode = statSync(file).mode & 0o777;
-				seen.dirMode = statSync(join(file, "..")).mode & 0o777;
-				seen.stdin = String(stdin);
-			}
-			return inner(bin, args, stdin);
-		};
-		const made = await generateIdentity(run);
-		const dir = makeTempDir("dg-edge-");
-		writeFileSync(join(dir, "r"), made.recipient + "\n");
-		const sealed = await encryptBytes(run, new Uint8Array([7]), join(dir, "r"));
-		await decryptBytes(run, sealed, made.identity);
-		expect(seen).toEqual({ mode: 0o600, dirMode: 0o700, stdin: made.identity + "\n" });
-		const used = (inner.calls.find((call) => call[1] === "-d") as string[]).at(-1) as string;
-		expect(existsSync(used)).toBe(false);
-		expect(existsSync(join(used, ".."))).toBe(false);
 	});
 });
 
@@ -194,11 +94,11 @@ async function host() {
 		memoryDbPath: join(root, "state", "agents", "memory.db"),
 		phoneRoot: join(root, "state", "phone"),
 	};
-	const run = fakeAge();
+	const ops = fakeAge();
 	const store = createIdentityStore(paths, { env: {}, keychain: null });
-	await ensureAgeKey(run, paths, store);
+	await ensureAgeKey(ops, paths, store);
 	openDgDb(join(paths.stateDir, "dg.db")).close();
-	return { root, paths, run, store };
+	return { root, paths, ops, store };
 }
 
 describe("backup edges", () => {
@@ -243,7 +143,7 @@ describe("backup edges", () => {
 	});
 
 	it("snapshots a database whose path has a quote, and leaves no scratch folder behind", async () => {
-		const { paths, run } = await host();
+		const { paths, ops } = await host();
 		const before = readdirSync(tmpdir()).filter((name) => name.startsWith("dg-backup-")).length;
 		mkdirSync(join(paths.stateDir, "daemon"), { recursive: true });
 		const quoted = join(paths.stateDir, "daemon", "o'brien.db");
@@ -251,7 +151,7 @@ describe("backup edges", () => {
 		const q = new Database(quoted);
 		q.run("CREATE TABLE t (a)");
 		q.close();
-		const made = await createBackups(run, { ...paths, dbPath: quoted });
+		const made = await createBackups(ops, { ...paths, dbPath: quoted });
 		expect(made.map((m) => m.name)).toEqual(["dg", "daemon"]);
 		expect(readdirSync(tmpdir()).filter((name) => name.startsWith("dg-backup-")).length).toBe(before);
 		expect(statSync(made[0].file).mode & 0o777).toBe(0o600);
@@ -259,46 +159,45 @@ describe("backup edges", () => {
 	});
 
 	it("verifies only files that are at least 200 bytes and start with the age header", async () => {
-		const { paths, run } = await host();
+		const { paths, ops } = await host();
 		const dir = join(paths.stateDir, "backup");
 		mkdirSync(dir, { recursive: true });
 		const head = "age-encryption.org/v1\n";
 		const edge = join(dir, "dg-20261201T000000Z.db.age");
 		writeFileSync(edge, head + "x".repeat(200 - head.length));
-		await verifyBackup(run, edge);
+		await verifyBackup(ops, edge);
 		writeFileSync(edge, head + "x".repeat(199 - head.length));
-		await expect(verifyBackup(run, edge)).rejects.toThrow(edge + " is not an age file");
+		await expect(verifyBackup(ops, edge)).rejects.toThrow(edge + " is not an age file");
 		writeFileSync(edge, "age-encryption.org/v2\n" + "x".repeat(300));
-		await expect(verifyBackup(run, edge)).rejects.toThrow("not an age file");
+		await expect(verifyBackup(ops, edge)).rejects.toThrow("not an age file");
 	});
 
 	it("reports a decrypted file that is not a database", async () => {
-		const { paths, run, store } = await host();
+		const { paths, ops, store } = await host();
 		const recipients = join(paths.configDir, "age-recipients.txt");
 		const plain = join(paths.stateDir, "plain.db");
 		writeFileSync(plain, "not a database at all, just text");
 		const sealed = join(paths.stateDir, "backup", "dg-20261201T000000Z.db.age");
 		mkdirSync(join(paths.stateDir, "backup"), { recursive: true });
-		const { encryptFile } = await import("../../src/dgdb/age");
-		await encryptFile(run, plain, sealed, recipients);
-		await expect(verifyBackup(run, sealed, (await store.read())!.identity)).rejects.toThrow();
+		await ops.encryptFile(plain, sealed, readRecipients(recipients));
+		await expect(verifyBackup(ops, sealed, (await store.read())!.identity)).rejects.toThrow();
 	});
 
 	it("never restores over any live store and leaves the restored file private", async () => {
-		const { paths, run, store, root } = await host();
-		const [made] = await createBackups(run, paths);
+		const { paths, ops, store, root } = await host();
+		const [made] = await createBackups(ops, paths);
 		const identity = (await store.read())!.identity;
 		for (const live of [paths.credentialsDbPath, paths.memoryDbPath, join(paths.phoneRoot, "phone.db")]) {
-			await expect(restoreBackup(run, paths, made.file, live, identity)).rejects.toThrow(live + " is a live store file; restore to a new path");
+			await expect(restoreBackup(ops, paths, made.file, live, identity)).rejects.toThrow(live + " is a live store file; restore to a new path");
 		}
 		const out = join(root, "r.db");
-		await restoreBackup(run, paths, made.file, out, identity);
+		await restoreBackup(ops, paths, made.file, out, identity);
 		expect(statSync(out).mode & 0o777).toBe(0o600);
-		await expect(restoreBackup(run, paths, made.file, out, identity)).rejects.toThrow(out + " already exists");
+		await expect(restoreBackup(ops, paths, made.file, out, identity)).rejects.toThrow(out + " already exists");
 	});
 
 	it("keeps AgeError as the error type for backup failures", async () => {
-		const { paths, run } = await host();
-		await expect(verifyBackup(run, join(paths.stateDir, "dg.db"))).rejects.toBeInstanceOf(AgeError);
+		const { paths, ops } = await host();
+		await expect(verifyBackup(ops, join(paths.stateDir, "dg.db"))).rejects.toBeInstanceOf(AgeError);
 	});
 });

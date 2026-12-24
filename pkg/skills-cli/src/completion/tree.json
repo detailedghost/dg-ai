@@ -2568,6 +2568,10 @@
 			]
 		},
 		{
+			"name": "notices",
+			"description": "Print the third-party license notices"
+		},
+		{
 			"name": "completion",
 			"description": "print the bash, zsh or fish completion script, or write or remove the completion files of dg",
 			"options": [

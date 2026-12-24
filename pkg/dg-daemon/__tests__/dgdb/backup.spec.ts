@@ -31,14 +31,14 @@ async function setup() {
 		memoryDbPath: join(root, "state", "agents", "memory.db"),
 		phoneRoot: join(root, "state", "phone"),
 	};
-	const run = fakeAge();
+	const ops = fakeAge();
 	const store = createIdentityStore(paths, { env: {}, keychain: null });
-	await ensureAgeKey(run, paths, store);
+	await ensureAgeKey(ops, paths, store);
 	const db = openDgDb(join(paths.stateDir, "dg.db"));
 	db.run("CREATE TABLE note (t TEXT) STRICT");
 	db.run("INSERT INTO note VALUES ('needle-in-dg-db')");
 	db.close();
-	return { paths, run, store, root };
+	return { paths, ops, store, root };
 }
 
 describe("backupSources", () => {
@@ -53,8 +53,8 @@ describe("backupSources", () => {
 
 describe("createBackups", () => {
 	it("writes one .db.age per store, never a plain SQLite file, and leaves no scratch behind", async () => {
-		const { paths, run } = await setup();
-		const made = await createBackups(run, paths, new Date("2026-12-12T18:00:00Z"));
+		const { paths, ops } = await setup();
+		const made = await createBackups(ops, paths, new Date("2026-12-12T18:00:00Z"));
 		expect(made.map((m) => m.file)).toEqual([join(backupDir(paths), "dg-20261212T180000Z.db.age")]);
 		const bytes = readFileSync(made[0].file, "latin1");
 		expect(bytes.startsWith("age-encryption.org/v1")).toBe(true);
@@ -63,10 +63,10 @@ describe("createBackups", () => {
 		expect(readdirSync(join(backupDir(paths), ".tmp"))).toEqual([]);
 	});
 
-	it("refuses to run with no recipient", async () => {
-		const { paths, run } = await setup();
+	it("refuses to ops with no recipient", async () => {
+		const { paths, ops } = await setup();
 		writeFileSync(join(paths.configDir, "age-recipients.txt"), "# empty\n");
-		await expect(createBackups(run, paths)).rejects.toThrow("no age recipient");
+		await expect(createBackups(ops, paths)).rejects.toThrow("no age recipient");
 	});
 
 	it("stamps in UTC to the second", () => {
@@ -76,8 +76,8 @@ describe("createBackups", () => {
 
 describe("list, prune, verify, restore", () => {
 	it("lists newest first and prunes to the newest N per set, keeping the only copy", async () => {
-		const { paths, run } = await setup();
-		for (const day of ["10", "11", "12"]) await createBackups(run, paths, new Date("2026-12-" + day + "T00:00:00Z"));
+		const { paths, ops } = await setup();
+		for (const day of ["10", "11", "12"]) await createBackups(ops, paths, new Date("2026-12-" + day + "T00:00:00Z"));
 		expect(listBackups(paths).map((b) => b.stamp)).toEqual(["20261212T000000Z", "20261211T000000Z", "20261210T000000Z"]);
 		expect(pruneBackups(paths, 1)).toHaveLength(2);
 		expect(listBackups(paths).map((b) => b.stamp)).toEqual(["20261212T000000Z"]);
@@ -97,30 +97,30 @@ describe("list, prune, verify, restore", () => {
 	});
 
 	it("verifies the header alone, and a full decrypt with the identity", async () => {
-		const { paths, run, store } = await setup();
-		const [made] = await createBackups(run, paths);
-		await verifyBackup(run, made.file);
+		const { paths, ops, store } = await setup();
+		const [made] = await createBackups(ops, paths);
+		await verifyBackup(ops, made.file);
 		const identity = (await store.read())!.identity;
-		await verifyBackup(run, made.file, identity);
+		await verifyBackup(ops, made.file, identity);
 		const junk = join(backupDir(paths), "dg-20200101T000000Z.db.age");
 		writeFileSync(junk, "x".repeat(400));
-		await expect(verifyBackup(run, junk)).rejects.toThrow("not an age file");
+		await expect(verifyBackup(ops, junk)).rejects.toThrow("not an age file");
 		writeFileSync(junk, "age-encryption.org/v1\n");
-		await expect(verifyBackup(run, junk)).rejects.toThrow("not an age file");
+		await expect(verifyBackup(ops, junk)).rejects.toThrow("not an age file");
 	});
 
 	it("restores to a new path as a database that has the data, and never over an existing or live file", async () => {
-		const { paths, run, store, root } = await setup();
-		const [made] = await createBackups(run, paths);
+		const { paths, ops, store, root } = await setup();
+		const [made] = await createBackups(ops, paths);
 		const identity = (await store.read())!.identity;
 		const out = join(root, "restored.db");
-		await restoreBackup(run, paths, made.file, out, identity);
+		await restoreBackup(ops, paths, made.file, out, identity);
 		const db = new Database(out, { readonly: true });
 		expect(db.query("SELECT t FROM note").get()).toEqual({ t: "needle-in-dg-db" });
 		db.close();
-		await expect(restoreBackup(run, paths, made.file, out, identity)).rejects.toThrow("never overwrites");
-		await expect(restoreBackup(run, paths, made.file, join(paths.stateDir, "dg.db"), identity)).rejects.toThrow();
+		await expect(restoreBackup(ops, paths, made.file, out, identity)).rejects.toThrow("never overwrites");
+		await expect(restoreBackup(ops, paths, made.file, join(paths.stateDir, "dg.db"), identity)).rejects.toThrow();
 		expect(existsSync(join(paths.stateDir, "dg.db"))).toBe(true);
-		await expect(restoreBackup(run, paths, made.file, join(paths.stateDir, "daemon", "daemon.db"), identity)).rejects.toThrow("live store");
+		await expect(restoreBackup(ops, paths, made.file, join(paths.stateDir, "daemon", "daemon.db"), identity)).rejects.toThrow("live store");
 	});
 });

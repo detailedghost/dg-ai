@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
-import { generateIdentity, spawnAge } from "../../src/dgdb/age";
+import { ageOps } from "../../src/dgdb/age";
 import { listBackups } from "../../src/dgdb/backup";
 import { dgDbPath } from "../../src/dgdb/db";
 import { credLiveAt } from "../../src/dgdb/domains/cred";
@@ -12,9 +12,6 @@ import { CredentialStore } from "../../src/store/credentials-store";
 import { buildLegacyHome, MIGRATE_CREDENTIALS, MIGRATE_GRANT_PREFIX, MIGRATE_GRANT_TOKEN, pathsOf } from "../fixtures/legacy-homes/homes";
 import { kekOf, rawRows, userVersionOf } from "./migrate-home";
 
-const dir = process.env.DG_AGE_DIR;
-const have = dir ? existsSync(join(dir, "age")) : Bun.which("age") !== null && Bun.which("age-keygen") !== null;
-const real = have || process.env.DG_REQUIRE_AGE === "1" ? describe : describe.skip;
 const CHILD = join(import.meta.dir, "migrate-child.ts");
 
 const savedAiState = process.env["AI_STATE_DIR"];
@@ -32,13 +29,13 @@ async function realHome() {
 	await buildLegacyHome("credentials-grants", root);
 	const paths = pathsOf(root);
 	const identityFile = join(makeTempDir("dg-migrate-id-"), "identity.txt");
-	writeFileSync(identityFile, (await generateIdentity(spawnAge)).identity + "\n", { mode: 0o600 });
+	writeFileSync(identityFile, (await ageOps.generateIdentity()).identity + "\n", { mode: 0o600 });
 	return { root, paths, identityFile, kek: await kekOf(paths), env: { DG_KEY_SOURCE: "file", DG_AGE_IDENTITY: identityFile } };
 }
 
 async function child(root: string, identityFile: string, dieAt?: string) {
 	const run = Bun.spawn([process.execPath, CHILD, root, ...(dieAt === undefined ? [] : [dieAt])], {
-		env: { ...process.env, DG_AGE_IDENTITY: identityFile },
+		env: { ...process.env, PATH: "", DG_AGE_IDENTITY: identityFile },
 		stdout: "pipe",
 		stderr: "pipe",
 	});
@@ -58,12 +55,18 @@ async function view(home: Awaited<ReturnType<typeof realHome>>) {
 	}
 }
 
-real("migrateCredentials with the real age binary", () => {
+describe("migrateCredentials with typage and no age program on PATH", () => {
 	it("moves the credentials, backs up the old file as ciphertext and fences it", async () => {
 		const home = await realHome();
 		const before = await view(home);
-
-		expect(await migrateCredentials(home.paths, { kek: home.kek, store: { env: home.env }, warn: () => {} })).toBe("migrated");
+		const savedPath = process.env.PATH;
+		process.env.PATH = "";
+		try {
+			expect(await migrateCredentials(home.paths, { kek: home.kek, store: { env: home.env }, warn: () => {} })).toBe("migrated");
+		} finally {
+			process.env.PATH = savedPath;
+		}
+		expect(credLiveAt(dgDbPath(home.paths))).toBe(true);
 
 		expect(await view(home)).toEqual(before);
 		expect(before.values).toEqual(MIGRATE_CREDENTIALS.map((item) => [item.name, item.value]).sort());
