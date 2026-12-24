@@ -61,6 +61,15 @@ public static class RelayPublisher
         return Report(results);
     }
 
+    private static void CancelQuietly(CancellationTokenSource source)
+    {
+        try
+        {
+            source.Cancel();
+        }
+        catch (ObjectDisposedException) { }
+    }
+
     private static async Task<bool> SettleFirstOkAsync(
         IRelayPool pool,
         IReadOnlyList<string> relays,
@@ -81,7 +90,7 @@ public static class RelayPublisher
         var tasks = new Task[relays.Count];
         var work = CancellationTokenSource.CreateLinkedTokenSource(options.Lifetime);
         var workToken = work.Token;
-        var callerLink = cancellationToken.Register(static state => ((CancellationTokenSource)state!).Cancel(), work);
+        var callerLink = cancellationToken.Register(static state => CancelQuietly((CancellationTokenSource)state!), work);
         for (var i = 0; i < tasks.Length; i++)
         {
             var index = i;
