@@ -135,6 +135,8 @@ describe("blocked forms", () => {
 		["quoted site", `dg pw --ext remote-approve '${SITE}' ${CODE}`],
 		["two spaces", `dg pw --ext  remote-approve ${SITE} ${CODE}`],
 		["lower-case code", `dg pw --ext remote-approve ${SITE} abcd-efgh`],
+		["leading redirection", `>/tmp/result ${PLAIN}`],
+		["redirection after the program", `dg >/tmp/result pw --ext remote-approve ${SITE} ${CODE}`],
 		["trailing chain after newline", `${PLAIN}\nls`],
 	];
 

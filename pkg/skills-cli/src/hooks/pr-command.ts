@@ -292,7 +292,19 @@ export function invokesPrCommand(
 	return prInvocations(command, actions).length > 0;
 }
 
-/** Words of every simple command at each shell depth, with leading assignments and wrappers removed. */
+const REDIRECTION = /^(?:\d*|&)(?:>>?|<<?<?|>&|<&|<>)([\s\S]*)$/;
+
+function withoutRedirections(words: string[]): string[] {
+	const kept: string[] = [];
+	for (let i = 0; i < words.length; i++) {
+		const match = REDIRECTION.exec(words[i] as string);
+		if (!match) kept.push(words[i] as string);
+		else if (match[1] === "") i++;
+	}
+	return kept;
+}
+
+/** Words of every simple command at each shell depth, with redirections, leading assignments and wrappers removed. */
 export function simpleCommands(command: string, depth = 0): string[][] {
 	if (depth > 4) return [];
 	const found: string[][] = [];
@@ -302,8 +314,9 @@ export function simpleCommands(command: string, depth = 0): string[][] {
 			continue;
 		}
 		const words = shellWords(item.text);
-		found.push(words.slice(commandStart(words)));
-		const inner = shellScript(words);
+		const bare = withoutRedirections(words);
+		found.push(bare.slice(commandStart(bare)));
+		const inner = shellScript(bare);
 		if (inner !== undefined) found.push(...simpleCommands(inner, depth + 1));
 		for (const script of item.nested)
 			found.push(...simpleCommands(script, depth + 1));

@@ -62,12 +62,22 @@ describe("enable", () => {
 		expect(result.stdout).toContain(WARNING);
 	});
 
-	test("codex with a refused state prints the refuse text", async () => {
+	test("codex with an AI reviewer is refused before any write", async () => {
 		seedAll();
 		world.seed(join(codexHome, "config.toml"), 'approvals_reviewer = "auto_review"\n');
 		const result = await world.cli(["enable", "pw-remote-approve-codex"]);
-		expect(result.stdout).toContain('approvals_reviewer = "auto_review"');
-		expect(result.stdout).toContain("Approval in the agent app is off for Codex.");
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain('approvals_reviewer = "auto_review"');
+		expect(result.stderr).toContain("Approval in the agent app is off for Codex.");
+		expect(existsSync(rules)).toBe(false);
+		expect(world.has(join(codexHome, "hooks.json"))).toBe(false);
+	});
+
+	test("a failure after an earlier adapter names the earlier change", async () => {
+		world.seed(world.paths.claude, {});
+		const result = await world.cli(["enable", "pw-remote-approve-claude", "pw-remote-approve-qwen"]);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("changed before the failure: app prompt claude");
 	});
 
 	test("an adapter failure prints the reason and exits 1", async () => {

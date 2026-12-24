@@ -61,6 +61,23 @@ internal static partial class PrCommandParser
         return found;
     }
 
+    [GeneratedRegex(@"\A(?:[0-9]*|&)(?:>>?|<<?<?|>&|<&|<>)(.*)\z", RegexOptions.Singleline)]
+    private static partial Regex Redirection();
+
+    private static List<string> WithoutRedirections(List<string> words)
+    {
+        List<string> kept = [];
+        for (var i = 0; i < words.Count; i++)
+        {
+            var match = Redirection().Match(words[i]);
+            if (!match.Success)
+                kept.Add(words[i]);
+            else if (match.Groups[1].Value == "")
+                i++;
+        }
+        return kept;
+    }
+
     public static List<List<string>> SimpleCommands(string command, int depth = 0)
     {
         List<List<string>> found = [];
@@ -73,7 +90,7 @@ internal static partial class PrCommandParser
                 found.AddRange(SimpleCommands(item.Text, depth + 1));
                 continue;
             }
-            var words = ShellWords(item.Text);
+            var words = WithoutRedirections(ShellWords(item.Text));
             found.Add(words.GetRange(CommandStart(words), words.Count - CommandStart(words)));
             if (ShellScript(words) is { } inner)
                 found.AddRange(SimpleCommands(inner, depth + 1));

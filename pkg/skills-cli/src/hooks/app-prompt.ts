@@ -45,6 +45,8 @@ export type AppPromptReady =
 	| { ok: true; app: string; warning?: string }
 	| { ok: false; text: string };
 
+export class AppPromptRefused extends Error {}
+
 export const APP_PROMPT_MARKER_MAX_AGE_MS = 600000;
 
 export const NO_PROMPT_TEXT =
@@ -141,6 +143,10 @@ function claudeAdapter(home: string): AppPromptAdapter {
 	};
 }
 
+function codexRefusal(value: string): string {
+	return `Codex lets an AI reviewer answer approval prompts (approvals_reviewer = "${value}"). Approval in the agent app is off for Codex. Use the link from remote-ask.`;
+}
+
 function reviewerSetting(configFile: string): string | undefined {
 	const config = Bun.TOML.parse(readFileSync(configFile, "utf8")) as JsonObject;
 	const profiles = config.profiles;
@@ -152,6 +158,14 @@ function reviewerSetting(configFile: string): string | undefined {
 		(value) => value !== undefined && value !== "user",
 	);
 	return set === undefined ? undefined : String(set);
+}
+
+function configuredReviewer(configFile: string): string | undefined {
+	try {
+		return reviewerSetting(configFile);
+	} catch {
+		return undefined;
+	}
 }
 
 function codexAdapter(home: string, env: HookEnv): AppPromptAdapter {
@@ -172,6 +186,8 @@ function codexAdapter(home: string, env: HookEnv): AppPromptAdapter {
 		hookId: def.id,
 		async add(launcher) {
 			requireFolder("codex", dir);
+			const value = configuredReviewer(join(dir, "config.toml"));
+			if (value !== undefined) throw new AppPromptRefused(codexRefusal(value));
 			mkdirSync(join(dir, "rules"), { recursive: true });
 			writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
 			await writer.enable([def], launcher);
@@ -187,7 +203,7 @@ function codexAdapter(home: string, env: HookEnv): AppPromptAdapter {
 				if (value !== undefined)
 					return {
 						kind: "refused",
-						text: `Codex lets an AI reviewer answer approval prompts (approvals_reviewer = "${value}"). Approval in the agent app is off for Codex. Use the link from remote-ask.`,
+						text: codexRefusal(value),
 					};
 			} catch {
 				return { kind: "unverified", warning: CODEX_UNVERIFIED_WARNING };

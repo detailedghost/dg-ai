@@ -280,7 +280,7 @@ async function enable(
 		);
 	const hasPatch = Object.keys(patch).length > 0;
 	if (hasPatch) readDgConfig(io.env);
-	const changed: HookRuntime[] = [];
+	const changed: string[] = [];
 	const summary = () =>
 		`changed before the failure: ${changed.length > 0 ? changed.join(", ") : "none"}; config values not written\n`;
 	for (const runtime of runtimes) {
@@ -300,7 +300,7 @@ async function enable(
 			return 1;
 		}
 	}
-	if (appDefs.length > 0 && !(await enableAppPrompts(appDefs, io, launcher, summary)))
+	if (appDefs.length > 0 && !(await enableAppPrompts(appDefs, io, launcher, changed, summary)))
 		return 1;
 	if (gitHook)
 		for (const def of gitDefs)
@@ -329,9 +329,10 @@ async function enableAppPrompts(
 	defs: readonly HookDefinition[],
 	io: HooksIo,
 	launcher: string,
+	changed: string[],
 	summary: () => string,
 ): Promise<boolean> {
-	const { appPromptAdapters } = await import("./app-prompt");
+	const { appPromptAdapters, AppPromptRefused } = await import("./app-prompt");
 	const adapters = appPromptAdapters(io);
 	for (const def of defs) {
 		const adapter = adapters.find((a) => a.hookId === def.id);
@@ -340,13 +341,15 @@ async function enableAppPrompts(
 			await adapter.add(launcher);
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
+			if (!(error instanceof AppPromptRefused) && !reason.includes("does not exist"))
+				changed.push(`app prompt ${adapter.app} (may be partial)`);
 			io.seams.stderr(`app prompt ${adapter.app}: ${reason}\n`);
 			io.seams.stderr(summary());
 			return false;
 		}
+		changed.push(`app prompt ${adapter.app}`);
 		io.seams.stdout(`app prompt ${adapter.app}: enabled ${def.id} ${NOTICE}\n`);
 		const state = adapter.state();
-		if (state.kind === "refused") io.seams.stdout(`${state.text}\n`);
 		if (state.kind === "unverified") io.seams.stdout(`${state.warning}\n`);
 	}
 	return true;
