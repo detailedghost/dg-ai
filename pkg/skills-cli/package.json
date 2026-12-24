@@ -23,19 +23,19 @@
 		"@dg/ssms": "workspace:*",
 		"commander": "^15.1.0",
 		"entities": "^7.0.1",
-		"marked": "^18.3.0",
+		"marked": "^18.4.2",
 		"pg": "^8.23.1",
-		"playwright-core": "1.65.1",
-		"snowflake-sdk": "^3.4.1",
+		"playwright-core": "1.66.1",
+		"snowflake-sdk": "^3.5.0",
 		"yaml": "^2.9.0",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@dg/dg-daemon": "workspace:*",
 		"@types/pg": "^8.23.1",
-		"bun-types": "^1.4.5",
+		"bun-types": "^1.5.0",
 		"happy-dom": "^21.0.4",
 		"mermaid": "^12.4.0",
-		"typescript": "^7.0.2"
+		"typescript": "^7.1.2"
 	}
 }
