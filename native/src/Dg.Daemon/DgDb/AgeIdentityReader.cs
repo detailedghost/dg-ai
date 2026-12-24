@@ -57,17 +57,12 @@ public sealed class AgeIdentityReader
             return new AgeIdentity(new Secret(line), AgeIdentitySource.Env);
         }
         var filePath = Path.Combine(_stateDir, FileName);
-        if (
-            !File.Exists(Path.Combine(_stateDir, KeychainMarkName))
-            && !WindowsDpapiFile()
-            && File.Exists(filePath)
-            && ReadFile(filePath) is { } preferred
-        )
+        if (!HasKeychainMark() && !WindowsDpapiFile() && File.Exists(filePath) && ReadFile(filePath) is { } preferred)
             return new AgeIdentity(new Secret(preferred), AgeIdentitySource.File);
         var found = Keychain()?.Lookup();
         if (found is { Status: KeychainStatus.Found, Key: { } stored })
             return new AgeIdentity(new Secret(DecodeKeychain(stored)), AgeIdentitySource.Keychain);
-        if (found is { Status: KeychainStatus.Unreachable } && File.Exists(Path.Combine(_stateDir, KeychainMarkName)))
+        if (found is { Status: KeychainStatus.Unreachable } && (HasKeychainMark() || WindowsDpapiFile()))
             throw new AgeIdentityException(KeychainUnreachable, keychainUnreachable: true);
         return ReadFile(Path.Combine(_stateDir, FileName)) is { } fileLine
             ? new AgeIdentity(new Secret(fileLine), AgeIdentitySource.File)
@@ -78,7 +73,7 @@ public sealed class AgeIdentityReader
 
     private IKeychainBackend? Keychain()
     {
-        if (FileKeySource() && !File.Exists(Path.Combine(_stateDir, KeychainMarkName)) && !WindowsDpapiFile())
+        if (FileKeySource() && !HasKeychainMark() && !WindowsDpapiFile())
             return null;
         var account = KeychainAccounts.For(_stateDir, _seams.HomeDir) + AccountSuffix;
         if (_seams.BackendFor is { } factory)
@@ -91,6 +86,8 @@ public sealed class AgeIdentityReader
             _ => null,
         };
     }
+
+    private bool HasKeychainMark() => File.Exists(Path.Combine(_stateDir, KeychainMarkName));
 
     private bool FileKeySource() => ProcessEnvironment.Get(_seams.Env, KeySourceVariable) == "file";
 

@@ -165,6 +165,20 @@ describe("identity store with DG_KEY_SOURCE=file", () => {
 		const elsewhere = createIdentityStore({ stateDir }, { env: {}, platform: "linux", keychain: kc.backend });
 		expect(await elsewhere.read()).toEqual({ identity: OTHER, source: "file" });
 	});
+
+	it("stops when an existing identity.dpapi cannot be reached, so no second identity is made, and only on Windows", async () => {
+		const stateDir = stateOf();
+		mkdirSync(stateDir, { recursive: true });
+		writeFileSync(join(stateDir, IDENTITY_DPAPI), "blob");
+		const kc = fakeKeychain(undefined, { lookupUnreachable: true });
+
+		for (const env of [{}, fileEnv]) {
+			const store = createIdentityStore({ stateDir }, { env, platform: "win32", keychain: kc.backend });
+			await expect(store.read()).rejects.toThrow("cannot be reached now");
+		}
+		const elsewhere = createIdentityStore({ stateDir }, { env: {}, platform: "linux", keychain: kc.backend });
+		expect(await elsewhere.read()).toBeUndefined();
+	});
 });
 
 function ensureMarked(stateDir: string): void {

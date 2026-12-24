@@ -202,6 +202,30 @@ public sealed class AgeIdentityReaderTests : IDisposable
         Assert.Equal(stored, read.Value.Reveal());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_WindowsWithADpapiFileThatCannotBeReached_FailsInsteadOfReturningNothing(bool fileKeySource)
+    {
+        Write(Path.Combine(StateDir, "identity.dpapi"), "blob", OwnerOnly);
+        var keychain = new FakeKeychain(null, new FakeKeychainOptions { LookupUnreachable = true });
+        var seams = new KeychainSeams(DgPlatform.Windows, fileKeySource ? FileSource() : NoEnv(), AgeTestKit.Home) { BackendFor = _ => keychain };
+
+        var thrown = Assert.Throws<AgeIdentityException>(() => new AgeIdentityReader(StateDir, seams).Read());
+
+        Assert.True(thrown.KeychainUnreachable);
+    }
+
+    [Fact]
+    public void Read_NotWindowsWithAStrayDpapiFileAndAnUnreachableKeychain_ReturnsNothing()
+    {
+        Write(Path.Combine(StateDir, "identity.dpapi"), "blob", OwnerOnly);
+        var keychain = new FakeKeychain(null, new FakeKeychainOptions { LookupUnreachable = true });
+        var seams = new KeychainSeams(DgPlatform.Linux, NoEnv(), AgeTestKit.Home) { BackendFor = _ => keychain };
+
+        Assert.Null(new AgeIdentityReader(StateDir, seams).Read());
+    }
+
     [Fact]
     public void Read_NotWindowsWithAStrayDpapiFileAndAnIdentityFileAndNoMark_ReadsTheIdentityFileFirst()
     {

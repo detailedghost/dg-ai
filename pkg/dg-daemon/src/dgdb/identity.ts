@@ -121,7 +121,7 @@ export function createIdentityStore(paths: Pick<DgPaths, "stateDir">, seams: Ide
 				if (!isPqIdentity(identity)) throw new IdentityError("the age identity in the OS keychain is not a post-quantum identity");
 				return { identity, source: "keychain" };
 			}
-			if (found?.status === "unreachable" && existsSync(mark)) throw unreachable();
+			if (found?.status === "unreachable" && (existsSync(mark) || windowsDpapiFile())) throw unreachable();
 			try {
 				return { identity: readIdentityFile(file, platform), source: "file" };
 			} catch (error) {
