@@ -788,6 +788,27 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_MoreThanSixteenPeersAndAllBackoffsEnd_OffersToThePeersThatWereNeverOfferedFirst()
+    {
+        List<Person> peers = [.. Enumerable.Range(0, 18).Select(static _ => Person.New())];
+        foreach (var (index, peer) in peers.Index())
+            _a.Befriend(peer, $"raw-{index}");
+        _a.OptIn([.. peers]);
+        await _a.StartAsync();
+        int Count(string state) => peers.Count(peer => _a.StateOf(peer) == state);
+        await LinkHost.UntilAsync(() => Count("offered") == DirectLinks.MaxOffers, "the first offers");
+        var first = peers.Where(peer => _a.StateOf(peer) == "offered").ToList();
+        var late = peers.Except(first).ToList();
+
+        _a.Rig.Time.Advance(LinkAttempt.OfferLife);
+        await LinkHost.UntilAsync(() => Count("no-answer") >= 16, "the first offers to end");
+        _a.Rig.Time.Advance(DirectLinks.RetryCap);
+        _a.Tick();
+
+        await LinkHost.UntilAsync(() => late.All(peer => _a.StateOf(peer) == "offered"), "the late peers");
+    }
+
+    [Fact]
     public async Task Run_OwnKeyIsReplacedWhileLive_ClosesTheLink()
     {
         PhoneDbHarness.SeedKey(_a.Rig.Db, "extra", ListenerRig.Start);

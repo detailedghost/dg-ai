@@ -244,6 +244,9 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         }
     }
 
+    private long OfferedAt(string npub) =>
+        _entries.TryGetValue(npub, out var entry) ? entry.OfferedAt : 0;
+
     private bool IsDue(string npub) =>
         !_entries.TryGetValue(npub, out var entry) || Now() >= entry.RetryAt;
 
@@ -273,7 +276,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 entry.RetryAt = 0;
             }
         }
-        foreach (var npub in optedIn)
+        foreach (var npub in optedIn.OrderBy(OfferedAt))
         {
             if (!_offered.Contains(npub) && IsDue(npub) && TryOffer(npub))
                 _offered.Add(npub);
@@ -300,6 +303,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             return true;
         if (!HasRoom(entry) || !HasOfferRoom(entry) || NextOffer(entry) is not { } terms)
             return false;
+        entry.OfferedAt = Now();
         Step(entry, new OfferDue(terms, HasRoom: true), peer);
         return entry.State.Phase == LinkPhase.Offered;
     }
@@ -524,6 +528,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         public RateWindow Sent { get; } = RateWindow.OfOneMinute();
 
         public long LastExp { get; set; }
+
+        public long OfferedAt { get; set; }
 
         public int Failures { get; set; }
 
