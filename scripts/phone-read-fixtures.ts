@@ -407,7 +407,9 @@ export async function readFixtureFiles(): Promise<Record<string, string>> {
 	};
 }
 
-const PARITY_SEED: Seed = { ...D3_ROOM };
+const DAY_SECONDS = 86_400;
+const PARITY_SHIFT = Math.floor(Date.now() / 1000 / DAY_SECONDS) * DAY_SECONDS - START;
+const PARITY_SEED: Seed = { ...D3_ROOM, messages: D3_ROOM.messages.map((message) => ({ ...message, ts: message.ts + PARITY_SHIFT })) };
 
 if (import.meta.main) {
 	const [mode, home] = process.argv.slice(2);
