@@ -67,7 +67,7 @@ export function checkStartOutput(output: string, pass: number, runtime: Runtime)
 }
 
 export const checkNoIdentityText = (output: string): string | null =>
-	output.split("\n").some((text) => text.startsWith("AGE-SECRET-KEY-")) ? "the output holds a line that starts with AGE-SECRET-KEY-" : null;
+	output.includes("AGE-SECRET-KEY-") ? "the output holds AGE-SECRET-KEY- text" : null;
 
 /** Hides every age identity in a diagnostic line, so a failed start never prints one to a CI log. */
 export const redactIdentities = (text: string): string => text.replace(/AGE-SECRET-KEY-[0-9A-Z-]+/gi, "AGE-SECRET-KEY-[redacted]");

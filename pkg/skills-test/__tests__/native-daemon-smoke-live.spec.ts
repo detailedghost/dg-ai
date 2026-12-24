@@ -92,9 +92,13 @@ describe("redactIdentities", () => {
 });
 
 describe("checkNoIdentityText", () => {
-	test("fails text that starts with AGE-SECRET-KEY- without printing it", () => {
+	test.each([
+		["a line of its own", (identity: string) => `a\n${identity}\n`],
+		["a line after a timestamp and a severity", (identity: string) => `2026-12-23T23:40:00.000Z INFO dg daemon: ${identity}\n`],
+		["the middle of a line", (identity: string) => `key=${identity} (kept)\n`],
+	])("fails an identity on %s without printing it", (_name, line) => {
 		const identity = encodePqIdentity(SEED);
-		const problem = checkNoIdentityText(`a\n${identity}\n`);
+		const problem = checkNoIdentityText(line(identity));
 		expect(problem).not.toBeNull();
 		expect(problem).not.toContain(identity);
 		expect(problem).not.toContain("AGE-SECRET-KEY-PQ");
