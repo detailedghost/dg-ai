@@ -20,7 +20,7 @@ beforeEach(() => {
 	codexHome = join(world.home, ".codex");
 
 	mkdirSync(dirname(world.launcher), { recursive: true });
-	writeFileSync(world.launcher, "");
+	writeFileSync(world.launcher, "", { mode: 0o755 });
 });
 afterEach(() => world.cleanup());
 
@@ -102,6 +102,13 @@ describe("claude adapter", () => {
 		world.seed(paths().claude, {});
 		await adapter("claude").add(world.launcher);
 		await Bun.file(world.launcher).delete();
+		expect(adapter("claude").state()).toEqual({ kind: "missing" });
+	});
+
+	test("a launcher that is not executable gives missing", async () => {
+		world.seed(paths().claude, {});
+		await adapter("claude").add(world.launcher);
+		chmodSync(world.launcher, 0o644);
 		expect(adapter("claude").state()).toEqual({ kind: "missing" });
 	});
 

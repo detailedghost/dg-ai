@@ -73,9 +73,18 @@ function requireFolder(app: string, dir: string): void {
 		throw new Error(`${app} config folder ${dir} does not exist`);
 }
 
+function runnable(path: string): boolean {
+	try {
+		return statSync(path).isFile() && (statSync(path).mode & 0o111) !== 0;
+	} catch {
+		return false;
+	}
+}
+
 const launcherLives = (command: unknown): boolean => {
 	const launcher = typeof command === "string" ? ownedLauncher(command) : undefined;
-	return launcher !== undefined && (!isAbsolute(launcher) || existsSync(launcher));
+	if (launcher === undefined) return false;
+	return isAbsolute(launcher) ? runnable(launcher) : Bun.which(launcher) !== null;
 };
 
 const hasEntry = (file: string, def: HookDefinition, fields: JsonObject = {}) =>

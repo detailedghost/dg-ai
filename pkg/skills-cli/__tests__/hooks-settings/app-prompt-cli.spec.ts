@@ -22,7 +22,7 @@ beforeEach(() => {
 	rules = join(codexHome, "rules", "dg-pw-remote-approve.rules");
 
 	mkdirSync(dirname(world.launcher), { recursive: true });
-	writeFileSync(world.launcher, "");
+	writeFileSync(world.launcher, "", { mode: 0o755 });
 });
 afterEach(() => world.cleanup());
 
