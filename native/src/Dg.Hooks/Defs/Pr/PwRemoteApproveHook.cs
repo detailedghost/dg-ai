@@ -24,11 +24,14 @@ internal sealed partial class PwRemoteApproveHook(
 
     private const string MarkerPrefix = "pw-remote-approve.";
 
-    [GeneratedRegex(@"\Adg pw --ext remote-approve (https?://[A-Za-z0-9.\[\]:-]+) ([A-Z2-7]{4}-[A-Z2-7]{4})\z")]
+    [GeneratedRegex(@"\Adg pw --ext remote-approve (https?://[A-Za-z0-9.:-]+) ([A-Z2-7]{4}-[A-Z2-7]{4})\z")]
     private static partial Regex PlainForm();
 
     [GeneratedRegex(@"\\\r?\n")]
     private static partial Regex LineJoin();
+
+    [GeneratedRegex(@"remote-approve(?![A-Za-z0-9_-])")]
+    private static partial Regex Verb();
 
     public string Id => $"pw-remote-approve-{app}";
 
@@ -65,12 +68,14 @@ internal sealed partial class PwRemoteApproveHook(
         $"dg remote approval: read-only on {site} for 15 minutes, for one dg session. A remote read approval also covers pop-up windows of the same site. Code {code}. Approve only if you asked for this.";
 
     private static bool HoldsVerb(string command) =>
-        LineJoin()
-            .Replace(command, "")
-            .Replace("'", "", StringComparison.Ordinal)
-            .Replace("\"", "", StringComparison.Ordinal)
-            .Replace("\\", "", StringComparison.Ordinal)
-            .Contains("remote-approve", StringComparison.Ordinal);
+        Verb()
+            .IsMatch(
+                LineJoin()
+                    .Replace(command, "")
+                    .Replace("'", "", StringComparison.Ordinal)
+                    .Replace("\"", "", StringComparison.Ordinal)
+                    .Replace("\\", "", StringComparison.Ordinal)
+            );
 
     private void WriteMarker(string site, string code)
     {

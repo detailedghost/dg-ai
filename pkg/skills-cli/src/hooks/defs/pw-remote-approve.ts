@@ -11,7 +11,7 @@ export const EXACT_FORM_TEXT =
 export const MARKER_PREFIX = "pw-remote-approve.";
 
 const CODE_SOURCE = "[A-Z2-7]{4}-[A-Z2-7]{4}";
-const SITE_SOURCE = String.raw`https?:\/\/[A-Za-z0-9.\[\]:-]+`;
+const SITE_SOURCE = String.raw`https?:\/\/[A-Za-z0-9.:-]+`;
 export const REMOTE_APPROVE_CODE_PATTERN = new RegExp(`^${CODE_SOURCE}$`);
 
 const PLAIN_FORM = new RegExp(
@@ -25,10 +25,10 @@ export const remoteApproveReason = (site: string, code: string): string =>
 export const markerName = (site: string, code: string): string =>
 	`${MARKER_PREFIX}${createHash("sha256").update(`${site}\n${code}`).digest("hex")}`;
 
-const VERB = "remote-approve";
+const VERB = /remote-approve(?![A-Za-z0-9_-])/;
 
 const holdsVerb = (command: string): boolean =>
-	command.replace(/\\\r?\n/g, "").replace(/['"\\]/g, "").includes(VERB);
+	VERB.test(command.replace(/\\\r?\n/g, "").replace(/['"\\]/g, ""));
 
 export function remoteApproveHook(
 	app: string,

@@ -146,6 +146,7 @@ describe("a command that holds the verb", () => {
 		["double-quoted verb", `dg pw --ext "remote-approve" ${SITE} ${CODE}`],
 		["backslash in the verb", `dg pw --ext remote\\-approve ${SITE} ${CODE}`],
 		["line join in the verb", `dg pw --ext remote-\\\napprove ${SITE} ${CODE}`],
+		["bracketed IPv6 host", `dg pw --ext remote-approve http://[::1]:8080 ${CODE}`],
 		["verb after another verb", "dg pw --ext fill '#q' remote-approve"],
 		["verb after a flag", "dg pw --ext --raw fill remote-approve"],
 		["verb after a value option", "dg pw --ext --text remote-approve dialog accept"],
@@ -166,6 +167,8 @@ describe("a command without the verb", () => {
 		"gh pr create",
 		"bash -lc 'ls && dg pw --ext snapshot'",
 		"dg pw --ext fill '#q' approve",
+		"dg hooks disable pw-remote-approve-claude",
+		"dg hooks enable pw-remote-approve-codex pw-remote-approve-qwen",
 		"ls",
 	])("%s exits 0 with no output and no marker", async (command) => {
 		for (const app of APPS)
@@ -200,9 +203,9 @@ describe("marker", () => {
 		expect(existsSync(markerFile("https://example.org"))).toBe(false);
 	});
 
-	test("a site with a bracketed host and port is accepted", async () => {
-		await world.run(ID("claude"), bashInput(`dg pw --ext remote-approve http://[::1]:8080 ${CODE}`));
-		expect(existsSync(markerFile("http://[::1]:8080"))).toBe(true);
+	test("a site with a port is accepted", async () => {
+		await world.run(ID("claude"), bashInput(`dg pw --ext remote-approve http://localhost:8080 ${CODE}`));
+		expect(existsSync(markerFile("http://localhost:8080"))).toBe(true);
 	});
 
 	test("agent app variables change nothing", async () => {
