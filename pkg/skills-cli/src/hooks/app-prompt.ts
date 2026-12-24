@@ -132,8 +132,11 @@ function claudeAdapter(home: string): AppPromptAdapter {
 		},
 		state() {
 			try {
-				const ask = existsSync(file) ? askList(file, readJsonObject(file)) : undefined;
-				return ask?.includes(CLAUDE_ASK_RULE) && hasEntry(file, def)
+				const doc = existsSync(file) ? readJsonObject(file) : {};
+				const ask = askList(file, doc);
+				return doc.disableAllHooks !== true &&
+					ask?.includes(CLAUDE_ASK_RULE) &&
+					hasEntry(file, def)
 					? { kind: "ready" }
 					: { kind: "missing" };
 			} catch {

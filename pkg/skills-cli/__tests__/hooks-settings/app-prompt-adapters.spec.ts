@@ -77,6 +77,13 @@ describe("claude adapter", () => {
 		expect(adapter("claude").state()).toEqual({ kind: "missing" });
 	});
 
+	test("disableAllHooks gives missing", async () => {
+		world.seed(paths().claude, {});
+		await adapter("claude").add(world.launcher);
+		world.seed(paths().claude, { ...world.readJson(paths().claude), disableAllHooks: true });
+		expect(adapter("claude").state()).toEqual({ kind: "missing" });
+	});
+
 	test("the file mode stays", async () => {
 		world.seed(paths().claude, {});
 		chmodSync(paths().claude, 0o640);
