@@ -116,7 +116,13 @@ internal static class SendRelays
             }
             var list = newest is null ? [] : RelaysFromInboxEvent(newest);
             if (answer.Answered)
-                db.WriteInboxRelayCache(pubkey, list, now);
+            {
+                try
+                {
+                    db.WriteInboxRelayCache(pubkey, list, now);
+                }
+                catch (Microsoft.Data.Sqlite.SqliteException) { }
+            }
             return list;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
