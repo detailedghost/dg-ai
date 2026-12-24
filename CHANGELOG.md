@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.0.0 (2026-12-24)
+
+### Breaking
+
+- feat(dgdb)!: replace the age program with typage and a native reader, and move to dg.db by default ([#326](https://github.com/detailedghost/dg-ai/pull/326))
+
 ## v9.21.1 (2026-12-24)
 
 ### Fixes
