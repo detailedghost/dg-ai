@@ -10,6 +10,7 @@ function running(pid: number): boolean {
 	} catch {
 		return false;
 	}
+	if (process.platform !== "linux") return true;
 	try {
 		return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
 	} catch (error) {
@@ -86,6 +87,8 @@ describe("reapChildren", () => {
 			setInterval(() => {}, 1000);`;
 		const child = trackChild(Bun.spawn([process.execPath, "-e", parent], { stdout: "pipe" }));
 		const pid = Number(new TextDecoder().decode((await (child.stdout as ReadableStream<Uint8Array>).getReader().read()).value).trim());
+
+		expect(Number.isInteger(pid) && pid > 1).toBe(true);
 		try {
 			await reapChildren({ settleMs: 50, graceMs: 2000 });
 

@@ -1,4 +1,5 @@
 import type { Subprocess } from "bun";
+import { readProcessIdentity } from "@dg/common/node/process-identity";
 
 export const REAP_GRACE_MS = 3000;
 export const REAP_SETTLE_MS = 5000;
@@ -54,7 +55,12 @@ function killTree(proc: Subprocess, descendants: number[]): void {
 /** Asks each tracked child to stop, kills the stragglers with their descendants, and returns how many were still alive. */
 export async function killTrackedChildren(graceMs = REAP_GRACE_MS): Promise<number> {
 	const procs = [...live];
-	const trees = procs.map((proc) => descendantsOf(proc.pid));
+	const trees = procs.flatMap((proc) =>
+		descendantsOf(proc.pid).flatMap((pid) => {
+			const identity = readProcessIdentity(pid);
+			return identity.kind === "found" ? [{ pid, startMs: identity.startMs }] : [];
+		}),
+	);
 	for (const proc of procs) proc.kill("SIGTERM");
 	const timer = setTimeout(() => {
 		for (const proc of procs) {
@@ -63,7 +69,9 @@ export async function killTrackedChildren(graceMs = REAP_GRACE_MS): Promise<numb
 	}, graceMs);
 	await Promise.all(procs.map((proc) => proc.exited));
 	clearTimeout(timer);
-	for (const pid of trees.flat()) {
+	for (const { pid, startMs } of trees) {
+		const identity = readProcessIdentity(pid);
+		if (identity.kind !== "found" || identity.startMs !== startMs) continue;
 		try {
 			process.kill(pid, "SIGKILL");
 		} catch {}
