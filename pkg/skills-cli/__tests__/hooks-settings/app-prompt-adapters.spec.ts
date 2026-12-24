@@ -86,6 +86,15 @@ describe("claude adapter", () => {
 		expect(adapter("claude").state()).toEqual({ kind: "missing" });
 	});
 
+	test("an asynchronous hook entry gives missing", async () => {
+		world.seed(paths().claude, {});
+		await adapter("claude").add(world.launcher);
+		const doc = world.readJson(paths().claude);
+		for (const g of doc.hooks?.PreToolUse ?? []) for (const h of g.hooks) h.async = true;
+		world.seed(paths().claude, doc);
+		expect(adapter("claude").state()).toEqual({ kind: "missing" });
+	});
+
 	test("the file mode stays", async () => {
 		world.seed(paths().claude, {});
 		chmodSync(paths().claude, 0o640);
