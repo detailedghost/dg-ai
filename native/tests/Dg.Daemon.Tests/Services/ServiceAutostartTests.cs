@@ -1,4 +1,5 @@
 using Dg.Core.Json;
+using Dg.Daemon.Serve;
 using Dg.Daemon.Services;
 
 namespace Dg.Daemon.Tests.Services;
@@ -28,6 +29,18 @@ public sealed class ServiceAutostartTests
 
         Assert.Equal(["alpha", "broken", "gamma"], rig.Effects.OfType<StartJobChild>().Select(start => start.Label).Order(StringComparer.Ordinal));
         Assert.Equal(3, rig.State.Services.RunningCount);
+    }
+
+    [Fact]
+    public void ServicesAutostartRequested_AfterAStopWasRequested_StartsNothing()
+    {
+        var rig = Rig();
+        rig.Send(new ShutdownRequested("SIGTERM"));
+
+        rig.Send(new ServicesAutostartRequested());
+
+        Assert.Empty(rig.Effects.OfType<StartJobChild>());
+        Assert.Equal(0, rig.State.Services.RunningCount);
     }
 
     [Fact]
