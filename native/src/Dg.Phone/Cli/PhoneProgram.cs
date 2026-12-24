@@ -22,10 +22,20 @@ public sealed class PhoneProgram(
     public async ValueTask<int> RunAsync(IReadOnlyList<string> argv, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(argv);
-        if (!PhoneEligibility.GateOpen(env))
+        if (!SelectsAnotherHome(argv) && !PhoneEligibility.GateOpen(env))
             return ExitCodes.NotNative;
         var exit = Parse(argv, out var matched);
         return matched is null ? exit : await RunVerbAsync(matched, ct).ConfigureAwait(false);
+    }
+
+    private static bool SelectsAnotherHome(IReadOnlyList<string> argv)
+    {
+        foreach (var arg in argv)
+        {
+            if (arg == "--dg-home" || arg.StartsWith("--dg-home=", StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     private int Parse(IReadOnlyList<string> argv, out CliResult.Matched? matched)
