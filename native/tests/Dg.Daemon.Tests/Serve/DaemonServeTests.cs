@@ -217,6 +217,27 @@ public sealed class DaemonServeTests
     }
 
     [Fact]
+    public async Task Serve_SigtermBeforeTheRuntimeRuns_StartsNoAutostartService()
+    {
+        var marker = Path.Combine(Path.GetTempPath(), $"dg-autostart-{Guid.NewGuid():N}");
+        await using var run = new ServeRun(start: false, signalOnSubscribe: "SIGTERM");
+        var paths = FakeCoreRunner.PathsOf(run.Env);
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.DaemonConfigPath)!);
+        File.WriteAllText(
+            paths.DaemonConfigPath,
+            $$$$"""{"jobsVersion":2,"jobs":{"svc":{"continuous":true,"argv":["/bin/sh","-c","touch {{{{marker}}}}; sleep 30"],"cwd":"{{{{Path.GetTempPath()}}}}","enabled":true}}}"""
+        );
+        run.Start();
+
+        var exit = await run.Exit.WaitAsync(Limit, TestContext.Current.CancellationToken);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(marker));
+        Assert.DoesNotContain(run.LogLines(), line => line.Contains("service svc", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Serve_PidFileNamesAnotherInstance_StaysAfterSigint()
     {
         await using var run = new ServeRun();

@@ -385,7 +385,6 @@ public static class DaemonServe
             DaemonStartFailure.Clear(paths);
             await ClearBreakerAsync(paths, logger).ConfigureAwait(false);
             runtime.Post(store.Run(new LoadSessions(), runtime) ?? throw new InvalidOperationException("the session load gave no result"));
-            runtime.Post(new Started());
             startup.Open();
             var running = runtime.RunAsync(CancellationToken.None);
             var serving = ObserveHostAsync(host, bridge, hostStop, runtime, control, logger);

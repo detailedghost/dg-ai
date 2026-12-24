@@ -28,8 +28,12 @@ public sealed class StartupGate(DaemonRuntime runtime)
         {
             _open = true;
             early = _early;
+            if (early is null)
+            {
+                runtime.Post(new Started());
+                return;
+            }
         }
-        if (early is not null)
-            runtime.Post(new ShutdownRequested(early));
+        runtime.Post(new ShutdownRequested(early));
     }
 }

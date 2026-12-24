@@ -58,8 +58,6 @@ public static class ServicesReducer
 
     private static ReduceResult Autostart(DaemonState state, MessageFacts facts)
     {
-        if (state.Shutdown.Stage is not null)
-            return Unchanged(state);
         var current = state;
         List<IDaemonEffect> effects = [];
         foreach (var parsed in JobTable.Continuous(facts, state.Jobs.Zone))
