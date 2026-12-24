@@ -20,7 +20,7 @@ export async function settleChildren(waitMs = REAP_SETTLE_MS): Promise<number> {
 	return live.size;
 }
 
-function descendantsOf(root: number): number[] {
+function descendantsOf(root: number): Array<{ pid: number; parent: number }> {
 	let text: string;
 	try {
 		text = Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid="], { stdout: "pipe", stderr: "ignore" }).stdout.toString();
@@ -33,10 +33,11 @@ function descendantsOf(root: number): number[] {
 		if (pid === undefined || parent === undefined || Number.isNaN(pid) || Number.isNaN(parent)) continue;
 		children.set(parent, [...(children.get(parent) ?? []), pid]);
 	}
-	const found: number[] = [];
+	const found: Array<{ pid: number; parent: number }> = [];
 	for (const queue = [root]; queue.length > 0; ) {
-		for (const child of children.get(queue.pop() as number) ?? []) {
-			found.push(child);
+		const parent = queue.pop() as number;
+		for (const child of children.get(parent) ?? []) {
+			found.push({ pid: child, parent });
 			queue.push(child);
 		}
 	}
@@ -45,10 +46,19 @@ function descendantsOf(root: number): number[] {
 
 type Target = { pid: number; startMs: number };
 
+function parentOf(pid: number): number | undefined {
+	try {
+		const parent = Number(Bun.spawnSync(["ps", "-o", "ppid=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore" }).stdout.toString().trim());
+		return Number.isInteger(parent) && parent > 0 ? parent : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 function targetsOf(root: number): Target[] {
-	return descendantsOf(root).flatMap((pid) => {
+	return descendantsOf(root).flatMap(({ pid, parent }) => {
 		const identity = readProcessIdentity(pid);
-		return identity.kind === "found" ? [{ pid, startMs: identity.startMs }] : [];
+		return identity.kind === "found" && parentOf(pid) === parent ? [{ pid, startMs: identity.startMs }] : [];
 	});
 }
 
