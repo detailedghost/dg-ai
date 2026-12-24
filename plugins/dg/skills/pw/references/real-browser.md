@@ -84,6 +84,15 @@ group, until the human hands you a tab from the extension popup.
   `localhost` and single-label hosts ask per origin, port included. Ask for sites only as the task needs them; a denied
   site touches no page. Do not retry a denied site in a loop. Act only on what
   the human asked for.
+- The site popup also offers "Allow read-only": for this session the agent may
+  run only `open`, `new`, `current`, `snapshot`, `screenshot`, `selection`,
+  `console`, `count`, `network` and `storage`. Any other verb, `reload`,
+  `go-back` and `go-forward` included, asks the human again for a full Allow,
+  and `network --values` and `storage --values` ask their own popup. A read verb
+  that shared a popup with another verb can end with `The person allowed
+  read-only access; the agent may not use <site>. Nothing ran. Read-only verbs
+  still run.` Do not retry the blocked verb. Approve the sites before you go
+  away: a popup nobody answers fails the verb after 60 seconds.
 - Each dg session has its own tab group in the human's last used window; new
   tabs open in the background. The extension closes the group when the session
   ends, and after 60 minutes with no agent or human activity in it. It closes
