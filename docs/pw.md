@@ -253,7 +253,10 @@ Rules:
   `console`, `count`, `network`, `storage`, `fetch`, `call`, `tools` and `eval`.
   A `screenshot` is also refused when a frame of the page is on a PHI site,
   because the picture would show that frame. Other verbs still follow the
-  Allow.
+  Allow, but their replies hide page text on a PHI site: `tabs` and `current`
+  show the tab number and the origin, with `(hidden: PHI site)` in place of the
+  title, and a reply that names an element, such as `click` or `fill`, gives
+  its role only. A dialog read hides the message.
 - A remembered or shared Allow (PHI) keeps the PHI flag. A new session that
   uses the grant has no prompt, and it still refuses page reads on that site.
   If any matching grant carries the PHI flag, the site is PHI for every session
