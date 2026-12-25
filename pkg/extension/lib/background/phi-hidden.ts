@@ -12,3 +12,5 @@ export function phiAddress(url: string | undefined): string {
 		return `(${PHI_HIDDEN})`;
 	}
 }
+
+export const PHI_FLAGGED_DURING = "The person flagged this site as PHI while the request ran, so the reply was dropped.";

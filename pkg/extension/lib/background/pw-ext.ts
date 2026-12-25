@@ -127,7 +127,7 @@ import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
-import { PHI_BROWSER_FAILED, PHI_HIDDEN, phiAddress } from "./phi-hidden";
+import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress } from "./phi-hidden";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
@@ -2068,6 +2068,7 @@ export function createPwExtHandler({
 		signal: AbortSignal | undefined,
 	): Promise<PwExtResult> {
 		const grant = await grants.active(context.sessionId, tab);
+		const hiddenBefore = await hidesPage(tab.url, context.sessionId, context.phiSites);
 		const filling = request.verb === "fill" && request.secret ? (request.value as string) : undefined;
 		const hold = filling === undefined ? undefined : holdFill(context.sessionId, filling);
 		let dropped = false;
@@ -2083,6 +2084,7 @@ export function createPwExtHandler({
 		} finally {
 			hold?.done(!dropped);
 		}
+		if (!hiddenBefore && (await hidesPage(tab.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_FLAGGED_DURING };
 		if (!grant) return result;
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (live && (await grants.active(context.sessionId, live))) return result;
@@ -2953,6 +2955,7 @@ export function createPwExtHandler({
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (!live || live.incognito || live.url !== tab.url)
 			return { ok: false, error: `The page changed while the approval was open; ${tool} did not run. Retry.` };
+		await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 		tab.signal = signal;
 		const called = webMcpResult(
 			await inMain(tab, pwExtWebMcp as never, [
@@ -2960,6 +2963,9 @@ export function createPwExtHandler({
 				tab.url,
 			]),
 		);
+		await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites).catch((error: unknown) => {
+			throw error instanceof Refusal ? new Refusal(PHI_FLAGGED_DURING) : error;
+		});
 		const options = { unmasked: false, secrets };
 		if ("error" in called)
 			return { ok: false, error: mailbox(tab.url) ? MAILBOX_TOOL_FAILED : clean(maskRaw(called.error, RAW_ERROR_MAX, options), options) };
@@ -3034,9 +3040,11 @@ export function createPwExtHandler({
 		signal: AbortSignal,
 		verb: number,
 	): Promise<PwExtResult> {
+		let checked: LiveTab | undefined;
 		if (MODULE_SITE_ASK.has(request.verb)) {
 			const tab = await resolveTab(request, context.sessionId);
 			if (!tab) throw new Refusal((await agentTabs.list({ sessionId: context.sessionId })).length ? SELECTED_GONE : NO_TAB);
+			checked = tab;
 			if (tab.incognito) throw new Refusal(PW_EXT_PRIVATE_ERROR);
 			if (!allowedPage(tab.url)) throw new Refusal(PW_EXT_BLOCKED_ERROR);
 			if (mailbox(tab.url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
@@ -3056,9 +3064,12 @@ export function createPwExtHandler({
 		if (PAGE_DATA_VERBS.has(request.verb)) {
 			const tab = await resolveTab(request, context.sessionId);
 			if (tab?.url) await assertPageDataAllowed(context.sessionId, tab.url, context.phiSites);
+			checked = tab;
 		}
 		if (signal.aborted) return CANCELED;
+		const hiddenBefore = checked ? await hidesPage(checked.url, context.sessionId, context.phiSites) : true;
 		const result = await runModule(request, context.sessionId, signal, context.phiSites);
+		if (!hiddenBefore && (await hidesPage(checked?.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_FLAGGED_DURING };
 		const options = { secrets: await grants.secrets(context.sessionId).catch(() => []) };
 		return result.ok
 			? { ok: true, data: { ...result.data, text: clean(result.data.text, options) } }

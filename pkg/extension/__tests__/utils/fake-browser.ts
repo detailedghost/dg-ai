@@ -367,7 +367,7 @@ export function createFakeBrowser(
 			}),
 		},
 		webNavigation: {
-			getAllFrames: mock(async (_details: { tabId: number }) => state.frames ?? [{ frameId: 0, parentFrameId: -1 }]),
+			getAllFrames: mock(async (_details: { tabId: number }): Promise<NonNullable<typeof state.frames> | undefined> => state.frames ?? [{ frameId: 0, parentFrameId: -1 }]),
 		},
 		scripting: {
 			executeScript: mock(async (details: unknown) => {

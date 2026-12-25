@@ -4,6 +4,8 @@ import { PW_EXT_MAILBOX_ERROR } from "@/lib/background/tab-guards";
 import { createAgentTabs, groupTitle } from "@/lib/background/agent-tabs";
 import type { ApprovalRequest } from "@/lib/background/approval";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
+import { PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
+import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
 import { createUnmaskGrants } from "@/lib/background/unmask-grants";
 import { createRememberedWebMcpGrants } from "@/lib/background/webmcp-approval";
 import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
@@ -98,6 +100,7 @@ type Options = {
 	sites?: "ask";
 	onStop?: (sessionId: string) => void;
 	onSiteForget?: (sessionId: string) => void;
+	assertCapture?: (sessionId: string, url: string) => Promise<void>;
 	closeGroupOnStop?: boolean;
 	cookies?: Record<string, { value: string; expirationDate?: number }>;
 	store?: (entry: { site: string; name: string; value: string; meta: Record<string, unknown> }) => Promise<string>;
@@ -208,6 +211,9 @@ function harness(options: Options = {}) {
 		lock: agentTabsLock,
 		control,
 		...(options.onStop ? { onStop: options.onStop } : {}),
+		...(options.assertCapture
+			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: options.assertCapture } }
+			: {}),
 		...(options.onSiteForget
 			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: async () => undefined, forget: async (id: string) => options.onSiteForget?.(id) } }
 			: {}),
@@ -4378,6 +4384,39 @@ describe("Web MCP on the person's own tabs", () => {
 		expect(h.executed().map((entry) => [entry.target.tabId, entry.world])).toEqual([[OUTLOOK_TAB, "MAIN"]]);
 		expect(h.fake.record(MCP_SESSION)).toBeUndefined();
 		untouched(h);
+	});
+
+	it("refuses a tool call when the site is flagged as PHI while the approval is open", async () => {
+		let flagged = false;
+		const h = anyTabHarness({
+			onApproval: () => void (flagged = true),
+			assertCapture: async () => {
+				if (flagged) throw new PhiCaptureRefusedError("https://office.com");
+			},
+		});
+
+		const answer = await h.mcp({ verb: "webmcp-call", tool: "dg_outlook_move", args: { ids: ["a"], folder: "archive" } });
+
+		expect(answer.ok).toBe(false);
+		expect(h.ran.filter((entry) => entry.action.kind === "call")).toEqual([]);
+	});
+
+	it("drops the output of a tool call when the site is flagged as PHI while it runs", async () => {
+		let flagged = false;
+		const h = anyTabHarness({
+			assertCapture: async () => {
+				if (flagged) throw new PhiCaptureRefusedError("https://office.com");
+			},
+		});
+		const script = h.fake.state.script;
+		h.fake.state.script = (details) => {
+			if ((details as { args: { kind?: string }[] }).args[0]?.kind === "call") flagged = true;
+			return script(details);
+		};
+
+		const answer = await h.mcp({ verb: "webmcp-call", tool: "dg_outlook_list", args: { folder: "inbox" } });
+
+		expect(answer).toEqual({ ok: false, error: PHI_FLAGGED_DURING });
 	});
 
 	it("scans no tab when no enabled script covers it", async () => {
