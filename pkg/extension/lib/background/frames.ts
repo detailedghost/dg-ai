@@ -74,6 +74,12 @@ export async function listFrames(api: FramesApi, tabId: number): Promise<FrameIn
 	return all ? orderFrames(all) : [];
 }
 
+/** Every frame of a tab, with no cap; undefined when the browser cannot list them or the list has no top frame. */
+export async function listEveryFrame(api: FramesApi, tabId: number): Promise<FrameInfo[] | undefined> {
+	const all = await api.webNavigation?.getAllFrames({ tabId }).catch(() => undefined);
+	return all?.some((frame) => frame.parentFrameId === -1) ? all : undefined;
+}
+
 export type FrameTarget = { ok: true; frameId: number | undefined; target: string } | { ok: false; error: string };
 
 /** Splits an `f<N>e<M>` ref into the frame it lives in and the `e<M>` ref that frame knows. */

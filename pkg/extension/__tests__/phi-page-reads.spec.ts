@@ -137,6 +137,65 @@ describe("screenshot with a PHI frame", () => {
 		expect(result.ok === false && "image" in result).toBe(false);
 	});
 
+	it("is refused when a PHI frame is the 17th frame of the tab", async () => {
+		const many = Array.from({ length: 16 }, (_, n) => ({ frameId: n + 1, parentFrameId: 0, url: `${SITE}/f${n}` }));
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, ...many, { frameId: 40, parentFrameId: 0, url: `${PHI}/chart` }] });
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(errorOf(result)).toContain("phi_sites");
+		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("is refused with a fixed text when the frames cannot be listed", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
+		await h.control.allow(SESSION, SITE);
+		h.fake.raw.webNavigation.getAllFrames.mockImplementation(async () => {
+			throw new Error("The tab was closed.");
+		});
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(errorOf(result)).toBe("The frames of this page cannot be listed, so a screenshot cannot be checked for a PHI frame. Nothing was captured.");
+		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("is refused when the frame list has no top frame", async () => {
+		const h = harness({ frames: [{ frameId: 4, parentFrameId: 0, url: `${SITE}/f` }] });
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(errorOf(result)).toContain("cannot be listed");
+		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("is refused when a frame address cannot be read", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, { frameId: 4, parentFrameId: 0, url: "not an address" }] });
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(errorOf(result)).toContain("cannot be listed");
+		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("discards the image when the frames cannot be listed after the capture", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
+		await h.control.allow(SESSION, SITE);
+		h.fake.state.duringCapture = () => {
+			h.fake.raw.webNavigation.getAllFrames.mockImplementation(async () => {
+				throw new Error("The tab was closed.");
+			});
+		};
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(result.ok).toBe(false);
+		expect(errorOf(result)).toContain("cannot be listed");
+	});
+
 	it("still captures a frame that is only not approved (product decision, kept as before)", async () => {
 		const h = harness({ frames: frames("https://other.test/x") });
 		await h.control.allow(SESSION, SITE);

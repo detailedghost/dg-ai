@@ -90,6 +90,7 @@ import {
 	frameTarget,
 	inFrame,
 	isFrameProbe,
+	listEveryFrame,
 	listFrames,
 	MAX_FRAMES,
 	matchIframes,
@@ -238,6 +239,8 @@ const TRUSTED_DENIED = "The person did not allow trusted input on this site; not
 const EXTRA_SITE_DENIED = "The person did not allow this password fill; nothing was filled.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
 const UNMASK_ENDED = "The unmask ended before the fill ran; nothing was filled. Run pw --ext unmask again.";
+const FRAMES_UNKNOWN =
+	"The frames of this page cannot be listed, so a screenshot cannot be checked for a PHI frame. Nothing was captured.";
 const SELECTED_GONE =
 	"This agent's selected tab was closed or moved out of its group. Run pw --ext tabs, then pw --ext select <id>.";
 const GROUP_FULL = `This agent's tab group is full (${MAX_AGENT_TABS} tabs). Close some with pw --ext close <id>.`;
@@ -1291,7 +1294,8 @@ export function createPwExtHandler({
 
 	/** Why a screenshot must not be taken because a frame of the tab is on a PHI site, or undefined when none is. */
 	async function phiFrameRefusal(tab: LiveTab, context: PhiScoped<PwExtContext>): Promise<string | undefined> {
-		const listed = await listFrames(api, tab.id);
+		const listed = await listEveryFrame(api, tab.id);
+		if (!listed) return FRAMES_UNKNOWN;
 		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
 		for (const frame of listed) {
 			const url = effectiveFrameUrl(frame, byId, tab.url);
@@ -1299,7 +1303,7 @@ export function createPwExtHandler({
 			try {
 				site = siteOf(url).key;
 			} catch {
-				continue;
+				return FRAMES_UNKNOWN;
 			}
 			const refusal = await phiRefusal(context.sessionId, url, context.phiSites);
 			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
