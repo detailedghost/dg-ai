@@ -1660,6 +1660,7 @@ const PW_REGISTRY: Record<string, Registered> = {
 	"phi-sites": {
 		module: phiSites,
 		marks: {
+			PHI_HIDDEN: notPorted("the extension prints this text and the snipe run reads it; the daemon has no caller"),
 			PHI_SITES_MAX: C,
 			isPhiSite: notPorted("the extension matches pages against the site keys; the daemon has no caller"),
 			isSiteKey: V,

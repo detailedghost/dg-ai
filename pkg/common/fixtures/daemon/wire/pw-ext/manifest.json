@@ -364,6 +364,10 @@
 			}
 		},
 		"phi-sites": {
+			"PHI_HIDDEN": {
+				"mark": "not-ported",
+				"reason": "the extension prints this text and the snipe run reads it; the daemon has no caller"
+			},
 			"PHI_SITES_MAX": {
 				"mark": "constant",
 				"value": 256

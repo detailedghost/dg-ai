@@ -2,6 +2,9 @@ const SITE_KEY = /^https?:\/\/[a-z0-9.:[\]-]+$/;
 
 export const PHI_SITES_MAX = 256;
 
+/** The fixed text that stands in for a title, a dialog message or an element name that a PHI site hides from the agent. */
+export const PHI_HIDDEN = "hidden: PHI site";
+
 function hasValidLabels(hostname: string): boolean {
 	return hostname.startsWith("[") || hostname.split(".").every((label) => label !== "" && !label.startsWith("-") && !label.endsWith("-"));
 }

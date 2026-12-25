@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PHI_HIDDEN } from "@dg/common";
 import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
@@ -224,6 +225,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	let lastUrl: string | undefined;
 	const current = async (): Promise<{ url: string; title: string }> => {
 		const here = read(parseCurrent, await send("current", []));
+		if (here.title === `(${PHI_HIDDEN})`) throw new Stop("phi-site");
 		lastUrl = here.url;
 		return here;
 	};

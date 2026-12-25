@@ -383,7 +383,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 				navigate(url);
 				return good("### Result\nReloaded tab 1");
 			case "current": {
-				const text = pageLines().join("\n");
+				const text = phiFlagged ? `### Page\n- Page URL: ${new URL(url).origin}\n- Page Title: (hidden: PHI site)` : pageLines().join("\n");
 				if (stale && stale.left > 0) stale.left -= 1;
 				return good(text);
 			}
