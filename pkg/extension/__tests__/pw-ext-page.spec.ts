@@ -1725,3 +1725,78 @@ describe("pick miss on a filtering combobox", () => {
 		expect(result).toEqual({ error: expect.stringContaining("Folder 20, and 5 more") });
 	});
 });
+
+describe("page actions on a PHI site", () => {
+	const HIDDEN = "hidden: PHI site";
+	const act = (action: Parameters<typeof pwExtPageAction>[0]) => pwExtPageAction(action, null, false, [], undefined, HIDDEN);
+
+	it("names a clicked button by role only", () => {
+		page('<button id="go">Discharge Test Patient Alpha</button>');
+
+		expect(act({ kind: "click", target: "#go" })).toEqual({ detail: `clicked button (name ${HIDDEN})` });
+	});
+
+	it("names a filled field by role only", () => {
+		page('<label for="n">Test Patient Alpha</label><input id="n">');
+
+		expect(act({ kind: "fill", target: "#n", value: "x" })).toEqual({ detail: `filled textbox (name ${HIDDEN})` });
+	});
+
+	it("names a disabled button by role only in the error", () => {
+		page('<button id="go" disabled>Test Patient Alpha</button>');
+
+		expect(act({ kind: "click", target: "#go" })).toEqual({ error: `button (name ${HIDDEN}) is disabled.` });
+	});
+
+	it("names the element in an upload reply by role only", () => {
+		page('<input id="f" type="file" aria-label="Test Patient Alpha">');
+
+		const result = act({ kind: "upload", target: "#f", base64: "aGk=", fileName: "a.txt", fileType: "text/plain" });
+
+		expect(result).toEqual({ detail: `uploaded a.txt to button (name ${HIDDEN})` });
+	});
+
+	it("names both elements of a press by role only", () => {
+		page('<input id="a" aria-label="Test Patient Alpha"><button id="b">Test Patient Beta</button>');
+		el<HTMLInputElement>("#a").focus();
+
+		expect(act({ kind: "press", chord: "Tab", key: "Tab", modifiers: [] })).toEqual({
+			detail: `pressed Tab on textbox (name ${HIDDEN}); focus moved to button (name ${HIDDEN})`,
+		});
+	});
+
+	it("hides the option a native select picked and the options it lists when none matches", async () => {
+		page('<select id="s" aria-label="Test Patient Alpha"><option value="a">Alpha One</option><option value="b">Beta Two</option></select>');
+
+		expect(await act({ kind: "pick", target: "#s", option: "Beta Two" })).toEqual({
+			detail: `selected (option ${HIDDEN}) in combobox (name ${HIDDEN})`,
+		});
+		expect(await act({ kind: "pick", target: "#s", option: "Missing" })).toEqual({
+			error: `combobox (name ${HIDDEN}) has no option "Missing". Options: (${HIDDEN}).`,
+		});
+	});
+
+	it("hides the options of an ARIA combobox that matches none, and the one it picked", async () => {
+		page(`
+			<input id="folder" role="combobox" aria-label="Test Patient Alpha" aria-controls="lb">
+			<button id="toggle" aria-label="Toggle suggestions">v</button>
+			<ul id="lb" role="listbox" hidden></ul>
+		`);
+		el<HTMLElement>("#toggle").addEventListener("click", () => {
+			const lb = el<HTMLElement>("#lb");
+			lb.innerHTML = '<li role="option">Alpha One</li><li role="option">Beta Two</li>';
+			lb.hidden = false;
+		});
+
+		expect(await act({ kind: "pick", target: "#folder", option: "Missing" })).toEqual({ error: `no option Missing; options: (${HIDDEN})` });
+		expect(await act({ kind: "pick", target: "#folder", option: "Beta Two" })).toEqual({
+			detail: `picked (option ${HIDDEN}) in combobox (name ${HIDDEN})`,
+		});
+	});
+
+	it("still names elements as before when the page is not told to hide", () => {
+		page('<button id="go">Go</button>');
+
+		expect(pwExtPageAction({ kind: "click", target: "#go" })).toEqual({ detail: 'clicked button "Go"' });
+	});
+});

@@ -126,6 +126,7 @@ import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
+import { PHI_HIDDEN, phiAddress } from "./phi-hidden";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
@@ -641,7 +642,8 @@ function shownTitle(tab: Pick<BrowserTab, "url" | "title">, unmasked = false, se
 	return mask(!unmasked && outlookWeb(tab.url) && title ? outlookTitle(title) : title, { unmasked, secrets });
 }
 
-function pageLines(tab: Pick<BrowserTab, "url" | "title">, unmasked = false, secrets: string[] = []): string[] {
+function pageLines(tab: Pick<BrowserTab, "url" | "title">, unmasked: boolean, secrets: string[], phi: boolean): string[] {
+	if (phi) return ["### Page", `- Page URL: ${phiAddress(tab.url)}`, `- Page Title: (${PHI_HIDDEN})`];
 	const title = shownTitle(tab, unmasked, secrets);
 	return [
 		"### Page",
@@ -745,19 +747,22 @@ function dialogState(raw: unknown): PwExtDialogState | { error: string } {
 	return state as PwExtDialogState;
 }
 
-function dialogLine(dialog: PwExtDialogRecord, options: { unmasked: boolean; secrets: string[] }): string {
+function dialogLine(dialog: PwExtDialogRecord, options: { unmasked: boolean; secrets: string[] }, phi: boolean): string {
+	const how = dialog.by === "policy" ? "by your answer" : "by default";
+	const outcome = `${dialog.answer === "accept" ? "accepted" : "dismissed"} ${how}`;
+	if (phi) return `${dialog.type} (message ${PHI_HIDDEN}), ${outcome}`;
 	const quoted = (text: string) => `"${maskRaw(text, RAW_ENTRY_MAX, options).replace(/\s+/g, " ")}"`;
 	const given = dialog.defaultValue === undefined ? "" : ` (default ${quoted(dialog.defaultValue)})`;
-	const how = dialog.by === "policy" ? "by your answer" : "by default";
-	return `${dialog.type} ${quoted(dialog.message)}${given}, ${dialog.answer === "accept" ? "accepted" : "dismissed"} ${how}`;
+	return `${dialog.type} ${quoted(dialog.message)}${given}, ${outcome}`;
 }
 
 function dialogNotice(
 	state: PwExtDialogState | undefined,
 	options: { unmasked: boolean; secrets: string[] },
+	phi: boolean,
 ): string[] {
 	if (!state) return [];
-	const fresh = state.dialogs.filter((dialog) => !dialog.seen).map((dialog) => `- ${dialogLine(dialog, options)}`);
+	const fresh = state.dialogs.filter((dialog) => !dialog.seen).map((dialog) => `- ${dialogLine(dialog, options, phi)}`);
 	const lines = [...fresh, ...pendingLine(state)];
 	return lines.length ? ["### Dialog", ...lines] : [];
 }
@@ -820,7 +825,7 @@ export function createPwExtHandler({
 	const frameRegistry = createFrameRegistry();
 	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs });
 	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input) });
-	const input = createInputHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input) });
+	const input = createInputHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input), hidesNames: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
 	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control });
 	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control });
 	type Running = { controller: AbortController; stopped(): void };
@@ -1159,7 +1164,7 @@ export function createPwExtHandler({
 	}
 
 	/** What must still hold at the instant of an injection: the tab is the agent's, and optionally a grant for a page or one frame URL. */
-	type InjectGuard = { sessionId: string; grant?: { frameUrl?: string } };
+	type InjectGuard = { sessionId: string; grant?: { frameUrl?: string }; phi: boolean };
 
 	/** The one place a page injection of the isolated-world page actions happens; see guardedInject for the ordering guarantee. */
 	async function runIn(
@@ -1202,7 +1207,7 @@ export function createPwExtHandler({
 					api.scripting.executeScript({
 						target: inFrame(tab.id, frame),
 						func: pwExtPageAction,
-						args: [sent, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs],
+						args: [sent, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs, ...(guard.phi ? [PHI_HIDDEN] : [])],
 					}),
 				)
 					.catch((error: unknown) => {
@@ -1296,15 +1301,7 @@ export function createPwExtHandler({
 			} catch {
 				continue;
 			}
-			let refusal: string | undefined;
-			if (isPhiSite(url, context.phiSites)) refusal = new PhiCaptureRefusedError(site, "config").message;
-			else
-				try {
-					await siteAllow?.assertCaptureAllowed(context.sessionId, url);
-				} catch (error) {
-					if (!(error instanceof PhiCaptureRefusedError)) throw error;
-					refusal = error.message;
-				}
+			const refusal = await phiRefusal(context.sessionId, url, context.phiSites);
 			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
 		}
 		return undefined;
@@ -1363,10 +1360,10 @@ export function createPwExtHandler({
 		const results = await Promise.all(
 			frames.map((_, n) =>
 				n === 0
-					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets, { sessionId: context.sessionId })
+					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets, { sessionId: context.sessionId, phi: false })
 					: reasons[n]
 						? undefined
-						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, bound(n), frameGrants[n] !== undefined, secrets, { sessionId: context.sessionId }).catch(
+						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, bound(n), frameGrants[n] !== undefined, secrets, { sessionId: context.sessionId, phi: false }).catch(
 								(error: unknown) => {
 									if (error instanceof Refusal) throw error;
 									return undefined;
@@ -1891,16 +1888,18 @@ export function createPwExtHandler({
 		unmasked: boolean,
 		secrets: string[],
 		context: PhiScoped<PwExtContext>,
+		phi: boolean,
 		validated?: Destination,
 	) {
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets, context);
-		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId });
+		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId, phi });
 		const where = validated ?? (await destinationOf(tab, action.target, context, action.kind !== "count"));
 		if (!where.ok) return { error: where.error };
 		if (where.frame === undefined)
 			return runIn(tab, action, undefined, unmasked, secrets, {
 				sessionId: context.sessionId,
+				phi,
 				...(action.kind === "fill" && action.secret && unmasked ? { grant: {} } : {}),
 			});
 		let grant = where.grant;
@@ -1921,6 +1920,7 @@ export function createPwExtHandler({
 		try {
 			const result = await runIn(tab, sent, where.frame, grant !== undefined, secrets, {
 				sessionId: context.sessionId,
+				phi,
 				...(action.kind === "fill" && action.secret ? { grant: { frameUrl: where.url } } : {}),
 			});
 			const stillGranted = await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId });
@@ -1990,11 +1990,15 @@ export function createPwExtHandler({
 		}
 	}
 
-	function tabListing(rows: readonly AgentTab[], secrets: string[]): string {
-		const lines = rows.slice(0, MAX_AGENT_TABS).map((row) => {
-			const title = shownTitle(row, false, secrets);
-			return `- ${row.selected ? "[selected] " : ""}${row.tabId}: ${title ? `${title} — ` : ""}${shownUrl(row, false, secrets)}`;
-		});
+	async function tabListing(rows: readonly AgentTab[], secrets: string[], context: PhiScoped<PwExtContext>): Promise<string> {
+		const lines = await Promise.all(
+			rows.slice(0, MAX_AGENT_TABS).map(async (row) => {
+				const mark = row.selected ? "[selected] " : "";
+				if (await hidesPage(row.url, context.sessionId, context.phiSites)) return `- ${mark}${row.tabId}: (${PHI_HIDDEN}) — ${phiAddress(row.url)}`;
+				const title = shownTitle(row, false, secrets);
+				return `- ${mark}${row.tabId}: ${title ? `${title} — ` : ""}${shownUrl(row, false, secrets)}`;
+			}),
+		);
 		const hidden = rows.length - MAX_AGENT_TABS;
 		return ["### Tabs", ...lines, ...(hidden > 0 ? [`- … ${hidden} more`] : [])].join(
 			"\n",
@@ -2105,7 +2109,8 @@ export function createPwExtHandler({
 			await release();
 			return CANCELED;
 		}
-		const page = () => pageLines(tab, unmasked, secrets);
+		const phi = await hidesPage(tab.url, context.sessionId, context.phiSites);
+		const page = () => pageLines(tab, unmasked, secrets, phi);
 		const pageError = (error: string): PwExtResult =>
 			mailbox(tab.url)
 				? { ok: false, error: MAILBOX_TOOL_FAILED }
@@ -2210,7 +2215,7 @@ export function createPwExtHandler({
 					base64,
 					fileName: request.fileName as string,
 					fileType: request.fileType as string,
-				}, false, [], context, destination);
+				}, false, [], context, phi, destination);
 				if ("error" in result) return failed((result as { error: string }).error);
 				if (!("detail" in result))
 					return { ok: false, error: "The page returned an unexpected result." };
@@ -2280,7 +2285,7 @@ export function createPwExtHandler({
 							...page(),
 							"### Dialog",
 							last
-								? `- last: ${dialogLine(last, { unmasked, secrets })}`
+								? `- last: ${dialogLine(last, { unmasked, secrets }, phi)}`
 								: "No dialog on this page since pw --ext began to watch it.",
 							...pendingLine(state),
 						].join("\n"),
@@ -2559,7 +2564,7 @@ export function createPwExtHandler({
 				const fitted = await fitPreviewDataUrl(captured);
 				if (!fitted.dataUrl)
 					return { ok: false, error: `Screenshot failed: ${fitted.reason}.` };
-				return ok([...pageLines(tab, false, secrets), ...(await screenshotScale(tab.id, fitted.dataUrl))].join("\n"), fitted.dataUrl);
+				return ok([...pageLines(tab, false, secrets, phi), ...(await screenshotScale(tab.id, fitted.dataUrl))].join("\n"), fitted.dataUrl);
 			}
 			default: {
 				if (request.verb === "fill" && request.credential !== undefined) {
@@ -2645,7 +2650,7 @@ export function createPwExtHandler({
 								where.frame,
 								true,
 								masks,
-								{ sessionId: context.sessionId, ...(extra ? {} : { grant: where.frame === undefined ? {} : { frameUrl: where.url } }) },
+								{ sessionId: context.sessionId, phi, ...(extra ? {} : { grant: where.frame === undefined ? {} : { frameUrl: where.url } }) },
 							);
 						} catch (error) {
 							kept = true;
@@ -2697,7 +2702,7 @@ export function createPwExtHandler({
 								return undefined;
 							})
 						: undefined;
-				const result = await inPage(tab, action, unmasked, hidden, context);
+				const result = await inPage(tab, action, unmasked, hidden, context, phi);
 				if ("pickRef" in result) {
 					const framed = FRAME_REF.exec(request.target as string);
 					const optionTarget = framed ? `f${framed[1]}${result.pickRef}` : result.pickRef;
@@ -2719,7 +2724,7 @@ export function createPwExtHandler({
 					return { ok: true, data: { text: cap(text) } };
 				}
 				if (isFramed(result)) {
-					const head = [...page(), ...dialogNotice(seen, { unmasked, secrets }), "### Snapshot"].join("\n");
+					const head = [...page(), ...dialogNotice(seen, { unmasked, secrets }, phi), "### Snapshot"].join("\n");
 					const hint = await webMcpHint();
 					return {
 						ok: true,
@@ -2740,7 +2745,7 @@ export function createPwExtHandler({
 					return shown(
 						[
 							...page(),
-							...dialogNotice(seen, { unmasked, secrets }),
+							...dialogNotice(seen, { unmasked, secrets }, phi),
 							"### Snapshot",
 							result.tree,
 							"### Visible text",
@@ -2963,11 +2968,31 @@ export function createPwExtHandler({
 		};
 	}
 
+	/** The refusal text when this address is on a PHI site for this session, or undefined. Any other failure of the check is thrown. */
+	async function phiRefusal(sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
+		if (isPhiSite(url, phiSites)) return new PhiCaptureRefusedError(siteOf(url).key, "config").message;
+		try {
+			await siteAllow?.assertCaptureAllowed(sessionId, url);
+		} catch (error) {
+			if (error instanceof PhiCaptureRefusedError) return error.message;
+			throw error;
+		}
+		return undefined;
+	}
+
 	async function assertPageDataAllowed(sessionId: string, url: string, phiSites: readonly string[]): Promise<void> {
-		if (isPhiSite(url, phiSites)) throw new Refusal(new PhiCaptureRefusedError(siteOf(url).key, "config").message);
-		await siteAllow?.assertCaptureAllowed(sessionId, url).catch((error: unknown) => {
-			throw error instanceof PhiCaptureRefusedError ? new Refusal(error.message) : error;
-		});
+		const refusal = await phiRefusal(sessionId, url, phiSites);
+		if (refusal) throw new Refusal(refusal);
+	}
+
+	/** True when titles, addresses and element names of this page must not reach the agent. A check that cannot be made hides the page. */
+	async function hidesPage(url: string | undefined, sessionId: string, phiSites: readonly string[]): Promise<boolean> {
+		if (!allowedPage(url) || mailbox(url)) return false;
+		try {
+			return (await phiRefusal(sessionId, url, phiSites)) !== undefined;
+		} catch {
+			return true;
+		}
 	}
 
 	async function runModule(
@@ -3072,7 +3097,7 @@ export function createPwExtHandler({
 		if (!isTabVerb(request)) {
 			const rows = await agentTabs.list({ sessionId: context.sessionId });
 			if (!rows.length) throw new Refusal(NO_TAB);
-			return ok(tabListing(rows, await grants.secrets(context.sessionId)));
+			return ok(await tabListing(rows, await grants.secrets(context.sessionId), context));
 		}
 		const tab = await resolveTab(request, context.sessionId);
 		if (signal?.aborted) return CANCELED;

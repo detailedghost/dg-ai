@@ -7,11 +7,12 @@ const GROUP = 10;
 
 type Tab = { id: number; groupId: number; url: string; incognito?: boolean; discarded?: boolean };
 
-function harness(options: { tabs?: Tab[]; selected?: number; result?: unknown; onGet?: (call: number, tabs: Map<number, Tab>) => void } = {}) {
+function harness(options: { tabs?: Tab[]; selected?: number; result?: unknown; hidesNames?: () => Promise<boolean>; onGet?: (call: number, tabs: Map<number, Tab>) => void } = {}) {
 	let gets = 0;
 	const tabs = new Map((options.tabs ?? [{ id: 7, groupId: GROUP, url: "https://app.example.test/home" }]).map((tab) => [tab.id, tab]));
 	const scripts: { tabId: number; args: unknown[] }[] = [];
 	const handler = createInputHandler({
+		hidesNames: options.hidesNames ?? (async () => false),
 		agentTabs: {
 			owns: async ({ tabId }) => tabs.get(tabId)?.groupId === GROUP,
 			selected: async () => (options.selected === undefined ? undefined : { tabId: options.selected }),
@@ -155,6 +156,7 @@ describe("input handler", () => {
 
 	it("reports an unexpected page result", async () => {
 		const handler = createInputHandler({
+			hidesNames: async () => false,
 			agentTabs: { owns: async () => true, selected: async () => ({ tabId: 7 }) },
 			browserApi: {
 				tabs: { get: async () => ({ id: 7, groupId: GROUP, url: "https://app.example.test/" }) },
@@ -415,5 +417,76 @@ describe("keydown and keyup in the page", () => {
 		expect(pwExtInputAction({ kind: "keydown", key: "a" }, "https://elsewhere.example.test/")).toEqual({
 			error: "The page changed; nothing was done. Retry.",
 		});
+	});
+});
+
+describe("input verbs on a PHI site", () => {
+	const HIDDEN = "hidden: PHI site";
+	let window: Window;
+	const originals = ["document", "window"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+
+	beforeEach(() => {
+		window = new Window({ url: "https://app.example.test/home" });
+		for (const [name, value] of [["document", window.document], ["window", window]] as const)
+			Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+	});
+
+	afterEach(async () => {
+		for (const [name, original] of originals) {
+			if (original) Object.defineProperty(globalThis, name, original);
+			else Reflect.deleteProperty(globalThis, name);
+		}
+		await window.happyDOM.close();
+	});
+
+	it("names a checkbox by role only", () => {
+		window.document.body.innerHTML = '<input id="c" type="checkbox" aria-label="Test Patient Alpha">';
+
+		expect(pwExtInputAction({ kind: "check", target: "#c" }, null, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN})` });
+	});
+
+	it("names the field that took the typed text by role only", () => {
+		window.document.body.innerHTML = '<input id="t" aria-label="Test Patient Alpha">';
+		(window.document.querySelector("#t") as unknown as HTMLElement).focus();
+
+		expect(pwExtInputAction({ kind: "type", text: "ab" }, null, HIDDEN)).toEqual({ detail: `typed 2 characters into textbox (name ${HIDDEN})` });
+	});
+
+	it("names the element that got a key by role only", () => {
+		window.document.body.innerHTML = '<button id="b">Test Patient Alpha</button>';
+		(window.document.querySelector("#b") as unknown as HTMLElement).focus();
+
+		expect(pwExtInputAction({ kind: "keydown", key: "Shift" }, null, HIDDEN)).toEqual({ detail: `pressed Shift down on button (name ${HIDDEN})` });
+	});
+
+	it("still names elements as before when the page is not told to hide", () => {
+		window.document.body.innerHTML = '<input id="c" type="checkbox" aria-label="Agree">';
+
+		expect(pwExtInputAction({ kind: "check", target: "#c" }, null)).toEqual({ detail: 'checked checkbox "Agree"' });
+	});
+
+	it.each(["check", "type", "keydown"] as const)("sends the fixed text with %s when the gate calls the page PHI, and nothing when it does not", async (kind) => {
+		const request = kind === "check" ? { verb: "check", target: "e1" } : kind === "type" ? { verb: "type", text: "a" } : { verb: "keydown", key: "Shift" };
+		const sent = async (phi: boolean) => {
+			const { handler, scripts } = harness({ selected: 7, hidesNames: async () => phi });
+			await handler(request, SESSION);
+			return scripts[0]?.args;
+		};
+
+		expect((await sent(true))?.[2]).toBe(HIDDEN);
+		expect((await sent(false))?.length).toBe(2);
+	});
+
+	it("sends the fixed text when the gate cannot decide", async () => {
+		const { handler, scripts } = harness({
+			selected: 7,
+			hidesNames: async () => {
+				throw new Error("storage is unavailable");
+			},
+		});
+
+		await handler({ verb: "keydown", key: "Shift" }, SESSION);
+
+		expect(scripts[0]?.args[2]).toBe(HIDDEN);
 	});
 });

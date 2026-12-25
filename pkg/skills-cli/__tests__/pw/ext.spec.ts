@@ -1091,6 +1091,13 @@ describe("pw --ext --raw", () => {
 		expect(env.stdout).toEqual([value]);
 	});
 
+	test("keeps the fixed hidden text of a PHI reply and drops its closing page status", async () => {
+		const text = "### Result\nclicked button (name hidden: PHI site)\n### Page\n- Page URL: https://chart.phi.test\n- Page Title: (hidden: PHI site)";
+		const env = clientEnv();
+		expect(await runExt(["--ext", "--raw", "click", "e1"], env, deps(reply(text)).value)).toBe(0);
+		expect(env.stdout).toEqual(["clicked button (name hidden: PHI site)"]);
+	});
+
 	test("prints nothing when the result section is empty", async () => {
 		const env = clientEnv();
 		const d = deps(reply("### Result\n### Page\n- Page URL: https://x.test/"));

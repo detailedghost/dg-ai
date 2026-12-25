@@ -751,6 +751,29 @@ describe("pw --ext round 3", () => {
 		expect(h.calls).toEqual([]);
 	});
 
+	it("refuses a click in a frame on a phiSites site of a page that is not PHI, and names nothing", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+		h.calls.length = 0;
+
+		const answer = await h.run({ verb: "click", target: "f1e1", phiSites: ["https://panel.example.test"] } as PwExtRequest);
+
+		expect(answer.ok === false && answer.error).toBe("f1e1 is in a frame pw --ext may not use (protected site). Nothing ran.");
+		expect(h.calls).toEqual([]);
+	});
+
+	it("tells the page of a frame that is not PHI to hide names when the top page is PHI", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+		const executeScript = h.fake.raw.scripting.executeScript as unknown as { mock: { calls: [{ args: unknown[] }][] } };
+		executeScript.mock.calls.length = 0;
+
+		await h.run({ verb: "click", target: "f1e1", phiSites: ["https://vault.example.test"] } as PwExtRequest);
+
+		const sent = executeScript.mock.calls.map(([details]) => details.args).filter((args) => (args[0] as { kind?: string }).kind === "click");
+		expect(sent.map((args) => args[5])).toEqual(["hidden: PHI site"]);
+	});
+
 	it("does not fill after the grant ended while the credential was being read", async () => {
 		const h = harness({ credentials: BY_NAME });
 		h.fake.state.frames = FRAMES;

@@ -196,6 +196,17 @@ describe("pw --ext trusted input at a position", () => {
 	});
 });
 
+describe("pw --ext trusted input at a position on a PHI site", () => {
+	it("is refused before the page names the element under the point", async () => {
+		const h = harness();
+
+		const answer = await h.run({ verb: "click", at: [371, 122], trusted: true, phiSites: ["https://vault.example.test"] } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(h.injected.filter((entry) => entry.func === "pwExtPointInfo")).toEqual([]);
+	});
+});
+
 describe("pw --ext pick with real input", () => {
 	it("opens the list with the page, then clicks the option with real input after the mouse approval", async () => {
 		const h = harness();

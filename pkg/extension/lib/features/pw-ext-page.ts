@@ -37,6 +37,7 @@ export function pwExtPageAction(
 	unmask?: boolean,
 	secrets?: string[],
 	until?: number,
+	hide?: string,
 ): PwExtPageResult;
 export function pwExtPageAction(
 	action: PwExtPageAction,
@@ -44,6 +45,7 @@ export function pwExtPageAction(
 	unmask?: boolean,
 	secrets?: string[],
 	until?: number,
+	hide?: string,
 ): PwExtPageResult | Promise<PwExtPageResult>;
 export function pwExtPageAction(
 	action: PwExtPageAction,
@@ -51,6 +53,7 @@ export function pwExtPageAction(
 	unmask = false,
 	secrets: string[] = [],
 	until?: number,
+	hide?: string,
 ): PwExtPageResult | Promise<PwExtPageResult> {
 	const TREE_MAX = 60_000;
 	const TYPE_BUDGET_MS = 1_000;
@@ -223,6 +226,7 @@ export function pwExtPageAction(
 
 	const describe = (el: Element): string => {
 		const r = role(el) ?? el.tagName.toLowerCase();
+		if (hide !== undefined) return `${r} (name ${hide})`;
 		const n = name(el, r);
 		return n ? `${r} "${n}"` : r;
 	};
@@ -630,15 +634,16 @@ export function pwExtPageAction(
 		if (index === undefined) {
 			const names = options.slice(0, 10).map((option) => `"${squash(label(option), 40)}"`);
 			const more = options.length > 10 ? `, … ${options.length - 10} more` : "";
-			return { error: `${describe(select)} has no option "${squash(value, 40)}". Options: ${names.join(", ")}${more}.` };
+			const listed = hide === undefined ? `${names.join(", ")}${more}` : `(${hide})`;
+			return { error: `${describe(select)} has no option "${squash(value, 40)}". Options: ${listed}.` };
 		}
 		const option = options[index] as HTMLOptionElement;
 		const group = option.parentElement as HTMLOptGroupElement | null;
 		if (option.disabled || (group?.tagName === "OPTGROUP" && group.disabled))
-			return { error: `The option "${squash(label(option), 40)}" in ${describe(select)} is disabled.` };
+			return { error: `The option ${hide === undefined ? `"${squash(label(option), 40)}"` : `(${hide})`} in ${describe(select)} is disabled.` };
 		select.selectedIndex = index;
 		fire(select);
-		return { detail: `selected "${squash(label(options[index] as HTMLOptionElement), 40)}" in ${describe(select)}` };
+		return { detail: `selected ${hide === undefined ? `"${squash(label(options[index] as HTMLOptionElement), 40)}"` : `(option ${hide})`} in ${describe(select)}` };
 	};
 
 	const fillDate = (input: HTMLInputElement, value: string): PwExtPageResult => {
@@ -790,7 +795,8 @@ export function pwExtPageAction(
 			const all = (unfiltered.length ? unfiltered : options).map(optionName);
 			put(before);
 			const shown = all.slice(0, 20).map((name) => squash(name, 40));
-			return { error: `no option ${squash(wanted, 60)}; options: ${shown.length ? shown.join(", ") : "(none)"}${all.length > 20 ? `, and ${all.length - 20} more` : ""}` };
+			const listed = hide === undefined ? `${shown.length ? shown.join(", ") : "(none)"}${all.length > 20 ? `, and ${all.length - 20} more` : ""}` : `(${hide})`;
+			return { error: `no option ${squash(wanted, 60)}; options: ${listed}` };
 		}
 		if (stopped()) return CANCELED;
 		const option = options[index] as Element;
@@ -803,7 +809,7 @@ export function pwExtPageAction(
 			return { pickRef: ref };
 		}
 		pointerClick(option);
-		return { detail: `picked ${squash(names[index] as string, 60)} in ${describe(el)}` };
+		return { detail: `picked ${hide === undefined ? squash(names[index] as string, 60) : `(option ${hide})`} in ${describe(el)}` };
 	};
 
 	const upload = (

@@ -2,6 +2,7 @@ import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext
 import type { BrowserTab } from "@/lib/background/agent-tabs";
 import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
 import { guardedInject } from "@/lib/background/inject-guard";
+import { PHI_HIDDEN } from "@/lib/background/phi-hidden";
 import { guardedTab } from "@/lib/background/tab-guards";
 
 export type InputPageAction =
@@ -11,7 +12,10 @@ export type InputPageAction =
 
 type InputPageResult = { detail: string } | { error: string };
 
+export type NameGate = (input: { sessionId: string; url: string; phiSites?: readonly string[] }) => Promise<boolean>;
+
 export type InputDeps = {
+	hidesNames: NameGate;
 	agentTabs: {
 		owns(agent: { sessionId: string; tabId: number }): Promise<boolean>;
 		selected(agent: { sessionId: string }): Promise<{ tabId: number } | undefined>;
@@ -22,7 +26,7 @@ export type InputDeps = {
 			executeScript(injection: {
 				target: { tabId: number; frameIds?: number[]; documentIds?: string[] };
 				func: typeof pwExtInputAction;
-				args: [InputPageAction, string | null];
+				args: [InputPageAction, string | null, ...string[]];
 			}): Promise<{ result?: unknown }[]>;
 		};
 	};
@@ -48,7 +52,7 @@ function isPageResult(value: unknown): value is InputPageResult {
 }
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
-export function createInputHandler({ agentTabs, browserApi, frames, frameGate }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
+export function createInputHandler({ agentTabs, browserApi, frames, frameGate, hidesNames }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
 	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
@@ -69,6 +73,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate }:
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
 		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
+		const hide = await hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) }).catch(() => true);
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
 			injected = await guardedInject(
@@ -78,7 +83,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate }:
 					browserApi.scripting.executeScript({
 						target: inFrame(tabId, gated),
 						func: pwExtInputAction,
-						args: [sent, gated === undefined ? tab.url : gated.url || null],
+						args: [sent, gated === undefined ? tab.url : gated.url || null, ...(hide ? [PHI_HIDDEN] : [])],
 					}),
 			);
 		} catch (error) {
@@ -96,7 +101,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate }:
 }
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
-export function pwExtInputAction(action: InputPageAction, expectUrl?: string | null): InputPageResult {
+export function pwExtInputAction(action: InputPageAction, expectUrl?: string | null, hide?: string): InputPageResult {
 	const doc = document;
 	const win = doc.defaultView as unknown as typeof globalThis & Record<symbol, unknown>;
 	const REFS = Symbol.for("dg.pwExt.refs");
@@ -130,6 +135,7 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 	};
 
 	const describe = (el: Element): string => {
+		if (hide !== undefined) return `${role(el)} (name ${hide})`;
 		const name = nameOf(el);
 		return name ? `${role(el)} "${name}"` : role(el);
 	};
