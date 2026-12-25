@@ -54,6 +54,7 @@ function setup({
 				},
 			},
 		} as never,
+		phiRefusal: async () => undefined,
 		agentTabs: {
 			owns: async ({ tabId }: { tabId: number }) => owned.includes(tabId),
 			selected: async () => (selected === null ? undefined : { tabId: selected }),

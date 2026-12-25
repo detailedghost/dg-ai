@@ -17,7 +17,7 @@ export type InjectCheck = {
 	signal?: AbortSignal;
 	/** The last check, for example a grant or an allowed site; refuse when it answers false. */
 	holds?: () => Promise<boolean>;
-	heldError?: string;
+	heldError?: string | (() => string);
 };
 
 export type Injected<T> = { ok: true; value: T } | { ok: false; error: string; canceled?: true };
@@ -43,7 +43,7 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 	if (check.signal?.aborted) return canceled;
 	if (check.holds) {
 		if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
-		if (!(await check.holds())) return { ok: false, error: check.heldError ?? TAB_CHANGED };
+		if (!(await check.holds())) return { ok: false, error: (typeof check.heldError === "function" ? check.heldError() : check.heldError) ?? TAB_CHANGED };
 	}
 	if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
 	if (check.signal?.aborted) return canceled;

@@ -826,7 +826,7 @@ export function createPwExtHandler({
 	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs });
 	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input) });
 	const input = createInputHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input), hidesNames: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
-	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control });
+	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control, phiRefusal: ({ sessionId, url, phiSites }) => phiRefusal(sessionId, url, phiSites) });
 	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control });
 	type Running = { controller: AbortController; stopped(): void };
 	const live = new Map<string, Set<Running>>();
