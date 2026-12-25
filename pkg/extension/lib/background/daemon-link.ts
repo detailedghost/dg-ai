@@ -673,7 +673,7 @@ export function registerDaemonLink(
 
 	async function reportPendingStops(listed: ReadonlySet<string>): Promise<void> {
 		await sessionControl.releaseGone(listed);
-		await siteAllow.releaseGone(listed).catch(logCleanupError);
+		await siteAllow.releaseGone(listed, await returnableGroupKeys(listed)).catch(logCleanupError);
 		const stopped = await sessionControl.stoppedIds();
 		for (const sessionId of stopReportedOn.keys()) if (!stopped.includes(sessionId)) stopReportedOn.delete(sessionId);
 		for (const sessionId of stopped) if (stopReportedOn.get(sessionId) !== currentSocket) sendPwExtStop(sessionId);
@@ -690,19 +690,33 @@ export function registerDaemonLink(
 			knownTokens(),
 		);
 
+	async function returnableGroupKeys(listed: ReadonlySet<string>): Promise<Set<string> | undefined> {
+		try {
+			const keys = new Set((await agentTabs.listParked()).map((parked) => parked.groupKey));
+			for (const sessionId of listed) {
+				const groupKey = await sessionControl.groupKey(sessionId);
+				if (groupKey === undefined) return undefined;
+				keys.add(groupKey);
+			}
+			return keys;
+		} catch {
+			return undefined;
+		}
+	}
+
 	async function pruneParkedGroups(): Promise<void> {
 		const pruned = await agentTabs.pruneParked();
-		await Promise.allSettled(pruned.map((groupKey) => sessionControl.dropKeptSites(groupKey)));
+		await Promise.allSettled(pruned.flatMap((groupKey) => [sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey)]));
 	}
 
 	async function closeIdleGroups(): Promise<void> {
 		const keys = await agentTabs.closeIdle({ idleMs: GROUP_IDLE_MS });
-		await Promise.allSettled(keys.map((groupKey) => sessionControl.dropKeptSites(groupKey)));
+		await Promise.allSettled(keys.flatMap((groupKey) => [sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey)]));
 	}
 
 	async function closeSessionGroup(sessionId: string): Promise<void> {
 		const { groupKey } = await agentTabs.closeGroup({ sessionId });
-		if (groupKey !== undefined) await sessionControl.dropKeptSites(groupKey);
+		if (groupKey !== undefined) await Promise.all([sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey)]);
 	}
 
 	const pendingForgets = new Set<Promise<unknown>>();
@@ -1221,7 +1235,7 @@ export function registerDaemonLink(
 					const groupKey = payload.groupKey;
 					void (async () => {
 						const { removed } = await agentTabs.closeParked({ groupKey });
-						if (removed) await sessionControl.dropKeptSites(groupKey);
+						if (removed) await Promise.all([sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey)]);
 						return { ok: true };
 					})().then(sendResponse, (error: unknown) =>
 						sendResponse({ ok: false, error: safeError(error) }),

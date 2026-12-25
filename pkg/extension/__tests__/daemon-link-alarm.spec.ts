@@ -128,6 +128,8 @@ function bootWithParked(parkedAt: number, existingAlarm?: { name: string }) {
 			parkedAt,
 		},
 		"pwExtGroupSites:0123456789abcdef": { sites: ["https://example.com"], at: parkedAt },
+		"agentGroupPhi:0123456789abcdef:https://phi.test": { at: parkedAt },
+		"agentGroupPhi:fedcba9876543210:https://phi.test": { at: parkedAt },
 	});
 	let onAlarm: ((alarm: { name: string }) => void) | undefined;
 	const alarms = {
@@ -197,6 +199,19 @@ test("the daily alarm drops a parked group older than 7 days and its kept sites"
 
 		expect(local.data["agentGroupParked:0123456789abcdef"]).toBeUndefined();
 		expect(local.data["pwExtGroupSites:0123456789abcdef"]).toBeUndefined();
+		expect(local.data["agentGroupPhi:0123456789abcdef:https://phi.test"]).toBeUndefined();
+	}));
+
+test("the daily alarm keeps the PHI flag of a group that is parked, however old the flag is", () =>
+	withLocks(async () => {
+		const { local, fire } = bootWithParked(Date.now() - 2 * DAY_MS);
+		local.data["agentGroupPhi:0123456789abcdef:https://phi.test"] = { at: Date.now() - 400 * DAY_MS };
+		await settle();
+		fire(PRUNE_ALARM);
+		await settle();
+		await settle();
+
+		expect(local.data["agentGroupPhi:0123456789abcdef:https://phi.test"]).toBeDefined();
 	}));
 
 test("the daily alarm keeps a parked group used within 7 days", () =>

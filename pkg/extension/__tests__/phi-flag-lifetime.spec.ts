@@ -233,22 +233,56 @@ describe("old PHI flags are swept", () => {
 		expect(await localKeysOf(fake, "agentWindowPhi:")).toHaveLength(1);
 	});
 
-	it("removes a group flag after 30 days", async () => {
+	it("keeps a group flag of any age while its group can come back", async () => {
 		const fake = browser();
 		let at = Date.UTC(2026, 10, 1);
 		const rig = boot(fake, { clock: () => at });
 		const { siteAllow, control } = rig;
 		await control.adoptSites(SESSION, "group-key");
 		await flagAsPhi(rig);
-		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
-		at += 29 * DAY;
-		await siteAllow.releaseGone(new Set([SESSION]));
-		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
-		at += 2 * DAY;
+		at += 400 * DAY;
 
-		await siteAllow.releaseGone(new Set([SESSION]));
+		await siteAllow.releaseGone(new Set([SESSION]), new Set(["group-key"]));
+
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+	});
+
+	it("removes a group flag when no parked group and no live session holds its key", async () => {
+		const fake = browser();
+		const rig = boot(fake);
+		const { siteAllow, control } = rig;
+		await control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(rig);
+
+		await siteAllow.releaseGone(new Set([SESSION]), new Set(["other-key"]));
 
 		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([]);
+	});
+
+	it("removes no group flag when the keys that can come back are not known", async () => {
+		const fake = browser();
+		const rig = boot(fake);
+		const { siteAllow, control } = rig;
+		await control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(rig);
+
+		await siteAllow.releaseGone(new Set([SESSION]));
+
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+	});
+
+	it("removes the flags of one group key when that group is gone for good", async () => {
+		const fake = browser();
+		const rig = boot(fake);
+		const { siteAllow, control } = rig;
+		await control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(rig);
+		await control.adoptSites("session-2", "other-key");
+		await flagAsPhi(rig, "session-2");
+
+		await siteAllow.dropGroup("group-key");
+
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([`agentGroupPhi:other-key:${PHI_SITE}`]);
 	});
 
 	it("drops nothing when the storage read fails", async () => {

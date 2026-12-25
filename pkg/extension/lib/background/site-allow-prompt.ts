@@ -64,7 +64,6 @@ const phiKey = (sessionId: string, siteKey: string) => `${phiPrefix(sessionId)}$
 const GROUP_PHI_PREFIX = "agentGroupPhi:";
 const groupPhiPrefix = (groupKey: string) => `${GROUP_PHI_PREFIX}${groupKey}:`;
 const groupPhiKey = (groupKey: string, siteKey: string) => `${groupPhiPrefix(groupKey)}${siteKey}`;
-export const GROUP_PHI_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const stampedAt = (held: unknown): number | undefined => {
 	const at = (held as { at?: unknown } | null | undefined)?.at;
 	return typeof at === "number" && Number.isFinite(at) ? at : undefined;
@@ -264,8 +263,8 @@ export function createSiteAllow({
 			return [...new Set(sites)];
 		},
 
-		/** Removes the flags of sessions the daemon no longer lists and group flags past their TTL; a flag with no readable time gets one now. */
-		async releaseGone(listed: ReadonlySet<string>): Promise<void> {
+		/** Removes the flags of sessions the daemon no longer lists, and the flags of group keys that cannot come back; a flag with no readable time gets one now. groupKeys is every key held by a parked group or a live session, or undefined when that cannot be told. */
+		async releaseGone(listed: ReadonlySet<string>, groupKeys?: ReadonlySet<string>): Promise<void> {
 			if (!storage.local) return;
 			const held = await storage.local.get(null);
 			const at = now();
@@ -273,17 +272,26 @@ export function createSiteAllow({
 				const group = key.startsWith(GROUP_PHI_PREFIX);
 				const session = key.startsWith(PHI_PREFIX);
 				if (!group && !session) continue;
-				const stamp = stampedAt(value);
-				if (stamp === undefined) {
+				if (stampedAt(value) === undefined) {
 					await storage.local.set({ [key]: { at } });
 					continue;
 				}
-				const rest = key.slice((group ? GROUP_PHI_PREFIX : PHI_PREFIX).length);
-				const aged = at - stamp > (group ? GROUP_PHI_TTL_MS : STOP_TTL_MS);
-				if (!aged || (!group && listed.has(rest.slice(0, rest.indexOf(":"))))) continue;
+				if (group) {
+					if (groupKeys === undefined || [...groupKeys].some((groupKey) => key.startsWith(groupPhiPrefix(groupKey)))) continue;
+				} else {
+					const rest = key.slice(PHI_PREFIX.length);
+					if (at - (stampedAt(value) as number) <= STOP_TTL_MS || listed.has(rest.slice(0, rest.indexOf(":")))) continue;
+				}
 				await storage.local.remove(key);
 				await storage.session.remove(key);
 			}
+		},
+
+		/** Removes the flags of one group key, once its tab group is gone for good. */
+		async dropGroup(groupKey: string): Promise<void> {
+			if (!storage.local) return;
+			const prefix = groupPhiPrefix(groupKey);
+			for (const key of Object.keys(await storage.local.get(null))) if (key.startsWith(prefix)) await storage.local.remove(key);
 		},
 
 		/** Invalidates every Allow and grant read still in flight, so none lands after Revoke all. */
