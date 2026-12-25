@@ -256,7 +256,10 @@ Rules:
   Allow, but their replies hide page text on a PHI site: `tabs` and `current`
   show the tab number and the origin, with `(hidden: PHI site)` in place of the
   title, and a reply that names an element, such as `click` or `fill`, gives
-  its role only. A dialog read hides the message.
+  its role only. A dialog read hides the message. A browser error on such a page reads
+  "details hidden: PHI site". The flag stays through an extension reload for as long as its
+  session or tab group can come back, and the daemon adds the `phi_sites` list of its own
+  config.toml to every request.
 - A remembered or shared Allow (PHI) keeps the PHI flag. A new session that
   uses the grant has no prompt, and it still refuses page reads on that site.
   If any matching grant carries the PHI flag, the site is PHI for every session
