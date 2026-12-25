@@ -36,6 +36,25 @@ public sealed class FactSources(DgPaths paths)
         }
     }
 
+    public PhiSitesRead PwPhiSites()
+    {
+        string text;
+        try
+        {
+            text = File.ReadAllText(paths.ConfigTomlPath);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new PhiSitesRead([], false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new PhiSitesRead([], true);
+        }
+        var loaded = Dg.Core.Config.DgConfig.Parse(text, paths.ConfigTomlPath);
+        return loaded.IsOk ? new PhiSitesRead(loaded.Value!.PwPhiSites, false) : new PhiSitesRead([], true);
+    }
+
     public RandomBlock NewRandomBlock()
     {
         var draws = new double[NameDraws];

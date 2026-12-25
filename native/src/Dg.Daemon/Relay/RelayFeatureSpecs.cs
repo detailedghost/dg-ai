@@ -163,6 +163,12 @@ public static class PwExtRelay
     public const string Stopped =
         "The person clicked Stop in the browser; pw --ext is off for this dg session. Nothing ran. Next: start a new dg session.";
 
+    public const string PhiConfigUnreadable =
+        "The dg daemon could not read config.toml, so it cannot tell which sites are PHI. Fix config.toml, then run the command again.";
+
+    public static readonly string PhiTooMany =
+        $"pw --ext takes at most {PhiSites.Max} PHI sites; the configured and requested lists together are longer.";
+
     public const string StopType = "pw-ext-stop";
 
     private static readonly HashSet<string> ListedVerbs = new(StringComparer.Ordinal)

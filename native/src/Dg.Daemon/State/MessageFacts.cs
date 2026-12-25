@@ -3,6 +3,8 @@ using Dg.Core.Json;
 
 namespace Dg.Daemon.State;
 
+public readonly record struct PhiSitesRead(IReadOnlyList<string> Sites, bool Unreadable);
+
 public readonly record struct MessageFacts(DateTimeOffset Now)
 {
     public string? LastError { get; init; }
@@ -17,6 +19,9 @@ public readonly record struct MessageFacts(DateTimeOffset Now)
     public JsValue? JobsConfig { get; init; }
 
     public bool JobsConfigUnreadable { get; init; }
+
+    /// <summary>Reads <c>[pw] phi_sites</c> from config.toml when a pw --ext request is prepared; null in a message that carries none.</summary>
+    public Func<PhiSitesRead>? PwPhiSites { get; init; }
 
     public long NowMs => Now.ToUnixTimeMilliseconds();
 }

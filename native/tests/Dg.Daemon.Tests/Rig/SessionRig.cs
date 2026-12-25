@@ -4,6 +4,7 @@ using System.Text.Json;
 using Dg.Core.Credentials;
 using Dg.Core.Json;
 using Dg.Daemon.Sessions;
+using Dg.Daemon.State;
 using Dg.Daemon.Store;
 
 namespace Dg.Daemon.Tests.Rig;
@@ -59,6 +60,8 @@ internal sealed class SessionRig : ITurnPorts
     public JsValue? JobsConfig { get; set; }
 
     public bool JobsConfigUnreadable { get; set; }
+
+    public PhiSitesRead? PwPhi { get; set; }
 
     public Secret OwnerToken { get; set; } = new(OwnerValue);
 
@@ -241,7 +244,7 @@ internal sealed class SessionRig : ITurnPorts
 
     MessageFacts ITurnPorts.FactsFor(IDaemonMessage message)
     {
-        var facts = new MessageFacts(Now) { OwnerToken = OwnerToken, PinnedOrigin = PinnedOrigin, JobsConfig = JobsConfig, JobsConfigUnreadable = JobsConfigUnreadable, Random = Fixed ?? BlockFor(++_seed) };
+        var facts = new MessageFacts(Now) { OwnerToken = OwnerToken, PinnedOrigin = PinnedOrigin, JobsConfig = JobsConfig, JobsConfigUnreadable = JobsConfigUnreadable, PwPhiSites = PwPhi is { } phi ? () => phi : null, Random = Fixed ?? BlockFor(++_seed) };
         _messages.Add(message);
         _facts.Add(facts);
         return facts;

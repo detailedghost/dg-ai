@@ -62,7 +62,7 @@ public static class MessageFactsTable
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin, Random = sources?.NewRandomBlock() };
                 break;
             case SocketFrameReceived or SessionCreated or HandshakeReceived:
-                facts = facts with { PinnedOrigin = sources?.PinnedOrigin };
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin, PwPhiSites = sources is null ? null : new Func<PhiSitesRead>(sources.PwPhiSites) };
                 break;
             case SessionClosed:
                 facts = facts with { PinnedOrigin = TryPinnedOrigin(sources, logger) };

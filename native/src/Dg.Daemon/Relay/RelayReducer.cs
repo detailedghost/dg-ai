@@ -373,6 +373,21 @@ public static class RelayReducer
                 RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.Stopped);
                 return null;
             }
+            var read = turn.Facts.PwPhiSites?.Invoke();
+            if (read is { Unreadable: true })
+            {
+                RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.PhiConfigUnreadable);
+                return null;
+            }
+            if (read is { } configured && MergedPhiSites(cli.Request.Span, configured.Sites) is { } merged)
+            {
+                if (merged.Count > PhiSites.Max)
+                {
+                    RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.PhiTooMany);
+                    return null;
+                }
+                cli = cli with { PhiSites = merged };
+            }
             if (cli.HasStep)
                 return cli;
             var step = PwExtStep.Step(cli.Request.Span);
@@ -386,6 +401,32 @@ public static class RelayReducer
         }
     }
 
+    private static List<string>? MergedPhiSites(ReadOnlySpan<byte> request, IReadOnlyList<string> configured)
+    {
+        var merged = new List<string>(configured);
+        var asked = false;
+        var reader = new System.Text.Json.Utf8JsonReader(request);
+        reader.Read();
+        while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.PropertyName)
+        {
+            var isSites = reader.ValueTextEquals("phiSites"u8);
+            reader.Read();
+            if (isSites && reader.TokenType == System.Text.Json.JsonTokenType.StartArray)
+            {
+                asked = true;
+                while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.String)
+                {
+                    var site = reader.GetString()!;
+                    if (!merged.Contains(site, StringComparer.Ordinal))
+                        merged.Add(site);
+                }
+            }
+            else
+                reader.Skip();
+        }
+        return merged.Count > 0 || asked ? merged : null;
+    }
+
     private static void RefuseSettled(RelayTurn turn, RelayFeatureId feature, long requester, string sessionId, RelayCliFacts cli, string error)
     {
         NotifySettled(turn, feature, sessionId, cli, new RelayOutcome(RelayOutcomeKind.Error));
@@ -395,7 +436,7 @@ public static class RelayReducer
     private static byte[] BrowserRequest(RelayCliRequest cli, string sessionId, double timeoutMs, ConnectionRecord extension) =>
         cli.Feature switch
         {
-            RelayFeatureId.PwExt => RelayFrames.PwExtRequest(sessionId, cli.RequestId, cli.Request.Span, StepEditOf(cli, extension), cli.Step, timeoutMs),
+            RelayFeatureId.PwExt => RelayFrames.PwExtRequest(sessionId, cli.RequestId, cli.Request.Span, StepEditOf(cli, extension), cli.Step, timeoutMs, cli.PhiSites),
             RelayFeatureId.Proto => RelayFrames.ProtoRequest(sessionId, cli.RequestId, cli.Facts.Phase!, cli.Slug!, cli.Facts.MarkedUrl!, timeoutMs),
             _ => RelayFrames.InboxRequest(sessionId, cli.RequestId, cli.Request.Span),
         };
