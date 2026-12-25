@@ -10,7 +10,7 @@ const WINDOW = 3;
 const GROUP = 10;
 const URL_OK = "https://app.example.test/home";
 
-function harness(tabs = [tabOf({ id: 7, windowId: WINDOW, groupId: GROUP, url: URL_OK })]) {
+function harness(tabs = [tabOf({ id: 7, windowId: WINDOW, groupId: GROUP, url: URL_OK })], allowed: () => Promise<boolean> = async () => true) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -28,12 +28,26 @@ function harness(tabs = [tabOf({ id: 7, windowId: WINDOW, groupId: GROUP, url: U
 		return { detail: "hovered <a>" };
 	};
 	const agentTabs = createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock: createLock() });
-	const handle = createPointerHandler({ browserApi: fake.api as never, agentTabs });
+	const handle = createPointerHandler({ browserApi: fake.api as never, agentTabs, control: { allowed } });
 	return { handle, runs, fake };
 }
 const harnessWithFake = harness;
 
 const GUARD_GET = 5;
+
+describe("createPointerHandler: the allowed site at the tab that is acted on", () => {
+	it.each<PointerRequest>([
+		{ verb: "hover", target: "e1" },
+		{ verb: "mousemove", x: 1, y: 2 },
+	])("does not inject $verb on a site this session was not allowed", async (request) => {
+		const { handle, runs } = harness(undefined, async () => false);
+
+		const result = await handle(request, { sessionId: SESSION });
+
+		expect(result).toEqual({ ok: false, error: "pw --ext: example.test is not on this session's allowed sites; nothing ran." });
+		expect(runs).toEqual([]);
+	});
+});
 
 describe("createPointerHandler: the last check before the injection", () => {
 	it.each<PointerRequest>([

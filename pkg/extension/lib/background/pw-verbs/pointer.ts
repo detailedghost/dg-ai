@@ -3,6 +3,8 @@ import type { PointerRequest, PointerResult } from "@dg/common/pw-ext-verbs/poin
 import type { AgentTabs } from "../agent-tabs";
 import { FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
 import { guardedInject } from "../inject-guard";
+import type { SessionControl } from "../session-control";
+import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
 
 type Result = { ok: true; data: PwExtResponse } | { ok: false; error: string };
@@ -203,7 +205,9 @@ export function createPointerHandler({
 	agentTabs,
 	frames,
 	frameGate,
+	control,
 }: {
+	control: Pick<SessionControl, "allowed">;
 	browserApi: PointerBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
 	frames?: FrameRegistry;
@@ -214,6 +218,7 @@ export function createPointerHandler({
 		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
+		const site = siteOf(tab.url);
 		const action = actionOf(request);
 		if (action.kind === "drag" && (FRAME_REF.test(action.target) || FRAME_REF.test(action.to)))
 			return { ok: false, error: "pw --ext drag does not take refs inside an iframe." };
@@ -229,7 +234,15 @@ export function createPointerHandler({
 		try {
 			injected = await guardedInject(
 				{ tabs: api.tabs, agentTabs },
-				{ tabId, sessionId, url: tab.url, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), ...(context.signal ? { signal: context.signal } : {}) },
+				{
+					tabId,
+					sessionId,
+					url: tab.url,
+					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+					...(context.signal ? { signal: context.signal } : {}),
+					holds: () => control.allowed(sessionId, site.key),
+					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
+				},
 				() =>
 					api.scripting.executeScript({
 						target: inFrame(tabId, gated),

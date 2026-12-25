@@ -13,7 +13,7 @@ const GROUP = 10;
 const PHI_TAB = 7;
 const OPEN_TAB = 8;
 
-function harness({ onSelected, flagged = [] as string[], failFrom }: { onSelected?: (call: number) => void; flagged?: string[]; failFrom?: number } = {}) {
+function harness({ onSelected, flagged = [] as string[], failFrom, afterCheck }: { onSelected?: (call: number) => void; flagged?: string[]; failFrom?: number; afterCheck?: (call: number) => void } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -28,6 +28,7 @@ function harness({ onSelected, flagged = [] as string[], failFrom }: { onSelecte
 	fake.state.script = (details) => {
 		const raw = details as { func: { name: string }; target?: { tabId?: number } };
 		ran.push({ func: raw.func.name, tabId: raw.target?.tabId });
+		if (raw.func.name === "pwExtInputAction" || raw.func.name === "pwExtPointerAction") return { detail: "done" };
 		return raw.func.name === "evaluate" ? { ok: true, text: '"page text"' } : undefined;
 	};
 	const lock = createLock();
@@ -44,6 +45,9 @@ function harness({ onSelected, flagged = [] as string[], failFrom }: { onSelecte
 			};
 		},
 	});
+	const raw = fake.raw as unknown as { tabs: Record<string, unknown> };
+	const navigated: number[] = [];
+	for (const name of ["goBack", "goForward", "reload"]) raw.tabs[name] = async (tabId: number) => void navigated.push(tabId);
 	const handler = createPwExtHandler({
 		browserApi: fake.api,
 		agentTabs,
@@ -58,6 +62,7 @@ function harness({ onSelected, flagged = [] as string[], failFrom }: { onSelecte
 				checks += 1;
 				if (failFrom !== undefined && checks >= failFrom) throw new Error("storage is unavailable");
 				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
+				afterCheck?.(checks);
 			},
 		},
 	});
@@ -70,38 +75,29 @@ function harness({ onSelected, flagged = [] as string[], failFrom }: { onSelecte
 			context: { sessionId: SESSION, agentIdentity: "claude" },
 		} as never);
 	const select = (tabId: number) => agentTabs.select({ sessionId: SESSION, tabId });
-	return { fake, control, run, ran, select };
+	return { fake, control, run, ran, select, navigated };
 }
 
 const errorOf = (result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => (result.ok ? "" : result.error);
 const evaluated = <T extends { func: string }>(ran: T[]) => ran.filter((call) => call.func === "evaluate");
 
 describe("eval checks the tab it runs in", () => {
-	it("refuses when another request selects a PHI tab after the check on the old tab", async () => {
-		const h = harness({ onSelected: (call) => void (call === 2 && h.select(PHI_TAB)) });
+	it("runs on the tab that was checked when another request selects a PHI tab", async () => {
+		const h: ReturnType<typeof harness> = harness({ onSelected: (call) => void (call === 2 && h.select(PHI_TAB)) });
 		await h.control.allow(SESSION, SITE);
 		await h.control.allow(SESSION, "https://phi.test");
 
 		const result = await h.run({ verb: "eval", expression: "document.body.innerText" }, [PHI]);
 
-		expect(errorOf(result)).toContain("phi_sites");
-		expect(evaluated(h.ran)).toEqual([]);
+		expect(result.ok).toBe(true);
+		expect(evaluated(h.ran)).toEqual([{ func: "evaluate", tabId: OPEN_TAB }]);
 	});
 
-	it("refuses a session-flagged site the same way", async () => {
-		const h = harness({ flagged: [PHI], onSelected: (call) => void (call === 2 && h.select(PHI_TAB)) });
-		await h.control.allow(SESSION, SITE);
-		await h.control.allow(SESSION, "https://phi.test");
-
-		expect(errorOf(await h.run({ verb: "eval", expression: "1" }))).toContain("flagged as PHI");
-		expect(evaluated(h.ran)).toEqual([]);
-	});
-
-	it("refuses when the tab moves onto a PHI page between the check and the lookup", async () => {
-		const h = harness({
-			onSelected: (call) => {
+	it("refuses when the tab moves onto a PHI page after the check", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: (call) => {
 				const tab = h.fake.tabs.get(OPEN_TAB);
-				if (call === 2 && tab) tab.url = `${PHI}/records/12345`;
+				if (call === 1 && tab) tab.url = `${PHI}/records/12345`;
 			},
 		});
 		await h.control.allow(SESSION, SITE);
@@ -110,6 +106,21 @@ describe("eval checks the tab it runs in", () => {
 		const result = await h.run({ verb: "eval", expression: "document.body.innerText" }, [PHI]);
 
 		expect(errorOf(result)).toContain("phi_sites");
+		expect(evaluated(h.ran)).toEqual([]);
+	});
+
+	it("refuses a session-flagged site when the tab moves onto it after the check", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			flagged: [PHI],
+			afterCheck: (call) => {
+				const tab = h.fake.tabs.get(OPEN_TAB);
+				if (call === 1 && tab) tab.url = `${PHI}/records/12345`;
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+		await h.control.allow(SESSION, "https://phi.test");
+
+		expect(errorOf(await h.run({ verb: "eval", expression: "1" }))).toContain("flagged as PHI");
 		expect(evaluated(h.ran)).toEqual([]);
 	});
 
@@ -131,5 +142,22 @@ describe("eval checks the tab it runs in", () => {
 
 		expect(result.ok).toBe(true);
 		expect(evaluated(h.ran)).toEqual([{ func: "evaluate", tabId: OPEN_TAB }]);
+	});
+});
+
+describe("input, pointer and navigation verbs act on the tab that was asked", () => {
+	const reached = (h: ReturnType<typeof harness>) => [...h.ran.map((call) => call.tabId), ...h.navigated];
+
+	it.each([
+		["check", { verb: "check", target: "#a" }],
+		["hover", { verb: "hover", target: "#a" }],
+		["reload", { verb: "reload" }],
+	])("%s stays on the selected tab when another request selects a tab on a site that was not allowed", async (_name, request) => {
+		const h: ReturnType<typeof harness> = harness({ onSelected: (call) => void (call === 2 && h.select(PHI_TAB)) });
+		await h.control.allow(SESSION, SITE);
+
+		await h.run(request);
+
+		expect(reached(h)).not.toContain(PHI_TAB);
 	});
 });

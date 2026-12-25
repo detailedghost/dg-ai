@@ -3,6 +3,8 @@ import type { BrowserTab } from "@/lib/background/agent-tabs";
 import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
 import { guardedInject } from "@/lib/background/inject-guard";
 import { PHI_HIDDEN } from "@/lib/background/phi-hidden";
+import type { SessionControl } from "@/lib/background/session-control";
+import { siteOf } from "@/lib/background/site-key";
 import { guardedTab } from "@/lib/background/tab-guards";
 
 export type InputPageAction =
@@ -16,6 +18,7 @@ export type NameGate = (input: { sessionId: string; url: string; phiSites?: read
 
 export type InputDeps = {
 	hidesNames: NameGate;
+	control: Pick<SessionControl, "allowed">;
 	agentTabs: {
 		owns(agent: { sessionId: string; tabId: number }): Promise<boolean>;
 		selected(agent: { sessionId: string }): Promise<{ tabId: number } | undefined>;
@@ -52,7 +55,7 @@ function isPageResult(value: unknown): value is InputPageResult {
 }
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
-export function createInputHandler({ agentTabs, browserApi, frames, frameGate, hidesNames }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
+export function createInputHandler({ agentTabs, browserApi, frames, frameGate, hidesNames, control }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
 	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
@@ -64,6 +67,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
+		const site = siteOf(tab.url);
 		const action = pageAction(request);
 		const ref = "target" in action ? action.target : undefined;
 		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true });
@@ -78,7 +82,15 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 		try {
 			injected = await guardedInject(
 				{ tabs: browserApi.tabs, agentTabs },
-				{ tabId, sessionId, url: tab.url, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), ...(context.signal ? { signal: context.signal } : {}) },
+				{
+					tabId,
+					sessionId,
+					url: tab.url,
+					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+					...(context.signal ? { signal: context.signal } : {}),
+					holds: () => control.allowed(sessionId, site.key),
+					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
+				},
 				() =>
 					browserApi.scripting.executeScript({
 						target: inFrame(tabId, gated),

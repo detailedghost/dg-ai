@@ -826,9 +826,9 @@ export function createPwExtHandler({
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
-	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs });
-	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input) });
-	const input = createInputHandler({ browserApi: api as never, agentTabs, frames: frameRegistry, frameGate: (input) => frameGate(input), hidesNames: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
+	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs, control });
+	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, control, frames: frameRegistry, frameGate: (input) => frameGate(input) });
+	const input = createInputHandler({ browserApi: api as never, agentTabs, control, frames: frameRegistry, frameGate: (input) => frameGate(input), hidesNames: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
 	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control, phiRefusal: ({ sessionId, url, phiSites }) => phiRefusal(sessionId, url, phiSites) });
 	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control });
 	type Running = { controller: AbortController; stopped(): void };
@@ -3066,6 +3066,7 @@ export function createPwExtHandler({
 			if (tab?.url) await assertPageDataAllowed(context.sessionId, tab.url, context.phiSites);
 			checked = tab;
 		}
+		if (checked && request.tabId === undefined) request = { ...request, tabId: checked.id };
 		if (signal.aborted) return CANCELED;
 		const hiddenBefore = checked ? await hidesPage(checked.url, context.sessionId, context.phiSites) : true;
 		const result = await runModule(request, context.sessionId, signal, context.phiSites);

@@ -1,5 +1,7 @@
 import { type NavigationRequest, type NavigationResult, type NavigationVerb } from "@dg/common/pw-ext-verbs/navigation";
 import type { AgentTabs } from "../agent-tabs";
+import type { SessionControl } from "../session-control";
+import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
 
 export type NavigationBrowserApi = {
@@ -22,14 +24,18 @@ const refused = (error: string): NavigationResult => ({ ok: false, error });
 export function createNavigationHandler({
 	browserApi: api,
 	agentTabs,
+	control,
 }: {
+	control: Pick<SessionControl, "allowed">;
 	browserApi: NavigationBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
 }) {
 	return async function navigate(request: NavigationRequest, { sessionId }: { sessionId: string }): Promise<NavigationResult> {
 		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId }, { allowDiscarded: true });
 		if (!found.ok) return refused(found.error);
-		const { tabId } = found;
+		const { tabId, tab } = found;
+		const site = siteOf(tab.url);
+		if (!(await control.allowed(sessionId, site.key))) return refused(`pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`);
 		try {
 			if (request.verb === "go-back") await api.tabs.goBack(tabId);
 			else if (request.verb === "go-forward") await api.tabs.goForward(tabId);

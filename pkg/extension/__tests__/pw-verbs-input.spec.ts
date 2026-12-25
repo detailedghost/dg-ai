@@ -7,11 +7,12 @@ const GROUP = 10;
 
 type Tab = { id: number; groupId: number; url: string; incognito?: boolean; discarded?: boolean };
 
-function harness(options: { tabs?: Tab[]; selected?: number; result?: unknown; hidesNames?: () => Promise<boolean>; onGet?: (call: number, tabs: Map<number, Tab>) => void } = {}) {
+function harness(options: { allowed?: () => Promise<boolean>; tabs?: Tab[]; selected?: number; result?: unknown; hidesNames?: () => Promise<boolean>; onGet?: (call: number, tabs: Map<number, Tab>) => void } = {}) {
 	let gets = 0;
 	const tabs = new Map((options.tabs ?? [{ id: 7, groupId: GROUP, url: "https://app.example.test/home" }]).map((tab) => [tab.id, tab]));
 	const scripts: { tabId: number; args: unknown[] }[] = [];
 	const handler = createInputHandler({
+		control: { allowed: options.allowed ?? (async () => true) },
 		hidesNames: options.hidesNames ?? (async () => false),
 		agentTabs: {
 			owns: async ({ tabId }) => tabs.get(tabId)?.groupId === GROUP,
@@ -45,6 +46,17 @@ const REQUESTS = [
 	{ verb: "keydown", key: "Shift" },
 	{ verb: "keyup", key: "Shift" },
 ] as const;
+
+describe("input handler: the allowed site at the tab that is acted on", () => {
+	it.each(REQUESTS)("does not inject $verb on a site this session was not allowed", async (request) => {
+		const { handler, scripts } = harness({ selected: 7, allowed: async () => false });
+
+		const result = await handler(request, SESSION);
+
+		expect(result).toEqual({ ok: false, error: "pw --ext: example.test is not on this session's allowed sites; nothing ran." });
+		expect(scripts).toEqual([]);
+	});
+});
 
 describe("input handler: the last check before the injection", () => {
 	it.each(REQUESTS)("does not inject $verb when the tab leaves the group between the gate and the injection", async (request) => {
@@ -156,6 +168,7 @@ describe("input handler", () => {
 
 	it("reports an unexpected page result", async () => {
 		const handler = createInputHandler({
+			control: { allowed: async () => true },
 			hidesNames: async () => false,
 			agentTabs: { owns: async () => true, selected: async () => ({ tabId: 7 }) },
 			browserApi: {

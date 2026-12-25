@@ -11,7 +11,7 @@ const WEB = "https://app.example.test/home";
 
 type Tab = { url?: string; incognito?: boolean };
 
-function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, selected = OWNED as number | null } = {}) {
+function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, selected = OWNED as number | null, allowed = async () => true } = {}) {
 	const calls: string[] = [];
 	const api: NavigationBrowserApi = {
 		tabs: {
@@ -25,7 +25,7 @@ function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, sele
 		owns: async ({ tabId }: { sessionId: string; tabId: number }) => tabId === OWNED,
 		selected: async () => (selected === null ? undefined : ({ tabId: selected } as never)),
 	};
-	return { calls, run: createNavigationHandler({ browserApi: api, agentTabs }) };
+	return { calls, run: createNavigationHandler({ browserApi: api, agentTabs, control: { allowed } }) };
 }
 
 describe("navigation handler", () => {
@@ -82,6 +82,7 @@ describe("navigation handler", () => {
 			},
 		};
 		const run = createNavigationHandler({
+			control: { allowed: async () => true },
 			browserApi: api,
 			agentTabs: { owns: async () => true, selected: async () => undefined },
 		});
@@ -89,5 +90,16 @@ describe("navigation handler", () => {
 			ok: false,
 			error: `pw --ext go-back failed on tab ${OWNED}: Cannot find a previous page in history.`,
 		});
+	});
+});
+
+describe("navigation on a site this session was not allowed", () => {
+	it.each(VERBS)("does not run %s", async (verb) => {
+		const { calls, run } = harness({ allowed: async () => false });
+
+		const result = await run({ verb }, { sessionId: SESSION });
+
+		expect(result).toEqual({ ok: false, error: "pw --ext: example.test is not on this session's allowed sites; nothing ran." });
+		expect(calls).toEqual([]);
 	});
 });
