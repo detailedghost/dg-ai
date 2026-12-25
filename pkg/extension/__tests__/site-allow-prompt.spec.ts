@@ -47,6 +47,7 @@ function setup({
 			return sessionControl.allow(sessionId, siteKey);
 		},
 		removeSite: sessionControl.removeSite,
+		groupKey: sessionControl.groupKey,
 	};
 	const opened: string[] = [];
 	const closed: number[] = [];
@@ -353,6 +354,7 @@ describe("site grants by scope and duration", () => {
 				return base.control.allow(sessionId, siteKey);
 			},
 			removeSite: base.control.removeSite,
+			groupKey: base.control.groupKey,
 		};
 		const allow = createSiteAllow({
 			control,

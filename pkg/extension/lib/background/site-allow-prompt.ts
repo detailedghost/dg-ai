@@ -4,6 +4,7 @@ import { type GrantAnswer, type GrantStore, parseGrantAnswer, type SharedGrants 
 import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
 import { siteOf } from "./site-key";
+import { STOP_TTL_MS } from "./session-control";
 
 /** named is how the agent's refusal calls the site; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
 export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean };
@@ -25,6 +26,7 @@ export const SITE_ALLOW_MSG = {
 	answer: "dg-site-allow:answer",
 } as const;
 
+const PHI_PREFIX = "agentWindowPhi:";
 const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, count, network, storage, fetch, call, tools, eval)";
 
 export class PhiCaptureRefusedError extends Error {
@@ -57,8 +59,16 @@ type Pending = {
 	windowId?: number;
 };
 
-const phiPrefix = (sessionId: string) => `agentWindowPhi:${sessionId}:`;
+const phiPrefix = (sessionId: string) => `${PHI_PREFIX}${sessionId}:`;
 const phiKey = (sessionId: string, siteKey: string) => `${phiPrefix(sessionId)}${siteKey}`;
+const GROUP_PHI_PREFIX = "agentGroupPhi:";
+const groupPhiPrefix = (groupKey: string) => `${GROUP_PHI_PREFIX}${groupKey}:`;
+const groupPhiKey = (groupKey: string, siteKey: string) => `${groupPhiPrefix(groupKey)}${siteKey}`;
+export const GROUP_PHI_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const stampedAt = (held: unknown): number | undefined => {
+	const at = (held as { at?: unknown } | null | undefined)?.at;
+	return typeof at === "number" && Number.isFinite(at) ? at : undefined;
+};
 
 /** Asks the person to allow each new site per session before the agent opens it. */
 export function createSiteAllow({
@@ -69,14 +79,16 @@ export function createSiteAllow({
 	grants,
 	timeoutMs = SITE_ALLOW_TIMEOUT_MS,
 	newId = () => crypto.randomUUID(),
+	now = () => Date.now(),
 }: {
-	control: Pick<SessionControl, "allowed" | "allow" | "removeSite">;
-	storage: Pick<AgentTabsStorage, "session">;
+	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "groupKey">;
+	storage: Pick<AgentTabsStorage, "session" | "local">;
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
 	grants?: SiteGrantLookup;
 	timeoutMs?: number;
 	newId?: () => string;
+	now?: () => number;
 }) {
 	const pending = new Map<string, Pending>();
 	const asking = new Map<string, Promise<SiteAllowAnswer>>();
@@ -129,10 +141,38 @@ export function createSiteAllow({
 		});
 	}
 
-	async function admit(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
+	async function isFlagged(sessionId: string, siteKey: string): Promise<boolean> {
 		const flag = phiKey(sessionId, siteKey);
-		const flagged = phi && (await storage.session.get(flag))[flag] === true;
-		if (phi) await storage.session.set({ [flag]: true });
+		if ((await storage.session.get(flag))[flag] === true) return true;
+		if (!storage.local) return false;
+		if ((await storage.local.get(flag))[flag] !== undefined) return true;
+		const groupKey = await control.groupKey(sessionId);
+		if (groupKey === undefined) return false;
+		const shared = groupPhiKey(groupKey, siteKey);
+		return (await storage.local.get(shared))[shared] !== undefined;
+	}
+
+	async function mark(sessionId: string, siteKey: string): Promise<void> {
+		const flag = phiKey(sessionId, siteKey);
+		await storage.session.set({ [flag]: true });
+		if (!storage.local) return;
+		await storage.local.set({ [flag]: { at: now() } });
+		const groupKey = await control.groupKey(sessionId);
+		if (groupKey !== undefined) await storage.local.set({ [groupPhiKey(groupKey, siteKey)]: { at: now() } });
+	}
+
+	async function unmark(sessionId: string, siteKey: string): Promise<void> {
+		const flag = phiKey(sessionId, siteKey);
+		await storage.session.remove(flag);
+		if (!storage.local) return;
+		await storage.local.remove(flag);
+		const groupKey = await control.groupKey(sessionId);
+		if (groupKey !== undefined) await storage.local.remove(groupPhiKey(groupKey, siteKey));
+	}
+
+	async function admit(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
+		const flagged = phi && (await isFlagged(sessionId, siteKey));
+		if (phi) await mark(sessionId, siteKey);
 		let allowed = false;
 		try {
 			await control.allow(sessionId, siteKey);
@@ -143,7 +183,7 @@ export function createSiteAllow({
 				return "closed";
 			}
 		} finally {
-			if (!allowed && phi && !flagged) await storage.session.remove(flag);
+			if (!allowed && phi && !flagged) await unmark(sessionId, siteKey);
 		}
 		return allowed ? "allow" : "deny";
 	}
@@ -204,19 +244,46 @@ export function createSiteAllow({
 
 		async assertCaptureAllowed(sessionId: string, url: string): Promise<void> {
 			const { key } = siteOf(url);
-			if (
-				(await storage.session.get(phiKey(sessionId, key)))[phiKey(sessionId, key)] === true ||
-				(await grantedBefore(sessionId, key))?.phi === true
-			)
+			if ((await isFlagged(sessionId, key)) || (await grantedBefore(sessionId, key))?.phi === true)
 				throw new PhiCaptureRefusedError(key);
 		},
 
-		/** Site keys the person flagged as PHI in this session. */
+		/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
 		async phiSites(sessionId: string): Promise<string[]> {
 			const prefix = phiPrefix(sessionId);
-			return Object.entries(await storage.session.get(null)).flatMap(([key, flagged]) =>
-				key.startsWith(prefix) && flagged === true ? [key.slice(prefix.length)] : [],
-			);
+			const groupKey = storage.local ? await control.groupKey(sessionId) : undefined;
+			const held = [
+				...Object.entries(await storage.session.get(null)),
+				...Object.entries((await storage.local?.get(null)) ?? {}),
+			];
+			const sites = held.flatMap(([key, flagged]) => {
+				if (flagged === undefined || flagged === false) return [];
+				if (key.startsWith(prefix)) return [key.slice(prefix.length)];
+				return groupKey !== undefined && key.startsWith(groupPhiPrefix(groupKey)) ? [key.slice(groupPhiPrefix(groupKey).length)] : [];
+			});
+			return [...new Set(sites)];
+		},
+
+		/** Removes the flags of sessions the daemon no longer lists and group flags past their TTL; a flag with no readable time gets one now. */
+		async releaseGone(listed: ReadonlySet<string>): Promise<void> {
+			if (!storage.local) return;
+			const held = await storage.local.get(null);
+			const at = now();
+			for (const [key, value] of Object.entries(held)) {
+				const group = key.startsWith(GROUP_PHI_PREFIX);
+				const session = key.startsWith(PHI_PREFIX);
+				if (!group && !session) continue;
+				const stamp = stampedAt(value);
+				if (stamp === undefined) {
+					await storage.local.set({ [key]: { at } });
+					continue;
+				}
+				const rest = key.slice((group ? GROUP_PHI_PREFIX : PHI_PREFIX).length);
+				const aged = at - stamp > (group ? GROUP_PHI_TTL_MS : STOP_TTL_MS);
+				if (!aged || (!group && listed.has(rest.slice(0, rest.indexOf(":"))))) continue;
+				await storage.local.remove(key);
+				await storage.session.remove(key);
+			}
 		},
 
 		/** Invalidates every Allow and grant read still in flight, so none lands after Revoke all. */
@@ -228,8 +295,10 @@ export function createSiteAllow({
 			epochs.set(sessionId, epochOf(sessionId) + 1);
 			for (const entry of [...pending.values()]) if (entry.request.sessionId === sessionId) entry.resolve({ answer: "closed" });
 			const prefix = phiPrefix(sessionId);
+			const kept = Object.keys((await storage.local?.get(null)) ?? {}).filter((key) => key.startsWith(prefix));
 			const keys = Object.keys(await storage.session.get(null)).filter((key) => key.startsWith(prefix));
 			await Promise.all(keys.map((key) => storage.session.remove(key)));
+			for (const key of kept) await storage.local?.remove(key);
 		},
 
 		/** What the prompt page shows; undefined once answered or expired. */

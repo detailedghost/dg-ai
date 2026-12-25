@@ -1,0 +1,285 @@
+import { describe, expect, it } from "bun:test";
+import { createAgentTabs } from "@/lib/background/agent-tabs";
+import type { GrantAnswer } from "@/lib/background/grant-store";
+import { createPwExtHandler } from "@/lib/background/pw-ext";
+import { createSessionControl } from "@/lib/background/session-control";
+import { createSiteAllow } from "@/lib/background/site-allow-prompt";
+import { createFakeBrowser, createLock, type FakeBrowser, recordOf, tabOf, windowOf } from "./utils/fake-browser";
+
+const SESSION = "session-1";
+const SITE = "https://example.test";
+const PHI = "https://chart.phi.test";
+const PHI_SITE = "https://phi.test";
+const WINDOW = 3;
+const GROUP = 10;
+const TAB = 7;
+const OTHER = 8;
+const TITLE = "Chart of Test Patient Alpha";
+const HIDDEN = "hidden: PHI site";
+const DAY = 24 * 60 * 60 * 1000;
+const PHI_ANSWER: GrantAnswer = { choice: "phi", scope: "session", remember: "session" };
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function browser() {
+	const fake = createFakeBrowser({
+		windows: [windowOf({ id: WINDOW })],
+		lastFocusedWindowId: WINDOW,
+		tabs: [
+			tabOf({ id: TAB, windowId: WINDOW, groupId: GROUP, url: `${PHI}/records/12345`, title: TITLE, active: true }),
+			tabOf({ id: OTHER, windowId: WINDOW, groupId: GROUP, url: `${SITE}/home`, title: "Home page" }),
+		],
+		groups: [{ id: GROUP, windowId: WINDOW, title: "agent · sess" }],
+	});
+	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
+	return fake;
+}
+
+function boot(fake: FakeBrowser, { clock = () => Date.now() }: { clock?: () => number } = {}) {
+	const lock = createLock();
+	const agentTabs = createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock });
+	const control = createSessionControl({ storage: fake.api.storage });
+	let ids = 0;
+	const issued: string[] = [];
+	const siteAllow = createSiteAllow({
+		control,
+		storage: fake.api.storage,
+		windows: { open: async () => 900, close: async () => undefined, onRemoved: () => undefined },
+		pageUrl: (path) => `chrome-extension://dg${path}`,
+		newId: () => {
+			issued.push(`id${++ids}`);
+			return issued[issued.length - 1] as string;
+		},
+		now: clock,
+	});
+	const handler = createPwExtHandler({
+		browserApi: fake.api,
+		agentTabs,
+		isChromium: () => true,
+		now: clock,
+		runningThirdParty: async () => [],
+		lock,
+		control,
+		siteAllow,
+	});
+	const tabs = async (sessionId = SESSION) => {
+		const result = await handler({
+			request: { verb: "tabs" },
+			timeoutMs: 60_000,
+			signal: new AbortController().signal,
+			progress: () => undefined,
+			context: { sessionId, agentIdentity: "claude", fetchAsset: async () => new Blob(["abc"]), deleteAsset: async () => undefined },
+		} as never);
+		return result.ok ? result.data.text : result.error;
+	};
+	return { agentTabs, control, siteAllow, tabs, lock, issued };
+}
+
+async function flagAsPhi({ siteAllow, issued }: Pick<ReturnType<typeof boot>, "siteAllow" | "issued">, sessionId = SESSION) {
+	const pending = siteAllow.requestSiteAllow({ sessionId, siteKey: PHI_SITE });
+	await tick();
+	siteAllow.answer(issued[issued.length - 1] as string, PHI_ANSWER);
+	expect(await pending).toEqual({ answer: "allow" });
+}
+
+const localOf = (fake: FakeBrowser) => fake.api.storage.local as NonNullable<FakeBrowser["api"]["storage"]["local"]>;
+const localKeysOf = async (fake: FakeBrowser, prefix: string) =>
+	Object.keys(await localOf(fake).get(null)).filter((key) => key.startsWith(prefix));
+
+describe("the session PHI flag outlives the browser's session storage", () => {
+	it("keeps hiding the tab after an extension reload brings the tab group back", async () => {
+		const fake = browser();
+		const first = boot(fake);
+		await flagAsPhi(first);
+		expect(await first.tabs()).toContain(`${TAB}: (${HIDDEN}) — ${PHI}`);
+		await first.agentTabs.groupChanged({ groupId: GROUP });
+
+		fake.reload();
+		const second = boot(fake);
+		await second.agentTabs.restore({ paired: new Set([SESSION]) });
+		const text = await second.tabs();
+
+		expect(text).not.toContain("Alpha");
+		expect(text).not.toContain("12345");
+		expect(text).toContain(`${TAB}: (${HIDDEN}) — ${PHI}`);
+	});
+
+	it("keeps refusing page data on the flagged site after the reload", async () => {
+		const fake = browser();
+		const first = boot(fake);
+		await flagAsPhi(first);
+
+		fake.reload();
+		const second = boot(fake);
+
+		await expect(second.siteAllow.assertCaptureAllowed(SESSION, `${PHI}/records/12345`)).rejects.toThrow("flagged as PHI");
+		expect(await second.siteAllow.phiSites(SESSION)).toEqual([PHI_SITE]);
+	});
+
+	it("removes the flag where the session ends, from both stores", async () => {
+		const fake = browser();
+		const rig = boot(fake);
+		const { siteAllow } = rig;
+		await flagAsPhi(rig);
+		expect(await localKeysOf(fake, "agentWindowPhi:")).toHaveLength(1);
+
+		await siteAllow.forget(SESSION);
+
+		expect(await siteAllow.phiSites(SESSION)).toEqual([]);
+		expect(await localKeysOf(fake, "agentWindowPhi:")).toEqual([]);
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([]);
+	});
+
+	it("keeps the flag when the storage read fails while the session ends", async () => {
+		const fake = browser();
+		const rig = boot(fake);
+		const { siteAllow } = rig;
+		await flagAsPhi(rig);
+		const local = fake.api.storage.local as unknown as { get: (keys: unknown) => Promise<unknown> };
+		const original = local.get;
+		local.get = async () => {
+			throw new Error("storage is unavailable");
+		};
+
+		await expect(siteAllow.forget(SESSION)).rejects.toThrow();
+		local.get = original;
+
+		expect(await localKeysOf(fake, "agentWindowPhi:")).toHaveLength(1);
+	});
+
+	it("refuses and hides when the persistent flag cannot be read", async () => {
+		const fake = browser();
+		const first = boot(fake);
+		await flagAsPhi(first);
+		fake.reload();
+		const second = boot(fake);
+		await second.agentTabs.restore({ paired: new Set([SESSION]) });
+		const local = fake.api.storage.local as unknown as { get: (keys: unknown) => Promise<unknown> };
+		local.get = async () => {
+			throw new Error("storage is unavailable");
+		};
+
+		await expect(second.siteAllow.assertCaptureAllowed(SESSION, `${PHI}/x`)).rejects.toThrow();
+	});
+
+	it("keeps the flag for a new session that takes the parked group back", async () => {
+		const fake = browser();
+		const first = boot(fake);
+		await first.control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(first);
+		await first.siteAllow.forget(SESSION);
+		await first.control.forget(SESSION);
+
+		fake.reload();
+		const second = boot(fake);
+		await second.control.adoptSites("session-2", "group-key");
+
+		expect(await second.siteAllow.phiSites("session-2")).toEqual([PHI_SITE]);
+		await expect(second.siteAllow.assertCaptureAllowed("session-2", `${PHI}/records/12345`)).rejects.toThrow("flagged as PHI");
+	});
+
+	it("does not flag a session of another group key", async () => {
+		const fake = browser();
+		const first = boot(fake);
+		await first.control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(first);
+		await first.siteAllow.forget(SESSION);
+
+		await first.control.adoptSites("session-3", "other-key");
+
+		expect(await first.siteAllow.phiSites("session-3")).toEqual([]);
+	});
+
+	it("leaves no flag behind when the Allow that set it is closed by the session ending", async () => {
+		const fake = browser();
+		const rig = boot(fake);
+		const { siteAllow } = rig;
+		const pending = siteAllow.requestSiteAllow({ sessionId: SESSION, siteKey: PHI_SITE });
+		await tick();
+		await siteAllow.forget(SESSION);
+		siteAllow.answer("id1", PHI_ANSWER);
+		expect(await pending).toEqual({ answer: "closed" });
+
+		expect(await localKeysOf(fake, "agentWindowPhi:")).toEqual([]);
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([]);
+	});
+});
+
+describe("old PHI flags are swept", () => {
+	it("removes the flag of a session the daemon no longer lists after a day, and keeps a listed one", async () => {
+		const fake = browser();
+		let at = Date.UTC(2026, 10, 1);
+		const rig = boot(fake, { clock: () => at });
+		const { siteAllow } = rig;
+		await flagAsPhi(rig, "gone");
+		await flagAsPhi(rig, "live");
+		at += 2 * DAY;
+
+		await siteAllow.releaseGone(new Set(["live"]));
+
+		expect(await siteAllow.phiSites("gone")).toEqual([]);
+		expect(await siteAllow.phiSites("live")).toEqual([PHI_SITE]);
+	});
+
+	it("keeps a young flag of an unlisted session", async () => {
+		const fake = browser();
+		let at = Date.UTC(2026, 10, 1);
+		const rig = boot(fake, { clock: () => at });
+		const { siteAllow } = rig;
+		await flagAsPhi(rig, "gone");
+		at += DAY / 2;
+
+		await siteAllow.releaseGone(new Set());
+
+		expect(await localKeysOf(fake, "agentWindowPhi:")).toHaveLength(1);
+	});
+
+	it("removes a group flag after 30 days", async () => {
+		const fake = browser();
+		let at = Date.UTC(2026, 10, 1);
+		const rig = boot(fake, { clock: () => at });
+		const { siteAllow, control } = rig;
+		await control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(rig);
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+		at += 29 * DAY;
+		await siteAllow.releaseGone(new Set([SESSION]));
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+		at += 2 * DAY;
+
+		await siteAllow.releaseGone(new Set([SESSION]));
+
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([]);
+	});
+
+	it("drops nothing when the storage read fails", async () => {
+		const fake = browser();
+		let at = Date.UTC(2026, 10, 1);
+		const rig = boot(fake, { clock: () => at });
+		const { siteAllow } = rig;
+		await flagAsPhi(rig, "gone");
+		at += 40 * DAY;
+		const local = fake.api.storage.local as unknown as { get: (keys: unknown) => Promise<unknown> };
+		const original = local.get;
+		local.get = async () => {
+			throw new Error("storage is unavailable");
+		};
+
+		await expect(siteAllow.releaseGone(new Set())).rejects.toThrow();
+		local.get = original;
+
+		expect(await localKeysOf(fake, "agentWindowPhi:")).toHaveLength(1);
+	});
+
+	it("stamps a flag with no readable time instead of dropping it", async () => {
+		const fake = browser();
+		const at = Date.UTC(2026, 10, 1);
+		const rig = boot(fake, { clock: () => at });
+		const { siteAllow } = rig;
+		await localOf(fake).set({ [`agentWindowPhi:gone:${PHI_SITE}`]: true });
+
+		await siteAllow.releaseGone(new Set());
+
+		expect(await localKeysOf(fake, "agentWindowPhi:")).toHaveLength(1);
+		expect(await siteAllow.phiSites("gone")).toEqual([PHI_SITE]);
+	});
+});

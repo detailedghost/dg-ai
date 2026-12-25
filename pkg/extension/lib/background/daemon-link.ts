@@ -673,6 +673,7 @@ export function registerDaemonLink(
 
 	async function reportPendingStops(listed: ReadonlySet<string>): Promise<void> {
 		await sessionControl.releaseGone(listed);
+		await siteAllow.releaseGone(listed).catch(logCleanupError);
 		const stopped = await sessionControl.stoppedIds();
 		for (const sessionId of stopReportedOn.keys()) if (!stopped.includes(sessionId)) stopReportedOn.delete(sessionId);
 		for (const sessionId of stopped) if (stopReportedOn.get(sessionId) !== currentSocket) sendPwExtStop(sessionId);
