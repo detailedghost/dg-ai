@@ -15,7 +15,9 @@ function setup({
 	frame = { result: { ok: true, text: "42" } } as { result?: unknown },
 	incognitoWindow = false,
 	selectError,
+	resizeError,
 	onGet,
+	phi,
 }: {
 	tabs?: Tab[];
 	owned?: number[];
@@ -25,6 +27,8 @@ function setup({
 	incognitoWindow?: boolean;
 	selectError?: string;
 	onGet?: (call: number) => void;
+	phi?: "hidden" | "unknown";
+	resizeError?: string;
 } = {}) {
 	let gets = 0;
 	const executed: { args: unknown[]; world?: string; tabId: number }[] = [];
@@ -44,6 +48,7 @@ function setup({
 			windows: {
 				get: async () => ({ incognito: incognitoWindow }),
 				update: async (windowId: number, props: unknown) => {
+					if (resizeError) throw new Error(resizeError);
 					resized.push({ windowId, props });
 				},
 			},
@@ -54,7 +59,10 @@ function setup({
 				},
 			},
 		} as never,
-		phiRefusal: async () => undefined,
+		phiRefusal: async () => {
+			if (phi === "unknown") throw new Error("storage is unavailable");
+			return phi === "hidden" ? "flagged" : undefined;
+		},
 		agentTabs: {
 			owns: async ({ tabId }: { tabId: number }) => owned.includes(tabId),
 			selected: async () => (selected === null ? undefined : { tabId: selected }),
@@ -192,6 +200,22 @@ describe("page verb handler: tab-select", () => {
 			ok: false,
 			error: "pw --ext tab-select failed on tab 7: That tab left the group.",
 		});
+	});
+});
+
+describe("page verb handler: browser errors on a PHI page", () => {
+	const FIXED = "pw --ext failed in the browser (details hidden: PHI site).";
+
+	it.each(["hidden", "unknown"] as const)("tab-select answers with the fixed text when the tab is %s", async (phi) => {
+		const { handler } = setup({ phi, selectError: 'Cannot access contents of url "https://app.example.test/records/12345?name=alpha"' });
+
+		expect(await handler({ verb: "tab-select", tabId: 7 }, CONTEXT)).toEqual({ ok: false, error: FIXED });
+	});
+
+	it.each(["hidden", "unknown"] as const)("resize answers with the fixed text when the tab is %s", async (phi) => {
+		const { handler } = setup({ phi, resizeError: 'Cannot access url "https://app.example.test/records/12345"' });
+
+		expect(await handler(size, CONTEXT)).toEqual({ ok: false, error: FIXED });
 	});
 });
 

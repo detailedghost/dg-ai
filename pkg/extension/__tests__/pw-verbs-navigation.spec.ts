@@ -11,7 +11,7 @@ const WEB = "https://app.example.test/home";
 
 type Tab = { url?: string; incognito?: boolean };
 
-function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, selected = OWNED as number | null, allowed = async () => true } = {}) {
+function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, selected = OWNED as number | null, allowed = async () => true, hides = async () => false } = {}) {
 	const calls: string[] = [];
 	const api: NavigationBrowserApi = {
 		tabs: {
@@ -25,7 +25,7 @@ function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, sele
 		owns: async ({ tabId }: { sessionId: string; tabId: number }) => tabId === OWNED,
 		selected: async () => (selected === null ? undefined : ({ tabId: selected } as never)),
 	};
-	return { calls, run: createNavigationHandler({ browserApi: api, agentTabs, control: { allowed } }) };
+	return { calls, run: createNavigationHandler({ browserApi: api, agentTabs, control: { allowed }, hides }), api };
 }
 
 describe("navigation handler", () => {
@@ -82,6 +82,7 @@ describe("navigation handler", () => {
 			},
 		};
 		const run = createNavigationHandler({
+			hides: async () => false,
 			control: { allowed: async () => true },
 			browserApi: api,
 			agentTabs: { owns: async () => true, selected: async () => undefined },
@@ -101,5 +102,23 @@ describe("navigation on a site this session was not allowed", () => {
 
 		expect(result).toEqual({ ok: false, error: "pw --ext: example.test is not on this session's allowed sites; nothing ran." });
 		expect(calls).toEqual([]);
+	});
+});
+
+describe("navigation error on a PHI page", () => {
+	const FIXED = "pw --ext failed in the browser (details hidden: PHI site).";
+
+	it.each([
+		["hidden", async () => true],
+		["unknown", async () => {
+			throw new Error("storage is unavailable");
+		}],
+	])("answers with the fixed text when the tab is %s", async (_name, hides) => {
+		const { run, api } = harness({ hides });
+		api.tabs.reload = async () => {
+			throw new Error('Cannot access url "https://app.example.test/records/12345?name=alpha"');
+		};
+
+		expect(await run({ verb: "reload" }, { sessionId: SESSION })).toEqual({ ok: false, error: FIXED });
 	});
 });

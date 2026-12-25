@@ -4,6 +4,7 @@ import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
 import { guardedInject } from "../inject-guard";
+import { PHI_BROWSER_FAILED } from "../phi-hidden";
 import { siteOf } from "../site-key";
 import { guardedTab, notInGroup, ownedTab, PW_EXT_PRIVATE_ERROR } from "../tab-guards";
 
@@ -102,17 +103,27 @@ export function createPageVerbHandler({
 		return outcome.ok ? { ok: true, data: { text: `### Result\n${clip(outcome.text)}` } } : refuse(outcome.error);
 	}
 
-	async function select(tabId: number, sessionId: string): Promise<PageResult> {
+	async function hides(sessionId: string, url: string | undefined, phiSites: readonly string[]): Promise<boolean> {
+		if (url === undefined) return true;
+		return phiRefusal({ sessionId, url, phiSites }).then(
+			(refusal) => refusal !== undefined,
+			() => true,
+		);
+	}
+
+	async function select(tabId: number, sessionId: string, phiSites: readonly string[]): Promise<PageResult> {
 		if (!(await agentTabs.owns({ sessionId, tabId }))) return refuse(notInGroup(tabId));
 		try {
 			await agentTabs.select({ sessionId, tabId });
 		} catch (error) {
+			const url = (await browserApi.tabs.get(tabId).catch(() => undefined))?.url;
+			if (await hides(sessionId, url, phiSites)) return refuse(PHI_BROWSER_FAILED);
 			return refuse(`pw --ext tab-select failed on tab ${tabId}: ${error instanceof Error ? error.message : "the browser refused"}`);
 		}
 		return { ok: true, data: { text: `### Result\nSelected tab ${tabId}` } };
 	}
 
-	async function resize(request: Extract<PageRequest, { verb: "resize" }>, sessionId: string): Promise<PageResult> {
+	async function resize(request: Extract<PageRequest, { verb: "resize" }>, sessionId: string, phiSites: readonly string[]): Promise<PageResult> {
 		const found = await ownedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return refuse(found.error);
 		const { windowId, incognito } = found.tab;
@@ -123,6 +134,7 @@ export function createPageVerbHandler({
 		try {
 			await browserApi.windows.update(windowId, { width: request.width, height: request.height, state: "normal" });
 		} catch (error) {
+			if (await hides(sessionId, found.tab.url, phiSites)) return refuse(PHI_BROWSER_FAILED);
 			return refuse(`pw --ext resize failed: ${error instanceof Error ? error.message : "the browser refused"}`);
 		}
 		return { ok: true, data: { text: `### Result\nResized the agent tab window to ${request.width}x${request.height}` } };
@@ -139,7 +151,7 @@ export function createPageVerbHandler({
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
 		if (request.verb === "eval") return run(request, sessionId, phiSites, signal);
-		if (request.verb === "tab-select") return select(request.tabId, sessionId);
-		return resize(request, sessionId);
+		if (request.verb === "tab-select") return select(request.tabId, sessionId, phiSites);
+		return resize(request, sessionId, phiSites);
 	};
 }

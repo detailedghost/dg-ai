@@ -826,7 +826,7 @@ export function createPwExtHandler({
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
-	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs, control });
+	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs, control, hides: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
 	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, control, frames: frameRegistry, frameGate: (input) => frameGate(input) });
 	const input = createInputHandler({ browserApi: api as never, agentTabs, control, frames: frameRegistry, frameGate: (input) => frameGate(input), hidesNames: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
 	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control, phiRefusal: ({ sessionId, url, phiSites }) => phiRefusal(sessionId, url, phiSites) });
