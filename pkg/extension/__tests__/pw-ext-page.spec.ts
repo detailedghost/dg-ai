@@ -1728,6 +1728,15 @@ describe("pick miss on a filtering combobox", () => {
 
 describe("page actions on a PHI site", () => {
 	const HIDDEN = "hidden: PHI site";
+	const throwOnClick = (error: Error) => {
+		const button = el<HTMLElement>("#go");
+		for (const name of ["click", "focus", "dispatchEvent", "scrollIntoView"] as const)
+			Object.defineProperty(button, name, {
+				value: () => {
+					throw error;
+				},
+			});
+	};
 	const act = (action: Parameters<typeof pwExtPageAction>[0]) => pwExtPageAction(action, null, false, [], undefined, HIDDEN);
 
 	it("names a clicked button by role only", () => {
@@ -1798,5 +1807,37 @@ describe("page actions on a PHI site", () => {
 		page('<button id="go">Go</button>');
 
 		expect(pwExtPageAction({ kind: "click", target: "#go" })).toEqual({ detail: 'clicked button "Go"' });
+	});
+
+	it("names an element with a role the page made up by its tag", () => {
+		page('<div id="x" role="JaneDoe-MRN12345" tabindex="0">Test Patient Alpha</div>');
+
+		expect(act({ kind: "click", target: "#x" })).toEqual({ detail: `clicked div (name ${HIDDEN})` });
+	});
+
+	it("keeps a role from the ARIA list", () => {
+		page('<div id="x" role="tab" tabindex="0">Test Patient Alpha</div>');
+
+		expect(act({ kind: "click", target: "#x" })).toEqual({ detail: `clicked tab (name ${HIDDEN})` });
+	});
+
+	it("reports only the error name when the page script throws", () => {
+		page('<button id="go">Go</button>');
+		throwOnClick(new SyntaxError('\'label[for="Test Patient Alpha\nMRN 12345"]\' is not a valid selector.'));
+
+		expect(act({ kind: "click", target: "#go" })).toEqual({ error: "The page script threw SyntaxError. Nothing more ran." });
+	});
+
+	it("keeps the thrown message when the page is not told to hide", () => {
+		page('<button id="go">Go</button>');
+		throwOnClick(new SyntaxError("not a valid selector"));
+
+		expect(pwExtPageAction({ kind: "click", target: "#go" })).toEqual({ error: "The page script threw SyntaxError: not a valid selector. Nothing more ran." });
+	});
+
+	it("names an element with a made up role as before when the page is not told to hide", () => {
+		page('<div id="x" role="JaneDoe" tabindex="0">Go</div>');
+
+		expect(pwExtPageAction({ kind: "click", target: "#x" })).toEqual({ detail: 'clicked JaneDoe "Go"' });
 	});
 });

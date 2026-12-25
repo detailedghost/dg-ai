@@ -126,7 +126,7 @@ import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
-import { PHI_HIDDEN, phiAddress } from "./phi-hidden";
+import { PHI_BROWSER_FAILED, PHI_HIDDEN, phiAddress } from "./phi-hidden";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
@@ -2995,6 +2995,16 @@ export function createPwExtHandler({
 		}
 	}
 
+	/** True when the tab the request targets is a PHI page, or when that cannot be told. */
+	async function targetHidden(request: PwExtRequest, sessionId: string, phiSites: readonly string[]): Promise<boolean> {
+		try {
+			const tab = await resolveTab(request, sessionId);
+			return tab !== undefined && (await hidesPage(tab.url, sessionId, phiSites));
+		} catch {
+			return true;
+		}
+	}
+
 	async function runModule(
 		request: ModuleRequest,
 		sessionId: string,
@@ -3180,6 +3190,7 @@ export function createPwExtHandler({
 				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };
 				if (error instanceof PageError) return { ok: false, error: clean(error.message, { secrets: await held() }) };
+				if (await targetHidden(request, sessionId, phiSites)) return { ok: false, error: PHI_BROWSER_FAILED };
 				return {
 					ok: false,
 					error: clean(

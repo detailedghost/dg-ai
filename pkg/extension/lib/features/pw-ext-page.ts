@@ -224,9 +224,13 @@ export function pwExtPageAction(
 		return squash(safeText(el));
 	};
 
+	const ARIA_ROLES = new Set(
+		"alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox complementary contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading img insertion link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status strong subscript superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem".split(" "),
+	);
+
 	const describe = (el: Element): string => {
 		const r = role(el) ?? el.tagName.toLowerCase();
-		if (hide !== undefined) return `${r} (name ${hide})`;
+		if (hide !== undefined) return `${ARIA_ROLES.has(r) ? r : el.tagName.toLowerCase()} (name ${hide})`;
 		const n = name(el, r);
 		return n ? `${r} "${n}"` : r;
 	};
@@ -1164,7 +1168,10 @@ export function pwExtPageAction(
 	};
 	const failure = (error: unknown): PwExtPageResult =>
 		sanitize({
-			error: `The page script threw ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}. Nothing more ran.`,
+			error:
+				hide !== undefined
+					? `The page script threw ${error instanceof Error && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : "an error"}. Nothing more ran.`
+					: `The page script threw ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}. Nothing more ran.`,
 		});
 	try {
 		const outcome = run();

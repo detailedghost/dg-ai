@@ -228,6 +228,46 @@ describe("actions on a PHI site", () => {
 	});
 });
 
+describe("a browser error on a PHI site", () => {
+	const REFUSED = `Cannot access contents of url "${PHI}${PATH}". Extension manifest must request permission to access this host.`;
+	const throws = (call: Injected) => {
+		if (call.func === "pwExtPageAction" || call.func === "pwExtInputAction") throw new Error(REFUSED);
+		return undefined;
+	};
+	const FIXED = `pw --ext failed in the browser (details ${HIDDEN}).`;
+
+	it.each([
+		["click", { verb: "click", target: "#go" }],
+		["check", { verb: "check", target: "#hiv" }],
+	])("%s answers with a fixed text for a site in phi_sites", async (_name, request) => {
+		const h = harness({ script: throws });
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run(request, [PHI]))).toBe(FIXED);
+	});
+
+	it("answers with the fixed text for a site the person flagged as PHI", async () => {
+		const h = harness({ flagged: [PHI], script: throws });
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toBe(FIXED);
+	});
+
+	it("answers with the fixed text when the PHI decision cannot be made", async () => {
+		const h = harness({ failCheck: true, script: throws });
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toBe(FIXED);
+	});
+
+	it("keeps the browser's text for a page that is not PHI", async () => {
+		const h = harness({ url: `${SITE}/home?x=1`, title: "Home page", script: throws });
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "click", target: "#go" }, [PHI]))).toBe(`pw --ext failed in the browser: ${REFUSED}`);
+	});
+});
+
 describe("dialog on a PHI site", () => {
 	const dialogs = (call: Injected) =>
 		call.func === "pwExtDialogs"
