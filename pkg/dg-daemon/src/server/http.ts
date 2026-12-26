@@ -130,14 +130,15 @@ function json(body: unknown, init: ResponseInit = {}): Response {
 	});
 }
 
-/** An absent Origin passes only with a credential the route already trusts. */
+/** An Origin must pass the extension gate, and every request needs the credential: Origin binds browsers only. */
 function refuseForeignOrigin(
 	req: Request,
 	paths: DgPaths,
 	hasCredential: () => boolean,
 ): Response | undefined {
 	if (req.headers.get("origin") !== null) {
-		return requireExtensionOrigin(req, paths);
+		const refusal = requireExtensionOrigin(req, paths);
+		if (refusal) return refusal;
 	}
 	return hasCredential()
 		? undefined
