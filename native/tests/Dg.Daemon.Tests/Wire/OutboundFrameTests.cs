@@ -26,6 +26,7 @@ public sealed class OutboundFrameTests
         "overwatch-open",
         "pw-ext-credential-stored",
         "pw-ext-credential-value",
+        "phi-sites",
     ];
 
     public static TheoryData<string> OutboundRows { get; } =
@@ -134,6 +135,7 @@ public sealed class OutboundFrameTests
             "overwatch-open" => Cycle(text, WireJsonContext.Default.OverwatchOpenFrame),
             "pw-ext-credential-stored" => Cycle(text, WireJsonContext.Default.PwExtCredentialStoredFrame),
             "pw-ext-credential-value" => Cycle(text, WireJsonContext.Default.PwExtCredentialValueFrame),
+            "phi-sites" => Cycle(text, WireJsonContext.Default.PhiSitesFrame),
             _ => throw new InvalidOperationException($"{type} is not an outbound hand frame type"),
         };
 

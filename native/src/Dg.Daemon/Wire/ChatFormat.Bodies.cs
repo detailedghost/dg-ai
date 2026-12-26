@@ -99,14 +99,15 @@ public static partial class ChatFormat
     {
         if (WireCheck.Bool(Field(frame, "readable"), $"{path}.readable") is { } readableError)
             return readableError;
+        var listError = $"{path}.sites must be a list of site keys";
         if (Field(frame, "sites") is not { Kind: JsKind.Array } sites || sites.Items.Count > PhiSites.Max)
-            return $"{path}.sites must be a list of at most {PhiSites.Max} site keys";
-        for (var i = 0; i < sites.Items.Count; i++)
+            return listError;
+        foreach (var item in sites.Items)
         {
-            if (sites.Items[i] is not { Kind: JsKind.String } site || !PhiSites.IsSiteKey(site.AsString()))
-                return $"{path}.sites[{i}] must be a site key such as \"https://example.org\"";
+            if (item is not { Kind: JsKind.String } site || !PhiSites.IsSiteKey(site.AsString()))
+                return listError;
         }
-        return !Field(frame, "readable")!.AsBoolean() && sites.Items.Count > 0 ? $"{path}.sites must be empty when readable is false" : null;
+        return !Field(frame, "readable")!.AsBoolean() && sites.Items.Count > 0 ? $"{path}.sites must be empty when unreadable" : null;
     }
 
     private static string? OverwatchSessionIdError(JsValue? value, string path) =>

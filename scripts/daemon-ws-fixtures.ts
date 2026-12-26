@@ -53,6 +53,7 @@ const start = (cwd: string, bindSession: string): Step => ({
 const connect = (socket: string, session: string, extra: Record<string, unknown> = {}): Step[] => [
 	send(socket, { type: "connect", sessionId: idOf(session), token: tokenOf(session), protocolVersion: 1, ...extra }),
 	expectFrame(socket),
+	...(socket === "E" ? [expectFrame(socket)] : []),
 ];
 const userMessage = (socket: string, session: string, messageId: string, body: string): Step =>
 	send(socket, authed(session, "user-message", { messageId, body }));

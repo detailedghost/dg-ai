@@ -1714,7 +1714,7 @@
 			],
 			"input": "{\"type\":\"phi-sites\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"readable\":true}",
 			"valid": false,
-			"error": "chat frame.sites must be a list of at most 256 site keys",
+			"error": "chat frame.sites must be a list of site keys",
 			"type": "phi-sites"
 		},
 		{
@@ -1725,7 +1725,7 @@
 			],
 			"input": "{\"type\":\"phi-sites\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sites\":\"https://ehr.example.org\",\"readable\":true}",
 			"valid": false,
-			"error": "chat frame.sites must be a list of at most 256 site keys",
+			"error": "chat frame.sites must be a list of site keys",
 			"type": "phi-sites"
 		},
 		{
@@ -1736,7 +1736,7 @@
 			],
 			"input": "{\"type\":\"phi-sites\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sites\":[\"https://ehr.example.org/path\"],\"readable\":true}",
 			"valid": false,
-			"error": "chat frame.sites[0] must be a site key such as \"https://example.org\"",
+			"error": "chat frame.sites must be a list of site keys",
 			"type": "phi-sites"
 		},
 		{
@@ -1747,7 +1747,7 @@
 			],
 			"input": "{\"type\":\"phi-sites\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sites\":[\"https://EHR.example.org\"],\"readable\":true}",
 			"valid": false,
-			"error": "chat frame.sites[0] must be a site key such as \"https://example.org\"",
+			"error": "chat frame.sites must be a list of site keys",
 			"type": "phi-sites"
 		},
 		{
@@ -1758,7 +1758,7 @@
 			],
 			"input": "{\"type\":\"phi-sites\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sites\":[\"https://ehr.example.org\",\"http://clinic.example.org:8080\"],\"readable\":false}",
 			"valid": false,
-			"error": "chat frame.sites must be empty when readable is false",
+			"error": "chat frame.sites must be empty when unreadable",
 			"type": "phi-sites"
 		},
 		{
@@ -1769,7 +1769,7 @@
 			],
 			"input": "{\"type\":\"phi-sites\",\"sessionId\":\"session-1\",\"protocolVersion\":1,\"sites\":[\"https://s0.example.org\",\"https://s1.example.org\",\"https://s2.example.org\",\"https://s3.example.org\",\"https://s4.example.org\",\"https://s5.example.org\",\"https://s6.example.org\",\"https://s7.example.org\",\"https://s8.example.org\",\"https://s9.example.org\",\"https://s10.example.org\",\"https://s11.example.org\",\"https://s12.example.org\",\"https://s13.example.org\",\"https://s14.example.org\",\"https://s15.example.org\",\"https://s16.example.org\",\"https://s17.example.org\",\"https://s18.example.org\",\"https://s19.example.org\",\"https://s20.example.org\",\"https://s21.example.org\",\"https://s22.example.org\",\"https://s23.example.org\",\"https://s24.example.org\",\"https://s25.example.org\",\"https://s26.example.org\",\"https://s27.example.org\",\"https://s28.example.org\",\"https://s29.example.org\",\"https://s30.example.org\",\"https://s31.example.org\",\"https://s32.example.org\",\"https://s33.example.org\",\"https://s34.example.org\",\"https://s35.example.org\",\"https://s36.example.org\",\"https://s37.example.org\",\"https://s38.example.org\",\"https://s39.example.org\",\"https://s40.example.org\",\"https://s41.example.org\",\"https://s42.example.org\",\"https://s43.example.org\",\"https://s44.example.org\",\"https://s45.example.org\",\"https://s46.example.org\",\"https://s47.example.org\",\"https://s48.example.org\",\"https://s49.example.org\",\"https://s50.example.org\",\"https://s51.example.org\",\"https://s52.example.org\",\"https://s53.example.org\",\"https://s54.example.org\",\"https://s55.example.org\",\"https://s56.example.org\",\"https://s57.example.org\",\"https://s58.example.org\",\"https://s59.example.org\",\"https://s60.example.org\",\"https://s61.example.org\",\"https://s62.example.org\",\"https://s63.example.org\",\"https://s64.example.org\",\"https://s65.example.org\",\"https://s66.example.org\",\"https://s67.example.org\",\"https://s68.example.org\",\"https://s69.example.org\",\"https://s70.example.org\",\"https://s71.example.org\",\"https://s72.example.org\",\"https://s73.example.org\",\"https://s74.example.org\",\"https://s75.example.org\",\"https://s76.example.org\",\"https://s77.example.org\",\"https://s78.example.org\",\"https://s79.example.org\",\"https://s80.example.org\",\"https://s81.example.org\",\"https://s82.example.org\",\"https://s83.example.org\",\"https://s84.example.org\",\"https://s85.example.org\",\"https://s86.example.org\",\"https://s87.example.org\",\"https://s88.example.org\",\"https://s89.example.org\",\"https://s90.example.org\",\"https://s91.example.org\",\"https://s92.example.org\",\"https://s93.example.org\",\"https://s94.example.org\",\"https://s95.example.org\",\"https://s96.example.org\",\"https://s97.example.org\",\"https://s98.example.org\",\"https://s99.example.org\",\"https://s100.example.org\",\"https://s101.example.org\",\"https://s102.example.org\",\"https://s103.example.org\",\"https://s104.example.org\",\"https://s105.example.org\",\"https://s106.example.org\",\"https://s107.example.org\",\"https://s108.example.org\",\"https://s109.example.org\",\"https://s110.example.org\",\"https://s111.example.org\",\"https://s112.example.org\",\"https://s113.example.org\",\"https://s114.example.org\",\"https://s115.example.org\",\"https://s116.example.org\",\"https://s117.example.org\",\"https://s118.example.org\",\"https://s119.example.org\",\"https://s120.example.org\",\"https://s121.example.org\",\"https://s122.example.org\",\"https://s123.example.org\",\"https://s124.example.org\",\"https://s125.example.org\",\"https://s126.example.org\",\"https://s127.example.org\",\"https://s128.example.org\",\"https://s129.example.org\",\"https://s130.example.org\",\"https://s131.example.org\",\"https://s132.example.org\",\"https://s133.example.org\",\"https://s134.example.org\",\"https://s135.example.org\",\"https://s136.example.org\",\"https://s137.example.org\",\"https://s138.example.org\",\"https://s139.example.org\",\"https://s140.example.org\",\"https://s141.example.org\",\"https://s142.example.org\",\"https://s143.example.org\",\"https://s144.example.org\",\"https://s145.example.org\",\"https://s146.example.org\",\"https://s147.example.org\",\"https://s148.example.org\",\"https://s149.example.org\",\"https://s150.example.org\",\"https://s151.example.org\",\"https://s152.example.org\",\"https://s153.example.org\",\"https://s154.example.org\",\"https://s155.example.org\",\"https://s156.example.org\",\"https://s157.example.org\",\"https://s158.example.org\",\"https://s159.example.org\",\"https://s160.example.org\",\"https://s161.example.org\",\"https://s162.example.org\",\"https://s163.example.org\",\"https://s164.example.org\",\"https://s165.example.org\",\"https://s166.example.org\",\"https://s167.example.org\",\"https://s168.example.org\",\"https://s169.example.org\",\"https://s170.example.org\",\"https://s171.example.org\",\"https://s172.example.org\",\"https://s173.example.org\",\"https://s174.example.org\",\"https://s175.example.org\",\"https://s176.example.org\",\"https://s177.example.org\",\"https://s178.example.org\",\"https://s179.example.org\",\"https://s180.example.org\",\"https://s181.example.org\",\"https://s182.example.org\",\"https://s183.example.org\",\"https://s184.example.org\",\"https://s185.example.org\",\"https://s186.example.org\",\"https://s187.example.org\",\"https://s188.example.org\",\"https://s189.example.org\",\"https://s190.example.org\",\"https://s191.example.org\",\"https://s192.example.org\",\"https://s193.example.org\",\"https://s194.example.org\",\"https://s195.example.org\",\"https://s196.example.org\",\"https://s197.example.org\",\"https://s198.example.org\",\"https://s199.example.org\",\"https://s200.example.org\",\"https://s201.example.org\",\"https://s202.example.org\",\"https://s203.example.org\",\"https://s204.example.org\",\"https://s205.example.org\",\"https://s206.example.org\",\"https://s207.example.org\",\"https://s208.example.org\",\"https://s209.example.org\",\"https://s210.example.org\",\"https://s211.example.org\",\"https://s212.example.org\",\"https://s213.example.org\",\"https://s214.example.org\",\"https://s215.example.org\",\"https://s216.example.org\",\"https://s217.example.org\",\"https://s218.example.org\",\"https://s219.example.org\",\"https://s220.example.org\",\"https://s221.example.org\",\"https://s222.example.org\",\"https://s223.example.org\",\"https://s224.example.org\",\"https://s225.example.org\",\"https://s226.example.org\",\"https://s227.example.org\",\"https://s228.example.org\",\"https://s229.example.org\",\"https://s230.example.org\",\"https://s231.example.org\",\"https://s232.example.org\",\"https://s233.example.org\",\"https://s234.example.org\",\"https://s235.example.org\",\"https://s236.example.org\",\"https://s237.example.org\",\"https://s238.example.org\",\"https://s239.example.org\",\"https://s240.example.org\",\"https://s241.example.org\",\"https://s242.example.org\",\"https://s243.example.org\",\"https://s244.example.org\",\"https://s245.example.org\",\"https://s246.example.org\",\"https://s247.example.org\",\"https://s248.example.org\",\"https://s249.example.org\",\"https://s250.example.org\",\"https://s251.example.org\",\"https://s252.example.org\",\"https://s253.example.org\",\"https://s254.example.org\",\"https://s255.example.org\",\"https://s256.example.org\"],\"readable\":true}",
 			"valid": false,
-			"error": "chat frame.sites must be a list of at most 256 site keys",
+			"error": "chat frame.sites must be a list of site keys",
 			"type": "phi-sites"
 		},
 		{

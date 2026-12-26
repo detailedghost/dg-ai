@@ -1341,13 +1341,13 @@ describe("validateChatFrame - phi-sites", () => {
 	});
 
 	it("says unreadable only with no sites, so a half-read list cannot pass for a full one", () => {
-		expect(() => validateChatFrame(buildPhiSitesFrame({ readable: false }))).toThrow(/empty when readable is false/);
+		expect(() => validateChatFrame(buildPhiSitesFrame({ readable: false }))).toThrow(/empty when unreadable/);
 	});
 
 	it("needs a boolean readable flag and a list of site keys", () => {
 		expect(() => validateChatFrame(buildPhiSitesFrame({ readable: undefined }))).toThrow(/readable/);
 		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: undefined }))).toThrow(/sites/);
-		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: ["https://ehr.example.org/chart"] }))).toThrow(/site key/);
-		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: Array.from({ length: 257 }, (_, i) => `https://s${i}.example.org`) }))).toThrow(/at most 256/);
+		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: ["https://ehr.example.org/chart"] }))).toThrow(/list of site keys/);
+		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: Array.from({ length: 257 }, (_, i) => `https://s${i}.example.org`) }))).toThrow(/list of site keys/);
 	});
 });

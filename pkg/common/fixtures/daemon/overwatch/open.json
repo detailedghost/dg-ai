@@ -62,6 +62,17 @@
 					}
 				},
 				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
+					}
+				},
+				{
 					"op": "send",
 					"socket": "C",
 					"frame": {
@@ -213,6 +224,17 @@
 					}
 				},
 				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
+					}
+				},
+				{
 					"op": "send",
 					"socket": "C",
 					"frame": {
@@ -304,6 +326,17 @@
 								"presence": "cli"
 							}
 						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
 					}
 				},
 				{
@@ -407,6 +440,17 @@
 								"presence": "cli"
 							}
 						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
 					}
 				},
 				{

@@ -1101,11 +1101,9 @@ export function validateLinkFrame(value: unknown): LinkFrame {
 }
 
 function validatePhiSitesFrame(value: Record<string, unknown>, path: string): void {
-	if (typeof value.readable !== "boolean") fail(`${path}.readable must be a boolean`);
-	const sites = value.sites;
-	if (!Array.isArray(sites) || sites.length > PHI_SITES_MAX)
-		fail(`${path}.sites must be a list of at most ${PHI_SITES_MAX} site keys`);
-	for (const [index, site] of (sites as unknown[]).entries())
-		if (typeof site !== "string" || !isSiteKey(site)) fail(`${path}.sites[${index}] must be a site key such as "https://example.org"`);
-	if (!value.readable && (sites as unknown[]).length > 0) fail(`${path}.sites must be empty when readable is false`);
+	const { sites, readable } = value;
+	if (typeof readable !== "boolean") fail(`${path}.readable must be a boolean`);
+	if (!Array.isArray(sites) || sites.length > PHI_SITES_MAX) fail(`${path}.sites must be a list of site keys`);
+	if (!sites.every((site) => typeof site === "string" && isSiteKey(site))) fail(`${path}.sites must be a list of site keys`);
+	if (!readable && sites.length) fail(`${path}.sites must be empty when unreadable`);
 }
