@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isPhiSite, isSiteKey } from "../src/phi-sites";
+import { isPhiSite, isSiteKey, phiAddress } from "../src/phi-sites";
 
 describe("isSiteKey", () => {
 	it.each(["https://example.org", "http://localhost:8080", "https://a.b.example.org", "http://[::1]:3000"])("accepts %s", (key) => {
@@ -49,5 +49,16 @@ describe("isPhiSite", () => {
 
 	it("answers instead of throwing when a listed key does not parse", () => {
 		expect(isPhiSite("https://ehr.example.org/", ["https://:"])).toBe(false);
+	});
+});
+
+describe("phiAddress", () => {
+	it("cuts an address to its origin", () => {
+		expect(phiAddress("https://user:pw@ehr.example.org:8443/chart/1?name=x#top")).toBe("https://ehr.example.org:8443");
+	});
+
+	it("gives the fixed text for an address that cannot be read", () => {
+		expect(phiAddress(undefined)).toBe("(hidden: PHI site)");
+		expect(phiAddress("not a url")).toBe("(hidden: PHI site)");
 	});
 });

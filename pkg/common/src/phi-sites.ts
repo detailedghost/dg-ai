@@ -5,6 +5,15 @@ export const PHI_SITES_MAX = 256;
 /** The fixed text that stands in for a title, a dialog message or an element name that a PHI site hides from the agent. */
 export const PHI_HIDDEN = "hidden: PHI site";
 
+/** A PHI page's address cut to its origin, so no path, query, fragment or user part reaches the agent. */
+export function phiAddress(url: string | undefined): string {
+	try {
+		return new URL(url as string).origin;
+	} catch {
+		return `(${PHI_HIDDEN})`;
+	}
+}
+
 function hasValidLabels(hostname: string): boolean {
 	return hostname.startsWith("[") || hostname.split(".").every((label) => label !== "" && !label.startsWith("-") && !label.endsWith("-"));
 }
