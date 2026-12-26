@@ -16,7 +16,7 @@ import stateSave from "../../../src/pw/commands/state-save/run";
 import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
 import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/core/browser";
-import { phiLaunchArgs } from "../../../src/pw/core/phi-block";
+import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
 import { blockedAddress, browserInternal, phiOrigin } from "../../../src/pw/core/phi";

@@ -15,7 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wait } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
-import { configuredPhiBlock } from "../pw/core/phi-block";
+import { phiBlock } from "./phi-block";
+import { readPhiSites } from "./phi-config";
 import { findInstalledChromium, PATH_CANDIDATES } from "./find-browser";
 
 export type OverlayState =
@@ -456,7 +457,7 @@ export class DemoVerifyHarness {
 		// Bun.spawn (a bad binary throws ENOENT synchronously) is inside this try too,
 		// so profileDir is never orphaned regardless of where launch fails.
 		try {
-			const block = configuredPhiBlock();
+			const block = phiBlock(readPhiSites());
 			const proc = Bun.spawn(
 				[
 					bin,
@@ -575,7 +576,7 @@ export async function launchCdpBrowser(options: {
 }): Promise<{ evaluate<T>(expression: string): Promise<T>; close(): Promise<void> }> {
 	mkdirSync(options.profileDir, { recursive: true });
 	const bin = resolveBrowserBinary();
-	const block = configuredPhiBlock();
+	const block = phiBlock(readPhiSites());
 	const proc = Bun.spawn(
 		[
 			bin,

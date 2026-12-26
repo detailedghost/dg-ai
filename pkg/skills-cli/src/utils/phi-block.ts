@@ -1,8 +1,6 @@
-import { phiHostRules, phiListedHosts } from "@dg/common";
-import { readDgToml } from "@dg/common/node";
+import { phiHostListed, phiHostRules, phiListedHosts } from "@dg/common";
 import type { TourScript } from "@dg/common";
 import type { BrowserContext } from "playwright-core";
-import { phiOrigin } from "./phi";
 
 const PROXY_VARIABLES = ["http_proxy", "https_proxy", "all_proxy", "ftp_proxy"];
 const PROBE_TIMEOUT_MS = 8_000;
@@ -34,11 +32,6 @@ export function phiLaunchEnv(sites: readonly string[], env: NodeJS.ProcessEnv = 
 export function phiBlock(sites: readonly string[], env: NodeJS.ProcessEnv = process.env): PhiBlock {
 	const launchEnv = Object.entries(phiLaunchEnv(sites, env)).flatMap(([name, value]) => (value === undefined ? [] : [[name, value] as const]));
 	return { sites, args: phiLaunchArgs(sites), env: Object.fromEntries(launchEnv) };
-}
-
-/** The list in config.toml, as the block for a browser that dg starts outside the pw daemon. */
-export function configuredPhiBlock(env: NodeJS.ProcessEnv = process.env): PhiBlock {
-	return phiBlock(readDgToml(env).pw.phi_sites, env);
 }
 
 const probeHost = (host: string, nonce: string): string => (host.startsWith("[") || /^\d+(?:\.\d+){3}$/.test(host) ? host : `dg-probe-${nonce}.${host}`);
@@ -76,11 +69,11 @@ export function phiPlanRefusal(script: Pick<TourScript, "startUrl" | "steps">, s
 	if (sites.length === 0) return undefined;
 	const addresses = [script.startUrl, ...script.steps.flatMap((step) => (step.navigate ? [step.navigate] : []))];
 	for (const address of addresses) {
-		let resolved = address;
+		let origin: string | undefined;
 		try {
-			resolved = new URL(address, script.startUrl).href;
+			const url = new URL(address, script.startUrl);
+			if (phiHostListed(url.hostname, sites)) origin = url.origin;
 		} catch {}
-		const origin = phiOrigin(resolved, sites);
 		if (origin) return `${origin} is listed in [pw] phi_sites, so the demo browser does not open it. Next: ask the person to empty the list, or demo with --ext.`;
 	}
 	return undefined;

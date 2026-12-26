@@ -42,6 +42,7 @@ export type LocalDeps = {
 };
 
 export type LocalOpts = {
+	phiSites?: readonly string[];
 	print?: boolean;
 	edit?: boolean;
 	out?: string;
@@ -242,6 +243,7 @@ export async function playLocal(
 		...(out ? { out } : {}),
 		...(opts.narration ? { narration: true } : {}),
 		timeoutMin: opts.timeout ?? DEFAULT_TIMEOUT_MIN,
+		phiSites: opts.phiSites ?? [],
 	};
 	const { pid } = deps.spawn(
 		selfCommand(["demo", "player", JSON.stringify(job)]),

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
-import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/pw/core/phi-block";
+import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
 import { installPhiGuard } from "../../../src/pw/core/phi-guard";
 import { browserInternal } from "../../../src/pw/core/phi";
 import { fakeEvents } from "../../../src/pw/test-support";

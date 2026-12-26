@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
-import { phiLaunchArgs } from "./phi-block";
+import { phiLaunchArgs } from "../../utils/phi-block";
 import { UsageError } from "./args";
 
 export const WINDOWS_BROWSERS = ["chrome", "msedge"] as const;

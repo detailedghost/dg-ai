@@ -7,7 +7,6 @@ import {
 	type TourStep,
 } from "@dg/common";
 import type { Locator, Page } from "playwright-core";
-import { phiPlanRefusal } from "../../pw/core/phi-block";
 import {
 	arrowSide,
 	captionOnTop,
@@ -41,7 +40,6 @@ export type DriveOptions = {
 	skippedStepMs?: number;
 	/** Cap on waiting for the network to go quiet after a click; some apps never do. */
 	settleTimeoutMs?: number;
-	phiSites?: readonly string[];
 };
 
 export type MissingEnvPrompt = {
@@ -128,8 +126,6 @@ export async function recordTour(
 	options: DriveOptions,
 ): Promise<DriveResult> {
 	const o = { ...DEFAULTS, ...options };
-	const refused = phiPlanRefusal(script, options.phiSites ?? []);
-	if (refused) throw new Error(refused);
 	const pause = options.pause ?? sleep;
 	const now = options.now ?? Date.now;
 	const viewport = page.viewportSize() ?? VIEWPORT;

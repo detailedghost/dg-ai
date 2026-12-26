@@ -79,7 +79,8 @@ export async function dispatchPlay(
 		return play(script, opts);
 	}
 	const { playLocal } = await import("./local");
-	const code = await playLocal(script, opts, local);
+	const { readPhiSites } = await import("../utils/phi-config");
+	const code = await playLocal(script, { ...opts, phiSites: readPhiSites() }, local);
 	if (code !== 0) process.exitCode = code;
 }
 

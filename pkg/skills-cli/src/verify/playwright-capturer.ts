@@ -1,6 +1,7 @@
 import { collectLayout, PROTOTYPE_CHROME_SELECTOR, settleAnimations } from "../layout/fingerprint";
 import { phiOrigin } from "../pw/core/phi";
-import { configuredPhiBlock } from "../pw/core/phi-block";
+import { phiBlock } from "../utils/phi-block";
+import { readPhiSites } from "../utils/phi-config";
 import { load as loadState, type StorageState } from "../pw/core/states";
 import { resolveBrowserBinary, sandboxDisabled } from "../utils/cdp-harness";
 import {
@@ -63,7 +64,7 @@ export async function openPlaywrightCapturer(options?: {
 	const { chromium } = await loadCompanion("pw");
 	const executablePath = options?.executablePath ?? resolveVerifyBrowser();
 	const noSandbox = options?.noSandbox ?? sandboxDisabled();
-	const block = configuredPhiBlock();
+	const block = phiBlock(readPhiSites());
 	const browser = await chromium.launch({
 		executablePath,
 		headless: true,

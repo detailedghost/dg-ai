@@ -2,7 +2,8 @@ import { envReference, MissingEnvError, type TourScript } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Page } from "playwright-core";
 import { pickLaunch } from "../pw/core/browser";
-import { configuredPhiBlock, proveBlock } from "../pw/core/phi-block";
+import { phiBlock, phiPlanRefusal, proveBlock } from "../utils/phi-block";
+import { readPhiSites } from "../utils/phi-config";
 import { loadCompanion } from "../install/companion";
 import type { VerifyResult } from "../utils/demo-verify";
 import { playbackSteps, recordTour, SelectorError, StepError, VIEWPORT } from "./recorder/drive";
@@ -17,7 +18,7 @@ export type VerifyLocalDeps = {
 export async function openLocalSession(): Promise<VerifySession> {
 	const { chromium } = await loadCompanion("pw");
 	const pick = pickLaunch();
-	const block = configuredPhiBlock();
+	const block = phiBlock(readPhiSites());
 	const browser = await chromium.launch({
 		headless: true,
 		...("channel" in pick
@@ -99,13 +100,14 @@ export async function verifyLocal(
 	const script = flattenSetup(given);
 	let session: VerifySession;
 	try {
+		const refused = phiPlanRefusal(script, readPhiSites());
+		if (refused) throw new Error(refused);
 		session = await deps.open();
 	} catch (error) {
 		return harnessError(error);
 	}
 	try {
 		await recordTour(session.page, script, {
-			phiSites: configuredPhiBlock().sites,
 			env: deps.env ?? process.env,
 			overlays: false,
 			hold: () => 0,

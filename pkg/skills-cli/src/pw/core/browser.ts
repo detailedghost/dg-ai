@@ -3,7 +3,7 @@ import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
-import { phiBlock } from "./phi-block";
+import { phiBlock } from "../../utils/phi-block";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
