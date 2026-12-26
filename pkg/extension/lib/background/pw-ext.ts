@@ -25,6 +25,8 @@ import {
 	type PwExtResponse,
 	type PwExtTool,
 	type PwExtVerb,
+	describeError,
+	emitRedacted,
 	maskJsonStrings,
 	redactLiterals,
 	redactSecrets,
@@ -977,7 +979,9 @@ export function createPwExtHandler({
 			halted.set(sessionId, { at: Date.now(), by: await control.endedBy(sessionId) });
 			return;
 		}
-		await allowances?.clearAll?.().catch(() => undefined);
+		await allowances?.clearAll?.().catch((error: unknown) =>
+			emitRedacted((line) => console.warn(line), `[dg-chat] could not clear the PHI allowance: ${describeError(error)}`),
+		);
 		if (by === "stop")
 			try {
 				onStop?.(sessionId);

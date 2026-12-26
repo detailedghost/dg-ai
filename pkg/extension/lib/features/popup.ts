@@ -25,6 +25,7 @@ import { agentLabel, parseSessions } from "./pairing-sessions";
 import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
+const PHI_TAB_CHANGED = "The tab changed. Open the popup again.";
 const BACKGROUND_UNREACHABLE =
 	"DeeGee is not responding. Close and reopen this popup.";
 const DAEMON_DOWN = "Daemon not running. Run dg agent start.";
@@ -391,6 +392,8 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const phiBox = element(doc, "section", "phi");
 	phiBox.setAttribute("aria-label", "PHI allowance");
 	let phiShown = "";
+	let phiDrawn: { tabId: number; origin: string } | undefined;
+	let phiStale = false;
 
 	function parsePhi(reply: unknown): PhiAllowanceView | undefined {
 		const view = (reply as { view?: Partial<PhiAllowanceView> } | undefined)?.view;
@@ -400,6 +403,23 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	}
 
 	function showPhi(tabId: number, view: PhiAllowanceView | undefined, reason?: string): void {
+		if (phiDrawn && !phiStale && (tabId !== phiDrawn.tabId || (view && view.origin !== phiDrawn.origin))) {
+			phiStale = true;
+			phiShown = "";
+		}
+		if (phiStale) {
+			if (phiShown) return;
+			phiShown = "stale";
+			const note = element(doc, "p", "note", PHI_TAB_CHANGED);
+			note.setAttribute("role", "status");
+			phiBox.replaceChildren(
+				element(doc, "div", "cnt", "PHI allowance"),
+				note,
+				...(reason === undefined ? [] : [element(doc, "p", "note", reason)]),
+			);
+			if (phiBox.parentElement !== root) header.after(phiBox);
+			return;
+		}
 		const key = JSON.stringify([tabId, view, reason]);
 		if (key === phiShown) return;
 		phiShown = key;
@@ -414,6 +434,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			if (phiBox.parentElement !== root) header.after(phiBox);
 			return;
 		}
+		phiDrawn = { tabId, origin: view.origin };
 		const heading = element(doc, "div", "cnt", view.level ? "PHI is okay here" : "PHI site");
 		const site = element(doc, "div", "sub", view.origin);
 		const choices = (["off", "capture", "all"] as const).map((choice) => {

@@ -1766,7 +1766,7 @@ describe("PHI allowance in the popup", () => {
 		expect(harness.root.querySelector(".phi")?.textContent).toContain("PHI is okay here");
 	});
 
-	test("redraws for the site that the tab shows now and says why when the background refuses the choice", async () => {
+	test("shows no choices for the new site and says why when the background refuses the choice", async () => {
 		const moved = {
 			ok: false,
 			reason: "The tab now shows https://ehr.phi.test, not https://chart.phi.test. Nothing was allowed.",
@@ -1779,25 +1779,58 @@ describe("PHI allowance in the popup", () => {
 		await settle();
 
 		const box = harness.root.querySelector(".phi") as HTMLElement;
-		expect(box.textContent).toContain("https://ehr.phi.test");
+		expect(box.querySelector("input")).toBeNull();
 		expect(box.textContent).toContain("Nothing was allowed.");
-		expect(box.querySelector("[role=status]")?.textContent).toContain("The tab now shows https://ehr.phi.test");
-		expect((box.querySelector("input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Off");
+		expect(box.querySelector("[role=status]")?.textContent).toContain("The tab changed. Open the popup again.");
 	});
 
-	test("sends the site that it drew with each later choice, not the first one", async () => {
-		const other = { ok: true, view: { origin: "https://ehr.phi.test", phi: true, level: undefined } };
-		const harness = await mounted({ replies: { [GET]: view(), [SET]: other } }, { tabId: 9 });
-		const change = (label: string) =>
-			((byText<HTMLElement>(harness.root, "label", label) as HTMLElement).querySelector("input") as HTMLInputElement).dispatchEvent(
-				new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"),
-			);
+	test("takes the choices away when the tab moves to another site while the popup is open", async () => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		expect(harness.root.querySelectorAll(".phi input")).toHaveLength(3);
 
-		change("Everything");
-		await settle();
-		change("Recording and prototypes only");
-		await settle();
+		harness.world.replies[GET] = { ok: true, view: { origin: "https://ehr.phi.test", phi: true, level: undefined } };
+		jest.advanceTimersByTime(2000);
+		await flush();
 
-		expect(harness.sent(SET).map((message) => (message as { origin: string }).origin)).toEqual(["https://chart.phi.test", "https://ehr.phi.test"]);
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+		expect(box.querySelectorAll("input")).toHaveLength(0);
+		expect(box.textContent).toContain("The tab changed. Open the popup again.");
+		expect(box.textContent).not.toContain("https://ehr.phi.test");
+		harness.handle.destroy();
+	});
+
+	test("keeps the choices away when the tab moves back to the first site", async () => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		harness.world.replies[GET] = { ok: true, view: { origin: "https://ehr.phi.test", phi: true, level: undefined } };
+		jest.advanceTimersByTime(2000);
+		await flush();
+
+		harness.world.replies[GET] = view();
+		jest.advanceTimersByTime(2000);
+		await flush();
+
+		expect(harness.root.querySelectorAll(".phi input")).toHaveLength(0);
+		harness.handle.destroy();
+	});
+
+	test("keeps the choices while the tab stays on the same site", async () => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+
+		harness.world.replies[GET] = view("capture");
+		jest.advanceTimersByTime(2000);
+		await flush();
+
+		expect(harness.root.querySelectorAll(".phi input")).toHaveLength(3);
+		expect(harness.root.querySelector(".phi")?.textContent).toContain("PHI is okay here");
+		harness.handle.destroy();
 	});
 });

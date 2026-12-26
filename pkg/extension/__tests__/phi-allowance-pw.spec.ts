@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPhiAllowances } from "@/lib/background/phi-allowance";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
@@ -286,5 +286,28 @@ describe("an allowance ends with the control of the session in every way the con
 		await handler.endForLastTab(SESSION);
 
 		expect(await g.control.stopped(SESSION)).toBe(true);
+	});
+
+	it("writes a failed clear on Stop to the log", async () => {
+		const h = await ready(undefined, "all");
+		const failing = { ...h.allowances, clearAll: async () => Promise.reject(new Error("storage is unavailable")) };
+		const g = harness();
+		const handler = createPwExtHandler({
+			browserApi: g.fake.api,
+			agentTabs: createAgentTabs({ browserApi: g.fake.api, storage: g.fake.api.storage, lock: createLock() }),
+			isChromium: () => true,
+			runningThirdParty: async () => [],
+			control: g.control,
+			allowances: failing,
+		});
+		const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+
+		try {
+			await handler.stop(SESSION);
+
+			expect(warn.mock.calls.map((call) => String(call[0])).join("\n")).toContain("storage is unavailable");
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });
