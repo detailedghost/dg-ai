@@ -553,6 +553,49 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 			}
 		}, 60_000);
 
+		const SSO = `fetch("/sso").then(() => fetch("/next")).then(() => "done")`;
+
+		test("a request that a verb sent with a shared login stays out of the next network reply", async () => {
+			const r = await rig([sibling()]);
+			try {
+				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				await r.run("eval", SSO);
+				const headers = `${await r.run("network", "--request-headers")}${await r.run("network", "--static", "--request-headers")}`;
+				expect(headers).not.toContain("EHRTOKEN");
+				expect(headers).toMatch(/No network requests/);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("a trace that was running when a shared login arrived is discarded, so no trace file holds it", async () => {
+			const r = await rig([sibling()]);
+			try {
+				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				await r.run("tracing-start");
+				await r.run("eval", SSO);
+				const stopped = await r.run("tracing-stop");
+				expect(stopped).toMatch(/not started/i);
+				expect(r.files().filter((name) => /trace/.test(name))).toEqual([]);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("a host-only cookie of an unlisted parent host stays", async () => {
+			const r = await rig([`http://ehr.clinic.localhost:${sites.listedPort}`]);
+			try {
+				await r.session.ctx.context.addCookies([{ name: "own", value: "HOSTONLY", domain: "clinic.localhost", path: "/" }]);
+				await r.run("goto", `http://clinic.localhost:${sites.port}/`);
+				expect(await r.run("eval", "document.cookie")).toContain("HOSTONLY");
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
 		test("a host that joins the list takes the cookies that its parent domain shares", async () => {
 			const r = await rig([]);
 			try {

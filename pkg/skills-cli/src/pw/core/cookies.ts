@@ -14,14 +14,14 @@ export const visibleCookies = <T extends Pick<Cookie, "domain">>(
 	sites: readonly string[],
 ): T[] => cookies.filter((cookie) => !phiCookieDomainListed(cookie.domain, sites));
 
-/** True for a cookie of a parent domain of a listed host: the browser sends it to unlisted siblings and `document.cookie` shows it there. */
+/** True for a parent-domain cookie of a listed host: the browser sends it to unlisted siblings and `document.cookie` shows it there. A host-only cookie of a parent host never goes to the listed host. */
 export const sharedLogin = (cookie: Pick<Cookie, "domain">, sites: readonly string[]): boolean =>
-	phiCookieDomainListed(cookie.domain, sites) && !phiHostListed(cookie.domain, sites);
+	cookie.domain.startsWith(".") && phiCookieDomainListed(cookie.domain, sites) && !phiHostListed(cookie.domain, sites);
 
-/** Clears every shared login from the browser and returns how many it cleared. A person's answer to keep one belongs here later; today the default is to clear. */
-export async function clearSharedLogins(context: BrowserContext, sites: readonly string[]): Promise<number> {
-	if (sites.length === 0) return 0;
+/** Clears every shared login from the browser and returns the domains it cleared. A person's answer to keep one belongs here later; today the default is to clear. */
+export async function clearSharedLogins(context: BrowserContext, sites: readonly string[]): Promise<string[]> {
+	if (sites.length === 0) return [];
 	const shared = (await context.cookies()).filter((cookie) => sharedLogin(cookie, sites));
 	await Promise.all(shared.map(({ name, domain, path }) => context.clearCookies({ name, domain, path })));
-	return shared.length;
+	return shared.map(({ domain }) => domain);
 }

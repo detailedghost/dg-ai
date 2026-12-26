@@ -14,7 +14,10 @@ export const blockedNotice = (what: string): string =>
 		: `- [Blocked: ${what} is on the PHI site list in [pw] phi_sites; dg's own browser does not open it]`;
 
 export const SHARED_LOGIN_NOTICE =
-	"- [A shared login was withheld: a login that a site in [pw] phi_sites shares with other sites was removed from this browser; the user can sign in on this site]";
+	"- [A shared login was withheld: a login that a site in [pw] phi_sites shares with other sites through a parent domain was removed from this browser. A sign-in that uses the parent domain does not stay in this browser while that site is listed]";
+
+export const CLEAR_ERROR = (failure: string): string =>
+	`${failure}. A login that a site in [pw] phi_sites shares with other sites may still be in this browser, so pw runs nothing here but close. Next: close this browser and open it again.`;
 
 export const BLOCKED_ERROR = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
@@ -39,7 +42,7 @@ export const UNGUARDED_ERROR =
 export const RUN_CODE_ERROR =
 	"pw run-code is refused while [pw] phi_sites is not empty: code gets the real page and context, which hold the cookies of a listed site and can send requests from dg itself. Next: use the pw verbs.";
 
-export type PhiGuard = { enforce(): Promise<void> };
+export type PhiGuard = { enforce(): Promise<void>; clearFailure(): string | undefined };
 
 const ignore = (): undefined => undefined;
 
@@ -55,7 +58,13 @@ const within = async <T>(work: Promise<T>, ms: number): Promise<T | "timeout"> =
 const release = (dialog: Dialog): Promise<void> => (dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss()).catch(ignore);
 
 /** Aborts every request to a listed host and cuts every tab or frame that shows a listed or browser-internal page. */
-export async function installPhiGuard(context: BrowserContext, events: Events, list: PhiList, onNewTab: () => void = ignore): Promise<PhiGuard> {
+export async function installPhiGuard(
+	context: BrowserContext,
+	events: Events,
+	list: PhiList,
+	onNewTab: () => void = ignore,
+	onSharedLogin: () => Promise<void> | void = ignore,
+): Promise<PhiGuard> {
 	const listed = (url: URL | string): boolean => phiOrigin(typeof url === "string" ? url : url.href, list.get()) !== undefined;
 	events.guardDownloads((url) => listed(url));
 
@@ -144,18 +153,36 @@ export async function installPhiGuard(context: BrowserContext, events: Events, l
 				}),
 		);
 
+	const noticed = new Set<string>();
+	let clearFailure: string | undefined;
 	const withholdSharedLogins = async (): Promise<void> => {
-		if ((await clearSharedLogins(context, list.get()).catch(() => 0)) === 0) return;
-		for (const page of context.pages()) events.note(page, SHARED_LOGIN_NOTICE);
+		try {
+			const cleared = await within(clearSharedLogins(context, list.get()), MOVE_MS);
+			if (cleared === "timeout") throw new Error("it took too long");
+			clearFailure = undefined;
+			if (cleared.length === 0) return;
+			for (const page of context.pages()) events.clearRequests(page);
+			await onSharedLogin();
+			const fresh = cleared.filter((domain) => !noticed.has(domain));
+			if (fresh.length === 0) return;
+			for (const domain of fresh) noticed.add(domain);
+			for (const page of context.pages()) events.note(page, SHARED_LOGIN_NOTICE);
+		} catch (error) {
+			const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+			clearFailure = `A shared login could not be cleared: ${reason.slice(0, 200)}`;
+			await onSharedLogin();
+		}
 	};
 
 	const enforce = async (): Promise<void> => {
 		await openDialogs();
-		await within(withholdSharedLogins(), MOVE_MS);
+		await withholdSharedLogins();
 		await within(route(), MOVE_MS);
 		events.purgeDownloads();
 		await within(Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame)))), ENFORCE_MS);
 	};
+	const guard: PhiGuard = { enforce, clearFailure: () => clearFailure };
 	await enforce();
-	return { enforce };
+	if (clearFailure !== undefined) throw new Error(clearFailure);
+	return guard;
 }

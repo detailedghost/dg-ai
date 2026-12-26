@@ -1,5 +1,5 @@
 import path from "node:path";
-import { isWSL, readDgToml } from "@dg/common/node";
+import { isWSL } from "@dg/common/node";
 import { stringFlag, UsageError } from "../../core/args";
 import {
 	BrowserMissingError,
@@ -11,6 +11,7 @@ import {
 	systemBrowserPresent,
 } from "../../core/browser";
 import { ensurePrivateDir } from "../../core/files";
+import { readPhiSites } from "../../../utils/phi-config";
 import { launch, releaseKey, runRemote } from "../../core/launch";
 import { defaultProfileDir } from "../../core/profiles";
 import {
@@ -92,6 +93,7 @@ export type OpenDeps = {
 	startWindowsBrowser: typeof startWindowsBrowser;
 	closeWindowsBrowser: typeof closeWindowsBrowser;
 	windowsProfileDir: typeof windowsProfileDir;
+	phiSites(): readonly string[];
 };
 
 const DEFAULT_DEPS: OpenDeps = {
@@ -105,6 +107,7 @@ const DEFAULT_DEPS: OpenDeps = {
 	startWindowsBrowser,
 	closeWindowsBrowser,
 	windowsProfileDir,
+	phiSites: () => readPhiSites(),
 };
 
 type Seed = { name: string; state: StorageState };
@@ -177,6 +180,18 @@ function windowsProfileOverride(
 	return windowsProfile;
 }
 
+export const WINDOWS_PHI_ERROR = (reason: string): string =>
+	`pw open does not start the Windows browser while [pw] phi_sites lists a site or cannot be read. Reason: ${reason}. This browser cannot start with an empty page cache, so a page of a listed site that it stored before could still open. Next: open a browser in WSL (pw open --browser=chrome, or add --wsl-headed to see it), or use pw --ext.`;
+
+function windowsPhiRefusal(deps: OpenDeps): string | undefined {
+	try {
+		return deps.phiSites().length > 0 ? WINDOWS_PHI_ERROR("it lists a site") : undefined;
+	} catch (error) {
+		const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+		return WINDOWS_PHI_ERROR(reason.slice(0, 200));
+	}
+}
+
 async function openWindows(
 	args: ParsedArgs,
 	env: ClientEnv,
@@ -184,6 +199,11 @@ async function openWindows(
 	deps: OpenDeps,
 ): Promise<number> {
 	if (!isWindowsBrowser(browser)) throw new UsageError(WINDOWS_ONLY_MESSAGE);
+	const refusal = windowsPhiRefusal(deps);
+	if (refusal) {
+		env.err(`### Error\n${refusal}`);
+		return 1;
+	}
 	if (args.flags["scratch"] === true)
 		throw new UsageError("--windows does not support --scratch");
 	const profileOverride = windowsProfileOverride(args, env);
@@ -198,7 +218,7 @@ async function openWindows(
 	if (refused !== null) return refused;
 	const base = baseSpec(args, env, key, false);
 
-	const launchSites = readDgToml(process.env).pw.phi_sites;
+	const launchSites = deps.phiSites();
 	let windows: Awaited<ReturnType<OpenDeps["startWindowsBrowser"]>>;
 	try {
 		const profileDir =

@@ -442,13 +442,16 @@ export async function runPlayer(
 		});
 	const timer = setTimeout(stop, timeoutMs);
 	let listError: string | undefined;
+	const checkList = (): void => {
+		const list = hooks.list as NonNullable<PlayerHooks["list"]>;
+		const live = list.refresh();
+		const failure = list.failure();
+		if (failure !== undefined) listError = failure;
+		else if (phiHostsMissing(job.phiSites, live)) listError = LIST_CHANGED_ERROR;
+	};
 	const watchList = hooks.list
 		? setInterval(() => {
-				const list = hooks.list as NonNullable<PlayerHooks["list"]>;
-				const live = list.refresh();
-				const failure = list.failure();
-				if (failure !== undefined) listError = failure;
-				else if (phiHostsMissing(job.phiSites, live)) listError = LIST_CHANGED_ERROR;
+				checkList();
 				if (listError !== undefined) {
 					clearInterval(watchList);
 					stop();
@@ -551,6 +554,8 @@ export async function runPlayer(
 			const wav = assembleNarrationWav(placed);
 			writeFileAtomic(voiceFile, Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength), 0o600);
 		}
+		if (hooks.list) checkList();
+		if (listError !== undefined) return;
 		try {
 			finished = finishVideo(job, webm, placed.length > 0 ? voiceFile : undefined, result.startMs, hooks);
 		} catch (error) {

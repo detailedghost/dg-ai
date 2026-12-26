@@ -391,6 +391,18 @@ describe("a list that cannot be read in a running browser", () => {
 	});
 });
 
+describe("a clear of shared logins that failed in a running browser", () => {
+	const failed = { clearError: "A shared login could not be cleared: cookie store gone" };
+
+	test.each([[[]], [sites]])("refuses every verb, with the last list %j, names the failure and does not run the handler", async (last) => {
+		const { ran, out } = await refusesBeforeRunning(snapshotSpec, [], { phiSites: last, launchSites: last, ...failed })();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("cookie store gone");
+		expect(out.text).toContain("close");
+	});
+});
+
 describe("cookies, saved state and routes of a listed site", () => {
 	const cookies = [
 		{ name: "sid", value: "TOKEN", domain: ".ehr.test", path: "/", httpOnly: true, secure: true, sameSite: "Lax", expires: -1 },

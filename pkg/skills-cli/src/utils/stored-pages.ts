@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,11 +15,43 @@ export function forgetStoredPages(profileDir: string): void {
 	for (const entry of entries) for (const name of STORED_PAGES) rmSync(join(profileDir, entry, name), { recursive: true, force: true });
 }
 
+const CACHE_PREFIX = "dg-phi-cache-";
+const OWNED_CACHE = new RegExp(`^${CACHE_PREFIX}(\\d+)-`);
+
+const alive = (pid: number): boolean => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code !== "ESRCH";
+	}
+};
+
+/** Deletes cache directories that a dg process made, owns and left behind when it died. A directory that has no pid in its name, or that belongs to a live process, stays. */
+export function removeStaleCaches(root: string = tmpdir()): void {
+	let names: string[];
+	try {
+		names = readdirSync(root);
+	} catch {
+		return;
+	}
+	for (const name of names) {
+		const pid = OWNED_CACHE.exec(name)?.[1];
+		if (pid === undefined || alive(Number(pid))) continue;
+		try {
+			const dir = join(root, name);
+			const info = lstatSync(dir);
+			if (info.isDirectory() && info.uid === process.getuid?.()) rmSync(dir, { recursive: true, force: true });
+		} catch {}
+	}
+}
+
 export type FreshCache = { args: string[]; remove(): void };
 
 /** A new empty HTTP cache directory for one browser start while the list is not empty, and its removal. The launch flag stops a name lookup, and a cache hit needs none, so a response that a profile stored before the site was listed would still answer. The directory also holds the code cache and the shared dictionaries of the start. */
 export function freshCache(sites: readonly string[]): FreshCache {
 	if (sites.length === 0) return { args: [], remove: () => undefined };
-	const dir = mkdtempSync(join(tmpdir(), "dg-phi-cache-"));
+	removeStaleCaches();
+	const dir = mkdtempSync(join(tmpdir(), `${CACHE_PREFIX}${process.pid}-`));
 	return { args: [`--disk-cache-dir=${dir}`], remove: () => rmSync(dir, { recursive: true, force: true }) };
 }

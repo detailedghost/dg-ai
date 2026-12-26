@@ -549,6 +549,19 @@ describe("runPlayer and a list that changes during the recording", () => {
 		expect(result().error).toContain("bad toml");
 	});
 
+	test("keeps no video when a host joined the list after the last poll and before the video was kept", async () => {
+		const code = await runPlayer(job(), {
+			launch: fakeBrowser({ dir }).launch,
+			encode: fakeEncode().deps,
+			list: { refresh: () => listed, failure: () => undefined },
+			listPollMs: 600_000,
+		});
+		expect(code).not.toBe(0);
+		expect(result()).toMatchObject({ outcome: "error", encoded: false });
+		expect(result().error).toContain("phi_sites");
+		expect(result().video).toBeUndefined();
+	});
+
 	test("keeps recording when the list does not change", async () => {
 		const code = await runPlayer(job(), { launch: fakeBrowser({ dir }).launch, encode: fakeEncode().deps, list: { refresh: () => [], failure: () => undefined }, listPollMs: 20 });
 		expect(code).toBe(0);

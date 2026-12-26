@@ -1,15 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
-import { forgetStoredPages } from "../../../src/utils/stored-pages";
+import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
 import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
 import { PROXY_BLOCK_ERROR } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
-import { BLOCKED_ERROR, blockedNotice, installPhiGuard, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
+import { BLOCKED_ERROR, blockedNotice, CLEAR_ERROR, installPhiGuard, SHARED_LOGIN_NOTICE, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { BROWSER_PAGE_LABEL, browserInternal } from "../../../src/pw/core/phi";
 import { fakeEvents } from "../../../src/pw/test-support";
 
@@ -69,8 +70,8 @@ describe("a session of a daemon that has no PHI guard", () => {
 		expect(guardRefusal({ name: "s" }, list([]))).toBeUndefined();
 	});
 
-	test("a daemon of guard version 2 lacks the config-error refusal and the shared login clear, so it is refused", () => {
-		expect(guardRefusal({ name: "s", guard: 2 }, list(["https://ehr.test"]))).toContain("pw -s=s close");
+	test.each([2, 3])("a daemon of guard version %d lacks the shared login clear of the request log and the trace, so it is refused", (guard) => {
+		expect(guardRefusal({ name: "s", guard }, list(["https://ehr.test"]))).toContain("pw -s=s close");
 	});
 
 	test("a daemon with the current guard version always runs", () => {
@@ -151,6 +152,9 @@ describe("the texts of the PHI block", () => {
 		BLOCKED_ERROR(BROWSER_PAGE_LABEL),
 		blockedNotice("https://ehr.test"),
 		STALE_ERROR,
+		CLEAR_ERROR("A shared login could not be cleared: x"),
+		SHARED_LOGIN_NOTICE,
+		WINDOWS_PHI_ERROR("it lists a site"),
 		NEW_TAB_ERROR,
 		UNGUARDED_ERROR,
 		RUN_CODE_ERROR,
@@ -221,5 +225,59 @@ describe("forgetStoredPages", () => {
 
 	test("does nothing for a profile that does not exist", () => {
 		expect(() => forgetStoredPages(path.join(tmpdir(), "fsp-missing-profile"))).not.toThrow();
+	});
+});
+
+describe("removeStaleCaches", () => {
+	const deadPid = (): number => {
+		const probe = Bun.spawnSync(["true"]);
+		return probe.pid ?? 2 ** 22 - 1;
+	};
+	const withRoot = (work: (root: string) => void): void => {
+		const root = mkdtempSync(path.join(tmpdir(), "rsc-"));
+		try {
+			work(root);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	};
+	const make = (root: string, name: string): string => {
+		const dir = path.join(root, name);
+		mkdirSync(path.join(dir, "Cache"), { recursive: true });
+		writeFileSync(path.join(dir, "Cache", "f"), "x");
+		return dir;
+	};
+
+	test("removes a cache directory of a process that is gone and keeps one of a live process", () => {
+		withRoot((root) => {
+			const dead = make(root, `dg-phi-cache-${deadPid()}-abc123`);
+			const live = make(root, `dg-phi-cache-${process.pid}-abc123`);
+			removeStaleCaches(root);
+			expect(existsSync(dead)).toBe(false);
+			expect(existsSync(live)).toBe(true);
+		});
+	});
+
+	test("keeps a directory that dg did not name, and a link that has the name", () => {
+		withRoot((root) => {
+			const other = make(root, "dg-phi-cache-other");
+			const target = make(root, "target");
+			symlinkSync(target, path.join(root, `dg-phi-cache-${deadPid()}-link`));
+			removeStaleCaches(root);
+			expect(existsSync(other)).toBe(true);
+			expect(existsSync(path.join(target, "Cache", "f"))).toBe(true);
+		});
+	});
+
+	test("freshCache names its directory with the pid of the process, and its removal deletes it", () => {
+		const cache = freshCache(["https://ehr.test"]);
+		const dir = cache.args[0]?.replace("--disk-cache-dir=", "") ?? "";
+		try {
+			expect(path.basename(dir)).toStartWith(`dg-phi-cache-${process.pid}-`);
+			expect(existsSync(dir)).toBe(true);
+		} finally {
+			cache.remove();
+		}
+		expect(existsSync(dir)).toBe(false);
 	});
 });

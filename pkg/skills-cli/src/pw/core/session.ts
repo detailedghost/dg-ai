@@ -27,12 +27,15 @@ export type Session = {
 
 const ignore = (): undefined => undefined;
 
+async function discardTrace(ctx: Ctx): Promise<void> {
+	if (!ctx.state.tracing) return;
+	ctx.state.tracing = false;
+	await ctx.context.tracing.stop().catch(ignore);
+}
+
 /** Stops a trace and a video and deletes what they hold, because pages of a site that this browser has no block for may be in them. */
 async function discardRecordings(ctx: Ctx): Promise<void> {
-	if (ctx.state.tracing) {
-		ctx.state.tracing = false;
-		await ctx.context.tracing.stop().catch(ignore);
-	}
+	await discardTrace(ctx);
 	const video = ctx.state.video;
 	if (video) {
 		ctx.state.video = undefined;
@@ -47,13 +50,15 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	session.ctx.phiSites = phiSites;
 	await session.guard?.enforce();
 	const configError = list.failure();
-	if (configError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))
+	const clearError = session.guard?.clearFailure();
+	if (configError !== undefined || clearError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))
 		await discardRecordings(session.ctx);
 	return {
 		phiSites,
 		unguarded: session.unguarded,
 		launchSites: session.launchSites,
 		configError,
+		clearError,
 		recheck: () => {
 			const live = list.refresh();
 			const failure = list.failure();
@@ -75,7 +80,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir);
-		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)));
+		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx) : undefined));
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;

@@ -175,6 +175,7 @@ export async function startSites(): Promise<Sites> {
 			if (url.pathname === "/c/sw.js") return script(`self.addEventListener("install",()=>{fetch(${JSON.stringify(to)},{mode:"no-cors"}).catch(()=>0);self.skipWaiting()})`);
 			const carrier = /^\/c\/([a-z-]+)$/.exec(url.pathname);
 			if (carrier) return attack(carrier[1] as string, to);
+			if (url.pathname === "/sso") return new Response("sso", { headers: { "set-cookie": "sso=EHRTOKEN; Domain=.clinic.localhost; HttpOnly; Path=/", "content-type": "text/plain" } });
 			if (url.pathname === "/late") return html(`<script>setTimeout(()=>{location.href="/r/302?to="+encodeURIComponent(${JSON.stringify(to)})},1200)</script>`);
 			if (url.pathname === "/with-frame") return html(`<iframe src="${to}"></iframe>`);
 			return html(`ok ${url.pathname}`);

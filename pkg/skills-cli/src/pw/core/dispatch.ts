@@ -6,7 +6,7 @@ import { UsageError } from "./args";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
-import { BLOCKED_ERROR, CONFIG_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
+import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
@@ -34,6 +34,7 @@ export type VerbGate = {
 	unguarded: boolean;
 	launchSites: readonly string[];
 	configError: string | undefined;
+	clearError: string | undefined;
 	recheck(): readonly string[];
 };
 
@@ -164,6 +165,7 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 
 function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): string | undefined {
 	if (options.configError !== undefined) return CONFIG_ERROR(options.configError);
+	if (options.clearError !== undefined) return CLEAR_ERROR(options.clearError);
 	const sites = options.phiSites;
 	if (sites.length === 0) return undefined;
 	if (options.unguarded) return UNGUARDED_ERROR;
