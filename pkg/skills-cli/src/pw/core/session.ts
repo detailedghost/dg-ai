@@ -3,7 +3,7 @@ import path from "node:path";
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
-import type { DispatchState, VerbGate } from "./dispatch";
+import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-block";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
@@ -47,7 +47,8 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	session.ctx.phiSites = phiSites;
 	await session.guard?.enforce();
 	const configError = list.failure();
-	if (configError !== undefined || phiHostsMissing(session.launchSites, phiSites)) await discardRecordings(session.ctx);
+	if (configError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))
+		await discardRecordings(session.ctx);
 	return {
 		phiSites,
 		unguarded: session.unguarded,
@@ -69,11 +70,12 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? []) : list.refresh();
 	const handle = await start(spec, launchSites);
 	let guard: PhiGuard | undefined;
+	let ctx: Ctx | undefined;
 	let events: ReturnType<typeof attach>;
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir);
-		if (guardable) guard = await installPhiGuard(handle.context, events, list);
+		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)));
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;
@@ -89,7 +91,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		if (!current) throw new Error(NO_OPEN_TABS_ERROR);
 		return current;
 	};
-	const ctx: Ctx = {
+	ctx = {
 		context: handle.context,
 		page,
 		selectTab(index) {

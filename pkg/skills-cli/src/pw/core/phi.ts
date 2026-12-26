@@ -21,8 +21,23 @@ export const BROWSER_PAGE_LABEL = "a browser page";
 
 const NEW_TAB = /^(?:(?:chrome|edge|brave|vivaldi|opera):\/\/(?:newtab|new-tab-page)|chrome-untrusted:\/\/new-tab-page)(?:[/?#]|$)/i;
 
-/** True for the new tab page, which the person may open but whose tiles can name sites that this profile visited. */
-export const isNewTab = (url: string | undefined): boolean => url !== undefined && NEW_TAB.test(phiPageAddress(url));
+const EDGE_NEW_TAB_HOST = "ntp.msn.com";
+
+function isEdgeNewTab(address: string): boolean {
+	try {
+		const page = new URL(address);
+		return page.protocol === "https:" && page.hostname === EDGE_NEW_TAB_HOST;
+	} catch {
+		return false;
+	}
+}
+
+/** True for the new tab page, which the person may open but whose tiles can name sites that this profile visited. Edge serves it from https://ntp.msn.com. */
+export const isNewTab = (url: string | undefined): boolean => {
+	if (url === undefined) return false;
+	const address = phiPageAddress(url);
+	return NEW_TAB.test(address) || isEdgeNewTab(address);
+};
 
 export function browserInternal(url: string): boolean {
 	return isBrowserPage(url) && !isNewTab(url);

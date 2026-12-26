@@ -37,6 +37,8 @@ export type CommandSpec = {
 	opensAddress?: true;
 	/** The verb runs agent code with the real Playwright page. */
 	runsCode?: true;
+	/** The verb starts a recording of pages, which would hold a new tab page that is open. */
+	recordsPages?: true;
 };
 
 export type ParsedArgs = {

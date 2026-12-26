@@ -15,12 +15,14 @@ import pressSpec from "../../../src/pw/commands/press/spec";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateSave from "../../../src/pw/commands/state-save/run";
 import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
+import tracingStartSpec from "../../../src/pw/commands/tracing-start/spec";
+import videoStartSpec from "../../../src/pw/commands/video-start/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
 import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/core/browser";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
-import { blockedAddress, browserInternal, phiOrigin } from "../../../src/pw/core/phi";
+import { blockedAddress, browserInternal, isNewTab, phiOrigin } from "../../../src/pw/core/phi";
 import { configPhiList, RUN_CODE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
 import { canGuard, openSession } from "../../../src/pw/core/session";
@@ -167,6 +169,44 @@ describe("an address that dg's own browser would open", () => {
 		expect(blockedAddress("https://ehr.test:8443/x", sites)).toBe("https://ehr.test:8443");
 		expect(blockedAddress("chrome://history", [])).toBeUndefined();
 		expect(browserInternal("about:blank")).toBe(false);
+	});
+});
+
+describe("the new tab page of Edge", () => {
+	test.each(["https://ntp.msn.com/edge/ntp", "https://ntp.msn.com/", "https://NTP.MSN.COM/edge/ntp?locale=en-US&startpage=1", "view-source:https://ntp.msn.com/edge/ntp"])("%s is a new tab page", (address) => {
+		expect(isNewTab(address)).toBe(true);
+	});
+
+	test.each(["https://ntp.msn.com.example.test/", "https://www.msn.com/", "http://ntp.msn.com.evil.test/edge/ntp", "https://example.test/ntp.msn.com"])("%s is not", (address) => {
+		expect(isNewTab(address)).toBe(false);
+	});
+
+	test("goto refuses it while the list is not empty and opens it when the list is empty", async () => {
+		const refused = await refusesBeforeRunning(goto, ["https://ntp.msn.com/edge/ntp"])();
+		expect(refused.ran).toBe(false);
+		const open = await refusesBeforeRunning(goto, ["https://ntp.msn.com/edge/ntp"], { phiSites: [], launchSites: [] })();
+		expect(open.ran).toBe(true);
+	});
+});
+
+describe("recordings and the new tab page", () => {
+	const withNewTab = (page: FakePage) => Object.assign(page, { url: () => "chrome://newtab/" });
+
+	test.each([[tracingStartSpec], [videoStartSpec]])("%p is refused while a new tab page is open and the list is not empty", async (spec) => {
+		const ctx = fakeCtx(scratch.dir).ctx;
+		(ctx.context as unknown as { pages(): unknown[] }).pages = () => [withNewTab(new FakePage())];
+		let ran = false;
+		const out = await dispatch(async () => ((ran = true), {}), spec, argsFor(spec), ctx, options());
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("new tab page");
+	});
+
+	test("a recording starts when no new tab page is open", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let ran = false;
+		await dispatch(async () => ((ran = true), {}), tracingStartSpec, argsFor(tracingStartSpec), ctx, options());
+		expect(ran).toBe(true);
 	});
 });
 

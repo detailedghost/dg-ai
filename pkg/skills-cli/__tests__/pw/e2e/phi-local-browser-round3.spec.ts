@@ -386,4 +386,49 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			for (const name of stores) expect(readdirSync(path.join(victim, "Default", name))).toEqual(["keep.txt"]);
 		}, 120_000);
 	});
+
+	describe.skipIf(full === undefined)("N6: a trace or a video and the new tab page", () => {
+		const fullRig = (list: string[]) => openRig(root, counter++, list, { executable: full as string, profile: path.join(root, `n6-prof${counter++}`) });
+
+		test("a trace that runs is stopped when the person opens a new tab page, before any verb", async () => {
+			const r = await fullRig([listedUrl()]);
+			try {
+				await r.run("goto", `${ok()}/x`);
+				await r.run("tracing-start");
+				expect(r.session.ctx.state.tracing).toBe(true);
+				const page = await r.session.ctx.context.newPage();
+				await page.goto("chrome://newtab");
+				await settle(500);
+				expect(r.session.ctx.state.tracing).toBe(false);
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+
+		test("a trace does not start while a new tab page is open", async () => {
+			const r = await fullRig([listedUrl()]);
+			try {
+				const page = await r.session.ctx.context.newPage();
+				await page.goto("chrome://newtab");
+				await settle(500);
+				expect(await r.run("tracing-start")).toContain("new tab page");
+				expect(r.session.ctx.state.tracing).toBe(false);
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+
+		test("with an empty list a trace starts beside a new tab page", async () => {
+			const r = await fullRig([]);
+			try {
+				const page = await r.session.ctx.context.newPage();
+				await page.goto("chrome://newtab");
+				await settle(500);
+				expect(await r.run("tracing-start")).not.toContain("new tab page");
+				expect(r.session.ctx.state.tracing).toBe(true);
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+	});
 });

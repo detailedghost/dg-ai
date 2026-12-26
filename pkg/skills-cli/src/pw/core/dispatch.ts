@@ -4,7 +4,7 @@ import { UsageError } from "./args";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
-import { BLOCKED_ERROR, CONFIG_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
+import { BLOCKED_ERROR, CONFIG_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
@@ -137,6 +137,14 @@ function hiddenOf(ctx: Ctx, options: DispatchOptions): string | undefined {
 	return hiddenPage(currentPage(ctx)?.url(), options.phiSites);
 }
 
+export function newTabOpen(ctx: Pick<Ctx, "context">): boolean {
+	try {
+		return ctx.context.pages().some((page) => isNewTab(page.url()));
+	} catch {
+		return false;
+	}
+}
+
 const WITHHELD_MODAL = '- [A dialog or file chooser is open; its text is withheld on a site listed in [pw] phi_sites]: handle it with "dialog-accept", "dialog-dismiss" or "upload"';
 const WITHHELD_NOTICE = "- [Download details are withheld on a site listed in [pw] phi_sites]";
 
@@ -152,13 +160,14 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	};
 }
 
-function earlyRefusal(spec: CommandSpec, args: ParsedArgs, options: DispatchOptions): string | undefined {
+function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): string | undefined {
 	if (options.configError !== undefined) return CONFIG_ERROR(options.configError);
 	const sites = options.phiSites;
 	if (sites.length === 0) return undefined;
 	if (options.unguarded) return UNGUARDED_ERROR;
 	if (phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
 	if (spec.runsCode) return RUN_CODE_ERROR;
+	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
 	const address = spec.opensAddress ? args.positionals[0] : undefined;
 	const blocked = address === undefined ? undefined : refusedAddress(address, sites) ?? refusedAddress(normalizeUrl(address), sites);
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
@@ -193,7 +202,7 @@ async function dispatchVerb(
 	options: DispatchOptions,
 ): Promise<Dispatched> {
 	ctx.phiSites = options.phiSites;
-	const early = earlyRefusal(spec, args, options);
+	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);

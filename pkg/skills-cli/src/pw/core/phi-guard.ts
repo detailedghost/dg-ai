@@ -3,7 +3,7 @@ import { readDgToml } from "@dg/common/node";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import type { BrowserContext, Dialog, Frame, Page } from "playwright-core";
 import type { Events } from "./events";
-import { BROWSER_PAGE_LABEL, blockedAddress, phiOrigin } from "./phi";
+import { BROWSER_PAGE_LABEL, blockedAddress, isNewTab, phiOrigin } from "./phi";
 
 const READ_TTL_MS = 1_000;
 const MOVE_MS = 3_000;
@@ -57,6 +57,9 @@ export const BLOCKED_ERROR = (what: string): string =>
 export const CONFIG_ERROR = (failure: string): string =>
 	`${failure}. pw cannot tell which sites [pw] phi_sites lists now, so it runs nothing here but close. Next: ask the person to fix config.toml, or close this browser.`;
 
+export const RECORDING_NEW_TAB_ERROR =
+	"The new tab page of the browser is open and can name sites that this profile opened before, so pw does not start a recording while [pw] phi_sites is not empty. Next: close the new tab page, then start the recording.";
+
 export const STALE_ERROR =
 	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";
 
@@ -85,7 +88,7 @@ const within = async <T>(work: Promise<T>, ms: number): Promise<T | "timeout"> =
 const release = (dialog: Dialog): Promise<void> => (dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss()).catch(ignore);
 
 /** Aborts every request to a listed host and cuts every tab or frame that shows a listed or browser-internal page. */
-export async function installPhiGuard(context: BrowserContext, events: Events, list: PhiList): Promise<PhiGuard> {
+export async function installPhiGuard(context: BrowserContext, events: Events, list: PhiList, onNewTab: () => void = ignore): Promise<PhiGuard> {
 	const listed = (url: URL | string): boolean => phiOrigin(typeof url === "string" ? url : url.href, list.get()) !== undefined;
 	events.guardDownloads((url) => listed(url));
 
@@ -151,6 +154,7 @@ export async function installPhiGuard(context: BrowserContext, events: Events, l
 	};
 
 	const inspect = (page: Page, frame: Frame): Promise<void> => {
+		if (list.get().length > 0 && isNewTab(frame.url())) onNewTab();
 		const what = blockedAddress(frame.url(), list.get());
 		return what === undefined ? Promise.resolve() : cut(page, frame, what);
 	};
