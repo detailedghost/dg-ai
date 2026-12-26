@@ -41,7 +41,7 @@ type MaybeCallbackMethod<TArgs extends unknown[], TResult> = (
 ) => PromiseLike<TResult> | void;
 
 /** Browser API surface required to open a tab, track its preview, and read its content-script reports. */
-export type ProtoGate = Pick<PhiGate, "captureRefusal" | "onChange">;
+export type ProtoGate = Pick<PhiGate, "captureRefusal" | "tabRefusal" | "onChange">;
 
 export type ProtoBrowserApi = {
 	tabs: {
@@ -59,6 +59,9 @@ export type ProtoBrowserApi = {
 		onRemoved: {
 			addListener(callback: (tabId: number) => void): void;
 		};
+	};
+	webNavigation?: {
+		onCommitted: { addListener(callback: (details: { tabId: number }) => void): void };
 	};
 	runtime: {
 		lastError?: { message?: string };
@@ -289,7 +292,7 @@ async function capturePreview(
 		if (!shown) {
 			return { saved: false, reason: "prototype tab is no longer active" };
 		}
-		const before = await gate.captureRefusal(shown.url);
+		const before = await gate.tabRefusal(shown);
 		if (before) return { saved: false, reason: before };
 		const captured = await captureVisibleTab(api, windowId);
 		// A tab switch during capture would export the newly active page. Keep
@@ -298,7 +301,7 @@ async function capturePreview(
 		if (!after) {
 			return { saved: false, reason: "prototype tab is no longer active" };
 		}
-		const afterRefusal = await gate.captureRefusal(after.url);
+		const afterRefusal = await gate.tabRefusal(after);
 		if (afterRefusal) return { saved: false, reason: afterRefusal };
 		const fitted = await fitPreviewDataUrl(captured);
 		if (!fitted.dataUrl) {
@@ -452,11 +455,20 @@ export function registerProto({
 	gate.onChange(() => {
 		for (const [tabId, pending] of [...pendingByTab]) {
 			void (async () => {
-				const tab = await api.tabs.get?.(tabId);
-				const refusal = await gate.captureRefusal(tab?.url);
+				const tab = (await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined;
+				const refusal = await gate.tabRefusal(tab);
 				if (refusal) dropForPhi(pending, refusal);
 			})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
 		}
+	});
+	api.webNavigation?.onCommitted.addListener(({ tabId }) => {
+		const pending = pendingByTab.get(tabId);
+		if (!pending) return;
+		void (async () => {
+			const tab = (await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined;
+			const refusal = await gate.tabRefusal(tab);
+			if (refusal) dropForPhi(pending, refusal);
+		})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
 	});
 	api.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		const tabId = sender.tab?.id;
@@ -467,7 +479,7 @@ export function registerProto({
 				sendResponse({ pending: false });
 				return undefined;
 			}
-			void gate.captureRefusal(sender.tab?.url).then(
+			void gate.tabRefusal(sender.tab).then(
 				(refusal) => {
 					if (refusal) dropForPhi(pending, refusal);
 					sendResponse({ pending: !refusal && pendingByTab.has(tabId) });
@@ -487,7 +499,7 @@ export function registerProto({
 		}
 		const guarded = (run: (refusal: undefined, landed: string | undefined) => void, reject?: (refusal: string) => void): void => {
 			void (async () => {
-				const refusal = await gate.captureRefusal(sender.tab?.url);
+				const refusal = await gate.tabRefusal(sender.tab);
 				if (refusal) {
 					dropForPhi(pending, refusal);
 					reject?.(refusal);

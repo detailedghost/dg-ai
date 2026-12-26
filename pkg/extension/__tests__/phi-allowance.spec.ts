@@ -337,6 +337,72 @@ describe("the capture gate", () => {
 		expect(await h.gate.captureRefusal("about:blank", `${SITE}/chart`)).toBeUndefined();
 	});
 
+	describe("for a tab and its frames", () => {
+		type F = { frameId: number; parentFrameId: number; url?: string };
+		const top = (url: string): F => ({ frameId: 0, parentFrameId: -1, url });
+		async function tabGate(frames: F[] | undefined, list: List = { sites: [SITE], readable: true }) {
+			const session = area();
+			const allowances = createPhiAllowances({ storage: { session } });
+			const gate = createPhiGate({
+				siteAllow: { siteMarked: async () => false },
+				allowances,
+				storage: { session },
+				frames: { webNavigation: { getAllFrames: async () => frames ?? null } },
+			});
+			await gate.noteConfigList(list);
+			return { gate, allowances };
+		}
+		const plain = "https://plain.example";
+
+		it("refuses a PHI frame of another origin in a page that is not PHI, and names the frame's site", async () => {
+			const { gate } = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 0, url: `${SITE}/embed` }]);
+
+			const text = await gate.tabRefusal({ id: 1, url: `${plain}/p` });
+
+			expect(text).toContain(`A frame of this page is on ${SITE}`);
+		});
+
+		it("does not let an allowance for the page cover a PHI frame, but lets the frame's own allowance through", async () => {
+			const { gate, allowances } = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 0, url: `${SITE}/embed` }]);
+			await allowances.set(plain, "all");
+			expect(await gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("A frame of this page");
+
+			await allowances.set(SITE, "capture");
+			expect(await gate.tabRefusal({ id: 1, url: `${plain}/p` })).toBeUndefined();
+		});
+
+		it("finds a PHI frame nested in a frame, and a blob: frame by its inner origin", async () => {
+			const nested = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 0, url: "https://ads.example/a" }, { frameId: 3, parentFrameId: 2, url: `${SITE}/deep` }]);
+			const blob = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 0, url: `blob:${SITE}/0b1f` }]);
+
+			expect(await nested.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("A frame of this page");
+			expect(await blob.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("A frame of this page");
+		});
+
+		it("lets a tab through when no frame is PHI", async () => {
+			const { gate } = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 0, url: "https://ads.example/a" }]);
+
+			expect(await gate.tabRefusal({ id: 1, url: `${plain}/p` })).toBeUndefined();
+		});
+
+		it("refuses when the frames cannot be listed or the tab has no id, and never calls that PHI", async () => {
+			const unlisted = await tabGate(undefined);
+			const empty = await tabGate([]);
+			const noId = await tabGate([top(`${plain}/p`)]);
+
+			for (const text of [await unlisted.gate.tabRefusal({ id: 1, url: `${plain}/p` }), await empty.gate.tabRefusal({ id: 1, url: `${plain}/p` }), await noId.gate.tabRefusal({ url: `${plain}/p` })]) {
+				expect(text).toContain("frames of this page cannot be listed");
+				expect(text).not.toContain("is a PHI site");
+			}
+		});
+
+		it("refuses the page itself before it lists any frame", async () => {
+			const { gate } = await tabGate(undefined);
+
+			expect(await gate.tabRefusal({ id: 1, url: `${SITE}/p` })).toContain("is a PHI site");
+		});
+	});
+
 	it("refuses when the allowance cannot be read", async () => {
 		const session = area();
 		const gate = createPhiGate({

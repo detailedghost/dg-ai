@@ -21,6 +21,7 @@ import {
 
 const openGate = {
 	captureRefusal: async () => undefined,
+	tabRefusal: async () => undefined,
 	viewOf: async () => ({ origin: undefined, phi: false, level: undefined }),
 	onChange: () => undefined,
 };

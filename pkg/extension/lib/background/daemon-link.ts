@@ -70,6 +70,7 @@ import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
 import { closeApprovalSession, type PopupWindowApi, popupWindows } from "./approval";
 import { createSessionControl } from "./session-control";
+import type { FramesApi } from "./frames";
 import { createPhiAllowances, createPhiGate, type PhiAllowances, type PhiGate } from "./phi-allowance";
 import { createSiteAllow, type SiteAllow } from "./site-allow-prompt";
 import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-ghost";
@@ -269,7 +270,7 @@ export function registerDaemonLink(
 		},
 	});
 	const allowances = createPhiAllowances({ storage: api.storage as unknown as AgentTabsStorage });
-	const phiGate = createPhiGate({ siteAllow, allowances, storage: api.storage as unknown as AgentTabsStorage });
+	const phiGate = createPhiGate({ siteAllow, allowances, storage: api.storage as unknown as AgentTabsStorage, frames: api as unknown as FramesApi });
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
 		agentTabs,

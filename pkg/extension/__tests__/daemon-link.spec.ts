@@ -1024,7 +1024,7 @@ test("regression: registerRecording still wires its message router, unaffected b
 		value: { runtime: { onMessage: { addListener: onMessageAddListener } } },
 	});
 	try {
-		expect(() => registerRecording({ captureRefusal: async () => undefined, onChange: () => undefined })).not.toThrow();
+		expect(() => registerRecording({ tabRefusal: async () => undefined, onChange: () => undefined })).not.toThrow();
 		expect(onMessageAddListener).toHaveBeenCalledTimes(1);
 	} finally {
 		restoreChrome();

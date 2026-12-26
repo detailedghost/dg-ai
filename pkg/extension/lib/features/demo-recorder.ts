@@ -45,7 +45,7 @@ type ActiveRecording = {
 type ReviewTab = { reviewTabId: number; tabId: number };
 
 export type RecorderGate = {
-	captureRefusal(url: string | undefined): Promise<string | undefined>;
+	tabRefusal(tab: { id?: number; url?: string } | undefined): Promise<string | undefined>;
 	onChange(listener: () => void): void;
 };
 
@@ -246,12 +246,13 @@ export function watchRecordingForPhi(gate: RecorderGate): void {
 		const active = await getActive();
 		if (!active || (only !== undefined && active.tabId !== only)) return;
 		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
-		const refusal = await gate.captureRefusal(tab?.url).catch(() => GATE_UNREADABLE);
+		const refusal = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
 		if (refusal) await discardLiveRecording(active.tabId, refusal);
 	};
 	chrome.tabs.onUpdated.addListener((tabId, change) => {
 		if (change.url !== undefined || change.status !== undefined) void check(tabId).catch(() => {});
 	});
+	chrome.webNavigation?.onCommitted.addListener(({ tabId }) => void check(tabId).catch(() => {}));
 	gate.onChange(() => void check().catch(() => {}));
 }
 
@@ -348,7 +349,7 @@ export async function handleRecordingSaved(
 	const tabId = active?.tabId ?? null;
 	if (saved && gate && tabId != null) {
 		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-		const refusal = await gate.captureRefusal(tab?.url).catch(() => GATE_UNREADABLE);
+		const refusal = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
 		if (refusal) {
 			await removeRecording(tabId).catch(() => {});
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });

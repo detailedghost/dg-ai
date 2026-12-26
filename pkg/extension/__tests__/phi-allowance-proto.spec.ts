@@ -34,10 +34,12 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 	const session = area();
 	if (list) void session.set({ [CONFIG_LIST_KEY]: list });
 	const allowances = createPhiAllowances({ storage: { session } });
-	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session } });
+	const state: { url: string; afterCapture: () => Promise<void>; frames?: { frameId: number; parentFrameId: number; url: string }[] } = { url: tabUrl, afterCapture: async () => {} };
+	const frames = { webNavigation: { getAllFrames: async () => state.frames ?? [{ frameId: 0, parentFrameId: -1, url: state.url }] } };
+	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session }, frames });
 	let listener!: Listener;
-	const state = { url: tabUrl, afterCapture: async () => {} };
 	const created: string[] = [];
+	const committed: ((details: { tabId: number }) => void)[] = [];
 	const api = {
 		tabs: {
 			create: mock(async ({ url }: { url: string }) => {
@@ -53,6 +55,7 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 			remove: mock(async () => {}),
 			onRemoved: { addListener: () => {} },
 		},
+		webNavigation: { onCommitted: { addListener: (fn: (details: { tabId: number }) => void) => void committed.push(fn) } },
 		runtime: { onMessage: { addListener: (fn: Listener) => (listener = fn) } },
 	} as unknown as ProtoBrowserApi;
 	registerProto({ browserApi: api, gate });
@@ -65,7 +68,7 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 		await flush();
 		return reply;
 	};
-	return { allowances, gate, api, created, state, start, report };
+	return { allowances, gate, api, created, state, start, report, committed, TAB };
 }
 
 const refused = (result: unknown) => (result as { ok: boolean; error?: string });
@@ -122,6 +125,54 @@ describe("dg proto --ext on a PHI site", () => {
 
 		expect(refusal.error).toContain("is a PHI site");
 		expect(h.created).toEqual([`${OTHER}/page`]);
+	});
+
+	it("refuses a prototype when a PHI frame of another origin is in the page, and drops it when one appears", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+		h.state.frames = [
+			{ frameId: 0, parentFrameId: -1, url: `${OTHER}/page` },
+			{ frameId: 5, parentFrameId: 0, url: `${PHI}/embed` },
+		];
+
+		for (const listener of h.committed) listener({ tabId: h.TAB });
+		const result = refused(await pending);
+
+		expect(result.ok).toBe(false);
+		expect(result.error).toContain(`A frame of this page is on ${PHI}`);
+	});
+
+	it("takes no preview picture while a PHI frame is in the page", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		void h.start("plant", `${OTHER}/page`);
+		await flush();
+		h.state.frames = [
+			{ frameId: 0, parentFrameId: -1, url: `${OTHER}/page` },
+			{ frameId: 5, parentFrameId: 0, url: `${PHI}/embed` },
+		];
+
+		const reply = await h.report({ type: PROTO_CAPTURE_PREVIEW });
+
+		expect(reply).toMatchObject({ saved: false });
+		expect(h.api.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("keeps no picture when a PHI frame appears in the page during the capture", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		void h.start("plant", `${OTHER}/page`);
+		await flush();
+		h.state.afterCapture = async () => {
+			h.state.frames = [
+				{ frameId: 0, parentFrameId: -1, url: `${OTHER}/page` },
+				{ frameId: 5, parentFrameId: 0, url: `${PHI}/embed` },
+			];
+		};
+
+		const reply = await h.report({ type: PROTO_CAPTURE_PREVIEW });
+
+		expect(h.api.tabs.captureVisibleTab).toHaveBeenCalled();
+		expect(reply).toMatchObject({ saved: false });
 	});
 
 	it("takes no word from the request about which sites are PHI", async () => {

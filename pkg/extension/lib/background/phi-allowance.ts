@@ -1,5 +1,6 @@
 import { isPhiSite, phiPageAddress } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
+import { type FramesApi, listEveryFrame } from "./frames";
 import { isOwnPageSender } from "./popup-sender";
 import { siteOf } from "./site-key";
 
@@ -10,6 +11,8 @@ export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, typ
 
 const ALLOWANCE_PREFIX = "phiAllowance:";
 export const CONFIG_LIST_KEY = "phiConfigList";
+
+const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot be checked for a PHI frame. Nothing was captured.";
 
 const DAEMON_FIRST = "Start the dg daemon, wait until the extension connects to it, then try again.";
 
@@ -121,10 +124,12 @@ export function createPhiGate({
 	siteAllow,
 	allowances,
 	storage,
+	frames = {},
 }: {
 	siteAllow: SiteMarks;
 	allowances: AllowanceReader;
 	storage: { session: SessionArea };
+	frames?: FramesApi;
 }) {
 	const listeners = new Set<() => void>();
 	const changed = () => {
@@ -144,7 +149,7 @@ export function createPhiGate({
 		return held.readable ? { readable: true, sites } : { readable: false };
 	}
 
-	return {
+	const gate = {
 		/** Keeps the list the daemon last sent. It is the only source of the config-listed sites, so nothing else may write it. */
 		async noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
 			const next: ConfigList = list.readable ? { readable: true, sites: [...list.sites] } : { readable: false };
@@ -170,6 +175,24 @@ export function createPhiGate({
 			}
 		},
 
+		/** Like captureRefusal for the tab, and for every frame of it: an allowance for the page does not cover a PHI frame of another origin. Frames that cannot be listed refuse. */
+		async tabRefusal(tab: { id?: number; url?: string } | undefined): Promise<string | undefined> {
+			const top = await gate.captureRefusal(tab?.url);
+			if (top) return top;
+			if (tab?.id === undefined) return FRAMES_UNKNOWN;
+			const listed = await listEveryFrame(frames, tab.id).catch(() => undefined);
+			if (!listed) return FRAMES_UNKNOWN;
+			for (const frame of listed) {
+				if (frame.parentFrameId === -1) continue;
+				const refusal = await gate.captureRefusal(frame.url);
+				if (refusal) {
+					const site = originOf(frame.url) ?? "another site";
+					return `A frame of this page is on ${site}, and a capture would show it. ${refusal} An allowance for the page does not cover that frame; the person sets the allowance for ${site} in the popup on a tab of that site. Nothing was captured.`;
+				}
+			}
+			return undefined;
+		},
+
 		async viewOf(url: string | undefined): Promise<PhiAllowanceView> {
 			const origin = originOf(url);
 			if (!origin) return { origin: undefined, phi: false, level: undefined };
@@ -186,6 +209,7 @@ export function createPhiGate({
 			listeners.add(listener);
 		},
 	};
+	return gate;
 }
 
 export type PhiGate = ReturnType<typeof createPhiGate>;

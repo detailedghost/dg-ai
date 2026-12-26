@@ -259,7 +259,7 @@ async function attemptRecording(
 	if (activeConflict) return { outcome: "refused", reason: activeConflict };
 	if (gate) {
 		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-		const phi = await gate.captureRefusal(tab?.url).catch(() => "The PHI state of this page could not be checked.");
+		const phi = await gate.tabRefusal(tab).catch(() => "The PHI state of this page could not be checked.");
 		if (phi) return { outcome: "refused", reason: phi };
 	}
 	try {

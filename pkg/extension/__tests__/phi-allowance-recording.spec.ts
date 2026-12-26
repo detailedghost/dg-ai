@@ -28,10 +28,12 @@ function area() {
 }
 
 let tabUrl: string;
+let tabFrames: { frameId: number; parentFrameId: number; url: string }[] | undefined;
 let storageData: Record<string, unknown>;
 let tabMessages: unknown[][];
 let runtimeMessages: { type?: string; target?: string; reason?: string }[];
 let updated: ((tabId: number, change: { url?: string; status?: string }) => void)[];
+let committed: ((details: { tabId: number; frameId: number }) => void)[];
 const getMediaStreamId = mock(async () => "stream");
 
 type List = { readable: boolean; sites: string[] } | null;
@@ -40,7 +42,8 @@ function harness(list: List = { readable: true, sites: [] }) {
 	const session = area();
 	if (list) void session.set({ [CONFIG_LIST_KEY]: list });
 	const allowances = createPhiAllowances({ storage: { session } });
-	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session } });
+	const frames = { webNavigation: { getAllFrames: async () => tabFrames ?? [{ frameId: 0, parentFrameId: -1, url: tabUrl }] } };
+	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session }, frames });
 	return { allowances, gate };
 }
 
@@ -50,10 +53,12 @@ beforeEach(() => {
 	(globalThis as any).indexedDB = new IDBFactory();
 	(globalThis as any).IDBKeyRange = FakeIDBKeyRange;
 	tabUrl = `${PLAIN}/start`;
+	tabFrames = undefined;
 	storageData = { [`demo_tour:${TAB}`]: { script, phase: "tutorial" } };
 	tabMessages = [];
 	runtimeMessages = [];
 	updated = [];
+	committed = [];
 	getMediaStreamId.mockClear();
 	(globalThis as any).chrome = {
 		tabs: {
@@ -62,6 +67,7 @@ beforeEach(() => {
 			create: mock(async () => ({ id: 77 })),
 			onUpdated: { addListener: (fn: (typeof updated)[number]) => updated.push(fn) },
 		},
+		webNavigation: { onCommitted: { addListener: (fn: (typeof committed)[number]) => committed.push(fn) } },
 		tabCapture: { getMediaStreamId },
 		offscreen: { closeDocument: mock(async () => undefined), createDocument: mock(async () => undefined) },
 		commands: { getAll: mock(async () => []) },
@@ -121,6 +127,46 @@ describe("recording a PHI site", () => {
 
 			expect(start).toHaveBeenCalledTimes(1);
 		});
+
+	it("refuses to start when a PHI frame of another origin is in the page, though the page has an allowance", async () => {
+		const { gate, allowances } = harness();
+		await allowances.set(PLAIN, "all");
+		tabFrames = [
+			{ frameId: 0, parentFrameId: -1, url: `${PLAIN}/start` },
+			{ frameId: 3, parentFrameId: 0, url: `${PHI}/embed` },
+		];
+		const start = mock(async () => undefined);
+
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, gate);
+
+		expect(start).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain("A frame of this page is on");
+	});
+
+	it("starts when the PHI frame has an allowance of its own origin", async () => {
+		const { gate, allowances } = harness();
+		await allowances.set(PHI, "capture");
+		tabFrames = [
+			{ frameId: 0, parentFrameId: -1, url: `${PLAIN}/start` },
+			{ frameId: 3, parentFrameId: 0, url: `${PHI}/embed` },
+		];
+		const start = mock(async () => undefined);
+
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, gate);
+
+		expect(start).toHaveBeenCalledTimes(1);
+	});
+
+	it("refuses to start when the frames cannot be listed", async () => {
+		const { gate } = harness();
+		tabFrames = [];
+		const start = mock(async () => undefined);
+
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, gate);
+
+		expect(start).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain("frames of this page cannot be listed");
+	});
 
 	it("refuses to record before the daemon has sent the list, and when it could not read config.toml", async () => {
 		const start = mock(async () => undefined);
@@ -226,6 +272,62 @@ describe("a recording that is running", () => {
 		await flush();
 
 		expect(aborted()).toHaveLength(0);
+	});
+
+	it("is dropped when a PHI frame of another origin appears in its tab during the take", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+		tabFrames = [
+			{ frameId: 0, parentFrameId: -1, url: `${PLAIN}/start` },
+			{ frameId: 3, parentFrameId: 0, url: `${PHI}/embed` },
+		];
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 3 });
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+		expect(aborted()[0]?.reason).toContain(`A frame of this page is on ${PHI}`);
+	});
+
+	it("is not touched by a frame of another site that is not PHI, or by a frame of another tab", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+		tabFrames = [
+			{ frameId: 0, parentFrameId: -1, url: `${PLAIN}/start` },
+			{ frameId: 3, parentFrameId: 0, url: "https://ads.example/embed" },
+		];
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 3 });
+		for (const listener of committed) listener({ tabId: TAB + 1, frameId: 3 });
+		await flush();
+
+		expect(aborted()).toHaveLength(0);
+	});
+
+	it("is dropped when the frames of its tab cannot be listed", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+		tabFrames = [];
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 3 });
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+		expect(aborted()[0]?.reason).toContain("frames of this page cannot be listed");
+	});
+
+	it("is not opened for review when a PHI frame is in the tab at the end", async () => {
+		const { gate } = harness();
+		tabFrames = [
+			{ frameId: 0, parentFrameId: -1, url: `${PLAIN}/start` },
+			{ frameId: 3, parentFrameId: 0, url: `${PHI}/embed` },
+		];
+		await saveRecording({ tabId: TAB, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
+
+		await handleRecordingSaved(true, undefined, gate);
+
+		expect(await hasRecording(TAB)).toBe(false);
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 	});
 
 	it("is not opened for review when its tab is on a PHI site at the end", async () => {
