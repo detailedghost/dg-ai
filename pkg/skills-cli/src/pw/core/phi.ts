@@ -1,6 +1,6 @@
 import { isPhiSite, PHI_HIDDEN, phiAddress, phiLookupRefusal } from "@dg/common";
 import type { Page } from "playwright-core";
-import { type PageHeader, pageHeader, render } from "./response";
+import { type PageHeader, render } from "./response";
 import type { CommandSpec, ParsedArgs } from "./spec";
 
 export const PHI_BROWSER_FAILED = `pw failed in the browser (details ${PHI_HIDDEN}).`;
@@ -16,11 +16,28 @@ export function lookupRefusal(spec: CommandSpec, args: ParsedArgs): string | und
 	return phiLookupRefusal(targets, { byValue: spec.looksUpValue === true });
 }
 
-export function listedHeader(header: PageHeader, sites: readonly string[] | undefined): PageHeader {
-	const origin = phiOrigin(header.url, sites);
-	return origin ? { ...header, url: origin, title: "" } : header;
+/** The address and title a reply may show; the title is dropped when the page moved while it was read. */
+export async function shownPage(
+	page: Pick<Page, "url" | "title">,
+	sites: readonly string[] | undefined,
+): Promise<{ url: string; title: string; listed: boolean }> {
+	const before = page.url();
+	const title = phiOrigin(before, sites) ? "" : await page.title().catch(() => "");
+	const after = page.url();
+	const origin = phiOrigin(after, sites);
+	if (origin) return { url: origin, title: "", listed: true };
+	return { url: after, title: before === after || !sites?.length ? title : "", listed: false };
+}
+
+export async function pageHeader(
+	page: Page,
+	totals: { errors: number; warnings: number },
+	sites: readonly string[] | undefined,
+): Promise<PageHeader> {
+	const { url, title } = await shownPage(page, sites);
+	return { url, title, ...totals };
 }
 
 export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[] | undefined): Promise<string> {
-	return render({ page: listedHeader(await pageHeader(page, totals), sites) }, { raw: false, codegen: false });
+	return render({ page: await pageHeader(page, totals, sites) }, { raw: false, codegen: false });
 }

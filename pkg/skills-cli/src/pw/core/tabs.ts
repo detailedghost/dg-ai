@@ -1,6 +1,6 @@
 import { PHI_HIDDEN } from "@dg/common";
 import type { BrowserContext, Page } from "playwright-core";
-import { phiOrigin } from "./phi";
+import { shownPage } from "./phi";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
 
@@ -19,14 +19,15 @@ export async function listTabs(ctx: Ctx): Promise<string> {
 	}
 	const lines: string[] = [];
 	for (const [index, page] of pages.entries()) {
-		const listed = phiOrigin(page.url(), ctx.phiSites);
-		const title = listed
-			? `(${PHI_HIDDEN})`
-			: ctx.events.hasDialog(page)
-				? ""
-				: await page.title().catch(() => "");
+		const shown = await shownPage(
+			ctx.events.hasDialog(page)
+				? { url: () => page.url(), title: async () => "" }
+				: page,
+			ctx.phiSites,
+		);
+		const title = shown.listed ? `(${PHI_HIDDEN})` : shown.title;
 		lines.push(
-			`- ${index}:${page === current ? " (current)" : ""} [${title}](${listed ?? page.url()})`,
+			`- ${index}:${page === current ? " (current)" : ""} [${title}](${shown.url})`,
 		);
 	}
 	return lines.join("\n");

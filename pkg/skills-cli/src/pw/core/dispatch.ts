@@ -2,12 +2,10 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin } from "./phi";
+import { lookupRefusal, pageHeader, PHI_BROWSER_FAILED, phiOrigin } from "./phi";
 import {
 	DEFAULT_DEPTH,
-	type PageHeader,
 	type Parts,
-	pageHeader,
 	render,
 	snapshotLine,
 	writeSnapshot,
@@ -59,14 +57,6 @@ function currentPage(ctx: Ctx): Page | undefined {
 	} catch {
 		return undefined;
 	}
-}
-
-async function headerOf(
-	ctx: Ctx,
-	page: Page,
-	sites: readonly string[] | undefined,
-): Promise<PageHeader> {
-	return listedHeader(await pageHeader(page, ctx.events.totals(page)), sites);
 }
 
 async function attachSnapshot(
@@ -202,19 +192,20 @@ export async function dispatch(
 			if (!outcome.error && !ctx.restricted && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
-			parts.error = describeError(error);
+			parts.error = listed ?? onPhiSite(ctx, options) ? PHI_BROWSER_FAILED : describeError(error);
 			parts.snapshot = undefined;
 		}
-		const header = await headerOf(ctx, page, options.phiSites);
+		const header = await pageHeader(page, ctx.events.totals(page), options.phiSites);
 		const key = `${header.url}\n${header.title}`;
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;
 		options.state.lastHeader = key;
+		const listedSince = listed ?? listedAfter ?? onPhiSite(ctx, options);
 		const events = ctx.events.drain(page);
-		parts.events = listed ? undefined : events;
+		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
-		parts.notices = listed && notices.length ? [WITHHELD_NOTICE] : notices;
-		parts.modal = modalOf(listed);
+		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
+		parts.modal = modalOf(listedSince);
 	}
 
 	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };

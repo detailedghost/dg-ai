@@ -206,6 +206,34 @@ describe("console, notices and dialogs of a page that was listed before the acti
 		expect(out.text).toContain("https://other.org/");
 	});
 
+	test.each([
+		["during the load wait", (page: FakePage, move: () => void) => void (page.waitForLoadState = async () => move())],
+		["while the title is read", (page: FakePage, move: () => void) => void (page.title = async () => (move(), "Home"))],
+	])("lines do not come out when the page moves onto a listed site %s", async (_name, arrange) => {
+		const { ctx, page } = fakeCtx(scratch.dir, undefined, { drain: () => lines, drainNotices: () => ["- Downloaded jane-doe.pdf to /tmp/x.pdf"], modal: () => ['- ["alert" dialog with message "Jane Doe"]: x'] });
+		page.url = () => "https://other.org/";
+		arrange(page, () => void (page.url = () => "https://example.test/patients/jane-doe"));
+
+		const out = await dispatch(returning({}), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
+		expect(out.text).toContain("withheld");
+	});
+
+	test("a snapshot error does not come out when the page moved onto a listed site", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/";
+		page.ariaSnapshot = async () => {
+			page.url = () => "https://example.test/patients/jane-doe";
+			throw new Error('waiting for getByText("Jane Doe")');
+		};
+
+		const out = await dispatch(returning({ snapshot: true }), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).not.toContain("Jane");
+	});
+
 	test("lines of a page that is not listed come out as before", async () => {
 		const { ctx } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
 
@@ -246,6 +274,32 @@ describe("the tab list on a listed site", () => {
 		expect(await listTabs(ctx)).toBe("- 0: (current) [Jane Doe chart](https://example.test/patients/jane-doe)");
 	});
 
+	test("hides a tab that moves onto a listed site while its title is read", async () => {
+		const ctx = tabsOf(["https://other.org/home", "Home"]);
+		ctx.phiSites = phiSites;
+		const [page] = ctx.context.pages() as unknown as FakePage[];
+		if (page)
+			page.title = async () => {
+				page.url = () => "https://example.test/patients/jane-doe";
+				return "Jane Doe chart";
+			};
+
+		expect(await listTabs(ctx)).toBe(`- 0: (current) [(${HIDDEN})](https://example.test)`);
+	});
+
+	test("drops a title that was read while the tab moved through a listed site", async () => {
+		const ctx = tabsOf(["https://other.org/home", "Home"]);
+		ctx.phiSites = phiSites;
+		const [page] = ctx.context.pages() as unknown as FakePage[];
+		if (page)
+			page.title = async () => {
+				page.url = () => "https://other.org/after";
+				return "Jane Doe chart";
+			};
+
+		expect(await listTabs(ctx)).toBe("- 0: (current) [](https://other.org/after)");
+	});
+
 	test.each([
 		["tab-list", tabList, tabListSpec, []],
 		["tab-select", tabSelect, tabSelectSpec, ["0"]],
@@ -275,6 +329,17 @@ describe("the reply of open and the session ping on a listed site", () => {
 		const text = await pingText(page("https://example.test/patients/jane-doe?x=1", "Jane Doe chart"), totals, phiSites);
 
 		expect(text).toBe("### Page\n- Page URL: https://example.test");
+	});
+
+	test("drops a title that was read while the page moved", async () => {
+		const moving = new FakePage();
+		moving.url = () => "https://other.org/home";
+		moving.title = async () => {
+			moving.url = () => "https://other.org/after";
+			return "Jane Doe chart";
+		};
+
+		expect(await pingText(moving as never, totals, phiSites)).toBe("### Page\n- Page URL: https://other.org/after");
 	});
 
 	test("gives the address and the title for a page that is not listed", async () => {

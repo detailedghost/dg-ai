@@ -103,14 +103,6 @@ export function resolveOutput(outputDir: string, name: string): string {
 	return file;
 }
 
-export async function pageHeader(
-	page: Page,
-	totals: { errors: number; warnings: number },
-): Promise<PageHeader> {
-	const title = await page.title().catch(() => "");
-	return { url: page.url(), title, ...totals };
-}
-
 export type SnapshotOptions = {
 	depth?: number;
 	filename?: string;

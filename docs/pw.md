@@ -349,11 +349,12 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   refused. `tab-list`, `tab-new`, `tab-select` and `tab-close` list the tab
   number and the origin with `(hidden: PHI site)` in place of the title. While a
   page moves, the title that the browser reports can still hold the address that
-  is loading. A driver error on a listed page reads "details hidden: PHI site".
+  is loading. A title is left out when the address changed while the title was
+  read. A driver error on a listed page reads "details hidden: PHI site".
   Console lines, download notices and dialog text of a listed page are held
-  back when the next reply sees the move. Lines that wait for the next reply, a
-  download that ends after the move and a page that turns listed during the load
-  wait can still come out. `tracing-*`, `video-*` and `state-save` still write
+  back when the reply sees the move, also when the page turns listed during the
+  load wait. Lines that wait for the next reply and a download that ends after
+  the move can still come out. `tracing-*`, `video-*` and `state-save` still write
   page content to files. Each verb spec that returns page content carries a
   `readsPage` flag, and a test names every verb that was checked and left out.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
