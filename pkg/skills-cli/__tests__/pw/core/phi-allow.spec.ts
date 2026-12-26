@@ -168,7 +168,8 @@ describe("no extension, no answer", () => {
 
 	test("a connection error is a no", async () => {
 		const answer = await askExtension({ connect: () => Promise.reject(new Error("no live dg daemon")) }, { mode: "ask", agentSession: "a", browserSession: "default", entry: EHR, id: "00000000aaaaaaaa", instance: 1 });
-		expect(answer).toEqual({ yes: false, reason: "no live dg daemon" });
+		expect(answer.yes).toBe(false);
+		expect((answer as { reason: string }).reason).toContain("connect the extension");
 	});
 
 	test("an error reply and any other text are a no", async () => {

@@ -3209,7 +3209,7 @@ export function createPwExtHandler({
 		const ask = siteAllow?.requestDgBrowser;
 		const entry = request.url;
 		if (!ask || entry === undefined || request.session === undefined) return { ok: false, error: DG_SITE_UNAVAILABLE };
-		if (!phiSites.includes(entry)) return { ok: false, error: DG_SITE_NOT_LISTED };
+		if (!(configSites ? await configSites() : phiSites).includes(entry)) return { ok: false, error: DG_SITE_NOT_LISTED };
 		const controller = new AbortController();
 		const relay = () => controller.abort();
 		signal?.addEventListener("abort", relay, { once: true });

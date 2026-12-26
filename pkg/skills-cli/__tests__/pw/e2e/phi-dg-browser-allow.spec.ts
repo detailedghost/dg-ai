@@ -35,7 +35,7 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 				const url = new URL(request.url);
 				hits.push({ host: url.hostname, path: url.pathname, cookie: request.headers.get("cookie") ?? "" });
 				const page = (body: string, headers: Record<string, string> = {}) => new Response(`<!doctype html><title>t</title>${body}`, { headers: { "content-type": "text/html", ...headers } });
-				if (url.pathname === "/sso") return page("signed in", { "set-cookie": "sso=SHARED-TOKEN; Domain=.clinic.localhost; Path=/" });
+				if (url.pathname === "/sso") return page("signed in", { "set-cookie": "sso=SHARED-TOKEN; Domain=.clinic.localhost; Path=/; HttpOnly" });
 				if (url.hostname === "ehr.clinic.localhost") return page(`<p>${SECRET}</p>`);
 				return page(`<p id="c">cookie:${request.headers.get("cookie") ?? ""}</p>`);
 			},
@@ -141,6 +141,8 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 		expect(readHit?.cookie).toContain("SHARED-TOKEN");
 		expect(await pw("cookie-list")).not.toContain("SHARED-TOKEN");
 		expect(await pw("network")).not.toContain("SHARED-TOKEN");
+		expect(await pw("network", "--request-headers")).not.toContain("SHARED-TOKEN");
+		expect(await pw("eval", "() => document.cookie")).not.toContain("SHARED-TOKEN");
 		expect(yes).toBeDefined();
 	}, 120_000);
 });

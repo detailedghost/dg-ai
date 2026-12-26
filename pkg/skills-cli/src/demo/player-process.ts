@@ -492,7 +492,7 @@ export async function runPlayer(
 	};
 
 	const run = async (): Promise<void> => {
-		const sites = hooks.phiSites?.() ?? job.phiSites ?? [];
+		const sites = hooks.phiSites?.() ?? job.phiSites;
 		const planned = listedInPlan(job.script, sites);
 		if (planned) throw new DemoPhiRefusedError(planned);
 		const steps = playbackSteps(job.script);

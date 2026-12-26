@@ -51,7 +51,7 @@ export function createSharedLogins() {
 		async approve(context: BrowserContext, entry: string, sites: readonly string[]): Promise<void> {
 			const rest = sites.filter((site) => site !== entry && !approved.has(site));
 			approved.add(entry);
-			const back = [...held].filter(([, cookie]) => related(cookie, entry) && !sharedLogin(cookie, rest));
+			const back = [...held].filter(([, cookie]) => cookie.httpOnly && related(cookie, entry) && !sharedLogin(cookie, rest));
 			if (back.length > 0) await context.addCookies(back.map(([, cookie]) => cookie));
 			for (const [key] of back) held.delete(key);
 		},

@@ -34,7 +34,10 @@ export const defaultAskDeps: AskDeps = {
 };
 
 const REASON_MAX = 300;
-const failure = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split("\n")[0]?.slice(0, REASON_MAX) ?? "";
+const NO_EXTENSION = "the extension did not answer; the person can connect the extension and try again";
+const KNOWN = ["The person did not allow", "The person was asked a short time ago", "The extension could not open the question", "The person clicked Stop"];
+const reasonOf = (text: string | undefined): string => (text !== undefined && KNOWN.some((start) => text.startsWith(start)) ? text.slice(0, REASON_MAX) : NO_EXTENSION);
+const failure = (_error: unknown): string => NO_EXTENSION;
 
 const POSITIVE: Record<PwExtDgSiteMode, string> = { ask: "allow", login: "yes", alive: "alive" };
 
@@ -54,7 +57,7 @@ export async function askExtension(deps: AskDeps, input: AskInput): Promise<Aske
 		link = await deps.connect(input.agentSession);
 		const result = await link.request({ type: "cli-pw-ext-request", requestId, request, timeoutMs }, isPwExtCliResult(requestId), timeoutMs + REPLY_GRACE_MS);
 		if (result.ok && result.data?.text === POSITIVE[input.mode]) return { yes: true };
-		return { yes: false, reason: result.ok ? "the person did not allow it" : (result.error ?? "no answer").slice(0, REASON_MAX) };
+		return { yes: false, reason: result.ok ? "the person did not allow it" : reasonOf(result.error) };
 	} catch (error) {
 		return { yes: false, reason: failure(error) };
 	} finally {
