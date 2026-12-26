@@ -1,5 +1,5 @@
 import { isPhiSite, type TourScript } from "@dg/common";
-import { readDgToml } from "@dg/common/node";
+
 
 export const DEMO_PHI_UNREADABLE =
 	"demo: config.toml could not be read, so dg cannot tell which sites are PHI. Fix config.toml, then run the command again.";
@@ -19,8 +19,6 @@ function origin(url: string): string {
 		return "that site";
 	}
 }
-
-export const configuredPhiSites = (): readonly string[] => readDgToml(process.env).pw.phi_sites;
 
 export function listedUrl(url: string | undefined, sites: readonly string[]): boolean {
 	if (!url || sites.length === 0) return false;

@@ -16,7 +16,7 @@ import {
 } from "@dg/common/node";
 import type { Browser, BrowserContext } from "playwright-core";
 import pkg from "../../package.json" with { type: "json" };
-import { configuredPhiSites, DemoPhiRefusedError, listedInPlan, listedUrl } from "./phi";
+import { DemoPhiRefusedError, listedInPlan, listedUrl } from "./phi";
 import { ensureNarrationAssets, isNetworkFailure } from "./narration-assets";
 import { assembleNarrationWav } from "./narration";
 import { profileDir } from "./paths";
@@ -424,7 +424,7 @@ export async function runPlayer(
 	};
 
 	const run = async (): Promise<void> => {
-		const sites = (hooks.phiSites ?? configuredPhiSites)();
+		const sites = hooks.phiSites?.() ?? job.phiSites ?? [];
 		const planned = listedInPlan(job.script, sites);
 		if (planned) throw new DemoPhiRefusedError(planned);
 		const steps = playbackSteps(job.script);
