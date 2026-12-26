@@ -258,3 +258,39 @@ describe("isBrowserPage", () => {
 		expect(isBrowserPage(url)).toBe(false);
 	});
 });
+
+describe("an entry that is an IPv4-mapped IPv6 address", () => {
+	const entry = ["http://[::ffff:a09:807]"];
+
+	it("lists the entry itself and the IPv4 spelling of the same address", () => {
+		expect(phiHostListed("[::ffff:a09:807]", entry)).toBe(true);
+		expect(phiHostListed("10.9.8.7", entry)).toBe(true);
+		expect(phiHostListed("10.9.8.8", entry)).toBe(false);
+	});
+
+	it("does not count as missing from a browser that started with the same list", () => {
+		expect(phiHostsMissing(entry, entry)).toBe(false);
+	});
+
+	it("blocks both spellings with the launch flag", () => {
+		expect(phiHostRules(entry)).toEqual(["MAP 10.9.8.7 ~NOTFOUND", "MAP 10.9.8.7. ~NOTFOUND", "MAP ::ffff:a09:807 ~NOTFOUND"]);
+	});
+
+	it("matches an address of the same scheme and port in either spelling", () => {
+		expect(isPhiSite("http://[::ffff:a09:807]/x", entry)).toBe(true);
+		expect(isPhiSite("http://10.9.8.7/x", entry)).toBe(true);
+	});
+
+	it.each([
+		["http://ehr.example.org", "ehr.example.org"],
+		["http://10.9.8.7", "10.9.8.7"],
+		["http://10.9.8.7", "[::ffff:a09:807]"],
+		["http://[::ffff:a09:807]", "10.9.8.7"],
+		["http://[2001:db8::7]", "[2001:db8::7]"],
+		["http://[::ffff:a09:807]", "[::ffff:a09:807]"],
+	])("an entry %s is not missing from a launch with the same entry and lists the host %s", (key, host) => {
+		expect(phiHostsMissing([key], [key])).toBe(false);
+		expect(phiHostListed(host, [key])).toBe(true);
+		for (const spelling of phiListedHosts([key]).flatMap(phiSpellings)) expect(phiHostListed(spelling, [key])).toBe(true);
+	});
+});

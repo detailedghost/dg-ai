@@ -75,4 +75,24 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			}
 		}, 60_000);
 	});
+
+	describe("N5: an entry that is an IPv4-mapped IPv6 address", () => {
+		test("pw stays usable and the listed server sees nothing in either spelling", async () => {
+			const r = await rig(["http://[::ffff:7f00:1]"]);
+			try {
+				const opened = await r.run("goto", `${ok()}/x`);
+				expect(opened).not.toContain("close this browser and open it again");
+				expect(opened).toContain("ok /x");
+				for (const host of ["127.0.0.1", "[::ffff:7f00:1]"]) {
+					const target = `http://${host}:${sites.listedPort}/file`;
+					await r.run("goto", `${ok()}/c/fetch?to=${encodeURIComponent(target)}`);
+					await settle();
+				}
+				expect(sites.leaked()).toBe(false);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+	});
 });

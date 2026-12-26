@@ -56,14 +56,16 @@ export function isPhiSite(url: string, sites: readonly string[]): boolean {
 	} catch {
 		return false;
 	}
-	const host = withoutDots(page.hostname);
+	const host = canonicalHost(page.hostname);
 	return sites.some((site) => {
 		const key = parseKey(site);
+		const keyHost = key && canonicalHost(key.hostname);
 		return (
 			key !== undefined &&
+			keyHost !== undefined &&
 			key.protocol === page.protocol &&
 			key.port === page.port &&
-			(host === key.hostname || host.endsWith(`.${key.hostname}`))
+			(host === keyHost || host.endsWith(`.${keyHost}`))
 		);
 	});
 }
@@ -110,7 +112,7 @@ export function phiPageAddress(url: string, opener?: string): string {
 function listedHostnames(sites: readonly string[]): string[] {
 	return sites.flatMap((site) => {
 		const key = parseKey(site);
-		return key ? [key.hostname] : [];
+		return key ? [canonicalHost(key.hostname)] : [];
 	});
 }
 
