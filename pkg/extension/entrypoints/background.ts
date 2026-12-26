@@ -15,6 +15,7 @@ import {
 } from "@/lib/background";
 import type { AgentTabsStorage } from "@/lib/background/agent-tabs";
 import { registerPhiAllowance } from "@/lib/background/phi-allowance";
+import { registerPhiIndicator } from "@/lib/background/phi-indicator";
 import { registerSiteAllow } from "@/lib/background/site-allow-prompt";
 import { pruneStaleRecordings } from "@/utils/recording-db";
 
@@ -28,6 +29,7 @@ export default defineBackground(() => {
 	registerProto({ gate: link.phiGate });
 	registerRecording(link.phiGate);
 	registerSiteAllow({ siteAllow: link.siteAllow, runtime: browser.runtime });
+	registerPhiIndicator({ api: browser as never, allowances: link.allowances });
 	registerPhiAllowance({
 		runtime: browser.runtime,
 		allowances: link.allowances,

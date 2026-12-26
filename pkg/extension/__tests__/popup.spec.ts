@@ -1715,3 +1715,54 @@ describe("popup kept tab groups", () => {
 		harness.handle.destroy();
 	});
 });
+
+describe("PHI allowance in the popup", () => {
+	const view = (level?: "capture" | "all", phi = true) => ({
+		ok: true,
+		view: { origin: "https://chart.phi.test", phi, level },
+	});
+	const GET = "dg-phi-allowance:get";
+	const SET = "dg-phi-allowance:set";
+
+	test("shows nothing on a page that is not PHI", async () => {
+		const { root } = await mounted({ replies: { [GET]: view(undefined, false) } });
+
+		expect(root.querySelector(".phi")).toBeNull();
+	});
+
+	test("shows nothing when the background does not answer", async () => {
+		const { root } = await mounted({ replies: { [GET]: undefined } });
+
+		expect(root.querySelector(".phi")).toBeNull();
+	});
+
+	test("offers off, recording and prototypes only, and everything on a PHI site, with the end line", async () => {
+		const { root } = await mounted({ replies: { [GET]: view() } });
+		const box = root.querySelector(".phi") as HTMLElement;
+
+		expect(box.textContent).toContain("PHI site");
+		expect(box.textContent).toContain("Recording and prototypes only");
+		expect(box.textContent).toContain("Everything");
+		expect(box.textContent).toContain("Ends when you turn it off, restart the browser, or reload the extension.");
+		expect((box.querySelector("input:checked") as HTMLInputElement | null)?.nextElementSibling?.textContent).toBe("Off");
+	});
+
+	test("says PHI is okay here and marks the choice while an allowance is on", async () => {
+		const { root } = await mounted({ replies: { [GET]: view("capture") } });
+		const box = root.querySelector(".phi") as HTMLElement;
+
+		expect(box.textContent).toContain("PHI is okay here");
+		expect((box.querySelector("input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Recording and prototypes only");
+	});
+
+	test("sends the choice with the active tab when the person picks one", async () => {
+		const harness = await mounted({ replies: { [GET]: view(), [SET]: view("all") } }, { tabId: 9 });
+		const everything = byText<HTMLElement>(harness.root, "label", "Everything") as HTMLElement;
+
+		(everything.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await settle();
+
+		expect(harness.sent(SET)).toEqual([{ type: SET, tabId: 9, choice: "all" }]);
+		expect(harness.root.querySelector(".phi")?.textContent).toContain("PHI is okay here");
+	});
+});

@@ -3,19 +3,10 @@ import type { AgentTabsStorage } from "./agent-tabs";
 import { isOwnPageSender } from "./popup-sender";
 import { siteOf } from "./site-key";
 
-export type PhiAllowanceLevel = "capture" | "all";
-export type PhiAllowanceChoice = PhiAllowanceLevel | "off";
+import type { PhiAllowanceChoice, PhiAllowanceLevel, PhiAllowanceView } from "@/lib/phi-allowance-messages";
+import { PHI_ALLOWANCE_MSG } from "@/lib/phi-allowance-messages";
 
-export const PHI_ALLOWANCE_MSG = {
-	get: "dg-phi-allowance:get",
-	set: "dg-phi-allowance:set",
-} as const;
-
-export type PhiAllowanceView = {
-	origin: string | undefined;
-	phi: boolean;
-	level: PhiAllowanceLevel | undefined;
-};
+export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, type PhiAllowanceView };
 
 const ALLOWANCE_PREFIX = "phiAllowance:";
 const CONFIG_SITES_KEY = "phiConfigSites";

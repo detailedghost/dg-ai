@@ -162,10 +162,7 @@ describe("only the person can give a PHI allowance", () => {
 		const files = ["lib", "entrypoints"].flatMap((dir) => walk(join(root, dir)));
 		const writers = files.filter((file) => /allowances\.(set|clearSite)\(|PHI_ALLOWANCE_MSG\.set/.test(readFileSync(file, "utf8")));
 
-		expect(writers.map((file) => file.slice(root.length + 1)).sort()).toEqual([
-			"lib/background/phi-allowance.ts",
-			"lib/features/popup.ts",
-		].filter((file) => writers.some((writer) => writer.endsWith(file))));
+		expect(writers.map((file) => file.slice(root.length + 1)).sort()).toEqual(["lib/background/phi-allowance.ts", "lib/features/popup.ts"]);
 		expect(writers.some((file) => /pw-ext|relay|daemon-link|proto|webmcp/.test(file))).toBe(false);
 	});
 });

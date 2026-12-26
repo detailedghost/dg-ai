@@ -12,6 +12,13 @@ import {
 } from "@dg/pages/chat-messages";
 import { browser } from "wxt/browser";
 import { GROUP_SWATCH, type GroupView, parseGroups } from "./agent-groups";
+import {
+	PHI_ALLOWANCE_ENDS,
+	PHI_ALLOWANCE_LABELS,
+	PHI_ALLOWANCE_MSG,
+	type PhiAllowanceChoice,
+	type PhiAllowanceView,
+} from "@/lib/phi-allowance-messages";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
@@ -381,7 +388,58 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		setText(view.error, text);
 	}
 
+	const phiBox = element(doc, "section", "phi");
+	phiBox.setAttribute("aria-label", "PHI allowance");
+	let phiShown = "";
+
+	function parsePhi(reply: unknown): PhiAllowanceView | undefined {
+		const view = (reply as { view?: Partial<PhiAllowanceView> } | undefined)?.view;
+		if (typeof view?.origin !== "string") return undefined;
+		const level = view.level === "capture" || view.level === "all" ? view.level : undefined;
+		return { origin: view.origin, phi: view.phi === true, level };
+	}
+
+	function showPhi(tabId: number, view: PhiAllowanceView | undefined): void {
+		const key = JSON.stringify([tabId, view]);
+		if (key === phiShown) return;
+		phiShown = key;
+		if (!view || !(view.phi || view.level)) {
+			phiBox.remove();
+			return;
+		}
+		const heading = element(doc, "div", "cnt", view.level ? "PHI is okay here" : "PHI site");
+		const site = element(doc, "div", "sub", view.origin);
+		const choices = (["off", "capture", "all"] as const).map((choice) => {
+			const label = element(doc, "label", "row");
+			const input = doc.createElement("input");
+			input.type = "radio";
+			input.name = "phi-allowance";
+			input.checked = (view.level ?? "off") === choice;
+			input.addEventListener("change", () => void choosePhi(tabId, choice));
+			label.append(input, element(doc, "span", "", PHI_ALLOWANCE_LABELS[choice]));
+			return label;
+		});
+		phiBox.replaceChildren(heading, site, ...choices, element(doc, "p", "note", PHI_ALLOWANCE_ENDS));
+		if (phiBox.parentElement !== root) header.after(phiBox);
+	}
+
+	async function readPhi(): Promise<void> {
+		const [tab] = await queryActiveTab().catch(() => []);
+		if (destroyed || tab?.id === undefined) return;
+		const reply = await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.get, tabId: tab.id }).catch(() => undefined);
+		if (!destroyed) showPhi(tab.id, parsePhi(reply));
+	}
+
+	async function choosePhi(tabId: number, choice: PhiAllowanceChoice): Promise<void> {
+		const reply = await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.set, tabId, choice }).catch(() => undefined);
+		if (destroyed) return;
+		phiShown = "";
+		if ((reply as { ok?: unknown } | undefined)?.ok === true) showPhi(tabId, parsePhi(reply));
+		else void readPhi();
+	}
+
 	async function readAgents(): Promise<void> {
+		void readPhi();
 		const version = ++readVersion;
 		const [reply, tabsReply, grantsReply] = await Promise.all([
 			runtime.sendMessage({ type: MSG.connectionRequest }).catch(() => undefined),
