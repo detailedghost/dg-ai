@@ -114,6 +114,30 @@ describe("a text fragment directive in an address the agent gives", () => {
 		expect(textOf(result)).not.toContain(":~:");
 	});
 
+	it.each(["\t", "\n", "\r"])("is cut from open when %j hides it", async (gap) => {
+		const h = harness({ url: `${SITE}/home`, title: "Home page" });
+		await h.control.allow(SESSION, SITE);
+		await h.control.allow(SESSION, PHI);
+
+		const result = await h.run({ verb: "open", url: `${PHI}/records/1#:~${gap}:text=Alpha` }, [PHI]);
+
+		expect(result.ok).toBe(true);
+		const opened = h.fake.raw.tabs.update.mock.calls.map((call) => (call[1] as { url?: string }).url).filter(Boolean);
+		expect(opened).toEqual([`${PHI}/records/1`]);
+		expect(textOf(result)).not.toContain(":~");
+	});
+
+	it.each(["\t", "\n", "\r"])("is cut from new when %j hides it", async (gap) => {
+		const h = harness({ url: `${SITE}/home`, title: "Home page" });
+		await h.control.allow(SESSION, SITE);
+		await h.control.allow(SESSION, PHI);
+
+		const result = await h.run({ verb: "new", url: `${PHI}/records/1#:~${gap}:text=Alpha` }, [PHI]);
+
+		expect(result.ok).toBe(true);
+		expect(h.fake.raw.tabs.create.mock.calls.map((call) => (call[0] as { url?: string }).url)).toEqual([`${PHI}/records/1`]);
+	});
+
 	it("is cut from an address on a site that is not listed too", async () => {
 		const h = harness({ url: `${SITE}/home`, title: "Home page" });
 		await h.control.allow(SESSION, SITE);
