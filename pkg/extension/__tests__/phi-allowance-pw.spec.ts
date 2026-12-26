@@ -4,6 +4,7 @@ import { createPhiAllowances } from "@/lib/background/phi-allowance";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import { PHI_CHANGED_DURING } from "@/lib/background/phi-hidden";
 import { createSessionControl } from "@/lib/background/session-control";
+import { createSiteAllow } from "@/lib/background/site-allow-prompt";
 import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
 
 const SESSION = "session-1";
@@ -26,7 +27,7 @@ function area(failGet = false) {
 	};
 }
 
-function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites }: { url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: () => Promise<string[]> } = {}) {
+function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites, siteAllow }: { siteAllow?: Record<string, unknown>; url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: () => Promise<string[]> } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -59,7 +60,7 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, confi
 		runningThirdParty: async () => [],
 		lock,
 		control,
-		siteAllow: { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined },
+		siteAllow: (siteAllow ?? { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined }) as never,
 		allowances,
 		...(configSites ? { configSites } : {}),
 	});
@@ -309,5 +310,89 @@ describe("an allowance ends with the control of the session in every way the con
 		} finally {
 			warn.mockRestore();
 		}
+	});
+});
+
+describe("pw --ext on a site that carries a PHI mark", () => {
+	const marked = (on = true) => ({ requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined, siteMarked: async () => on });
+	const readyMarked = async (level?: "capture" | "all", on = true) => {
+		const h = harness({ siteAllow: marked(on) });
+		await h.control.allow(SESSION, "https://phi.test");
+		if (level) await h.allowances.set(PHI, level);
+		return h;
+	};
+
+	it("refuses a read in a session that never flagged the site, and says the mark holds in every session", async () => {
+		const h = await readyMarked();
+
+		const text = textOf(await h.run({ verb: "count", target: "button" }, []));
+
+		expect(text).toContain("every session until the browser restarts");
+		expect(text).toContain("popup");
+		expect(text).not.toContain("for this session");
+		expect(h.kinds).toEqual([]);
+	});
+
+	it("hides the title and the element under the pointer", async () => {
+		const h = await readyMarked();
+
+		const tabs = textOf(await h.run({ verb: "tabs" }, []));
+		await h.run({ verb: "mousemove", x: 1, y: 2 }, []);
+
+		expect(tabs).not.toContain(TITLE);
+		expect(tabs).toContain("hidden: PHI site");
+		expect(h.pointerArgs.at(-1)?.[2]).toBe("hidden: PHI site");
+	});
+
+	it("keeps reads refused under recording and prototypes only", async () => {
+		const h = await readyMarked("capture");
+
+		expect(textOf(await h.run({ verb: "count", target: "button" }, []))).toContain("recording and prototypes only");
+		expect(h.kinds).toEqual([]);
+	});
+
+	it("reads again under everything, with the title shown", async () => {
+		const h = await readyMarked("all");
+
+		expect((await h.run({ verb: "count", target: "button" }, [])).ok).toBe(true);
+		expect(textOf(await h.run({ verb: "tabs" }, []))).toContain(TITLE);
+	});
+
+	it("reads a site that carries no mark", async () => {
+		const h = await readyMarked(undefined, false);
+
+		expect((await h.run({ verb: "count", target: "button" }, [])).ok).toBe(true);
+	});
+
+	it("refuses a read when the mark cannot be read", async () => {
+		const h = harness({ siteAllow: { ...marked(), siteMarked: async () => Promise.reject(new Error("storage is unavailable")) } });
+		await h.control.allow(SESSION, "https://phi.test");
+
+		expect(textOf(await h.run({ verb: "count", target: "button" }, [])).length).toBeGreaterThan(0);
+		expect(h.kinds).toEqual([]);
+	});
+
+	it("refuses a read in a new session after a plain Allow, with the real mark store", async () => {
+		const session = area();
+		const control = createSessionControl({ storage: { session, local: area() } as never });
+		const store = createSiteAllow({
+			control: control as never,
+			storage: { session, local: area() } as never,
+			windows: { open: async () => 1, close: async () => undefined, onRemoved() {} },
+			pageUrl: (path) => path,
+			newId: () => "id1",
+		});
+		const first = store.requestSiteAllow({ sessionId: "older", siteKey: "https://phi.test" });
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		store.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		await first;
+		await store.forget("older");
+		const h = harness({ siteAllow: store as never });
+		await h.control.allow(SESSION, "https://phi.test");
+
+		const text = textOf(await h.run({ verb: "count", target: "button" }, []));
+
+		expect(text).toContain("every session");
+		expect(h.kinds).toEqual([]);
 	});
 });

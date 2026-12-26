@@ -132,7 +132,7 @@ import { createPointerHandler } from "./pw-verbs/pointer";
 import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
-import { siteOf } from "./site-key";
+import { phiSiteOf, siteOf } from "./site-key";
 import { PHI_ASK_PERSON, type PhiAllowances } from "./phi-allowance";
 import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { PHI_BROWSER_FAILED, PHI_CHANGED_DURING, PHI_HIDDEN, phiAddress } from "./phi-hidden";
@@ -833,7 +833,7 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget">>;
+	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget" | "siteMarked">>;
 	allowances?: Pick<PhiAllowances, "levelOf"> & Partial<Pick<PhiAllowances, "clearAll">>;
 	configSites?: () => Promise<readonly string[]>;
 	closeGroupOnStop?: () => Promise<boolean>;
@@ -3015,6 +3015,8 @@ export function createPwExtHandler({
 			if (error instanceof PhiCaptureRefusedError) return error.message;
 			throw error;
 		}
+		const { key } = phiSiteOf(address);
+		if (await siteAllow?.siteMarked?.(key)) return new PhiCaptureRefusedError(key, "marked").message;
 		return undefined;
 	}
 

@@ -37,10 +37,13 @@ export function siteAllowView(request: SiteAllowRequest): PromptView {
 	return {
 		title: "Allow the agent on this site?",
 		subject: named,
-		intro: "The agent opens and uses pages on this site in its tab group in the active window.",
+		intro:
+			request.marked === true
+				? "You flagged this site as PHI. To let agents read it, use the DeeGee popup. The agent opens and uses pages on this site in its tab group in the active window."
+				: "The agent opens and uses pages on this site in its tab group in the active window.",
 		lines: [],
 		cards: [
-			ALLOW_CARD,
+			...(request.marked === true ? [] : [ALLOW_CARD]),
 			PHI_CARD,
 			{ choice: "deny", title: "Deny", hint: "The agent gets an error that names this site." },
 		],
@@ -134,7 +137,7 @@ export function buildPromptPage(
 	onAnswer: (answer: GrantAnswer) => void,
 	now: () => number = Date.now,
 ): HTMLElement {
-	let choice: CardChoice = "allow";
+	let choice: CardChoice = view.cards[0]?.choice ?? "allow";
 	let scope: AnswerScope = "session";
 	let remember: AnswerDuration = "session";
 	let sent = false;

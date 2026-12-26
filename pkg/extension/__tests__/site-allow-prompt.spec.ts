@@ -638,6 +638,17 @@ describe("site grants by scope and duration", () => {
 		expect(s.allow.show("g2")).toMatchObject({ groupAvailable: true });
 	});
 
+	it("tells the page when the site already carries a PHI mark, and not when it does not", async () => {
+		const s = grantSetup();
+		await s.storage.session.set({ [`phiCaptureMark:${SITE}`]: true });
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://elsewhere.test" });
+		await settle();
+
+		expect(s.allow.show("g1")).toMatchObject({ marked: true });
+		expect(s.allow.show("g2")).not.toHaveProperty("marked", true);
+	});
+
 	it("gives the page the name the agent's refusal uses for the site", async () => {
 		const s = grantSetup();
 		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE, named: "example.com and its subdomains" });

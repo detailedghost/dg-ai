@@ -6,8 +6,8 @@ import type { SessionControl } from "./session-control";
 import { phiSiteKey, phiSiteOf } from "./site-key";
 import { STOP_TTL_MS } from "./session-control";
 
-/** named is how the agent's refusal calls the site; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
-export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean };
+/** named is how the agent's refusal calls the site; marked is set on the request the page reads when the person already flagged the site as PHI; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
+export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean; marked?: boolean };
 /** deny is a Deny click; closed, timeout and unopened say why no click came. */
 export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopened";
 /** reason is the person's typed note on a Deny. */
@@ -32,11 +32,13 @@ const captureMarkKey = (siteKey: string) => `${CAPTURE_MARK_PREFIX}${phiSiteKey(
 const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, count, network, storage, fetch, call, tools, eval)";
 
 export class PhiCaptureRefusedError extends Error {
-	constructor(site: string, source: "session" | "config" = "session") {
+	constructor(site: string, source: "session" | "config" | "marked" = "session") {
 		super(
 			source === "config"
 				? `${site} is listed in [pw] phi_sites in config.toml; ${PHI_VERBS} are refused there.`
-				: `${site} is flagged as PHI for this session; ${PHI_VERBS} are refused there.`,
+				: source === "marked"
+					? `${site} was flagged as PHI by the person; ${PHI_VERBS} are refused there in every session until the browser restarts.`
+					: `${site} is flagged as PHI for this session; ${PHI_VERBS} are refused there.`,
 		);
 	}
 }
@@ -207,11 +209,33 @@ export function createSiteAllow({
 			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }).catch(() => undefined);
 	}
 
+	/** True when the person marked this site as PHI in any session, group or grant. */
+	async function siteMarked(siteKey: string): Promise<boolean> {
+		if (await captureMarked(siteKey)) return true;
+		const suffix = `:${phiSiteKey(siteKey)}`;
+		const held = [
+			...Object.entries(await storage.session.get(null)),
+			...Object.entries((await storage.local?.get(null)) ?? {}),
+		];
+		const flagged = held.some(
+			([key, value]) =>
+				value !== undefined && value !== false && key.endsWith(suffix) && (key.startsWith(PHI_PREFIX) || key.startsWith(GROUP_PHI_PREFIX)),
+		);
+		if (flagged || !grants) return flagged;
+		const remembered = await grants.remembered.list();
+		return (
+			(await grants.shared.find({ kind: "site", site: siteKey }))?.phi === true ||
+			remembered.some((grant) => phiSiteKey(grant.site) === phiSiteKey(siteKey) && grant.phi === true)
+		);
+	}
+
 	async function ask({ sessionId, siteKey, named }: SiteAllowRequest, epoch: number): Promise<SiteAllowAnswer> {
 		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
 		const groupKey = await grants?.groupKeyOf(sessionId);
 		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
-		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
+		const marked = await siteMarked(siteKey).catch(() => true);
+		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
+		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined, ...(marked ? { marked } : {}) });
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
 		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
 		const answer = await admit(sessionId, siteKey, decision.phi, epoch);
@@ -256,25 +280,7 @@ export function createSiteAllow({
 				throw new PhiCaptureRefusedError(key);
 		},
 
-		/** True when the person marked this site as PHI in any session, group or grant. */
-		async siteMarked(siteKey: string): Promise<boolean> {
-			if (await captureMarked(siteKey)) return true;
-			const suffix = `:${phiSiteKey(siteKey)}`;
-			const held = [
-				...Object.entries(await storage.session.get(null)),
-				...Object.entries((await storage.local?.get(null)) ?? {}),
-			];
-			const flagged = held.some(
-				([key, value]) =>
-					value !== undefined && value !== false && key.endsWith(suffix) && (key.startsWith(PHI_PREFIX) || key.startsWith(GROUP_PHI_PREFIX)),
-			);
-			if (flagged || !grants) return flagged;
-			const remembered = await grants.remembered.list();
-			return (
-				(await grants.shared.find({ kind: "site", site: siteKey }))?.phi === true ||
-				remembered.some((grant) => phiSiteKey(grant.site) === phiSiteKey(siteKey) && grant.phi === true)
-			);
-		},
+		siteMarked,
 
 		onMark(listener: () => void): void {
 			markListeners.add(listener);

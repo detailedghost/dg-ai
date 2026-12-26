@@ -29,6 +29,15 @@ describe("site allow page", () => {
 		await page.close();
 	});
 
+	it("leaves out the plain Allow card on a marked site, points to the popup, and sends the PHI choice by default", async () => {
+		const page = await openPrompt("site-allow", { ...REQUEST, marked: true });
+		expect([...page.doc.querySelectorAll(".optcard b")].map((node) => node.textContent)).toEqual(["Allow (PHI: no page reads)", "Deny"]);
+		expect(page.doc.body.textContent).toContain("You flagged this site as PHI. To let agents read it, use the DeeGee popup.");
+		await page.click(".act-ok");
+		expect(page.sent.at(-1)).toMatchObject({ choice: "phi" });
+		await page.close();
+	});
+
 	it("sends Allow for this session only by default", async () => {
 		const page = await openPrompt("site-allow", REQUEST);
 		await page.click(".act-ok");
