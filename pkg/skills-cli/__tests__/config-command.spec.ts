@@ -187,6 +187,15 @@ describe("dg config set", () => {
 		expect(readFileSync(file, "utf8")).toBe('[tray]\nstyle = "system"\n');
 	});
 
+	test("refuses a tray key before it reads a config file that does not parse", async () => {
+		seed("[tray\n");
+
+		expect(await main(["config", "set", "tray.motion", "still"])).toBe(1);
+
+		expect(stderr()).toContain("tray.motion cannot be set in this release. Next: update dg.");
+		expect(readFileSync(file, "utf8")).toBe("[tray\n");
+	});
+
 	test("refuses an unknown tray key and the bare section", async () => {
 		expect(await main(["config", "set", "tray.color", "red"])).toBe(1);
 		expect(stderr()).toContain("tray.color is not a dg config key");

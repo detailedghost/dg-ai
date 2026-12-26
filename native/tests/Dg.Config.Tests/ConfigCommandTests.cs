@@ -227,6 +227,19 @@ public sealed class ConfigCommandTests
         Assert.DoesNotContain("set needs a value", run.Stderr);
     }
 
+    [Fact]
+    public void Set_TrayKeyWithUnparsableFile_RefusesBeforeReadingIt()
+    {
+        using var home = new TempHome();
+        home.Write("config/config.toml", "[tray\n");
+
+        var run = home.Run("config", "set", "tray.motion", "still");
+
+        Assert.Equal(1, run.Exit);
+        Assert.Equal("dg: dg config: tray.motion cannot be set in this release. Next: update dg.\n", run.Stderr);
+        Assert.Equal("[tray\n", File.ReadAllText(home.ConfigFile));
+    }
+
     [Theory]
     [InlineData("tray.color", "tray.color is not a dg config key")]
     [InlineData("tray", "tray is not a dg config key")]
