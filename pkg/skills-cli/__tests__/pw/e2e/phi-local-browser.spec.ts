@@ -486,7 +486,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 				const refused = await run(env, "pw", `-s=${NAME}`, "goto", `${listed()}/chart/42`);
 				expect(refused.code).toBe(1);
 				expect(refused.text).toContain("ehr.localhost");
-				expect(refused.text).toContain("The person can allow it");
+				expect(refused.text).not.toMatch(/can allow|allow this site|allow it/i);
 				expect(refused.text).not.toContain(SECRET);
 				const snap = await run(env, "pw", `-s=${NAME}`, "snapshot");
 				const file = /\[Snapshot\]\(([^)]+)\)/.exec(snap.text)?.[1];

@@ -56,12 +56,12 @@ describe("an address that dg's own browser would open", () => {
 		"https://app.ehr.test/",
 		"ehr.test/chart",
 		"https://EHR.test./",
-	])("refuses %s before the browser runs, names the site and says the person can allow it", async (address) => {
+	])("refuses %s before the browser runs, names the site and promises no allowance", async (address) => {
 		const { ran, out } = await refusesBeforeRunning(goto, [address])();
 		expect(ran).toBe(false);
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain("ehr.test");
-		expect(out.text).toContain("The person can allow it");
+		expect(out.text).not.toMatch(/can allow|allow this site|allow it/i);
 		expect(out.text).not.toContain("jane");
 		expect(out.text).not.toContain("chart");
 	});
@@ -118,6 +118,29 @@ describe("an address that dg's own browser would open", () => {
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain("close this browser and open it again");
 		expect(out.text).not.toContain("PHI-BODY");
+	});
+
+	test("names a file that the verb saved before the stale-list error", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await dispatch(
+			async () => {
+				writeFileSync(path.join(scratch.dir, "shot-1.png"), "PHI-PIXELS");
+				return { result: "PHI-BODY" };
+			},
+			goto,
+			argsFor(goto, "https://other.test/"),
+			ctx,
+			options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: () => ["https://ehr.test", "https://new.test"] }),
+		);
+		expect(out.text).toContain("close this browser and open it again");
+		expect(out.text).toContain("shot-1.png");
+		expect(out.text).not.toContain("PHI-BODY");
+	});
+
+	test("names no file when the verb saved none", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await dispatch(async () => ({}), goto, argsFor(goto, "https://other.test/"), ctx, options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: () => ["https://ehr.test", "https://new.test"] }));
+		expect(out.text).not.toContain("saved");
 	});
 
 	test("drops the reply when the list cannot be read after the verb", async () => {

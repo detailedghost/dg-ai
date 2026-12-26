@@ -365,13 +365,14 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("chart row 42");
 	});
 
-	test("says that the person can allow the site and does not tell the agent to remove it", async () => {
+	test("promises no allowance, names a way forward and does not tell the agent to remove the site", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const handler: DaemonHandler = async () => ({ result: "x" });
 
 		const out = await dispatch(handler, { ...evalSpec, name: "snapshot", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
 
-		expect(out.text).toContain("The person can allow it");
+		expect(out.text).not.toMatch(/can allow|allow this site|allow it/i);
+		expect(out.text).toContain("use pw --ext");
 		expect(out.text).not.toMatch(/remove the site/i);
 	});
 

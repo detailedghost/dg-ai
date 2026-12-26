@@ -1,3 +1,5 @@
+import { readdirSync, statSync } from "node:fs";
+import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
@@ -152,7 +154,7 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	return {
 		text: render(
 			{
-				error: `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. The person can allow it. Next: ask the person to allow this site.`,
+				error: `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. Next: open a page that is not on the list, or use pw --ext.`,
 			},
 			options,
 		),
@@ -173,6 +175,18 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
+function outputFiles(dir: string): Map<string, number> {
+	try {
+		return new Map(readdirSync(dir).map((name) => [name, statSync(path.join(dir, name)).mtimeMs]));
+	} catch {
+		return new Map();
+	}
+}
+
+function savedSince(dir: string, before: ReadonlyMap<string, number>): string[] {
+	return [...outputFiles(dir)].filter(([name, modified]) => before.get(name) !== modified).map(([name]) => name);
+}
+
 function staleAfterVerb(options: DispatchOptions): string | undefined {
 	try {
 		return phiHostsMissing(options.launchSites, options.recheck()) ? STALE_ERROR : undefined;
@@ -189,9 +203,13 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
+	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
 	const stale = staleAfterVerb(options);
-	return stale ? { text: render({ error: stale }, options), exitCode: 1 } : result;
+	if (!stale) return result;
+	const saved = savedSince(ctx.outputDir, before);
+	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";
+	return { text: render({ error: `${stale}${note}` }, options), exitCode: 1 };
 }
 
 async function dispatchVerb(

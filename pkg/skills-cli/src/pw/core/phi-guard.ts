@@ -47,12 +47,12 @@ export function configPhiList(
 export const blockedNotice = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
 		? "- [Blocked: a page of the browser itself; it stays closed while [pw] phi_sites is not empty]"
-		: `- [Blocked: ${what} is on the PHI site list in [pw] phi_sites; dg's own browser does not open it. The person can allow it]`;
+		: `- [Blocked: ${what} is on the PHI site list in [pw] phi_sites; dg's own browser does not open it]`;
 
 export const BLOCKED_ERROR = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
 		? "Pages of the browser itself stay closed while [pw] phi_sites is not empty, because they can list the pages of a listed site."
-		: `${what} is on the PHI site list in [pw] phi_sites, so dg's own browser does not open it. The person can allow it. Next: ask the person to allow this site.`;
+		: `${what} is on the PHI site list in [pw] phi_sites, so dg's own browser does not open it. Next: open a page that is not on the list, or use pw --ext.`;
 
 export const CONFIG_ERROR = (failure: string): string =>
 	`${failure}. pw cannot tell which sites [pw] phi_sites lists now, so it runs nothing here but close. Next: ask the person to fix config.toml, or close this browser.`;
