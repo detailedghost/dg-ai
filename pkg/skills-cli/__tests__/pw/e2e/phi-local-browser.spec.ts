@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from "playwright-core";
 import { type LaunchSpec, start } from "../../../src/pw/core/browser";
 import { visibleCookies } from "../../../src/pw/core/cookies";
 import { attach } from "../../../src/pw/core/events";
+import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { installPhiGuard, type PhiList } from "../../../src/pw/core/phi-guard";
 import { openSession } from "../../../src/pw/core/session";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
@@ -270,19 +271,26 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 	}
 
 	describe("content that the browser holds from an earlier run", () => {
-		test("a cached page does not load: the flag alone lets it through, the gate stops it", async () => {
+		test("a cached page does not load: the bare flag lets it through, the fresh cache directory and the gate stop it", async () => {
 			const profile = profileDir();
 			const warm = await launch("none", fixedList([]), profile);
 			await warm.page.goto(`${listed()}/cached`);
 			await warm.close();
-			const flagOnly = await launch("flag-only", fixedList(sitesKey()), profile);
-			await flagOnly.page.goto(`${listed()}/cached`, { timeout: 5_000 }).catch(() => undefined);
-			expect(await text(flagOnly.page)).toContain(SECRET);
-			await flagOnly.close();
-			const blocked = await launch("block", fixedList(sitesKey()), profile);
-			await blocked.page.goto(`${listed()}/cached`, { timeout: 5_000 }).catch(() => undefined);
-			expect(await text(blocked.page)).not.toContain(SECRET);
-			await blocked.close();
+			const { chromium } = await import("playwright-core");
+			const bare = await chromium.launchPersistentContext(profile, { executablePath: executablePath as string, args: phiLaunchArgs(sitesKey()) });
+			const bareText = await (async () => {
+				const page = bare.pages()[0] ?? (await bare.newPage());
+				await page.goto(`${listed()}/cached`, { timeout: 5_000 }).catch(() => undefined);
+				return text(page);
+			})();
+			await bare.close();
+			expect(bareText).toContain(SECRET);
+			for (const variant of ["flag-only", "block"] as const) {
+				const handle = await launch(variant, fixedList(sitesKey()), profile);
+				await handle.page.goto(`${listed()}/cached`, { timeout: 5_000 }).catch(() => undefined);
+				expect(await text(handle.page)).not.toContain(SECRET);
+				await handle.close();
+			}
 		}, 60_000);
 
 		test("a service worker of the listed origin does not answer", async () => {
