@@ -142,7 +142,7 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	return {
 		text: render(
 			{
-				error: `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. Next: remove the site from phi_sites if the page holds no patient data.`,
+				error: `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. Next: the person edits config.toml to change the list.`,
 			},
 			options,
 		),

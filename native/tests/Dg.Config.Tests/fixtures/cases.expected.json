@@ -357,6 +357,55 @@
 		"file": null
 	},
 	{
+		"name": "set-pw-phi-sites-empty-refused",
+		"stdout": "",
+		"stderr": "dg: dg config: this change removes or narrows the PHI site https://a.test, and dg does not do that for an agent. Next: the person edits config.toml.\n",
+		"exit": 1,
+		"file": "[pw]\nphi_sites = [\"https://a.test\", \"https://b.test\"]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-drop-one-refused",
+		"stdout": "",
+		"stderr": "dg: dg config: this change removes or narrows the PHI site https://b.test, and dg does not do that for an agent. Next: the person edits config.toml.\n",
+		"exit": 1,
+		"file": "[pw]\nphi_sites = [\"https://a.test\", \"https://b.test\"]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-narrow-refused",
+		"stdout": "",
+		"stderr": "dg: dg config: this change removes or narrows the PHI site https://a.test, and dg does not do that for an agent. Next: the person edits config.toml.\n",
+		"exit": 1,
+		"file": "[pw]\nphi_sites = [\"https://a.test\"]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-port-refused",
+		"stdout": "",
+		"stderr": "dg: dg config: this change removes or narrows the PHI site https://a.test, and dg does not do that for an agent. Next: the person edits config.toml.\n",
+		"exit": 1,
+		"file": "[pw]\nphi_sites = [\"https://a.test\"]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-add-ok",
+		"stdout": "",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nphi_sites = [ \"https://a.test\", \"https://b.test\" ]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-widen-ok",
+		"stdout": "",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nphi_sites = [ \"https://a.test\" ]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-same-ok",
+		"stdout": "",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nphi_sites = [ \"https://a.test\" ]\n"
+	},
+	{
 		"name": "set-plugin-fail-closed",
 		"stdout": "",
 		"stderr": "",
