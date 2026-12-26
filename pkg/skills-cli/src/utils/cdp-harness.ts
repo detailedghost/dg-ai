@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wait } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
+import { configuredPhiBlock } from "../pw/core/phi-block";
 import { findInstalledChromium, PATH_CANDIDATES } from "./find-browser";
 
 export type OverlayState =
@@ -455,14 +456,16 @@ export class DemoVerifyHarness {
 		// Bun.spawn (a bad binary throws ENOENT synchronously) is inside this try too,
 		// so profileDir is never orphaned regardless of where launch fails.
 		try {
+			const block = configuredPhiBlock();
 			const proc = Bun.spawn(
 				[
 					bin,
 					...browserArgs(profileDir, extensionDir, sandboxDisabled()),
 					...wslChromiumArgs(),
+					...block.args,
 					"about:blank",
 				],
-				{ stdout: "ignore", stderr: "pipe" },
+				{ stdout: "ignore", stderr: "pipe", env: block.env },
 			);
 			try {
 				const wsUrl = await waitForDevtoolsUrl(
@@ -572,14 +575,16 @@ export async function launchCdpBrowser(options: {
 }): Promise<{ evaluate<T>(expression: string): Promise<T>; close(): Promise<void> }> {
 	mkdirSync(options.profileDir, { recursive: true });
 	const bin = resolveBrowserBinary();
+	const block = configuredPhiBlock();
 	const proc = Bun.spawn(
 		[
 			bin,
 			...browserArgs(options.profileDir, undefined, sandboxDisabled(), options.headless),
 			...wslChromiumArgs(),
+			...block.args,
 			"about:blank",
 		],
-		{ stdout: "ignore", stderr: "pipe" },
+		{ stdout: "ignore", stderr: "pipe", env: block.env },
 	);
 	try {
 		const wsUrl = await waitForDevtoolsUrl(proc.stderr, DEVTOOLS_URL_TIMEOUT_MS);

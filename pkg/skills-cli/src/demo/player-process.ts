@@ -31,6 +31,8 @@ import {
 	unsetFillVariables,
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
+import { configuredPhiBlock, proveBlock } from "../pw/core/phi-block";
+import { visibleState } from "../pw/core/states";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
 import {
@@ -96,7 +98,8 @@ function seedTabStorage({ origin, items }: TabStorage): void {
 	for (const [name, value] of items) sessionStorage.setItem(name, value);
 }
 
-async function restoreState(context: BrowserContext, state: StorageState): Promise<void> {
+async function restoreState(context: BrowserContext, given: StorageState, sites: readonly string[]): Promise<void> {
+	const state = visibleState(given, sites) as StorageState;
 	await context.addCookies(state.cookies);
 	const seeded = state.origins.filter((origin) => origin.localStorage.length > 0);
 	if (seeded.length === 0) return;
@@ -125,16 +128,24 @@ export async function launchLocal(
 	let current: BrowserContext | undefined;
 	return {
 		async open(record, state) {
+			const block = configuredPhiBlock();
 			current = await chromium.launchPersistentContext(profile, {
 				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
 					: { executablePath: plan.pick.executablePath }),
-				args: wslChromiumArgs(),
+				args: [...wslChromiumArgs(), ...block.args],
+				env: block.env,
 				viewport: VIEWPORT,
 				...contextOptions(job, record),
 			});
-			if (state) await restoreState(current, state);
+			try {
+				await proveBlock(current, block.sites);
+				if (state) await restoreState(current, state, block.sites);
+			} catch (error) {
+				await current.close().catch(() => undefined);
+				throw error;
+			}
 			return current;
 		},
 		close: async () => {
@@ -155,6 +166,7 @@ async function launchWindows(
 	let visible: boolean | undefined;
 	let started = false;
 	let ended = false;
+	let launchSites: readonly string[] | undefined;
 	let stopping: Promise<void> = Promise.resolve();
 	const stopOnce = async (): Promise<void> => {
 		if (!started) return;
@@ -177,10 +189,12 @@ async function launchWindows(
 		if (browser && visible === show) return browser;
 		await stop();
 		if (ended) throw new Error("the run was stopped");
+		launchSites = configuredPhiBlock().sites;
 		const windows = await startWindowsBrowser({
 			browser: plan.browser,
 			profileDir: profile,
 			headless: !show,
+			phiSites: launchSites,
 		});
 		started = true;
 		visible = show;
@@ -193,12 +207,21 @@ async function launchWindows(
 		}
 		return browser;
 	};
-	const open = async (record: boolean, state?: StorageState) =>
-		(await connect(showsWindow(job, record, false))).newContext({
+	const open = async (record: boolean, state?: StorageState) => {
+		const sites = launchSites ?? [];
+		const context = await (await connect(showsWindow(job, record, false))).newContext({
 			viewport: VIEWPORT,
-			...(state ? { storageState: state } : {}),
+			...(state ? { storageState: visibleState(state, sites) as StorageState } : {}),
 			...contextOptions(job, record),
 		});
+		try {
+			await proveBlock(context, sites);
+		} catch (error) {
+			await context.close().catch(() => undefined);
+			throw error;
+		}
+		return context;
+	};
 	try {
 		await (await open(true)).close();
 	} catch (error) {
@@ -425,6 +448,7 @@ export async function runPlayer(
 		const steps = playbackSteps(job.script);
 		const missing = unsetFillVariables(steps.map(({ step }) => step), process.env)[0];
 		if (missing) throw new EnvRefusedError(missing);
+		const phiSites = configuredPhiBlock().sites;
 		const launched = await (hooks.launch ?? openSession)(job);
 		if (cancelled) {
 			await launched.close().catch(() => undefined);
@@ -442,6 +466,7 @@ export async function runPlayer(
 				page,
 				{ startUrl: job.script.startUrl, steps: setup.steps },
 				{
+					phiSites,
 					env: process.env,
 					overlays: false,
 					hold: () => 0,
@@ -464,6 +489,7 @@ export async function runPlayer(
 		const holds = clips ? narrationHolds(recorded, clips) : recorded.map((step) => holdFor(step, null));
 		const { page: live, openedAt: recordingStart } = await freshPage(context);
 		const result = await recordTour(live, job.script, {
+			phiSites,
 			env: process.env,
 			overlays: true,
 			hold: (_, i) => holds[i] ?? 0,

@@ -485,6 +485,8 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 				await settle(900);
 				r.set([listed()]);
 				const stopped = await r.run("tracing-stop");
+				expect(r.session.ctx.state.tracing).toBe(false);
+				expect(r.session.ctx.state.video).toBeUndefined();
 				const video = await r.run("video-stop");
 				expect(`${stopped}${video}`).not.toContain(SECRET);
 				expect(allFiles(r.out).filter((file) => /\.(zip|webm)$/.test(file))).toEqual([]);
