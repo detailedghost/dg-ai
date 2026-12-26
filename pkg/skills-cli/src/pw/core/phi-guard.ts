@@ -93,10 +93,7 @@ export async function installPhiGuard(context: BrowserContext, events: Events, l
 	};
 
 	for (const page of context.pages()) watch(page);
-	context.on("page", (page) => {
-		watch(page);
-		void Promise.all(page.frames().map((frame) => inspect(page, frame)));
-	});
+	context.on("page", watch);
 
 	const enforce = async (): Promise<void> => {
 		await route();

@@ -340,11 +340,13 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   Two layers do this. The browser starts with `--host-resolver-rules`, which
   stops page, frame, popup, redirect, fetch, worker and WebSocket requests that
   need a name lookup. A route in the context aborts each request to a listed
-  host before the cache or a service worker can answer, and a guard blanks or
-  closes any tab or frame that shows a listed page or a page of the browser
-  itself (`chrome://history` and the like). A new entry takes effect at the next
-  request, and an open listed tab is cut off. A request to a listed host from
-  a proxy path skips the flag but not the route. `goto` and `tab-new` refuse a
+  host and closes each WebSocket to one, before the cache or a service worker
+  can answer. A guard blanks or closes any tab or frame that shows a listed
+  page or a page of the browser itself (`chrome://history` and the like). The
+  route exists only while the list is not empty, because Playwright turns the
+  HTTP cache off while a route exists. A new entry takes effect within a second
+  and an open listed tab is cut off. With a proxy, the flag probably does not
+  apply (not tested), and the route still does. `goto` and `tab-new` refuse a
   listed address before the browser runs, name the site and say that the
   person can allow it; the person cannot do that yet. A blocked request from a
   page adds a notice to the next reply. The blocked state is read once at
