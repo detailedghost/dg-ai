@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/skills-cli/src/pw/core/phi-guard.ts","pkg/skills-cli/src/pw/core/session.ts","pkg/skills-cli/src/pw/core/browser.ts","pkg/skills-cli/src/pw/core/dispatch.ts","pkg/skills-cli/src/pw/core/routes.ts","pkg/skills-cli/src/pw/core/windows.ts","pkg/skills-cli/src/utils/phi-block.ts","pkg/skills-cli/src/pw/core/client.ts","pkg/skills-cli/src/pw/core/events.ts","pkg/skills-cli/src/pw/daemon.ts","pkg/skills-cli/src/pw/commands/attach/run.ts","pkg/skills-cli/src/demo/verify-local.ts","pkg/skills-cli/src/demo/player-process.ts","pkg/skills-cli/src/demo/local.ts","pkg/skills-cli/src/utils/stored-pages.ts","pkg/skills-cli/src/commands/demo.ts","pkg/skills-cli/src/verify/playwright-capturer.ts"]
+covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/skills-cli/src/pw/core/phi-guard.ts","pkg/skills-cli/src/pw/core/session.ts","pkg/skills-cli/src/pw/core/browser.ts","pkg/skills-cli/src/pw/core/dispatch.ts","pkg/skills-cli/src/pw/core/routes.ts","pkg/skills-cli/src/pw/core/windows.ts","pkg/skills-cli/src/utils/phi-block.ts","pkg/skills-cli/src/pw/core/client.ts","pkg/skills-cli/src/pw/core/events.ts","pkg/skills-cli/src/pw/daemon.ts","pkg/skills-cli/src/pw/commands/attach/run.ts","pkg/skills-cli/src/demo/verify-local.ts","pkg/skills-cli/src/demo/player-process.ts","pkg/skills-cli/src/demo/local.ts","pkg/skills-cli/src/utils/stored-pages.ts","pkg/skills-cli/src/commands/demo.ts","pkg/skills-cli/src/utils/cdp-harness.ts","pkg/skills-cli/src/ssms/cli.ts","pkg/skills-cli/src/verify/playwright-capturer.ts"]
 ---
 
 [ADR 0078](../../docs/adr/0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.md)
@@ -19,5 +19,9 @@ covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/
 - Add a host spelling to `phiSpellings`, not to one caller: the skips in `no_proxy` and the probe read it. Check every start path of the table in ADR 0078 for the new spelling.
 - `phiSites` is a required member everywhere a browser starts or a verb runs. Do not add a default, `?? []` or an optional field: a missing list must be a type error.
 - `dispatch` reads the list again after the handler (`recheck`), so a new host never gets data from a verb that began before it. The new tab page that the person opened stays open and stays unread (`hiddenPage`); `goto` and `tab-new` refuse it.
-- A persistent profile that a block starts on loses its HTTP cache and service workers first (`forgetStoredPages`).
+- A persistent browser that starts while the list is not empty gets a new empty `--disk-cache-dir` (`freshCache`) that its close deletes; do not wipe a profile that a caller names. The recorder and `ssms`, which have no guard, still delete the service worker stores of their own profile (`forgetStoredPages`). `pw open --windows` has no fresh cache directory yet.
+- A failed read of `config.toml` is `PhiList.failure()`. It reaches `dispatch` as `configError`, and `earlyRefusal` checks it before the empty-list shortcut. A new verb path that reads the list must handle it.
+- `proveBlock` and `proveBlockCdp` share `probeUrls` and `probeVerdict`. Keep the canary rule (`CANARY_HOST`) in `phiLaunchArgs` and in `no_proxy`, and load the exact host on port 5 only.
+- A verb that starts a recording sets `recordsPages`; the guard calls `onNewTab` so the session discards a running one.
+- A job argv never carries `profile` or `phiSites`; `servePlayer` drops both.
 - Change `GUARD_VERSION` for each check that an old daemon lacks (it is 2).

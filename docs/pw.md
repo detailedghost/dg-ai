@@ -351,6 +351,12 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   a listed page or a page of the browser itself (`chrome://history` and the
   like), after it has loaded. The route exists only while the list is not
   empty, because Playwright turns the HTTP cache off while a route exists.
+  A read of `config.toml` that fails while the browser runs (a typo, a missing
+  bracket, a deleted file) keeps the last list for the guard. While it fails,
+  `pw` refuses every verb but `close` and names the config error, even when the
+  last good list is empty; a verb that is running returns the same error and no
+  data, and a running trace and video are discarded. Open tabs stay as they
+  are, because dg cannot tell what the new list holds.
   The flag is read once at launch. A host that joins the list while the browser
   runs has no flag in it. Then `pw` refuses every verb but `close`, with a text
   that says to close the browser and open it again; the guard still cuts open
@@ -360,21 +366,27 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   open again soon. Removing a site from the list also needs a new browser
   before the flag lets it through.
   A proxy can skip the flag, because the proxy looks up the name. A proxy from
-  the environment (`http_proxy`, `https_proxy`, `all_proxy` in any case) is
+  the environment (`http_proxy`, `https_proxy`, `all_proxy`, `ftp_proxy`,
+  `socks_server`, `auto_proxy`, in any letter case) is
   told to skip every listed host and its subdomains through `no_proxy`, also
   with a trailing dot, and an IPv4 address also in its IPv4-mapped IPv6 form.
   After each start, dg asks the browser to load a name that does not exist
-  below each listed host (also with a trailing dot, and the mapped IPv6 form of
-  an IPv4 entry), over http and https, and starts only when each answer is a
-  name error. A site with preloaded HSTS counts: the answer is read from the
+  below each listed host and the exact host (also with a trailing dot, and the
+  mapped IPv6 form of an IPv4 entry), over http and https, and starts only when
+  each answer is a name error. The exact host and an IP host are loaded on port
+  5, which no web server uses, so a proxy that takes the request asks for a
+  closed port and never for a page; while the block works nothing is sent. The
+  flag also maps one invented name to a closed local port; if that name still
+  gets a name error, the browser ran without the flag and the start fails.
+  `ssms` and the extension check of `dg demo --verify --ext` run the same
+  probe over raw CDP. `ssms` refuses to start when `messages.google.com` is
+  listed. A site with preloaded HSTS counts: the answer is read from the
   first address of the redirect. A proxy that the browser takes from the system, a PAC file, or the
   Windows proxy of an `--windows` browser cannot be skipped, so the start fails
-  with a text that says so. dg cannot detect a proxy that treats the exact host
-  and its subdomains differently, because it never contacts the exact host. An
-  empty list changes nothing: no flag, no `no_proxy`, no probe.
+  with a text that says so. A PAC file that matches on the port or the path of
+  the exact host is not found. An empty list changes nothing: no flag, no `no_proxy`, no probe.
   `goto` and `tab-new` refuse a listed address before the browser runs, name
-  the site and say that the person can allow it; the person cannot do that
-  yet. A blocked request from a page adds a notice to the next reply. A bare
+  the site and promise no allowance. A blocked request from a page adds a notice to the next reply. A bare
   IP address or a second DNS name of a listed host is another name and loads;
   no cookie of the site goes with it.
   A pw daemon that ran before this guard existed has no guard version in its
@@ -399,10 +411,25 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   `tab-new` refuse it, and `pw` gives no snapshot, title, address, text lookup
   or page read of it. A verb that began before a host joined the list, and
   that the browser has no block for, returns the stale-list error and no data;
-  a file that it already saved stays. The demo recorder deletes the HTTP cache
-  and the service workers of its profile at each start while the list is not
-  empty, and `dg demo --verify` also refuses a plan that opens a listed host or
-  a page of the browser.
+  the error names each file that it already saved in the output directory, so
+  delete it. A persistent browser that starts while the list is not empty (pw
+  with a profile, the demo recorder, `ssms`) gets a new empty HTTP cache
+  directory, deleted when the browser closes, so a response that the profile
+  cached before the site was listed cannot answer. dg does not wipe a profile
+  that you name. The recorder and `ssms` still delete the service worker stores
+  of their own profile, because they have no guard. Proven only with the
+  Playwright headless shell on Linux: Chrome, Edge, macOS, headed browsers and
+  the Windows browser of `open --windows` (which has no fresh cache directory
+  yet, so a cached response of its profile can still answer a SharedWorker) are
+  open. Data that a page of an unlisted origin stored itself (Cache Storage,
+  local storage) is that origin's data and is not covered. A trace or a video
+  is stopped and deleted when a new tab page opens, and `tracing-start` and
+  `video-start` are refused while one is open; Edge serves that page from
+  `https://ntp.msn.com`, which pw treats the same way (not run against Edge).
+  `dg demo` re-reads the list once a second during a recording, and stops the
+  run and keeps no video when a host joins that the browser has no block for.
+  `dg demo --verify` also refuses a plan that opens a listed host or a page of
+  the browser, and the player command ignores a `profile` in its job.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.
