@@ -405,7 +405,7 @@ public static class RelayReducer
     {
         var merged = new List<string>(configured);
         var asked = false;
-        var reader = new System.Text.Json.Utf8JsonReader(request);
+        var reader = PwExtJson.Reader(request);
         reader.Read();
         while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.PropertyName)
         {

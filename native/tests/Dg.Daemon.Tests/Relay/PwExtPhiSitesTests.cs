@@ -1,5 +1,7 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Dg.Daemon.Relay;
+using Dg.Daemon.Runtime;
 using Dg.Daemon.State;
 
 namespace Dg.Daemon.Tests.Relay;
@@ -79,6 +81,25 @@ public sealed class PwExtPhiSitesTests
         using var rig = new RelayRig();
 
         Assert.Null(Sent(rig, null, null)!["phiSites"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Request_WithDeeplyNestedArguments_IsForwarded(bool listed)
+    {
+        using var rig = new RelayRig();
+        rig.Rig.PwPhi = new PhiSitesRead(listed ? [Phi] : [], false);
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension();
+        var nested = new string('[', 200) + new string(']', 200);
+
+        rig.PostText(cli, """{"type":"cli-pw-ext-request","requestId":"r-1","timeoutMs":60000,"request":{"verb":"call","tool":"search","args":{"deep":""" + nested + "}}}");
+
+        var sent = Assert.Single(rig.Rig.Effects.OfType<SendFrame>(), send => send.SocketId == extension && Encoding.UTF8.GetString(send.Payload.Span).Contains(Forward, StringComparison.Ordinal));
+        var text = Encoding.UTF8.GetString(sent.Payload.Span);
+        Assert.Contains(nested, text, StringComparison.Ordinal);
+        Assert.Equal(listed, text.Contains(Phi, StringComparison.Ordinal));
     }
 
     [Fact]
