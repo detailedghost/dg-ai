@@ -442,6 +442,7 @@ function jwtExpiry(value: string): string | undefined {
 }
 const DIALOG_ANSWERS = ["accept", "dismiss"];
 
+type PhiQuestion = "read" | "record" | "lookup" | "hide";
 type PhiScoped<T> = T & { phiSites: readonly string[] };
 
 /** Per-request seams that need the session capability. */
@@ -1282,14 +1283,7 @@ export function createPwExtHandler({
 	): Promise<string | undefined> {
 		const url = effectiveFrameUrl(frame, byId, tab.url);
 		if (!allowedPage(url) || mailbox(url)) return "not a page pw --ext may use";
-		if (phiSites && isPhiSite(url, phiSites)) return "protected site";
-		if (phiSites)
-			try {
-				await siteAllow?.assertCaptureAllowed(sessionId, url);
-			} catch (error) {
-				if (error instanceof PhiCaptureRefusedError) return "protected site";
-				throw error;
-			}
+		if (phiSites && (await phiDecision("read", sessionId, url, phiSites))) return "protected site";
 		if (!(await control.allowed(sessionId, siteOf(url).key))) return "site not allowed for this session";
 		return undefined;
 	}
@@ -2982,8 +2976,8 @@ export function createPwExtHandler({
 		};
 	}
 
-	/** The refusal text when this address is on a PHI site for this session, or undefined. Any other failure of the check is thrown. */
-	async function phiRefusal(sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
+	/** The one PHI decision for an address and a session: the refusal text, or undefined. Any other failure of the check is thrown. */
+	async function phiDecision(_question: PhiQuestion, sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
 		if (isPhiSite(url, phiSites)) return new PhiCaptureRefusedError(siteOf(url).key, "config").message;
 		try {
 			await siteAllow?.assertCaptureAllowed(sessionId, url);
@@ -2992,6 +2986,10 @@ export function createPwExtHandler({
 			throw error;
 		}
 		return undefined;
+	}
+
+	function phiRefusal(sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
+		return phiDecision("read", sessionId, url, phiSites);
 	}
 
 	async function assertPageDataAllowed(sessionId: string, url: string, phiSites: readonly string[]): Promise<void> {
@@ -3003,7 +3001,7 @@ export function createPwExtHandler({
 	async function hidesPage(url: string | undefined, sessionId: string, phiSites: readonly string[]): Promise<boolean> {
 		if (!allowedPage(url) || mailbox(url)) return false;
 		try {
-			return (await phiRefusal(sessionId, url, phiSites)) !== undefined;
+			return (await phiDecision("hide", sessionId, url, phiSites)) !== undefined;
 		} catch {
 			return true;
 		}
