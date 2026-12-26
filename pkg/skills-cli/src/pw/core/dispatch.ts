@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
@@ -191,6 +192,13 @@ export async function dispatch(
 		try {
 			if (!outcome.error && !ctx.restricted && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
+			const movedTo = onPhiSite(ctx, options);
+			if (parts.snapshot && movedTo) {
+				rmSync(parts.snapshot.path, { force: true });
+				if (spec.readsPage) return refusal(movedTo, spec, options);
+				parts.snapshot = undefined;
+				if (options.raw) parts.result = undefined;
+			}
 		} catch (error) {
 			parts.error = listed ?? onPhiSite(ctx, options) ? PHI_BROWSER_FAILED : describeError(error);
 			parts.snapshot = undefined;

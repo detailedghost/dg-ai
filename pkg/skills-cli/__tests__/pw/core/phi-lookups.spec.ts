@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { PHI_PICK_REFUSED, PHI_TARGET_REFUSED } from "@dg/common";
+import { readdirSync } from "node:fs";
+import { PHI_TARGET_REFUSED } from "@dg/common";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import click from "../../../src/pw/commands/click/spec";
 import drag from "../../../src/pw/commands/drag/spec";
 import fill from "../../../src/pw/commands/fill/spec";
 import goto from "../../../src/pw/commands/goto/spec";
+import snapshot from "../../../src/pw/commands/snapshot/spec";
 import select from "../../../src/pw/commands/select/spec";
 import { COMMANDS } from "../../../src/pw/commands/index";
 import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
@@ -79,7 +81,8 @@ describe("a target of a local verb on a listed site", () => {
 		const out = await dispatch(returning({}), select, argsFor(select, "#s", "Jane"), ctx, options({ phiSites }));
 
 		expect(out.exitCode).toBe(1);
-		expect(out.text).toContain(PHI_PICK_REFUSED);
+		expect(out.text).toContain("pw select finds an option by its text");
+		expect(out.text).not.toContain("--ext");
 	});
 
 	test.each(["#go", "e12", "f1e3", "button.primary", "getByTestId('save')", "getByRole('button').first()", "ul li:nth-child(2)", "[name=mrn]"])("click still runs %s", async (target) => {
@@ -218,6 +221,24 @@ describe("console, notices and dialogs of a page that was listed before the acti
 
 		expect(out.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
 		expect(out.text).toContain("withheld");
+	});
+
+	test.each([
+		["after an action", click, ["#go"], 0],
+		["of the snapshot command", snapshot, [], 1],
+	] as const)("the snapshot %s is removed when the page moved onto a listed site while it was written", async (_name, spec, argv, exitCode) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/";
+		page.ariaSnapshot = async () => {
+			page.url = () => "https://example.test/patients/jane-doe";
+			return "- text: Jane Doe";
+		};
+
+		const out = await dispatch(returning({ snapshot: true }), spec, argsFor(spec, ...argv), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(exitCode);
+		expect(out.text).not.toContain("### Snapshot");
+		expect(readdirSync(ctx.outputDir).filter((name) => name.endsWith(".yml"))).toEqual([]);
 	});
 
 	test("a snapshot error does not come out when the page moved onto a listed site", async () => {

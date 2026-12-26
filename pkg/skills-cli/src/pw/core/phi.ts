@@ -5,6 +5,8 @@ import type { CommandSpec, ParsedArgs } from "./spec";
 
 export const PHI_BROWSER_FAILED = `pw failed in the browser (details ${PHI_HIDDEN}).`;
 
+const PHI_SELECT_REFUSED = `pw select finds an option by its text, so a PHI site (${PHI_HIDDEN}) refuses it. Nothing ran.`;
+
 /** The origin of a page on a listed site, or undefined. */
 export function phiOrigin(url: string | undefined, sites: readonly string[] | undefined): string | undefined {
 	return url && sites?.length && isPhiSite(url, sites) ? phiAddress(url) : undefined;
@@ -12,8 +14,9 @@ export function phiOrigin(url: string | undefined, sites: readonly string[] | un
 
 /** The refusal for a verb whose targets could search a listed page by text or value, or undefined. */
 export function lookupRefusal(spec: CommandSpec, args: ParsedArgs): string | undefined {
+	if (spec.looksUpValue) return PHI_SELECT_REFUSED;
 	const targets = (spec.targets ?? []).map((index) => args.positionals[index]);
-	return phiLookupRefusal(targets, { byValue: spec.looksUpValue === true });
+	return phiLookupRefusal(targets);
 }
 
 /** The address and title a reply may show; the title is dropped when the page moved while it was read. */
