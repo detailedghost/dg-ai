@@ -12,6 +12,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
 	assembleAnswerPage,
+	isPhiSite,
 	PROTO_MAX_TIMEOUT_MS,
 	type ProtoBrowserData,
 	type ProtoCliResult,
@@ -25,7 +26,7 @@ import {
 	validateProtoRenderLimits,
 	validateStyleGuide,
 } from "@dg/common";
-import { CliClient, resolveCliSession } from "@dg/common/node";
+import { CliClient, readDgToml, resolveCliSession } from "@dg/common/node";
 import { Command } from "commander";
 import { type AcceptedRecord, RECORD_FILE } from "../layout/record";
 import { USAGE as PROTOTYPE_USAGE, main as runPrototype } from "../prototype";
@@ -41,12 +42,31 @@ const DEFAULT_PLANT_TIMEOUT_MS = DEFAULT_TIMEOUT_SEC * 1000;
 type ScrapeOptions = {
 	timeoutMs?: number;
 	session?: string;
+	phiSites?: () => readonly string[];
 };
 
 type PlantOptions = {
 	timeoutMs?: number;
 	session?: string;
+	phiSites?: () => readonly string[];
 };
+
+export const PROTO_PHI_UNREADABLE =
+	"Prototype --ext: config.toml could not be read, so dg cannot tell which sites are PHI. Fix config.toml, then run the command again.";
+
+/** Refuses a site in pw.phi_sites before any request leaves: the extension cannot see that list for a prototype request, so the allowance does not reach it. */
+export function assertProtoSiteNotListed(url: string, phiSites: () => readonly string[] = () => readDgToml(process.env).pw.phi_sites): void {
+	let sites: readonly string[];
+	try {
+		sites = phiSites();
+	} catch {
+		throw new Error(PROTO_PHI_UNREADABLE);
+	}
+	if (isPhiSite(url, sites))
+		throw new Error(
+			`Prototype --ext: ${new URL(url).origin} is listed in [pw] phi_sites in config.toml, so a prototype request is refused there. The PHI allowance in the extension popup does not reach a site from that list for prototypes. Remove the site from phi_sites if the page holds no patient data.`,
+		);
+}
 
 /** A typed not-ready failure the extension reported instead of scraping or planting. */
 export class ProtoNotReadyFailure extends Error {
@@ -590,6 +610,7 @@ export async function scrapePrototype(
 		throw new TypeError("proto scrape requires an http(s) URL");
 	}
 
+	assertProtoSiteNotListed(url, options.phiSites);
 	assertProtoScratchWritable();
 	const slug = protoSlug(url);
 	const markedUrl = addProtoMarker(url, {
@@ -637,6 +658,7 @@ export async function plantPrototype(
 	if (sourceUrl.protocol !== "http:" && sourceUrl.protocol !== "https:") {
 		throw new TypeError("prototype style guide requires an http(s) source URL");
 	}
+	assertProtoSiteNotListed(styleGuide.meta.url, options.phiSites);
 
 	// This dependency-free pass reduces marker size and obvious risk. The
 	// extension repeats sanitization with DOMParser at the render boundary.
