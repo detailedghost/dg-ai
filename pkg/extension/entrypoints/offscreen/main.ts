@@ -35,6 +35,7 @@ let chunks: Blob[] = [];
 let starting = false;
 // A stop that arrives before the recorder exists — honored once setup finishes.
 let stopRequested = false;
+let discarding: string | undefined;
 let audioCtx: AudioContext | null = null;
 let narrationDest: MediaStreamAudioDestinationNode | null = null;
 let stepBuffers: (AudioBuffer | null)[] = [];
@@ -58,6 +59,7 @@ chrome.runtime.onMessage.addListener(
 			voice?: string;
 			narrate?: boolean;
 			index?: number;
+			reason?: string;
 			tabId?: number;
 			slug?: string;
 			planMarkdown?: string;
@@ -93,6 +95,11 @@ chrome.runtime.onMessage.addListener(
 		} else if (msg.type === MSG.stopRecording) {
 			sendResponse({ ok: true });
 			stop();
+		} else if (msg.type === MSG.abortRecording) {
+			sendResponse({ ok: true });
+			discarding = typeof msg.reason === "string" ? msg.reason : "The recording was stopped.";
+			chunks = [];
+			stop();
 		} else if (msg.type === MSG.playStep && typeof msg.index === "number") {
 			sendResponse({ ok: true });
 			playStep(msg.index);
@@ -117,6 +124,7 @@ async function start(
 	starting = true;
 	const preset = presetFor(quality);
 	stopRequested = false;
+	discarding = undefined;
 	let videoStream: MediaStream | null = null;
 	try {
 		// Acquire the tab stream BEFORE synthesizing narration. The streamId from
@@ -182,6 +190,11 @@ async function start(
 		};
 		recorder.onstop = () => {
 			teardown(capture);
+			if (discarding !== undefined) {
+				chunks = [];
+				abort();
+				return;
+			}
 			void persist(new Blob(chunks, { type: "video/webm" }), target);
 		};
 		recorder.start();
@@ -394,6 +407,9 @@ function reportNarrationProgress(progress: number, label: string): void {
 
 /** Tell background the recording aborted (no data) so it can clean up + notify. */
 function abort(): void {
+	const reason = discarding ?? "recording did not start";
+	discarding = undefined;
+	chunks = [];
 	void audioCtx?.close();
 	audioCtx = null;
 	narrationDest = null;
@@ -402,7 +418,7 @@ function abort(): void {
 		type: MSG.recordingSaved,
 		target: "background",
 		saved: false,
-		error: "recording did not start",
+		error: reason,
 	});
 }
 

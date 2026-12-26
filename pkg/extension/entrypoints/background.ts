@@ -14,6 +14,7 @@ import {
 	syncDialogShim,
 } from "@/lib/background";
 import type { AgentTabsStorage } from "@/lib/background/agent-tabs";
+import { registerPhiAllowance } from "@/lib/background/phi-allowance";
 import { registerSiteAllow } from "@/lib/background/site-allow-prompt";
 import { pruneStaleRecordings } from "@/utils/recording-db";
 
@@ -21,12 +22,18 @@ export default defineBackground(() => {
 	void pruneStaleRecordings();
 	registerTabGrouping();
 	registerTourState();
-	registerProto();
-	registerRecording();
 	registerApprovals();
 	registerWebMcpScripts();
 	const link = registerDaemonLink();
+	registerProto({ gate: link.phiGate });
+	registerRecording(link.phiGate);
 	registerSiteAllow({ siteAllow: link.siteAllow, runtime: browser.runtime });
+	registerPhiAllowance({
+		runtime: browser.runtime,
+		allowances: link.allowances,
+		gate: link.phiGate,
+		tabUrl: async (tabId) => (await browser.tabs.get(tabId).catch(() => undefined))?.url,
+	});
 	registerRemoteDevice({
 		device: createRemoteDevice({ session: browser.storage.session }),
 		runtime: browser.runtime,

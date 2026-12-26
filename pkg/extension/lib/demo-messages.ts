@@ -4,6 +4,8 @@ export const MSG = {
 	// background → offscreen
 	startRecording: "dg-demo:start-recording",
 	stopRecording: "dg-demo:stop-recording",
+	// background → offscreen: drop the take and keep none of it, with the reason to show
+	abortRecording: "dg-demo:abort-recording",
 	// background → offscreen: play step N's pre-synthesized narration clip
 	playStep: "dg-demo:play-step",
 	// background → offscreen: load the narration model now, before the record gesture

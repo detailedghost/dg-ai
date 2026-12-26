@@ -11,6 +11,7 @@ import {
 } from "@dg/common";
 import { type Browser, browser } from "wxt/browser";
 import { callBrowserApi } from "@/lib/browser-call";
+import { originOf, type PhiGate } from "./phi-allowance";
 import {
 	PROTO_CAPTURE_PREVIEW,
 	PROTO_HAS_PENDING,
@@ -40,8 +41,11 @@ type MaybeCallbackMethod<TArgs extends unknown[], TResult> = (
 ) => PromiseLike<TResult> | void;
 
 /** Browser API surface required to open a tab, track its preview, and read its content-script reports. */
+export type ProtoGate = Pick<PhiGate, "captureRefusal" | "onChange">;
+
 export type ProtoBrowserApi = {
 	tabs: {
+		get?: MaybeCallbackMethod<[number], Browser.tabs.Tab>;
 		create: MaybeCallbackMethod<
 			[Browser.tabs.CreateProperties],
 			Browser.tabs.Tab
@@ -237,16 +241,20 @@ async function captureVisibleTab(
 	return dataUrl;
 }
 
-async function activeTabIds(
+async function activeTabsOf(
 	api: ProtoBrowserApi,
 	windowId: number,
-): Promise<number[]> {
-	const activeTabs = await browserCall(
+): Promise<Browser.tabs.Tab[]> {
+	return browserCall(
 		api,
 		api.tabs.query as MaybeCallbackMethod<unknown[], Browser.tabs.Tab[]>,
 		[{ active: true, windowId }],
 	);
-	return activeTabs.flatMap((tab) => (tab.id === undefined ? [] : [tab.id]));
+}
+
+function dropForPhi(pending: TabPending, refusal: string): void {
+	pending.previewDataUrl = undefined;
+	pending.resolve({ ok: false, error: refusal });
 }
 
 function markedUrlRejection(markedUrl: string): string | undefined {
@@ -267,6 +275,7 @@ function markedUrlRejection(markedUrl: string): string | undefined {
 /** Capture the planted tab's visible preview and remember it for the eventual verdict result. */
 async function capturePreview(
 	api: ProtoBrowserApi,
+	gate: ProtoGate,
 	pending: TabPending,
 	sender: Browser.runtime.MessageSender,
 ): Promise<{ saved: boolean; reason?: string }> {
@@ -276,15 +285,21 @@ async function capturePreview(
 		return { saved: false, reason: "prototype tab identity is unavailable" };
 	}
 	try {
-		if (!(await activeTabIds(api, windowId)).includes(tabId)) {
+		const shown = (await activeTabsOf(api, windowId)).find((tab) => tab.id === tabId);
+		if (!shown) {
 			return { saved: false, reason: "prototype tab is no longer active" };
 		}
+		const before = await gate.captureRefusal(shown.url);
+		if (before) return { saved: false, reason: before };
 		const captured = await captureVisibleTab(api, windowId);
 		// A tab switch during capture would export the newly active page. Keep
 		// the image only when the prototype tab is still the one that was captured.
-		if (!(await activeTabIds(api, windowId)).includes(tabId)) {
+		const after = (await activeTabsOf(api, windowId)).find((tab) => tab.id === tabId);
+		if (!after) {
 			return { saved: false, reason: "prototype tab is no longer active" };
 		}
+		const afterRefusal = await gate.captureRefusal(after.url);
+		if (afterRefusal) return { saved: false, reason: afterRefusal };
 		const fitted = await fitPreviewDataUrl(captured);
 		if (!fitted.dataUrl) {
 			return {
@@ -315,6 +330,7 @@ export function requestPrototypeBrowserWork(
 	request: ProtoBrowserRequest,
 	onProgress: (status: string) => void,
 	deadlineMs = protoExtensionDeadlineMs(request.phase, request.timeoutMs),
+	gate?: ProtoGate,
 ): Promise<ProtoResultFrame> {
 	return new Promise((resolve) => {
 		let settled = false;
@@ -344,6 +360,11 @@ export function requestPrototypeBrowserWork(
 			const rejected = markedUrlRejection(request.markedUrl);
 			if (rejected) {
 				finish({ ok: false, error: rejected });
+				return;
+			}
+			const refusal = await gate?.captureRefusal(request.markedUrl).catch(() => "The PHI state of the page could not be checked.");
+			if (refusal) {
+				finish({ ok: false, error: refusal });
 				return;
 			}
 			let tab: Browser.tabs.Tab;
@@ -395,9 +416,11 @@ export function requestPrototypeBrowserWork(
 export function createProtoHandler({
 	browserApi,
 	deadlineMs,
+	gate,
 }: {
 	browserApi: ProtoBrowserApi;
 	deadlineMs?: number;
+	gate: ProtoGate;
 }) {
 	return ({
 		request,
@@ -406,12 +429,18 @@ export function createProtoHandler({
 		request: ProtoBrowserRequest;
 		progress: (status: string) => void;
 	}): Promise<ProtoResultFrame> =>
-		requestPrototypeBrowserWork(browserApi, request, progress, deadlineMs);
+		requestPrototypeBrowserWork(browserApi, request, progress, deadlineMs, gate);
 }
 
 /** Wire the validated content-to-background prototype reports for every open tab's pending request. */
-export function registerProto(options: { browserApi?: ProtoBrowserApi } = {}): void {
-	const api = options.browserApi ?? (browser as unknown as ProtoBrowserApi);
+export function registerProto({
+	browserApi,
+	gate,
+}: {
+	browserApi?: ProtoBrowserApi;
+	gate: ProtoGate & Pick<PhiGate, "viewOf">;
+}): void {
+	const api = browserApi ?? (browser as unknown as ProtoBrowserApi);
 	api.tabs.onRemoved.addListener((tabId) => {
 		const pending = pendingByTab.get(tabId);
 		if (!pending) return;
@@ -420,73 +449,115 @@ export function registerProto(options: { browserApi?: ProtoBrowserApi } = {}): v
 			error: "The prototype tab was closed before a result.",
 		});
 	});
+	gate.onChange(() => {
+		for (const [tabId, pending] of [...pendingByTab]) {
+			void (async () => {
+				const tab = await api.tabs.get?.(tabId);
+				const refusal = await gate.captureRefusal(tab?.url);
+				if (refusal) dropForPhi(pending, refusal);
+			})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
+		}
+	});
 	api.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		const tabId = sender.tab?.id;
 		if (tabId === undefined) return undefined;
-		if (isMessageOfType(message, PROTO_HAS_PENDING)) {
-			sendResponse({ pending: pendingByTab.has(tabId) });
-			return undefined;
-		}
 		const pending = pendingByTab.get(tabId);
+		if (isMessageOfType(message, PROTO_HAS_PENDING)) {
+			if (!pending) {
+				sendResponse({ pending: false });
+				return undefined;
+			}
+			void gate.captureRefusal(sender.tab?.url).then(
+				(refusal) => {
+					if (refusal) dropForPhi(pending, refusal);
+					sendResponse({ pending: !refusal && pendingByTab.has(tabId) });
+				},
+				() => {
+					dropForPhi(pending, "The PHI state of the page could not be checked.");
+					sendResponse({ pending: false });
+				},
+			);
+			return true;
+		}
 		if (!pending) return undefined;
 
-		if (isMessageOfType(message, PROTO_SAVE_STYLE_GUIDE)) {
-			try {
-				const styleGuide = validateStyleGuide(message.styleGuide);
-				pending.resolve({ ok: true, data: { kind: "style-guide", styleGuide } });
-			} catch (error) {
-				pending.resolve({
-					ok: false,
-					error: `the extension collected an invalid style guide: ${
-						error instanceof Error ? error.message : String(error)
-					}`,
-				});
-			}
-			return undefined;
-		}
-		if (isMessageOfType(message, PROTO_SAVE_VERDICT)) {
-			try {
-				const verdict = validateVerdict(message.verdict);
-				pending.resolve({
-					ok: true,
-					data: {
-						kind: "verdict",
-						verdict,
-						...(pending.previewDataUrl
-							? { previewDataUrl: pending.previewDataUrl }
-							: {}),
-					},
-				});
-			} catch (error) {
-				pending.resolve({
-					ok: false,
-					error: `the extension collected an invalid verdict: ${
-						error instanceof Error ? error.message : String(error)
-					}`,
-				});
-			}
-			return undefined;
-		}
-		if (isMessageOfType(message, PROTO_NOT_READY)) {
-			try {
-				pending.resolve({
-					ok: false,
-					notReady: validateProtoNotReadyError(message.error),
-				});
-			} catch {
-				pending.resolve({
-					ok: false,
-					error: "the extension reported an invalid not-ready error",
-				});
-			}
-			return undefined;
-		}
 		if (isMessageOfType(message, PROTO_PROGRESS)) {
 			if (typeof message.status === "string") pending.onProgress(message.status);
 			return undefined;
 		}
+		const guarded = (run: (refusal: undefined, landed: string | undefined) => void, reject?: (refusal: string) => void): void => {
+			void (async () => {
+				const refusal = await gate.captureRefusal(sender.tab?.url);
+				if (refusal) {
+					dropForPhi(pending, refusal);
+					reject?.(refusal);
+					return;
+				}
+				const view = await gate.viewOf(sender.tab?.url);
+				run(undefined, view.phi ? view.origin : undefined);
+			})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
+		};
+
+		if (isMessageOfType(message, PROTO_SAVE_STYLE_GUIDE)) {
+			guarded(() => {
+				try {
+					const styleGuide = validateStyleGuide(message.styleGuide);
+					pending.resolve({ ok: true, data: { kind: "style-guide", styleGuide } });
+				} catch (error) {
+					pending.resolve({
+						ok: false,
+						error: `the extension collected an invalid style guide: ${
+							error instanceof Error ? error.message : String(error)
+						}`,
+					});
+				}
+			});
+			return undefined;
+		}
+		if (isMessageOfType(message, PROTO_SAVE_VERDICT)) {
+			guarded(() => {
+				try {
+					const verdict = validateVerdict(message.verdict);
+					pending.resolve({
+						ok: true,
+						data: {
+							kind: "verdict",
+							verdict,
+							...(pending.previewDataUrl
+								? { previewDataUrl: pending.previewDataUrl }
+								: {}),
+						},
+					});
+				} catch (error) {
+					pending.resolve({
+						ok: false,
+						error: `the extension collected an invalid verdict: ${
+							error instanceof Error ? error.message : String(error)
+						}`,
+					});
+				}
+			});
+			return undefined;
+		}
+		if (isMessageOfType(message, PROTO_NOT_READY)) {
+			guarded((_, landed) => {
+				try {
+					const notReady = validateProtoNotReadyError(message.error);
+					pending.resolve({
+						ok: false,
+						notReady: landed ? { ...notReady, landedUrl: landed } : notReady,
+					});
+				} catch {
+					pending.resolve({
+						ok: false,
+						error: "the extension reported an invalid not-ready error",
+					});
+				}
+			});
+			return undefined;
+		}
 		if (isMessageOfType(message, PROTO_CAPTURE_PREVIEW)) {
-			void capturePreview(api, pending, sender).then(sendResponse);
+			void capturePreview(api, gate, pending, sender).then(sendResponse);
 			return true;
 		}
 		return undefined;

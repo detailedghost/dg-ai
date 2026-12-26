@@ -13,10 +13,12 @@ import {
 	handleRecordingSaved,
 	relayCaptureCleared,
 	relayPlayStep,
+	type RecorderGate,
 	startVideoRecording,
 	stopVideoRecording,
 	videoRecordingSupported,
 	warmNarration,
+	watchRecordingForPhi,
 } from "@/lib/features/demo-recorder";
 import { isPopupSender } from "./popup-sender";
 
@@ -99,12 +101,13 @@ export type RecordingDeps = {
 	handleRecordingReady: typeof handleRecordingReady;
 	handleNarrationComplete: typeof handleNarrationComplete;
 	handleNarrationProgress: typeof handleNarrationProgress;
-	handleRecordingSaved: typeof handleRecordingSaved;
+	handleRecordingSaved: (saved: boolean, error?: string, gate?: RecorderGate) => Promise<void>;
 	confirmDownload: typeof confirmDownload;
 	discardRecording: typeof discardRecording;
 	relayCaptureCleared: typeof relayCaptureCleared;
 	warmNarration: typeof warmNarration;
 	startVideoRecording?: typeof startVideoRecording;
+	gate?: RecorderGate;
 };
 
 const defaultDeps: RecordingDeps = {
@@ -154,7 +157,7 @@ function buildRoutes(deps: RecordingDeps): Record<string, RouteHandler> {
 		},
 		[MSG.recordingSaved]: (msg) => {
 			if (msg.target === "background" && typeof msg.saved === "boolean")
-				void deps.handleRecordingSaved(msg.saved, msg.error);
+				void deps.handleRecordingSaved(msg.saved, msg.error, deps.gate);
 		},
 	};
 }
@@ -188,6 +191,7 @@ export function createRecordingRouter(
 			void recordDemoFromPopup(
 				msg.tabId,
 				deps.startVideoRecording ?? startVideoRecording,
+				deps.gate,
 			).then(sendResponse as (reply: RecordDemoReply) => void);
 			return true;
 		}
@@ -237,6 +241,7 @@ type RecordingAttempt =
 async function attemptRecording(
 	tabId: number,
 	startRecording: typeof startVideoRecording,
+	gate?: RecorderGate,
 ): Promise<RecordingAttempt> {
 	const key = `demo_tour:${tabId}`;
 	const stored = (await chrome.storage.local.get(key)) as Record<
@@ -252,6 +257,11 @@ async function attemptRecording(
 	// ever calls acquireStreamId — see that function's doc comment for why.
 	const activeConflict = await activeRecordingRefusal(tabId);
 	if (activeConflict) return { outcome: "refused", reason: activeConflict };
+	if (gate) {
+		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+		const phi = await gate.captureRefusal(tab?.url).catch(() => "The PHI state of this page could not be checked.");
+		if (phi) return { outcome: "refused", reason: phi };
+	}
 	try {
 		await startRecording(tabId, script);
 		return { outcome: "started" };
@@ -264,10 +274,11 @@ async function attemptRecording(
 export async function maybeStartRecording(
 	tab?: chrome.tabs.Tab,
 	startRecording: typeof startVideoRecording = startVideoRecording,
+	gate?: RecorderGate,
 ): Promise<boolean> {
 	if (!tab?.id) return false;
 	if (!videoRecordingSupported()) return false;
-	const attempt = await attemptRecording(tab.id, startRecording);
+	const attempt = await attemptRecording(tab.id, startRecording, gate);
 	if (attempt.outcome === "no-tour") return false;
 	// Declining is still "handled" — but say so on the page, or the keypress the user
 	// was told to press does nothing at all.
@@ -292,11 +303,12 @@ export async function maybeStartRecording(
 async function recordDemoFromPopup(
 	tabId: number,
 	startRecording: typeof startVideoRecording,
+	gate?: RecorderGate,
 ): Promise<RecordDemoReply> {
 	const tab = await chrome.tabs.get(tabId).catch(() => undefined);
 	if (tab?.id === undefined)
 		return { outcome: "refused", reason: "That tab is no longer open." };
-	const attempt = await attemptRecording(tab.id, startRecording);
+	const attempt = await attemptRecording(tab.id, startRecording, gate);
 	if (attempt.outcome !== "capture-failed") return attempt;
 	console.error("[dg-ai-extension] start recording failed:", attempt.error);
 	const commands = await chrome.commands.getAll().catch(() => []);
@@ -306,17 +318,18 @@ async function recordDemoFromPopup(
 	};
 }
 
-export function registerRecording(): void {
+export function registerRecording(gate: RecorderGate): void {
+	const route = createRecordingRouter({ ...defaultDeps, gate });
 	chrome.runtime.onMessage.addListener(
 		(msg: RecordingMessage, sender, sendResponse) =>
-			handleRecordingMessage(msg, sender, sendResponse),
+			route(msg, sender, sendResponse),
 	);
-
 	if (!videoRecordingSupported()) return;
+	watchRecordingForPhi(gate);
 
 	// Keyboard command is the user gesture that starts recording a video tour —
 	// required by Chrome before tabCapture will hand out a stream.
 	chrome.commands.onCommand.addListener((command, tab) => {
-		if (command === RECORD_COMMAND) void maybeStartRecording(tab);
+		if (command === RECORD_COMMAND) void maybeStartRecording(tab, startVideoRecording, gate);
 	});
 }

@@ -44,6 +44,13 @@ type ActiveRecording = {
 /** Which review tab is showing which recording, so an abandoned review can be spotted. */
 type ReviewTab = { reviewTabId: number; tabId: number };
 
+export type RecorderGate = {
+	captureRefusal(url: string | undefined): Promise<string | undefined>;
+	onChange(listener: () => void): void;
+};
+
+const GATE_UNREADABLE = "The PHI state of the recorded page could not be checked, so the recording was dropped.";
+
 /** Fire-and-forget a message at a tab that may already have closed. */
 function notifyTab(tabId: number, msg: object): void {
 	void Promise.resolve(chrome.tabs.sendMessage(tabId, msg)).catch(() => {});
@@ -221,6 +228,33 @@ export async function startVideoRecording(
 	}
 }
 
+/** Drops the take of the active recording, keeping no frame, and tells its tab why. */
+export async function discardLiveRecording(tabId: number, reason: string): Promise<void> {
+	const active = await getActive();
+	if (active?.tabId !== tabId) return;
+	try {
+		await sendToOffscreen({ type: MSG.abortRecording, reason });
+	} catch {
+		notifyTab(tabId, { type: MSG.videoError, error: reason });
+		await cleanup();
+	}
+}
+
+/** Drops the active recording as soon as its tab shows a PHI page without an allowance, or the PHI state changes under it. */
+export function watchRecordingForPhi(gate: RecorderGate): void {
+	const check = async (only?: number): Promise<void> => {
+		const active = await getActive();
+		if (!active || (only !== undefined && active.tabId !== only)) return;
+		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
+		const refusal = await gate.captureRefusal(tab?.url).catch(() => GATE_UNREADABLE);
+		if (refusal) await discardLiveRecording(active.tabId, refusal);
+	};
+	chrome.tabs.onUpdated.addListener((tabId, change) => {
+		if (change.url !== undefined || change.status !== undefined) void check(tabId).catch(() => {});
+	});
+	gate.onChange(() => void check().catch(() => {}));
+}
+
 /** Offscreen reports capture is live: cue the tour tab to auto-play with these holds. */
 export async function handleRecordingReady(durations: number[]): Promise<void> {
 	const active = await getActive();
@@ -308,9 +342,20 @@ export async function relayCaptureCleared(): Promise<void> {
 export async function handleRecordingSaved(
 	saved: boolean,
 	error?: string,
+	gate?: RecorderGate,
 ): Promise<void> {
 	const active = await getActive();
 	const tabId = active?.tabId ?? null;
+	if (saved && gate && tabId != null) {
+		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+		const refusal = await gate.captureRefusal(tab?.url).catch(() => GATE_UNREADABLE);
+		if (refusal) {
+			await removeRecording(tabId).catch(() => {});
+			notifyTab(tabId, { type: MSG.videoError, error: refusal });
+			await releaseSlot();
+			return;
+		}
+	}
 
 	if (!saved) {
 		if (tabId != null)

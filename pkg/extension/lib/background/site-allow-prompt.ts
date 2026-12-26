@@ -151,6 +151,8 @@ export function createSiteAllow({
 		return (await storage.local.get(shared))[shared] !== undefined;
 	}
 
+	const markListeners = new Set<() => void>();
+
 	async function mark(sessionId: string, siteKey: string): Promise<void> {
 		const flag = phiKey(sessionId, siteKey);
 		await storage.session.set({ [flag]: true });
@@ -158,6 +160,7 @@ export function createSiteAllow({
 		await storage.local.set({ [flag]: { at: now() } });
 		const groupKey = await control.groupKey(sessionId);
 		if (groupKey !== undefined) await storage.local.set({ [groupPhiKey(groupKey, siteKey)]: { at: now() } });
+		for (const listener of markListeners) listener();
 	}
 
 	async function unmark(sessionId: string, siteKey: string): Promise<void> {
@@ -245,6 +248,26 @@ export function createSiteAllow({
 			const { key } = siteOf(url);
 			if ((await isFlagged(sessionId, key)) || (await grantedBefore(sessionId, key))?.phi === true)
 				throw new PhiCaptureRefusedError(key);
+		},
+
+		/** True when any session, group or grant marks this site as PHI. */
+		async siteMarked(siteKey: string): Promise<boolean> {
+			const suffix = `:${siteKey}`;
+			const held = [
+				...Object.entries(await storage.session.get(null)),
+				...Object.entries((await storage.local?.get(null)) ?? {}),
+			];
+			const flagged = held.some(
+				([key, value]) =>
+					value !== undefined && value !== false && key.endsWith(suffix) && (key.startsWith(PHI_PREFIX) || key.startsWith(GROUP_PHI_PREFIX)),
+			);
+			if (flagged || !grants) return flagged;
+			const found = [await grants.shared.find({ kind: "site", site: siteKey }), await grants.remembered.find({ site: siteKey })];
+			return found.some((grant) => grant?.phi === true);
+		},
+
+		onMark(listener: () => void): void {
+			markListeners.add(listener);
 		},
 
 		/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */

@@ -70,6 +70,7 @@ import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
 import { closeApprovalSession, type PopupWindowApi, popupWindows } from "./approval";
 import { createSessionControl } from "./session-control";
+import { createPhiAllowances, createPhiGate, type PhiAllowances, type PhiGate } from "./phi-allowance";
 import { createSiteAllow, type SiteAllow } from "./site-allow-prompt";
 import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-ghost";
 import {
@@ -212,6 +213,8 @@ export function registerDaemonLink(
 	daemonPort(): Promise<number | undefined>;
 	pending(sessionId?: string): RelayRun[];
 	siteAllow: SiteAllow;
+	allowances: PhiAllowances;
+	phiGate: PhiGate;
 	lastTabClosed(sessionId: string): void;
 } {
 	const api = options.browserApi ?? (browser as unknown as ChatBrowserApi);
@@ -265,6 +268,9 @@ export function registerDaemonLink(
 			groupKeyOf: (sessionId) => sessionControl.groupKey(sessionId),
 		},
 	});
+	const session = api.storage.session as unknown as AgentTabsStorage["session"];
+	const allowances = createPhiAllowances({ session });
+	const phiGate = createPhiGate({ siteAllow, allowances, session });
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
 		agentTabs,
@@ -273,7 +279,10 @@ export function registerDaemonLink(
 		rememberedWebMcpGrants,
 		sharedGrants,
 		control: sessionControl,
-		onStop: (sessionId) => sendPwExtStop(sessionId),
+		onStop: (sessionId) => {
+			void allowances.clearAll().catch(logCleanupError);
+			sendPwExtStop(sessionId);
+		},
 		siteAllow,
 	});
 	const relayHandlers: {
@@ -283,6 +292,7 @@ export function registerDaemonLink(
 			browserApi: api as unknown as InboxBrowserApi,
 		}),
 		proto: createProtoHandler({
+			gate: phiGate,
 			browserApi: api as unknown as ProtoBrowserApi,
 		}),
 		"pw-ext": pwExtRelay,
@@ -585,6 +595,7 @@ export function registerDaemonLink(
 		if (payload.type === MSG.webmcpRevokeAll) {
 			siteAllow.revokeAll();
 			await Promise.all([
+				allowances.clearAll(),
 				webmcpGrants.forgetAll(),
 				rememberedWebMcpGrants.forgetAll(),
 				rememberedSiteGrants.forgetAll(),
@@ -596,6 +607,7 @@ export function registerDaemonLink(
 		if (payload.type === MSG.webmcpRevoke) {
 			const { kind, sessionId, site, tool, scope, groupKey } = (payload.grant ?? {}) as Record<string, unknown>;
 			if (typeof site !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+			await allowances.clearAll();
 			if (kind === "site") {
 				if (scope === "all") await rememberedSiteGrants.revoke({ scope, site });
 				else if (scope === "group" && typeof groupKey === "string") await rememberedSiteGrants.revoke({ scope, groupKey, site });
@@ -766,6 +778,7 @@ export function registerDaemonLink(
 			() => sharedGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
 			() => siteAllow.forget(sessionId),
+			() => allowances.clearAll(),
 			() => closeApprovalSession(sessionId),
 			() => pwExtRelay.forget(sessionId),
 		].map((cleanup) => Promise.resolve().then(cleanup).catch(logCleanupError));
@@ -1295,5 +1308,5 @@ export function registerDaemonLink(
 		);
 	}
 
-	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, lastTabClosed };
+	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, allowances, phiGate, lastTabClosed };
 }

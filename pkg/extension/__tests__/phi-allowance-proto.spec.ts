@@ -1,0 +1,187 @@
+import { describe, expect, it, mock } from "bun:test";
+import { createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+import { createProtoHandler, registerProto, type ProtoBrowserApi } from "@/lib/background/proto";
+import { PROTO_CAPTURE_PREVIEW, PROTO_HAS_PENDING, PROTO_NOT_READY, PROTO_SAVE_STYLE_GUIDE, PROTO_SAVE_VERDICT } from "@/lib/features/prototype";
+
+const PHI = "https://chart.phi.test";
+const OTHER = "https://plain.test";
+let nextTab = 100;
+const WINDOW = 2;
+const PREVIEW = `data:image/jpeg;base64,${"A".repeat(40)}`;
+
+type Listener = (message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown;
+
+function area() {
+	const held = new Map<string, unknown>();
+	return {
+		get: async (keys: string | string[] | null) =>
+			keys === null ? Object.fromEntries(held) : Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((key) => held.has(key)).map((key) => [key, held.get(key)])),
+		set: async (items: Record<string, unknown>) => {
+			for (const [key, value] of Object.entries(items)) held.set(key, value);
+		},
+		remove: async (keys: string | string[]) => {
+			for (const key of Array.isArray(keys) ? keys : [keys]) held.delete(key);
+		},
+	};
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+function harness({ tabUrl = `${PHI}/chart` }: { tabUrl?: string } = {}) {
+	const TAB = nextTab++;
+	const session = area();
+	const allowances = createPhiAllowances({ session });
+	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, session });
+	let listener!: Listener;
+	const state = { url: tabUrl, afterCapture: async () => {} };
+	const created: string[] = [];
+	const api = {
+		tabs: {
+			create: mock(async ({ url }: { url: string }) => {
+				created.push(url);
+				return { id: TAB, windowId: WINDOW, url };
+			}),
+			get: mock(async () => ({ id: TAB, url: state.url })),
+			captureVisibleTab: mock(async () => {
+				await state.afterCapture();
+				return PREVIEW;
+			}),
+			query: mock(async () => [{ id: TAB, windowId: WINDOW, url: state.url }]),
+			remove: mock(async () => {}),
+			onRemoved: { addListener: () => {} },
+		},
+		runtime: { onMessage: { addListener: (fn: Listener) => (listener = fn) } },
+	} as unknown as ProtoBrowserApi;
+	registerProto({ browserApi: api, gate });
+	const handler = createProtoHandler({ browserApi: api, gate });
+	const start = (phase: "scrape" | "plant" = "scrape", markedUrl = `${PHI}/chart`) =>
+		handler({ request: { phase, slug: "s", markedUrl }, progress: () => {}, signal: new AbortController().signal } as never);
+	const report = async (message: unknown, url = state.url) => {
+		let reply: unknown;
+		listener(message, { tab: { id: TAB, windowId: WINDOW, url } }, (value) => (reply = value));
+		await flush();
+		return reply;
+	};
+	return { allowances, gate, api, created, state, start, report };
+}
+
+const refused = (result: unknown) => (result as { ok: boolean; error?: string });
+
+describe("dg proto --ext on a PHI site", () => {
+	for (const phase of ["scrape", "plant"] as const)
+		it(`refuses a ${phase} and opens no tab`, async () => {
+			const h = harness();
+
+			const result = refused(await h.start(phase));
+
+			expect(result.ok).toBe(false);
+			expect(result.error).toContain("popup");
+			expect(h.created).toEqual([]);
+		});
+
+	it("opens the tab for a site that is not PHI", async () => {
+		const h = harness();
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		expect(h.created).toEqual([`${OTHER}/page`]);
+		await h.report({ type: PROTO_NOT_READY, error: { code: "login-page", message: "m", landedUrl: `${OTHER}/login` } }, `${OTHER}/login`);
+		expect(refused(await pending).ok).toBe(false);
+	});
+
+	for (const level of ["capture", "all"] as const)
+		it(`opens the tab while the ${level} allowance is on`, async () => {
+			const h = harness();
+			await h.allowances.set(PHI, level);
+			void h.start();
+			await flush();
+
+			expect(h.created.length).toBe(1);
+		});
+
+	it("stops a scrape when the tab lands on a PHI site by redirect", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		const reply = await h.report({ type: PROTO_HAS_PENDING }, `${PHI}/chart`);
+
+		expect(reply).toEqual({ pending: false });
+		expect(refused(await pending).ok).toBe(false);
+	});
+
+	it("drops a style guide that a PHI page sent after the allowance ended", async () => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		const pending = h.start();
+		await flush();
+		await h.allowances.set(PHI, "off");
+
+		await h.report({ type: PROTO_SAVE_STYLE_GUIDE, styleGuide: {} });
+
+		expect(refused(await pending).error).toContain("PHI");
+	});
+
+	it("ends the request at once when the allowance ends while it waits", async () => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		const pending = h.start();
+		await flush();
+
+		await h.allowances.set(PHI, "off");
+		await flush();
+
+		expect(refused(await pending).ok).toBe(false);
+	});
+
+	it("takes no picture before the allowance, and keeps none after it ends mid capture", async () => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		void h.start("plant");
+		await flush();
+		h.state.afterCapture = async () => void (await h.allowances.set(PHI, "off"));
+
+		const reply = (await h.report({ type: PROTO_CAPTURE_PREVIEW })) as { saved: boolean };
+
+		expect(reply.saved).toBe(false);
+	});
+
+	it("takes the picture while an allowance is on", async () => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		void h.start("plant");
+		await flush();
+
+		const reply = (await h.report({ type: PROTO_CAPTURE_PREVIEW })) as { saved: boolean };
+
+		expect(reply.saved).toBe(true);
+		expect(h.api.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
+	});
+
+	it("reports a not-ready landing on a PHI page by origin only", async () => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		const pending = h.start();
+		await flush();
+
+		await h.report({ type: PROTO_NOT_READY, error: { code: "login-page", message: "m", landedUrl: `${PHI}/chart/jane-roe?mrn=1` } });
+
+		const result = (await pending) as { notReady: { landedUrl: string } };
+		expect(result.notReady.landedUrl).toBe(PHI);
+	});
+
+	it("sends no preview after the allowance ended before the verdict", async () => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		const pending = h.start("plant");
+		await flush();
+		await h.report({ type: PROTO_CAPTURE_PREVIEW });
+		await h.allowances.set(PHI, "off");
+		await flush();
+		await h.report({ type: PROTO_SAVE_VERDICT, verdict: { slug: "s", action: "approve", selectedKey: "a", ts: 1 } });
+
+		const result = (await pending) as { ok: boolean; data?: { previewDataUrl?: string } };
+		expect(result.ok).toBe(false);
+		expect(result.data?.previewDataUrl).toBeUndefined();
+	});
+});
