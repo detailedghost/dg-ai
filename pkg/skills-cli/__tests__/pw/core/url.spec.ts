@@ -41,6 +41,8 @@ describe("normalizeUrl", () => {
 		["https://a.test/x#:~:text=Ali", "https://a.test/x"],
 		["a.test/x#top:~:text=Ali&text=Bo", "https://a.test/x#top"],
 		["localhost:3000/#:~:text=Ali", "http://localhost:3000/"],
+		["https://a.test/x#:~\t:text=Ali", "https://a.test/x"],
+		["a.test/x#:\n~:text=Ali", "https://a.test/x"],
 	])("%s -> %s", (input, expected) => {
 		expect(normalizeUrl(input)).toBe(expected);
 	});

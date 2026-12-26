@@ -258,8 +258,10 @@ Rules:
   title, and a reply that names an element, such as `click` or `fill`, gives
   its role only. `press`, `keydown`, `keyup` and `type` name no role, `press Tab`
   does not say where the focus moved, and `mousemove`, `mousedown`, `mouseup`
-  and `mousewheel` name no tag, because all of these depend on page content. A
-  dialog read hides the message. A browser error on such a page reads
+  and `mousewheel` name no tag, because all of these depend on page content. The
+  focus still moves, and `type` says if a text field has it. Repeated `press Tab`
+  and `type` can tell which radio button holds the answer. This is a known limit.
+  A dialog read hides the message. A browser error on such a page reads
   "details hidden: PHI site".
   On such a page a verb may not search by text, label, name or value, because a
   yes or no answer would read the page one letter at a time. `click`, `fill`,
@@ -329,7 +331,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   daemon read the list and send it with each request, because the extension
   cannot read `config.toml`. An address that an agent gives to `open`, `new`,
   `goto` or `tab-new` loses its `#:~:` text directive, so the browser does not
-  scroll to a text. A `blob:` or `filesystem:` frame counts by its inner origin
+  scroll to a text. Tab, newline and carriage return are removed from the
+  address first, as the URL parser removes them. A `blob:` or `filesystem:` frame counts by its inner origin
   and `view-source:` by its target in `--ext` mode. An extension that does not
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
   update the extension or pass `--local`.

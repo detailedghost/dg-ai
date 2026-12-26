@@ -78,6 +78,29 @@ describe("withoutTextDirective", () => {
 		expect(withoutTextDirective(url)).toBe(expected);
 	});
 
+	it.each([
+		["https://ehr.example.org/c#:~\t:text=Ali", "https://ehr.example.org/c"],
+		["https://ehr.example.org/c#:\n~:text=Ali", "https://ehr.example.org/c"],
+		["https://ehr.example.org/c#top:\r~:\ttext=Ali", "https://ehr.example.org/c#top"],
+		["https://ehr.example.org/c\t#:~:text=Ali", "https://ehr.example.org/c"],
+		["https://ehr.example.org/c#:~:text=Ali\n", "https://ehr.example.org/c"],
+		[" \u0001https://ehr.example.org/c#:~:text=Ali ", " \u0001https://ehr.example.org/c"],
+	])("cuts the directive that tab, newline and carriage return hide in %j", (url, expected) => {
+		expect(withoutTextDirective(url)).toBe(expected);
+	});
+
+	it.each(["https://ehr.example.org/c\t#top", "https://ehr.example.org/c#a\nb"])("returns an address that the parser reads the same without a directive in %j", (url) => {
+		expect(new URL(withoutTextDirective(url)).hash).toBe(new URL(url).hash);
+		expect(withoutTextDirective(url)).not.toContain("\t");
+	});
+
+	it("never leaves a directive in what the URL parser reads", () => {
+		for (const gap of ["\t", "\n", "\r", "\t\n\r"]) {
+			const url = `https://ehr.example.org/c#a:~${gap}:text=Ali`;
+			expect(new URL(withoutTextDirective(url)).hash).not.toContain(":~:");
+		}
+	});
+
 	it.each(["https://ehr.example.org/c", "https://ehr.example.org/c#top", "https://ehr.example.org/c?q=:~:text=x", "about:blank", ""])(
 		"leaves %p as it is",
 		(url) => {
