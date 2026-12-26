@@ -58,8 +58,9 @@ export function phiSitesDropped(before: readonly string[], after: readonly strin
 	return before.filter((site) => !isPhiSite(site, after));
 }
 
-/** The address with its text fragment directive (`:~:` and all after it) cut off; the browser scrolls to a matching text and that tells the agent the text is on the page. */
-export function withoutTextDirective(url: string): string {
+/** The address with its text fragment directive cut off, after tab, newline and carriage return are removed as the URL parser removes them. */
+export function withoutTextDirective(input: string): string {
+	const url = input.replace(/[\t\n\r]/g, "");
 	const hash = url.indexOf("#");
 	if (hash < 0) return url;
 	const directive = url.indexOf(":~:", hash);
