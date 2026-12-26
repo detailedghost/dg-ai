@@ -333,26 +333,36 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   and `view-source:` by its target in `--ext` mode. An extension that does not
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
   update the extension or pass `--local`.
-- Local mode is weaker than `--ext` mode, and the review of this change found
-  gaps that are not closed yet. The refusal checks the address of the current
-  page before the verb runs. It does not look at frames, `blob:` pages or a
-  popup that a listed page filled in. `route` can serve a script to a listed
-  origin, and `run-code` and a download can reach page content. A listed page
-  gets no automatic snapshot, and the page header shows the origin only. Local
-  mode refuses `snapshot`, `screenshot`, `eval`, `run-code`, `console`,
-  `network`, `pdf`, and the `localstorage-`, `sessionstorage-` and `cookie-`
-  get and list verbs. The same target rule as in `--ext` applies to `click`,
-  `dblclick`, `hover`, `fill`, `check`, `uncheck` and `drag`, and `select` is
-  refused. `tab-list`, `tab-new`, `tab-select` and `tab-close` list the tab
-  number and the origin with `(hidden: PHI site)` in place of the title. While a
-  page moves, the title that the browser reports can still hold the address that
-  is loading. A driver error on a listed page reads "details hidden: PHI site".
-  Console lines, download notices and dialog text of a listed page are held
-  back when the next reply sees the move. Lines that wait for the next reply, a
-  download that ends after the move and a page that turns listed during the load
-  wait can still come out. `tracing-*`, `video-*` and `state-save` still write
-  page content to files. Each verb spec that returns page content carries a
-  `readsPage` flag, and a test names every verb that was checked and left out.
+- Local mode does not load a listed site at all. A browser that dg starts
+  (Chromium, Chrome, Edge, and the Windows browser that `open --windows`
+  starts) blocks a listed host and its subdomains on every scheme and port, so
+  `https://ehr.example.org` in the list also blocks `http://ehr.example.org:8080`.
+  Two layers do this. The browser starts with `--host-resolver-rules`, which
+  stops page, frame, popup, redirect, fetch, worker and WebSocket requests that
+  need a name lookup. A route in the context aborts each request to a listed
+  host before the cache or a service worker can answer, and a guard blanks or
+  closes any tab or frame that shows a listed page or a page of the browser
+  itself (`chrome://history` and the like). A new entry takes effect at the next
+  request, and an open listed tab is cut off. A request to a listed host from
+  a proxy path skips the flag but not the route. `goto` and `tab-new` refuse a
+  listed address before the browser runs, name the site and say that the
+  person can allow it; the person cannot do that yet. A blocked request from a
+  page adds a notice to the next reply. The blocked state is read once at
+  launch for the flag, so removing a site from the list needs a new browser
+  before the flag lets it through.
+  `attach`, Firefox and WebKit cannot be guarded: dg cannot set the flag, and
+  the guard would close the person's own tabs. They refuse to start while the
+  list is not empty, and a running one refuses every verb once the list grows.
+  `run-code` is refused while the list is not empty, because its page holds the
+  cookies of a listed site and `page.request` sends requests from dg itself.
+  `cookie-list`, `cookie-get` and `state-save` leave out a cookie that a listed
+  host sends or sets, which includes a parent domain cookie, and the stored
+  origins of a listed host. `state-load` skips them. An agent `route` never gets
+  a request to a listed host. The checks of a listed page that remain in
+  `dispatch` (the refusal of read verbs, the target rule, the hidden titles and
+  the held back console lines) stay as a second layer. In local mode a person
+  cannot sign in to a listed site; use `--ext`. `tracing-*` and `video-*` only
+  record pages that are open, and none is a listed page.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.

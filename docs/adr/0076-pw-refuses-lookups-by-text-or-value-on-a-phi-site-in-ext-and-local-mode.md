@@ -4,6 +4,8 @@ Status: Accepted
 Date: 2026-12-25
 Topic: Skills
 
+Amended 2026-12-25: local mode no longer loads a listed site, so its limits below are closed; see [ADR 0078](0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.md).
+
 Related: this record replaces the consequence of [ADR 0075](0075-pw-ext-refuses-count-and-a-framed-phi-screenshot-and-revoke-drops-values-approva.md) that says a `getByText` or `getByLabel` target still answers yes or no about page text, and the consequence that says local mode is not changed. It builds on [ADR 0035](0035-pw-ext-real-browser.md).
 
 ## Context
