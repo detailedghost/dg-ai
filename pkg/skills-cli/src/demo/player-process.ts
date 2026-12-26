@@ -16,6 +16,7 @@ import {
 } from "@dg/common/node";
 import type { Browser, BrowserContext } from "playwright-core";
 import pkg from "../../package.json" with { type: "json" };
+import { configuredPhiSites, DemoPhiRefusedError, listedInPlan, listedUrl } from "./phi";
 import { ensureNarrationAssets, isNetworkFailure } from "./narration-assets";
 import { assembleNarrationWav } from "./narration";
 import { profileDir } from "./paths";
@@ -66,6 +67,7 @@ export type PlayerHooks = {
 	fetch?: typeof fetch;
 	synthesize?: typeof synthesize;
 	encode?: EncodeDeps;
+	phiSites?(): readonly string[];
 };
 
 const OFFLINE_LINE =
@@ -422,6 +424,9 @@ export async function runPlayer(
 	};
 
 	const run = async (): Promise<void> => {
+		const sites = (hooks.phiSites ?? configuredPhiSites)();
+		const planned = listedInPlan(job.script, sites);
+		if (planned) throw new DemoPhiRefusedError(planned);
 		const steps = playbackSteps(job.script);
 		const missing = unsetFillVariables(steps.map(({ step }) => step), process.env)[0];
 		if (missing) throw new EnvRefusedError(missing);
@@ -463,13 +468,21 @@ export async function runPlayer(
 		const recorded = steps.map(({ step }) => step);
 		const holds = clips ? narrationHolds(recorded, clips) : recorded.map((step) => holdFor(step, null));
 		const { page: live, openedAt: recordingStart } = await freshPage(context);
+		const watchPage = (): void => {
+			if (listedUrl(live.url(), sites)) throw new DemoPhiRefusedError(live.url());
+		};
 		const result = await recordTour(live, job.script, {
 			env: process.env,
 			overlays: true,
 			hold: (_, i) => holds[i] ?? 0,
-			pause,
+			pause: async (ms) => {
+				watchPage();
+				await pause(ms);
+				watchPage();
+			},
 			now: () => Date.now() - recordingStart,
 		});
+		watchPage();
 		startOffsetMs = result.startMs;
 		const video = live.video();
 		await close(context);

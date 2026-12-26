@@ -31,6 +31,7 @@ import {
 	unsetFillVariables,
 } from "./player-job";
 import { playbackSteps } from "./recorder/drive";
+import { configuredPhiSites, DEMO_PHI_UNREADABLE, DemoPhiRefusedError, listedInPlan } from "./phi";
 import { playerPid } from "./result";
 
 export type LocalDeps = {
@@ -39,6 +40,7 @@ export type LocalDeps = {
 	pickLaunch(): LaunchPick;
 	spawn(argv: string[], logPath: string): { pid: number };
 	inGitWorkTree(dir: string): boolean;
+	phiSites?(): readonly string[];
 };
 
 export type LocalOpts = {
@@ -189,6 +191,18 @@ export async function playLocal(
 			throw error;
 		console.error(error.message);
 		return error.exitCode;
+	}
+	let sites: readonly string[];
+	try {
+		sites = (deps.phiSites ?? configuredPhiSites)();
+	} catch {
+		console.error(DEMO_PHI_UNREADABLE);
+		return 1;
+	}
+	const listed = listedInPlan(script, sites);
+	if (listed) {
+		console.error(new DemoPhiRefusedError(listed).message);
+		return 1;
 	}
 	const out = opts.out ? resolve(opts.out) : undefined;
 	if (out && !out.endsWith(".mp4")) {
