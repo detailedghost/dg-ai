@@ -19,6 +19,8 @@ import { createSessionControl, STOP_TTL_MS, type SessionControl } from "@/lib/ba
 const allowAllSites: SessionControl = {
 	groupKey: async () => undefined,
 	groupHeld: async () => false,
+	phiGroupKey: async () => undefined,
+	revokesOf: () => 0,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,

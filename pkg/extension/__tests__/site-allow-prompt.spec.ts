@@ -47,7 +47,7 @@ function setup({
 			return sessionControl.allow(sessionId, siteKey);
 		},
 		removeSite: sessionControl.removeSite,
-		groupKey: sessionControl.groupKey,
+		phiGroupKey: sessionControl.phiGroupKey,
 		groupHeld: sessionControl.groupHeld,
 	};
 	const opened: string[] = [];
@@ -355,7 +355,7 @@ describe("site grants by scope and duration", () => {
 				return base.control.allow(sessionId, siteKey);
 			},
 			removeSite: base.control.removeSite,
-			groupKey: base.control.groupKey,
+			phiGroupKey: base.control.phiGroupKey,
 			groupHeld: base.control.groupHeld,
 		};
 		const allow = createSiteAllow({

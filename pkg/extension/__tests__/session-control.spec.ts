@@ -328,7 +328,7 @@ describe("session control stop expiry", () => {
 		await control.adoptSites("s4", "g2");
 		expect(await control.allowed("s3", "https://a.test")).toBe(false);
 		expect(await control.allowed("s4", "https://a.test")).toBe(false);
-		expect(Object.keys(storage.kept)).toEqual([]);
+		expect(Object.keys(storage.kept).filter((key) => key.startsWith("pwExtGroupSites:"))).toEqual([]);
 	});
 
 	it("keeps stops, session keys, PHI flags and remembered grants, and drops values approvals, when it drops every site", async () => {

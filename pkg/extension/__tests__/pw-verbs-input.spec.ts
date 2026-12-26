@@ -455,7 +455,7 @@ describe("input verbs on a PHI site", () => {
 	it("names a checkbox by role only", () => {
 		window.document.body.innerHTML = '<input id="c" type="checkbox" aria-label="Test Patient Alpha">';
 
-		expect(pwExtInputAction({ kind: "check", target: "#c" }, null, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN})` });
+		expect(pwExtInputAction({ kind: "check", target: "#c" }, null, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN}), if the page allowed it` });
 	});
 
 	it("names no role for the field that took the typed text", () => {

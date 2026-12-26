@@ -694,7 +694,7 @@ export function registerDaemonLink(
 		try {
 			const keys = new Set((await agentTabs.listParked()).map((parked) => parked.groupKey));
 			for (const sessionId of listed) {
-				const groupKey = await sessionControl.groupKey(sessionId);
+				const groupKey = await sessionControl.phiGroupKey(sessionId);
 				if (groupKey === undefined) return undefined;
 				keys.add(groupKey);
 			}

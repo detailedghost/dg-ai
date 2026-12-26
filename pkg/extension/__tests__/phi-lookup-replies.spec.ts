@@ -80,10 +80,20 @@ describe("check and uncheck on a PHI page", () => {
 	it("answer the same for a box that was already in the wanted state", () => {
 		page('<input id="a" type="checkbox" aria-label="Test Patient Alpha"><input id="b" type="checkbox" checked aria-label="Test Patient Beta">');
 
-		expect(pwExtInputAction({ kind: "check", target: "#a" }, URL_OK, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN})` });
-		expect(pwExtInputAction({ kind: "check", target: "#b" }, URL_OK, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN})` });
-		expect(pwExtInputAction({ kind: "uncheck", target: "#a" }, URL_OK, HIDDEN)).toEqual({ detail: `unchecked checkbox (name ${HIDDEN})` });
-		expect(pwExtInputAction({ kind: "uncheck", target: "#a" }, URL_OK, HIDDEN)).toEqual({ detail: `unchecked checkbox (name ${HIDDEN})` });
+		expect(pwExtInputAction({ kind: "check", target: "#a" }, URL_OK, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN}), if the page allowed it` });
+		expect(pwExtInputAction({ kind: "check", target: "#b" }, URL_OK, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN}), if the page allowed it` });
+		expect(pwExtInputAction({ kind: "uncheck", target: "#a" }, URL_OK, HIDDEN)).toEqual({ detail: `unchecked checkbox (name ${HIDDEN}), if the page allowed it` });
+		expect(pwExtInputAction({ kind: "uncheck", target: "#a" }, URL_OK, HIDDEN)).toEqual({ detail: `unchecked checkbox (name ${HIDDEN}), if the page allowed it` });
+	});
+
+	it.each(["check", "uncheck"] as const)("%s answers the same for a box that the page does not let change, whatever its state", (kind) => {
+		page('<input id="a" type="checkbox"><input id="b" type="checkbox" checked>');
+		for (const id of ["#a", "#b"]) el<HTMLElement>(id).addEventListener("click", (event) => event.preventDefault());
+
+		const replies = ["#a", "#b"].map((target) => pwExtInputAction({ kind, target }, URL_OK, HIDDEN));
+
+		expect(replies[0]).toEqual({ detail: `${kind}ed checkbox (name ${HIDDEN}), if the page allowed it` });
+		expect(replies[1]).toEqual(replies[0] as never);
 	});
 
 	it("still say that a box was already checked on a page that is not PHI", () => {

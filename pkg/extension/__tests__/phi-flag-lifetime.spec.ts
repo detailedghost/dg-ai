@@ -177,6 +177,39 @@ describe("the session PHI flag outlives the browser's session storage", () => {
 		await expect(second.siteAllow.assertCaptureAllowed("session-2", `${PHI}/records/12345`)).rejects.toThrow("flagged as PHI");
 	});
 
+	it("keeps the group flag for a session that adopted the group before a reload cleared its binding", async () => {
+		const fake = browser();
+		const first = boot(fake);
+		await first.control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(first);
+		await first.siteAllow.forget(SESSION);
+		await first.control.forget(SESSION);
+		await first.control.adoptSites("session-2", "group-key");
+
+		fake.reload();
+		const second = boot(fake);
+
+		expect(await second.siteAllow.phiSites("session-2")).toEqual([PHI_SITE]);
+		await expect(second.siteAllow.assertCaptureAllowed("session-2", `${PHI}/records/12345`)).rejects.toThrow("flagged as PHI");
+		await second.siteAllow.dropGroup("group-key");
+		expect(await second.siteAllow.phiSites("session-2")).toEqual([PHI_SITE]);
+		expect(await second.control.groupKey("session-2")).toBeUndefined();
+	});
+
+	it("removes the kept binding when the session ends, and a day after the daemon lost the session", async () => {
+		const fake = browser();
+		const { control } = boot(fake);
+		await control.adoptSites("ended", "group-key");
+		await control.adoptSites("gone", "group-key");
+		await control.adoptSites("live", "group-key");
+
+		await control.forget("ended");
+		for (const key of await localKeysOf(fake, "pwExtPhiGroup:")) await localOf(fake).set({ [key]: { groupKey: "group-key", at: Date.now() - 2 * DAY } });
+		await control.releaseGone(new Set(["live"]));
+
+		expect(await localKeysOf(fake, "pwExtPhiGroup:")).toEqual(["pwExtPhiGroup:live"]);
+	});
+
 	it("does not flag a session of another group key", async () => {
 		const fake = browser();
 		const first = boot(fake);

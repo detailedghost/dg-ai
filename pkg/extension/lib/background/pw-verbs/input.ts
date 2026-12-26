@@ -213,7 +213,11 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		const input = el as HTMLInputElement;
 		if (input.disabled) return { error: `${describe(el)} is disabled.` };
 		if (type === "radio" && !wanted) return { error: `${describe(el)} is a radio button; a radio button cannot be unchecked.` };
-		if (input.checked === wanted) return { detail: hide === undefined ? `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` : `${wanted ? "checked" : "unchecked"} ${describe(el)}` };
+		if (hide !== undefined) {
+			if (input.checked !== wanted) pointerClick(input);
+			return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}, if the page allowed it` };
+		}
+		if (input.checked === wanted) return { detail: `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` };
 		pointerClick(input);
 		if (input.checked !== wanted) return { error: `${describe(el)} did not change state; the page blocked it.` };
 		return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}` };

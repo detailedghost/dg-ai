@@ -850,7 +850,7 @@ export function createPwExtHandler({
 	const resultOfEnd = (by: EndedBy = "stop"): PwExtResult => ({ ok: false, error: ENDED_MESSAGE[by] });
 	const endedResult = async (sessionId: string): Promise<PwExtResult> =>
 		resultOfEnd(halted.get(sessionId)?.by ?? (await control.endedBy(sessionId)));
-	const asking = new Map<string, Promise<ApprovalChoice>>();
+	const asking = new Map<string, Promise<ApprovalChoice & { revoked?: true }>>();
 	const deniedThrough = new Map<string, { verb: number; reason?: string }>();
 	let verbs = 0;
 
@@ -915,6 +915,7 @@ export function createPwExtHandler({
 		const key = `values\n${context.sessionId}\n${site}`;
 		let pending = asking.get(key);
 		if (!pending) {
+			const revokes = control.revokesOf(site);
 			pending = (async () => {
 				const choice = await (approvals ?? browserApprovals()).ask({
 					title: "Let the agent see values and use your sign-in on this site?",
@@ -930,7 +931,9 @@ export function createPwExtHandler({
 						"You are asked once. It lasts until this dg session ends or you click Stop.",
 					],
 				});
-				if (choice.answer === "allow" && (await ownsLive())) await control.allowValues(context.sessionId, site);
+				const owned = choice.answer === "allow" && (await ownsLive());
+				if (control.revokesOf(site) !== revokes) return { ...choice, revoked: true };
+				if (owned) await control.allowValues(context.sessionId, site);
 				return choice;
 			})();
 			asking.set(key, pending);
@@ -939,6 +942,7 @@ export function createPwExtHandler({
 		const choice = await pending;
 		if (signal?.aborted) return CANCELED;
 		if (choice.answer !== "allow") return { ok: false, error: withReason(valuesRefused(choice.answer, site), choice) };
+		if (choice.revoked) return { ok: false, error: "The site was revoked while the approval was open; nothing was read. Retry." };
 		if (!(await ownsLive()))
 			return { ok: false, error: "The tab left the agent's group while the approval was open; nothing was read." };
 		const live = await api.tabs.get(tab.id).catch(() => undefined);

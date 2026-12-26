@@ -80,7 +80,7 @@ export function createSiteAllow({
 	newId = () => crypto.randomUUID(),
 	now = () => Date.now(),
 }: {
-	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "groupKey" | "groupHeld">;
+	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "phiGroupKey" | "groupHeld">;
 	storage: Pick<AgentTabsStorage, "session" | "local">;
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
@@ -145,7 +145,7 @@ export function createSiteAllow({
 		if ((await storage.session.get(flag))[flag] === true) return true;
 		if (!storage.local) return false;
 		if ((await storage.local.get(flag))[flag] !== undefined) return true;
-		const groupKey = await control.groupKey(sessionId);
+		const groupKey = await control.phiGroupKey(sessionId);
 		if (groupKey === undefined) return false;
 		const shared = groupPhiKey(groupKey, siteKey);
 		return (await storage.local.get(shared))[shared] !== undefined;
@@ -156,7 +156,7 @@ export function createSiteAllow({
 		await storage.session.set({ [flag]: true });
 		if (!storage.local) return;
 		await storage.local.set({ [flag]: { at: now() } });
-		const groupKey = await control.groupKey(sessionId);
+		const groupKey = await control.phiGroupKey(sessionId);
 		if (groupKey !== undefined) await storage.local.set({ [groupPhiKey(groupKey, siteKey)]: { at: now() } });
 	}
 
@@ -165,7 +165,7 @@ export function createSiteAllow({
 		await storage.session.remove(flag);
 		if (!storage.local) return;
 		await storage.local.remove(flag);
-		const groupKey = await control.groupKey(sessionId);
+		const groupKey = await control.phiGroupKey(sessionId);
 		if (groupKey !== undefined) await storage.local.remove(groupPhiKey(groupKey, siteKey));
 	}
 
@@ -250,7 +250,7 @@ export function createSiteAllow({
 		/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
 		async phiSites(sessionId: string): Promise<string[]> {
 			const prefix = phiPrefix(sessionId);
-			const groupKey = storage.local ? await control.groupKey(sessionId) : undefined;
+			const groupKey = storage.local ? await control.phiGroupKey(sessionId) : undefined;
 			const held = [
 				...Object.entries(await storage.session.get(null)),
 				...Object.entries((await storage.local?.get(null)) ?? {}),

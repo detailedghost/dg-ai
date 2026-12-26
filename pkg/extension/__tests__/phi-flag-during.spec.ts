@@ -293,3 +293,36 @@ describe("a PHI flag that arrives while the values approval is open", () => {
 		expect(h.kinds).not.toContain(kind);
 	});
 });
+
+describe("a revoke while the values approval is open", () => {
+	it.each([
+		["the site", (control: ReturnType<typeof createSessionControl>) => control.dropSite(SITE)],
+		["all sites", (control: ReturnType<typeof createSessionControl>) => control.dropAllSites()],
+	])("of %s leaves no values approval behind and reads nothing", async (_name, revoke) => {
+		const kinds: unknown[] = [];
+		let revoked: Promise<void> | undefined;
+		const h: ReturnType<typeof harness> = harness({
+			onAsk: () => {
+				revoked = revoke(h.control);
+			},
+			onScript: ({ func, args }) => (func === "pwExtNetwork" ? void kinds.push((args[0] as { kind: string }).kind) : undefined),
+		});
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "network", values: true });
+		await revoked;
+
+		expect(textOf(result)).toBe("The site was revoked while the approval was open; nothing was read. Retry.");
+		expect(await h.control.valuesAllowed(SESSION, SITE)).toBe(false);
+		expect(kinds).toEqual([]);
+	});
+
+	it("of another site keeps the approval", async () => {
+		const h: ReturnType<typeof harness> = harness({ onAsk: () => void h.control.dropSite("https://other.test") });
+		await h.control.allow(SESSION, SITE);
+
+		await h.run({ verb: "network", values: true });
+
+		expect(await h.control.valuesAllowed(SESSION, SITE)).toBe(true);
+	});
+});
