@@ -212,7 +212,7 @@ export async function dispatch(
 ): Promise<Dispatched> {
 	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
-	const stale = staleAfterVerb(options);
+	const stale = options.blood && options.phiSites.length > 0 ? undefined : staleAfterVerb(options);
 	if (!stale) return result;
 	const saved = savedSince(ctx.outputDir, before);
 	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";

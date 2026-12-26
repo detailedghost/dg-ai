@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { resolveDgPaths } from "@dg/common/node/dg-paths";
 
 export const BLOOD_PIN = {
 	version: "0.1.1",
@@ -71,6 +72,7 @@ export function startBloodRig() {
 		root,
 		cache,
 		temp,
+		configFile: resolveDgPaths({ env }).configTomlPath,
 		url: `http://127.0.0.1:${server.port}/`,
 		requests,
 		pw,

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { BLOOD_RUNNING_ERROR } from "../../../src/pw/core/blood";
 import { BLOOD_PIN, bloodGate, PAGE_TEXT, startBloodRig } from "./blood-rig";
 
 const STEP_TIMEOUT_MS = 90_000;
@@ -86,6 +87,28 @@ describe.skipIf(!bloodGate())(`pw with the pinned Blood Browser ${BLOOD_PIN.vers
 			expect(readdirSync(rig.temp).filter((name) => name.startsWith("playwright"))).toEqual([]);
 			expect(runningAs(process.env["DG_BLOOD_BROWSER"] as string)).toEqual([]);
 			expect(statSync(rig.root).isDirectory()).toBe(true);
+		},
+		STEP_TIMEOUT_MS,
+	);
+
+	test(
+		"a listed site stops each verb but close in the open session",
+		async () => {
+			const opened = await rig.pw("open", "--scratch", "--headless", rig.url);
+			expect(opened.code).toBe(0);
+			mkdirSync(path.dirname(rig.configFile), { recursive: true });
+			writeFileSync(rig.configFile, '[pw]\nphi_sites = ["http://ehr.localhost"]\n');
+
+			const refused = await rig.pw("snapshot");
+			expect(refused.code).toBe(1);
+			expect(refused.out + refused.err).toContain(BLOOD_RUNNING_ERROR);
+			const loaded = await rig.pw("state-load", path.join(rig.root, "none.json"));
+			expect(loaded.code).toBe(1);
+			expect(loaded.out + loaded.err).toContain(BLOOD_RUNNING_ERROR);
+
+			expect((await rig.pw("close")).code).toBe(0);
+			expect(runningAs(process.env["DG_BLOOD_BROWSER"] as string)).toEqual([]);
+			rmSync(rig.configFile, { force: true });
 		},
 		STEP_TIMEOUT_MS,
 	);

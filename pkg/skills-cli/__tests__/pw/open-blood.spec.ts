@@ -204,6 +204,13 @@ describe("the pick of Blood Browser for a headless scratch open", () => {
 		expect(resolved).toEqual([]);
 	});
 
+	test("is not picked with --wsl-headed outside WSL", async () => {
+		const { deps, launched, resolved } = harness({ isWSL: () => false });
+		await run(deps, "--scratch", "--headless", "--wsl-headed", URL);
+		expect(launched[0]?.browser).not.toBe("blood");
+		expect(resolved).toEqual([]);
+	});
+
 	test.each(FORBIDDEN)("is not picked when %s has a value, and resolveBlood does not run", async (name) => {
 		process.env[name] = "/usr/bin/chromium";
 		const { deps, launched, resolved } = harness();

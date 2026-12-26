@@ -546,6 +546,13 @@ describe("Blood Browser and the list", () => {
 		expect(out.text).not.toContain(UNGUARDED_ERROR);
 	});
 
+	test("a list that gained a site after the Blood session started still gives the running text", async () => {
+		const { ran, out } = await refusesBeforeRunning(snapshotSpec, [], { unguarded: true, launchSites: [], blood: { fallback: true } })();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(RUNNING);
+	});
+
 	test("a Blood session with an empty list runs the verb", async () => {
 		const { ran } = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true, phiSites: [], blood: { fallback: true } })();
 		expect(ran).toBe(true);
