@@ -688,7 +688,7 @@ const noWebMcpTab = (tool: string) =>
 	`No open browser tab exposes ${tool}. Open the site in a normal browser tab with its Web MCP script turned on, then retry.`;
 
 const phiToolRefusal = (tool: string) =>
-	`The tab that offers ${tool} is a PHI site for this session; the agent may not use it.`;
+	`The tab that offers ${tool} is a PHI site; the agent may not use it.`;
 
 function approvalTabTitle(tab: Pick<BrowserTab, "url" | "title">): string {
 	if (mailbox(tab.url)) return "(protected mailbox)";
@@ -833,7 +833,7 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget" | "siteMarked">>;
+	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget">>;
 	allowances?: Pick<PhiAllowances, "levelOf"> & Partial<Pick<PhiAllowances, "clearAll">>;
 	configSites?: () => Promise<readonly string[]>;
 	closeGroupOnStop?: () => Promise<boolean>;
@@ -3016,7 +3016,7 @@ export function createPwExtHandler({
 			throw error;
 		}
 		const { key } = phiSiteOf(address);
-		if (await siteAllow?.siteMarked?.(key)) return new PhiCaptureRefusedError(key, "marked").message;
+		if (await siteAllow?.siteMarked(key)) return new PhiCaptureRefusedError(key, "marked").message;
 		return undefined;
 	}
 

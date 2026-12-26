@@ -60,7 +60,7 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, confi
 		runningThirdParty: async () => [],
 		lock,
 		control,
-		siteAllow: (siteAllow ?? { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined }) as never,
+		siteAllow: (siteAllow ?? { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined, siteMarked: async () => false }) as never,
 		allowances,
 		...(configSites ? { configSites } : {}),
 	});
@@ -393,6 +393,16 @@ describe("pw --ext on a site that carries a PHI mark", () => {
 		const text = textOf(await h.run({ verb: "count", target: "button" }, []));
 
 		expect(text).toContain("every session");
+		expect(h.kinds).toEqual([]);
+	});
+
+	it("refuses a read when the stub of the site question has no siteMarked at all", async () => {
+		const h = harness({ siteAllow: { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined } });
+		await h.control.allow(SESSION, "https://phi.test");
+
+		const result = await h.run({ verb: "count", target: "button" }, []);
+
+		expect(result.ok).toBe(false);
 		expect(h.kinds).toEqual([]);
 	});
 });

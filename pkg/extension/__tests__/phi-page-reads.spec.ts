@@ -41,6 +41,7 @@ function harness({ flagged = [] as string[], frames }: { flagged?: string[]; fra
 		control,
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, url) => {
 				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
 			},

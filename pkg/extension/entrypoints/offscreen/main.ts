@@ -282,8 +282,7 @@ async function mintBlobUrl(tabId: number): Promise<string | null> {
 
 function stop(): void {
 	if (recorder) {
-		recorder.stop();
-		recorder = null;
+		if (recorder.state !== "inactive") recorder.stop();
 	} else {
 		// start() hasn't finished creating the recorder yet — flag for it to honor.
 		stopRequested = true;

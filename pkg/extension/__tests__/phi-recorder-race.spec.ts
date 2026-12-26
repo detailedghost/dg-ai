@@ -4,7 +4,7 @@ import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/backg
 import { createRecordingRouter } from "@/lib/background/recording";
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
-import { handleRecordingReady, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+import { handleRecordingReady, handleRecordingSaved, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
 
 const TAB = 42;
 const PHI = "https://chart.phi.test";
@@ -299,5 +299,57 @@ describe("an abort names the take it is for", () => {
 
 		expect(aborted()).toHaveLength(1);
 		expect(aborted()[0]?.takeId).toBe((storageData.demo_active_recording as { takeId?: string }).takeId);
+	});
+});
+
+describe("a saved take whose id was aborted", () => {
+	const readConfig = async () => ({ color: "random" as const, voice: "af_heart", narration: "both" as const, videoQuality: "1440p" as const, theme: "dark" as const, closeGroupOnStop: true });
+	const errors = () => tabMessages.filter((msg) => msg.type === MSG.videoError);
+	const reviews = () => (globalThis as any).chrome.tabs.create.mock.calls.length;
+
+	it("is refused when the tab left the PHI page before the save was reported", async () => {
+		const { gate } = harness();
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(gate);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+
+		await handleRecordingSaved(true, undefined, gate);
+
+		expect(reviews()).toBe(0);
+		expect(errors()).toHaveLength(1);
+		expect(String(errors()[0]?.error)).toContain("PHI");
+	});
+
+	it("is refused after two quick starts, because the abort names the second take", async () => {
+		const { gate } = harness();
+		await startVideoRecording(TAB, script, readConfig);
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(gate);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+
+		await handleRecordingSaved(true, undefined, gate);
+
+		expect(reviews()).toBe(0);
+		expect(errors()).toHaveLength(1);
+	});
+
+	it("does not refuse the next take", async () => {
+		const { gate } = harness();
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(gate);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+		storageData = {};
+		await startVideoRecording(TAB, script, readConfig);
+
+		await handleRecordingSaved(true, undefined, gate);
+
+		expect(reviews()).toBe(1);
+		expect(errors()).toHaveLength(0);
 	});
 });

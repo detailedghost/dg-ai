@@ -51,6 +51,7 @@ function harness({
 				if (flagOnAsk) flagged.push(PHI);
 				return { answer: "allow" };
 			},
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, address) => {
 				if (failCheck) throw new Error("storage is unavailable");
 				if (flagged.some((site) => address.startsWith(site))) throw new PhiCaptureRefusedError(new URL(address).origin);

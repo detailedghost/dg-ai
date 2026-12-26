@@ -212,10 +212,10 @@ function harness(options: Options = {}) {
 		control,
 		...(options.onStop ? { onStop: options.onStop } : {}),
 		...(options.assertCapture
-			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: options.assertCapture } }
+			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: options.assertCapture, siteMarked: async () => false } }
 			: {}),
 		...(options.onSiteForget
-			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: async () => undefined, forget: async (id: string) => options.onSiteForget?.(id) } }
+			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: async () => undefined, siteMarked: async () => false, forget: async (id: string) => options.onSiteForget?.(id) } }
 			: {}),
 		closeGroupOnStop: async () => options.closeGroupOnStop === true,
 	});

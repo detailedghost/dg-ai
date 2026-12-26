@@ -233,10 +233,13 @@ export async function startVideoRecording(
 	}
 }
 
+let refused: { takeId: string; reason: string } | undefined;
+
 /** Drops the take of the active recording, keeping no frame, and tells its tab why. */
 export async function discardLiveRecording(tabId: number, reason: string): Promise<void> {
 	const active = await getActive();
 	if (active?.tabId !== tabId) return;
+	if (active.takeId !== undefined) refused = { takeId: active.takeId, reason };
 	try {
 		await sendToOffscreen({ type: MSG.abortRecording, reason, takeId: active.takeId });
 	} catch {
@@ -363,7 +366,8 @@ export async function handleRecordingSaved(
 	const tabId = active?.tabId ?? null;
 	if (saved && gate && tabId != null) {
 		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-		const refusal = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
+		const now = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
+		const refusal = now ?? (active?.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
 		if (refusal) {
 			await removeRecording(tabId).catch(() => {});
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });

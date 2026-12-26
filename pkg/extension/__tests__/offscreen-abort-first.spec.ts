@@ -20,10 +20,20 @@ class FakeRecorder {
 	constructor() {
 		recorders.push(this);
 	}
-	start(): void {}
-	stop(): void {
+	start(): void {
+		this.state = "recording";
+	}
+	static deferStop = false;
+	static pending: FakeRecorder[] = [];
+	state = "inactive";
+	finish(): void {
+		this.state = "inactive";
 		this.ondataavailable?.({ data: new Blob(["final chunk"]) });
 		this.onstop?.();
+	}
+	stop(): void {
+		if (FakeRecorder.deferStop) FakeRecorder.pending.push(this);
+		else this.finish();
 	}
 }
 
@@ -258,5 +268,29 @@ describe("an abort that arrives just after a normal stop", () => {
 
 		expect(removeRecording).not.toHaveBeenCalled();
 		expect(saved().map((message) => message.saved)).toEqual([true]);
+	});
+});
+
+describe("a start that arrives between the stop of a recorder and its onstop", () => {
+	it("does not clear the abort of the take that is stopping", async () => {
+		FakeRecorder.deferStop = true;
+		try {
+			start("take-16");
+			await settle();
+			send({ type: MSG.captureCleared });
+			await settle();
+			send({ type: MSG.abortRecording, reason: "The page became PHI.", takeId: "take-16" });
+			start("take-17");
+			await settle();
+			for (const recorder of FakeRecorder.pending.splice(0)) recorder.finish();
+			await settle();
+
+			expect(saveRecording).not.toHaveBeenCalled();
+			expect(recorders).toHaveLength(1);
+			expect(saved().map((message) => message.error)).toEqual(["The page became PHI."]);
+		} finally {
+			FakeRecorder.deferStop = false;
+			FakeRecorder.pending.length = 0;
+		}
 	});
 });
