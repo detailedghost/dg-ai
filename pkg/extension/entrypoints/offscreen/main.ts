@@ -19,7 +19,7 @@ import { MSG } from "@/lib/demo-messages";
 import { NarrationProgressTracker } from "@/lib/narration-progress";
 import { holdFor } from "@/lib/video-timing";
 import { loadKokoro, narrationLoaded } from "@/utils/kokoro";
-import { getRecording, saveRecording } from "@/utils/recording-db";
+import { getRecording, removeRecording, saveRecording } from "@/utils/recording-db";
 
 type Step = { body?: string; advance?: unknown };
 
@@ -106,7 +106,7 @@ chrome.runtime.onMessage.addListener(
 			if (typeof msg.takeId === "string") {
 				abortedTakes.set(msg.takeId, reason);
 				if (abortedTakes.size > ABORTED_TAKES_KEPT) abortedTakes.delete(abortedTakes.keys().next().value as string);
-				if (currentTake !== msg.takeId) return;
+				if (currentTake === undefined) return;
 			}
 			discarding = reason;
 			chunks = [];
@@ -213,8 +213,9 @@ async function start(
 				abort();
 				return;
 			}
+			const take = currentTake;
 			currentTake = undefined;
-			void persist(new Blob(chunks, { type: "video/webm" }), target);
+			void persist(new Blob(chunks, { type: "video/webm" }), target, take);
 		};
 		recorder.start();
 		starting = false;
@@ -246,10 +247,16 @@ async function start(
  * reported rather than swallowed: the review tab would otherwise open on a recording
  * that does not exist.
  */
-async function persist(blob: Blob, target: RecordingTarget): Promise<void> {
+async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Promise<void> {
 	let error: string | undefined;
 	try {
 		await saveRecording({ ...target, blob, createdAt: Date.now() });
+		const reason = takeId === undefined ? undefined : abortedTakes.get(takeId);
+		if (takeId !== undefined && reason !== undefined) {
+			abortedTakes.delete(takeId);
+			await removeRecording(target.tabId);
+			error = reason;
+		}
 	} catch (e) {
 		console.error("[dg-ai-extension] could not store the recording", e);
 		error = "the recording could not be stored";

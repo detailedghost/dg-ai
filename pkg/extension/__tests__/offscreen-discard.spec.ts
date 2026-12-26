@@ -4,7 +4,7 @@ import { MSG } from "@/lib/demo-messages";
 type Listener = (message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown;
 
 const saveRecording = mock(async (_entry: unknown) => undefined);
-mock.module("@/utils/recording-db", () => ({ saveRecording, getRecording: async () => undefined }));
+mock.module("@/utils/recording-db", () => ({ saveRecording, removeRecording: async () => undefined, getRecording: async () => undefined }));
 mock.module("@/utils/kokoro", () => ({ loadKokoro: async () => undefined, narrationLoaded: () => false }));
 
 const listeners: Listener[] = [];

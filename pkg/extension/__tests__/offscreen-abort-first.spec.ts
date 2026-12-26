@@ -4,7 +4,8 @@ import { MSG } from "@/lib/demo-messages";
 type Listener = (message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown;
 
 const saveRecording = mock(async (_entry: unknown) => undefined);
-mock.module("@/utils/recording-db", () => ({ saveRecording, getRecording: async () => undefined }));
+const removeRecording = mock(async (_tabId: number) => undefined);
+mock.module("@/utils/recording-db", () => ({ saveRecording, removeRecording, getRecording: async () => undefined }));
 mock.module("@/utils/kokoro", () => ({ loadKokoro: async () => undefined, narrationLoaded: () => false }));
 
 const listeners: Listener[] = [];
@@ -72,6 +73,7 @@ beforeEach(() => {
 	recorders.length = 0;
 	streams.length = 0;
 	saveRecording.mockClear();
+	removeRecording.mockClear();
 });
 
 describe("an abort that arrives before its start message", () => {
@@ -139,30 +141,49 @@ describe("an abort that arrives before its start message", () => {
 		expect(saveRecording).toHaveBeenCalledTimes(1);
 	});
 
-	it("keeps a live take when the abort names another take", async () => {
+	it("drops the live take when the abort names another id, as after two quick starts in one tab", async () => {
 		start("take-9");
+		start("take-9b");
 		await settle();
 		send({ type: MSG.captureCleared });
 		await settle();
-		send({ type: MSG.abortRecording, reason: "Another take became PHI.", takeId: "take-other" });
-		await settle();
-		send({ type: MSG.stopRecording });
+		send({ type: MSG.abortRecording, reason: "The page became PHI.", takeId: "take-9b" });
 		await settle();
 
-		expect(saveRecording).toHaveBeenCalledTimes(1);
-		expect(saved().map((message) => message.saved)).toEqual([true]);
+		expect(recorders).toHaveLength(1);
+		expect(saveRecording).not.toHaveBeenCalled();
+		expect(saved().map((message) => message.error)).toEqual(["The page became PHI."]);
 	});
 
-	it("keeps a take that is being prepared when the abort names another take", async () => {
+	it("drops a take that is being prepared when the abort names another id", async () => {
 		start("take-10");
+		start("take-10b");
 		await settle();
-		send({ type: MSG.abortRecording, reason: "Another take became PHI.", takeId: "take-other" });
+		send({ type: MSG.abortRecording, reason: "The page became PHI.", takeId: "take-10b" });
+		send({ type: MSG.captureCleared });
+		await settle();
+
+		expect(recorders).toEqual([]);
+		expect(saveRecording).not.toHaveBeenCalled();
+		expect(saved().map((message) => message.error)).toEqual(["The page became PHI."]);
+	});
+
+	it("keeps the abort of a finished take from touching the next take", async () => {
+		start("take-11");
+		await settle();
+		send({ type: MSG.captureCleared });
+		await settle();
+		send({ type: MSG.stopRecording });
+		await settle();
+		send({ type: MSG.abortRecording, reason: "late", takeId: "take-11" });
+		start("take-12");
+		await settle();
 		send({ type: MSG.captureCleared });
 		await settle();
 		send({ type: MSG.stopRecording });
 		await settle();
 
-		expect(saveRecording).toHaveBeenCalledTimes(1);
+		expect(saveRecording).toHaveBeenCalledTimes(2);
 	});
 
 	it("still drops a take that is live when its own id is aborted", async () => {
@@ -195,5 +216,47 @@ describe("an abort that arrives before its start message", () => {
 		await settle();
 
 		expect(recorders).toEqual([]);
+	});
+});
+
+describe("an abort that arrives just after a normal stop", () => {
+	const stopped = async (takeId: string) => {
+		start(takeId);
+		await settle();
+		send({ type: MSG.captureCleared });
+		await settle();
+	};
+
+	it("drops the take while the write is not finished", async () => {
+		let finish: () => void = () => undefined;
+		saveRecording.mockImplementationOnce(() => new Promise<undefined>((resolve) => (finish = () => resolve(undefined))));
+		await stopped("take-13");
+		send({ type: MSG.stopRecording });
+		await settle();
+		send({ type: MSG.abortRecording, reason: "The page became PHI.", takeId: "take-13" });
+		finish();
+		await settle();
+
+		expect(removeRecording).toHaveBeenCalledWith(5);
+		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, error: "The page became PHI." }]);
+	});
+
+	it("drops the take when the write has just finished", async () => {
+		await stopped("take-14");
+		send({ type: MSG.stopRecording });
+		send({ type: MSG.abortRecording, reason: "The page became PHI.", takeId: "take-14" });
+		await settle();
+
+		expect(removeRecording).toHaveBeenCalledWith(5);
+		expect(saved().map((message) => message.saved)).toEqual([false]);
+	});
+
+	it("keeps the take when no abort arrives", async () => {
+		await stopped("take-15");
+		send({ type: MSG.stopRecording });
+		await settle();
+
+		expect(removeRecording).not.toHaveBeenCalled();
+		expect(saved().map((message) => message.saved)).toEqual([true]);
 	});
 });
