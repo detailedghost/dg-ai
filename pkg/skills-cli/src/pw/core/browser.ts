@@ -189,7 +189,7 @@ async function connectCdp(spec: LaunchSpec): Promise<BrowserHandle> {
 }
 
 export const NO_BLOCK_ENGINE_ERROR =
-	"dg's own Firefox and WebKit browsers cannot block the sites in [pw] phi_sites. Use Chromium, Chrome or Edge, or ask the person to change the list.";
+	"dg's own Firefox and WebKit browsers cannot block the sites in [pw] phi_sites. Use Chromium, Chrome or Edge.";
 
 export const blocksSites = (browser: BrowserName): boolean =>
 	browser === "chrome" || browser === "chromium" || browser === "msedge";

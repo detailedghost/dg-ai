@@ -3,7 +3,7 @@ import path from "node:path";
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
-import type { DispatchState } from "./dispatch";
+import type { DispatchState, VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-block";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
@@ -24,8 +24,6 @@ export type Session = {
 	unguarded: boolean;
 	launchSites: readonly string[];
 };
-
-export type VerbGate = { phiSites: readonly string[]; unguarded: boolean; launchSites: readonly string[] };
 
 const ignore = (): undefined => undefined;
 
@@ -49,14 +47,14 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	session.ctx.phiSites = phiSites;
 	await session.guard?.enforce();
 	if (phiHostsMissing(session.launchSites, phiSites)) await discardRecordings(session.ctx);
-	return { phiSites, unguarded: session.unguarded, launchSites: session.launchSites };
+	return { phiSites, unguarded: session.unguarded, launchSites: session.launchSites, recheck: () => list.refresh() };
 }
 
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {
 	const guardable = canGuard(spec);
 	if (!guardable && spec.mode === "cdp" && list.refresh().length > 0)
 		throw new Error(UNGUARDED_ERROR);
-	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? list.refresh()) : list.refresh();
+	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? []) : list.refresh();
 	const handle = await start(spec, launchSites);
 	let guard: PhiGuard | undefined;
 	let events: ReturnType<typeof attach>;

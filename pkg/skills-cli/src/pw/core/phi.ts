@@ -1,4 +1,4 @@
-import { PHI_HIDDEN, phiAddress, phiHostListed, phiLookupRefusal, phiPageAddress } from "@dg/common";
+import { isBrowserPage, PHI_HIDDEN, phiAddress, phiHostListed, phiLookupRefusal, phiPageAddress } from "@dg/common";
 import type { Page } from "playwright-core";
 import { type PageHeader, pageHeader, render } from "./response";
 import type { CommandSpec, ParsedArgs } from "./spec";
@@ -16,18 +16,16 @@ export function phiOrigin(url: string | undefined, sites: readonly string[] | un
 	}
 }
 
-const BROWSER_PAGE = /^(?:chrome|edge|brave|opera|vivaldi|devtools|chrome-untrusted|chrome-search):|^about:(?!blank$|srcdoc$)/i;
-
 /** True for a page of the browser itself, such as its history, which can list the addresses and titles of listed pages. */
 export const BROWSER_PAGE_LABEL = "a browser page";
 
-const NEW_TAB = /^(?:chrome:\/\/(?:newtab|new-tab-page)|chrome-untrusted:\/\/new-tab-page)(?:[/?#]|$)/i;
+const NEW_TAB = /^(?:(?:chrome|edge|brave|vivaldi|opera):\/\/(?:newtab|new-tab-page)|chrome-untrusted:\/\/new-tab-page)(?:[/?#]|$)/i;
 
 /** True for the new tab page, which the person may open but whose tiles can name sites that this profile visited. */
-export const isNewTab = (url: string | undefined): boolean => url !== undefined && NEW_TAB.test(url);
+export const isNewTab = (url: string | undefined): boolean => url !== undefined && NEW_TAB.test(phiPageAddress(url));
 
 export function browserInternal(url: string): boolean {
-	return BROWSER_PAGE.test(url) && !NEW_TAB.test(url);
+	return isBrowserPage(url) && !isNewTab(url);
 }
 
 /** The address a guarded browser must not hold: a listed origin, or a page of the browser itself. */
@@ -36,17 +34,28 @@ export function blockedAddress(url: string, sites: readonly string[] | undefined
 	return phiOrigin(url, sites, opener) ?? (browserInternal(url) ? BROWSER_PAGE_LABEL : undefined);
 }
 
+/** The address `goto` and `tab-new` refuse: what the guard cuts, and the new tab page, which the person may open by hand but an agent may not. */
+export function refusedAddress(url: string, sites: readonly string[]): string | undefined {
+	if (sites.length === 0) return undefined;
+	return blockedAddress(url, sites) ?? (isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
+}
+
+/** The origin of a listed page, or the label of the new tab page, whose title, address and content stay hidden from the agent. */
+export function hiddenPage(url: string | undefined, sites: readonly string[]): string | undefined {
+	return phiOrigin(url, sites) ?? (sites.length > 0 && isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
+}
+
 /** The refusal for a verb whose targets could search a listed page by text or value, or undefined. */
 export function lookupRefusal(spec: CommandSpec, args: ParsedArgs): string | undefined {
 	const targets = (spec.targets ?? []).map((index) => args.positionals[index]);
 	return phiLookupRefusal(targets, { byValue: spec.looksUpValue === true });
 }
 
-export function listedHeader(header: PageHeader, sites: readonly string[] | undefined): PageHeader {
-	const origin = phiOrigin(header.url, sites);
-	return origin ? { ...header, url: origin, title: "" } : header;
+export function listedHeader(header: PageHeader, sites: readonly string[]): PageHeader {
+	const hidden = hiddenPage(header.url, sites);
+	return hidden ? { ...header, url: hidden, title: "" } : header;
 }
 
-export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[] | undefined): Promise<string> {
+export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[]): Promise<string> {
 	return render({ page: listedHeader(await pageHeader(page, totals), sites) }, { raw: false, codegen: false });
 }

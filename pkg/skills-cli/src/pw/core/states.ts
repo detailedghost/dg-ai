@@ -83,8 +83,8 @@ export function parseStorageState(text: string, file: string): StorageState {
 }
 
 /** The state minus the cookies and stored origins of a listed site. */
-export function visibleState<T extends StorageState>(state: T, sites: readonly string[] | undefined): T {
-	if (!sites?.length) return state;
+export function visibleState<T extends StorageState>(state: T, sites: readonly string[]): T {
+	if (sites.length === 0) return state;
 	const listedOrigin = (origin: string): boolean => {
 		try {
 			return phiHostListed(new URL(origin).hostname, sites);

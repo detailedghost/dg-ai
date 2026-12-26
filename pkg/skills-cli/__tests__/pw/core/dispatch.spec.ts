@@ -15,19 +15,13 @@ import {
 	fakeCtx,
 	FakePage,
 	fakeEvents,
+	gateOptions,
 	useTempScratch,
 } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
 
-const options = (
-	overrides: Partial<DispatchOptions> = {},
-): DispatchOptions => ({
-	raw: false,
-	codegen: false,
-	state: {},
-	...overrides,
-});
+const options = gateOptions;
 
 const returning =
 	(outcome: HandlerResult): DaemonHandler =>
@@ -228,12 +222,7 @@ describe("dispatch depth and modal state", () => {
 			goto,
 			argsFor(goto, "a.test"),
 			ctx,
-			{
-				raw: false,
-				codegen: false,
-				state: {},
-				...options,
-			},
+			gateOptions(options),
 		);
 		return (page.snapshotCalls[0] as { depth: number }).depth;
 	};

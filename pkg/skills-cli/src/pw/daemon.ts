@@ -36,6 +36,7 @@ import {
 	isWindowsPath,
 	WINDOWS_BROWSERS,
 } from "./core/windows";
+import { isSiteKey, PHI_SITES_MAX } from "@dg/common";
 import { exitAfterDrain } from "@dg/common/exit";
 
 async function serveSession(spec: LaunchSpec): Promise<void> {
@@ -200,6 +201,17 @@ function snapshotDepth(wire: Wire): Pick<LaunchSpec, "snapshotDepth"> {
 	return { snapshotDepth: depth };
 }
 
+function launchSites(wire: Wire): Pick<LaunchSpec, "launchSites"> {
+	const sites = wire["launchSites"];
+	if (sites === undefined) return {};
+	const valid =
+		Array.isArray(sites) &&
+		sites.length <= PHI_SITES_MAX &&
+		sites.every((site) => typeof site === "string" && isSiteKey(site));
+	if (!valid) invalid("launchSites", "must be a list of site keys");
+	return { launchSites: sites };
+}
+
 function storageState(wire: Wire): Pick<LaunchSpec, "storageState"> {
 	const file = wire["storageState"];
 	if (file === undefined) return {};
@@ -306,6 +318,7 @@ export function validateSpec(input: unknown): LaunchSpec {
 		codegen: bool(wire, "codegen"),
 		...snapshotDepth(wire),
 		...storageState(wire),
+		...launchSites(wire),
 		...target,
 	};
 }

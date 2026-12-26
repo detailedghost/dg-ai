@@ -82,6 +82,11 @@ export function withoutTextDirective(url: string): string {
 	return directive === hash + 1 ? url.slice(0, hash) : url.slice(0, directive);
 }
 
+const BROWSER_PAGE = /^(?:chrome|edge|brave|opera|vivaldi|devtools|chrome-untrusted|chrome-search):|^about:(?!blank$|srcdoc$)/i;
+
+/** True for a page of the browser itself, such as its history, which can list the addresses and titles of listed pages. */
+export const isBrowserPage = (url: string): boolean => BROWSER_PAGE.test(url);
+
 const BLANK_PAGES = new Set(["", "about:blank", "about:srcdoc"]);
 const INNER_ORIGIN = /^(?:blob|filesystem):/i;
 const VIEW_SOURCE = /^view-source:/i;
@@ -134,6 +139,12 @@ export function phiHostsMissing(launch: readonly string[], live: readonly string
 function mappedV6(host: string): string {
 	const [a, b, c, d] = host.split(".").map(Number) as [number, number, number, number];
 	return `::ffff:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+}
+
+/** The host strings a browser can send for a listed host: the name with and without a trailing dot, an IPv4 address with its IPv4-mapped IPv6 form, an IPv6 literal. */
+export function phiSpellings(host: string): string[] {
+	if (host.startsWith("[")) return [host];
+	return isIpv4(host) ? [host, `[${mappedV6(host)}]`] : [host, `${host}.`];
 }
 
 /** Chromium `--host-resolver-rules` values that make each listed host and its subdomains unresolvable, also with a trailing dot; the flag ignores scheme and port. */

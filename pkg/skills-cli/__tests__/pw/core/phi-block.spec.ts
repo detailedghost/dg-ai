@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
-import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
-import { installPhiGuard } from "../../../src/pw/core/phi-guard";
-import { browserInternal } from "../../../src/pw/core/phi";
+import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal, PROXY_BLOCK_ERROR } from "../../../src/utils/phi-block";
+import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
+import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
+import { BLOCKED_ERROR, blockedNotice, installPhiGuard, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { BROWSER_PAGE_LABEL, browserInternal } from "../../../src/pw/core/phi";
 import { fakeEvents } from "../../../src/pw/test-support";
 
 const sites = ["https://ehr.test", "http://10.0.0.5:8080", "http://[::1]:3000"];
@@ -11,7 +13,7 @@ const sites = ["https://ehr.test", "http://10.0.0.5:8080", "http://[::1]:3000"];
 describe("the environment of a browser that dg starts", () => {
 	test("skips every listed host and its subdomains for a proxy from the environment", () => {
 		const env = phiLaunchEnv(sites, { http_proxy: "http://127.0.0.1:3128" });
-		expect(env["no_proxy"]).toBe("ehr.test,.ehr.test,10.0.0.5,[::1]");
+		expect(env["no_proxy"]).toBe("ehr.test,.ehr.test,ehr.test.,.ehr.test.,10.0.0.5,[::ffff:a00:5],[::1]");
 		expect(env["NO_PROXY"]).toBe(env["no_proxy"]);
 		expect(env["http_proxy"]).toBe("http://127.0.0.1:3128");
 	});
@@ -22,7 +24,7 @@ describe("the environment of a browser that dg starts", () => {
 
 	test("keeps the skips that the person already set", () => {
 		const env = phiLaunchEnv(["https://ehr.test"], { http_proxy: "http://p:1", no_proxy: "intranet.test", NO_PROXY: "other.test" });
-		expect(env["no_proxy"]).toBe("intranet.test,other.test,ehr.test,.ehr.test");
+		expect(env["no_proxy"]).toBe("intranet.test,other.test,ehr.test,.ehr.test,ehr.test.,.ehr.test.");
 	});
 
 	test("leaves the environment as it is for an empty list and for no proxy", () => {
@@ -126,5 +128,58 @@ describe("a demo plan on a listed host", () => {
 	test("runs for other hosts and for an empty list", () => {
 		expect(phiPlanRefusal(script("https://ok.test/", "https://other.test/"), listed)).toBeUndefined();
 		expect(phiPlanRefusal(script("https://ehr.test/"), [])).toBeUndefined();
+	});
+});
+
+describe("the texts of the PHI block", () => {
+	const texts = (): string[] => [
+		PROXY_BLOCK_ERROR(["ehr.test"]),
+		BLOCKED_ERROR("https://ehr.test"),
+		BLOCKED_ERROR(BROWSER_PAGE_LABEL),
+		blockedNotice("https://ehr.test"),
+		STALE_ERROR,
+		NEW_TAB_ERROR,
+		UNGUARDED_ERROR,
+		RUN_CODE_ERROR,
+		NO_BLOCK_ENGINE_ERROR,
+		OLD_DAEMON_ERROR("s"),
+		phiPlanRefusal({ startUrl: "https://ehr.test/", steps: [] }, ["https://ehr.test"]) ?? "",
+		phiPlanRefusal({ startUrl: "https://ok.test/", steps: [{ selector: "a", title: "a", body: "b", navigate: "chrome://history" }] }, ["https://ehr.test"]) ?? "",
+	];
+
+	test("name a text for every refusal", () => {
+		for (const text of texts()) expect(text.length).toBeGreaterThan(20);
+	});
+
+	test("never tell a person or an agent to empty, change, edit or shorten the list", () => {
+		for (const text of texts()) expect(text).not.toMatch(/\b(?:empty|change|edit|remove|clear|shorten|narrow|delete|drop)\b[^.]*\b(?:the list|phi_sites|config)/i);
+	});
+});
+
+describe("a demo plan check", () => {
+	const step = (navigate?: string) => ({ selector: "a", title: "a", body: "b", ...(navigate ? { navigate } : {}) });
+	const sites = ["https://ehr.test"];
+
+	test("resolves a relative step against the address before it, as the recorder does", () => {
+		const plan = { startUrl: "https://ok.test/", steps: [step("https://ehr.test/"), step("/chart")] };
+		expect(phiPlanRefusal({ ...plan, steps: [step("https://other.test/a"), step("/chart")] }, sites)).toBeUndefined();
+		expect(phiPlanRefusal(plan, sites)).toContain("https://ehr.test");
+	});
+
+	test("checks the navigate steps of the setup", () => {
+		const plan = { startUrl: "https://ok.test/", steps: [step()], setup: { steps: [step("https://app.ehr.test/")], includeInTour: false } };
+		expect(phiPlanRefusal(plan, sites)).toContain("ehr.test");
+	});
+
+	test.each(["view-source:https://ehr.test/", "chrome://newtab", "about:history"])("refuses %s", (address) => {
+		expect(phiPlanRefusal({ startUrl: "https://ok.test/", steps: [step(address)] }, sites)).toBeDefined();
+	});
+
+	test("refuses an address that cannot be read", () => {
+		expect(phiPlanRefusal({ startUrl: "https://ok.test/", steps: [step("http://[")] }, sites)).toContain("cannot read");
+	});
+
+	test("passes every plan when the list is empty", () => {
+		expect(phiPlanRefusal({ startUrl: "https://ehr.test/", steps: [step("chrome://history")] }, [])).toBeUndefined();
 	});
 });

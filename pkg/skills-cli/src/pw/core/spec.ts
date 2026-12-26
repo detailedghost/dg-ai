@@ -73,7 +73,7 @@ export type Ctx = {
 	events: Events;
 	state: DaemonState;
 	restricted?: boolean;
-	phiSites?: readonly string[];
+	phiSites: readonly string[];
 };
 
 export type SnapshotRequest = {

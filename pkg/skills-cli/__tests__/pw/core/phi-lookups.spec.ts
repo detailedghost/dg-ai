@@ -17,13 +17,13 @@ import tabSelect from "../../../src/pw/commands/tab-select/run";
 import tabSelectSpec from "../../../src/pw/commands/tab-select/spec";
 import { pingText } from "../../../src/pw/core/phi";
 import { listTabs } from "../../../src/pw/core/tabs";
-import { argsFor, FakePage, fakeCtx, useTempScratch } from "../../../src/pw/test-support";
+import { argsFor, FakePage, fakeCtx, gateOptions, useTempScratch } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
 const phiSites = ["https://example.test"];
 const HIDDEN = "hidden: PHI site";
 
-const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => ({ raw: false, codegen: false, state: {}, ...overrides });
+const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => gateOptions(overrides);
 const returning =
 	(outcome: HandlerResult): DaemonHandler =>
 	async () =>

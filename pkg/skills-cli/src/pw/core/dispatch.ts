@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, blockedAddress, phiOrigin } from "./phi";
+import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
 import { BLOCKED_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
@@ -26,15 +26,20 @@ import { resolveTarget } from "./targets";
 
 export type DispatchState = { lastHeader?: string };
 
-export type DispatchOptions = {
+/** What a verb needs to know about the list. Each member is required, so a caller that forgets one fails to compile instead of running with no block. */
+export type VerbGate = {
+	phiSites: readonly string[];
+	unguarded: boolean;
+	launchSites: readonly string[];
+	recheck(): readonly string[];
+};
+
+export type DispatchOptions = VerbGate & {
 	raw: boolean;
 	codegen: boolean;
 	state: DispatchState;
 	sessionDepth?: number;
 	envDepth?: number;
-	phiSites?: readonly string[];
-	unguarded?: boolean;
-	launchSites?: readonly string[];
 };
 
 export type Dispatched = { text: string; exitCode: number };
@@ -69,7 +74,7 @@ function currentPage(ctx: Ctx): Page | undefined {
 async function headerOf(
 	ctx: Ctx,
 	page: Page,
-	sites: readonly string[] | undefined,
+	sites: readonly string[],
 ): Promise<PageHeader> {
 	return listedHeader(await pageHeader(page, ctx.events.totals(page)), sites);
 }
@@ -127,6 +132,10 @@ function onPhiSite(ctx: Ctx, options: DispatchOptions): string | undefined {
 	return phiOrigin(currentPage(ctx)?.url(), options.phiSites);
 }
 
+function hiddenOf(ctx: Ctx, options: DispatchOptions): string | undefined {
+	return hiddenPage(currentPage(ctx)?.url(), options.phiSites);
+}
+
 const WITHHELD_MODAL = '- [A dialog or file chooser is open; its text is withheld on a site listed in [pw] phi_sites]: handle it with "dialog-accept", "dialog-dismiss" or "upload"';
 const WITHHELD_NOTICE = "- [Download details are withheld on a site listed in [pw] phi_sites]";
 
@@ -144,16 +153,36 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 
 function earlyRefusal(spec: CommandSpec, args: ParsedArgs, options: DispatchOptions): string | undefined {
 	const sites = options.phiSites;
-	if (!sites?.length) return undefined;
+	if (sites.length === 0) return undefined;
 	if (options.unguarded) return UNGUARDED_ERROR;
-	if (options.launchSites && phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
+	if (phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
 	if (spec.runsCode) return RUN_CODE_ERROR;
 	const address = spec.opensAddress ? args.positionals[0] : undefined;
-	const blocked = address === undefined ? undefined : blockedAddress(normalizeUrl(address), sites);
+	const blocked = address === undefined ? undefined : refusedAddress(address, sites) ?? refusedAddress(normalizeUrl(address), sites);
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
+function listGrewDuringVerb(options: DispatchOptions): boolean {
+	try {
+		return phiHostsMissing(options.launchSites, options.recheck());
+	} catch {
+		return true;
+	}
+}
+
+/** Runs a verb. When a host joined the list while it ran and this browser has no block for it, the reply is dropped, because the verb may have read that host. */
 export async function dispatch(
+	handler: DaemonHandler,
+	spec: CommandSpec,
+	args: ParsedArgs,
+	ctx: Ctx,
+	options: DispatchOptions,
+): Promise<Dispatched> {
+	const result = await dispatchVerb(handler, spec, args, ctx, options);
+	return listGrewDuringVerb(options) ? { text: render({ error: STALE_ERROR }, options), exitCode: 1 } : result;
+}
+
+async function dispatchVerb(
 	handler: DaemonHandler,
 	spec: CommandSpec,
 	args: ParsedArgs,
@@ -165,10 +194,11 @@ export async function dispatch(
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
-	if (spec.readsPage && options.phiSites?.length && isNewTab(currentPage(ctx)?.url()))
+	const newTabBefore = options.phiSites.length > 0 && isNewTab(currentPage(ctx)?.url());
+	if (spec.readsPage && newTabBefore)
 		return { text: render({ error: NEW_TAB_ERROR }, options), exitCode: 1 };
-	const listedBefore = onPhiSite(ctx, options);
-	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
+	const hiddenBefore = hiddenOf(ctx, options);
+	const refusedLookup = hiddenBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
 	let outcome: HandlerResult;
 	try {
@@ -178,7 +208,7 @@ export async function dispatch(
 		outcome = { error: describeError(error) };
 	}
 
-	const listed = listedBefore ?? onPhiSite(ctx, options);
+	const listed = hiddenBefore ?? hiddenOf(ctx, options);
 	const parts: Parts = { code: outcome.code };
 	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : outcome.error;
 	else if (outcome.result !== undefined) {
@@ -206,7 +236,7 @@ export async function dispatch(
 		const listedAfter = onPhiSite(ctx, options);
 		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
-			if (!outcome.error && !ctx.restricted && !listedAfter)
+			if (!outcome.error && !ctx.restricted && !newTabBefore && !hiddenOf(ctx, options))
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
 			parts.error = describeError(error);

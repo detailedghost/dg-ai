@@ -11,6 +11,7 @@ import cookieGetSpec from "../../../src/pw/commands/cookie-get/spec";
 import cookieList from "../../../src/pw/commands/cookie-list/run";
 import cookieListSpec from "../../../src/pw/commands/cookie-list/spec";
 import goto from "../../../src/pw/commands/goto/spec";
+import pressSpec from "../../../src/pw/commands/press/spec";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateSave from "../../../src/pw/commands/state-save/run";
 import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
@@ -27,11 +28,11 @@ import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
 import type { DaemonHandler } from "../../../src/pw/core/spec";
-import { argsFor, clientEnv, FakePage, fakeCtx, useTempScratch } from "../../../src/pw/test-support";
+import { argsFor, clientEnv, FakePage, fakeCtx, gateOptions, useTempScratch } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
 const sites = ["https://ehr.test"];
-const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => ({ raw: false, codegen: false, state: {}, phiSites: sites, ...overrides });
+const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => gateOptions({ phiSites: sites, ...overrides });
 
 function refusesBeforeRunning(spec: Parameters<typeof dispatch>[1], argv: string[], overrides: Partial<DispatchOptions> = {}) {
 	return async () => {
@@ -80,6 +81,48 @@ describe("an address that dg's own browser would open", () => {
 		const out = await dispatch(handler, snapshotSpec, argsFor(snapshotSpec), ctx, options());
 		expect(ran).toBe(false);
 		expect(out.text).toContain("new tab page");
+	});
+
+	test.each(["chrome://newtab", "chrome://new-tab-page/", "CHROME://NEWTAB", "chrome-untrusted://new-tab-page/", "edge://newtab", "view-source:chrome://newtab"])(
+		"refuses goto and tab-new to the new tab page %s while the list is not empty",
+		async (address) => {
+			for (const spec of [goto, tabNewSpec]) {
+				const { ran, out } = await refusesBeforeRunning(spec, [address])();
+				expect(ran).toBe(false);
+				expect(out.exitCode).toBe(1);
+				expect(out.text).toContain("Pages of the browser itself");
+			}
+		},
+	);
+
+	test("opens the new tab page when the list is empty", async () => {
+		const { ran } = await refusesBeforeRunning(goto, ["chrome://newtab"], { phiSites: [] })();
+		expect(ran).toBe(true);
+	});
+
+	test("gives no snapshot, title or address of the new tab page that the person opened", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		(page as unknown as { url(): string }).url = () => "chrome://newtab/";
+		const noSnapshot: DaemonHandler = async () => ({ snapshot: true });
+		const out = await dispatch(noSnapshot, pressSpec, argsFor(pressSpec, "Tab"), ctx, options());
+		expect(out.text).not.toContain("chrome://");
+		expect(out.text).not.toContain("[Snapshot]");
+		expect(page.snapshotCalls.length).toBe(0);
+	});
+
+	test("drops the reply when a host joined the list while the verb ran and the browser has no block for it", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: () => ["https://ehr.test", "https://new.test"] }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("close this browser and open it again");
+		expect(out.text).not.toContain("PHI-BODY");
+	});
+
+	test("drops the reply when the list cannot be read after the verb", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: () => { throw new Error("unreadable"); } }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).not.toContain("PHI-BODY");
 	});
 
 	test("refuses every verb when the list holds a host that the browser started without", async () => {
@@ -243,7 +286,6 @@ describe("cookies, saved state and routes of a listed site", () => {
 	test("visibleCookies drops cookies that a listed host sends or sets", () => {
 		expect(visibleCookies(cookies, sites).map((cookie) => cookie.name)).toEqual(["mine"]);
 		expect(visibleCookies(cookies, []).length).toBe(3);
-		expect(visibleCookies(cookies, undefined).length).toBe(3);
 	});
 
 	test("cookie-list and cookie-get show no cookie of a listed site even from another tab", async () => {

@@ -46,10 +46,10 @@ export const NEW_TAB_ERROR =
 	"The new tab page of the browser can name sites that this profile opened before, so pw does not read it while [pw] phi_sites is not empty. Next: open a page with pw goto.";
 
 export const UNGUARDED_ERROR =
-	"This browser cannot be kept off the sites in [pw] phi_sites (it is attached, or it is Firefox or WebKit), so pw runs nothing in it while the list is not empty. Next: ask the person to empty the list, or open a Chromium browser with dg.";
+	"This browser cannot be kept off the sites in [pw] phi_sites (it is attached, or it is Firefox or WebKit), so pw runs nothing in it while the list is not empty. Next: open a Chromium browser with dg.";
 
 export const RUN_CODE_ERROR =
-	"pw run-code is refused while [pw] phi_sites is not empty: code gets the real page and context, which hold the cookies of a listed site and can send requests from dg itself. Next: use the pw verbs, or ask the person to empty the list.";
+	"pw run-code is refused while [pw] phi_sites is not empty: code gets the real page and context, which hold the cookies of a listed site and can send requests from dg itself. Next: use the pw verbs.";
 
 export type PhiGuard = { enforce(): Promise<void> };
 

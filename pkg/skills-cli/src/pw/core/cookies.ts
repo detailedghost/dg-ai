@@ -11,8 +11,5 @@ export const formatCookieDetail = (cookie: Cookie): string =>
 /** The cookies minus those a listed site sends or sets, so a listed session token never reaches the agent. */
 export const visibleCookies = <T extends Pick<Cookie, "domain">>(
 	cookies: readonly T[],
-	sites: readonly string[] | undefined,
-): T[] =>
-	sites?.length
-		? cookies.filter((cookie) => !phiCookieDomainListed(cookie.domain, sites))
-		: [...cookies];
+	sites: readonly string[],
+): T[] => cookies.filter((cookie) => !phiCookieDomainListed(cookie.domain, sites));

@@ -5,6 +5,7 @@ import path from "node:path";
 import type { Page } from "playwright-core";
 import { onTestRunEnd } from "../../__tests__/test-run-end";
 import { parse } from "./core/args";
+import type { DispatchOptions } from "./core/dispatch";
 import type { Events } from "./core/events";
 import {
 	readCmdline,
@@ -245,6 +246,12 @@ export type FakeContext = Recorded<{
 	tracing: Recorded<object>;
 }>;
 
+/** Dispatch options for a test: the gate follows `phiSites`, so no test runs with a missing member. */
+export function gateOptions(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
+	const phiSites = overrides.phiSites ?? [];
+	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, recheck: () => phiSites, ...overrides };
+}
+
 export function fakeCtx(
 	outputDir: string,
 	page = new FakePage(),
@@ -265,6 +272,7 @@ export function fakeCtx(
 		},
 		outputDir,
 		clientCwd: "/work",
+		phiSites: [],
 		events: fakeEvents(events),
 		state: { routes: [], tracing: false },
 	};

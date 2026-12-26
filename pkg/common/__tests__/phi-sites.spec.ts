@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isPhiSite, isSiteKey, phiAddress, phiCookieDomainListed, phiHostListed, phiHostRules, phiHostsMissing, phiListedHosts, phiPageAddress, phiSitesDropped, withoutTextDirective } from "../src/phi-sites";
+import { isBrowserPage, isPhiSite, isSiteKey, phiAddress, phiCookieDomainListed, phiHostListed, phiHostRules, phiHostsMissing, phiListedHosts, phiPageAddress, phiSitesDropped, phiSpellings, withoutTextDirective } from "../src/phi-sites";
 
 describe("isSiteKey", () => {
 	it.each(["https://example.org", "http://localhost:8080", "https://a.b.example.org", "http://[::1]:3000"])("accepts %s", (key) => {
@@ -232,5 +232,29 @@ describe("phiHostsMissing", () => {
 		expect(phiHostsMissing(launch, ["https://example.org"])).toBe(true);
 		expect(phiHostsMissing(launch, ["https://other.example.org"])).toBe(true);
 		expect(phiHostsMissing([], ["https://a.test"])).toBe(true);
+	});
+});
+
+describe("phiSpellings", () => {
+	it("gives a name with and without a trailing dot", () => {
+		expect(phiSpellings("ehr.example.org")).toEqual(["ehr.example.org", "ehr.example.org."]);
+	});
+
+	it("gives an IPv4 address with its IPv4-mapped IPv6 form in the canonical hex spelling", () => {
+		expect(phiSpellings("10.9.8.7")).toEqual(["10.9.8.7", "[::ffff:a09:807]"]);
+	});
+
+	it("gives an IPv6 literal as it is", () => {
+		expect(phiSpellings("[2001:db8::7]")).toEqual(["[2001:db8::7]"]);
+	});
+});
+
+describe("isBrowserPage", () => {
+	it.each(["chrome://history", "CHROME://newtab", "edge://settings", "chrome-untrusted://new-tab-page/", "about:history", "devtools://devtools/bundled/inspector.html"])("is true for %s", (url) => {
+		expect(isBrowserPage(url)).toBe(true);
+	});
+
+	it.each(["about:blank", "about:srcdoc", "https://example.org/chrome://x", "http://localhost:3000"])("is false for %s", (url) => {
+		expect(isBrowserPage(url)).toBe(false);
 	});
 });
