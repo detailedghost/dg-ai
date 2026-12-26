@@ -1590,6 +1590,8 @@ const PW_REGISTRY: Record<string, Registered> = {
 			PW_EXT_STEP_EXTENSION_VERSION: C,
 			PW_EXT_UNMASK_DEFAULT_MINUTES: C,
 			PW_EXT_UNMASK_MAX_MINUTES: C,
+			PW_EXT_DG_SITE_MODES: notPorted("the daemon reads the mode through its dg-site rule; only the Bun side lists it"),
+			PW_EXT_DG_VERBS: notPorted("the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"),
 			PW_EXT_WEBMCP_VERBS: notPorted("the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"),
 			PW_EXT_WIRE: V,
 			PW_EXT_WRITE_VERBS: notPorted("the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"),
@@ -2100,6 +2102,21 @@ function requestSpecs(): PwSpec[] {
 	req("credential-name-arabic-indic-digit", { verb: "credential", name: "api١", source: "cookie", key: "sid" }, false, {
 		edge: ["arabic-indic-digits"],
 	});
+	const dgSite = { verb: "dg-site", url: "https://ehr.example.org", session: "default", id: "0123456789abcdef", instance: 1, mode: "ask" };
+	req("dg-site-ask", dgSite, true);
+	req("dg-site-login", { ...dgSite, mode: "login", site: "https://portal.example.org" }, true);
+	req("dg-site-alive", { verb: "dg-site", session: "default", mode: "alive" }, true);
+	req("dg-site-alive-with-url", { verb: "dg-site", session: "default", mode: "alive", url: "https://ehr.example.org" }, false);
+	req("dg-site-mode-unknown", { ...dgSite, mode: "grant" }, false);
+	req("dg-site-mode-missing", { verb: "dg-site", session: "default" }, false);
+	req("dg-site-session-bad", { ...dgSite, session: "../x" }, false);
+	req("dg-site-url-not-a-site-key", { ...dgSite, url: "https://ehr.example.org/path" }, false);
+	req("dg-site-id-short", { ...dgSite, id: "abc" }, false);
+	req("dg-site-instance-negative", { ...dgSite, instance: -1 }, false);
+	req("dg-site-instance-fraction", { ...dgSite, instance: 1.5 }, false);
+	req("dg-site-login-without-site", { ...dgSite, mode: "login" }, false);
+	req("dg-site-ask-with-site", { ...dgSite, site: "https://portal.example.org" }, false);
+	req("dg-site-extra-member", { ...dgSite, tabId: 1 }, false);
 	req("credential-header-key-bad", { verb: "credential", name: "api", source: "header", key: "Bad Header" }, false);
 	req("credential-bad-source", { verb: "credential", name: "api", source: "env", key: "k" }, false);
 

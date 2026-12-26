@@ -28,6 +28,7 @@ const PHRASES: Record<PwExtVerb, string> = {
 	dialog: "Answering a dialog",
 	fetch: "Fetching data from the page",
 	credential: "Saving a credential",
+	"dg-site": "Asking the person",
 	groups: "Listing kept tab groups",
 	"go-back": "Going back",
 	"go-forward": "Going forward",

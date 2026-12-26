@@ -34,6 +34,7 @@ public static class PwExtStep
         ["dialog"] = "Answering a dialog",
         ["fetch"] = "Fetching data from the page",
         ["credential"] = "Saving a credential",
+        ["dg-site"] = "Asking the person",
         ["go-back"] = "Going back",
         ["go-forward"] = "Going forward",
         ["reload"] = "Reloading the page",

@@ -5,6 +5,14 @@
 				"mark": "constant",
 				"value": 120000
 			},
+			"PW_EXT_DG_SITE_MODES": {
+				"mark": "not-ported",
+				"reason": "the daemon reads the mode through its dg-site rule; only the Bun side lists it"
+			},
+			"PW_EXT_DG_VERBS": {
+				"mark": "not-ported",
+				"reason": "the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"
+			},
 			"PW_EXT_FETCH_MAX_BODY_BYTES": {
 				"mark": "constant",
 				"value": 16384

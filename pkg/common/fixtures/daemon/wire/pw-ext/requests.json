@@ -1742,6 +1742,130 @@
 			]
 		},
 		{
+			"name": "dg-site-ask",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":1,\"mode\":\"ask\"}",
+			"valid": true
+		},
+		{
+			"name": "dg-site-login",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":1,\"mode\":\"login\",\"site\":\"https://portal.example.org\"}",
+			"valid": true
+		},
+		{
+			"name": "dg-site-alive",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"session\":\"default\",\"mode\":\"alive\"}",
+			"valid": true
+		},
+		{
+			"name": "dg-site-alive-with-url",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"session\":\"default\",\"mode\":\"alive\",\"url\":\"https://ehr.example.org\"}",
+			"valid": false,
+			"error": "pw-ext request.url is not used with alive"
+		},
+		{
+			"name": "dg-site-mode-unknown",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":1,\"mode\":\"grant\"}",
+			"valid": false,
+			"error": "pw-ext request.mode must be ask, login or alive"
+		},
+		{
+			"name": "dg-site-mode-missing",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"session\":\"default\"}",
+			"valid": false,
+			"error": "pw-ext request.mode must be ask, login or alive"
+		},
+		{
+			"name": "dg-site-session-bad",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"../x\",\"id\":\"0123456789abcdef\",\"instance\":1,\"mode\":\"ask\"}",
+			"valid": false,
+			"error": "pw-ext request.session must be a session name"
+		},
+		{
+			"name": "dg-site-url-not-a-site-key",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org/path\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":1,\"mode\":\"ask\"}",
+			"valid": false,
+			"error": "pw-ext request.url must be a site key such as \"https://example.org\""
+		},
+		{
+			"name": "dg-site-id-short",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"abc\",\"instance\":1,\"mode\":\"ask\"}",
+			"valid": false,
+			"error": "pw-ext request.id must be 8 to 64 lower-case hex digits"
+		},
+		{
+			"name": "dg-site-instance-negative",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":-1,\"mode\":\"ask\"}",
+			"valid": false,
+			"error": "pw-ext request.instance must be a non-negative integer"
+		},
+		{
+			"name": "dg-site-instance-fraction",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":1.5,\"mode\":\"ask\"}",
+			"valid": false,
+			"error": "pw-ext request.instance must be a non-negative integer"
+		},
+		{
+			"name": "dg-site-login-without-site",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":1,\"mode\":\"login\"}",
+			"valid": false,
+			"error": "pw-ext request.site must be a site key such as \"https://example.org\""
+		},
+		{
+			"name": "dg-site-ask-with-site",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":1,\"mode\":\"ask\",\"site\":\"https://portal.example.org\"}",
+			"valid": false,
+			"error": "pw-ext request.site is used only with login"
+		},
+		{
+			"name": "dg-site-extra-member",
+			"exports": [
+				"pw-ext-format/validatePwExtRequest",
+				"pw-ext-limits/requireTabId"
+			],
+			"input": "{\"verb\":\"dg-site\",\"url\":\"https://ehr.example.org\",\"session\":\"default\",\"id\":\"0123456789abcdef\",\"instance\":1,\"mode\":\"ask\",\"tabId\":1}",
+			"valid": false,
+			"error": "pw-ext request has unknown field \"tabId\""
+		},
+		{
 			"name": "credential-header-key-bad",
 			"exports": [
 				"pw-ext-format/validatePwExtRequest"
