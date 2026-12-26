@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
-import { createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createProtoHandler, registerProto, type ProtoBrowserApi } from "@/lib/background/proto";
 import { PROTO_CAPTURE_PREVIEW, PROTO_HAS_PENDING, PROTO_NOT_READY, PROTO_SAVE_STYLE_GUIDE, PROTO_SAVE_VERDICT } from "@/lib/features/prototype";
 
@@ -27,9 +27,12 @@ function area() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-function harness({ tabUrl = `${PHI}/chart` }: { tabUrl?: string } = {}) {
+type List = { readable: boolean; sites: string[] } | null;
+
+function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] } }: { tabUrl?: string; list?: List } = {}) {
 	const TAB = nextTab++;
 	const session = area();
+	if (list) void session.set({ [CONFIG_LIST_KEY]: list });
 	const allowances = createPhiAllowances({ storage: { session } });
 	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session } });
 	let listener!: Listener;
@@ -54,8 +57,8 @@ function harness({ tabUrl = `${PHI}/chart` }: { tabUrl?: string } = {}) {
 	} as unknown as ProtoBrowserApi;
 	registerProto({ browserApi: api, gate });
 	const handler = createProtoHandler({ browserApi: api, gate });
-	const start = (phase: "scrape" | "plant" = "scrape", markedUrl = `${PHI}/chart`) =>
-		handler({ request: { phase, slug: "s", markedUrl }, progress: () => {}, signal: new AbortController().signal } as never);
+	const start = (phase: "scrape" | "plant" = "scrape", markedUrl = `${PHI}/chart`, extra: Record<string, unknown> = {}) =>
+		handler({ request: { phase, slug: "s", markedUrl, ...extra }, progress: () => {}, signal: new AbortController().signal } as never);
 	const report = async (message: unknown, url = state.url) => {
 		let reply: unknown;
 		listener(message, { tab: { id: TAB, windowId: WINDOW, url } }, (value) => (reply = value));
@@ -87,6 +90,47 @@ describe("dg proto --ext on a PHI site", () => {
 		expect(h.created).toEqual([`${OTHER}/page`]);
 		await h.report({ type: PROTO_NOT_READY, error: { code: "login-page", message: "m", landedUrl: `${OTHER}/login` } }, `${OTHER}/login`);
 		expect(refused(await pending).ok).toBe(false);
+	});
+
+	it("refuses a prototype and opens no tab before the daemon has sent the list, without calling the site PHI", async () => {
+		const h = harness({ list: null });
+
+		const result = refused(await h.start("scrape", `${OTHER}/page`));
+
+		expect(result.ok).toBe(false);
+		expect(result.error).toContain("has not sent its PHI site list");
+		expect(result.error).not.toContain("is a PHI site");
+		expect(h.created).toEqual([]);
+	});
+
+	it("refuses a prototype when the daemon could not read config.toml", async () => {
+		const h = harness({ list: { readable: false, sites: [] } });
+
+		const result = refused(await h.start("scrape", `${OTHER}/page`));
+
+		expect(result.error).toContain("could not read config.toml");
+		expect(h.created).toEqual([]);
+	});
+
+	it("refuses a site from the daemon's config list, and lets the allowance of the popup open it", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page`, list: { readable: true, sites: [OTHER] } });
+
+		const refusal = refused(await h.start("scrape", `${OTHER}/page`));
+		await h.allowances.set(OTHER, "capture");
+		void h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		expect(refusal.error).toContain("is a PHI site");
+		expect(h.created).toEqual([`${OTHER}/page`]);
+	});
+
+	it("takes no word from the request about which sites are PHI", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page`, list: { readable: true, sites: [OTHER] } });
+
+		const result = refused(await h.start("scrape", `${OTHER}/page`, { phiSites: [], notPhi: true, phi: false }));
+
+		expect(result.error).toContain("is a PHI site");
+		expect(h.created).toEqual([]);
 	});
 
 	for (const level of ["capture", "all"] as const)

@@ -9,7 +9,14 @@ import { PHI_ALLOWANCE_MSG } from "@/lib/phi-allowance-messages";
 export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, type PhiAllowanceView };
 
 const ALLOWANCE_PREFIX = "phiAllowance:";
-const CONFIG_SITES_KEY = "phiConfigSites";
+export const CONFIG_LIST_KEY = "phiConfigList";
+
+const DAEMON_FIRST = "Start the dg daemon, wait until the extension connects to it, then try again.";
+
+type ConfigList = { readable: true; sites: string[] } | { readable: false };
+
+const phiRefusal = (origin: string): string =>
+	`${origin} is a PHI site. Recording, screenshots and prototypes are refused there. ${PHI_ASK_PERSON}`;
 
 export const PHI_ASK_PERSON =
 	"Ask the person to choose an allowance for this site in the DeeGee popup. Nothing else can give one.";
@@ -130,37 +137,37 @@ export function createPhiGate({
 	allowances.onChange(changed);
 	siteAllow.onMark?.(changed);
 
-	async function configSites(): Promise<string[]> {
-		const held = (await storage.session.get(CONFIG_SITES_KEY))[CONFIG_SITES_KEY];
-		return Array.isArray(held) ? held.filter((site): site is string => typeof site === "string") : [];
-	}
-
-	async function isPhi(url: string, given: readonly string[] = []): Promise<boolean> {
-		const sites = [...(await configSites()), ...given];
-		if (sites.length > 0 && isPhiSite(url, sites)) return true;
-		return siteAllow.siteMarked(siteOf(url).key);
+	async function configList(): Promise<ConfigList | undefined> {
+		const held = (await storage.session.get(CONFIG_LIST_KEY))[CONFIG_LIST_KEY] as { readable?: unknown; sites?: unknown } | undefined;
+		if (!held || typeof held.readable !== "boolean") return undefined;
+		const sites = Array.isArray(held.sites) ? held.sites.filter((site): site is string => typeof site === "string") : [];
+		return held.readable ? { readable: true, sites } : { readable: false };
 	}
 
 	return {
-		/** Replaces the list of config-listed PHI sites that the daemon last sent. */
-		async noteConfigSites(sites: readonly string[]): Promise<void> {
-			const before = JSON.stringify(await configSites());
-			if (before === JSON.stringify(sites)) return;
-			await storage.session.set({ [CONFIG_SITES_KEY]: [...sites] });
+		/** Keeps the list the daemon last sent. It is the only source of the config-listed sites, so nothing else may write it. */
+		async noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
+			const next: ConfigList = list.readable ? { readable: true, sites: [...list.sites] } : { readable: false };
+			if (JSON.stringify(await configList()) === JSON.stringify(next)) return;
+			await storage.session.set({ [CONFIG_LIST_KEY]: next });
 			changed();
 		},
 
 		/** Why this page must not be read, copied or recorded now, or undefined when it may. A check that cannot be made refuses. */
-		async captureRefusal(url: string | undefined, opener?: string, given: readonly string[] = []): Promise<string | undefined> {
+		async captureRefusal(url: string | undefined, opener?: string): Promise<string | undefined> {
 			const origin = originOf(url, opener);
 			if (!origin) return undefined;
 			try {
-				if (!(await isPhi(origin, given))) return undefined;
-				if (await allowances.levelOf(url, opener)) return undefined;
+				const allowed = (await allowances.levelOf(url, opener)) !== undefined;
+				if (await siteAllow.siteMarked(siteOf(origin).key)) return allowed ? undefined : phiRefusal(origin);
+				if (allowed) return undefined;
+				const list = await configList();
+				if (!list) return `${origin} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
+				if (!list.readable) return `${origin} cannot be checked: the dg daemon could not read config.toml, so it cannot tell which sites are PHI and nothing was captured. Fix config.toml, then try again.`;
+				return isPhiSite(origin, list.sites) ? phiRefusal(origin) : undefined;
 			} catch {
 				return `The PHI state of ${origin} could not be checked, so nothing was captured.`;
 			}
-			return `${origin} is a PHI site. Recording, screenshots and prototypes are refused there. ${PHI_ASK_PERSON}`;
 		},
 
 		async viewOf(url: string | undefined): Promise<PhiAllowanceView> {
@@ -169,7 +176,8 @@ export function createPhiGate({
 			const level = await allowances.levelOf(url);
 			let phi = level !== undefined;
 			try {
-				phi = phi || (await isPhi(origin));
+				const list = await configList();
+				phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || (list?.readable === true && isPhiSite(origin, list.sites));
 			} catch {}
 			return { origin, phi, level };
 		},

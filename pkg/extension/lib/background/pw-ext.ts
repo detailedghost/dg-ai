@@ -131,7 +131,7 @@ import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
-import { PHI_ASK_PERSON, type PhiAllowances, type PhiGate } from "./phi-allowance";
+import { PHI_ASK_PERSON, type PhiAllowances } from "./phi-allowance";
 import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { PHI_BROWSER_FAILED, PHI_CHANGED_DURING, PHI_HIDDEN, phiAddress } from "./phi-hidden";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
@@ -811,7 +811,6 @@ export function createPwExtHandler({
 	onStop,
 	siteAllow,
 	allowances,
-	phiGate,
 	closeGroupOnStop = readCloseGroupOnStop,
 }: {
 	browserApi: PwExtBrowserApi;
@@ -833,7 +832,6 @@ export function createPwExtHandler({
 	onStop?: (sessionId: string) => void;
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget">>;
 	allowances?: Pick<PhiAllowances, "levelOf">;
-	phiGate?: Pick<PhiGate, "noteConfigSites">;
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
@@ -3208,7 +3206,6 @@ export function createPwExtHandler({
 				error: "pw --ext works only in Chromium-family browsers (Chrome, Edge, Brave, Vivaldi).",
 			};
 		if (!context?.sessionId) return { ok: false, error: NO_SESSION };
-		await phiGate?.noteConfigSites(phiSites).catch(() => undefined);
 		if (request.verb === "fill" && request.secret && isPwExtSecretTooShort(request.value as string))
 			return { ok: false, error: SECRET_TOO_SHORT };
 		const { sessionId } = context;

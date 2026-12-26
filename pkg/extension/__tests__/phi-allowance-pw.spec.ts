@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPhiAllowances } from "@/lib/background/phi-allowance";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
@@ -51,7 +51,6 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage }: { u
 	const lock = createLock();
 	const control = createSessionControl({ storage: fake.api.storage });
 	const allowances = createPhiAllowances({ storage: { session: area(failRead) } });
-	const noted: string[][] = [];
 	const handler = createPwExtHandler({
 		browserApi: fake.api,
 		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
@@ -62,7 +61,6 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage }: { u
 		control,
 		siteAllow: { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined },
 		allowances,
-		phiGate: { noteConfigSites: mock(async (sites: readonly string[]) => void noted.push([...sites])) },
 	});
 	const run = (request: Record<string, unknown>, phiSites: string[] = [PHI]) =>
 		handler({
@@ -72,7 +70,7 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage }: { u
 			progress: () => undefined,
 			context: { sessionId: SESSION, agentIdentity: "claude" },
 		} as never);
-	return { fake, control, allowances, run, kinds, noted, pointerArgs, allow: () => control.allow(SESSION, siteKey(url)) };
+	return { fake, control, allowances, run, kinds, pointerArgs, allow: () => control.allow(SESSION, siteKey(url)) };
 }
 
 const siteKey = (url: string) => new URL(url).origin.replace("chart.", "");
@@ -169,13 +167,6 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 
 		expect(textOf(await h.run({ verb: "count", target: "button" }))).toContain("phi_sites");
 		expect(h.kinds).toEqual([]);
-	});
-
-	it("passes the config list to the gate so the recorders know it", async () => {
-		const h = await ready();
-		await h.run({ verb: "tabs" }, [PHI, "https://b.test"]);
-
-		expect(h.noted.at(-1)).toEqual([PHI, "https://b.test"]);
 	});
 
 	it("judges a blob: frame by its inner address, with and without an allowance for that origin", async () => {

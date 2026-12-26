@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { IDBKeyRange as FakeIDBKeyRange, IDBFactory } from "fake-indexeddb";
-import { createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createRecordingRouter, maybeStartRecording } from "@/lib/background/recording";
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
@@ -34,8 +34,11 @@ let runtimeMessages: { type?: string; target?: string; reason?: string }[];
 let updated: ((tabId: number, change: { url?: string; status?: string }) => void)[];
 const getMediaStreamId = mock(async () => "stream");
 
-function harness() {
+type List = { readable: boolean; sites: string[] } | null;
+
+function harness(list: List = { readable: true, sites: [] }) {
 	const session = area();
+	if (list) void session.set({ [CONFIG_LIST_KEY]: list });
 	const allowances = createPhiAllowances({ storage: { session } });
 	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session } });
 	return { allowances, gate };
@@ -118,6 +121,31 @@ describe("recording a PHI site", () => {
 
 			expect(start).toHaveBeenCalledTimes(1);
 		});
+
+	it("refuses to record before the daemon has sent the list, and when it could not read config.toml", async () => {
+		const start = mock(async () => undefined);
+
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, harness(null).gate);
+		expect(JSON.stringify(tabMessages)).toContain("has not sent its PHI site list");
+		tabMessages = [];
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, harness({ readable: false, sites: [] }).gate);
+
+		expect(JSON.stringify(tabMessages)).toContain("could not read config.toml");
+		expect(start).not.toHaveBeenCalled();
+		expect(getMediaStreamId).not.toHaveBeenCalled();
+	});
+
+	it("refuses a site from the daemon's config list, and records it while the popup allowance is on", async () => {
+		const { gate, allowances } = harness({ readable: true, sites: [PLAIN] });
+		const start = mock(async () => undefined);
+
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, gate);
+		expect(start).not.toHaveBeenCalled();
+		await allowances.set(PLAIN, "capture");
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, gate);
+
+		expect(start).toHaveBeenCalledTimes(1);
+	});
 
 	it("starts on a site that is not PHI", async () => {
 		const { gate } = harness();

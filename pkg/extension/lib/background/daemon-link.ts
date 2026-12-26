@@ -279,7 +279,6 @@ export function registerDaemonLink(
 		sharedGrants,
 		control: sessionControl,
 		allowances,
-		phiGate,
 		onStop: (sessionId) => {
 			void allowances.clearAll().catch(logCleanupError);
 			sendPwExtStop(sessionId);
@@ -977,6 +976,11 @@ export function registerDaemonLink(
 				...(frame.checked ? { checked: true as const } : {}),
 				...(frame.error === undefined ? {} : { error: frame.error }),
 			});
+			return;
+		}
+		if (frame.type === "phi-sites") {
+			if (bootstrapsBySession.has(frame.sessionId))
+				void phiGate.noteConfigList({ sites: frame.sites, readable: frame.readable }).catch(logStoreError);
 			return;
 		}
 		if (frame.type === "pw-ext-credential-stored") {

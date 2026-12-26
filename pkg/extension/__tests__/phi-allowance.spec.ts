@@ -30,7 +30,10 @@ function area() {
 	};
 }
 
-function harness({ marked = true }: { marked?: boolean } = {}) {
+type List = { sites: string[]; readable: boolean };
+const KNOWN_EMPTY: List = { sites: [], readable: true };
+
+async function harness({ marked = true, list = KNOWN_EMPTY }: { marked?: boolean; list?: List | null } = {}) {
 	const session = area();
 	const local = area();
 	const allowances = createPhiAllowances({ storage: { session } });
@@ -40,6 +43,7 @@ function harness({ marked = true }: { marked?: boolean } = {}) {
 		onMark: (listener: () => void) => marks.listeners.push(listener),
 	};
 	const gate = createPhiGate({ siteAllow, allowances, storage: { session } });
+	if (list) await gate.noteConfigList(list);
 	const listeners: ((message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown)[] = [];
 	registerPhiAllowance({
 		runtime: {
@@ -66,7 +70,7 @@ const give = (choice: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, cho
 
 describe("the PHI allowance store", () => {
 	it("keeps an allowance for one exact origin and not for a subdomain", async () => {
-		const h = harness();
+		const h = await harness();
 		await h.allowances.set(`${SITE}/a`, "capture");
 
 		expect(await h.allowances.levelOf(`${SITE}/b?x=1`)).toBe("capture");
@@ -97,7 +101,7 @@ describe("the PHI allowance store", () => {
 	});
 
 	it("clears every allowance on clearAll", async () => {
-		const h = harness();
+		const h = await harness();
 		await h.allowances.set(SITE, "all");
 		await h.allowances.set("https://b.test", "capture");
 		await h.allowances.clearAll();
@@ -125,7 +129,7 @@ describe("only the person can give a PHI allowance", () => {
 
 	for (const [name, sender] of senders)
 		it(`gives nothing to ${name}`, async () => {
-			const h = harness();
+			const h = await harness();
 
 			const reply = await h.send(give("all"), sender);
 
@@ -134,14 +138,14 @@ describe("only the person can give a PHI allowance", () => {
 		});
 
 	it("gives nothing for a choice that is not on the list", async () => {
-		const h = harness();
+		const h = await harness();
 
 		expect(await h.send(give("everything-forever"), popup)).toEqual({ ok: false });
 		expect(await h.allowances.levelOf(SITE)).toBeUndefined();
 	});
 
 	it("gives the allowance from the popup page", async () => {
-		const h = harness();
+		const h = await harness();
 
 		const reply = (await h.send(give("capture"), popup)) as { ok: boolean; view: { level: string } };
 
@@ -151,7 +155,7 @@ describe("only the person can give a PHI allowance", () => {
 	});
 
 	it("ends the allowance on off from the popup page", async () => {
-		const h = harness();
+		const h = await harness();
 		await h.send(give("all"), popup);
 		await h.send(give("off"), popup);
 
@@ -159,7 +163,7 @@ describe("only the person can give a PHI allowance", () => {
 	});
 
 	it("does not let a read from a content script learn the allowance", async () => {
-		const h = harness();
+		const h = await harness();
 		await h.send(give("all"), popup);
 
 		expect(await h.send({ type: PHI_ALLOWANCE_MSG.get, tabId: TAB }, { id: ID, url: "https://chart.phi.test/", tab: { id: TAB } })).toBeUndefined();
@@ -175,6 +179,16 @@ describe("only the person can give a PHI allowance", () => {
 	});
 });
 
+describe("the PHI list of the config", () => {
+	it("is written by the daemon link only, from a daemon frame", () => {
+		const root = join(import.meta.dir, "..");
+		const files = ["lib", "entrypoints"].flatMap((dir) => walk(join(root, dir)));
+		const writers = files.filter((file) => /\.noteConfigList\(/.test(readFileSync(file, "utf8")));
+
+		expect(writers.map((file) => file.slice(root.length + 1))).toEqual(["lib/background/daemon-link.ts"]);
+	});
+});
+
 function walk(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name.endsWith(".ts") ? [join(dir, entry.name)] : [],
@@ -183,7 +197,7 @@ function walk(dir: string): string[] {
 
 describe("the capture gate", () => {
 	it("refuses a PHI site with no allowance and says who can give one", async () => {
-		const h = harness();
+		const h = await harness();
 
 		const text = await h.gate.captureRefusal(`${SITE}/chart`);
 
@@ -192,20 +206,90 @@ describe("the capture gate", () => {
 	});
 
 	it("lets a site that is not PHI through", async () => {
-		const h = harness({ marked: false });
+		const h = await harness({ marked: false });
 
 		expect(await h.gate.captureRefusal(`${SITE}/chart`)).toBeUndefined();
 	});
 
-	it("refuses a site from the config list the daemon sent", async () => {
-		const h = harness({ marked: false });
-		await h.gate.noteConfigSites([SITE]);
+	it("refuses a site from the config list the daemon sent, and calls it a PHI site", async () => {
+		const h = await harness({ marked: false, list: { sites: [SITE], readable: true } });
 
-		expect(await h.gate.captureRefusal(`${SITE}/chart`)).toContain("PHI");
+		expect(await h.gate.captureRefusal(`${SITE}/chart`)).toContain("is a PHI site");
+		expect(await h.gate.captureRefusal(`https://sub.${SITE.slice(8)}/`)).toContain("is a PHI site");
+		expect(await h.gate.captureRefusal("https://other.example/")).toBeUndefined();
+	});
+
+	it("refuses every page before the daemon has sent the list, and does not call the page a PHI site", async () => {
+		const h = await harness({ marked: false, list: null });
+
+		const text = await h.gate.captureRefusal("https://other.example/");
+
+		expect(text).toContain("has not sent its PHI site list");
+		expect(text).toContain("Start the dg daemon");
+		expect(text).not.toContain("is a PHI site");
+	});
+
+	it("refuses every page when the daemon could not read config.toml, and does not call the page a PHI site", async () => {
+		const h = await harness({ marked: false, list: { sites: [], readable: false } });
+
+		const text = await h.gate.captureRefusal("https://other.example/");
+
+		expect(text).toContain("could not read config.toml");
+		expect(text).not.toContain("is a PHI site");
+	});
+
+	it("keeps the last list through a service worker restart and a daemon that is gone", async () => {
+		const first = await harness({ marked: false, list: { sites: [SITE], readable: true } });
+		const reborn = createPhiGate({
+			siteAllow: { siteMarked: async () => false },
+			allowances: createPhiAllowances({ storage: { session: first.session } }),
+			storage: { session: first.session },
+		});
+
+		expect(await reborn.captureRefusal(`${SITE}/chart`)).toContain("is a PHI site");
+		expect(await reborn.captureRefusal("https://other.example/")).toBeUndefined();
+	});
+
+	it("asks for the list again in a browser that has none stored", async () => {
+		const fresh = createPhiGate({
+			siteAllow: { siteMarked: async () => false },
+			allowances: createPhiAllowances({ storage: { session: area() } }),
+			storage: { session: area() },
+		});
+
+		expect(await fresh.captureRefusal("https://other.example/")).toContain("has not sent");
+	});
+
+	it("lets an allowance for the exact origin through before the list is known, and a mark still says PHI", async () => {
+		const open = await harness({ marked: false, list: null });
+		await open.allowances.set(SITE, "capture");
+		const marked = await harness({ marked: true, list: { sites: [], readable: false } });
+
+		expect(await open.gate.captureRefusal(`${SITE}/chart`)).toBeUndefined();
+		expect(await open.gate.captureRefusal("https://other.example/")).toContain("has not sent");
+		expect(await marked.gate.captureRefusal(`${SITE}/chart`)).toContain("is a PHI site");
+	});
+
+	it("tells the listeners when the list changes and not when the same list arrives again", async () => {
+		const h = await harness({ list: null });
+		let heard = 0;
+		h.gate.onChange(() => heard++);
+		await h.gate.noteConfigList({ sites: [SITE], readable: true });
+		await h.gate.noteConfigList({ sites: [SITE], readable: true });
+		await h.gate.noteConfigList({ sites: [], readable: false });
+
+		expect(heard).toBe(2);
+	});
+
+	it("tells the popup that a listed site is PHI once the list is known", async () => {
+		const h = await harness({ marked: false, list: { sites: [SITE], readable: true } });
+
+		expect((await h.gate.viewOf(`${SITE}/chart`)).phi).toBe(true);
+		expect((await h.gate.viewOf("https://other.example/")).phi).toBe(false);
 	});
 
 	it("lets a PHI site through while either allowance is on, for that origin only", async () => {
-		const h = harness();
+		const h = await harness();
 		await h.allowances.set(SITE, "capture");
 
 		expect(await h.gate.captureRefusal(`${SITE}/chart`)).toBeUndefined();
@@ -215,7 +299,7 @@ describe("the capture gate", () => {
 	});
 
 	it("refuses again at once when the allowance ends, and tells the listeners", async () => {
-		const h = harness();
+		const h = await harness();
 		let heard = 0;
 		h.gate.onChange(() => heard++);
 		await h.allowances.set(SITE, "capture");
@@ -225,8 +309,8 @@ describe("the capture gate", () => {
 		expect(await h.gate.captureRefusal(SITE)).toContain("PHI");
 	});
 
-	it("tells the listeners when a site is marked as PHI", () => {
-		const h = harness();
+	it("tells the listeners when a site is marked as PHI", async () => {
+		const h = await harness();
 		let heard = 0;
 		h.gate.onChange(() => heard++);
 		for (const listener of h.marks.listeners) listener();
@@ -235,7 +319,7 @@ describe("the capture gate", () => {
 	});
 
 	it("judges a blob:, filesystem: or view-source: page by its inner origin", async () => {
-		const h = harness();
+		const h = await harness();
 		const pages = [`blob:${SITE}/0b1f`, `filesystem:${SITE}/temporary/a`, `view-source:${SITE}/chart`];
 
 		for (const page of pages) expect(await h.gate.captureRefusal(page)).toContain(SITE);
@@ -245,7 +329,7 @@ describe("the capture gate", () => {
 	});
 
 	it("judges a blank frame by its opener", async () => {
-		const h = harness();
+		const h = await harness();
 
 		expect(await h.gate.captureRefusal("about:blank", `${SITE}/chart`)).toContain(SITE);
 		expect(await h.gate.captureRefusal("about:srcdoc", `${SITE}/chart`)).toContain(SITE);

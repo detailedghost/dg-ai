@@ -146,6 +146,20 @@ function makeBrowserApi(local: LocalArea = makeLocalArea()) {
 	};
 }
 
+function memorySession() {
+	const held = new Map<string, unknown>();
+	return {
+		get: async (keys?: string | string[] | null) =>
+			Object.fromEntries(keys == null ? held : (Array.isArray(keys) ? keys : [keys]).flatMap((key) => (held.has(key) ? [[key, held.get(key)]] : []))),
+		set: async (items: Record<string, unknown>) => void Object.entries(items).forEach(([key, value]) => held.set(key, value)),
+		remove: async (keys: string | string[]) => void (Array.isArray(keys) ? keys : [keys]).forEach((key) => held.delete(key)),
+	};
+}
+
+function knownPhiList(sessionId: string, sites: string[] = []) {
+	return { type: "phi-sites", sessionId, protocolVersion: CHAT_PROTOCOL_VERSION, sites, readable: true };
+}
+
 function extensionPageSender(api: ReturnType<typeof makeBrowserApi>["api"]) {
 	return { url: api.runtime.getURL("options.html") };
 }
@@ -1189,6 +1203,7 @@ test("registerDaemonLink rejects inbox requests for an uncaptured session", asyn
 
 test("registerDaemonLink turns a proto-browser-request onFrame into a proto-browser-result", async () => {
 	const { api, getOnMessage, sendMessage, tabsCreate } = makeBrowserApi();
+	Object.assign(api.storage.session, memorySession());
 	const socket = makeFakeSocket();
 	const bootstrap = makeBootstrap();
 	registerDaemonLink({ browserApi: api, openSocket: () => socket });
@@ -1196,6 +1211,7 @@ test("registerDaemonLink turns a proto-browser-request onFrame into a proto-brow
 	socket.dispatch("open");
 	await settle();
 	socket.dispatch("message", message(buildSessionListFrame(bootstrap.sessionId)));
+	socket.dispatch("message", message(knownPhiList(bootstrap.sessionId)));
 	await settle();
 
 	const request = {
@@ -2129,6 +2145,67 @@ test("adopt writes no key until a session-list confirms the session", async () =
 	expect(local.data[pairingKey(FIRST.sessionId)]).toEqual({
 		...FIRST,
 		daemonId: TEST_DAEMON_ID,
+	});
+});
+
+describe("the PHI site list from the daemon", () => {
+	const PHI = "https://chart.phi.test";
+	const phiFrame = (sessionId: string, overrides: Record<string, unknown> = {}) => ({
+		type: "phi-sites",
+		sessionId,
+		protocolVersion: CHAT_PROTOCOL_VERSION,
+		sites: [PHI],
+		readable: true,
+		...overrides,
+	});
+
+	async function connected() {
+		const { api } = makeBrowserApi();
+		Object.assign(api.storage.session, memorySession());
+		const socket = makeFakeSocket();
+		registerDaemonLink({ browserApi: api, openSocket: () => socket });
+		await adoptBootstrap(FIRST);
+		socket.dispatch("open");
+		await settle();
+		socket.dispatch("message", message(buildSessionListFrame(FIRST.sessionId)));
+		await settle();
+		return { socket, gate: lastLink!.phiGate };
+	}
+
+	test("refuses capture until the daemon has sent the list, then knows the listed site", async () => {
+		const { socket, gate } = await connected();
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("has not sent its PHI site list");
+
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
+		await settle();
+
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("is a PHI site");
+		expect(await gate.captureRefusal("https://other.example/")).toBeUndefined();
+	});
+
+	test("refuses every page when the daemon says it could not read config.toml", async () => {
+		const { socket, gate } = await connected();
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId, { sites: [], readable: false })));
+		await settle();
+
+		expect(await gate.captureRefusal("https://other.example/")).toContain("could not read config.toml");
+	});
+
+	test("ignores a list for a session this extension does not hold", async () => {
+		const { socket, gate } = await connected();
+		socket.dispatch("message", message(phiFrame("sess-unknown")));
+		await settle();
+
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("has not sent its PHI site list");
+	});
+
+	test("takes the newest list, so a site that leaves the list stops being refused", async () => {
+		const { socket, gate } = await connected();
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId, { sites: [] })));
+		await settle();
+
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toBeUndefined();
 	});
 });
 
