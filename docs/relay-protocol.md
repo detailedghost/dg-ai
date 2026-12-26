@@ -58,6 +58,14 @@ Inbound frames travel from the extension or page to the daemon and carry the ses
 
 An unknown `type` fails with `chat frame.type must be one of the ratified discriminants, got <type>`.
 
+## PHI site list frame
+
+`phi-sites` is outbound, to the extension only. It carries `sites` (at most 256 site keys such as `https://example.org`, copied from `[pw] phi_sites` in `config.toml`) and `readable`. When `readable` is false the daemon could not read `config.toml`, and `sites` is empty.
+
+The daemon sends it right after the `session-list` frame of each `connect` from the extension, including the first connect of a fresh home, where the extension origin is pinned in the same handshake. It sends it again after an extension keepalive when the list differs from the one it sent last on that socket. The extension sends a keepalive every 20 seconds, so a change reaches it within that time. The daemon sends it to no page, no CLI socket and no peer of another origin.
+
+The extension uses this frame as its only source of the config-listed PHI sites for page capture. Until it has one, or when `readable` is false, it refuses to record, screenshot or prototype any page. A `pw-ext` request still carries its own `phiSites`, which only adds to the list for that request.
+
 ## Error frame
 
 An `error` frame is outbound.

@@ -9,6 +9,15 @@ export const PW_EXT_PHI_CONFIG_UNREADABLE =
 
 export const PW_EXT_STOPPED = "The person clicked Stop in the browser; pw --ext is off for this dg session. Nothing ran. Next: start a new dg session.";
 
+/** The PHI list as the extension gets it: the sites, or an unreadable flag with none. */
+export function readPhiSitesFrame(deps: Pick<FrameHandlerDeps, "paths">): { sites: string[]; readable: boolean } {
+	try {
+		return { sites: [...readDgTomlFor(deps.paths).pw.phi_sites], readable: true };
+	} catch {
+		return { sites: [], readable: false };
+	}
+}
+
 const revokedByRegistry = new WeakMap<object, Set<string>>();
 
 /** Session ids whose Stop the extension reported. */

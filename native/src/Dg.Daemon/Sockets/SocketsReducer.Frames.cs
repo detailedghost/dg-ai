@@ -257,11 +257,18 @@ public static partial class SocketsReducer
             linked = linked with { ExtensionVersion = handshake.ExtensionVersion };
         if (handshake.PwExtVerbs is not null)
             linked = linked with { PwExtVerbs = handshake.PwExtVerbs };
+        var firstPin = facts.PinnedOrigin is null && record is { Kind: SocketKind.Ws, LocalPage: false, Origin: { } };
+        var extension = Fanout.IsExtensionPeer(linked, facts.PinnedOrigin ?? (firstPin ? record.Origin : null));
+        PhiSitesRead? phiSites = extension ? facts.PwPhiSites?.Invoke() : null;
+        if (phiSites is { } sent)
+            linked = linked with { PhiSitesSent = SocketFrames.PhiSitesKey(sent) };
         work.Update(linked);
         work.Raise(new ActivityNoted());
         if (record is { Kind: SocketKind.Ws, LocalPage: false, Origin: { } origin })
             work.Effects.Add(new PinOrigin(origin, id));
         work.Send(id, SocketFrames.SessionList(handshake.SessionId, state.Sessions));
+        if (phiSites is { } list)
+            work.Send(id, SocketFrames.PhiSites(handshake.SessionId, list));
         if (Fanout.IsExtensionPeer(linked, facts.PinnedOrigin))
         {
             var (sockets, taken) = work.Sockets.TakeLinks(link => link.SessionId == handshake.SessionId);
@@ -269,6 +276,17 @@ public static partial class SocketsReducer
             work.Effects.AddRange(AnswerLinks(work.State, taken, linked: true));
         }
         return work.Done();
+    }
+
+    private static void ResendPhiSites(Work work, ConnectionRecord record, string sessionId)
+    {
+        if (!Fanout.IsExtensionPeer(record, work.Facts.PinnedOrigin) || work.Facts.PwPhiSites?.Invoke() is not { } read)
+            return;
+        var key = SocketFrames.PhiSitesKey(read);
+        if (key == record.PhiSitesSent)
+            return;
+        work.Update(record with { PhiSitesSent = key });
+        work.Send(record.SocketId, SocketFrames.PhiSites(sessionId, read));
     }
 
     private static bool IsValid(SessionsState sessions, string sessionId, string token) =>
@@ -279,6 +297,7 @@ public static partial class SocketsReducer
         if (frame.Type == "keepalive")
         {
             work.Raise(new ActivityNoted());
+            ResendPhiSites(work, record, frame.SessionId);
             return;
         }
         var id = record.SocketId;

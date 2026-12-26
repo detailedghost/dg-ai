@@ -7,6 +7,7 @@ import {
 } from "./assert";
 import { DgCliError, EXIT_GENERAL_FAILURE } from "./errors";
 import { INBOX_WIRE } from "./inbox-format";
+import { isSiteKey, PHI_SITES_MAX } from "./phi-sites";
 import { PROTO_WIRE, validateProtoIdentifier } from "./proto-format";
 import {
 	validatePwExtCredentialRead,
@@ -335,6 +336,7 @@ export type ChatFrame =
 			type: "pw-ext-stop";
 			token: string;
 	  })
+	| (Envelope & { type: "phi-sites"; sites: string[]; readable: boolean })
 	| (Envelope & {
 			type: "pw-ext-credential-stored";
 			requestId: string;
@@ -380,6 +382,7 @@ const HAND_FRAME_TYPES = [
 	"pw-ext-credential-read",
 	"pw-ext-credential-value",
 	"pw-ext-stop",
+	"phi-sites",
 ] as const;
 
 const HAND_INBOUND_TYPES = [
@@ -826,6 +829,9 @@ function validateFrameBody(
 		case "pw-ext-stop":
 			requireString(value.token, `${path}.token`, { nonEmpty: true });
 			return;
+		case "phi-sites":
+			validatePhiSitesFrame(value, path);
+			return;
 		case "overwatch-state":
 			requireOverwatchSessionId(value.sessionId, `${path}.sessionId`);
 			validateOverwatchBoard(value.board, `${path}.board`);
@@ -1092,4 +1098,14 @@ export function validateLinkFrame(value: unknown): LinkFrame {
 	requireRecord(value, "link frame");
 	requireOneOf(value.type, "link frame.type", LINK_FRAME_TYPES);
 	return { type: value.type };
+}
+
+function validatePhiSitesFrame(value: Record<string, unknown>, path: string): void {
+	if (typeof value.readable !== "boolean") fail(`${path}.readable must be a boolean`);
+	const sites = value.sites;
+	if (!Array.isArray(sites) || sites.length > PHI_SITES_MAX)
+		fail(`${path}.sites must be a list of at most ${PHI_SITES_MAX} site keys`);
+	for (const [index, site] of (sites as unknown[]).entries())
+		if (typeof site !== "string" || !isSiteKey(site)) fail(`${path}.sites[${index}] must be a site key such as "https://example.org"`);
+	if (!value.readable && (sites as unknown[]).length > 0) fail(`${path}.sites must be empty when readable is false`);
 }

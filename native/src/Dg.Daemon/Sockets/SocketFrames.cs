@@ -93,6 +93,14 @@ internal static class SocketFrames
         );
     }
 
+    public static string PhiSitesKey(PhiSitesRead read) => read.Unreadable ? "!" : $"={string.Join('\n', read.Sites)}";
+
+    public static byte[] PhiSites(string sessionId, PhiSitesRead read) =>
+        JsonSerializer.SerializeToUtf8Bytes(
+            new PhiSitesFrame { SessionId = sessionId, Sites = read.Unreadable ? [] : read.Sites, Readable = !read.Unreadable },
+            WireJsonContext.Default.PhiSitesFrame
+        );
+
     public static byte[] SessionList(string sessionId, SessionsState sessions)
     {
         var active = sessions.List();

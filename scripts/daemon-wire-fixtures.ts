@@ -657,6 +657,24 @@ const HAND: Record<string, HandCase> = {
 		],
 	},
 	"pw-ext-stop": { inbound: true, valid: [["", {}]], invalid: [["session-id-empty", (f) => ({ ...f, sessionId: "" })]] },
+	"phi-sites": {
+		inbound: false,
+		valid: [
+			["", { sites: ["https://ehr.example.org", "http://clinic.example.org:8080"], readable: true }],
+			["empty", { sites: [], readable: true }],
+			["unreadable", { sites: [], readable: false }],
+		],
+		invalid: [
+			["readable-missing", (f) => omit(f, "readable")],
+			["readable-not-boolean", (f) => ({ ...f, readable: "yes" })],
+			["sites-missing", (f) => omit(f, "sites")],
+			["sites-not-list", (f) => ({ ...f, sites: "https://ehr.example.org" })],
+			["site-not-key", (f) => ({ ...f, sites: ["https://ehr.example.org/path"] })],
+			["site-upper-case", (f) => ({ ...f, sites: ["https://EHR.example.org"] })],
+			["unreadable-with-sites", (f) => ({ ...f, readable: false })],
+			["too-many-sites", (f) => ({ ...f, sites: Array.from({ length: 257 }, (_, i) => `https://s${i}.example.org`) })],
+		],
+	},
 };
 
 const FRAME_EXPORTS = ["chat-frame/validateChatFrame", "chat-format/createChatFrameValidator"];
