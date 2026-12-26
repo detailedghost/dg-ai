@@ -27,6 +27,10 @@ agents to ask first, because the download is about 150 MB.
 
 On WSL, `pw open` uses Windows Chrome or Edge over CDP when one exists, and
 headless Chromium inside WSL otherwise. `--windows` forces the Windows browser.
+`pw open` refuses to start the Windows browser, with `--windows` and as the
+default, while `[pw] phi_sites` lists a site or cannot be read, because that
+browser has no fresh page cache; the text names the reason and says to use
+`pw open --browser=chrome` (add `--wsl-headed` to see it) or `pw --ext`.
 `--wsl-headed` opens a headed browser through WSLg and is experimental. Agents
 never pass it unless the human asks.
 
@@ -337,8 +341,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
   update the extension or pass `--local`.
 - Local mode blocks a listed site in a browser that dg starts. This covers
-  Chromium, Chrome, Edge, the Windows browser that `open --windows` starts,
-  and the browsers of `dg demo` (including `--verify` and the recorder),
+  Chromium, Chrome and Edge. `open --windows` does not start while the list
+  holds a site. The same block covers the browsers of `dg demo` (including `--verify` and the recorder),
   `dg verify` and `ssms`. The block holds a listed host and its subdomains on
   every scheme and port, so `https://ehr.example.org` in the list also blocks
   `http://ehr.example.org:8080`, and it holds the spellings with a trailing
@@ -358,7 +362,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   bracket, a deleted file) keeps the last list for the guard. While it fails,
   `pw` refuses every verb but `close` and names the config error, even when the
   last good list is empty; a verb that is running returns the same error and no
-  data, and a running trace and video are discarded. Open tabs stay as they
+  data, and a running trace and video are discarded. `pw close` still works when the
+  CLI cannot read the file, so the person can close the browser first. Open tabs stay as they
   are, because dg cannot tell what the new list holds.
   The flag is read once at launch. A host that joins the list while the browser
   runs has no flag in it. Then `pw` refuses every verb but `close`, with a text
@@ -388,7 +393,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   probe over raw CDP. `ssms` refuses to start when `messages.google.com` is
   listed. A site with preloaded HSTS counts: the answer is read from the
   first address of the redirect. A proxy that the browser takes from the system, a PAC file, or the
-  Windows proxy of an `--windows` browser cannot be skipped, so the start fails
+  Windows proxy cannot be skipped, so the start fails
   with a text that says so. A PAC file that matches on the port or the path of
   the exact host is not found. An empty list changes nothing: no flag, no `no_proxy`, no probe.
   `goto` and `tab-new` refuse a listed address before the browser runs, name
@@ -411,10 +416,21 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   clears it from the browser at start, before each verb and every second, also
   when a profile stored it, a saved state seeded it or a page set it later, so
   an unlisted sibling gets no such cookie and `document.cookie` shows none. The
-  next reply says that a shared login was withheld and that you can sign in on
-  the site; it names no cookie. The clear deletes the cookie from the profile.
-  A cookie set during a verb can go with a request of that verb before the next
-  clear. A later step will ask you before a shared login stays. An agent `route` never gets
+  next reply says that a shared login was withheld, and that a sign-in that
+  uses the parent domain does not stay in this browser while the site is
+  listed; it names no cookie, and it shows once for each parent domain in a
+  session. The clear deletes the cookie from the profile, and it removes the
+  login of an unlisted sibling that uses the same parent domain. A host-only
+  cookie of an unlisted parent host is not shared (a browser never sends it to
+  the listed host), so it stays. When a clear removes a cookie, it also
+  clears the recorded requests of each tab and discards a running trace, so
+  `network --request-headers` and a trace zip cannot show it afterwards. A
+  clear that fails or takes more than three seconds fails the start; a later
+  verb refuses to run, like a config error, until a clear works. A cookie that
+  a verb sets can go with a request of that verb, and one verb can read a
+  script-readable cookie (`eval` that fetches the sign-in address, then reads
+  `document.cookie`) before the next clear; an HttpOnly cookie is not open to
+  that. A later step will ask you before a shared login stays. An agent `route` never gets
   a request to a listed host. The checks of a listed page that remain in
   `dispatch` (the refusal of read verbs, the target rule, the hidden titles and
   the held back console lines) stay as a second layer. In local mode a person
@@ -430,17 +446,18 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   cached before the site was listed cannot answer. dg does not wipe a profile
   that you name. The recorder and `ssms` still delete the service worker stores
   of their own profile, because they have no guard. Proven only with the
-  Playwright headless shell on Linux: Chrome, Edge, macOS, headed browsers and
-  the Windows browser of `open --windows` (which has no fresh cache directory
-  yet, so a cached response of its profile can still answer a SharedWorker) are
-  open. Data that a page of an unlisted origin stored itself (Cache Storage,
+  Playwright headless shell on Linux: Chrome, Edge, macOS and headed browsers
+  are open. A cache directory that a killed daemon left behind
+  (`dg-phi-cache-<pid>-...` in the temp directory) is removed at the next
+  start by a dg process of the same user, when the pid in its name is gone. Data that a page of an unlisted origin stored itself (Cache Storage,
   local storage) is that origin's data and is not covered. A trace or a video
   is stopped and deleted when a new tab page opens, and `tracing-start` and
   `video-start` are refused while one is open; Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
-  `dg demo` re-reads the list once a second during a recording, and stops the
-  run and keeps no video when a host joins that the browser has no block for.
+  `dg demo` re-reads the list once a second during a recording and once more
+  before it keeps the video, and stops the run and keeps no video when a host
+  joins that the browser has no block for.
   `dg demo --verify` also refuses a plan that opens a listed host or a page of
   the browser, and the player command ignores a `profile` in its job.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
