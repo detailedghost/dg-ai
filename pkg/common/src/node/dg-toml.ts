@@ -19,8 +19,17 @@ export const PW_MODES = ["ext", "local", "auto"] as const;
 
 export type PwMode = (typeof PW_MODES)[number];
 
+export const TRAY_STYLES = ["dg", "system"] as const;
+
+export const TRAY_MOTIONS = ["full", "still"] as const;
+
+export type TrayStyle = (typeof TRAY_STYLES)[number];
+
+export type TrayMotion = (typeof TRAY_MOTIONS)[number];
+
 export type DgToml = {
 	pw: { mode: PwMode; phi_sites: string[] };
+	tray: { style: TrayStyle; motion: TrayMotion };
 	front: { enabled: boolean };
 	phone: { native: boolean };
 	daemon: { native: boolean };
@@ -34,11 +43,13 @@ export type DgToml = {
 	meta: { migrated: Record<string, string> };
 };
 
-export const DG_TOML_SECTIONS = ["pw", "front", "phone", "daemon", "db", "hooks", "install", "refs", "inbox", "ssms", "plugins", "meta"] as const;
+export const DG_TOML_SECTIONS = ["pw", "tray", "front", "phone", "daemon", "db", "hooks", "install", "refs", "inbox", "ssms", "plugins", "meta"] as const;
 
 export const DG_TOML_DEFAULTS: Readonly<Record<string, unknown>> = {
 	"pw.mode": "auto",
 	"pw.phi_sites": Object.freeze([]),
+	"tray.style": "dg",
+	"tray.motion": "full",
 	"front.enabled": true,
 	"phone.native": true,
 	"daemon.native": true,
@@ -208,6 +219,18 @@ function pwMode(where: Where, key: string, value: unknown): PwMode {
 	return value as PwMode;
 }
 
+function trayStyle(where: Where, key: string, value: unknown): TrayStyle {
+	if (value === undefined) return "dg";
+	if (!(TRAY_STYLES as readonly unknown[]).includes(value)) mustBe(where, key, "dg or system", value);
+	return value as TrayStyle;
+}
+
+function trayMotion(where: Where, key: string, value: unknown): TrayMotion {
+	if (value === undefined) return "full";
+	if (!(TRAY_MOTIONS as readonly unknown[]).includes(value)) mustBe(where, key, "full or still", value);
+	return value as TrayMotion;
+}
+
 const SITE_KEY_EXAMPLE = 'a site key such as "https://example.org"';
 const SITE_KEY_LIST = `a list of site keys such as "https://example.org"`;
 
@@ -260,6 +283,8 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 	}
 	const pw = table(where, "pw", root.pw);
 	onlyKeys(where, "pw", pw, ["mode", "phi_sites"]);
+	const tray = table(where, "tray", root.tray);
+	onlyKeys(where, "tray", tray, ["style", "motion"]);
 	const front = table(where, "front", root.front);
 	onlyKeys(where, "front", front, ["enabled"]);
 	const phone = table(where, "phone", root.phone);
@@ -286,6 +311,7 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 	onlyKeys(where, "meta", meta, ["migrated"]);
 	return {
 		pw: { mode: pwMode(where, "pw.mode", pw.mode), phi_sites: siteKeys(where, "pw.phi_sites", pw.phi_sites) },
+		tray: { style: trayStyle(where, "tray.style", tray.style), motion: trayMotion(where, "tray.motion", tray.motion) },
 		front: { enabled: optionalBoolean(where, "front.enabled", front.enabled, true) },
 		phone: { native: optionalBoolean(where, "phone.native", phone.native, true) },
 		daemon: { native: optionalBoolean(where, "daemon.native", daemon.native, true) },
