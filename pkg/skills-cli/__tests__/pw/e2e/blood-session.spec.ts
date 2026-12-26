@@ -72,6 +72,8 @@ describe.skipIf(!bloodGate())(`pw with the pinned Blood Browser ${BLOOD_PIN.vers
 			expect(opened.code).toBe(0);
 			expect(opened.out).toContain("- Browser: blood");
 			expect(opened.out).toContain(rig.url);
+			expect(runningAs(process.env["DG_BLOOD_BROWSER"] as string).length).toBeGreaterThan(0);
+			expect(readdirSync(rig.temp).filter((name) => name.startsWith("playwright")).length).toBeGreaterThan(0);
 
 			const expires = String(Math.floor(Date.now() / 1000) + 3600);
 			expect((await rig.pw("cookie-set", "blood_e2e", "1", `--expires=${expires}`)).code).toBe(0);

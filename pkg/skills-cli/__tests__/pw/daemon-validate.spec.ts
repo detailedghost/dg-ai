@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { LaunchSpec } from "../../src/pw/core/browser";
@@ -464,9 +464,10 @@ describe("validateSpec for the protected Proton browser", () => {
 
 describe("validateSpec for Blood Browser", () => {
 	let blood: string;
+	let dir: string;
 	let previous: string | undefined;
 	beforeEach(() => {
-		const dir = mkdtempSync(path.join(tmpdir(), "blood-validate-"));
+		dir = mkdtempSync(path.join(tmpdir(), "blood-validate-"));
 		blood = path.join(dir, "blood-browser");
 		writeFileSync(blood, "#!/bin/sh\necho 'blood-browser 0.1.1'\n");
 		chmodSync(blood, 0o755);
@@ -474,6 +475,7 @@ describe("validateSpec for Blood Browser", () => {
 		process.env["DG_BLOOD_BROWSER"] = blood;
 	});
 	afterEach(() => {
+		rmSync(dir, { recursive: true, force: true });
 		if (previous === undefined) delete process.env["DG_BLOOD_BROWSER"];
 		else process.env["DG_BLOOD_BROWSER"] = previous;
 	});

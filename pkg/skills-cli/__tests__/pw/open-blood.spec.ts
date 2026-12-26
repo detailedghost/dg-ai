@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { main } from "../../src/pw/cli";
 import { COMMANDS, type CommandEntry } from "../../src/pw/commands/index";
 import { type OpenDeps, runOpen } from "../../src/pw/commands/open/run";
 import spec from "../../src/pw/commands/open/spec";
+import { statePathFor } from "../../src/pw/core/states";
 import { type BloodProgram, BloodMissingError } from "../../src/pw/core/blood";
 import { chromiumExecutable, type LaunchSpec, pickLaunch } from "../../src/pw/core/browser";
 import type { ClientHandler } from "../../src/pw/core/spec";
@@ -20,12 +21,20 @@ const PROGRAM: BloodProgram = { path: "/opt/blood-browser", version: "0.1.1" };
 const URL = "http://127.0.0.1:1/";
 const FORBIDDEN = ["DG_BROWSER", "DG_VERIFY_BROWSER"] as const;
 
+const made: string[] = [];
+const tempDir = (prefix: string): string => {
+	const dir = mkdtempSync(path.join(tmpdir(), prefix));
+	made.push(dir);
+	return dir;
+};
+
 let saved: Record<string, string | undefined>;
 beforeEach(() => {
 	saved = Object.fromEntries(FORBIDDEN.map((name) => [name, process.env[name]]));
 	for (const name of FORBIDDEN) delete process.env[name];
 });
 afterEach(() => {
+	for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 	for (const name of FORBIDDEN) {
 		if (saved[name] === undefined) delete process.env[name];
 		else process.env[name] = saved[name];
@@ -134,7 +143,7 @@ describe("--browser=blood", () => {
 
 	test("--profile starts no daemon and makes no directory", async () => {
 		const { deps, launched } = harness();
-		const dir = path.join(mkdtempSync(path.join(tmpdir(), "blood-profile-")), "p");
+		const dir = path.join(tempDir("blood-profile-"), "p");
 		await runOpen(argsFor(spec, "--browser=blood", `--profile=${dir}`), clientEnv(), deps).catch(() => undefined);
 		expect(launched).toEqual([]);
 		expect(existsSync(dir)).toBe(false);
@@ -174,16 +183,23 @@ describe("the pick of Blood Browser for a headless scratch open", () => {
 	});
 
 	test.each([
-		["no --scratch", ["--headless"]],
-		["no --headless", ["--scratch"]],
-		["--browser=chromium", ["--scratch", "--headless", "--browser=chromium"]],
-		["--browser=chrome", ["--scratch", "--headless", "--browser=chrome"]],
-		["--from", ["--scratch", "--headless", "--from=x"]],
-		["--profile", ["--scratch", "--headless", "--profile=/p/x"]],
-		["--wsl-headed", ["--scratch", "--headless", "--wsl-headed"]],
+		["no --scratch", () => ["--headless"]],
+		["no --headless", () => ["--scratch"]],
+		["--browser=chromium", () => ["--scratch", "--headless", "--browser=chromium"]],
+		["--browser=chrome", () => ["--scratch", "--headless", "--browser=chrome"]],
+		[
+			"--from",
+			() => {
+				writeFileSync(statePathFor("x"), '{"cookies":[],"origins":[]}');
+				return ["--scratch", "--headless", "--from=x"];
+			},
+		],
+		["--profile", () => ["--scratch", "--headless", `--profile=${tempDir("blood-profile-")}`]],
+		["--wsl-headed", () => ["--scratch", "--headless", "--wsl-headed"]],
 	])("is not picked with %s", async (_name, flags) => {
-		const { deps, launched, resolved } = harness();
-		await run(deps, ...flags, URL).catch(() => undefined);
+		const { deps, launched, resolved } = harness({ isWSL: () => _name === "--wsl-headed" });
+		await run(deps, ...flags(), URL);
+		expect(launched).toHaveLength(1);
 		expect(launched[0]?.browser).not.toBe("blood");
 		expect(resolved).toEqual([]);
 	});
@@ -246,7 +262,7 @@ describe("the pick of Blood Browser for a headless scratch open", () => {
 
 	test("a mail session with a profile stays on its profile", async () => {
 		const { deps, launched } = harness();
-		const dir = mkdtempSync(path.join(tmpdir(), "blood-mail-"));
+		const dir = tempDir("blood-mail-");
 		await run(deps, "-s=mail", `--profile=${dir}`, "--headless");
 		expect(launched[0]?.browser).not.toBe("blood");
 		expect(launched[0]?.profileDir).toBe(dir);
@@ -283,9 +299,9 @@ describe("pw main with --browser=blood and no program", () => {
 
 describe("the Chromium finders never return Blood Browser", () => {
 	test("pickLaunch, chromiumExecutable and findInstalledChromium ignore a program at the three Blood places", () => {
-		const dir = mkdtempSync(path.join(tmpdir(), "blood-finders-"));
+		const dir = tempDir("blood-finders-");
 		const bin = path.join(dir, ".local", "bin");
-		Bun.spawnSync(["mkdir", "-p", bin]);
+		mkdirSync(bin, { recursive: true });
 		const file = path.join(bin, "blood-browser");
 		writeFileSync(file, "#!/bin/sh\necho 'blood-browser 0.1.1'\n");
 		chmodSync(file, 0o755);

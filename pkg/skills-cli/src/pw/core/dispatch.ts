@@ -31,7 +31,7 @@ export type DispatchState = { lastHeader?: string };
 
 export type BloodFacts = { fallback: boolean };
 
-/** What a verb needs to know about the list. Each member is required, so a caller that forgets one fails to compile instead of running with no block. */
+/** What a verb needs to know about the list. Each member but `blood` is required, so a caller that forgets one fails to compile instead of running with no block. */
 export type VerbGate = {
 	phiSites: readonly string[];
 	unguarded: boolean;
